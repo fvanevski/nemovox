@@ -126,6 +126,21 @@ def test_distinctive_exact_secondary_phrase_with_skew_is_not_a_timing_correction
     assert p.reconcile(c,[item],[[1,3]],[[4,6]])[0]==c["utterances"]
 
 
+def test_recovered_insertion_cannot_supply_native_foreground_corroboration():
+    c=native()
+    foreground=obs("a","刚才没有看见他",7,9,"S1")
+    first=case([foreground],[independent("w1","刚才没有看见他",7,9)],"gap",(6,10))
+    secondary=obs("b","另外一个人的话",8,9,"S2")
+    second=case([foreground,secondary],[independent("w2","另外一个人的话",8,9)],
+                "overlap",(8,9),window=(6,12))
+    second["window"]["id"]="second-window"
+    rows,decisions=p.reconcile(c,[first,second],[[2,5],[6,10]],[[8,9]])
+    assert len(rows)==2
+    assert [d["kind"] for d in decisions]==["uncovered_speech"]
+    assert rows[1]["source_text"]==foreground["source_text"]
+    assert rows[1]["source_lineage"]["native_occurrence_ids"]==[]
+
+
 def test_repetition_is_not_global_string_dedup_and_one_independent_segment_cannot_be_spent_twice():
     c=native()
     a=obs("a","另外一句",7,8)
@@ -161,6 +176,22 @@ def test_repeated_occurrence_split_keeps_original_id_and_native_interval():
     del orphaned["source_interpretation"]
     with pytest.raises(ValueError,match="ledger missing"):
         rt.validate_interpretation(orphaned)
+    for row in orphaned["utterances"]:
+        row.pop("source_lineage",None)
+    with pytest.raises(ValueError,match="ledger missing"):
+        rt.validate_interpretation(orphaned)
+    wrong_kind=deepcopy(interpreted)
+    wrong_kind["source_interpretation"]["decisions"][0]["kind"]="secondary_speech"
+    with pytest.raises(ValueError,match="decision lineage mismatch"):
+        rt.validate_interpretation(wrong_kind)
+    wrong_origin=deepcopy(interpreted)
+    wrong_origin["source_interpretation"]["decisions"][0]["native_id"]="event-00001"
+    with pytest.raises(ValueError,match="decision lineage mismatch"):
+        rt.validate_interpretation(wrong_origin)
+    aliased=deepcopy(interpreted)
+    aliased["utterances"][0]["utterance_id"]="unrelated"
+    with pytest.raises(ValueError,match="aliases native occurrence"):
+        rt.validate_interpretation(aliased)
     inconsistent=deepcopy(interpreted)
     inconsistent["source_interpretation"]["decisions"]=[]
     with pytest.raises(ValueError,match="decision inventory mismatch"):
@@ -285,6 +316,31 @@ def test_public_pipeline_consumes_interpreted_source_and_rerenders_offline(tmp_p
     replay=pipeline.generate_subtitles(output_dir=out,config=replace(cfg,re_render_only=True))
     assert all(Path(replay["files"][fmt]).read_bytes()==data for fmt,data in files.items())
     assert replay["cue_lineage"]==result["cue_lineage"]
+
+
+@pytest.mark.parametrize("raw,count",[
+    ("[1][S01]测试对话[2]",100),
+    ("[1][S01][2]",100),
+    ("[1][S01]测试对话[2][3][S01",4096),
+])
+def test_supplementary_contract_cannot_be_rendered_by_public_consumers(tmp_path,raw,count):
+    from nvidia_transcribe.subtitles import render_subtitles
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    g={"text":raw,"generated_tokens":count,"max_new_tokens":4096,
+       "prompt_len":200,"max_input_tokens":131072}
+    c=build_native_recording({"path":"crop.wav"},"zh",{"model":"test"},g,30.,"audio",
+                             supplementary=True)
+    with pytest.raises(ValueError,match="Supplementary MOSS observation"):
+        render_subtitles(c,output_dir=tmp_path,episode_stem="crop")
+    path=tmp_path/"translated.contract.json"
+    path.write_text(json.dumps(c))
+    cfg=pipeline.SubtitlePipelineConfig(re_render_only=True,
+        translation=TranslationConfig(backend="none"),translation_review=TranslationReviewConfig(profile="off"))
+    with pytest.raises(ValueError,match="Supplementary MOSS observation"):
+        pipeline.generate_subtitles(output_dir=tmp_path,config=cfg)
+    assert not list(tmp_path.glob("*.srt")) and not list(tmp_path.glob("*.ass"))
 
 
 def test_separation_requires_local_pointer_and_exact_stem_bytes(tmp_path):

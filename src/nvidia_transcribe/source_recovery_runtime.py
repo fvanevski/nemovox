@@ -224,10 +224,17 @@ def build_interpretation(recording, rows, decisions, *, acquisition):
 
 def validate_interpretation(contract):
     """Validate immutable origin and selected row identity for offline consumers."""
+    native_header=contract.get("native_dialogue") or {}
+    if "supplementary_observation" in native_header:
+        raise ValueError("Supplementary MOSS observation cannot be rendered as a recording")
     ledger=contract.get("source_interpretation")
     if ledger is None:
-        if any((r.get("source_lineage") or {}).get("policy")==policy.POLICY
-               for r in contract.get("utterances",[])):
+        quality=contract.get("source_quality") or {}
+        if ("source_recovery" in quality or
+                any((r.get("source_lineage") or {}).get("policy")==policy.POLICY
+                    or (r.get("timestamp_provenance") or {}).get("speaker_scope")=="interpreted_occurrence"
+                    or r.get("alignment_status")=="source_interpreted"
+                    for r in contract.get("utterances",[]))):
             raise ValueError("Source interpretation ledger missing")
         return
     if ledger.get("schema")!=SCHEMA or ledger.get("policy")!=policy.POLICY:
@@ -242,12 +249,44 @@ def validate_interpretation(contract):
     by_id={r["id"]:r for r in native}
     rows=contract["utterances"]
     ids=[r["id"] for r in rows]
-    if len(ids)!=len(set(ids)) or not set(by_id)<=set(ids):
-        raise ValueError("Source interpretation loses or duplicates native occurrence")
+    if (len(ids)!=len(set(ids)) or not set(by_id)<=set(ids)
+            or any(r.get("utterance_id") not in (None,r["id"]) for r in rows)):
+        raise ValueError("Source interpretation loses, duplicates or aliases native occurrence")
     changed={r["id"] for r in rows if r.get("source_lineage")}
     decided=[uid for decision in ledger["decisions"] for uid in decision["interpreted_ids"]]
     if len(decided)!=len(set(decided)) or set(decided)!=changed:
         raise ValueError("Source interpretation decision inventory mismatch")
+    selected={r["id"]:r for r in rows}
+    kinds={"split":"repeated_occurrence_split","retiming":"corroborated_retiming",
+           "speaker_reassignment":"provisional_speaker_reassignment",
+           "secondary_speech":"secondary_speech","uncovered_speech":"uncovered_speech"}
+    for decision in ledger["decisions"]:
+        kind=decision.get("kind")
+        outputs=decision["interpreted_ids"]
+        origin=decision.get("native_id")
+        if kind in {"secondary_speech","uncovered_speech"}:
+            valid=(len(outputs)==1 and origin is None and outputs[0] not in by_id)
+            expected_origins=[]
+        elif kind in {"split","retiming","speaker_reassignment"}:
+            valid=(origin in by_id and len(outputs)==(2 if kind=="split" else 1)
+                   and outputs[0]==origin and all(uid not in by_id for uid in outputs[1:]))
+            expected_origins=[origin]
+        else:
+            valid=False
+            expected_origins=[]
+        if (not valid or any(selected[uid]["source_lineage"].get("kind")!=kinds.get(kind)
+                             or selected[uid]["source_lineage"].get("native_occurrence_ids")!=expected_origins
+                             for uid in outputs)):
+            raise ValueError("Source interpretation decision lineage mismatch")
+    quality=contract.get("source_quality") or {}
+    if "source_recovery" in quality:
+        summary=quality["source_recovery"]
+        if (summary.get("decisions")!=ledger["decisions"]
+                or quality.get("applied_corrections")!=len(ledger["decisions"])
+                or quality.get("selected_source_sha256")!=ledger["selected_source_sha256"]):
+            raise ValueError("Source recovery report disagrees with interpretation")
+    if ledger.get("effective_speaker_ids")!=list(dict.fromkeys(r["speaker_id"] for r in rows)):
+        raise ValueError("Effective speaker inventory mismatch")
     duration=contract["native_dialogue"]["decoded_duration_s"]
     for r in rows:
         uid=r["id"]

@@ -109,6 +109,15 @@ def _read_transcription_contract_snapshot(path: Path) -> tuple[dict, bytes]:
     if any(not isinstance(item, dict) or not isinstance(item.get("source_text"), str)
            for item in value["utterances"]):
         raise ValueError("Every contract utterance must contain source_text.")
+    # A transcription import must not promote a supplementary hypothesis or
+    # a downstream selected interpretation into a native recording archive.
+    from nvidia_transcribe.moss_recording import is_moss_contract, validate_moss_contract
+    from nvidia_transcribe.source_recovery_runtime import validate_interpretation
+    if value.get("source_interpretation") is not None:
+        raise ValueError("Import the original native recording, not its downstream interpretation.")
+    validate_interpretation(value)
+    if is_moss_contract(value):
+        validate_moss_contract(value)
     return value, raw
 
 

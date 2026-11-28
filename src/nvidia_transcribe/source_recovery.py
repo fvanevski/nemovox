@@ -365,12 +365,18 @@ def reconcile(recording, cases, speech, overlaps):
                             for n in w["reasons"]) and covered(iv,overlaps)>=.2
             if active:
                 # A candidate cannot simply replace a differently recognized
-                # primary line. Require another crop voice concurrent with it,
-                # corresponding to an already observed native occurrence.
+                # primary line. An inferred insertion is not an independent
+                # native foreground anchor for another inferred insertion.
+                # Native-origin timing corrections retain their origin.
+                native_active = [
+                    r for r in active if r["id"] in by_id or
+                    any(uid in by_id for uid in
+                        (r.get("source_lineage") or {}).get("native_occurrence_ids", []))
+                ]
                 secondary = secondary and any(
                     other["speaker_id"] != m["speaker_id"]
                     and overlap(interval(other),iv)>=.15
-                    and any(near_duplicate(other,r) for r in active)
+                    and any(near_duplicate(other,r) for r in native_active)
                     for other in case["moss"])
                 if not secondary:
                     continue
