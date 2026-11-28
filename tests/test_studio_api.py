@@ -323,6 +323,20 @@ def test_contract_import_rejects_supplementary_recording(client,text,count):
     assert "Supplementary MOSS observation" in response.json()["detail"]
 
 
+@pytest.mark.parametrize("metadata",[
+    {"source_interpretation":{}},
+    {"native_dialogue":42},
+    {"model_provenance":[]},
+])
+def test_invalid_contract_authority_is_a_client_error(client,metadata):
+    c,media,_secret,_settings=client
+    path=media/"recording.contract.json"
+    path.write_text(json.dumps({"utterances":[],**metadata}))
+    response=c.post("/api/jobs",json={
+        "source":{"kind":"contract","value":str(path)},"task":"transcription"})
+    assert response.status_code==422,response.text
+
+
 def test_contract_transcription_import_and_empty_contract(client):
     c, media, _secret, settings = client
     contract = media / "recording.contract.json"

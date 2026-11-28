@@ -115,6 +115,12 @@ def _read_transcription_contract_snapshot(path: Path) -> tuple[dict, bytes]:
     from nvidia_transcribe.source_recovery_runtime import validate_interpretation
     if value.get("source_interpretation") is not None:
         raise ValueError("Import the original native recording, not its downstream interpretation.")
+    if value.get("model_provenance") is not None and not isinstance(value["model_provenance"],dict):
+        raise ValueError("Invalid recording model provenance.")
+    for row in value["utterances"]:
+        for key in ("source_lineage","timestamp_provenance"):
+            if row.get(key) is not None and not isinstance(row[key],dict):
+                raise ValueError(f"Invalid recording {key}.")
     validate_interpretation(value)
     if is_moss_contract(value):
         validate_moss_contract(value)

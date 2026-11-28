@@ -224,9 +224,12 @@ def build_interpretation(recording, rows, decisions, *, acquisition):
 
 def validate_interpretation(contract):
     """Validate immutable origin and selected row identity for offline consumers."""
+    for key in ("native_dialogue","source_quality","source_interpretation"):
+        if contract.get(key) is not None and not isinstance(contract[key],dict):
+            raise ValueError(f"Invalid {key} contract metadata")
     native_header=contract.get("native_dialogue") or {}
     if "supplementary_observation" in native_header:
-        raise ValueError("Supplementary MOSS observation cannot be rendered as a recording")
+        raise ValueError("Supplementary MOSS observation cannot be used as a recording or subtitle contract")
     ledger=contract.get("source_interpretation")
     if ledger is None:
         quality=contract.get("source_quality") or {}
@@ -281,7 +284,7 @@ def validate_interpretation(contract):
     quality=contract.get("source_quality") or {}
     if "source_recovery" in quality:
         summary=quality["source_recovery"]
-        if (summary.get("decisions")!=ledger["decisions"]
+        if (not isinstance(summary,dict) or summary.get("decisions")!=ledger["decisions"]
                 or quality.get("applied_corrections")!=len(ledger["decisions"])
                 or quality.get("selected_source_sha256")!=ledger["selected_source_sha256"]):
             raise ValueError("Source recovery report disagrees with interpretation")

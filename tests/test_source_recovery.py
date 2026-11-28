@@ -188,6 +188,18 @@ def test_repeated_occurrence_split_keeps_original_id_and_native_interval():
     wrong_origin["source_interpretation"]["decisions"][0]["native_id"]="event-00001"
     with pytest.raises(ValueError,match="decision lineage mismatch"):
         rt.validate_interpretation(wrong_origin)
+    report_bound=deepcopy(interpreted)
+    ledger=report_bound["source_interpretation"]
+    report_bound["source_quality"].update(source_recovery={"decisions":deepcopy(decisions)},
+        selected_source_sha256=ledger["selected_source_sha256"],applied_corrections=len(decisions))
+    rt.validate_interpretation(report_bound)
+    report_bound["source_quality"]["source_recovery"]["decisions"]=[]
+    with pytest.raises(ValueError,match="report disagrees"):
+        rt.validate_interpretation(report_bound)
+    wrong_inventory=deepcopy(interpreted)
+    wrong_inventory["source_interpretation"]["effective_speaker_ids"]=[]
+    with pytest.raises(ValueError,match="Effective speaker inventory"):
+        rt.validate_interpretation(wrong_inventory)
     aliased=deepcopy(interpreted)
     aliased["utterances"][0]["utterance_id"]="unrelated"
     with pytest.raises(ValueError,match="aliases native occurrence"):
