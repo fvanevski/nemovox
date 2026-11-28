@@ -107,6 +107,9 @@ class ReviewEvidenceProvider:
                          "visual_resource": visual_resource.fingerprint() if visual_resource else None,
                          "acoustic_resource": acoustic_resource.fingerprint() if acoustic_resource else None,
                          "max_frames": max_frames, "visual_thinking_budget": visual_thinking_budget}
+        interpretation = contract.get("source_interpretation") or {}
+        if interpretation.get("decisions"):
+            self.identity["selected_source_sha256"] = interpretation["selected_source_sha256"]
         # Lazy, content-bound stream selection. Keep the existing identity for
         # equivalent historical media; validate actual receipt compatibility.
         self._visual_streams = {}

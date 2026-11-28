@@ -303,6 +303,40 @@ def test_cancel_process_group_and_env_forwarding(tmp_path: Path, monkeypatch: py
         app.state.runner.executor.shutdown(wait=False, cancel_futures=True)
 
 
+@pytest.mark.parametrize("text,count",[
+    ("[1][S01]测试对话[2]",100),
+    ("[1][S01][2]",100),
+    ("[1][S01]测试对话[2][3][S01",4096),
+])
+def test_contract_import_rejects_supplementary_recording(client,text,count):
+    from nvidia_transcribe.moss_recording import build_native_recording
+    c,media,_secret,settings=client
+    g={"text":text,"generated_tokens":count,"max_new_tokens":4096,
+       "prompt_len":200,"max_input_tokens":131072}
+    observation=build_native_recording({"path":"crop.wav"},"zh",{"model":"test"},
+                                      g,30.,"audio",supplementary=True)
+    path=media/"recording.contract.json"
+    path.write_text(json.dumps(observation))
+    response=c.post("/api/jobs",json={
+        "source":{"kind":"contract","value":str(path)},"task":"transcription"})
+    assert response.status_code==422,response.text
+    assert "Supplementary MOSS observation" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("metadata",[
+    {"source_interpretation":{}},
+    {"native_dialogue":42},
+    {"model_provenance":[]},
+])
+def test_invalid_contract_authority_is_a_client_error(client,metadata):
+    c,media,_secret,_settings=client
+    path=media/"recording.contract.json"
+    path.write_text(json.dumps({"utterances":[],**metadata}))
+    response=c.post("/api/jobs",json={
+        "source":{"kind":"contract","value":str(path)},"task":"transcription"})
+    assert response.status_code==422,response.text
+
+
 def test_contract_transcription_import_and_empty_contract(client):
     c, media, _secret, settings = client
     contract = media / "recording.contract.json"

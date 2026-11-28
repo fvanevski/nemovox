@@ -6,6 +6,9 @@ Use `configs/model-resources.example.json` as the template for an ignored local 
 - `riva_translation`: `riva_worker`, local checkpoint_path, worker_python, device cuda:0.
 - `source_refinement`, `text_translation`, `translation_review`: named `openai_chat` endpoint/model resources; optional api_key_env. Source refinement is only an explicit imported-contract operation, not native recognition.
 - Optional `speech_activity`: `firered_aed`, model identifier, local checkpoint_path, worker_python, explicit cpu. No default binding.
+- Optional `source_overlap`: `pyannote_powerset`, local segmentation checkpoint file and explicit CPU worker.
+- Optional `source_challenger`: `whisper_challenger`, local CTranslate2 snapshot and explicit CPU worker.
+- Optional `source_voice`: `wespeaker_embedding`, local embedding checkpoint file and explicit CPU worker. See [source recovery](../source-reconstruction/SOURCE_RECOVERY.md) for complete bindings and admission rules.
 
 Text environment overrides TEXT_BASE_URL/TEXT_MODEL apply to the default text binding. Explicit CLI text overrides are last. Never store credentials in config. Unsupported fields or adapters fail closed. Remove retired ASR endpoint env settings and old resource definitions from a private migrated config before using the promoted version.
 
@@ -15,7 +18,7 @@ Optional detector example, add to resources and map roles.speech_activity to its
 {"adapter":"firered_aed","model":"FireRedTeam/FireRedVAD","checkpoint_path":"/local/admitted/AED","worker_python":"/local/isolated/bin/python","device":"cpu"}
 ```
 
-Use `assess-source ORIGINAL_MEDIA --recording-contract PATH --output-dir DIR --activity` or explicit `generate-subtitles --source-quality on` with original media. Assessment is non-destructive; no automatic challenge or correction.
+Use `assess-source ORIGINAL_MEDIA --recording-contract PATH --output-dir DIR --activity` for non-destructive assessment. Subtitle generation with `--source-quality auto` or `on` and the complete configured recovery role set may additionally acquire bounded evidence and produce an interpreted source contract before translation. Without complete recovery roles, `on` performs explicit activity assessment and `auto` uses geometry.
 
 ## Adaptive review resources
 

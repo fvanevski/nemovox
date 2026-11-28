@@ -661,6 +661,8 @@ def render_subtitles(
     presentation_observations: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Render SRT and/or ASS subtitles directly from a translated or refined contract."""
+    from nvidia_transcribe.source_recovery_runtime import validate_interpretation
+    validate_interpretation(contract)
     cfg = config or SubtitleConfig()
     utterances = contract.get("utterances") or []
     connected_units.validate_selected_units(utterances, require_complete=(
@@ -792,7 +794,12 @@ def render_subtitles(
                         "source_start": row.get("raw_source_start"), "source_end": row.get("raw_source_end")})
                         if (row.get("timestamp_provenance") or {}).get("timing_source") == "viewing_validation_overlay"
                         else connected_units.interval(row))
+                    source_lineage = row.get("source_lineage") or {}
+                    interpreted = source_lineage.get("policy") == "source-recovery/v1"
+                    if interpreted:
+                        actual = source_lineage.get("native_interval")
                     lineage.append({"occurrence_id": uid,
+                        **({"source_interpretation": source_lineage} if interpreted else {}),
                         "display_occurrence_ids": ids,
                         "display_event_id": cue.display_order,
                         "translation_unit_id": cue.translation_unit_id,

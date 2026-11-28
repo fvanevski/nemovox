@@ -225,3 +225,109 @@ def test_resource_identity_and_str_media_path_hashing(tmp_path, monkeypatch):
     c = build("[1][S01]Bonjour[2]")
     c["source"]["content_sha256"] = moss.compute_file_sha256(media)
     moss.validate_moss_contract(c, media_path=str(media))
+
+def test_supplementary_nonlexical_spans_preserve_raw_ordinals_and_strict_primary():
+    raw = "[0.1][S01][0.3][1][S02]Hello[2][3][S01]  [4][5][S02]Hello[6]"
+    with pytest.raises(moss.DialogueGrammarError):
+        moss.parse_dialogue(raw,30.)
+    c=moss.build_native_recording({"path":"clip.wav"},"en",{"model":"local"},
+        generation(raw),30.,"audio",supplementary=True)
+    moss.validate_moss_contract(c,supplementary=True)
+    with pytest.raises(ValueError,match="not interchangeable"):
+        moss.validate_moss_contract(c)
+    rows=c["utterances"]
+    assert [r["id"] for r in rows]==["event-00001","event-00003"]
+    assert [r["source_text"] for r in rows]==["Hello","Hello"]
+    receipt=c["native_dialogue"]["supplementary_observation"]
+    assert receipt["status"]=="lexical_observations"
+    assert receipt["absence_of_speech_verified"] is False
+    assert [r["native_event_index"] for r in receipt["nonlexical_spans"]]==[0,2]
+    assert [raw[s:e] for s,e in (r["raw_character_span"] for r in receipt["nonlexical_spans"])]==[
+        "[0.1][S01][0.3]","[3][S01]  [4]"]
+    assert c["native_dialogue"]["generation_sha256"]==moss._digest(generation(raw))
+
+
+@pytest.mark.parametrize("raw,status,count",[
+    ("[1][S01][2][2][S01][3]","no_lexical_observations",2),
+    ("","no_lexical_observations",0),
+    ("[1][S01]Hello[2] trailing","rejected_grammar",0),
+    ("[1][S01][2][3][S02]incomplete","rejected_grammar",1),
+    ("[1][S01]Hello[S02]world[2]","rejected_grammar",0),
+])
+def test_supplementary_empty_or_malformed_never_promotes_partial_lexical_text(raw,status,count):
+    c=moss.build_native_recording({"path":"clip.wav"},"en",{"model":"local"},
+        generation(raw),30.,"audio",supplementary=True)
+    moss.validate_moss_contract(c,supplementary=True)
+    assert c["utterances"]==[]
+    receipt=c["native_dialogue"]["supplementary_observation"]
+    assert receipt["status"]==status and len(receipt["nonlexical_spans"])==count
+    assert bool(receipt["grammar_error"])==(status=="rejected_grammar")
+
+
+def test_supplementary_capacity_is_rejected_not_salvaged_and_primary_still_fails():
+    g=generation("[1][S01]Hello[2][2][S01][3][3][S01",4096)
+    args=({"path":"clip.wav"},"en",{"model":"local"},g,30.,"audio")
+    with pytest.raises(ValueError,match="capacity"):
+        moss.build_native_recording(*args)
+    c=moss.build_native_recording(*args,supplementary=True)
+    moss.validate_moss_contract(c,supplementary=True)
+    assert c["utterances"]==[]
+    r=c["native_dialogue"]["supplementary_observation"]
+    assert r["status"]=="rejected_capacity"
+    assert r["capacity"]=={"generated_tokens":4096,"max_new_tokens":4096}
+    assert r["absence_of_speech_verified"] is False
+    assert r["nonlexical_spans"]==[] and r["grammar_error"] is None
+    assert c["native_dialogue"]["generation_sha256"]==moss._digest(g)
+    for bad in ({"generated_tokens":4097},{"generated_tokens":None},{"generated_tokens":True},
+                {"max_new_tokens":0,"generated_tokens":0},{"prompt_len":0},{"text":None}):
+        invalid={**g,**bad}
+        with pytest.raises(ValueError,match="accounting"):
+            moss.build_native_recording(*args[:3],invalid,*args[4:],supplementary=True)
+    r["capacity"]["generated_tokens"]=4095
+    with pytest.raises(ValueError,match="capacity rejection"):
+        moss.validate_moss_contract(c,supplementary=True)
+
+
+@pytest.mark.parametrize("raw,status",[
+    ("[1][S01][2][2][S02]Hello[3]","lexical_observations"),
+    ("[1][S01][2]","no_lexical_observations"),
+    ("[1][S01]Hello[2] unconsumed","rejected_grammar"),
+    ("[1][S01]Hello[2][2][S01","rejected_capacity"),
+])
+def test_supplementary_worker_checkpoint_replays_disposition_without_inference(tmp_path,monkeypatch,raw,status):
+    media_path=tmp_path/"input.wav"
+    media_path.write_bytes(b"input")
+    media=SimpleNamespace(path=str(media_path),duration_s=30.,
+        to_dict=lambda:{"path":str(media_path),"duration_s":30.})
+    monkeypatch.setattr(moss,"probe_media",lambda *a,**k:media)
+    monkeypatch.setattr(moss,"_resource_identity",lambda r:{"model":"test"})
+    def extract(*a,**kw):
+        kw["out_wav"].write_bytes(b"wav")
+        return 30.
+    monkeypatch.setattr(moss,"extract_wav_segment",extract)
+    monkeypatch.setattr(moss,"validate_wav_file",lambda *a,**k:(30.,"pcm"))
+    calls=[]
+    @contextmanager
+    def lease(**kwargs):
+        calls.append("lease")
+        yield
+    def run(args,**kwargs):
+        calls.append("inference")
+        Path(args[args.index("--output")+1]).write_text(json.dumps(
+            generation(raw,4096 if status=="rejected_capacity" else 120)))
+    monkeypatch.setattr(moss.subprocess,"run",run)
+    options=dict(output_dir=tmp_path/"out",resource=SimpleNamespace(adapter="moss_events",
+        name="moss",checkpoint_path=str(tmp_path),worker_python="python"),
+        lifecycle=SimpleNamespace(worker=lease),source_language="en",supplementary=True)
+    first=moss.process_moss_media(media_path,**options)
+    replay=moss.process_moss_media(media_path,**options)
+    assert first["contract"]==replay["contract"]
+    assert first["contract"]["native_dialogue"]["supplementary_observation"]["status"]==status
+    assert replay["resume"]=="reused" and calls==["lease","inference"]
+    with pytest.raises(ValueError,match="identity mismatch"):
+        moss.process_moss_media(media_path,**{**options,"supplementary":False})
+    Path(first["native_generation_path"]).write_text("{}")
+    with pytest.raises(ValueError,match="identity mismatch"):
+        moss.process_moss_media(media_path,**options)
+    assert calls==["lease","inference"]
+
