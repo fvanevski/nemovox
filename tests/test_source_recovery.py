@@ -1,0 +1,253 @@
+"""CPU regression coverage of source interpretation, admission and lineage."""
+from copy import deepcopy
+from dataclasses import replace
+import json
+from pathlib import Path
+import wave
+
+import pytest
+
+from nvidia_transcribe import source_recovery as p
+from nvidia_transcribe import source_recovery_runtime as rt
+from nvidia_transcribe.media import compute_file_sha256
+from nvidia_transcribe.moss_recording import build_native_recording
+from nvidia_transcribe.source_assessment import assess_native_dialogue
+from nvidia_transcribe.model_resources import load_model_resources, ResourceConfigError
+
+
+def native(text="[2][S0]原始对话[5]", duration=30.,source=None):
+    g={"text":text,"generated_tokens":100,"max_new_tokens":4096,
+       "prompt_len":200,"max_input_tokens":131072}
+    return build_native_recording(source or {"path":"clip.wav","content_sha256":"media",
+            "selected_audio_stream":0},"zh",{"model":"test"},g,duration,"audio")
+
+
+def obs(uid,text,s,e,speaker="S0",**extra):
+    return {"id":uid,"source_text":text,"source_start":s,"source_end":e,"speaker_id":speaker,**extra}
+
+
+def independent(uid,text,s,e,**extra):
+    return obs(uid,text,s,e,**{"no_speech_prob":.01,"avg_logprob":-.3,**extra})
+
+
+def case(moss,other,kind,span,ids=(),window=(0,20)):
+    return {"window":{"id":"window","start_sample":round(window[0]*p.RATE),
+                      "end_sample":round(window[1]*p.RATE),
+                      "reasons":[{"kind":kind,"interval":list(span),"native_ids":list(ids)}]},
+            "moss":moss,"independent":other}
+
+
+def test_overlap_nomination_inside_covered_native_dialogue_and_budget():
+    c=native("[1][S0]一段完整的对话[12]")
+    w,d=p.windows(c,assess_native_dialogue(c),[[3,3.8],[4.1,5]],[[1,12]])
+    assert any(n["kind"]=="overlap" and n["interval"]==[3,5]
+               for row in w for n in row["reasons"])
+    assert not any(n["kind"]=="gap" for row in w for n in row["reasons"])
+    long=native("[0][S0]原始对话[1000]",duration=1001.)
+    w,d=p.windows(long,assess_native_dialogue(long),[[i,i+.8] for i in range(10,950,8)],[[0,1000]])
+    assert len(w)<=p.MAX_WINDOWS
+    assert sum(r["end_sample"]-r["start_sample"] for r in w)<=p.MAX_SECONDS*p.RATE
+    assert d and all(r["end_sample"]-r["start_sample"]<=p.MAX_WINDOW_S*p.RATE for r in w)
+
+
+def test_gap_requires_positive_independent_lexical_and_activity_evidence():
+    c=native()
+    orig=deepcopy(c)
+    m=obs("m","额外的话",7,8)
+    other=independent("w","额外的话",6.9,8.1)
+    item=case([m],[other],"gap",(6.5,8.5))
+    rows,decisions=p.reconcile(c,[item],[[2,5],[6.7,8.2]],[])
+    assert len(rows)==2 and decisions[0]["kind"]=="uncovered_speech"
+    assert rows[1]["speaker_id"].startswith("unknown-recovered-")
+    assert rows[1]["source_lineage"]["native_occurrence_ids"]==[]
+    assert c==orig and rows[0]==orig["utterances"][0]
+    for bad,activity in [
+        (case([m],[independent("w","别的话",7,8)],"gap",(6.5,8.5)),[[2,9]]),
+        (item,[[2,5]]),
+        (case([obs("m","I think so",7,8)],[independent("w","I think so",7,8)],"gap",(6,9)),[[2,9]]),
+        (case([m],[independent("w","额外的话",7,8,no_speech_prob=.9)],"gap",(6,9)),[[2,9]]),
+    ]:
+        assert p.reconcile(c,[bad],activity,[])[0]==orig["utterances"]
+
+
+def test_secondary_requires_independent_overlap_and_distinct_concurrent_crop_voice():
+    c=native()
+    main=obs("main","原始对话",2,5,"S7")
+    second=obs("secondary","插进来的话",3,4,"S8")
+    other=independent("w","插进来的话",3.05,4.1)
+    item=case([main,second],[other],"overlap",(3,4))
+    rows,decisions=p.reconcile(c,[item],[[2,5]],[[3,4]])
+    assert len(rows)==2 and decisions[0]["kind"]=="secondary_speech"
+    assert rows[0]==c["utterances"][0]
+    assert rows[1]["speaker_id"] not in {"S7","S8","S0"}
+    assert p.reconcile(c,[item],[[2,5]],[])[0]==c["utterances"]
+    same=case([main,{**second,"speaker_id":"S7"}],[other],"overlap",(3,4))
+    assert p.reconcile(c,[same],[[2,5]],[[3,4]])[0]==c["utterances"]
+    only=case([second],[other],"overlap",(3,4))
+    assert p.reconcile(c,[only],[[2,5]],[[3,4]])[0]==c["utterances"]
+
+
+def test_repetition_is_not_global_string_dedup_and_one_independent_segment_cannot_be_spent_twice():
+    c=native()
+    a=obs("a","另外一句",7,8)
+    b=obs("b","另外一句",9,10)
+    item=case([a,b],[independent("one","另外一句",7,10)],"gap",(6,11))
+    # Long combined independent segment cannot establish two distinct additions.
+    rows,_=p.reconcile(c,[item],[[2,11]],[])
+    assert len(rows)<=2
+    item=case([a,b],[independent("one","另外一句",7,8),independent("two","另外一句",9,10)],"gap",(6,11))
+    rows,_=p.reconcile(c,[item],[[2,11]],[])
+    assert len(rows)==3
+    assert p.reconcile(c,[item,item],[[2,11]],[])[0]==rows
+
+
+def test_repeated_occurrence_split_keeps_original_id_and_native_interval():
+    c=native("[4][S0]等等[10][15][S1]其他对话[17]")
+    before=deepcopy(c)
+    a=obs("a","等等",4.2,5)
+    b=obs("b","等等",9,9.9)
+    item=case([a,b],[independent("x","等等",4.1,5.1),independent("y","等等",8.8,10)],
+              "timing",(4,10),["event-00000"])
+    rows,decisions=p.reconcile(c,[item],[[4,5.3],[8.7,10],[15,17]],[])
+    assert c==before and len(rows)==3
+    assert decisions[0]["kind"]=="split"
+    assert rows[0]["id"]=="event-00000" and rows[1]["id"].startswith("recovered-")
+    assert rows[0]["source_lineage"]["native_interval"]==[4.,10.]
+    assert rows[1]["source_lineage"]["native_occurrence_ids"]==["event-00000"]
+    assert rows[2]==c["utterances"][1]
+    assert all(not r["source_words"] for r in rows)
+    interpreted=rt.build_interpretation(c,rows,decisions,acquisition={})
+    rt.validate_interpretation(interpreted)
+    corrupted=deepcopy(interpreted)
+    corrupted["utterances"][0]["source_start"]+=.1
+    with pytest.raises(ValueError,match="identity mismatch"):
+        rt.validate_interpretation(corrupted)
+
+
+def test_retiming_requires_independent_boundary_agreement():
+    c=native("[4][S0]等等[10]")
+    m=obs("a","等等",7,9)
+    good=case([m],[independent("x","等等",6.9,9.1)],"timing",(4,10),["event-00000"])
+    rows,decisions=p.reconcile(c,[good],[[4,10]],[])
+    assert decisions[0]["kind"]=="retiming" and rows[0]["source_start"]==7
+    bad=case([m],[independent("x","等等",6,9)],"timing",(4,10),["event-00000"])
+    assert p.reconcile(c,[bad],[[4,10]],[])[0]==c["utterances"]
+
+
+def test_crop_clock_rejects_outside_and_untimed_segments():
+    w={"start_sample":10*p.RATE,"end_sample":13*p.RATE}
+    accepted,rejected=rt.project([independent("a","话",.5,1),
+                                   independent("b","话",2,3.3),
+                                   independent("c","话",None,None)],w,independent=True)
+    assert [(r["source_start"],r["source_end"]) for r in accepted]==[(10.5,11.)]
+    assert len(rejected)==2
+
+
+def test_multi_anchor_voice_proposal_is_local_and_provisional():
+    c=native("[1][S0]甲[2][3][S0]乙[4][5][S0]丙[6][7][S1]丁[8][9][S1]戊[10]")
+    rows=c["utterances"]
+    vectors={r["id"]:v for r,v in zip(rows,[[1.,0.],[0.,1.],[0.,1.],[1.,0.],[1.,0.]])}
+    advice=p.voice_advice(rows,vectors)
+    assert len(advice)==1 and advice[0]["status"]=="provisional_candidate"
+    selected,decisions=p.apply_voice_advice(c,rows,advice)
+    assert len(decisions)==1 and selected[0]["speaker_id"]=="S1"
+    assert selected[0]["source_lineage"]["native_speaker_id"]=="S0"
+    assert selected[0]["source_lineage"]["speaker_status"]=="provisional_multi_anchor_uncalibrated"
+    assert selected[1:]==rows[1:] and c["utterances"][0]["speaker_id"]=="S0"
+    assert p.voice_advice(rows,{rows[0]["id"]:[1,0],rows[3]["id"]:[1,0]})==[]
+    singleton=p.voice_advice(rows,{rows[0]["id"]:[1,0],rows[3]["id"]:[1,0],rows[4]["id"]:[1,0]})
+    assert singleton[0]["status"]=="advisory_uncalibrated"
+    assert p.apply_voice_advice(c,rows,singleton)[0]==rows
+
+
+def test_cpu_acoustic_resources_explicit_and_optional(tmp_path):
+    assert not rt.configured({}) and "source_overlap" not in load_model_resources(environ={}).roles
+    path=tmp_path/"resource.json"
+    spec={"adapter":"pyannote_powerset","model":"local","checkpoint_path":"/local/model",
+          "worker_python":"/local/python","device":"cpu"}
+    doc={"version":1,"resources":{"seg":spec},"roles":{"source_overlap":"seg"}}
+    path.write_text(json.dumps(doc))
+    assert load_model_resources(path,environ={}).resolve("source_overlap").device=="cpu"
+    doc["resources"]["seg"]["device"]="cuda:0"
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ResourceConfigError):
+        load_model_resources(path,environ={})
+
+
+def test_public_pipeline_consumes_interpreted_source_and_rerenders_offline(tmp_path,monkeypatch):
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    media=tmp_path/"clip.wav"
+    media.write_bytes(b"synthetic media")
+    c=native(source={"path":str(media),"content_sha256":compute_file_sha256(media),
+                     "selected_audio_stream":0,"duration_s":30.})
+    path=tmp_path/"recording.contract.json"
+    path.write_text(json.dumps(c))
+    original=path.read_bytes()
+    item=case([obs("m","额外的话",7,8)],[independent("w","额外的话",7,8)],"gap",(6,9))
+    rows,decisions=p.reconcile(c,[item],[[2,5],[6,9]],[])
+    selected=rt.build_interpretation(c,rows,decisions,acquisition={})
+    report={**c["source_quality"],"scope":"geometry_acoustic_activity_and_selective_recovery",
+            "applied_corrections":1}
+    calls=[]
+    def recover(*args,**kw):
+        calls.append(kw["media_path"])
+        return deepcopy(selected),deepcopy(report),"computed_activity"
+    monkeypatch.setattr(rt,"recover_source",recover)
+    cfg=pipeline.SubtitlePipelineConfig(translation=TranslationConfig(backend="none"),
+        translation_review=TranslationReviewConfig(profile="off"),
+        subtitles=SubtitleConfig(ass_layout="standard"),episode_stem="clip")
+    out=tmp_path/"out"
+    resources={role:object() for role in rt.REQUIRED_ROLES}
+    result=pipeline.generate_subtitles(media,recording_contract_path=path,output_dir=out,
+                                       config=cfg,lifecycle=object(),lifecycle_resources=resources)
+    assert calls==[media] and path.read_bytes()==original
+    translated=json.loads((out/"translated.contract.json").read_text())
+    assert len(translated["utterances"])==2
+    assert len(translated["source_interpretation"]["native_utterances"])==1
+    assert "额外的话" not in (out/"raw_source_transcript.txt").read_text()
+    assert "额外的话" in (out/"refined_source_transcript.txt").read_text()
+    row=next(r for r in result["cue_lineage"] if r["occurrence_id"].startswith("recovered-"))
+    assert row["actual_event_interval"] is None
+    assert row["effective_event_interval"]==[7,8]
+    files={fmt:Path(result["files"][fmt]).read_bytes() for fmt in ("srt","ass")}
+    monkeypatch.setattr(rt,"recover_source",lambda *a,**k:pytest.fail("offline inference"))
+    replay=pipeline.generate_subtitles(output_dir=out,config=replace(cfg,re_render_only=True))
+    assert all(Path(replay["files"][fmt]).read_bytes()==data for fmt,data in files.items())
+    assert replay["cue_lineage"]==result["cue_lineage"]
+
+
+def test_separation_requires_local_pointer_and_exact_stem_bytes(tmp_path):
+    from nvidia_transcribe._source_separation_worker import checkpoint_file
+    from scripts.qualify_source_separation import validate_stems
+    (tmp_path/"last_best_checkpoint").write_text("../outside")
+    with pytest.raises(ValueError,match="filename"):
+        checkpoint_file(tmp_path)
+    (tmp_path/"last_best_checkpoint").write_text("model.pt")
+    (tmp_path/"model.pt").write_bytes(b"local")
+    assert checkpoint_file(tmp_path).name=="model.pt"
+    case_dir=tmp_path/"case"
+    case_dir.mkdir()
+    def write_wav(path):
+        with wave.open(str(path),"wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(p.RATE)
+            f.writeframes(b"\0\0"*16)
+    source=tmp_path/"input.wav"
+    write_wav(source)
+    stems=[]
+    for i in range(2):
+        path=case_dir/f"stem-{i}.wav"
+        write_wav(path)
+        stems.append({"id":f"stem-{i}","name":path.name,
+                      "samples":16,"sha256":compute_file_sha256(path)})
+    receipt={"cases":{"case":{"device":"cpu","input_sha256":compute_file_sha256(source),
+                              "samples":16,"stems":stems}}}
+    items=[{"id":"case","path":str(source)}]
+    assert len(validate_stems(tmp_path,receipt,items,"cpu"))==2
+    (case_dir/"stem-0.wav").write_bytes(b"changed")
+    with pytest.raises(ValueError,match="digest mismatch"):
+        validate_stems(tmp_path,receipt,items,"cpu")
