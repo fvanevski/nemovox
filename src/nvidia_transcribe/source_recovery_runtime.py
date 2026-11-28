@@ -403,7 +403,9 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                  "moss_dispositions":[{"case_id":c["window"]["id"],
                     "observation":c["moss_disposition"]} for c in cases],
                  "overlap_intervals":overlaps,"voice_advice":advice,
-                 "status":"bounded_observations_not_global_truth"}
+                 "status":("bounded_observations_with_rejected_crops" if any(
+                     c["moss_disposition"]["status"].startswith("rejected_") for c in cases)
+                     else "bounded_observations_not_global_truth")}
     result=build_interpretation(recording,rows,decisions,acquisition=acquisition)
     report={**report,"scope":"geometry_acoustic_activity_and_selective_recovery",
             "applied_corrections":len(decisions),"selected_source_sha256":

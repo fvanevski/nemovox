@@ -132,20 +132,31 @@ def build_native_recording(source, language, resource_identity, generation, dura
     limit = generation.get("max_new_tokens")
     prompt = generation.get("prompt_len")
     input_limit = generation.get("max_input_tokens")
-    if (type(generated) is not int or type(limit) is not int or not 0 <= generated < limit
-            or type(prompt) is not int or type(input_limit) is not int or not 0 < prompt < input_limit):
-        raise ValueError("MOSS generation capacity reached or missing generation accounting")
+    if (type(generated) is not int or type(limit) is not int or not 0 <= generated <= limit
+            or limit <= 0 or type(prompt) is not int or type(input_limit) is not int
+            or not 0 < prompt < input_limit or not isinstance(generation.get("text"),str)
+            or not _number(duration) or duration <= 0):
+        raise ValueError("Invalid MOSS generation accounting or audio duration")
+    exhausted = generated == limit
+    if exhausted and not supplementary:
+        raise ValueError("MOSS generation capacity reached")
     nonlexical = [] if supplementary else None
     grammar_error = None
-    try:
-        rows = parse_dialogue(generation["text"], duration, nonlexical=nonlexical)
-    except DialogueGrammarError as exc:
-        if not supplementary:
-            raise
-        # No partial lexical salvage from a genuinely malformed generation.
-        # The raw generation and error remain replayable as rejected evidence.
+    if exhausted:
+        # A completed worker request at its token limit is a failed lexical
+        # observation, not a transport failure or evidence of absent speech.
+        # Never salvage a prefix or claim grammar completeness.
         rows = []
-        grammar_error = str(exc)
+    else:
+        try:
+            rows = parse_dialogue(generation["text"], duration, nonlexical=nonlexical)
+        except DialogueGrammarError as exc:
+            if not supplementary:
+                raise
+            # No partial lexical salvage from a genuinely malformed generation.
+            # The raw generation and error remain replayable as rejected evidence.
+            rows = []
+            grammar_error = str(exc)
     speakers = [{"speaker_id": label, "global_speaker_id": label, "local_speaker_ids": [label],
                  "identity_status": "anonymous_recording_request"}
                 for label in dict.fromkeys(row["speaker_id"] for row in rows)]
@@ -161,7 +172,9 @@ def build_native_recording(source, language, resource_identity, generation, dura
         warnings.append("Unlocalized MOSS events retained: " + ", ".join(invalid))
     if clipped:
         warnings.append("Native end quantization clamped: " + ", ".join(clipped))
-    if not rows:
+    if exhausted:
+        warnings.append("Supplementary generation exhausted; no lexical hypotheses admitted")
+    elif not rows:
         warnings.append("No recognized dialogue; absence of speech is not independently confirmed")
     result = build_recording_contract(
         source=source, source_language=language, language_provenance="explicit",
@@ -184,8 +197,10 @@ def build_native_recording(source, language, resource_identity, generation, dura
     if supplementary:
         result["native_dialogue"]["supplementary_observation"] = {
             "schema":"nemovox-supplementary-moss/v1",
-            "status":("rejected_grammar" if grammar_error else
+            "status":("rejected_capacity" if exhausted else "rejected_grammar" if grammar_error else
                       "lexical_observations" if rows else "no_lexical_observations"),
+            **({"capacity":{"generated_tokens":generated,"max_new_tokens":limit}}
+               if exhausted else {}),
             "nonlexical_spans":nonlexical,"grammar_error":grammar_error,
             "absence_of_speech_verified":False,
         }
@@ -236,10 +251,20 @@ def validate_moss_contract(contract, *, media_path=None, source_language=None, s
                 or observation.get("absence_of_speech_verified") is not False
                 or not isinstance(observation.get("nonlexical_spans"),list)
                 or observation.get("status") not in {"lexical_observations",
-                    "no_lexical_observations","rejected_grammar"}
+                    "no_lexical_observations","rejected_grammar","rejected_capacity"}
                 or bool(rows)!=(observation["status"]=="lexical_observations")
                 or bool(observation.get("grammar_error"))!=(observation["status"]=="rejected_grammar")):
             raise ValueError("Invalid supplementary MOSS observation disposition")
+        capacity=observation.get("capacity")
+        if observation["status"]=="rejected_capacity":
+            if (not isinstance(capacity,dict) or set(capacity)!={"generated_tokens","max_new_tokens"}
+                    or type(capacity["generated_tokens"]) is not int
+                    or type(capacity["max_new_tokens"]) is not int
+                    or not 0<capacity["generated_tokens"]==capacity["max_new_tokens"]
+                    or observation["nonlexical_spans"]):
+                raise ValueError("Invalid supplementary capacity rejection")
+        elif "capacity" in observation:
+            raise ValueError("Unexpected supplementary capacity receipt")
         indexes = [r["timestamp_provenance"]["native_event_index"] for r in rows]
         for span in observation["nonlexical_spans"]:
             if (span.get("status")!="empty_lexical_observation"
