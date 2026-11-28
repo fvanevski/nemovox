@@ -259,3 +259,61 @@ def test_separation_requires_local_pointer_and_exact_stem_bytes(tmp_path):
     (case_dir/"stem-0.wav").write_bytes(b"changed")
     with pytest.raises(ValueError,match="digest mismatch"):
         validate_stems(tmp_path,receipt,items,"cpu")
+
+def test_projection_quarantines_periodic_loops_and_overflows_without_discarding_short_repeats():
+    w={"start_sample":0,"end_sample":20*p.RATE}
+    repeated=[independent(str(i),"啊",float(i),float(i+1)) for i in range(8)]
+    rows=repeated+[independent("loop","我可以"*14,9,12),
+        independent("overrun","另外一句",12,29),
+        independent("repeat1","等等",13,14),
+        independent("repeat2","等等",15,16)]
+    valid,rejected=rt.project(rows,w,independent=True)
+    assert [r["id"] for r in valid]==["repeat1","repeat2"]
+    assert len(rejected)==10
+    assert sum(r["reason"]=="pathological_repetition_hypothesis" for r in rejected)==9
+    assert rows[0]["source_start"]==0
+
+
+def test_matching_cpu_acquisition_reuses_prior_receipt_without_worker(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    audio=tmp_path/"audio.wav"
+    audio.write_bytes(b"pcm")
+    prior=tmp_path/"previous"/"overlap.json"
+    output=tmp_path/"current"/"overlap.json"
+    ident={"asset":"same"}
+    key={"identity":ident,"inputs":{},"audio_sha256":rt.sha(audio)}
+    raw={"device":"cpu","result":{"intervals":[]}}
+    receipt={"key":key,"raw":raw,"digest":p.digest(raw)}
+    rt.atomic(prior,receipt)
+    monkeypatch.setattr(rt.subprocess,"run",lambda *a,**k:pytest.fail("new worker inference"))
+    assert rt.worker(SimpleNamespace(),ident,{"audio":str(audio)},output,True,
+                     prior_outputs=[prior])==raw["result"]
+    assert rt.read(output)==receipt
+    output.unlink()
+    rt.atomic(prior,{**receipt,"digest":"invalid"})
+    with pytest.raises(ValueError,match="Corrupt source evidence checkpoint"):
+        rt.worker(SimpleNamespace(),ident,{"audio":str(audio)},output,True,
+                  prior_outputs=[prior])
+
+
+def test_separation_energy_abstention_and_possible_bleed_are_not_admission(tmp_path):
+    from array import array
+    from scripts.qualify_source_separation import stem_energy,cross_stem_duplicates
+    stems=[]
+    for i,amp in enumerate((4000,100)):
+        path=tmp_path/f"stem-{i}.wav"
+        with wave.open(str(path),"wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(p.RATE)
+            f.writeframes(array("h",[amp,-amp]*16).tobytes())
+        stems.append({"id":str(i),"case_id":"case","path":str(path)})
+    evidence=stem_energy(stems)
+    assert not evidence["0"]["low_energy_abstention"]
+    assert evidence["1"]["low_energy_abstention"]
+    a={"case_id":"case","stem_id":"stem-0","moss":[obs("a","重复的话",1,2)]}
+    b={"case_id":"case","stem_id":"stem-1","moss":[obs("b","重复的话",1.1,2.1)]}
+    assert cross_stem_duplicates([a,b])[0]["status"]=="possible_bleed"
+    b["moss"][0]["source_start"],b["moss"][0]["source_end"]=3,4
+    assert cross_stem_duplicates([a,b])==[]
+

@@ -400,6 +400,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
             raise ValueError("Source recovery resource changed during acquisition")
     acquisition={"binding_sha256":policy.digest(binding),"windows":windows,"deferred":deferred,
                  "case_observations_sha256":policy.digest(cases),
+                 "moss_dispositions":[{"case_id":c["window"]["id"],
+                    "observation":c["moss_disposition"]} for c in cases],
                  "overlap_intervals":overlaps,"voice_advice":advice,
                  "status":"bounded_observations_not_global_truth"}
     result=build_interpretation(recording,rows,decisions,acquisition=acquisition)
