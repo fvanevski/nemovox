@@ -24,6 +24,9 @@ class ResourceConfigError(ValueError):
 ROLE_ADAPTERS: dict[str, frozenset[str]] = {
     "asr": frozenset({"moss_events"}),
     "speech_activity": frozenset({"firered_aed"}),
+    "source_overlap": frozenset({"pyannote_powerset"}),
+    "source_challenger": frozenset({"whisper_challenger"}),
+    "source_voice": frozenset({"wespeaker_embedding"}),
     "source_refinement": frozenset({"openai_chat"}),
     "text_translation": frozenset({"openai_chat"}),
     "translation_review": frozenset({"openai_chat"}),
@@ -35,6 +38,9 @@ RESOURCE_FIELDS = frozenset({"adapter", "model", "endpoint", "checkpoint_path", 
 # suggesting it controls inference (particularly device and credential settings).
 _ADAPTER_FIELDS = {
     "firered_aed": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
+    "pyannote_powerset": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
+    "whisper_challenger": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
+    "wespeaker_embedding": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
     "moss_events": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
     "openai_chat": frozenset({"adapter", "endpoint", "model", "api_key_env"}),
     "riva_worker": frozenset({"adapter", "checkpoint_path", "worker_python", "device"}),
@@ -133,6 +139,10 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
     if adapter == "firered_aed" and not (spec.get("model") and spec.get("checkpoint_path")
             and spec.get("worker_python") and spec.get("device") == "cpu"):
         raise ResourceConfigError("FireRed AED requires model, local checkpoint_path, worker_python and explicit cpu")
+    if adapter in {"pyannote_powerset", "whisper_challenger", "wespeaker_embedding"} and not (
+            spec.get("model") and spec.get("checkpoint_path") and spec.get("worker_python")
+            and spec.get("device") == "cpu"):
+        raise ResourceConfigError("Source acoustic evidence requires model, local checkpoint_path, worker_python and explicit cpu")
     env_name = spec.get("api_key_env")
     if env_name and not _ENV.fullmatch(env_name):
         raise ResourceConfigError(f"Resource {name!r} api_key_env must name an environment variable")
@@ -254,7 +264,7 @@ def load_model_resources(
     validated = {name: _validate_resource(name, spec) for name, spec in resources.items()}
     registry = ModelResources(resources=validated, roles=roles, visual_inherits_review=visual_inherits_review)
     for role in ROLE_ADAPTERS:
-        if role == "speech_activity" and role not in roles:
+        if role in {"speech_activity", "source_overlap", "source_challenger", "source_voice"} and role not in roles:
             continue
         registry.resolve(role)
     return registry

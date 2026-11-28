@@ -51,7 +51,7 @@ class SubtitlePipelineConfig:
     resume_translation: bool = True
     resume_translation_review: bool = True
     re_render_only: bool = False
-    source_quality: str = "auto"  # auto: native geometry; on: explicit acoustic activity assessment
+    source_quality: str = "auto"  # configured selective recovery; otherwise native geometry
     validation_overlay_path: str | Path | None = None
     review_evidence: str = "auto"
     visual_max_frames: int = 6
@@ -151,10 +151,15 @@ def generate_subtitles(
     native_source = not cfg.re_render_only and (
         retained_contract is None or is_moss_contract(retained_contract))
     retained_canonical = False
+    from nvidia_transcribe.source_recovery_runtime import configured, recover_source, validate_interpretation
+    source_recovery_enabled = (native_source and cfg.source_quality != "off"
+                               and media_path is not None and configured(lifecycle_resources))
     if native_source:
         if cfg.refinement.profile != "off":
             raise ValueError("Native dialogue preserves observed source wording; text-only source rewriting is unsupported")
         if retained_contract is not None:
+            if retained_contract.get("source_interpretation") is not None:
+                raise ValueError("Use the original native recording contract for source recovery; use offline rerender for selected translated output")
             validate_moss_contract(retained_contract, media_path=media_path, source_language=cfg.source_language)
         elif (asr_resource is None or getattr(asr_resource, "adapter", None) != "moss_events"
               or lifecycle is None):
@@ -251,6 +256,7 @@ def generate_subtitles(
             _event(skipped, "skipped", "Offline re-render uses retained contract")
         retained_contract_bytes = translated_path.read_bytes()
         translated_contract = json.loads(retained_contract_bytes)
+        validate_interpretation(translated_contract)
         ref_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         trans_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         review_summary: dict[str, Any] = {"status": "reused_translated_contract"}
@@ -300,7 +306,13 @@ def generate_subtitles(
 
         if native_source and cfg.source_quality != "off":
             _event("source_quality", "running", "Assessing observed dialogue coverage")
-            if cfg.source_quality == "on":
+            if source_recovery_enabled:
+                # An interrupted recovery cannot leave a stale successful render receipt.
+                (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
+                contract, report, quality_resume = recover_source(contract, media_path=media_path,
+                    resources=lifecycle_resources, lifecycle=lifecycle, output_dir=out_dir,
+                    resume=cfg.resume)
+            elif cfg.source_quality == "on":
                 report, quality_resume = assess_recording_activity(contract, media_path=media_path,
                     resource=lifecycle_resources["speech_activity"], output_dir=out_dir,
                     resume=cfg.resume)
@@ -310,7 +322,8 @@ def generate_subtitles(
             contract = {**contract, "source_quality": report}
             _atomic_write(out_dir / "source-quality.json", json.dumps(report, ensure_ascii=False, indent=2))
             _atomic_write(out_dir / "canonical-source.contract.json", json.dumps(contract, ensure_ascii=False, indent=2))
-            _event("source_quality", "complete", report["scope"] + "; no automatic source corrections")
+            _event("source_quality", "complete", report["scope"] +
+                   f"; {report.get('applied_corrections', 0)} admitted source decisions")
         else:
             _event("source_quality", "skipped", "Explicit skip or imported recording evidence")
         src_lang = contract.get("source_language") if native_source else cfg.source_language or contract.get("source_language")
@@ -457,7 +470,8 @@ def generate_subtitles(
                 )
             raise RuntimeError("Required contextual English review did not complete; "
                                "machine translations were preserved in translated.contract.json")
-        _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(translated_utts, "raw_source_text", "source_text"))
+        native_rows = (contract.get("source_interpretation") or {}).get("native_utterances", translated_utts)
+        _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(native_rows, "raw_source_text", "source_text"))
         _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(translated_utts, "refined_text", "source_text"))
         _atomic_write(out_dir / "final_english_subtitles.txt", _format_utterance_transcript_lines(translated_utts, "translated_text"))
 
@@ -467,6 +481,8 @@ def generate_subtitles(
 
     overlay_summary: dict[str, Any] = {"status": "none"}
     if cfg.validation_overlay_path is not None:
+        if translated_contract.get("source_interpretation") is not None:
+            raise ValueError("Viewing overlays cannot override an evidence-bound source interpretation")
         from nvidia_transcribe import connected_units
         connected_units.validate_selected_units(translated_contract.get("utterances") or [],
             require_complete=(translated_contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA)
@@ -489,6 +505,7 @@ def generate_subtitles(
                        and "ass" in {f.strip().lower() for f in cfg.formats})
     load_presentation(observation_source,acquire=inspect_for_ass)
 
+    validate_interpretation(translated_contract)
     # Stage 4: Render English SRT & ASS subtitles
     _event("render", "running")
     _log(f"Stage 4/4: Rendering subtitles ({','.join(cfg.formats)}) -> {ep_stem}.{cfg.target_language}.*")

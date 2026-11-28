@@ -39,7 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("media", nargs="?", default=None, help="Path to local media file (omit when using --recording-contract).")
     gs.add_argument("--recording-contract", default=None, help="Existing recording.contract.json (skips ASR); supply original media for adaptive audiovisual evidence.")
     gs.add_argument("--source-quality", choices=["auto", "on", "off"], default="auto",
-                    help="auto: native interval assessment; on: explicit configured speech-activity assessment; off: skip new assessment.")
+                    help="auto: selective source recovery when fully configured and media is available, otherwise native geometry; on: explicit acoustic assessment and configured recovery; off: skip new assessment.")
     gs.add_argument("--output-dir", required=True, help="Directory for refined/translated contracts and SRT/ASS outputs.")
     gs.add_argument("--source-language", default=None, help="Source language code (e.g. 'fr', 'zh').")
     gs.add_argument("--target-language", default="en", help="Target subtitle language (default: en).")
@@ -169,6 +169,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.visual_inspection_resource is None and registry.visual_inherits_review:
             visual_resource = review_resource
         activity_resource = registry.resolve("speech_activity") if "speech_activity" in registry.roles else None
+        recovery_resources = {role: registry.resolve(role) for role in
+                              ("source_overlap", "source_challenger", "source_voice") if role in registry.roles}
         riva_resource = registry.resolve("riva_translation", require_local_paths=(
             args.translator == "riva" and not args.re_render and not same_language))
         refinement_key = refinement_resource.credential() if args.refinement != "off" and not args.re_render else None
@@ -267,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
                     "translation_review": review_resource,
                     "visual_inspection": visual_resource,
                     **({"speech_activity": activity_resource} if activity_resource else {}),
+                    **recovery_resources,
                 },
             )
         except (FileExistsError, FileNotFoundError, MediaInspectionError, ValueError, RuntimeError) as exc:
