@@ -93,7 +93,9 @@ def worker(resource, identity, inputs, output, resume):
     if resume and output.is_file():
         retained=read(output)
         if retained.get("key")==key:
-            if retained.get("digest")!=policy.digest(retained.get("raw")):
+            raw=retained.get("raw")
+            if (not isinstance(raw,dict) or raw.get("device")!="cpu" or "result" not in raw
+                    or retained.get("digest")!=policy.digest(raw)):
                 raise ValueError("Corrupt source evidence checkpoint")
             return retained["raw"]["result"]
     output.parent.mkdir(parents=True,exist_ok=True)
@@ -187,6 +189,9 @@ def validate_interpretation(contract):
     """Validate immutable origin and selected row identity for offline consumers."""
     ledger=contract.get("source_interpretation")
     if ledger is None:
+        if any((r.get("source_lineage") or {}).get("policy")==policy.POLICY
+               for r in contract.get("utterances",[])):
+            raise ValueError("Source interpretation ledger missing")
         return
     if ledger.get("schema")!=SCHEMA or ledger.get("policy")!=policy.POLICY:
         raise ValueError("Unsupported source interpretation policy")
@@ -202,6 +207,10 @@ def validate_interpretation(contract):
     ids=[r["id"] for r in rows]
     if len(ids)!=len(set(ids)) or not set(by_id)<=set(ids):
         raise ValueError("Source interpretation loses or duplicates native occurrence")
+    changed={r["id"] for r in rows if r.get("source_lineage")}
+    decided=[uid for decision in ledger["decisions"] for uid in decision["output_ids"]]
+    if len(decided)!=len(set(decided)) or set(decided)!=changed:
+        raise ValueError("Source interpretation decision inventory mismatch")
     duration=contract["native_dialogue"]["decoded_duration_s"]
     for r in rows:
         uid=r["id"]

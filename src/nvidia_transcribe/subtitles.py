@@ -661,6 +661,8 @@ def render_subtitles(
     presentation_observations: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Render SRT and/or ASS subtitles directly from a translated or refined contract."""
+    from nvidia_transcribe.source_recovery_runtime import validate_interpretation
+    validate_interpretation(contract)
     cfg = config or SubtitleConfig()
     utterances = contract.get("utterances") or []
     connected_units.validate_selected_units(utterances, require_complete=(
