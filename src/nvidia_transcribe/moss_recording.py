@@ -52,22 +52,31 @@ def _number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def parse_dialogue(raw: str, duration: float):
-    """Require full consumption. Keep positive overlaps/repeats and invalid timing evidence."""
+class DialogueGrammarError(ValueError):
+    """The raw generation cannot be fully consumed as native event grammar."""
+
+
+def parse_dialogue(raw: str, duration: float, *, nonlexical=None):
+    """Require full consumption; primary requests reject empty lexical spans.
+
+    Only an explicit supplementary caller supplies a nonlexical ledger. Empty
+    structurally delimited spans are observations of model output, not speech.
+    """
     if not isinstance(raw, str) or not _number(duration) or duration <= 0:
         raise ValueError("Invalid MOSS generation or audio duration")
     rows = []
     pos = 0
+    ordinal = 0
     while raw[pos:].strip():
         start_match = _START.match(raw, pos)
         if start_match is None:
-            raise ValueError(f"Malformed or unconsumed MOSS generation at character {pos}")
+            raise DialogueGrammarError(f"Malformed or unconsumed MOSS generation at character {pos}")
         end_match = _END.search(raw, start_match.end())
         if end_match is None:
-            raise ValueError(f"Incomplete MOSS event at character {pos}")
+            raise DialogueGrammarError(f"Incomplete MOSS event at character {pos}")
         txt = raw[start_match.end():end_match.start()].strip()
-        if not txt or re.search(r"\[S[0-9]+\]", txt):
-            raise ValueError(f"Empty or malformed MOSS event at character {pos}")
+        if re.search(r"\[S[0-9]+\]", txt) or (not txt and nonlexical is None):
+            raise DialogueGrammarError(f"Empty or malformed MOSS event at character {pos}")
         s, e = float(start_match.group(1)), float(end_match.group(1))
         label = start_match.group(2)
         reason = None
@@ -80,7 +89,16 @@ def parse_dialogue(raw: str, duration: float):
         elif e > duration:
             reason = "end_clamped_to_decoded_audio"
         valid = reason in (None, "end_clamped_to_decoded_audio")
-        idx = len(rows)
+        idx = ordinal
+        ordinal += 1
+        if not txt:
+            nonlexical.append({"native_event_index":idx,
+                "raw_character_span":[start_match.start(),end_match.end()],
+                "raw_start":start_match.group(1),"raw_end":end_match.group(1),
+                "speaker_id":label,"timing_error":reason,
+                "status":"empty_lexical_observation"})
+            pos = end_match.end()
+            continue
         rows.append({
             "id": f"event-{idx:05d}", "source_text": txt,
             "speaker_id": label, "raw_speaker_tag": label, "local_speaker_id": label,
@@ -108,7 +126,8 @@ def _token_budget(duration):
     return min(65536, max(4096, math.ceil(duration * 30)))
 
 
-def build_native_recording(source, language, resource_identity, generation, duration, audio_sha):
+def build_native_recording(source, language, resource_identity, generation, duration, audio_sha,
+                           *, supplementary=False):
     generated = generation.get("generated_tokens")
     limit = generation.get("max_new_tokens")
     prompt = generation.get("prompt_len")
@@ -116,7 +135,17 @@ def build_native_recording(source, language, resource_identity, generation, dura
     if (type(generated) is not int or type(limit) is not int or not 0 <= generated < limit
             or type(prompt) is not int or type(input_limit) is not int or not 0 < prompt < input_limit):
         raise ValueError("MOSS generation capacity reached or missing generation accounting")
-    rows = parse_dialogue(generation["text"], duration)
+    nonlexical = [] if supplementary else None
+    grammar_error = None
+    try:
+        rows = parse_dialogue(generation["text"], duration, nonlexical=nonlexical)
+    except DialogueGrammarError as exc:
+        if not supplementary:
+            raise
+        # No partial lexical salvage from a genuinely malformed generation.
+        # The raw generation and error remain replayable as rejected evidence.
+        rows = []
+        grammar_error = str(exc)
     speakers = [{"speaker_id": label, "global_speaker_id": label, "local_speaker_ids": [label],
                  "identity_status": "anonymous_recording_request"}
                 for label in dict.fromkeys(row["speaker_id"] for row in rows)]
@@ -152,13 +181,25 @@ def build_native_recording(source, language, resource_identity, generation, dura
         "untimed_event_ids": invalid, "clamped_event_ids": clipped,
         "coverage_verified": False, "speaker_scope": "recording_request",
     }
-    from nvidia_transcribe.source_assessment import assess_native_dialogue
-    result["source_quality"] = assess_native_dialogue(result)
+    if supplementary:
+        result["native_dialogue"]["supplementary_observation"] = {
+            "schema":"nemovox-supplementary-moss/v1",
+            "status":("rejected_grammar" if grammar_error else
+                      "lexical_observations" if rows else "no_lexical_observations"),
+            "nonlexical_spans":nonlexical,"grammar_error":grammar_error,
+            "absence_of_speech_verified":False,
+        }
+    else:
+        from nvidia_transcribe.source_assessment import assess_native_dialogue
+        result["source_quality"] = assess_native_dialogue(result)
     return result
 
 
-def validate_moss_contract(contract, *, media_path=None, source_language=None):
+def validate_moss_contract(contract, *, media_path=None, source_language=None, supplementary=False):
     native = contract.get("native_dialogue") or {}
+    observation = native.get("supplementary_observation")
+    if (observation is not None) != supplementary:
+        raise ValueError("Primary and supplementary MOSS contracts are not interchangeable")
     if native.get("schema") != SCHEMA or (contract.get("model_provenance") or {}).get("adapter") != ADAPTER:
         raise ValueError("Incomplete native MOSS recording identity")
     duration = native.get("decoded_duration_s")
@@ -189,6 +230,25 @@ def validate_moss_contract(contract, *, media_path=None, source_language=None):
             raise ValueError("Invalid native event bounds")
     if untimed != set(native.get("untimed_event_ids", [])):
         raise ValueError("Native untimed event inventory mismatch")
+    if supplementary:
+        if (not isinstance(observation,dict)
+                or observation.get("schema")!="nemovox-supplementary-moss/v1"
+                or observation.get("absence_of_speech_verified") is not False
+                or not isinstance(observation.get("nonlexical_spans"),list)
+                or observation.get("status") not in {"lexical_observations",
+                    "no_lexical_observations","rejected_grammar"}
+                or bool(rows)!=(observation["status"]=="lexical_observations")
+                or bool(observation.get("grammar_error"))!=(observation["status"]=="rejected_grammar")):
+            raise ValueError("Invalid supplementary MOSS observation disposition")
+        indexes = [r["timestamp_provenance"]["native_event_index"] for r in rows]
+        for span in observation["nonlexical_spans"]:
+            if (span.get("status")!="empty_lexical_observation"
+                    or type(span.get("native_event_index")) is not int
+                    or span["native_event_index"]<0):
+                raise ValueError("Invalid nonlexical MOSS observation")
+            indexes.append(span["native_event_index"])
+        if len(indexes)!=len(set(indexes)):
+            raise ValueError("Duplicate supplementary event index")
 
 
 def _resource_identity(resource):
@@ -216,7 +276,7 @@ def _resource_identity(resource):
 
 
 def process_moss_media(media_path, *, output_dir, resource, lifecycle,
-                       source_language, audio_stream_index=0, resume=True):
+                       source_language, audio_stream_index=0, resume=True, supplementary=False):
     """One native recording request, managed worker, content-bound same-job resume."""
     start = time.perf_counter()
     language = normalize_language_code(source_language)
@@ -236,6 +296,8 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
     key = {"schema": SCHEMA, "media_sha256": source["content_sha256"],
            "stream": audio_stream_index, "language": language, "resource": identity,
            "geometry": "whole_recording"}
+    if supplementary:
+        key["observation_policy"]="nemovox-supplementary-moss/v1"
     reused = False
     if resume and any(p.exists() for p in (cp, manifest, raw_path)):
         if not all(p.is_file() for p in (cp, manifest, raw_path)):
@@ -246,10 +308,11 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
             raise ValueError("Native recording checkpoint identity mismatch; use --fresh")
         generation = _read(raw_path)
         contract = _read(cp)
-        validate_moss_contract(contract, source_language=language)
+        validate_moss_contract(contract, source_language=language,supplementary=supplementary)
         native = contract["native_dialogue"]
         expected = build_native_recording(source, language, identity, generation,
-                                          m["decoded_duration_s"], m["audio_sha256"])
+                                          m["decoded_duration_s"], m["audio_sha256"],
+                                          supplementary=supplementary)
         if contract != expected or native["generation_sha256"] != _digest(generation):
             raise ValueError("Native recording checkpoint does not reproduce the admitted events")
         reused = True
@@ -289,8 +352,9 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                 raise ValueError("MOSS runtime or checkpoint changed during inference")
             if generation.get("max_new_tokens") != _token_budget(duration):
                 raise ValueError("MOSS generation budget mismatch")
-            contract = build_native_recording(source, language, identity, generation, duration, audio_sha)
-            validate_moss_contract(contract, source_language=language)
+            contract = build_native_recording(source, language, identity, generation, duration, audio_sha,
+                                              supplementary=supplementary)
+            validate_moss_contract(contract, source_language=language,supplementary=supplementary)
             _atomic(cp, _encode(contract))
             _atomic(manifest, _encode({"key": key, "recording_sha256": compute_file_sha256(cp),
                 "generation_file_sha256": compute_file_sha256(raw_path),
