@@ -120,3 +120,178 @@ Use PASS_FOR_CENTRAL_REVIEW only if actual required improvements and
 preservation are supported; otherwise PARTIAL_QUALIFICATION, BLOCKED or STALE.
 Include canonical COMMAND_SHAPE_FRICTION receipt, including events: [] if none.
 Stop for Central independent review. Do not close issue or create PR.
+
+
+## Post-review boundary verification (PR #35)
+
+This section supersedes the earlier execution campaign **for the review
+remediation only**. The host campaign at 3e284ac2e9355e0e9212db663729037f8b78d395
+is accepted at its original identity, not a PASS receipt for the new head.
+Its private archive SHA256 is
+574f89a2d0c973ee8e39d9efb78af88d4acd38d62bc7c155cce1ad5e14595266.
+No fresh ASR, detector, challenger, embedding, Riva, separation or contextual
+review inference is needed if the following deterministic replay proves
+unchanged outputs. Do not run ordinary recovery merely to regenerate caches:
+the policy/runtime source hash changes the acquisition namespace.
+
+Central review corrections: a recovered insertion cannot supply independent
+native foreground support for another insertion. Studio transcription import,
+offline rerender and direct rendering must reject supplementary acquisition
+contracts. Retained interpretation decision kinds/origins, report, effective
+speaker inventory and downstream occurrence aliases must agree with the ledger.
+
+1. Verify target head/tree from the Central kickoff, main and PR #35 head/base,
+   clean isolated candidate imports and prior archive digest. Keep the
+   predecessor worktree and prior job outputs unchanged. Use the actual
+   private archive's verified extracted archive_stage directory as
+   EVIDENCE_ROOT; check its manifest and all checksums. Do not edit its
+   paths, receipts or keys.
+2. Run Section A deterministic CPU, Studio and static checks on the new
+   exact head. Include the new public import/render and native-foreground
+   regressions. Prove actual source imports; report counts and raw logs.
+3. Execute the following **read-only** replay from BOTH the clean predecessor
+   and clean corrected candidate roots with the normal orchestration Python,
+   PYTHONPATH=src:., EVIDENCE_ROOT exported, and EXPECTED_HEAD set to the
+   respective full commit. This reconstructs the selected interpretation
+   from retained raw observations instead of treating archived decisions as
+   fresh inference. The predecessor must reproduce its originally observed
+   output before the corrected candidate can establish equivalence.
+
+```python
+import json, os, subprocess, sys
+from copy import deepcopy
+from pathlib import Path
+from nvidia_transcribe import source_recovery as p, source_recovery_runtime as rt
+from nvidia_transcribe.moss_recording import build_native_recording, validate_moss_contract
+from nvidia_transcribe.source_assessment import assess_native_dialogue, _source_identity
+
+root = Path.cwd().resolve()
+head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+assert not sys.flags.optimize and head == os.environ["EXPECTED_HEAD"]
+assert not subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()
+assert Path(p.__file__).resolve().is_relative_to(root/"src")
+assert Path(rt.__file__).resolve().is_relative_to(root/"src")
+evidence = Path(os.environ["EVIDENCE_ROOT"]).resolve()
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+def raw_result(path):
+    receipt = read(path)
+    assert receipt["raw"]["device"] == "cpu"
+    assert p.digest(receipt["raw"]) == receipt["digest"]
+    return receipt
+
+for name in ("hob", "awe"):
+    job = evidence/name
+    canonical = read(job/"canonical-source.contract.json")
+    ledger = canonical["source_interpretation"]
+    base = deepcopy(canonical)
+    base.pop("source_interpretation")
+    base["utterances"] = deepcopy(ledger["native_utterances"])
+    activity = read(job/"source-recovery"/"speech-activity.raw.json")["activity"]
+    tracks = activity["event_intervals"]
+    report = assess_native_dialogue(base, activity)
+    base["source_quality"] = report
+    assert _source_identity(base) == ledger["native_source_identity"]
+    assert p.digest(base["utterances"]) == ledger["native_utterances_sha256"]
+    runs = list((job/"source-recovery").glob("*/inputs.json"))
+    assert len(runs) == 1
+    run = runs[0].parent
+    binding = read(run/"inputs.json")
+    assert p.digest(binding) == ledger["acquisition"]["binding_sha256"]
+    assert binding["source_identity"] == ledger["native_source_identity"]
+    assert binding["activity_identity"] == p.digest(activity)
+    assert binding["code"]["policy"] and binding["code"]["runtime"]
+    duration = base["native_dialogue"]["decoded_duration_s"]
+    overlap_receipt = raw_result(run/"overlap.json")
+    assert overlap_receipt["key"]["audio_sha256"] == base["native_dialogue"]["audio_sha256"]
+    obs = overlap_receipt["raw"]["result"]
+    assert obs["duration_s"] == duration
+    assert all(0 <= s < e <= duration + .000001 for s,e in obs["intervals"])
+    overlaps = p.union([[max(0.,s), min(duration,e)] for s,e in obs["intervals"]], duration)
+    assert overlaps == ledger["acquisition"]["overlap_intervals"]
+    windows, deferred = p.windows(base, report, overlaps, tracks["speech"])
+    assert {"windows": windows, "deferred": deferred} == read(run/"windows.json")
+    assert windows == ledger["acquisition"]["windows"]
+    assert deferred == ledger["acquisition"]["deferred"]
+    challenger = raw_result(run/"independent.json")
+    assert set(challenger["raw"]["result"]) == {w["id"] for w in windows}
+    cases = []
+    for w in windows:
+        directory = run/w["id"]
+        case = read(directory/"observations.json")
+        observed = read(directory/"recognition"/"recording.contract.json")
+        raw = read(directory/"recognition"/"native-dialogue.raw.json")
+        n = observed["native_dialogue"]
+        validate_moss_contract(observed, supplementary=True)
+        assert build_native_recording(observed["source"], observed["source_language"],
+            observed["model_provenance"]["resource_identity"], raw,
+            n["decoded_duration_s"], n["audio_sha256"], supplementary=True) == observed
+        assert case["window"] == w
+        assert case["crop_sha256"] == observed["source"]["content_sha256"]
+        assert challenger["key"]["pcm_sha256"][w["id"]] == case["crop_sha256"]
+        assert n["generation_sha256"] == case["moss_generation_sha256"]
+        assert n["supplementary_observation"] == case["moss_disposition"]
+        independent = challenger["raw"]["result"][w["id"]]
+        moss, invalid_moss = rt.project(observed["utterances"], w)
+        other, invalid_other = rt.project(independent["segments"], w, independent=True)
+        assert (moss, invalid_moss, other, invalid_other) == (
+            case["moss"], case["invalid_moss"], case["independent"], case["invalid_independent"])
+        cases.append(case)
+    assert p.digest(cases) == ledger["acquisition"]["case_observations_sha256"]
+    rows, decisions = p.reconcile(base, cases, tracks["speech"], overlaps)
+    voice = read(run/"voice-advice.json")
+    targets = p.voice_targets(base, tracks["speech"], tracks["music"], tracks["singing"], overlaps)
+    profiles = p.voice_target_profiles(base, tracks["speech"], tracks["music"], tracks["singing"], overlaps)
+    profiles = {r["id"]: profiles[r["id"]] for r in targets}
+    assert [r["id"] for r in targets] == voice["target_ids"]
+    assert profiles == voice["profiles"]
+    vectors = raw_result(run/"voice.json")["raw"]["result"]
+    assert set(vectors) == set(profiles)
+    advice = p.voice_advice(targets, vectors, provisional_ids={
+        uid for uid, profile in profiles.items() if profile["provisional_eligible"]})
+    assert advice == voice["advice"]
+    rows, voice_decisions = p.apply_voice_advice(base, rows, advice)
+    assert voice_decisions == voice["decisions"]
+    decisions.extend(voice_decisions)
+    assert rows == canonical["utterances"]
+    assert decisions == ledger["decisions"]
+    assert p.digest(rt.row_projection(rows)) == ledger["selected_source_sha256"]
+    for filename in ("canonical-source.contract.json", "refined.contract.json", "translated.contract.json"):
+        retained = read(job/filename)
+        rt.validate_interpretation(retained)
+        assert retained["source_interpretation"] == ledger
+    print(json.dumps({"head":head,"recording":name,"native":len(base["utterances"]),
+        "selected":len(rows),"decisions":decisions,"selected_source_sha256":ledger["selected_source_sha256"],
+        "case_receipt_count":len(cases),"voice_target_count":len(targets),
+        "result":"EXACT_REPLAY_MATCH"},ensure_ascii=False))
+assert not subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()
+
+```
+
+
+This replay authenticates retained model receipts and recomputes deterministic
+interpretation, not the physical media or fresh model runtime. Do not label
+prior inference as newly executed or rebind its manifest to the corrected head.
+If any predecessor assertion fails, investigate the projection/receipt mismatch
+and report it; never relax the assertion to obtain equivalence.
+
+4. On the corrected head, copy each archived translated/canonical contract,
+   presentation observations and metadata to a new private render-only output
+   directory. Use the established CLI command:
+   
+       PYTHONPATH=src:. "$PY" -m nvidia_transcribe.cli generate-subtitles \
+           --output-dir "$RENDER_DIR" --re-render --formats srt,ass
+
+   Verify actual SRT/ASS bytes against the corresponding archived outputs;
+   preserve the original render options if they differ from the defaults.
+   No media or model call. Compare lineage; do not label unchanged cached
+   artifacts as newly inferred. Confirm public rerender rejects supplementary
+   contracts and Studio rejects invalid imports through current regressions.
+5. Return one compact private handback: exact head/tree/remote refs, tests,
+   both replay outputs, current-head rerender hashes/lineage, no inference or
+   host changes, and command-shape friction. Preserve original evidence
+   identity and report any actual replay difference. Do not create or alter
+   PRs, request Codex, deploy, merge or close issues. Stop for Central
+   equivalence adjudication and the late review gate.
