@@ -260,21 +260,42 @@ def _advisory_decision(item, *, allow_evidence, reference_ids=()):
     return request
 
 
-def _available_captions(uid, receipts):
+def _caption_supported_for_target(caption, observation, target):
+    """Keep raw associations, but require surviving evidence for this target.
+
+    A grouped caption's uncontradicted frame in another occurrence cannot
+    establish this occurrence's eligibility. Requested seeks are the same
+    association basis used by the visual provider, not measured frame PTS.
+    """
+    if target["utterance_id"] not in caption.get("related_occurrence_ids", []):
+        return False
+    supporting=set(caption.get("frame_ids",[]))
+    absent=set(observation.get("caption_absent_frame_ids",[]))
+    if not supporting.intersection(absent):
+        return True
+    start,end=target.get("start"),target.get("end")
+    if type(start) not in (int,float) or type(end) not in (int,float):
+        return False
+    surviving=supporting-absent
+    return any(frame.get("id") in surviving
+               and type(frame.get("requested_seek_s")) in (int,float)
+               and start<=frame["requested_seek_s"]<=end
+               for frame in observation.get("frames",[]))
+
+
+def _available_captions(target, receipts):
     return {v["caption_id"]:v for obs in receipts if obs.get("status") == "observed"
             and obs.get("kind") == "visual" for v in obs.get("visible_text", [])
             if v.get("text_kind") == "dialogue_caption" and v.get("source_language_match") is True
-            and uid in v.get("related_occurrence_ids", [])
-            and (not obs.get("caption_absent_frame_ids") or any(
-                fid not in obs["caption_absent_frame_ids"] for fid in v.get("frame_ids",[])))}
+            and _caption_supported_for_target(v,obs,target)}
 
 
-def _caption_references(item, uid, receipts):
+def _caption_references(item, target, receipts):
     refs = item.get("caption_evidence_ids")
     if (not isinstance(refs, list) or len(refs) > 8
             or any(not isinstance(ref,str) for ref in refs) or len(set(refs)) != len(refs)):
         raise ProposalDecisionError("invalid_caption_reference_collection")
-    available = _available_captions(uid,receipts)
+    available = _available_captions(target,receipts)
     if any(ref not in available for ref in refs):
         raise ProposalDecisionError("unbound_caption_reference")
     return [available[ref] for ref in refs]
@@ -352,7 +373,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
     responses=[]
     for group in _owned_groups(partitions,start,start+len(targets)):
         subset=[targets[i-start] for i in group]
-        ids=[t["utterance_id"] for t in subset]
+        by_id={t["utterance_id"]:t for t in subset}
+        ids=list(by_id)
         if all(entries[uid].get("supplement_done") for uid in ids):
             continue
         receipts=[]
@@ -390,11 +412,12 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             payload["target_utterances"]=[t for t in payload["target_utterances"] if t["utterance_id"] in ids]
             payload["supplementary_observations"]=[{k:v for k,v in r.items() if k not in ("model_receipt","provider")}
                                                    for r in receipts]
-            choices={uid:sorted(_available_captions(uid,receipts)) for uid in ids}
+            available={uid:_available_captions(by_id[uid],receipts) for uid in ids}
+            choices={uid:sorted(captions) for uid,captions in available.items()}
             payload["admissible_caption_ids"]=choices
             payload["caption_literal_alternatives"]={uid:[
                 {"caption_id":cap["caption_id"],"literal_text":cap["literal_text"],
-                 "uncertainty":cap.get("uncertainty","")} for cap in _available_captions(uid,receipts).values()]
+                 "uncertainty":cap.get("uncertainty","")} for cap in available[uid].values()]
                 for uid in ids}
             payload["initial_affected_proposals"]=[{"id":uid,"english":entries[uid]["corrected_text"],
                                                       "reason":entries[uid]["reason"]} for uid in ids]
@@ -454,7 +477,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                         raise ProposalDecisionError("incomplete_supplemented_proposal")
                     replacements=_native_proposals(response,subset,aliases,supplemented=True)
                     for uid,item in replacements.items():
-                        _caption_references(item,uid,receipts)
+                        _caption_references(item,by_id[uid],receipts)
                 except ProposalDecisionError as exc:
                     error=str(exc)
                     if attempt==0 and error in ("unbound_caption_reference","invalid_caption_reference_collection",
@@ -470,7 +493,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                     previous=entries[uid]
                     item["evidence_request"]=previous["evidence_request"]
                     item["initial_proposal"]={k:previous[k] for k in ("corrected_text","reason")}
-                    item["caption_observations_used"]=_caption_references(item,uid,receipts)
+                    item["caption_observations_used"]=_caption_references(item,by_id[uid],receipts)
                     item["supplement_request_sha256"]=ref
                     if "supplementary_observation" in previous:
                         item["supplementary_observation"]=previous["supplementary_observation"]
@@ -524,7 +547,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                         and obs.get("observation_sha256")!=digest({k:obs.get(k) for k in ("crop_offset_s","requested_crop_end_s","crop_sha256","observations","native_dialogue","model_receipt")}))):
                 raise ValueError("Native progress evidence mismatch")
             _check_acquisition_outcome(obs)
-        if "caption_evidence_ids" in item and _caption_references(item,uid,receipts)!=item.get("caption_observations_used"):
+        if "caption_evidence_ids" in item and _caption_references(item,t,receipts)!=item.get("caption_observations_used"):
             raise ValueError("Native progress caption mismatch")
         initial_ref=state.get("proposal_request_sha256")
         initial_request=state["requests"].get(initial_ref)

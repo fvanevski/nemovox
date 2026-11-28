@@ -435,8 +435,8 @@ def test_caption_references_reject_wrong_occurrence_wrong_language_and_logo():
               {**caption,"source_language_match":False},
               {**caption,"text_kind":"other_text"}):
         with pytest.raises(ProposalDecisionError):
-            _caption_references(item,"u1",[{"kind":"visual","status":"observed","visible_text":[c]}])
-    assert _caption_references(item,"u1",[{"kind":"visual","status":"observed","visible_text":[caption]}])==[caption]
+            _caption_references(item,{"utterance_id":"u1"},[{"kind":"visual","status":"observed","visible_text":[c]}])
+    assert _caption_references(item,{"utterance_id":"u1"},[{"kind":"visual","status":"observed","visible_text":[caption]}])==[caption]
 
 
 def test_rejected_term_never_enters_later_batches():
@@ -1441,7 +1441,9 @@ def test_invalid_acoustic_focus_recovery_isolates_atomic_units(tmp_path,persiste
 
 
 @pytest.mark.parametrize("persistent",[False,True])
-def test_connected_caption_citation_recovery_uses_exact_owned_choices(tmp_path,monkeypatch,persistent):
+@pytest.mark.parametrize("contradicted_shared_frame",[False,True])
+def test_connected_caption_citation_recovery_uses_exact_owned_choices(
+        tmp_path,monkeypatch,persistent,contradicted_shared_frame):
     rows=[row(0,"拿","Take",start=1,end=2),row(1,"那个","that.",start=2.1,end=3),
           row(2,"好了。","All right.",start=10,end=11)]
     a,b,c=[r["id"] for r in rows]
@@ -1450,7 +1452,13 @@ def test_connected_caption_citation_recovery_uses_exact_owned_choices(tmp_path,m
         for r in group:
             r["translation_unit_candidate"]=deepcopy(record)
     assert connected_units.groups(rows)==[[0,1],[2]]
-    vision=FixtureVision(caption_only_body())
+    body=caption_only_body()
+    if contradicted_shared_frame:
+        # The reference B's leading anchor lies in A, while frame-2
+        # lies in B. Preserve the grouped record and original union.
+        body["visible_text"][0]["frame_ids"]=["frame-1","frame-2"]
+        body["caption_absent_frame_ids"]=["frame-1"]
+    vision=FixtureVision(body)
     provider=visual_fixture(tmp_path,monkeypatch,rows,vision)
 
     def propose(t,p):
@@ -1459,6 +1467,13 @@ def test_connected_caption_citation_recovery_uses_exact_owned_choices(tmp_path,m
             assert set(p["admissible_caption_ids"])=={a,b}
             assert p["admissible_caption_ids"][a]==[]
             cap,=p["admissible_caption_ids"][b]
+            if contradicted_shared_frame:
+                observation,=p["supplementary_observations"]
+                caption,=observation["visible_text"]
+                assert caption["related_occurrence_ids"]==[a,b]
+                assert observation["caption_absent_frame_ids"]==["frame-1"]
+                assert p["caption_literal_alternatives"][a]==[]
+                assert [v["caption_id"] for v in p["caption_literal_alternatives"][b]]==[cap]
             return {"corrected_text":"Take" if uid==a else "the cup.",
                     "caption_evidence_ids":[cap] if uid==b or persistent or "response_keys" not in p else []}
         if uid==b:
@@ -1679,12 +1694,35 @@ def test_caption_with_only_contradicted_frames_is_not_admissible():
     caption={"caption_id":"visible-x","text_kind":"dialogue_caption","source_language_match":True,
              "related_occurrence_ids":["u"],"frame_ids":["f1"]}
     receipt={"kind":"visual","status":"observed","visible_text":[caption],
-             "caption_absent_frame_ids":["f1"]}
+             "caption_absent_frame_ids":["f1"],
+             "frames":[{"id":"f1","requested_seek_s":1.2},{"id":"f2","requested_seek_s":1.8}]}
+    target={"utterance_id":"u","start":1,"end":2}
     item={"caption_evidence_ids":["visible-x"]}
     with pytest.raises(ProposalDecisionError,match="unbound_caption_reference"):
-        _caption_references(item,"u",[receipt])
+        _caption_references(item,target,[receipt])
     caption["frame_ids"].append("f2")
-    assert _caption_references(item,"u",[receipt])==[caption]
+    assert _caption_references(item,target,[receipt])==[caption]
+
+
+def test_grouped_caption_cannot_borrow_another_occurrences_surviving_frame():
+    from nvidia_transcribe.translation_review import _available_captions, _caption_references, ProposalDecisionError
+    caption={"caption_id":"visible-x","text_kind":"dialogue_caption","source_language_match":True,
+             "related_occurrence_ids":["a","b"],"frame_ids":["f1","f2"]}
+    receipt={"kind":"visual","status":"observed","visible_text":[caption],
+             "caption_absent_frame_ids":["f1"],
+             "frames":[{"id":"f1","requested_seek_s":1.5},{"id":"f2","requested_seek_s":2.5}]}
+    a={"utterance_id":"a","start":1,"end":2}
+    b={"utterance_id":"b","start":2.1,"end":3}
+    item={"caption_evidence_ids":["visible-x"]}
+    assert _available_captions(a,[receipt])=={}
+    with pytest.raises(ProposalDecisionError,match="unbound_caption_reference"):
+        _caption_references(item,a,[receipt])
+    assert _caption_references(item,b,[receipt])==[caption]
+    assert _available_captions({"utterance_id":"b","start":None,"end":3},[receipt])=={}
+    # A separate surviving supporting frame actually inside A restores eligibility.
+    caption["frame_ids"].append("f3")
+    receipt["frames"].append({"id":"f3","requested_seek_s":1.8})
+    assert _caption_references(item,a,[receipt])==[caption]
 
 
 

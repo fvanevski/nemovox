@@ -80,8 +80,13 @@ observed absent frames, no conflicting or present evidence and no sampled candid
 low-observed-yield guidance discourages routine caption-only requests without disabling them.
 Explicit visually
 absent frame IDs are bounded to actual inspected frames; contradictory observations become
-unknown, and absence at a frame is not interval or recording absence. A caption with all
-supporting frames contradicted by explicit absence is not an admissible citation. The shared
+unknown, and absence at a frame is not interval or recording absence. If any supporting
+frame is contradicted by explicit absence, a caption citation requires at least one
+noncontradicted supporting frame whose requested seek intersects the particular target
+occurrence. A surviving frame in another occurrence cannot lend eligibility. Raw
+observations and their original association unions are preserved. The same admission
+rule applies to fresh proposals and retained review receipts; incompatible retained
+citations fail closed. The shared
 presentation.observations.json may carry caption_frame_observations with frame/receipt hashes
 and status, without invented coordinates or literal subtitle text. A positive/conflicting
 frame defeats a contradictory interval absence for rendering. No new source timing or speaker
