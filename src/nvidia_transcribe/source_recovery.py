@@ -117,17 +117,20 @@ def windows(recording, report, overlaps, speech):
                 buckets[kind].append((kind, cursor, end, ids, end-cursor))
                 cursor = end
         else:
-            buckets[kind].append((kind, s, e, ids, score))
+            # Short gaps compete with each other, not with long detector spans.
+            # Keep the same total budget and the original gap evidence type.
+            bucket = "short_gap" if kind=="gap" and e-s<=1.5 else kind
+            buckets[bucket].append((kind, s, e, ids, score))
     for items in buckets.values():
         items.sort(key=lambda x: (-x[4], x[1], x[2], x[3]))
     selected = []
     used = 0
     # Deduplicate overlapping nominations without dropping their reasons.
     while any(buckets.values()):
-        for kind in ("overlap", "timing", "gap"):
-            if not buckets[kind]:
+        for bucket in ("overlap", "timing", "short_gap", "gap"):
+            if not buckets[bucket]:
                 continue
-            _, s, e, ids, _ = buckets[kind].pop(0)
+            kind, s, e, ids, _ = buckets[bucket].pop(0)
             lo = max(0, round((s-1)*RATE))
             hi = min(round(duration*RATE), round((e+1)*RATE))
             reason = {"kind":kind, "interval":[s,e], "native_ids":ids}
@@ -186,6 +189,33 @@ def paired(moss, independent, span, language):
                 and text_supported(moss["source_text"], row["source_text"])):
             candidates.append(row)
     return candidates[0] if len(candidates) == 1 else None
+
+
+def secondary_pair(moss, mixed, independent, span, language):
+    """Distinctive exact lexical agreement can survive segment boundary skew.
+
+    Only for overlap insertion, not retiming or ordinary uncovered speech.
+    Require a unique phrase in BOTH recognizers, positive common timing,
+    close onset/end estimates, and normal independent ASR quality gates.
+    """
+    iv=interval(moss)
+    phrase=normalized(moss["source_text"])
+    if (not iv or not span[0]<=iv[0]<iv[1]<=span[1]
+            or len(phrase)<5 or not looks_source(moss["source_text"],language)
+            or sum(normalized(r["source_text"])==phrase for r in mixed)!=1):
+        return None
+    matching=[r for r in independent if normalized(r["source_text"])==phrase]
+    if len(matching)!=1:
+        return None
+    row=matching[0]
+    other=interval(row)
+    if (not other or not span[0]<=other[0]<other[1]<=span[1]
+            or row.get("no_speech_prob",1)>.5 or row.get("avg_logprob",-100)<-1.1):
+        return None
+    if (overlap(iv,other)>=.25 and abs(iv[0]-other[0])<=1.
+            and abs(iv[1]-other[1])<=1.):
+        return row
+    return None
 
 
 def near_duplicate(candidate, row):
@@ -312,8 +342,15 @@ def reconcile(recording, cases, speech, overlaps):
         span = [w["start_sample"]/RATE,w["end_sample"]/RATE]
         for m in case["moss"]:
             p = paired(m,case["independent"],span,language)
+            correspondence="ordinary_segment_match"
             iv = interval(m)
-            if (p is None or iv is None or (w["id"],p["id"]) in used_independent
+            if iv is None:
+                continue
+            if p is None and any(n["kind"]=="overlap" and overlap(iv,n["interval"])>=.2
+                                 for n in w["reasons"]):
+                p=secondary_pair(m,case["moss"],case["independent"],span,language)
+                correspondence="unique_exact_phrase_with_boundary_skew"
+            if (p is None or (w["id"],p["id"]) in used_independent
                     or covered(iv,speech)<.5*(iv[1]-iv[0])):
                 continue
             if any(near_duplicate(m,r) or near_duplicate(p,r) for r in current.values()):
@@ -337,14 +374,15 @@ def reconcile(recording, cases, speech, overlaps):
                     for other in case["moss"])
                 if not secondary:
                     continue
-            elif not gap:
+            elif not gap or correspondence!="ordinary_segment_match":
                 continue
             new_id = "recovered-"+digest([w["id"],m["id"],normalized(m["source_text"]),
                                           iv])[:24]
             if new_id in current:
                 raise ValueError("Recovered occurrence identity collision")
             evidence = {"case_id":w["id"],"moss_id":m["id"],"independent_id":p["id"],
-                        "moss_interval":iv,"independent_interval":interval(p)}
+                        "moss_interval":iv,"independent_interval":interval(p),
+                        "correspondence":correspondence}
             # A source-shaped row with no invented native association.
             template = {"source_language":language,"source_unit_ids":[],
                         "recognized_turn_ids":[],"occurrence_span_ids":[],

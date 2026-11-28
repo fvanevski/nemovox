@@ -50,6 +50,21 @@ def test_overlap_nomination_inside_covered_native_dialogue_and_budget():
     assert d and all(r["end_sample"]-r["start_sample"]<=p.MAX_WINDOW_S*p.RATE for r in w)
 
 
+def test_short_gap_candidates_do_not_starve_under_long_gap_pressure():
+    c=native("[0][S0]原始对话[1]",duration=200.)
+    nominations=[{"kind":"speech_activity_outside_native_events","start_s":10+i*8,
+                  "end_s":15+i*8} for i in range(20)]
+    nominations += [{"kind":"speech_activity_outside_native_events","start_s":180+i*3,
+                     "end_s":181+i*3} for i in range(4)]
+    w,d=p.windows(c,{"investigation_nominations":nominations},[],[[0,1]])
+    selected=[n for x in w for n in x["reasons"]]
+    assert any(n["kind"]=="gap" and n["interval"][0]>=180 for n in selected)
+    assert any(n["kind"]=="gap" and n["interval"][1]-n["interval"][0]>1.5 for n in selected)
+    assert len(w)<=p.MAX_WINDOWS
+    assert sum(x["end_sample"]-x["start_sample"] for x in w)<=p.MAX_SECONDS*p.RATE
+    assert d
+
+
 def test_gap_requires_positive_independent_lexical_and_activity_evidence():
     c=native()
     orig=deepcopy(c)
@@ -85,6 +100,30 @@ def test_secondary_requires_independent_overlap_and_distinct_concurrent_crop_voi
     assert p.reconcile(c,[same],[[2,5]],[[3,4]])[0]==c["utterances"]
     only=case([second],[other],"overlap",(3,4))
     assert p.reconcile(c,[only],[[2,5]],[[3,4]])[0]==c["utterances"]
+
+
+def test_distinctive_exact_secondary_phrase_with_skew_is_not_a_timing_correction():
+    c=native("[1][S0]原始对话内容很长[8]")
+    main=obs("primary","原始对话内容很长",1,8,"S7")
+    second=obs("secondary","另外一个重要消息",4.6,6,"S8")
+    other=independent("w","另外一个重要消息",4,5)
+    item=case([main,second],[other],"overlap",(4,6))
+    assert p.paired(second,[other],[0,20],"zh") is None
+    rows,decisions=p.reconcile(c,[item],[[1,8]],[[4,6]])
+    assert len(rows)==2 and decisions[0]["kind"]=="secondary_speech"
+    assert rows[1]["source_lineage"]["evidence"]["correspondence"]=="unique_exact_phrase_with_boundary_skew"
+    assert rows[0]==c["utterances"][0]
+    for bad in (
+        case([main,second],[other,{**other,"id":"w2"}],"overlap",(4,6)),
+        case([main,second],[{**other,"source_text":"另外一个重要消失"}],"overlap",(4,6)),
+        case([main,{**second,"speaker_id":"S7"}],[other],"overlap",(4,6)),
+        case([main,second],[other],"gap",(4,6)),
+        case([main,second],[{**other,"source_end":4.5}],"overlap",(4,6)),
+        case([main,second],[{**other,"no_speech_prob":.9}],"overlap",(4,6)),
+    ):
+        assert p.reconcile(c,[bad],[[1,8]],[[4,6]])[0]==c["utterances"]
+    assert p.reconcile(c,[item],[[1,8]],[])[0]==c["utterances"]
+    assert p.reconcile(c,[item],[[1,3]],[[4,6]])[0]==c["utterances"]
 
 
 def test_repetition_is_not_global_string_dedup_and_one_independent_segment_cannot_be_spent_twice():
