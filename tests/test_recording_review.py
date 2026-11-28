@@ -57,6 +57,7 @@ class Model:
         if "target_utterances" in p:
             schema=kwargs["response_format"]["schema"]["properties"]["reviews"]["items"]
             assert "discourse_terms" in schema["required"]
+            assert "interpretation" in schema["properties"]["discourse_terms"]["items"]["required"]
             supplemented="supplementary_observations" in p
             assert ("caption_evidence_ids" if supplemented else "evidence_request") in schema["required"]
             return reply({"reviews":[{"utterance_id":t["utterance_id"], "reason":"source evidence",
@@ -119,15 +120,17 @@ def test_advisory_term_only_after_valid_accepted_source_citations():
     def propose(t,p):
         item={"corrected_text":"Ming Emperor."}
         if t["utterance_id"]==rows[0]["id"]:
-            item["discourse_terms"]=[{"source":"明皇","english":"Ming Emperor",
-                                     "reference_ids":[rows[1]["id"]]}]
+            item["discourse_terms"]=[structured_term("明皇","Ming Emperor",rows[1]["id"])]
         return item
     client=Model(propose)
     out,report=run(rows,client,cfg=config(batch_size=1))
     assert report["status"]=="completed"
     assert report["discourse_terms"][0]["reference_ids"] == [rows[1]["id"]]
-    assert client.calls[2]["advisory_discourse_terms"] == [{**report["discourse_terms"][0],
-        "accepted_target_ids":[rows[0]["id"]]}]
+    record=report["discourse_terms"][0]
+    assert client.calls[2]["advisory_discourse_terms"] == [{**record,
+        "accepted_target_ids":[rows[0]["id"]],"supporting_contexts":[{
+            "accepted_target_id":rows[0]["id"],"reference_ids":[rows[1]["id"]],
+            "interpretation":record["interpretation"],"caption_evidence_ids":[]}]}]
     assert out[0]["translation_review_discourse_terms"]
     invalid={"corrected_text":"Ming Emperor","discourse_terms":[
         {"source":"明皇","english":"Ming Emperor","reference_ids":["missing"]}]}
@@ -432,8 +435,8 @@ def test_caption_references_reject_wrong_occurrence_wrong_language_and_logo():
               {**caption,"source_language_match":False},
               {**caption,"text_kind":"other_text"}):
         with pytest.raises(ProposalDecisionError):
-            _caption_references(item,"u1",[{"kind":"visual","status":"observed","visible_text":[c]}])
-    assert _caption_references(item,"u1",[{"kind":"visual","status":"observed","visible_text":[caption]}])==[caption]
+            _caption_references(item,{"utterance_id":"u1"},[{"kind":"visual","status":"observed","visible_text":[c]}])
+    assert _caption_references(item,{"utterance_id":"u1"},[{"kind":"visual","status":"observed","visible_text":[caption]}])==[caption]
 
 
 def test_rejected_term_never_enters_later_batches():
@@ -441,7 +444,7 @@ def test_rejected_term_never_enters_later_batches():
     def propose(t,p):
         if t["utterance_id"]==rows[0]["id"]:
             return {"corrected_text":"Bright Emperor came.","discourse_terms":[
-                {"source":"明皇","english":"Bright Emperor","reference_ids":[rows[1]["id"]]}]}
+                structured_term("明皇","Bright Emperor",rows[1]["id"])]}
         assert p["advisory_discourse_terms"]==[]
         return {"corrected_text":"Emperor left."}
     def compare(p,kw):
@@ -458,8 +461,8 @@ def test_early_deferred_retry_freezes_completed_downstream_context(tmp_path):
     def propose(t,p):
         uid=t["utterance_id"]
         return {"corrected_text":"Ming Emperor "+uid,
-                "discourse_terms":[{"source":"明皇","english":"Ming Emperor",
-                    "reference_ids":[rows[(int(uid[-5:])+1)%len(rows)]["id"]]}]}
+                "discourse_terms":[structured_term("明皇","Ming Emperor",
+                    rows[(int(uid[-5:])+1)%len(rows)]["id"])]}
     def first_compare(p,kw):
         return exhausted() if rows[0]["id"] in ids(p) else decisions(p)
     cp=tmp_path/"progress.json"
@@ -957,6 +960,8 @@ def test_caption_only_real_provider_refinement_and_durable_reuse(tmp_path,monkey
         obs,=p["supplementary_observations"]
         caption,=obs["visible_text"]
         assert p["caption_interpretations"][0]["caption_ids"]==[caption["caption_id"]]
+        assert p["caption_interpretations"][0]["literal_captions"]==[{
+            "caption_id":caption["caption_id"],"literal_text":"打又打不过","uncertainty":""}]
         assert obs["observations"]==[]
         return decisions(p)
     cp=tmp_path/"progress.json"
@@ -1366,3 +1371,481 @@ def test_regenerate_incompatible_visual_checkpoint_without_dependent_context(tmp
     assert out[0]["translation_review_evidence"]["status"]=="visual_media_unavailable"
     assert [r["translated_text"] for r in out]==["Text A.","Text B."]
     assert summary["scene_observations"]==[]
+
+
+@pytest.mark.parametrize("persistent",[False,True])
+def test_invalid_acoustic_focus_recovery_isolates_atomic_units(tmp_path,persistent):
+    rows=[row(0,"甲。","A."),row(1,"乙。","B."),row(2,"丙。","C.")]
+    a,b,c=[r["id"] for r in rows]
+    originals={r["id"]:r["translated_text"] for r in rows}
+    provider=Provider()
+
+    class FocusModel(NominationModel):
+        def complete(self,*,messages,**kw):
+            payload=json.loads(messages[-1]["content"])
+            if "target_utterances" in payload and "supplementary_observations" not in payload:
+                schema=kw["response_format"]["schema"]["properties"]["reviews"]
+                item=(next(iter(schema["properties"].values())) if "response_keys" in payload
+                      else schema["items"])
+                branches=item["properties"]["evidence_request"]["anyOf"]
+                assert {(v["properties"]["kind"]["enum"][0],tuple(v["properties"]["focus"]["enum"]))
+                        for v in branches}=={("none",("none",)),("acoustic",("none",)),
+                            ("visual",("scene","speech_activity","interaction","text")),("visual",("caption",))}
+                from nvidia_transcribe.caption_context import CAPTION_QUESTION
+                caption=next(v for v in branches if v["properties"]["focus"]["enum"]==["caption"])
+                assert caption["properties"]["question"]["enum"]==[CAPTION_QUESTION]
+                if "response_keys" in payload:
+                    assert "focus MUST be none" in messages[0]["content"]
+                    assert "incompatible modality and focus" in messages[0]["content"]
+            return super().complete(messages=messages,**kw)
+
+    def propose(t,p):
+        uid=t["utterance_id"]
+        result={"corrected_text":originals[uid]}
+        if uid==a and "supplementary_observations" not in p:
+            req=evidence_request(a,"acoustic")
+            if persistent or len(p["target_utterances"])>1:
+                req["focus"]="speech_activity"
+            result["evidence_request"]=req
+        return result
+
+    cp=tmp_path/"progress.json"
+    first=FocusModel(propose)
+    out,report=run(rows,first,evidence_provider=provider,checkpoint_path=cp)
+    assert any(x["stage"]=="proposal_focus_recovery" for x in report["subdivisions"])
+    assert any(x.get("outcome")=="subdivided_invalid_focus" for x in report["proposal_recoveries"])
+    assert out[1]["translated_text"]=="B." and out[2]["translated_text"]=="C."
+    assert out[1]["translation_review_status"]==out[2]["translation_review_status"]=="unchanged"
+    records=[w["record"] for w in json.loads(cp.read_text())["records"].values()]
+    assert any(rec["split"] and rec["entries"] is None for rec in records)
+    assert all(item["evidence_request"]["focus"]!="speech_activity"
+               for rec in records for item in (rec["entries"] or {}).values())
+    if persistent:
+        assert report["status"]=="completed_with_errors"
+        assert provider.requests==[]
+        assert out[0]["translation_review_status"]=="review_error_preserved_machine_translation"
+        def corrected(t,p):
+            assert t["utterance_id"]==a
+            return {"corrected_text":"A.",**({} if "supplementary_observations" in p else
+                    {"evidence_request":evidence_request(a,"acoustic")})}
+        out2,report=run(rows,Model(corrected),evidence_provider=provider,checkpoint_path=cp)
+        assert report["status"]=="completed" and report["cache_hits"]==2
+        assert out2[1:]==out[1:]
+    else:
+        assert report["status"]=="completed"
+        out2=out
+    assert len(provider.requests)==1 and provider.requests[0][1]["focus"]=="none"
+    replay,summary=run(rows,Model(lambda t,p:pytest.fail("unexpected regenerated proposal")),
+                       evidence_provider=Provider(),checkpoint_path=cp)
+    assert replay==out2 and summary["api_calls"]==0
+
+
+@pytest.mark.parametrize("persistent",[False,True])
+@pytest.mark.parametrize("contradicted_shared_frame",[False,True])
+def test_connected_caption_citation_recovery_uses_exact_owned_choices(
+        tmp_path,monkeypatch,persistent,contradicted_shared_frame):
+    rows=[row(0,"拿","Take",start=1,end=2),row(1,"那个","that.",start=2.1,end=3),
+          row(2,"好了。","All right.",start=10,end=11)]
+    a,b,c=[r["id"] for r in rows]
+    for group in connected_units.nominate(rows):
+        record={**connected_units.request_record(group,[]),"joint_mt":"Take that.","joint_input_tokens":8}
+        for r in group:
+            r["translation_unit_candidate"]=deepcopy(record)
+    assert connected_units.groups(rows)==[[0,1],[2]]
+    body=caption_only_body()
+    if contradicted_shared_frame:
+        # The reference B's leading anchor lies in A, while frame-2
+        # lies in B. Preserve the grouped record and original union.
+        body["visible_text"][0]["frame_ids"]=["frame-1","frame-2"]
+        body["caption_absent_frame_ids"]=["frame-1"]
+    vision=FixtureVision(body)
+    provider=visual_fixture(tmp_path,monkeypatch,rows,vision)
+
+    def propose(t,p):
+        uid=t["utterance_id"]
+        if "supplementary_observations" in p:
+            assert set(p["admissible_caption_ids"])=={a,b}
+            assert p["admissible_caption_ids"][a]==[]
+            cap,=p["admissible_caption_ids"][b]
+            if contradicted_shared_frame:
+                observation,=p["supplementary_observations"]
+                caption,=observation["visible_text"]
+                assert caption["related_occurrence_ids"]==[a,b]
+                assert observation["caption_absent_frame_ids"]==["frame-1"]
+                assert p["caption_literal_alternatives"][a]==[]
+                assert [v["caption_id"] for v in p["caption_literal_alternatives"][b]]==[cap]
+            return {"corrected_text":"Take" if uid==a else "the cup.",
+                    "caption_evidence_ids":[cap] if uid==b or persistent or "response_keys" not in p else []}
+        if uid==b:
+            return {"corrected_text":"that thing.","evidence_request":{**evidence_request(b),"focus":"text"}}
+        return {"corrected_text":"Take" if uid==a else "All right."}
+
+    class CaptionModel(Model):
+        def complete(self,*,messages,**kw):
+            payload=json.loads(messages[-1]["content"])
+            if "response_keys" not in payload:
+                return super().complete(messages=messages,**kw)
+            self.calls.append(payload)
+            assert "supplementary_observations" in payload
+            schema=kw["response_format"]["schema"]["properties"]["reviews"]
+            targets={t["utterance_id"]:t for t in payload["target_utterances"]}
+            assert set(payload["response_keys"].values())=={a,b}
+            for key,uid in payload["response_keys"].items():
+                cap_schema=schema["properties"][key]["properties"]["caption_evidence_ids"]
+                assert cap_schema["maxItems"]==(0 if uid==a else 1)
+                if uid==b:
+                    assert cap_schema["items"]["enum"]==payload["admissible_caption_ids"][b]
+            return reply({"reviews":{key:{"reason":"source evidence","discourse_terms":[],
+                **self.propose(targets[uid],payload)} for key,uid in payload["response_keys"].items()}})
+
+    cp=tmp_path/"progress.json"
+    first=CaptionModel(propose)
+    out,report=run(rows,first,evidence_provider=provider,checkpoint_path=cp)
+    assert report["review_execution"]["evidence_proposal_recovery_requests"]==1
+    assert len(vision.calls)==1
+    assert out[2]["translated_text"]=="All right."
+    records=[w["record"] for w in json.loads(cp.read_text())["records"].values()]
+    requests=[q for rec in records for q in rec["requests"].values()]
+    assert sum(q["stage"]=="evidence_proposal" for q in requests)==1
+    assert sum(q["stage"]=="evidence_proposal_recovery" for q in requests)==1
+    if persistent:
+        assert report["status"]=="completed_with_deferred_evidence"
+        assert [r["translated_text"] for r in out[:2]]==["Take","that."]
+        assert {e["target_id"] for e in report["supplementary_proposal_errors"]}=={a,b}
+        assert all(not item.get("supplement_request_sha256")
+                   for rec in records for uid,item in (rec["entries"] or {}).items() if uid in (a,b))
+        def corrected(t,p):
+            assert "supplementary_observations" in p
+            uid=t["utterance_id"]
+            return {"corrected_text":"Take" if uid==a else "the cup.",
+                    "caption_evidence_ids":p["admissible_caption_ids"][uid]}
+        no_vision=FixtureVision(error=AssertionError("acquisition should be reused"))
+        again_provider=visual_fixture(tmp_path,monkeypatch,rows,no_vision)
+        final,report=run(rows,Model(corrected),evidence_provider=again_provider,checkpoint_path=cp)
+        assert report["status"]=="completed" and report["cache_hits"]==1
+        assert not no_vision.calls
+    else:
+        assert report["status"]=="completed"
+        final=out
+    assert final[1]["translated_text"]=="the cup."
+    assert final[0]["translation_unit"]==final[1]["translation_unit"]
+    assert all(r["source_text"]==o["source_text"] and r["machine_translated_text"]==o["machine_translated_text"]
+               for r,o in zip(final,rows))
+    no_vision=FixtureVision(error=AssertionError("unexpected acquisition"))
+    replay,report=run(rows,Model(lambda t,p:pytest.fail("unexpected text inference")),
+        evidence_provider=visual_fixture(tmp_path,monkeypatch,rows,no_vision),checkpoint_path=cp)
+    assert replay==final and report["api_calls"]==0 and not no_vision.calls
+
+
+def structured_term(source, english, ref, *, kind="entity", sense="ruler", referent="local ruler",
+                    alternative="", mentions=None):
+    return {"source":source,"english":english,"reference_ids":[ref],"interpretation":{
+        "kind":kind,"sense":sense,"referent":referent,"confidence":"supported",
+        "basis":"Source exchange identifies the contextual role.",
+        "source_alternative":alternative,"mentions":mentions or []}}
+
+
+def test_structured_discourse_exact_anchors_distinct_senses_and_referents():
+    from nvidia_transcribe.recording_context import relevant_terms
+    a,b,c,d="a","b","c","d"
+    targets={a:{"utterance_id":a,"source_text":"王来了"},b:{"utterance_id":b,"source_text":"君主到了"},
+             c:{"utterance_id":c,"source_text":"王是姓氏"},d:{"utterance_id":d,"source_text":"他走了"}}
+    alias={"source":"君主","reference_id":b,"relation":"alias"}
+    term=structured_term("王","King",b,mentions=[alias])
+    item={"corrected_text":"The King arrived.","discourse_terms":[term]}
+    admitted=supported_terms(item,targets[a],targets)
+    assert len(admitted)==1
+    assert admitted[0]["interpretation"]["mentions"]==[alias]
+    assert relevant_terms(admitted,[targets[b]])[0]["english"]=="King"
+    forged=deepcopy(term); forged["interpretation"]["mentions"][0]["source"]="皇帝"
+    assert not supported_terms({**item,"discourse_terms":[forged]},targets[a],targets)
+    alternative=deepcopy(term); alternative["interpretation"]["source_alternative"]="国王"
+    assert not supported_terms({**item,"discourse_terms":[alternative]},targets[a],targets)
+    caption={"caption_id":"visible-a","source_language_match":True,"text_kind":"dialogue_caption",
+             "literal_text":"国王来了","related_occurrence_ids":[a]}
+    assert supported_terms({**item,"discourse_terms":[alternative],"caption_observations_used":[caption]},
+                           targets[a],targets)[0]["caption_evidence_ids"]==["visible-a"]
+    other=structured_term("王","King",c,sense="surname",referent="person surnamed Wang")
+    other_term=supported_terms({**item,"discourse_terms":[other]},targets[a],targets)
+    assert len(relevant_terms(admitted+other_term,[targets[c]]))==2
+    pronoun=structured_term("他","they",a,kind="referent",
+        mentions=[{"source":"王","reference_id":a,"relation":"context"}])
+    note=supported_terms({"corrected_text":"They left.","discourse_terms":[pronoun]},targets[d],targets)
+    assert note and not relevant_terms(note,[{"utterance_id":"unrelated","source_text":"他回来"}])
+    assert relevant_terms(note,[targets[a]])
+
+
+def test_structured_advisory_reaches_comparator_and_frozen_next_batch(tmp_path):
+    rows=[row(0,"王来了。","The ruler arrived."),row(1,"君主走了。","The ruler left.")]
+    a,b=[r["id"] for r in rows]
+    term=structured_term("王","King",b,mentions=[{"source":"君主","reference_id":b,"relation":"alias"}])
+    def propose(t,p):
+        if t["utterance_id"]==a:
+            return {"corrected_text":"The King arrived.","discourse_terms":[term]}
+        assert p["advisory_discourse_terms"][0]["interpretation"]["referent"]=="local ruler"
+        return {"corrected_text":"The King left."}
+    def compare(p,kw):
+        if a in ids(p):
+            record,=p["candidate_discourse_terms"]
+            assert record["id"]==a and record["terms"][0]["interpretation"]["sense"]=="ruler"
+        return decisions(p)
+    cp=tmp_path/"progress.json"
+    out,report=run(rows,Model(propose,compare),cfg=config(batch_size=1),checkpoint_path=cp)
+    assert report["status"]=="completed" and out[1]["translated_text"]=="The King left."
+    replay=Model(lambda t,p:pytest.fail("unexpected regenerated proposal"))
+    again,summary=run(rows,replay,cfg=config(batch_size=1),checkpoint_path=cp)
+    assert again==out and summary["api_calls"]==0
+    # A v2 semantic checkpoint cannot masquerade as current policy.
+    old=json.loads(cp.read_text()); old["schema"]="native-review-progress/v2"
+    cp.write_text(json.dumps(old))
+    fresh=Model(propose,compare)
+    _,summary=run(rows,fresh,cfg=config(batch_size=1),checkpoint_path=cp)
+    assert summary["cache_hits"]==0 and fresh.calls
+    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v3"
+
+
+@pytest.mark.parametrize("conflict",[False,True])
+def test_caption_focus_reuses_exact_observation_and_projects_frame_absence(tmp_path,monkeypatch,conflict):
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION, frame_observations, routing_context
+    rows=[row(0,"杯子。","Cup.",start=1,end=2),row(1,"那个。","That.",start=3,end=4)]
+    body={"observations":[],"visible_text":[],"caption_absent_frame_ids":["frame-2"]}
+    if conflict:
+        body["visible_text"]=caption_only_body()["visible_text"]
+    vision=FixtureVision(body)
+    p=visual_fixture(tmp_path,monkeypatch,rows,vision)
+    a,b=[r["id"] for r in rows]
+    req={"kind":"visual","reference_id":a,"question":CAPTION_QUESTION,"focus":"caption"}
+    first=p.collect(a,req); second=p.collect(b,req)
+    assert first["status"]==second["status"]=="observed"
+    assert first["observation_sha256"]==second["observation_sha256"]
+    assert len(vision.calls)==1 and p.telemetry["caption_attempts"]==1
+    assert p.telemetry["caption_cache_reuses"]==1
+    source={**p.contract["source"],"duration_s":60}
+    facts=frame_observations([first,second],source,0)
+    assert len(facts)==1 and facts[0]["status"]==("unknown" if conflict else "absent")
+    assert facts[0]["contradictory"] is conflict
+    doc={"video_stream_index":0,"status":"sampled","samples":[{"caption_candidates":[]}],
+         "caption_observations":[]}
+    ctx=routing_context(doc,[first],source,[{"utterance_id":a,"start":1,"end":2},
+                                          {"utterance_id":b,"start":3,"end":4}])
+    assert ctx["occurrences"][0]["status"]==("conflicting" if conflict else "absent_at_observed_frames")
+    assert ctx["occurrences"][1]["status"]=="unknown"
+    assert p.collect(a,{**req,"question":"Invent a different question"})["status"]=="invalid_nomination"
+
+
+def test_caption_routing_intervals_and_sparse_candidates_are_not_equivalent():
+    from nvidia_transcribe.caption_context import routing_context
+    source={"content_sha256":"a"*64,"duration_s":30}
+    doc={"status":"sampled","video_stream_index":0,
+         "samples":[{"caption_candidates":[[0,.8,1,.9]]},{"caption_candidates":[]}],
+         "caption_observations":[{"interval_s":[1,3],"status":"absent","evidence_sha256":"b"*64}]}
+    rows=[{"utterance_id":"a","start":1,"end":2},{"utterance_id":"b","start":2,"end":4}]
+    out=routing_context(doc,[],source,rows)
+    assert out["candidate_sample_count"]==1 and out["candidate_regions_are_unconfirmed"]
+    assert [x["status"] for x in out["occurrences"]]==["supported_interval_absence","unknown"]
+    doc["caption_observations"].append({"interval_s":[1.5,2.5],"status":"present","evidence_sha256":"c"*64})
+    assert routing_context(doc,[],source,rows)["occurrences"][0]["status"]=="conflicting"
+
+
+def test_shared_caption_context_is_bound_and_frozen_on_resume(tmp_path,monkeypatch):
+    from nvidia_transcribe import presentation
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION, merge_frame_observations
+    rows=[row(0,"杯子。","Cup.",start=1,end=2),row(1,"那个。","That.",start=3,end=4)]
+    a,b=[r["id"] for r in rows]
+    vision=FixtureVision({"observations":[],"visible_text":[],"caption_absent_frame_ids":["frame-2"]})
+    initial=visual_fixture(tmp_path,monkeypatch,rows,vision)
+    source={**initial.contract["source"],"duration_s":60.,"fingerprint_sha256":"f"*64}
+    contract={**initial.contract,"source":source}
+    doc={"schema":presentation.SCHEMA,"media_fingerprint_sha256":source["fingerprint_sha256"],
+         "media_content_sha256":source["content_sha256"],"duration_s":60.,
+         "video_stream_index":0,"samples":[],"caption_observations":[],"status":"sampled"}
+    def provider(observations):
+        return ReviewEvidenceProvider(media_path=initial.path,contract=contract,lifecycle=None,
+            review_resource=initial.review_resource,visual_resource=initial.visual_resource,
+            acoustic_resource=None,review_client=vision,presentation_observations=observations)
+    with pytest.raises(ValueError,match="visual stream mismatch"):
+        provider({**doc,"video_stream_index":1})
+    def propose(t,p):
+        uid=t["utterance_id"]
+        if "supplementary_observations" in p:
+            return {"corrected_text":"Cup." if uid==a else "That."}
+        context=p["caption_context"]
+        if uid==a:
+            return {"corrected_text":"Cup.","evidence_request":{
+                "kind":"visual","reference_id":a,"question":CAPTION_QUESTION,"focus":"caption",
+                "reason":"Confirm uncertain wording."}}
+        assert context["prior_absent_frames"]==1
+        assert {o["id"]:o["status"] for o in context["occurrences"]}[a]=="absent_at_observed_frames"
+        return {"corrected_text":"That."}
+    cp=tmp_path/"progress.json"
+    out,report=run(rows,Model(propose),cfg=config(batch_size=1),evidence_provider=provider(doc),checkpoint_path=cp)
+    assert report["status"]=="completed" and len(vision.calls)==1
+    merged=merge_frame_observations(doc,report["supplementary_evidence"],source)
+    assert merged["caption_frame_observations"]
+    again=provider(merged)
+    replay,summary=run(rows,Model(lambda t,p:pytest.fail("unexpected inference")),
+        cfg=config(batch_size=1),evidence_provider=again,checkpoint_path=cp)
+    assert replay==out and summary["api_calls"]==0 and len(vision.calls)==1
+    assert summary["recording_context_receipts"]==report["recording_context_receipts"]
+
+
+def test_caption_with_only_contradicted_frames_is_not_admissible():
+    from nvidia_transcribe.translation_review import _caption_references, ProposalDecisionError
+    caption={"caption_id":"visible-x","text_kind":"dialogue_caption","source_language_match":True,
+             "related_occurrence_ids":["u"],"frame_ids":["f1"]}
+    receipt={"kind":"visual","status":"observed","visible_text":[caption],
+             "caption_absent_frame_ids":["f1"],
+             "frames":[{"id":"f1","requested_seek_s":1.2},{"id":"f2","requested_seek_s":1.8}]}
+    target={"utterance_id":"u","start":1,"end":2}
+    item={"caption_evidence_ids":["visible-x"]}
+    with pytest.raises(ProposalDecisionError,match="unbound_caption_reference"):
+        _caption_references(item,target,[receipt])
+    caption["frame_ids"].append("f2")
+    assert _caption_references(item,target,[receipt])==[caption]
+
+
+def test_grouped_caption_cannot_borrow_another_occurrences_surviving_frame():
+    from nvidia_transcribe.translation_review import _available_captions, _caption_references, ProposalDecisionError
+    caption={"caption_id":"visible-x","text_kind":"dialogue_caption","source_language_match":True,
+             "related_occurrence_ids":["a","b"],"frame_ids":["f1","f2"]}
+    receipt={"kind":"visual","status":"observed","visible_text":[caption],
+             "caption_absent_frame_ids":["f1"],
+             "frames":[{"id":"f1","requested_seek_s":1.5},{"id":"f2","requested_seek_s":2.5}]}
+    a={"utterance_id":"a","start":1,"end":2}
+    b={"utterance_id":"b","start":2.1,"end":3}
+    item={"caption_evidence_ids":["visible-x"]}
+    assert _available_captions(a,[receipt])=={}
+    with pytest.raises(ProposalDecisionError,match="unbound_caption_reference"):
+        _caption_references(item,a,[receipt])
+    assert _caption_references(item,b,[receipt])==[caption]
+    assert _available_captions({"utterance_id":"b","start":None,"end":3},[receipt])=={}
+    # A separate surviving supporting frame actually inside A restores eligibility.
+    caption["frame_ids"].append("f3")
+    receipt["frames"].append({"id":"f3","requested_seek_s":1.8})
+    assert _caption_references(item,a,[receipt])==[caption]
+
+
+
+@pytest.mark.parametrize("persistent",[False,True])
+def test_flat_discourse_nomination_cannot_be_admitted(tmp_path,persistent):
+    rows=[row(0,"明皇来了。","Emperor came."),row(1,"明皇走了。","Emperor left.")]
+    a,b=[r["id"] for r in rows]
+    def propose(t,p):
+        if t["utterance_id"]==b:
+            return {"corrected_text":"Emperor left."}
+        term=structured_term("明皇","Ming Emperor",b)
+        if persistent or "response_keys" not in p:
+            term.pop("interpretation")
+        return {"corrected_text":"Ming Emperor came.","discourse_terms":[term]}
+    cp=tmp_path/"progress.json"
+    result,report=run(rows,NominationModel(propose),cfg=config(batch_size=1),checkpoint_path=cp)
+    assert "invalid_structured_discourse_term" in json.dumps(report["proposal_recoveries"])
+    assert result[1]["translated_text"]=="Emperor left."
+    if persistent:
+        assert report["status"]=="completed_with_errors"
+        assert result[0]["translated_text"]=="Emperor came."
+        assert not report["discourse_terms"]
+    else:
+        assert report["status"]=="completed"
+        assert result[0]["translated_text"]=="Ming Emperor came."
+        assert report["discourse_terms"][0]["interpretation"]["kind"]=="entity"
+    records=[w["record"] for w in json.loads(cp.read_text())["records"].values()]
+    assert all("interpretation" in term for rec in records
+               for item in (rec["entries"] or {}).values() for term in item["discourse_terms"])
+
+
+def test_owned_caption_can_anchor_single_occurrence_alternative():
+    from nvidia_transcribe.recording_context import relevant_terms
+    target={"utterance_id":"a","source_text":"白神"}
+    term=structured_term("白神","demigod","a",kind="term",sense="cultivation rank",
+                         referent="",alternative="半神")
+    item={"corrected_text":"A demigod.","discourse_terms":[term]}
+    assert not supported_terms(item,target,{"a":target})
+    cap={"caption_id":"visible-a","source_language_match":True,"text_kind":"dialogue_caption",
+         "literal_text":"半神","related_occurrence_ids":["a"]}
+    admitted=supported_terms({**item,"caption_observations_used":[cap]},target,{"a":target})
+    assert len(admitted)==1
+    assert relevant_terms(admitted,[{"utterance_id":"b","source_text":"半神来了"}])
+    assert not supported_terms({**item,"caption_observations_used":[
+        {**cap,"related_occurrence_ids":["b"]}]},target,{"a":target})
+
+
+def test_caption_low_yield_is_guidance_not_absence(monkeypatch):
+    from nvidia_transcribe import caption_context
+    facts=[{"time_s":i,"status":"absent","contradictory":False} for i in (1,2,3)]
+    monkeypatch.setattr(caption_context,"frame_observations",lambda *args:facts)
+    doc={"status":"sampled","samples":[{"caption_candidates":[]}],"caption_observations":[]}
+    target={"utterance_id":"new","start":10,"end":11}
+    ctx=caption_context.routing_context(doc,[],{},[target])
+    assert ctx["caption_query_guidance"]=="low_observed_yield"
+    assert ctx["occurrences"][0]["status"]=="unknown"
+    facts.append({"time_s":5,"status":"present","contradictory":False})
+    assert caption_context.routing_context(doc,[],{},[target])["caption_query_guidance"]=="inspect_if_material"
+
+
+
+@pytest.mark.parametrize("link",["target","unlisted_occurrence","caption_id","wrong_target_literal"])
+def test_supplementary_discourse_link_admission_is_independent_of_translation(
+        tmp_path,monkeypatch,link):
+    """A valid caption-supported correction reaches the existing comparator.
+
+    Complete structured metadata with a bad evidence link is retained only
+    as a nomination. It cannot poison a connected proposal or later context.
+    """
+    rows=[row(0,"碑子。","Stone tablet.",start=1,end=2),
+          row(1,"杯子在这。","The cup is here.",start=20,end=21),
+          row(2,"碑子。","Tablet.",start=40,end=41)]
+    a,b,c=[r["id"] for r in rows]
+    vision=FixtureVision(caption_only_body())
+    provider=visual_fixture(tmp_path,monkeypatch,rows,vision)
+    observed_terms=[]
+    def propose(t,p):
+        uid=t["utterance_id"]
+        if uid==b:
+            terms=p["advisory_discourse_terms"]
+            assert bool(terms)==(link=="target")
+            if terms:
+                assert terms[0]["interpretation"]["source_alternative"]=="杯子"
+                assert terms[0]["caption_evidence_ids"]
+            return {"corrected_text":"The cup is here."}
+        if uid==c:
+            return {"corrected_text":"Tablet."}
+        if "supplementary_observations" not in p:
+            return {"corrected_text":"The object.","evidence_request":{
+                **evidence_request(a),"focus":"text"}}
+        cap,=p["supplementary_observations"][0]["visible_text"]
+        reference={"target":a,"unlisted_occurrence":c,
+                   "caption_id":cap["caption_id"],"wrong_target_literal":a}[link]
+        term=structured_term("碑子","cup",b,kind="term",sense="drinking vessel",
+            referent="",alternative="杯子",mentions=[
+                {"source":"杯子" if link=="wrong_target_literal" else "碑子",
+                 "reference_id":reference,"relation":"context"},
+                {"source":"杯子","reference_id":b,"relation":"context"}])
+        observed_terms.append(term)
+        return {"corrected_text":"The cup.","discourse_terms":[term],
+                "caption_evidence_ids":[cap["caption_id"]]}
+    def compare(p,kw):
+        assert ids(p)==[a]
+        record,=p["candidate_discourse_terms"]
+        assert record["id"]==a
+        assert bool(record["terms"])==(link=="target")
+        assert p["caption_interpretations"][0]["literal_captions"][0]["literal_text"]=="杯子"
+        return decisions(p)
+    cp=tmp_path/"progress.json"
+    cfg=config(batch_size=1)
+    out,report=run(rows,Model(propose,compare),cfg=cfg,evidence_provider=provider,checkpoint_path=cp)
+    assert report["status"]=="completed"
+    assert report["supplementary_proposal_errors"]==[]
+    assert out[0]["translated_text"]=="The cup."
+    assert out[0]["source_text"]==rows[0]["source_text"]
+    assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["translation_review_caption_interpretation"]["status"]=="selected_interpretation"
+    assert report["discourse_assessments"][0]["nominated"]==observed_terms
+    assert bool(report["discourse_terms"])==(link=="target")
+    assert bool(out[0].get("translation_review_discourse_terms"))==(link=="target")
+    assert len(vision.calls)==1 and report["review_execution"]["evidence_proposal_recovery_requests"]==0
+    replay,summary=run(rows,Model(lambda t,p:pytest.fail("unexpected inference")),
+                       cfg=cfg,evidence_provider=provider,checkpoint_path=cp)
+    assert replay==out and summary["api_calls"]==0 and len(vision.calls)==1
+    assert summary["discourse_terms"]==report["discourse_terms"]
+    assert summary["recording_context_receipts"]==report["recording_context_receipts"]

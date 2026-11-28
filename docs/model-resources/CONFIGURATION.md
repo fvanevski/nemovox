@@ -19,10 +19,76 @@ Use `assess-source ORIGINAL_MEDIA --recording-contract PATH --output-dir DIR --a
 
 ## Adaptive review resources
 
-`visual_inspection` is a separate `openai_chat` registry role using the NInfer Messages image-capable transport. If omitted it inherits the selected `translation_review` resource, including an explicit `--translation-review-resource` override. To select a different provisioned Messages-capable vision endpoint, add a named resource and bind `roles.visual_inspection`, or use `--visual-inspection-resource NAME`. Shared resources reuse the active review lease. Distinct resources release the review lease before acquiring the configured visual endpoint; the next text request reacquires review. No unowned service is stopped. `--visual-max-frames` (3..8), `--visual-thinking-budget` (1024..4096), `--review-evidence-per-batch` (0..12; zero disables acquisition without disabling text review), and `--review-evidence auto|off` control acquisition. Existing occurrence IDs are required before durable proposal admission. Unavailable resources, confirmed absence of a usable video stream (including attached-picture-only inputs), and fixed out-of-budget acoustic geometry are terminal evidence limitations. The visual provider probes actual media lazily with FFprobe and excludes attached pictures; a confirmed absent stream is recorded as `visual_media_unavailable`, allowing textual comparison without disabling acoustic review. Failed or malformed stream probes are not evidence of absence and remain retryable during acquisition; valid visual extraction uses the corresponding non-attached stream selector. New successful visual receipts bind the actual container-stream index and selector to their digest. Historical successful receipts without stream provenance are reusable only if `v:0` and `V:0` identify the same usable video stream. Retained visual admission fails before any batch or frozen dependent context is used if stream compatibility cannot be established; regenerate incompatible review state with `--fresh-translation`. Unaffected audio-only and ordinary audiovisual progress remains reusable. Transient acquisition failures and exhausted positive per-batch budgets can be retried. HTTP transport retryability follows the text-review policy (408, 429, 5xx and transport interruptions); other HTTP failures propagate to required-review failure. Valid caption-only and scene-only observations are accepted independently, but empty or malformed evidence is not a successful acquisition. Invalid references enter bounded proposal recovery; a retained invalid nomination fails explicitly rather than repeatedly acquiring, and `--fresh-translation` regenerates affected review state. Source media must be explicitly supplied and content-bound. Audio re-observation uses the admitted `asr` resource and selected recording audio stream. Existing Studio jobs with original media use the same CLI pipeline and role registry; imported contracts without admitted video do not follow arbitrary embedded paths. No implicit model downloads or endpoint substitution.
+`visual_inspection` is a separate `openai_chat` registry role using the NInfer Messages image-capable transport. If omitted it inherits the selected `translation_review` resource, including an explicit `--translation-review-resource` override. To select a different provisioned Messages-capable vision endpoint, add a named resource and bind `roles.visual_inspection`, or use `--visual-inspection-resource NAME`. Shared resources reuse the active review lease. Distinct resources release the review lease before acquiring the configured visual endpoint; the next text request reacquires review. No unowned service is stopped. `--visual-max-frames` (3..8), `--visual-thinking-budget` (1024..4096), `--review-evidence-per-batch` (0..12; zero disables acquisition without disabling text review), and `--review-evidence auto|off` control acquisition. Existing occurrence IDs are required before durable proposal admission. Unavailable resources, confirmed absence of a usable video stream (including attached-picture-only inputs), and fixed out-of-budget acoustic geometry are terminal evidence limitations. The visual provider probes actual media lazily with FFprobe and excludes attached pictures; a confirmed absent stream is recorded as `visual_media_unavailable`, allowing textual comparison without disabling acoustic review. Failed or malformed stream probes are not evidence of absence and remain retryable during acquisition; valid visual extraction uses the corresponding non-attached stream selector. New successful visual receipts bind the actual container-stream index and selector to their digest. Historical successful receipts without stream provenance are reusable only if `v:0` and `V:0` identify the same usable video stream. Retained visual admission fails before any batch or frozen dependent context is used if stream compatibility cannot be established; regenerate incompatible review state with `--fresh-translation`. Unaffected audio-only and ordinary audiovisual progress remains reusable. Transient acquisition failures and exhausted positive per-batch budgets can be retried. HTTP transport retryability follows the text-review policy (408, 429, 5xx and transport interruptions); other HTTP failures propagate to required-review failure. Valid caption-only, scene-only and explicit inspected-frame caption-absence observations are accepted independently, but empty or malformed evidence is not a successful acquisition. Invalid references enter bounded proposal recovery; a retained invalid nomination fails explicitly rather than repeatedly acquiring, and `--fresh-translation` regenerates affected review state. Source media must be explicitly supplied and content-bound. Audio re-observation uses the admitted `asr` resource and selected recording audio stream. Existing Studio jobs with original media use the same CLI pipeline and role registry; imported contracts without admitted video do not follow arbitrary embedded paths. No implicit model downloads or endpoint substitution.
 
 Adaptive review requires explicit per-target evidence dispositions. Visual inspection returns frame-linked literal text separately from scene descriptions; only source-language dialogue captions associated with the occurrence can be cited as alternative wording evidence. The configured resource retains the existing NInfer Messages image transport and xhigh reasoning effort. Caption evidence does not independently authenticate speech, speaker identity or timing.
 
-The native reviewer uses the current `native-review-progress/v1` checkpoint schema with per-stage request receipts and frozen actual advisory context for continuation. Successful media acquisition is reusable independently of subsequent semantic refinement. General visual observations carry categories, frame identities, visible descriptions, tentative interpretations and uncertainty. Task focus selects distributed scene or concentrated speech/activity/text sampling within the configured frame budget. Previously observed nearby scene facts are advisory; they do not establish speech, identities or scene continuity. Runtime summaries distinguish real acquisitions from retained/reused observations and initial versus recovery comparison requests.
+The native reviewer uses the current `native-review-progress/v3` checkpoint schema with per-stage request receipts and frozen actual advisory context for continuation. Successful media acquisition is reusable independently of subsequent semantic refinement. General visual observations carry categories, frame identities, visible descriptions, tentative interpretations and uncertainty. Task focus selects distributed scene or concentrated speech/activity/text sampling within the configured frame budget. Previously observed nearby scene facts are advisory; they do not establish speech, identities or scene continuity. Runtime summaries distinguish real acquisitions from retained/reused observations and initial versus recovery comparison requests.
 
 The former `subtitle_condensation` role and related extra-pass options are retired. Remove that binding from custom registry configurations before using the current CLI; retain resources used by other roles. Automatic ASS presentation is CPU-only and has no model role.
+
+
+### Review response recovery
+
+Evidence nomination schemas constrain modality and focus together: acoustic and none require
+focus none; only visual supports visual foci. Invalid decisions still fail strict admission.
+Keyed proposal recovery explicitly diagnoses incompatible focus; if it repeats in a multi-unit
+batch, bounded subdivision at existing connected-unit boundaries isolates the failed unit.
+Supplementary proposals receive explicit per-occurrence admissible caption IDs, including
+empty choices. One keyed recovery of a citation-specific error reconsiders the complete
+connected allocation using the same admitted observations, with no new media acquisition.
+Persistent failures remain visible and resumable; no invalid citation or partial connected
+allocation is admitted.
+
+The current native-review-progress/v3 policy requires structured discourse nominations and
+explicit literal caption contrasts. Prior v1/v2 review progress is not admitted into v3; retain compatible primary MT
+checkpoints, regenerate review under the current policy, and never edit checkpoint identities
+to force reuse. Current-version snapshots bind the actual discourse, scene and caption context;
+the existing recording, resource, stream, observation, allocation and decision checks remain.
+Rejected responses are not admitted decisions.
+
+### Grounded semantic review and caption routing
+
+Every nominated discourse record requires a structured interpretation (an empty collection is valid).
+Accepted records include literal source,
+preferred English, sense, contextual referent, model-assessed confidence, evidence basis and
+exact alias/context mentions. An alternate source literal requires a cited, occurrence-bound,
+source-language caption actually used in the supplementary proposal. That caption can anchor a
+single-occurrence alternative; a self-only source reference cannot. Records are advisory
+hypotheses, not a canonical entity database or string substitution. Complete structured
+nominations with unsupported mention links are retained in the raw nomination receipt but
+excluded from comparator advisory terms and the accepted ledger. They do not invalidate
+an otherwise complete translation allocation or occurrence-owned caption citations.
+A mention may refer to the already-bound target using its actual source literal; every
+other mention requires a listed source occurrence and an exact literal anchor. Caption IDs
+are not occurrence IDs. The generation schema, comparative decision contract and v3
+checkpoint identity are unchanged: formerly admissible nominations retain identical
+evidence admission, and completed v3 decisions replay against their exact stored context.
+Only incomplete work needs ordinary continuation; do not edit checkpoint identities.
+Competing senses remain
+separate; referent hypotheses only project to explicitly cited contextual occurrences.
+The existing categorical comparator inspects both exact candidates and their source/evidence,
+including materially supported neutral referents and conflicting terminology. No extra
+mandatory semantic pass is introduced.
+
+When managed review has admitted original media, it shares one bounded CPU presentation
+inspection with rendering (or reuses the retained source-bound document). Caption-only
+acquisition uses the dedicated caption focus and fixed literal-retrieval question so matching
+requests can reuse exact observations; general text and scene focus remain available. Sampled
+bright-stroke regions are unconfirmed candidates, never proof of absence. With at least three
+observed absent frames, no conflicting or present evidence and no sampled candidate regions,
+low-observed-yield guidance discourages routine caption-only requests without disabling them.
+Explicit visually
+absent frame IDs are bounded to actual inspected frames; contradictory observations become
+unknown, and absence at a frame is not interval or recording absence. If any supporting
+frame is contradicted by explicit absence, a caption citation requires at least one
+noncontradicted supporting frame whose requested seek intersects the particular target
+occurrence. A surviving frame in another occurrence cannot lend eligibility. Raw
+observations and their original association unions are preserved. The same admission
+rule applies to fresh proposals and retained review receipts; incompatible retained
+citations fail closed. The shared
+presentation.observations.json may carry caption_frame_observations with frame/receipt hashes
+and status, without invented coordinates or literal subtitle text. A positive/conflicting
+frame defeats a contradictory interval absence for rendering. No new source timing or speaker
+authority is implied. Review context uses immutable sampled/interval inputs and actual
+current-run receipts, not mutable self-generated frame facts from a previous run.

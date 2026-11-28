@@ -22,7 +22,9 @@ from nvidia_transcribe.refinement import GlossaryConfig, OpenAIChatTextClient
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
 from nvidia_transcribe import connected_units
-from nvidia_transcribe.recording_context import RecordingContext, digest, relevant_terms, supported_terms
+from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
+    supported_terms, structured_term_shape, INTERPRETATION_SCHEMA)
+from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport)
@@ -30,6 +32,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
+_NATIVE_PROMPT_VERSION = "mt_postedit_v16_structured_discourse_caption_contrast"
 _SCHEMA = {
     "type": "json_schema",
     "json_schema": {
@@ -196,15 +199,36 @@ _ADVISORY_PROPERTIES = {
     "discourse_terms": {"type": "array", "maxItems": 4, "items": {
         "type": "object", "properties": {
             "source": {"type": "string"}, "english": {"type": "string"},
+            "interpretation": INTERPRETATION_SCHEMA,
             "reference_ids": {"type": "array", "minItems": 1, "maxItems": 4,
                               "items": {"type": "string"}}},
-        "required": ["source", "english", "reference_ids"], "additionalProperties": False}},
+        "required": ["source", "english", "interpretation", "reference_ids"], "additionalProperties": False}},
     "evidence_request": {"type": "object", "properties": {
         "kind": {"type": "string", "enum": ["none", "visual", "acoustic"]},
         "reference_id": {"type": "string"}, "question": {"type": "string"}, "reason": {"type": "string"},
-        "focus": {"type":"string","enum":["none","scene","speech_activity","interaction","text"]}},
+        "focus": {"type":"string","enum":["none","scene","speech_activity","interaction","text",CAPTION_FOCUS]}},
         "required": ["kind", "reference_id", "question", "reason", "focus"], "additionalProperties": False},
 }
+
+
+def _evidence_request_schema(allow_evidence):
+    """Constrain modality and focus together without changing admitted receipts."""
+    def variant(kind, foci):
+        spec=deepcopy(_ADVISORY_PROPERTIES["evidence_request"])
+        props=spec["properties"]
+        props["kind"]["enum"]=[kind]
+        props["focus"]["enum"]=foci
+        if kind=="none":
+            for field in ("reference_id","question"):
+                props[field]["enum"]=[""]
+        return spec
+    none=variant("none",["none"])
+    if not allow_evidence:
+        return none
+    caption=variant("visual",[CAPTION_FOCUS])
+    caption["properties"]["question"]["enum"]=[CAPTION_QUESTION]
+    return {"anyOf":[none,variant("acoustic",["none"]),
+                     variant("visual",["scene","speech_activity","interaction","text"]),caption]}
 
 
 def _advisory_decision(item, *, allow_evidence, reference_ids=()):
@@ -213,14 +237,18 @@ def _advisory_decision(item, *, allow_evidence, reference_ids=()):
     request = item.get("evidence_request")
     if not isinstance(terms, list) or len(terms) > 4:
         raise ProposalDecisionError("missing_or_invalid_discourse_collection")
+    if any(not structured_term_shape(term) for term in terms):
+        raise ProposalDecisionError("invalid_structured_discourse_term")
     if (not isinstance(request, dict) or set(request) != {"kind","reference_id","question","reason","focus"}
             or request["kind"] not in ("none","visual","acoustic")
             or not all(isinstance(request[k], str) for k in ("reference_id","question","reason"))
             or not 1 <= len(request["reason"].strip()) <= 500):
         raise ProposalDecisionError("missing_or_invalid_evidence_assessment")
-    if (request["kind"]=="visual" and request["focus"] not in ("scene","speech_activity","interaction","text")
+    if (request["kind"]=="visual" and request["focus"] not in ("scene","speech_activity","interaction","text",CAPTION_FOCUS)
             or request["kind"]!="visual" and request["focus"]!="none"):
         raise ProposalDecisionError("invalid_evidence_focus")
+    if request["kind"]=="visual" and request["focus"]==CAPTION_FOCUS and request["question"]!=CAPTION_QUESTION:
+        raise ProposalDecisionError("invalid_caption_question")
     if request["kind"] == "none":
         if request["reference_id"] or request["question"]:
             raise ProposalDecisionError("none_evidence_assessment_has_request")
@@ -232,18 +260,81 @@ def _advisory_decision(item, *, allow_evidence, reference_ids=()):
     return request
 
 
-def _caption_references(item, uid, receipts):
+def _caption_supported_for_target(caption, observation, target):
+    """Keep raw associations, but require surviving evidence for this target.
+
+    A grouped caption's uncontradicted frame in another occurrence cannot
+    establish this occurrence's eligibility. Requested seeks are the same
+    association basis used by the visual provider, not measured frame PTS.
+    """
+    if target["utterance_id"] not in caption.get("related_occurrence_ids", []):
+        return False
+    supporting=set(caption.get("frame_ids",[]))
+    absent=set(observation.get("caption_absent_frame_ids",[]))
+    if not supporting.intersection(absent):
+        return True
+    start,end=target.get("start"),target.get("end")
+    if type(start) not in (int,float) or type(end) not in (int,float):
+        return False
+    surviving=supporting-absent
+    return any(frame.get("id") in surviving
+               and type(frame.get("requested_seek_s")) in (int,float)
+               and start<=frame["requested_seek_s"]<=end
+               for frame in observation.get("frames",[]))
+
+
+def _available_captions(target, receipts):
+    return {v["caption_id"]:v for obs in receipts if obs.get("status") == "observed"
+            and obs.get("kind") == "visual" for v in obs.get("visible_text", [])
+            if v.get("text_kind") == "dialogue_caption" and v.get("source_language_match") is True
+            and _caption_supported_for_target(v,obs,target)}
+
+
+def _caption_references(item, target, receipts):
     refs = item.get("caption_evidence_ids")
     if (not isinstance(refs, list) or len(refs) > 8
             or any(not isinstance(ref,str) for ref in refs) or len(set(refs)) != len(refs)):
         raise ProposalDecisionError("invalid_caption_reference_collection")
-    available = {v["caption_id"]:v for obs in receipts if obs.get("status") == "observed"
-                 and obs.get("kind") == "visual" for v in obs.get("visible_text", [])
-                 if v.get("text_kind") == "dialogue_caption" and v.get("source_language_match") is True
-                 and uid in v.get("related_occurrence_ids", [])}
+    available = _available_captions(target,receipts)
     if any(ref not in available for ref in refs):
         raise ProposalDecisionError("unbound_caption_reference")
     return [available[ref] for ref in refs]
+
+
+def _caption_choice_schema(allowed):
+    return {"type":"array","maxItems":min(8,len(allowed)),
+            "items":{"type":"string",**({"enum":sorted(allowed)} if allowed else {})}}
+
+
+def _keyed_supplement_request(messages, schema, ids, choices):
+    """Retry the entire connected allocation, with exact per-row citation choices."""
+    aliases={f"r{i+1:02d}":uid for i,uid in enumerate(ids)}
+    base=deepcopy(schema["properties"]["reviews"]["items"])
+    del base["properties"]["utterance_id"]
+    base["required"].remove("utterance_id")
+    props={}
+    for key,uid in aliases.items():
+        spec=deepcopy(base)
+        spec["properties"]["caption_evidence_ids"]=_caption_choice_schema(choices[uid])
+        props[key]=spec
+    keyed={"type":"object","properties":{"reviews":{"type":"object",
+        "properties":props,"required":list(aliases),"additionalProperties":False}},
+        "required":["reviews"],"additionalProperties":False}
+    alternate=[dict(m) for m in messages]
+    payload=json.loads(alternate[-1]["content"])
+    payload["response_keys"]=aliases
+    alternate[-1]["content"]=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
+    alternate[0]["content"]+=(
+        " The previous response contained invalid caption citations or structured discourse records. Reconsider the COMPLETE "
+        "connected allocation with the same evidence, not only its citation list. "
+        "Return reviews as an OBJECT keyed by response_keys; each value has corrected_text, "
+        "reason, discourse_terms and caption_evidence_ids, no utterance_id or evidence_request. "
+        "Every nonempty discourse_terms entry must include its complete interpretation object; use [] "
+        "when there is no supported material hypothesis. Use only admissible_caption_ids for that specific occurrence, or []. "
+        "An adjacent occurrence's caption is not automatically admissible. If its associated "
+        "evidence does not support a proposed interpretation, revise the wording as needed; "
+        "do not merely remove a citation while retaining an unsupported claim.")
+    return alternate,keyed,aliases
 
 
 # These outcomes cannot be improved by repeating an identical request with
@@ -282,7 +373,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
     responses=[]
     for group in _owned_groups(partitions,start,start+len(targets)):
         subset=[targets[i-start] for i in group]
-        ids=[t["utterance_id"] for t in subset]
+        by_id={t["utterance_id"]:t for t in subset}
+        ids=list(by_id)
         if all(entries[uid].get("supplement_done") for uid in ids):
             continue
         receipts=[]
@@ -320,6 +412,13 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             payload["target_utterances"]=[t for t in payload["target_utterances"] if t["utterance_id"] in ids]
             payload["supplementary_observations"]=[{k:v for k,v in r.items() if k not in ("model_receipt","provider")}
                                                    for r in receipts]
+            available={uid:_available_captions(by_id[uid],receipts) for uid in ids}
+            choices={uid:sorted(captions) for uid,captions in available.items()}
+            payload["admissible_caption_ids"]=choices
+            payload["caption_literal_alternatives"]={uid:[
+                {"caption_id":cap["caption_id"],"literal_text":cap["literal_text"],
+                 "uncertainty":cap.get("uncertainty","")} for cap in available[uid].values()]
+                for uid in ids}
             payload["initial_affected_proposals"]=[{"id":uid,"english":entries[uid]["corrected_text"],
                                                       "reason":entries[uid]["reason"]} for uid in ids]
             payload["read_only_other_proposals"]=[{"id":t["utterance_id"],"source":t["source_text"],
@@ -333,7 +432,17 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "speaker identity, hidden motives, exact speech boundaries or phonemes. "
                 "Compare literal dialogue captions with original ASR; captions may be paraphrased, offset "
                 "or incorrect. Cite exact associated caption IDs only if used to support the interpretation. "
+                "Read caption_literal_alternatives beside each canonical source string. When a legible, "
+                "associated caption differs from anomalous or ambiguous ASR, explicitly compare the competing "
+                "source meanings against dialogue context; do not prefer literal ASR by default. Adopt the "
+                "better supported reading, or state why not. A citation is not itself evidence that the English "
+                "uses that reading; cite only when it actually supports the proposed meaning. "
+                "admissible_caption_ids gives the complete permitted citation list per target occurrence; "
+                "use [] if none are available or used. Never borrow a neighboring occurrence's ID. "
                 "If a scene observation materially informs the interpretation, cite its observation_id in the reason. "
+                "For names, titles and pronouns distinguish literal text, alternate wording, contextual "
+                "referent, and uncertain inference. In discourse_terms interpretation.source_alternative "
+                "use only literal text from an admissible caption actually cited for that row; otherwise empty. "
                 "Keep the canonical source immutable. Return discourse_terms and caption_evidence_ids "
                 "(empty if none); do NOT return an evidence_request. No further acquisition.")
             schema=deepcopy(wire["response_format"]["schema"])
@@ -343,34 +452,48 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             spec["properties"]["utterance_id"]["enum"]=ids
             spec["properties"].pop("evidence_request",None)
             spec["required"].remove("evidence_request")
-            spec["properties"]["caption_evidence_ids"]={"type":"array","maxItems":8,"items":{"type":"string"}}
+            spec["properties"]["caption_evidence_ids"]=_caption_choice_schema(
+                {ref for allowed in choices.values() for ref in allowed})
             spec["required"].append("caption_evidence_ids")
-            try:
-                response=client.complete(messages=alternate,max_tokens=cfg.max_tokens,temperature=cfg.temperature,
-                    **{**wire,"response_format":{"type":"json_schema","schema":schema}})
-            except httpx.HTTPError as exc:
-                if not retryable_review_transport(exc):
-                    raise
-                # This is an attempted transport, not a model answer.
-                response={"transport_error":{"type":type(exc).__name__,"reason":str(exc)[:500]}}
-            responses.append(response)
-            ref=progress.request(state,"evidence_proposal",alternate,schema,response)
-            try:
-                if "transport_error" in response:
-                    raise ProposalDecisionError("retryable_supplement_transport")
-                if (response.get("choices") or [{}])[0].get("finish_reason")!="stop":
-                    raise ProposalDecisionError("incomplete_supplemented_proposal")
-                replacements=_native_proposals(response,subset,supplemented=True)
-                for uid,item in replacements.items():
-                    _caption_references(item,uid,receipts)
-            except ProposalDecisionError as exc:
-                error=str(exc)
-            else:
+            aliases=None
+            stage="evidence_proposal"
+            # One bounded recovery for citation-specific errors. Never reacquire
+            # media or publish only part of a connected allocation.
+            for attempt in range(2):
+                try:
+                    response=client.complete(messages=alternate,max_tokens=cfg.max_tokens,temperature=cfg.temperature,
+                        **{**wire,"response_format":{"type":"json_schema","schema":schema}})
+                except httpx.HTTPError as exc:
+                    if not retryable_review_transport(exc):
+                        raise
+                    response={"transport_error":{"type":type(exc).__name__,"reason":str(exc)[:500]}}
+                responses.append((stage,response))
+                ref=progress.request(state,stage,alternate,schema,response)
+                progress.save()
+                try:
+                    if "transport_error" in response:
+                        raise ProposalDecisionError("retryable_supplement_transport")
+                    if (response.get("choices") or [{}])[0].get("finish_reason")!="stop":
+                        raise ProposalDecisionError("incomplete_supplemented_proposal")
+                    replacements=_native_proposals(response,subset,aliases,supplemented=True)
+                    for uid,item in replacements.items():
+                        _caption_references(item,by_id[uid],receipts)
+                except ProposalDecisionError as exc:
+                    error=str(exc)
+                    if attempt==0 and error in ("unbound_caption_reference","invalid_caption_reference_collection",
+                                                "invalid_structured_discourse_term"):
+                        alternate,schema,aliases=_keyed_supplement_request(alternate,schema,ids,choices)
+                        stage="evidence_proposal_recovery"
+                        continue
+                    break
+                error=None
+                break
+            if error is None:
                 for uid,item in replacements.items():
                     previous=entries[uid]
                     item["evidence_request"]=previous["evidence_request"]
                     item["initial_proposal"]={k:previous[k] for k in ("corrected_text","reason")}
-                    item["caption_observations_used"]=_caption_references(item,uid,receipts)
+                    item["caption_observations_used"]=_caption_references(item,by_id[uid],receipts)
                     item["supplement_request_sha256"]=ref
                     if "supplementary_observation" in previous:
                         item["supplementary_observation"]=previous["supplementary_observation"]
@@ -424,7 +547,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                         and obs.get("observation_sha256")!=digest({k:obs.get(k) for k in ("crop_offset_s","requested_crop_end_s","crop_sha256","observations","native_dialogue","model_receipt")}))):
                 raise ValueError("Native progress evidence mismatch")
             _check_acquisition_outcome(obs)
-        if "caption_evidence_ids" in item and _caption_references(item,uid,receipts)!=item.get("caption_observations_used"):
+        if "caption_evidence_ids" in item and _caption_references(item,t,receipts)!=item.get("caption_observations_used"):
             raise ValueError("Native progress caption mismatch")
         initial_ref=state.get("proposal_request_sha256")
         initial_request=state["requests"].get(initial_ref)
@@ -439,12 +562,13 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         if item.get("supplement_request_sha256"):
             ref=item["supplement_request_sha256"]
             request=state["requests"].get(ref)
-            if not isinstance(request,dict) or digest(request)!=ref or request.get("stage")!="evidence_proposal":
+            if not isinstance(request,dict) or digest(request)!=ref or request.get("stage") not in ("evidence_proposal","evidence_proposal_recovery"):
                 raise ValueError("Native progress supplementary request missing")
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
             revised=_native_proposals({"choices":request["response"]},
-                [x for x in targets if x["utterance_id"] in owned],supplemented=True)[uid]
+                [x for x in targets if x["utterance_id"] in owned],
+                payload.get("response_keys"),supplemented=True)[uid]
             if (any(item.get(k)!=v for k,v in revised.items())
                     or item.get("initial_proposal")!={k:initial[k] for k in ("corrected_text","reason")}):
                 raise ValueError("Native progress supplementary allocation mismatch")
@@ -597,7 +721,8 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
         if not isinstance(values,dict) or set(values)!=set(aliases):
             raise ProposalDecisionError("invalid_keyed_proposal_ids")
         if any(not isinstance(v,dict) or not {"corrected_text","reason"} <= set(v)
-               or set(v)-{"corrected_text","reason",*(_ADVISORY_PROPERTIES)} for v in values.values()):
+               or set(v)-{"corrected_text","reason",*(_ADVISORY_PROPERTIES),
+                           *(("caption_evidence_ids",) if supplemented else ())} for v in values.values()):
             raise ProposalDecisionError("invalid_keyed_proposal_shape")
         values=[{"utterance_id":aliases[k],**v} for k,v in values.items()]
     if not isinstance(values,list):
@@ -627,13 +752,15 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
         if supplemented and (not isinstance(item.get("discourse_terms"),list) or len(item["discourse_terms"])>4
                 or "evidence_request" in item or "caption_evidence_ids" not in item):
             raise ProposalDecisionError("invalid_supplemented_advisories")
+        if supplemented and any(not structured_term_shape(term) for term in item["discourse_terms"]):
+            raise ProposalDecisionError("invalid_structured_discourse_term")
         entries[uid]={**item,"changed":candidate.strip()!=originals[uid].strip()}
     if set(entries)!=set(originals):
         raise ProposalDecisionError("missing_proposal_ids")
     return entries
 
 
-def _keyed_proposal(client,messages,ids,wire,cfg,*,record_request=None):
+def _keyed_proposal(client,messages,ids,wire,cfg,*,record_request=None,invalid_focus=False):
     """One alternate response geometry; exact source and canonical IDs remain."""
     aliases={f"r{i+1:02d}":uid for i,uid in enumerate(ids)}
     item={"type":"object","properties":{"corrected_text":{"type":"string"},
@@ -654,7 +781,17 @@ def _keyed_proposal(client,messages,ids,wire,cfg,*,record_request=None):
         "Return a fresh complete reviews OBJECT, not a list. Each required response key "
         "maps to exactly one target utterance in response_keys. The value contains only "
         "corrected_text and reason for that target, plus required advisory fields when present in the schema. "
-        "Do not emit utterance IDs in values.")
+        "Do not emit utterance IDs in values. Every nominated discourse term must include "
+        "the complete interpretation object; an empty discourse_terms collection is allowed.")
+    if invalid_focus:
+        alternate[0]["content"]+=(
+            " The rejected response used an incompatible modality and focus. "
+            "For acoustic use focus none, never speech_activity; acoustic observes sound. "
+            "For none use focus none and empty reference_id and question. "
+            "Only visual may use scene, speech_activity, interaction, text or caption. "
+            "For caption focus use exactly: " + CAPTION_QUESTION + " "
+            "Choose the modality justified by the actual uncertainty; do not simply switch modality "
+            "to fit a previously emitted focus.")
     reply=client.complete(messages=alternate,max_tokens=cfg.max_tokens,temperature=cfg.temperature,
         **{**wire,"response_format":{"type":"json_schema","schema":schema}})
     if record_request is not None:
@@ -829,7 +966,8 @@ def review_translated_utterances(
     discourse_ledger = []
     scene_ledger = []
     execution_telemetry={"checkpoint_acquisition_reuses":0,"provider_requests":0,"proposal_reuses":0,
-                         "initial_comparison_requests":0,"recovery_comparison_requests":0,"evidence_refinement_requests":0}
+                         "initial_comparison_requests":0,"recovery_comparison_requests":0,"evidence_refinement_requests":0,
+                         "evidence_proposal_recovery_requests":0}
     provider_start=dict(getattr(evidence_provider,"telemetry",{}))
     context_receipts = []
     evidence_receipts = []
@@ -839,7 +977,8 @@ def review_translated_utterances(
     source_entries = {_uid(u, i): _entry(u, i) for i, u in enumerate(out)}
     reference_ids = frozenset(source_entries)
     signature = {
-        "version": _PROMPT_VERSION, "profile": cfg.profile, "style": cfg.style,
+        "version": _NATIVE_PROMPT_VERSION if native_review else _PROMPT_VERSION,
+        "profile": cfg.profile, "style": cfg.style,
         "source_language": source_language, "target_language": cfg.target_language,
         "model": cfg.model, "endpoint": cfg.base_url, "resource": cfg.resource_fingerprint,
         "glossary": gl.digest(), "before": cfg.context_utterances_before,
@@ -935,19 +1074,24 @@ def review_translated_utterances(
         global_context = recording_context.for_targets(start, end) if native_review else None
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
         scenes = scene_projection(scene_ledger, targets) if native_review else []
+        caption_context=None
+        if native_review and callable(getattr(evidence_provider,"caption_context",None)):
+            caption_context=evidence_provider.caption_context(before+targets+after,evidence_receipts)
         state=None
         if native_review:
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
-            state=progress.admit(base,terms,scenes)
+            state=progress.admit(base,terms,scenes,caption_context)
             if state["split"]:
                 subdivide(start,end,range_index,"checkpointed_proposal_split")
                 continue
             terms=state["snapshot"]["discourse_terms"]
             scenes=state["snapshot"]["scene_observations"]
+            caption_context=state["snapshot"]["caption_context"]
             context_receipts.append({"target_ids": all_ids[start:end], "sha256": digest(global_context),
                 "representation": global_context["representation"], "coverage": global_context["coverage"],
                 "included_occurrences": global_context.get("included_occurrences"),
                 "advisory_discourse_terms": terms, "advisory_scene_observations":scenes,
+                "caption_context":caption_context,
                 "inference_context_sha256":state["context_sha256"],
                 "utf8_bytes": len(json.dumps(global_context, ensure_ascii=False, separators=(",", ":")).encode())})
         key = hashlib.sha256(json.dumps(
@@ -989,7 +1133,7 @@ def review_translated_utterances(
         if entries is None:
             payload = {
                 **({"recording_context": global_context, "advisory_discourse_terms": terms,
-                    "advisory_scene_observations":scenes} if native_review else {}),
+                    "advisory_scene_observations":scenes,"caption_context":caption_context} if native_review else {}),
                 "glossary_characters": list(gl.characters), "glossary_terms": list(gl.terms),
                 "series_notes": gl.notes,
                 "operator_translation_examples":list({ex["id"]:ex for i in range(start,end)
@@ -1036,8 +1180,8 @@ def review_translated_utterances(
                     if native_review:
                         item_schema["properties"].update(deepcopy(_ADVISORY_PROPERTIES))
                         item_schema["required"].extend(_ADVISORY_PROPERTIES)
-                        if evidence_provider is None:
-                            item_schema["properties"]["evidence_request"]["properties"]["kind"]["enum"] = ["none"]
+                        item_schema["properties"]["evidence_request"]=_evidence_request_schema(
+                            evidence_provider is not None)
                     def source_only(seq):
                         return [{k:v for k,v in row.items() if k!="machine_translation"} for row in seq]
                     source_payload={**payload,"context_before":source_only(before),
@@ -1088,11 +1232,29 @@ def review_translated_utterances(
                             "not proof of an unobserved identity; retain uncertainty and consistent supported terminology. "
                             "The recording_context is read-only provisional bilingual or English dialogue, not ground truth. "
                             "Use earlier AND later dialogue for referents and scene meaning; check original source for facts. "
-                            "For EACH target explicitly assess recurring proper names, titles and specialized terms. "
-                            "Return discourse_terms with exact source literals, the English rendering in your proposal, "
-                            "and IDs of other occurrences containing the literal. Return [] if none is supported. "
-                            "Reuse supported advisory interpretations for the same sense; distinguish contextual senses, "
-                            "do not invent identities or blindly substitute. Prior advisory scene observations are "
+                            "For EACH target assess recurring names, titles, referents and specialized terms. "
+                            "Resolve who or what is meant from explicit source wording, earlier and later exchanges, "
+                            "roles and cited observations, not a familiar fictional identity. Mandarin spoken ta "
+                            "does not distinguish written 他/她/它; a recognized character is not proof of gender. "
+                            "Use a supported name, neutral pronoun or natural recasting when gender is unresolved. "
+                            "Preserve vocatives, clauses and distinct people or concepts even if their titles match. "
+                            "Nominate only material recurring interpretations or new evidence, not routine words or "
+                            "an identical advisory record already supplied. Keep evidence explanations concise. "
+                            "Return discourse_terms with exact canonical source literal, actual English rendering in your "
+                            "proposal and exact reference_ids for supporting other occurrences. A source alternative backed "
+                            "by an occurrence-owned cited caption may instead use the current occurrence ID. Return [] if none. "
+                            "Every discourse term MUST include interpretation: kind, "
+                            "sense, referent description (not a canonical ID), confidence tentative or supported, "
+                            "brief evidence basis, source_alternative (empty unless an exact cited caption supports "
+                            "alternate literal wording), and mentions with exact source text, reference_id and relation "
+                            "alias or context. Only assert an alias when supported; a context mention is not an alias. "
+                            "For an ordinary literal term use kind term, a short contextual sense, and empty "
+                            "referent if no entity is involved. Keep source_alternative empty unless actually evidenced. "
+                            "Do not invent a reference, alias, alternative literal or identity just to fill a record. "
+                            "Advisory records are competing model interpretations, not established facts or replacement rules. "
+                            "Compare their evidence and context; keep incompatible senses or referents separate. "
+                            "For ambiguous names, do not force a preferred English rendering if the identity is uncertain. "
+                            "Prior advisory scene observations are "
                             "nearby visual evidence, not proof of continuing scene, speech or identity. Reuse when "
                             "they answer the current uncertainty; cite relevant observation_id in the reason and avoid redundant acquisitions. "
                             "For EACH target return evidence_request with kind, reference_id, question and a concise reason. "
@@ -1104,7 +1266,23 @@ def review_translated_utterances(
                                "could resolve material uncertainty, acoustic when re-observing speech is more discriminating. "
                                "For uncertain referents, roles, actions or apparent speaker, prefer scene evidence over "
                                "repeating clear acoustic wording. Visual focus is scene, speech_activity (mouth/beak activity), "
-                               "interaction (gestures/actions), or text (captions/labels); otherwise focus is none. "
+                               "interaction (gestures/actions), text (labels/signs or mixed scene/text questions), "
+                               "or caption (literal source-dialogue caption retrieval only). "
+                               "For caption use exactly this question: " + CAPTION_QUESTION + " "
+                               "Reuse prior caption observations where they answer the same occurrence question. "
+                               "caption_context describes source-bound geometry, unconfirmed bright-stroke candidates, "
+                               "and actual previous frame/interval observations. Empty grayscale candidates and "
+                               "unobserved frames are NOT caption absence. Intermittent/contradictory observations "
+                               "must not imply global absence. If caption_context reports no_video, do not nominate "
+                               "visual; consider acoustic or none. If caption_context.caption_query_guidance is "
+                               "low_observed_yield, prior inspected frames and sparse candidate samples suggest low "
+                               "return from another caption-only query, NOT permanent absence. Default to text/context "
+                               "or a discriminating scene/acoustic question; use caption only for a material unresolved "
+                               "source ambiguity where another observation could alter the decision. If supported interval absence or prior same-occurrence "
+                               "caption inspection makes another caption-only question unlikely to help, prefer a "
+                               "material acoustic/scene question or none; do not suppress useful scene or label evidence. "
+                               "For acoustic, focus MUST be none, including when the question is about speech activity. "
+                               "speech_activity is a visual focus only. "
                                "For visual/acoustic specify a real relevant timed occurrence ID and a neutral observational question. "
                                "For none use empty reference_id and question, focus none, with reason. Do not investigate routine lexical corrections. "
                                if evidence_provider is not None else "Acquisition is disabled: return kind none with empty reference_id and question, focus none and reason. ")
@@ -1160,7 +1338,8 @@ def review_translated_utterances(
                             def capture_keyed(msg,schema,reply):
                                 state["proposal_request_sha256"]=progress.request(state,"proposal_recovery",msg,schema,reply)
                             alternate,aliases=_keyed_proposal(client,messages,ids,wire,cfg,
-                                record_request=capture_keyed if native_review else None)
+                                record_request=capture_keyed if native_review else None,
+                                invalid_focus=str(exc) in ("invalid_evidence_focus","invalid_caption_question"))
                             attempts=alternate.get("_client_request_diagnostics",{}).get("completion_attempts",[])
                             native_attempts.extend({"stage":"proposal_recovery",**x} for x in attempts)
                             extra=max(0,len(attempts)-1)
@@ -1175,6 +1354,20 @@ def review_translated_utterances(
                                     allow_evidence=evidence_provider is not None,reference_ids=reference_ids)
                             except ProposalDecisionError as rejected:
                                 receipt["alternate_rejected_response"]=_failure_receipt(alternate,str(rejected))
+                                if native_review:
+                                    # Persist rejected attempts without admitting any proposal. Isolate
+                                    # repeated focus failures at existing atomic-unit boundaries.
+                                    if str(rejected) in ("invalid_evidence_focus","invalid_caption_question",
+                                                         "invalid_structured_discourse_term") and split_points(start,end):
+                                        state["split"]=True
+                                        progress.save()
+                                        is_discourse=str(rejected)=="invalid_structured_discourse_term"
+                                        receipt["outcome"]=("subdivided_invalid_discourse" if is_discourse
+                                                            else "subdivided_invalid_focus")
+                                        subdivide(start,end,range_index,("proposal_discourse_recovery" if is_discourse
+                                                                          else "proposal_focus_recovery"))
+                                        continue
+                                    progress.save()
                                 raise
                             receipt["outcome"]="complete"
                             receipt["alternate_diagnostics"]=alternate.get("_client_request_diagnostics",{})
@@ -1206,11 +1399,13 @@ def review_translated_utterances(
                 if native_review and evidence_provider is not None:
                     responses=_supplemented_proposals(client,evidence_provider,messages,wire,cfg,targets,entries,
                         partitions,start,progress,state,execution_telemetry)
-                    for supplement in responses:
+                    for supplement_stage,supplement in responses:
                         attempts=supplement.get("_client_request_diagnostics",{}).get("completion_attempts",[])
-                        native_attempts.extend({"stage":"evidence_proposal",**x} for x in attempts)
+                        native_attempts.extend({"stage":supplement_stage,**x} for x in attempts)
                         calls+=max(1,len(attempts))
                         execution_telemetry["evidence_refinement_requests"]+=1
+                        execution_telemetry["evidence_proposal_recovery_requests"]+=int(
+                            supplement_stage=="evidence_proposal_recovery")
                         completion_retries+=max(0,len(attempts)-1)
                 if cfg.wire_protocol == "ninfer_messages":
                     # Only changed proposals need a second, comparative
@@ -1268,9 +1463,18 @@ def review_translated_utterances(
                             {"role": "user", "content": json.dumps({
                                 **({"recording_context": global_context, "advisory_discourse_terms": terms,
                                      "advisory_scene_observations":scenes,
+                                     "caption_context":caption_context,
+                                     "candidate_discourse_terms":[{"id":uid,"terms":[
+                                         {**{k:v for k,v in term.items() if k not in ("accepted_target_id","status")},
+                                          "status":"candidate_interpretation_not_selected"}
+                                         for term in supported_terms(item,source_entries[uid],source_entries)]}
+                                         for uid,item in entries.items() if item.get("discourse_terms")],
                                      "supplementary_observations": [item["supplementary_observation"] for item in entries.values()
                                          if "supplementary_observation" in item],
                                      "caption_interpretations": [{"id":uid,"caption_ids":item["caption_evidence_ids"],
+                                         "literal_captions":[{"caption_id":cap["caption_id"],
+                                             "literal_text":cap["literal_text"],"uncertainty":cap.get("uncertainty","")}
+                                             for cap in item["caption_observations_used"]],
                                          "reason":item["reason"]} for uid,item in entries.items()
                                          if item.get("caption_evidence_ids")]} if native_review else {}),
                                  "source_language": source_language, "context_before": before,
@@ -1306,7 +1510,28 @@ def review_translated_utterances(
                                 "across a real connected boundary is not a semantic error. Prioritize factual quantities, "
                                 "participants, polarity, honorifics, names and idioms above display-fragment style. "
                                 "Read recording_context, advisory terms and supplementary observations as fallible evidence. "
+                                "For EVERY row in caption_interpretations, explicitly compare literal_captions with "
+                                "the canonical source and both exact English candidates. If a clear associated caption "
+                                "and contextual meaning contradict an anomalous ASR literal, do not reward a candidate "
+                                "for reproducing that anomaly. Identify which reading each candidate actually expresses "
+                                "and explain any decision to prefer ASR over the caption. Reject unsupported specificity "
+                                "even if the proposal cites the correct caption ID. Captions remain fallible. "
                                 "Check cited literal captions against the original ASR and actual occurrence associations. "
+                                "A caption contradicted by absence on every supporting frame is not admissible; "
+                                "mixed observations remain uncertain and do not establish an identity. "
+                                "Before comparing fluency, reconstruct who did what to whom and the complete meaning from "
+                                "source and admissible evidence; identify concrete semantic defects in BOTH strings. "
+                                "Primary MT is not evidence of a name, gender, unit, number or fact missing from source. "
+                                "A plausible primary reconstruction may be wrong; do not prefer it merely for fluency. "
+                                "Distinguish lexical sense, idiomatic force, honorific/title, entity and referent; "
+                                "verify aliases/alternative literals against cited source occurrences. A recurring title "
+                                "or Mandarin ta spelling is not identity or gender proof. Treat candidate_discourse_terms "
+                                "as proposed interpretations; check exact selected wording and conflicting senses. "
+                                "Prefer a supported neutral reading over invented specificity, without dropping material clauses. "
+                                "A minor article, punctuation or register difference is not sufficient to reject a "
+                                "materially more faithful correction; equally, fluent paraphrase alone cannot justify "
+                                "new facts, weaker polarity, lost restrictions, merged speakers or invented identity. "
+                                "Give the decisive source/evidence contrast, not a generic preference. "
                                 "Accept a materially better supported alternative source interpretation only when the evidence "
                                 "supports it; do not presume captions prove speech or permit unsupported changes. "
                                 "Give a specific source-grounded reason for EACH decision. Return only supplied verdict IDs."
