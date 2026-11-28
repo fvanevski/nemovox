@@ -23,7 +23,7 @@ Use `assess-source ORIGINAL_MEDIA --recording-contract PATH --output-dir DIR --a
 
 Adaptive review requires explicit per-target evidence dispositions. Visual inspection returns frame-linked literal text separately from scene descriptions; only source-language dialogue captions associated with the occurrence can be cited as alternative wording evidence. The configured resource retains the existing NInfer Messages image transport and xhigh reasoning effort. Caption evidence does not independently authenticate speech, speaker identity or timing.
 
-The native reviewer uses the current `native-review-progress/v2` checkpoint schema with per-stage request receipts and frozen actual advisory context for continuation. Successful media acquisition is reusable independently of subsequent semantic refinement. General visual observations carry categories, frame identities, visible descriptions, tentative interpretations and uncertainty. Task focus selects distributed scene or concentrated speech/activity/text sampling within the configured frame budget. Previously observed nearby scene facts are advisory; they do not establish speech, identities or scene continuity. Runtime summaries distinguish real acquisitions from retained/reused observations and initial versus recovery comparison requests.
+The native reviewer uses the current `native-review-progress/v3` checkpoint schema with per-stage request receipts and frozen actual advisory context for continuation. Successful media acquisition is reusable independently of subsequent semantic refinement. General visual observations carry categories, frame identities, visible descriptions, tentative interpretations and uncertainty. Task focus selects distributed scene or concentrated speech/activity/text sampling within the configured frame budget. Previously observed nearby scene facts are advisory; they do not establish speech, identities or scene continuity. Runtime summaries distinguish real acquisitions from retained/reused observations and initial versus recovery comparison requests.
 
 The former `subtitle_condensation` role and related extra-pass options are retired. Remove that binding from custom registry configurations before using the current CLI; retain resources used by other roles. Automatic ASS presentation is CPU-only and has no model role.
 
@@ -40,8 +40,8 @@ connected allocation using the same admitted observations, with no new media acq
 Persistent failures remain visible and resumable; no invalid citation or partial connected
 allocation is admitted.
 
-The current native-review-progress/v2 policy changes semantic prompts, discourse and caption
-routing. Prior v1 review progress is not admitted into v2; retain compatible primary MT
+The current native-review-progress/v3 policy requires structured discourse nominations and
+explicit literal caption contrasts. Prior v1/v2 review progress is not admitted into v3; retain compatible primary MT
 checkpoints, regenerate review under the current policy, and never edit checkpoint identities
 to force reuse. Current-version snapshots bind the actual discourse, scene and caption context;
 the existing recording, resource, stream, observation, allocation and decision checks remain.
@@ -49,10 +49,12 @@ Rejected responses are not admitted decisions.
 
 ### Grounded semantic review and caption routing
 
-Accepted discourse records may include a structured interpretation with literal source,
+Every nominated discourse record requires a structured interpretation (an empty collection is valid).
+Accepted records include literal source,
 preferred English, sense, contextual referent, model-assessed confidence, evidence basis and
 exact alias/context mentions. An alternate source literal requires a cited, occurrence-bound,
-source-language caption actually used in the supplementary proposal. Records are advisory
+source-language caption actually used in the supplementary proposal. That caption can anchor a
+single-occurrence alternative; a self-only source reference cannot. Records are advisory
 hypotheses, not a canonical entity database or string substitution. Competing senses remain
 separate; referent hypotheses only project to explicitly cited contextual occurrences.
 The existing categorical comparator inspects both exact candidates and their source/evidence,
@@ -63,7 +65,10 @@ When managed review has admitted original media, it shares one bounded CPU prese
 inspection with rendering (or reuses the retained source-bound document). Caption-only
 acquisition uses the dedicated caption focus and fixed literal-retrieval question so matching
 requests can reuse exact observations; general text and scene focus remain available. Sampled
-bright-stroke regions are unconfirmed candidates, never proof of absence. Explicit visually
+bright-stroke regions are unconfirmed candidates, never proof of absence. With at least three
+observed absent frames, no conflicting or present evidence and no sampled candidate regions,
+low-observed-yield guidance discourages routine caption-only requests without disabling them.
+Explicit visually
 absent frame IDs are bounded to actual inspected frames; contradictory observations become
 unknown, and absence at a frame is not interval or recording absence. A caption with all
 supporting frames contradicted by explicit absence is not an admissible citation. The shared

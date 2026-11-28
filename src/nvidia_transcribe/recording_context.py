@@ -69,8 +69,8 @@ class RecordingContext:
                 "dialogue": [records[i] for i in selected]}
 
 
-# Optional for a simple literal term; required by the prompt for entity, alias
-# and referent hypotheses. These are advisory interpretations, not identity IDs.
+# Every nominated term carries a structured advisory interpretation, not an
+# independently confirmed identity. The collection itself may be empty.
 INTERPRETATION_SCHEMA = {"type":"object","properties":{
     "kind":{"type":"string","enum":["entity","title","referent","term"]},
     "sense":{"type":"string"},"referent":{"type":"string"},
@@ -88,8 +88,14 @@ def _bounded_text(value, maximum, *, empty=False):
     return isinstance(value,str) and len(value)<=maximum and (empty or bool(value.strip()))
 
 
-def _interpretation(term, item, target, all_rows):
-    info=term.get("interpretation")
+def structured_term_shape(term):
+    """Validate generation shape separately from contextual evidence admission."""
+    if (not isinstance(term,dict) or set(term)!={"source","english","reference_ids","interpretation"}
+            or not _bounded_text(term["source"],80) or not _bounded_text(term["english"],100)
+            or not isinstance(term["reference_ids"],list) or not 1<=len(term["reference_ids"])<=4
+            or any(not isinstance(ref,str) or not ref.strip() for ref in term["reference_ids"])):
+        return False
+    info=term["interpretation"]
     if (not isinstance(info,dict) or set(info)!=set(INTERPRETATION_SCHEMA["required"])
             or info["kind"] not in ("entity","title","referent","term")
             or info["confidence"] not in ("tentative","supported")
@@ -98,15 +104,18 @@ def _interpretation(term, item, target, all_rows):
             or not _bounded_text(info["basis"],300)
             or not _bounded_text(info["source_alternative"],80,empty=True)
             or not isinstance(info["mentions"],list) or len(info["mentions"])>4):
-        return None
+        return False
+    return all(isinstance(m,dict) and set(m)=={"source","reference_id","relation"}
+               and _bounded_text(m["source"],80) and isinstance(m["reference_id"],str)
+               and m["reference_id"] in term["reference_ids"]
+               and m["relation"] in ("alias","context") for m in info["mentions"])
+
+
+def _interpretation(term, item, target, all_rows):
+    info=term["interpretation"]
     anchored=set()
     for mention in info["mentions"]:
-        if (not isinstance(mention,dict) or set(mention)!={"source","reference_id","relation"}
-                or not _bounded_text(mention["source"],80)
-                or not isinstance(mention["reference_id"],str)
-                or mention["reference_id"] not in term["reference_ids"]
-                or mention["relation"] not in ("alias","context")
-                or mention["source"] not in all_rows[mention["reference_id"]]["source_text"]):
+        if mention["source"] not in all_rows[mention["reference_id"]]["source_text"]:
             return None
         anchored.add(mention["reference_id"])
     if any(term["source"] not in all_rows[ref]["source_text"] and ref not in anchored
@@ -131,8 +140,7 @@ def supported_terms(item, target, all_rows):
     """Validate literal citations; a model's accepted term is still advisory."""
     result = []
     for term in item.get("discourse_terms", []):
-        if (not isinstance(term,dict) or not {"source","english","reference_ids"}<=set(term)
-                or set(term)-{"source","english","reference_ids","interpretation"}):
+        if not structured_term_shape(term):
             continue
         source, english, refs = term["source"], term["english"], term["reference_ids"]
         if (not isinstance(source, str) or not 1 <= len(source.strip()) <= 80
@@ -141,15 +149,15 @@ def supported_terms(item, target, all_rows):
                 or not re.search(r"(?<!\w)"+re.escape(english.casefold())+r"(?!\w)",
                                  item["corrected_text"].casefold())
                 or not isinstance(refs, list) or not 1 <= len(refs) <= 4
-                or not any(ref != target["utterance_id"] for ref in refs)
                 or any(not isinstance(ref,str) or ref not in all_rows for ref in refs)):
             continue
-        structured={}
-        if "interpretation" in term:
-            structured=_interpretation(term,item,target,all_rows)
-            if structured is None:
-                continue
-        elif any(source not in all_rows[ref]["source_text"] for ref in refs):
+        structured=_interpretation(term,item,target,all_rows)
+        if structured is None:
+            continue
+        # A distinct, occurrence-owned caption is a second evidence channel.
+        # Self-only citations without that actual alternate literal are not
+        # sufficient to propagate an interpretation to subsequent batches.
+        if not any(ref!=target["utterance_id"] for ref in refs) and not structured["caption_evidence_ids"]:
             continue
         result.append({"source": source, "english": english,
                        "reference_ids": sorted(set(refs)), "accepted_target_id": target["utterance_id"],
@@ -167,8 +175,10 @@ def relevant_terms(ledger, targets, limit=32, max_bytes=16000):
         if info.get("kind")=="referent":
             return t["utterance_id"] in term["reference_ids"]
         aliases=[m["source"] for m in info.get("mentions",[]) if m["relation"]=="alias"]
+        alternative=info.get("source_alternative") if term.get("caption_evidence_ids") else None
         return (t["utterance_id"] in term["reference_ids"] or
-                any(literal in t["source_text"] for literal in [term["source"],*aliases]))
+                any(literal and literal in t["source_text"]
+                    for literal in [term["source"],*aliases,alternative]))
     relevant = [term for term in ledger if any(applies(term,t) for t in targets)]
     # Collapse repeated equal interpretations while preserving competing senses
     # and their exact accepted occurrences. Do not let frequent repetitions evict

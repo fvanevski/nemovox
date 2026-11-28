@@ -23,7 +23,7 @@ from nvidia_transcribe.semantic_context import current_row_context, literal_exam
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
-    supported_terms, INTERPRETATION_SCHEMA)
+    supported_terms, structured_term_shape, INTERPRETATION_SCHEMA)
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
@@ -32,7 +32,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
-_NATIVE_PROMPT_VERSION = "mt_postedit_v15_grounded_discourse_caption_routing"
+_NATIVE_PROMPT_VERSION = "mt_postedit_v16_structured_discourse_caption_contrast"
 _SCHEMA = {
     "type": "json_schema",
     "json_schema": {
@@ -202,7 +202,7 @@ _ADVISORY_PROPERTIES = {
             "interpretation": INTERPRETATION_SCHEMA,
             "reference_ids": {"type": "array", "minItems": 1, "maxItems": 4,
                               "items": {"type": "string"}}},
-        "required": ["source", "english", "reference_ids"], "additionalProperties": False}},
+        "required": ["source", "english", "interpretation", "reference_ids"], "additionalProperties": False}},
     "evidence_request": {"type": "object", "properties": {
         "kind": {"type": "string", "enum": ["none", "visual", "acoustic"]},
         "reference_id": {"type": "string"}, "question": {"type": "string"}, "reason": {"type": "string"},
@@ -237,6 +237,8 @@ def _advisory_decision(item, *, allow_evidence, reference_ids=()):
     request = item.get("evidence_request")
     if not isinstance(terms, list) or len(terms) > 4:
         raise ProposalDecisionError("missing_or_invalid_discourse_collection")
+    if any(not structured_term_shape(term) for term in terms):
+        raise ProposalDecisionError("invalid_structured_discourse_term")
     if (not isinstance(request, dict) or set(request) != {"kind","reference_id","question","reason","focus"}
             or request["kind"] not in ("none","visual","acoustic")
             or not all(isinstance(request[k], str) for k in ("reference_id","question","reason"))
@@ -302,11 +304,12 @@ def _keyed_supplement_request(messages, schema, ids, choices):
     payload["response_keys"]=aliases
     alternate[-1]["content"]=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     alternate[0]["content"]+=(
-        " The previous response contained invalid caption citations. Reconsider the COMPLETE "
+        " The previous response contained invalid caption citations or structured discourse records. Reconsider the COMPLETE "
         "connected allocation with the same evidence, not only its citation list. "
         "Return reviews as an OBJECT keyed by response_keys; each value has corrected_text, "
         "reason, discourse_terms and caption_evidence_ids, no utterance_id or evidence_request. "
-        "Use only admissible_caption_ids for that specific occurrence, or []. "
+        "Every nonempty discourse_terms entry must include its complete interpretation object; use [] "
+        "when there is no supported material hypothesis. Use only admissible_caption_ids for that specific occurrence, or []. "
         "An adjacent occurrence's caption is not automatically admissible. If its associated "
         "evidence does not support a proposed interpretation, revise the wording as needed; "
         "do not merely remove a citation while retaining an unsupported claim.")
@@ -389,6 +392,10 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                                                    for r in receipts]
             choices={uid:sorted(_available_captions(uid,receipts)) for uid in ids}
             payload["admissible_caption_ids"]=choices
+            payload["caption_literal_alternatives"]={uid:[
+                {"caption_id":cap["caption_id"],"literal_text":cap["literal_text"],
+                 "uncertainty":cap.get("uncertainty","")} for cap in _available_captions(uid,receipts).values()]
+                for uid in ids}
             payload["initial_affected_proposals"]=[{"id":uid,"english":entries[uid]["corrected_text"],
                                                       "reason":entries[uid]["reason"]} for uid in ids]
             payload["read_only_other_proposals"]=[{"id":t["utterance_id"],"source":t["source_text"],
@@ -402,6 +409,11 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "speaker identity, hidden motives, exact speech boundaries or phonemes. "
                 "Compare literal dialogue captions with original ASR; captions may be paraphrased, offset "
                 "or incorrect. Cite exact associated caption IDs only if used to support the interpretation. "
+                "Read caption_literal_alternatives beside each canonical source string. When a legible, "
+                "associated caption differs from anomalous or ambiguous ASR, explicitly compare the competing "
+                "source meanings against dialogue context; do not prefer literal ASR by default. Adopt the "
+                "better supported reading, or state why not. A citation is not itself evidence that the English "
+                "uses that reading; cite only when it actually supports the proposed meaning. "
                 "admissible_caption_ids gives the complete permitted citation list per target occurrence; "
                 "use [] if none are available or used. Never borrow a neighboring occurrence's ID. "
                 "If a scene observation materially informs the interpretation, cite its observation_id in the reason. "
@@ -445,7 +457,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                         _caption_references(item,uid,receipts)
                 except ProposalDecisionError as exc:
                     error=str(exc)
-                    if attempt==0 and error in ("unbound_caption_reference","invalid_caption_reference_collection"):
+                    if attempt==0 and error in ("unbound_caption_reference","invalid_caption_reference_collection",
+                                                "invalid_structured_discourse_term"):
                         alternate,schema,aliases=_keyed_supplement_request(alternate,schema,ids,choices)
                         stage="evidence_proposal_recovery"
                         continue
@@ -716,6 +729,8 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
         if supplemented and (not isinstance(item.get("discourse_terms"),list) or len(item["discourse_terms"])>4
                 or "evidence_request" in item or "caption_evidence_ids" not in item):
             raise ProposalDecisionError("invalid_supplemented_advisories")
+        if supplemented and any(not structured_term_shape(term) for term in item["discourse_terms"]):
+            raise ProposalDecisionError("invalid_structured_discourse_term")
         entries[uid]={**item,"changed":candidate.strip()!=originals[uid].strip()}
     if set(entries)!=set(originals):
         raise ProposalDecisionError("missing_proposal_ids")
@@ -743,7 +758,8 @@ def _keyed_proposal(client,messages,ids,wire,cfg,*,record_request=None,invalid_f
         "Return a fresh complete reviews OBJECT, not a list. Each required response key "
         "maps to exactly one target utterance in response_keys. The value contains only "
         "corrected_text and reason for that target, plus required advisory fields when present in the schema. "
-        "Do not emit utterance IDs in values.")
+        "Do not emit utterance IDs in values. Every nominated discourse term must include "
+        "the complete interpretation object; an empty discourse_terms collection is allowed.")
     if invalid_focus:
         alternate[0]["content"]+=(
             " The rejected response used an incompatible modality and focus. "
@@ -1202,13 +1218,16 @@ def review_translated_utterances(
                             "Nominate only material recurring interpretations or new evidence, not routine words or "
                             "an identical advisory record already supplied. Keep evidence explanations concise. "
                             "Return discourse_terms with exact canonical source literal, actual English rendering in your "
-                            "proposal and exact reference_ids for supporting other occurrences. Return [] if none. "
-                            "For entity/title/referent or alternative-sense hypotheses include interpretation: kind, "
+                            "proposal and exact reference_ids for supporting other occurrences. A source alternative backed "
+                            "by an occurrence-owned cited caption may instead use the current occurrence ID. Return [] if none. "
+                            "Every discourse term MUST include interpretation: kind, "
                             "sense, referent description (not a canonical ID), confidence tentative or supported, "
                             "brief evidence basis, source_alternative (empty unless an exact cited caption supports "
                             "alternate literal wording), and mentions with exact source text, reference_id and relation "
                             "alias or context. Only assert an alias when supported; a context mention is not an alias. "
-                            "Ordinary repeated literal terms may omit interpretation. "
+                            "For an ordinary literal term use kind term, a short contextual sense, and empty "
+                            "referent if no entity is involved. Keep source_alternative empty unless actually evidenced. "
+                            "Do not invent a reference, alias, alternative literal or identity just to fill a record. "
                             "Advisory records are competing model interpretations, not established facts or replacement rules. "
                             "Compare their evidence and context; keep incompatible senses or referents separate. "
                             "For ambiguous names, do not force a preferred English rendering if the identity is uncertain. "
@@ -1232,7 +1251,11 @@ def review_translated_utterances(
                                "and actual previous frame/interval observations. Empty grayscale candidates and "
                                "unobserved frames are NOT caption absence. Intermittent/contradictory observations "
                                "must not imply global absence. If caption_context reports no_video, do not nominate "
-                               "visual; consider acoustic or none. If supported interval absence or prior same-occurrence "
+                               "visual; consider acoustic or none. If caption_context.caption_query_guidance is "
+                               "low_observed_yield, prior inspected frames and sparse candidate samples suggest low "
+                               "return from another caption-only query, NOT permanent absence. Default to text/context "
+                               "or a discriminating scene/acoustic question; use caption only for a material unresolved "
+                               "source ambiguity where another observation could alter the decision. If supported interval absence or prior same-occurrence "
                                "caption inspection makes another caption-only question unlikely to help, prefer a "
                                "material acoustic/scene question or none; do not suppress useful scene or label evidence. "
                                "For acoustic, focus MUST be none, including when the question is about speech activity. "
@@ -1311,11 +1334,15 @@ def review_translated_utterances(
                                 if native_review:
                                     # Persist rejected attempts without admitting any proposal. Isolate
                                     # repeated focus failures at existing atomic-unit boundaries.
-                                    if str(rejected) in ("invalid_evidence_focus","invalid_caption_question") and split_points(start,end):
+                                    if str(rejected) in ("invalid_evidence_focus","invalid_caption_question",
+                                                         "invalid_structured_discourse_term") and split_points(start,end):
                                         state["split"]=True
                                         progress.save()
-                                        receipt["outcome"]="subdivided_invalid_focus"
-                                        subdivide(start,end,range_index,"proposal_focus_recovery")
+                                        is_discourse=str(rejected)=="invalid_structured_discourse_term"
+                                        receipt["outcome"]=("subdivided_invalid_discourse" if is_discourse
+                                                            else "subdivided_invalid_focus")
+                                        subdivide(start,end,range_index,("proposal_discourse_recovery" if is_discourse
+                                                                          else "proposal_focus_recovery"))
                                         continue
                                     progress.save()
                                 raise
@@ -1422,6 +1449,9 @@ def review_translated_utterances(
                                      "supplementary_observations": [item["supplementary_observation"] for item in entries.values()
                                          if "supplementary_observation" in item],
                                      "caption_interpretations": [{"id":uid,"caption_ids":item["caption_evidence_ids"],
+                                         "literal_captions":[{"caption_id":cap["caption_id"],
+                                             "literal_text":cap["literal_text"],"uncertainty":cap.get("uncertainty","")}
+                                             for cap in item["caption_observations_used"]],
                                          "reason":item["reason"]} for uid,item in entries.items()
                                          if item.get("caption_evidence_ids")]} if native_review else {}),
                                  "source_language": source_language, "context_before": before,
@@ -1457,6 +1487,12 @@ def review_translated_utterances(
                                 "across a real connected boundary is not a semantic error. Prioritize factual quantities, "
                                 "participants, polarity, honorifics, names and idioms above display-fragment style. "
                                 "Read recording_context, advisory terms and supplementary observations as fallible evidence. "
+                                "For EVERY row in caption_interpretations, explicitly compare literal_captions with "
+                                "the canonical source and both exact English candidates. If a clear associated caption "
+                                "and contextual meaning contradict an anomalous ASR literal, do not reward a candidate "
+                                "for reproducing that anomaly. Identify which reading each candidate actually expresses "
+                                "and explain any decision to prefer ASR over the caption. Reject unsupported specificity "
+                                "even if the proposal cites the correct caption ID. Captions remain fallible. "
                                 "Check cited literal captions against the original ASR and actual occurrence associations. "
                                 "A caption contradicted by absence on every supporting frame is not admissible; "
                                 "mixed observations remain uncertain and do not establish an identity. "

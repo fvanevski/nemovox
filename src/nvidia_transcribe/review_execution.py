@@ -15,7 +15,7 @@ import httpx
 from nvidia_transcribe.recording_context import digest
 
 
-SCHEMA = "native-review-progress/v2"
+SCHEMA = "native-review-progress/v3"
 
 
 def retryable_review_transport(exc):

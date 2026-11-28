@@ -111,6 +111,15 @@ def routing_context(doc, receipts, source, targets):
             "prior_present_frames":sum(f["status"]=="present" for f in facts),
             "prior_absent_frames":sum(f["status"]=="absent" for f in facts),
             "occurrences":[]}
+    # Routing preference, not an absence claim. One or more actual negative
+    # frame observations plus no positive/conflicting evidence or sampled
+    # candidates may reduce the expected value of another caption-only query.
+    result["caption_query_guidance"]=(
+        "low_observed_yield" if result["candidate_sample_count"]==0
+        and result["prior_absent_frames"]>=3 and not result["prior_present_frames"]
+        and not any(f["contradictory"] for f in facts)
+        and not any(o["status"]=="present" for o in doc.get("caption_observations",[]))
+        else "inspect_if_material")
     for target in targets:
         start,end=target.get("start"),target.get("end")
         status="unknown"

@@ -57,6 +57,7 @@ class Model:
         if "target_utterances" in p:
             schema=kwargs["response_format"]["schema"]["properties"]["reviews"]["items"]
             assert "discourse_terms" in schema["required"]
+            assert "interpretation" in schema["properties"]["discourse_terms"]["items"]["required"]
             supplemented="supplementary_observations" in p
             assert ("caption_evidence_ids" if supplemented else "evidence_request") in schema["required"]
             return reply({"reviews":[{"utterance_id":t["utterance_id"], "reason":"source evidence",
@@ -119,15 +120,17 @@ def test_advisory_term_only_after_valid_accepted_source_citations():
     def propose(t,p):
         item={"corrected_text":"Ming Emperor."}
         if t["utterance_id"]==rows[0]["id"]:
-            item["discourse_terms"]=[{"source":"明皇","english":"Ming Emperor",
-                                     "reference_ids":[rows[1]["id"]]}]
+            item["discourse_terms"]=[structured_term("明皇","Ming Emperor",rows[1]["id"])]
         return item
     client=Model(propose)
     out,report=run(rows,client,cfg=config(batch_size=1))
     assert report["status"]=="completed"
     assert report["discourse_terms"][0]["reference_ids"] == [rows[1]["id"]]
-    assert client.calls[2]["advisory_discourse_terms"] == [{**report["discourse_terms"][0],
-        "accepted_target_ids":[rows[0]["id"]]}]
+    record=report["discourse_terms"][0]
+    assert client.calls[2]["advisory_discourse_terms"] == [{**record,
+        "accepted_target_ids":[rows[0]["id"]],"supporting_contexts":[{
+            "accepted_target_id":rows[0]["id"],"reference_ids":[rows[1]["id"]],
+            "interpretation":record["interpretation"],"caption_evidence_ids":[]}]}]
     assert out[0]["translation_review_discourse_terms"]
     invalid={"corrected_text":"Ming Emperor","discourse_terms":[
         {"source":"明皇","english":"Ming Emperor","reference_ids":["missing"]}]}
@@ -441,7 +444,7 @@ def test_rejected_term_never_enters_later_batches():
     def propose(t,p):
         if t["utterance_id"]==rows[0]["id"]:
             return {"corrected_text":"Bright Emperor came.","discourse_terms":[
-                {"source":"明皇","english":"Bright Emperor","reference_ids":[rows[1]["id"]]}]}
+                structured_term("明皇","Bright Emperor",rows[1]["id"])]}
         assert p["advisory_discourse_terms"]==[]
         return {"corrected_text":"Emperor left."}
     def compare(p,kw):
@@ -458,8 +461,8 @@ def test_early_deferred_retry_freezes_completed_downstream_context(tmp_path):
     def propose(t,p):
         uid=t["utterance_id"]
         return {"corrected_text":"Ming Emperor "+uid,
-                "discourse_terms":[{"source":"明皇","english":"Ming Emperor",
-                    "reference_ids":[rows[(int(uid[-5:])+1)%len(rows)]["id"]]}]}
+                "discourse_terms":[structured_term("明皇","Ming Emperor",
+                    rows[(int(uid[-5:])+1)%len(rows)]["id"])]}
     def first_compare(p,kw):
         return exhausted() if rows[0]["id"] in ids(p) else decisions(p)
     cp=tmp_path/"progress.json"
@@ -957,6 +960,8 @@ def test_caption_only_real_provider_refinement_and_durable_reuse(tmp_path,monkey
         obs,=p["supplementary_observations"]
         caption,=obs["visible_text"]
         assert p["caption_interpretations"][0]["caption_ids"]==[caption["caption_id"]]
+        assert p["caption_interpretations"][0]["literal_captions"]==[{
+            "caption_id":caption["caption_id"],"literal_text":"打又打不过","uncertainty":""}]
         assert obs["observations"]==[]
         return decisions(p)
     cp=tmp_path/"progress.json"
@@ -1575,13 +1580,13 @@ def test_structured_advisory_reaches_comparator_and_frozen_next_batch(tmp_path):
     replay=Model(lambda t,p:pytest.fail("unexpected regenerated proposal"))
     again,summary=run(rows,replay,cfg=config(batch_size=1),checkpoint_path=cp)
     assert again==out and summary["api_calls"]==0
-    # A v1 semantic checkpoint cannot masquerade as current policy.
-    old=json.loads(cp.read_text()); old["schema"]="native-review-progress/v1"
+    # A v2 semantic checkpoint cannot masquerade as current policy.
+    old=json.loads(cp.read_text()); old["schema"]="native-review-progress/v2"
     cp.write_text(json.dumps(old))
     fresh=Model(propose,compare)
     _,summary=run(rows,fresh,cfg=config(batch_size=1),checkpoint_path=cp)
     assert summary["cache_hits"]==0 and fresh.calls
-    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v2"
+    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v3"
 
 
 @pytest.mark.parametrize("conflict",[False,True])
@@ -1680,3 +1685,61 @@ def test_caption_with_only_contradicted_frames_is_not_admissible():
         _caption_references(item,"u",[receipt])
     caption["frame_ids"].append("f2")
     assert _caption_references(item,"u",[receipt])==[caption]
+
+
+
+@pytest.mark.parametrize("persistent",[False,True])
+def test_flat_discourse_nomination_cannot_be_admitted(tmp_path,persistent):
+    rows=[row(0,"明皇来了。","Emperor came."),row(1,"明皇走了。","Emperor left.")]
+    a,b=[r["id"] for r in rows]
+    def propose(t,p):
+        if t["utterance_id"]==b:
+            return {"corrected_text":"Emperor left."}
+        term=structured_term("明皇","Ming Emperor",b)
+        if persistent or "response_keys" not in p:
+            term.pop("interpretation")
+        return {"corrected_text":"Ming Emperor came.","discourse_terms":[term]}
+    cp=tmp_path/"progress.json"
+    result,report=run(rows,NominationModel(propose),cfg=config(batch_size=1),checkpoint_path=cp)
+    assert "invalid_structured_discourse_term" in json.dumps(report["proposal_recoveries"])
+    assert result[1]["translated_text"]=="Emperor left."
+    if persistent:
+        assert report["status"]=="completed_with_errors"
+        assert result[0]["translated_text"]=="Emperor came."
+        assert not report["discourse_terms"]
+    else:
+        assert report["status"]=="completed"
+        assert result[0]["translated_text"]=="Ming Emperor came."
+        assert report["discourse_terms"][0]["interpretation"]["kind"]=="entity"
+    records=[w["record"] for w in json.loads(cp.read_text())["records"].values()]
+    assert all("interpretation" in term for rec in records
+               for item in (rec["entries"] or {}).values() for term in item["discourse_terms"])
+
+
+def test_owned_caption_can_anchor_single_occurrence_alternative():
+    from nvidia_transcribe.recording_context import relevant_terms
+    target={"utterance_id":"a","source_text":"白神"}
+    term=structured_term("白神","demigod","a",kind="term",sense="cultivation rank",
+                         referent="",alternative="半神")
+    item={"corrected_text":"A demigod.","discourse_terms":[term]}
+    assert not supported_terms(item,target,{"a":target})
+    cap={"caption_id":"visible-a","source_language_match":True,"text_kind":"dialogue_caption",
+         "literal_text":"半神","related_occurrence_ids":["a"]}
+    admitted=supported_terms({**item,"caption_observations_used":[cap]},target,{"a":target})
+    assert len(admitted)==1
+    assert relevant_terms(admitted,[{"utterance_id":"b","source_text":"半神来了"}])
+    assert not supported_terms({**item,"caption_observations_used":[
+        {**cap,"related_occurrence_ids":["b"]}]},target,{"a":target})
+
+
+def test_caption_low_yield_is_guidance_not_absence(monkeypatch):
+    from nvidia_transcribe import caption_context
+    facts=[{"time_s":i,"status":"absent","contradictory":False} for i in (1,2,3)]
+    monkeypatch.setattr(caption_context,"frame_observations",lambda *args:facts)
+    doc={"status":"sampled","samples":[{"caption_candidates":[]}],"caption_observations":[]}
+    target={"utterance_id":"new","start":10,"end":11}
+    ctx=caption_context.routing_context(doc,[],{},[target])
+    assert ctx["caption_query_guidance"]=="low_observed_yield"
+    assert ctx["occurrences"][0]["status"]=="unknown"
+    facts.append({"time_s":5,"status":"present","contradictory":False})
+    assert caption_context.routing_context(doc,[],{},[target])["caption_query_guidance"]=="inspect_if_material"

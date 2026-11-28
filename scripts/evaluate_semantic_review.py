@@ -137,7 +137,7 @@ def run(args):
     current=subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()
     if current!=args.expected_commit:
         raise ValueError("Wrong evaluation source commit")
-    expected_schema="native-review-progress/v1" if args.policy=="reference" else "native-review-progress/v2"
+    expected_schema="native-review-progress/v1" if args.policy=="reference" else "native-review-progress/v3"
     if REVIEW_SCHEMA!=expected_schema:
         raise ValueError("Wrong evaluation review policy")
     subprocess.run(["git","-C",str(root),"diff","--quiet","HEAD","--"],check=True)
