@@ -7,9 +7,13 @@ acoustic evidence. Sample count alone is not proof of alignment or identity.
 from __future__ import annotations
 
 import argparse
+from array import array
 from contextlib import nullcontext
 import json
+import math
 import os
+import shutil
+import sys
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -52,6 +56,70 @@ def validate_stems(root,receipt,items,device):
             result.append({"id":item["id"]+"-"+s["id"],"case_id":item["id"],
                            "stem_id":s["id"],"path":str(path)})
     return result
+
+
+def stem_energy(stems):
+    """Use emitted PCM RMS, not unscaled separator tensor amplitudes.
+
+    The conservative joint relative/absolute gate is trial policy only. It
+    may abstain on real quiet speech. Keep Whisper negative-control diagnostics.
+    """
+    rms={}
+    for item in stems:
+        with wave.open(item["path"],"rb") as f:
+            samples=array("h",f.readframes(f.getnframes()))
+        if sys.byteorder!="little":
+            samples.byteswap()
+        rms[item["id"]]=math.sqrt(sum((x/32768.)**2 for x in samples)/len(samples))
+    result={}
+    for item in stems:
+        value=rms[item["id"]]
+        peak=max(rms[x["id"]] for x in stems if x["case_id"]==item["case_id"])
+        relative=value/peak if peak else 0.
+        result[item["id"]]={"pcm_rms":value,"relative_rms":relative,
+                            "low_energy_abstention":value<.02 and relative<.15}
+    return result
+
+
+def cross_stem_duplicates(outputs):
+    """Report plausible bleed; never infer independent voices from stream IDs."""
+    flags=[]
+    for i,a in enumerate(outputs):
+        for b in outputs[i+1:]:
+            if a["case_id"]!=b["case_id"] or a["stem_id"]==b["stem_id"]:
+                continue
+            for x in a["moss"]:
+                for y in b["moss"]:
+                    if policy.near_duplicate(x,y):
+                        flags.append({"case_id":a["case_id"],"stem_a":a["stem_id"],
+                                      "observation_a":x["id"],"stem_b":b["stem_id"],
+                                      "observation_b":y["id"],"status":"possible_bleed"})
+    return flags
+
+
+def import_separation(prior, destination, binding, items):
+    """Reuse only the exact source/transform binding; ASR is a separate stage."""
+    prior=Path(prior).resolve()
+    retained=read(prior/"inputs.json")
+    keys=("schema","plan_sha256","windows","media_sha256","recording_sha256","separator","device")
+    if any(retained.get(k)!=binding[k] for k in keys):
+        raise ValueError("Prior separation acquisition binding mismatch")
+    origin=prior/"separated"
+    receipt=read(origin/"separation.json")
+    if receipt["identity"]!=binding["separator"]:
+        raise ValueError("Prior separator identity mismatch")
+    stems=validate_stems(origin,receipt,items,binding["device"])
+    for stem in stems:
+        path=Path(stem["path"])
+        target=destination/stem["case_id"]/path.name
+        target.parent.mkdir(parents=True,exist_ok=True)
+        if target.exists():
+            verify(target,sha(path))
+        else:
+            shutil.copyfile(path,target)
+            verify(target,sha(path))
+    validate_stems(destination,receipt,items,binding["device"])
+    atomic(destination/"separation.json",receipt)
 
 
 def run(args):
@@ -133,6 +201,11 @@ def run(args):
             items.append({"id":w["id"],"path":str(path)})
         sep_dir=out/"separated"
         receipt_path=sep_dir/"separation.json"
+        prior=Path(args.reuse_separation_from).resolve() if args.reuse_separation_from else None
+        if prior==out:
+            raise ValueError("Use a distinct output for prior separation reuse")
+        if not receipt_path.is_file() and prior is not None:
+            import_separation(prior,sep_dir,binding,items)
         if not receipt_path.is_file():
             inp=out/"separator-inputs.json"
             atomic(inp,items)
@@ -146,11 +219,15 @@ def run(args):
         if receipt["identity"]!=sep_id or separator_identity()!=sep_id:
             raise ValueError("Separation identity mismatch")
         stems=validate_stems(sep_dir,receipt,items,args.device)
+        energy=stem_energy(stems)
+        # Keep independent negative-control diagnostics even on weak stems.
+        # They never constitute production evidence; MOSS abstains on weak stems.
         # Matched mixed and separated independent ASR, one CPU model load.
         mixed=[{"id":x["id"]+"-mixed","path":x["path"]} for x in items]
         independent=worker(challenger,challenger_id,
                           {"items":[*mixed,*stems],"language":recording["source_language"]},
-                          out/"challenger.json",True)
+                          out/"challenger.json",True,
+                          prior_outputs=([prior/"challenger.json"] if prior else ()))
         if set(independent)!={x["id"] for x in [*mixed,*stems]}:
             raise ValueError("Separation challenger inventory mismatch")
         by_case={w["id"]:w for w in windows}
@@ -159,10 +236,22 @@ def run(args):
             w=by_case[item["case_id"]]
             path=Path(item["path"])
             original_sha=sha(path)
+            duration=(w["end_sample"]-w["start_sample"])/policy.RATE
+            if (independent[item["id"]]["duration_s"]!=round(duration,6)
+                    or independent[item["id"]]["language"]!=recording["source_language"]):
+                raise ValueError("Separated challenger duration/language mismatch")
+            other,invalid_other=project(independent[item["id"]]["segments"],w,independent=True)
+            if energy[item["id"]]["low_energy_abstention"]:
+                outputs.append({"case_id":item["case_id"],"stem_id":item["stem_id"],
+                    "stem_sha256":original_sha,"energy":energy[item["id"]],
+                    "moss_generation_sha256":None,"moss":[],"invalid_moss":[],
+                    "independent":[],"invalid_independent":invalid_other+
+                        [{"row":r,"reason":"low_energy_diagnostic_only"} for r in other],
+                    "admitted":False,"status":"low_energy_abstention"})
+                continue
             m=process_moss_media(path,output_dir=out/"recognition"/item["id"],
                 resource=asr,lifecycle=manager,source_language=recording["source_language"],
-                audio_stream_index=0,resume=True)["contract"]
-            duration=(w["end_sample"]-w["start_sample"])/policy.RATE
+                audio_stream_index=0,resume=True,supplementary=True)["contract"]
             check=Path(td)/"decoded-stem.wav"
             d=extract_wav_segment(path,start_s=0,duration_s=duration,out_wav=check,audio_stream_index=0)
             if (d!=round(duration,6) or sha(check)!=m["native_dialogue"]["audio_sha256"]
@@ -171,18 +260,27 @@ def run(args):
             with wave.open(str(path),"rb") as a,wave.open(str(check),"rb") as b:
                 if a.readframes(a.getnframes())!=b.readframes(b.getnframes()):
                     raise ValueError("Separated stem decoder changed PCM")
-            if (independent[item["id"]]["duration_s"]!=round(duration,6)
-                    or independent[item["id"]]["language"]!=recording["source_language"]):
-                raise ValueError("Separated challenger duration/language mismatch")
             moss,invalid_moss=project(m["utterances"],w)
-            other,invalid_other=project(independent[item["id"]]["segments"],w,independent=True)
             outputs.append({"case_id":item["case_id"],"stem_id":item["stem_id"],
-                            "stem_sha256":original_sha,"moss_generation_sha256":m["native_dialogue"]["generation_sha256"],
+                            "stem_sha256":original_sha,"energy":energy[item["id"]],
+                            "moss_generation_sha256":m["native_dialogue"]["generation_sha256"],
+                            "moss_disposition":m["native_dialogue"]["supplementary_observation"],
                             "moss":moss,"independent":other,"invalid_moss":invalid_moss,
                             "invalid_independent":invalid_other,"admitted":False,
                             "status":"shared_transform_observations_only"})
+        mixed_outputs=[]
+        for item in items:
+            w=by_case[item["id"]]
+            r=independent[item["id"]+"-mixed"]
+            if (r["duration_s"]!=round((w["end_sample"]-w["start_sample"])/policy.RATE,6)
+                    or r["language"]!=recording["source_language"]):
+                raise ValueError("Mixed challenger duration/language mismatch")
+            valid,invalid=project(r["segments"],w,independent=True)
+            mixed_outputs.append({"case_id":item["id"],"independent":valid,
+                                  "invalid_independent":invalid})
         report={"schema":binding["schema"],"binding_sha256":policy.digest(binding),
-                "stems":outputs,"status":"separation_feasibility_only",
+                "stems":outputs,"mixed":mixed_outputs,"possible_bleed":cross_stem_duplicates(outputs),
+                "status":"separation_feasibility_only",
                 "source_corrections_applied":0}
         atomic(out/"observations.json",report)
         verify(parent,native["audio_sha256"])
@@ -200,6 +298,7 @@ def main():
         p.add_argument("--"+k,required=True)
     p.add_argument("--device",choices=("cpu","cuda:0"),default="cpu")
     p.add_argument("--asr-resource")
+    p.add_argument("--reuse-separation-from",help="Prior exact source/transform trial directory; validate before reusing stems and CPU receipts")
     p.add_argument("--case",required=True,action="append")
     run(p.parse_args())
 
