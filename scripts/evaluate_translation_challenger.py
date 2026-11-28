@@ -225,7 +225,8 @@ def acquire(args):
                             else:
                                 alternative = "".join(x[0] for x in raw[0]
                                                       if isinstance(x, list) and isinstance(x[0], str))
-                            need(bool(alternative.strip()), "Empty alternative")
+                            need(isinstance(alternative, str) and 0 < len(alternative.strip()) <= 4096,
+                                 "Empty or excessive alternative")
                             item.update(status="observed", alternative=alternative,
                                         response=raw, alternative_sha256=text_sha(alternative))
                         elif response.status_code in (401, 402, 403, 429) or 300 <= response.status_code < 400:
@@ -431,6 +432,11 @@ def run(args):
                 "C_received_challenger": uid in arms["C"]["injected"]})
     write(out/"matched-results.json", summary)
     print(json.dumps({"matched": len(summary["matched_cases"]), "recordings": summary["recordings"]}))
+    incomplete = any(v["status"] == "executed" and any(
+        x["status"] != "completed" or x["reviewed"] != len(v["selected_ids"])
+        for x in v["arms"].values()) for v in summary["recordings"].values())
+    missing = any(not x["C_received_challenger"] for x in summary["matched_cases"])
+    return 1 if incomplete or missing else 0
 
 
 def retained(args):
