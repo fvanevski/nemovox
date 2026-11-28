@@ -78,8 +78,12 @@ def cpu_env():
             "TRANSFORMERS_OFFLINE":"1","HF_HUB_DISABLE_TELEMETRY":"1"}
 
 
-def worker(resource, identity, inputs, output, resume):
-    """Persist raw CPU results atomically, with input PCM and worker binding."""
+def worker(resource, identity, inputs, output, resume, *, prior_outputs=()):
+    """Persist raw CPU results; reuse only exactly matching acquisition keys.
+
+    A changed interpretation policy must not force another CPU inference when
+    the actual worker, inputs and model identity remain identical.
+    """
     output=Path(output)
     key={"identity":identity,"inputs":inputs}
     if "audio" in inputs:
@@ -90,14 +94,21 @@ def worker(resource, identity, inputs, output, resume):
     key["inputs"]={k:v for k,v in inputs.items() if k not in ("audio","items")}
     if "items" in inputs:
         key["item_ids"]=[x["id"] for x in inputs["items"]]
-    if resume and output.is_file():
-        retained=read(output)
-        if retained.get("key")==key:
+    if resume:
+        for candidate in (output,*prior_outputs):
+            candidate=Path(candidate)
+            if not candidate.is_file():
+                continue
+            retained=read(candidate)
+            if retained.get("key")!=key:
+                continue
             raw=retained.get("raw")
             if (not isinstance(raw,dict) or raw.get("device")!="cpu" or "result" not in raw
                     or retained.get("digest")!=policy.digest(raw)):
                 raise ValueError("Corrupt source evidence checkpoint")
-            return retained["raw"]["result"]
+            if candidate!=output:
+                atomic(output,retained)
+            return raw["result"]
     output.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(prefix="source-worker-",dir=output.parent) as td:
         inp=Path(td)/"input.json"
@@ -142,14 +153,37 @@ def pcm_slice(parent,target,lo,hi):
         f.writeframes(data)
 
 
+def _loop_text(text):
+    normalized=policy.normalized(text)
+    # Quarantine long exact periodic strings, not ordinary short repetitions.
+    # Raw recognizer observations remain available for diagnostic adjudication.
+    return any(len(normalized)>=max(16,8*n) and
+               normalized==normalized[:n]*(len(normalized)//n)
+               for n in range(1,min(12,len(normalized)//8)+1)
+               if len(normalized)%n==0)
+
+
 def project(rows,w,*,independent=False):
-    """Project only bounded segment observations; reject out-of-crop timings."""
+    """Project bounded segments; quarantine clearly pathological ASR loops."""
     lo,hi=w["start_sample"]/policy.RATE,w["end_sample"]/policy.RATE
     duration=hi-lo
     accepted=[]
     rejected=[]
     seen=set()
-    for row in rows:
+    loops=set()
+    if independent:
+        # A long uninterrupted run of identical segment hypotheses is not
+        # eight independently corroborated speech occurrences. Retain them
+        # as rejected evidence without affecting ordinary short repetitions.
+        runs=[]
+        for i,row in enumerate(rows):
+            txt=policy.normalized(row.get("source_text","")) if isinstance(row.get("source_text"),str) else ""
+            if runs and txt and runs[-1][0]==txt:
+                runs[-1][1].append(i)
+            else:
+                runs.append((txt,[i]))
+        loops={i for txt,indices in runs if txt and len(indices)>=8 for i in indices}
+    for i,row in enumerate(rows):
         uid=row.get("id")
         if not isinstance(uid,str) or uid in seen or not isinstance(row.get("source_text"),str):
             raise ValueError("Invalid observation identity")
@@ -159,6 +193,9 @@ def project(rows,w,*,independent=False):
                 or independent and any(type(row.get(k)) not in (float,int)
                     or not math.isfinite(row[k]) for k in ("avg_logprob","no_speech_prob"))):
             rejected.append({"row":row,"reason":"unusable_crop_segment"})
+            continue
+        if independent and (i in loops or _loop_text(row["source_text"])):
+            rejected.append({"row":row,"reason":"pathological_repetition_hypothesis"})
             continue
         accepted.append({**row,"source_start":lo+iv[0],"source_end":min(hi,lo+iv[1]),
                          "crop_interval":iv,"source_offset_s":lo})
@@ -256,6 +293,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
     if marker.is_file() and read(marker)!=binding:
         raise ValueError("Source recovery checkpoint binding mismatch")
     atomic(marker,binding)
+    def prior_receipts(name):
+        return sorted(p for p in root.glob("*/"+name) if p.parent!=run)
     with TemporaryDirectory(prefix="parent-pcm-",dir=run) as temp:
         parent=Path(temp)/"recording.wav"
         media=probe_media(media_path,audio_stream_index=recording["source"]["selected_audio_stream"])
@@ -264,7 +303,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         if duration!=native["decoded_duration_s"] or sha(parent)!=native["audio_sha256"]:
             raise ValueError("Decoded parent audio mismatch")
         obs=worker(resources["source_overlap"],identities["source_overlap"],{"audio":str(parent)},
-                   run/"overlap.json",resume)
+                   run/"overlap.json",resume,prior_outputs=prior_receipts("overlap.json"))
         if obs["duration_s"]!=duration:
             raise ValueError("Overlap observation duration mismatch")
         overlaps=policy.union([[max(0.,s),min(duration,e)] for s,e in obs["intervals"]
@@ -287,7 +326,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
             if items:
                 independent=worker(resources["source_challenger"],identities["source_challenger"],
                         {"items":items,"language":recording["source_language"]},
-                        run/"independent.json",resume)
+                        run/"independent.json",resume,prior_outputs=prior_receipts("independent.json"))
                 if set(independent)!={w["id"] for w in windows}:
                     raise ValueError("Independent ASR response inventory mismatch")
             else:
@@ -298,7 +337,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 crop_sha=sha(crop)
                 result=process_moss_media(crop,output_dir=case/"recognition",
                        resource=resources["asr"],lifecycle=lifecycle,
-                       source_language=recording["source_language"],audio_stream_index=0,resume=resume)
+                       source_language=recording["source_language"],audio_stream_index=0,resume=resume,
+                       supplementary=True)
                 observed=result["contract"]
                 # MOSS re-decodes the PCM input. Prove identical samples,
                 # duration and the actual worker WAV digest before projection.
@@ -321,6 +361,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 other,invalid_other=project(independent_raw["segments"],w,independent=True)
                 body={"window":w,"crop_sha256":crop_sha,
                       "moss_generation_sha256":observed["native_dialogue"]["generation_sha256"],
+                      "moss_disposition":observed["native_dialogue"]["supplementary_observation"],
                       "moss":moss,"independent":other,"invalid_moss":invalid_moss,
                       "invalid_independent":invalid_other}
                 atomic(case/"observations.json",body)
@@ -339,7 +380,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                     voice_items.append({"id":row["id"],"path":str(path)})
                 if voice_items:
                     vectors=worker(resources["source_voice"],identities["source_voice"],
-                                   {"items":voice_items},run/"voice.json",resume)
+                                   {"items":voice_items},run/"voice.json",resume,
+                                   prior_outputs=prior_receipts("voice.json"))
                     if set(vectors)!={r["id"] for r in targets}:
                         raise ValueError("Voice observation inventory mismatch")
                     advice=policy.voice_advice(targets,vectors)
@@ -366,6 +408,10 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 result["source_interpretation"]["selected_source_sha256"],
             "source_recovery":{"policy":policy.POLICY,"window_count":len(windows),
                 "deferred_nomination_count":len(deferred),"decisions":decisions,
+                "moss_dispositions":[{"case_id":c["window"]["id"],
+                     "status":c["moss_disposition"]["status"],
+                     "nonlexical_count":len(c["moss_disposition"]["nonlexical_spans"])}
+                     for c in cases],
                 "speaker_advice_count":len(advice),"overlap_detection_verified":False}}
     result["source_quality"]=report
     atomic(run/"interpretation.json",result["source_interpretation"])

@@ -319,7 +319,8 @@ def probe(args):
                 expected.replace(crop)
             result = process_moss_media(
                 crop, output_dir=case/"recognition", resource=resource, lifecycle=manager,
-                source_language=recording["source_language"], audio_stream_index=0, resume=True)
+                source_language=recording["source_language"], audio_stream_index=0, resume=True,
+                supplementary=True)
             observed = result["contract"]
             # Authenticate the exact deterministic decoder output consumed by
             # MOSS, separately from the original wave-container header.
@@ -342,6 +343,7 @@ def probe(args):
                       "model_identity_matches_parent": identity == original_identity,
                       "model_identity": identity, "resume": result["resume"],
                       "native_generation_sha256": observed["native_dialogue"]["generation_sha256"],
+                      "moss_disposition":observed["native_dialogue"]["supplementary_observation"],
                       "observations": project_crop(observed["utterances"], item["start_sample"],
                                                    item["end_sample"])}
             write(case/"observations.json", report)
