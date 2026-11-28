@@ -193,11 +193,24 @@ with observed tradeoffs; prior state restoration; no source/GitHub mutations
 or explicit mechanical diff. READY means enough evidence to select the next
 production implementation, not #32 PASS. Do not close #32/#29.
 
-COMMAND_SHAPE_FRICTION:
-  status: none | present
-  events: for each material event include requested_shape, effective_shape,
-    rewrite_provenance, event_kind, execution_effect, workdir, tool/role,
-    actual rejection/error or annotation, recovery, result, contract_conflict,
-    durable_gap_candidate. Include successful recoveries; distinguish
-    interface discovery, permission denial and actual execution failure.
-Return directly to Central, not only in a file.
+Return the canonical GHDEV-10 receipt, including successful recoveries and material guard annotations. Use the complete event fields for nonempty ledgers, sanitize secrets, and use events: [] when none:
+
+    COMMAND_SHAPE_FRICTION:
+      encountered: yes|no
+      events:
+        - scenario: short task scenario key
+          requested_shape: sanitized bounded submitted invocation
+          effective_shape: actual shape|same-as-requested|unknown
+          rewrite_provenance: none|rtk_opencode_hook|shell_or_alias|other_harness_hook|unknown
+          event_kind: pre_execution_rejection|execution_failure|successful_recovery|guard_annotation|harness_rewrite|runtime_misbinding|interface_discovery|other
+          execution_effect: not_executed|executed_failed|executed_succeeded|recovered_after_retry|unknown
+          correction_or_annotation: decisive bounded evidence
+          replacement_shape: corrected requested/effective shape|none
+          recipe_reference: GHDEV-10 key|none
+          resource_reference: recovery resource|none
+          contract_conflict: yes|no|uncertain
+          durable_gap_candidate: yes|no|uncertain
+      omitted_sensitive_values: yes|no
+    COMMANDS_MATCH_HANDOFF: yes|no
+
+Return directly to Central, not only in a file. Do not conflate product or test failures with command-shape defects.
