@@ -208,7 +208,7 @@ def validate_interpretation(contract):
     if len(ids)!=len(set(ids)) or not set(by_id)<=set(ids):
         raise ValueError("Source interpretation loses or duplicates native occurrence")
     changed={r["id"] for r in rows if r.get("source_lineage")}
-    decided=[uid for decision in ledger["decisions"] for uid in decision["output_ids"]]
+    decided=[uid for decision in ledger["decisions"] for uid in decision["interpreted_ids"]]
     if len(decided)!=len(set(decided)) or set(decided)!=changed:
         raise ValueError("Source interpretation decision inventory mismatch")
     duration=contract["native_dialogue"]["decoded_duration_s"]

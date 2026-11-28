@@ -118,6 +118,14 @@ def test_repeated_occurrence_split_keeps_original_id_and_native_interval():
     assert all(not r["source_words"] for r in rows)
     interpreted=rt.build_interpretation(c,rows,decisions,acquisition={})
     rt.validate_interpretation(interpreted)
+    orphaned=deepcopy(interpreted)
+    del orphaned["source_interpretation"]
+    with pytest.raises(ValueError,match="ledger missing"):
+        rt.validate_interpretation(orphaned)
+    inconsistent=deepcopy(interpreted)
+    inconsistent["source_interpretation"]["decisions"]=[]
+    with pytest.raises(ValueError,match="decision inventory mismatch"):
+        rt.validate_interpretation(inconsistent)
     corrupted=deepcopy(interpreted)
     corrupted["utterances"][0]["source_start"]+=.1
     with pytest.raises(ValueError,match="identity mismatch"):
