@@ -1,0 +1,393 @@
+"""Conservative source occurrence interpretation from bounded acoustic evidence.
+
+This module contains no model I/O. Native observations are immutable. Detector
+scores nominate investigations, never words or speaker identities. The admission
+policy deliberately abstains when lexical/temporal correspondence is ambiguous.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from copy import deepcopy
+from difflib import SequenceMatcher
+import hashlib
+import json
+import math
+import unicodedata
+
+POLICY = "source-recovery/v1"
+RATE = 16000
+MAX_WINDOWS = 12
+MAX_SECONDS = 180
+MAX_WINDOW_S = 24
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False,
+                                     allow_nan=False, separators=(",", ":")).encode()).hexdigest()
+
+
+def normalized(text):
+    return "".join(c.casefold() for c in unicodedata.normalize("NFKC", text) if c.isalnum())
+
+
+def interval(row):
+    a, b = row.get("source_start"), row.get("source_end")
+    if (type(a) in (int, float) and type(b) in (int, float)
+            and math.isfinite(a) and math.isfinite(b) and 0 <= a < b):
+        return [a, b]
+    return None
+
+
+def overlap(a, b):
+    return max(0., min(a[1], b[1])-max(a[0], b[0])) if a and b else 0.
+
+
+def union(spans, duration):
+    result = []
+    for a, b in sorted(spans):
+        if not (type(a) in (int, float) and type(b) in (int, float)
+                and math.isfinite(a) and math.isfinite(b) and 0 <= a < b <= duration):
+            raise ValueError("Invalid source evidence interval")
+        if result and a <= result[-1][1]:
+            result[-1][1] = max(result[-1][1], b)
+        else:
+            result.append([a, b])
+    return result
+
+
+def covered(span, spans):
+    return sum(overlap(span, s) for s in spans)
+
+
+def windows(recording, report, overlaps, speech):
+    """Rank separately by cause, share budget across causes, retain deferred work.
+
+    Window coordinates are quantized to the parent PCM clock. Overlap can be
+    nominated inside a fully covered native event; activity never implies overlap.
+    """
+    duration = recording["native_dialogue"]["decoded_duration_s"]
+    rows = recording["utterances"]
+    speech = union(speech, duration)
+    overlaps = union(overlaps, duration)
+    proposals = []
+    for s, e in overlaps:
+        if e-s >= .25:
+            proposals.append(("overlap", s, e, [], e-s))
+    for n in report.get("investigation_nominations", []):
+        if n.get("kind") == "speech_activity_outside_native_events":
+            s, e = n["start_s"], n["end_s"]
+            if e-s >= .25:
+                proposals.append(("gap", s, e, [], e-s))
+    for row in rows:
+        span = interval(row)
+        text = normalized(row["source_text"])
+        if not span or not text:
+            continue
+        s, e = span
+        islands = [x for x in speech if overlap(span, x) >= .15]
+        # A long, sparse lexical event or multiple activity islands warrants a
+        # challenge, not a trim. Never infer lexical timing from the detector.
+        sparse = e-s >= 3.5 and len(text)/(e-s) <= 1.4
+        separated = len(islands) > 1 and any(
+            b[0]-a[1] >= .25 for a, b in zip(islands, islands[1:]))
+        if (sparse or separated) and e-s <= MAX_WINDOW_S-2:
+            proposals.append(("timing", s, e, [row["id"]], (e-s)/(1+len(text))))
+    buckets = defaultdict(list)
+    deferred = []
+    for kind, s, e, ids, score in proposals:
+        if e-s > MAX_WINDOW_S-2:
+            # Do not discard long overlap/activity: bound each nomination.
+            # Timing is occurrence atomic and was bounded above.
+            cursor = s
+            while cursor < e:
+                end = min(e, cursor+MAX_WINDOW_S-2)
+                buckets[kind].append((kind, cursor, end, ids, end-cursor))
+                cursor = end
+        else:
+            buckets[kind].append((kind, s, e, ids, score))
+    for items in buckets.values():
+        items.sort(key=lambda x: (-x[4], x[1], x[2], x[3]))
+    selected = []
+    used = 0
+    # Deduplicate overlapping nominations without dropping their reasons.
+    while any(buckets.values()):
+        for kind in ("overlap", "timing", "gap"):
+            if not buckets[kind]:
+                continue
+            _, s, e, ids, _ = buckets[kind].pop(0)
+            lo = max(0, round((s-1)*RATE))
+            hi = min(round(duration*RATE), round((e+1)*RATE))
+            reason = {"kind":kind, "interval":[s,e], "native_ids":ids}
+            existing = next((w for w in selected if
+                w["start_sample"] <= round(s*RATE) and w["end_sample"] >= round(e*RATE)), None)
+            if existing is not None:
+                if reason not in existing["reasons"]:
+                    existing["reasons"].append(reason)
+            elif len(selected) < MAX_WINDOWS and used+hi-lo <= MAX_SECONDS*RATE:
+                selected.append({"start_sample":lo, "end_sample":hi, "reasons":[reason]})
+                used += hi-lo
+            else:
+                deferred.append(reason)
+    for w in selected:
+        w["id"] = "crop-"+digest([w["start_sample"],w["end_sample"]])[:16]
+    return selected, deferred
+
+
+def text_supported(text, other):
+    # A short word needs exact agreement. For longer text, tolerate punctuation
+    # and small recognition differences, not arbitrary semantic equivalence.
+    a, b = normalized(text), normalized(other)
+    return bool(a and b and (a == b or (min(len(a),len(b)) >= 5
+                        and SequenceMatcher(None,a,b,autojunk=False).ratio() >= .85)))
+
+
+def looks_source(text, language):
+    # Mandarin/Japanese require source script evidence; mixed dialogue remains
+    # possible, but unsupported cross-language additions should abstain.
+    if language in {"zh","ja"}:
+        return any("\u3400" <= c <= "\u9fff" or (language == "ja" and
+                   "\u3040" <= c <= "\u30ff") for c in text)
+    return bool(normalized(text))
+
+
+def paired(moss, independent, span, language):
+    """Require one temporally corresponding independent lexical observation.
+
+    Ambiguous multi-match evidence is kept as unresolved. Do not treat segment
+    bounds as word times or fabricate confidence.
+    """
+    iv = interval(moss)
+    if not iv or not looks_source(moss["source_text"], language):
+        return None
+    if not (span[0] <= iv[0] < iv[1] <= span[1]):
+        return None
+    candidates = []
+    for row in independent:
+        other = interval(row)
+        if (not other or not span[0] <= other[0] < other[1] <= span[1]
+                or row.get("no_speech_prob", 1) > .5
+                or row.get("avg_logprob", -100) < -1.1):
+            continue
+        if (overlap(iv, other) >= .45*min(iv[1]-iv[0],other[1]-other[0])
+                and abs(iv[0]-other[0]) <= 1.5 and abs(iv[1]-other[1]) <= 1.5
+                and text_supported(moss["source_text"], row["source_text"])):
+            candidates.append(row)
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def near_duplicate(candidate, row):
+    a, b = interval(candidate), interval(row)
+    if not a or not b or overlap(a,b) < .15*min(a[1]-a[0],b[1]-b[0]):
+        return False
+    x, y = normalized(candidate["source_text"]),normalized(row["source_text"])
+    return bool(x and y and (x in y or y in x or text_supported(x,y)))
+
+
+def interpreted(row, *, new_id, observation, origin, kind, evidence, speaker=None):
+    out = deepcopy(row)
+    out.update(id=new_id, source_text=observation["source_text"],
+               source_start=observation["source_start"], source_end=observation["source_end"],
+               source_words=[],source_characters=[],source_unit_ids=[],unit_count=0,
+               timed_unit_count=0,untimed_unit_count=0,alignment_status="source_interpreted")
+    out.pop("utterance_id", None)
+    native_interval = interval(origin) if origin else None
+    out["source_lineage"] = {"policy": POLICY, "kind":kind,
+        "native_occurrence_ids":[origin["id"]] if origin else [],
+        "native_interval":native_interval,
+        "native_speaker_id":origin["speaker_id"] if origin else None,
+        "evidence":deepcopy(evidence), "timing_status":"corroborated_segment_estimate",
+        "speaker_status":"native_label_unverified" if origin else "unresolved_crop_local"}
+    # Do not present a crop request index as a native recording index.
+    out["timestamp_provenance"] = {"backend":"moss_events","timing_status":"interpreted_segment",
+        "native_event_index":None, "speaker_scope":"interpreted_occurrence",
+        "source_offset_s":0}
+    out["speaker_id"] = speaker if speaker is not None else (
+        origin["speaker_id"] if origin else "unknown-"+new_id)
+    if not origin:
+        out["raw_speaker_tag"] = None
+        out["local_speaker_id"] = None
+    return out
+
+
+def reconcile(recording, cases, speech, overlaps):
+    """Admit only corroborated insertions and repeated-occurrence splits.
+
+    No deletion/retiming of unrelated native rows. A split preserves one original
+    ID plus stable derived IDs, and exact original observation remains in ledger.
+    All rejected hypotheses are retained in case receipts, not silently dropped.
+    """
+    duration = recording["native_dialogue"]["decoded_duration_s"]
+    speech, overlaps = union(speech,duration), union(overlaps,duration)
+    original = recording["utterances"]
+    by_id = {r["id"]:r for r in original}
+    current = deepcopy(by_id)
+    decisions = []
+    language = recording["source_language"]
+    # First handle atomic splits; never interpret one original row twice.
+    split_ids = set()
+    for case in cases:
+        w = case["window"]
+        span = [w["start_sample"]/RATE,w["end_sample"]/RATE]
+        mixed = case["moss"]
+        independent = case["independent"]
+        matches = [(m,paired(m,independent,span,language)) for m in mixed]
+        for reason in w["reasons"]:
+            if reason["kind"] != "timing":
+                continue
+            for uid in reason["native_ids"]:
+                if uid in split_ids:
+                    continue
+                row = by_id[uid]
+                iv = interval(row)
+                if iv is None:
+                    continue
+                # Exact repeated wording, different disjoint crop events and
+                # distinct independent events. No synthetic word boundaries.
+                items = [(m,p) for m,p in matches if p is not None
+                         and normalized(m["source_text"]) == normalized(row["source_text"])
+                         and overlap(interval(m),iv) > 0
+                         and interval(m)[0] >= iv[0]-1
+                         and interval(m)[1] <= iv[1]+1]
+                items.sort(key=lambda x: interval(x[0]))
+                if len(items) != 2:
+                    continue
+                (m1,p1),(m2,p2) = items
+                if (p1["id"] == p2["id"] or interval(m1)[1]+.2 > interval(m2)[0]
+                        or interval(p1)[1] > interval(p2)[0]
+                        or any(near_duplicate(m,r) for m in (m1,m2)
+                               for r in current.values() if r["id"] != uid)
+                        or any(covered(interval(m),speech)<.35*(interval(m)[1]-interval(m)[0])
+                               for m in (m1,m2))):
+                    continue
+                added = []
+                for i,(m,p) in enumerate(items):
+                    new_id = uid if i == 0 else "recovered-"+digest([uid,"split",i])[:24]
+                    if i and new_id in current:
+                        raise ValueError("Recovered occurrence identity collision")
+                    evidence = {"case_id":w["id"],"moss_id":m["id"],"independent_id":p["id"],
+                                "moss_interval":interval(m),"independent_interval":interval(p)}
+                    current[new_id] = interpreted(row,new_id=new_id,observation=m,
+                                                 origin=row,kind="repeated_occurrence_split",evidence=evidence)
+                    added.append(new_id)
+                split_ids.add(uid)
+                decisions.append({"kind":"split","native_id":uid,"interpreted_ids":added})
+    for case in cases:
+        w = case["window"]
+        span = [w["start_sample"]/RATE,w["end_sample"]/RATE]
+        for m in case["moss"]:
+            p = paired(m,case["independent"],span,language)
+            iv = interval(m)
+            if p is None or iv is None or covered(iv,speech)<.5*(iv[1]-iv[0]):
+                continue
+            if any(near_duplicate(m,r) for r in current.values()):
+                continue
+            # Avoid paraphrase/partial duplicate inside dominant speech:
+            # independent lexical match plus overlap evidence, and a distinct
+            # crop-local concurrent observation of existing native speech.
+            active = [r for r in current.values() if overlap(iv,interval(r))>.15]
+            gap = any(n["kind"]=="gap" and overlap(iv,n["interval"])>=.5*(iv[1]-iv[0])
+                      for n in w["reasons"])
+            secondary = any(n["kind"]=="overlap" and overlap(iv,n["interval"])>=.2
+                            for n in w["reasons"]) and covered(iv,overlaps)>=.2
+            if active:
+                # A candidate cannot simply replace a differently recognized
+                # primary line. Require another crop voice concurrent with it,
+                # corresponding to an already observed native occurrence.
+                secondary = secondary and any(
+                    other["speaker_id"] != m["speaker_id"]
+                    and overlap(interval(other),iv)>=.15
+                    and any(near_duplicate(other,r) for r in active)
+                    for other in case["moss"])
+                if not secondary:
+                    continue
+            elif not gap:
+                continue
+            new_id = "recovered-"+digest([w["id"],m["id"],normalized(m["source_text"]),
+                                          iv])[:24]
+            if new_id in current:
+                raise ValueError("Recovered occurrence identity collision")
+            evidence = {"case_id":w["id"],"moss_id":m["id"],"independent_id":p["id"],
+                        "moss_interval":iv,"independent_interval":interval(p)}
+            # A source-shaped row with no invented native association.
+            template = {"source_language":language,"source_unit_ids":[],
+                        "recognized_turn_ids":[],"occurrence_span_ids":[],
+                        "event_refs":[],"timing_gaps":[],"chunk_indices":[]}
+            kind = "secondary_speech" if active else "uncovered_speech"
+            current[new_id] = interpreted(template,new_id=new_id,observation=m,
+                                          origin=None,kind=kind,evidence=evidence)
+            decisions.append({"kind":kind,"interpreted_ids":[new_id]})
+    rows = sorted(current.values(), key=lambda r:(interval(r) is None,
+                   interval(r)[0] if interval(r) else 0,
+                   # Retain native order for equal onsets; use ID for new rows.
+                   next((i for i,x in enumerate(original) if x["id"]==r["id"]),len(original)),
+                   r["id"]))
+    return rows, decisions
+
+
+def voice_targets(recording, speech, music, singing, overlaps, *, maximum=96):
+    """Select bounded long, low-contamination, nonconcurrent native observations."""
+    duration = recording["native_dialogue"]["decoded_duration_s"]
+    speech = union(speech,duration)
+    noise = union([*music,*singing,*overlaps],duration)
+    by_label = defaultdict(list)
+    rows = recording["utterances"]
+    for row in rows:
+        iv = interval(row)
+        if not iv or not 4 <= iv[1]-iv[0] <= 18:
+            continue
+        length = iv[1]-iv[0]
+        if (covered(iv,speech)<.7*length or covered(iv,noise)>.15*length
+                or any(overlap(iv,interval(other))>.15 for other in rows if other["id"]!=row["id"])):
+            continue
+        by_label[row["speaker_id"]].append(row)
+    result = []
+    for items in by_label.values():
+        items.sort(key=lambda r:(-(r["source_end"]-r["source_start"]),r["id"]))
+    for i in range(3):
+        for label in sorted(by_label):
+            if len(by_label[label])>i and len(result)<maximum:
+                result.append(by_label[label][i])
+    return result
+
+
+def voice_advice(rows, vectors):
+    """Multi-observation, occurrence-level evidence, not global relabeling.
+
+    Thresholds are intentionally conservative and uncalibrated. Record candidate
+    assignments only; lexical recovery never depends on this advisory channel.
+    """
+    by_id = {r["id"]:r for r in rows}
+    if not set(vectors)<=set(by_id):
+        raise ValueError("Unknown voice observation")
+    norms = {}
+    size = None
+    for uid,v in vectors.items():
+        if (not isinstance(v,list) or not v or any(type(x) not in (int,float)
+                    or not math.isfinite(x) for x in v)):
+            raise ValueError("Invalid voice vector")
+        size = size or len(v)
+        norm = math.sqrt(sum(x*x for x in v))
+        if len(v)!=size or not norm:
+            raise ValueError("Invalid voice vector dimension/norm")
+        norms[uid] = [x/norm for x in v]
+    result = []
+    for uid,v in norms.items():
+        scores = defaultdict(list)
+        label = by_id[uid]["speaker_id"]
+        for other,u in norms.items():
+            if other != uid and not overlap(interval(by_id[uid]),interval(by_id[other])):
+                scores[by_id[other]["speaker_id"]].append((sum(a*b for a,b in zip(v,u)),other))
+        own = sorted(scores.get(label,[]),reverse=True)
+        alternatives = []
+        for target, pairs in scores.items():
+            if target == label or len(pairs)<2:
+                continue
+            pairs.sort(reverse=True)
+            if pairs[1][0]>=.62 and len(own)>=2 and own[0][0]<=.40:
+                alternatives.append((target,pairs[:2]))
+        if len(alternatives)==1:
+            target,pairs = alternatives[0]
+            result.append({"occurrence_id":uid,"native_label":label,"candidate_label":target,
+                           "support":[list(p) for p in pairs],"native_controls":[list(p) for p in own[:2]],
+                           "status":"advisory_uncalibrated"})
+    return result
