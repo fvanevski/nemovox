@@ -1743,3 +1743,71 @@ def test_caption_low_yield_is_guidance_not_absence(monkeypatch):
     assert ctx["occurrences"][0]["status"]=="unknown"
     facts.append({"time_s":5,"status":"present","contradictory":False})
     assert caption_context.routing_context(doc,[],{},[target])["caption_query_guidance"]=="inspect_if_material"
+
+
+
+@pytest.mark.parametrize("link",["target","unlisted_occurrence","caption_id","wrong_target_literal"])
+def test_supplementary_discourse_link_admission_is_independent_of_translation(
+        tmp_path,monkeypatch,link):
+    """A valid caption-supported correction reaches the existing comparator.
+
+    Complete structured metadata with a bad evidence link is retained only
+    as a nomination. It cannot poison a connected proposal or later context.
+    """
+    rows=[row(0,"碑子。","Stone tablet.",start=1,end=2),
+          row(1,"杯子在这。","The cup is here.",start=20,end=21),
+          row(2,"碑子。","Tablet.",start=40,end=41)]
+    a,b,c=[r["id"] for r in rows]
+    vision=FixtureVision(caption_only_body())
+    provider=visual_fixture(tmp_path,monkeypatch,rows,vision)
+    observed_terms=[]
+    def propose(t,p):
+        uid=t["utterance_id"]
+        if uid==b:
+            terms=p["advisory_discourse_terms"]
+            assert bool(terms)==(link=="target")
+            if terms:
+                assert terms[0]["interpretation"]["source_alternative"]=="杯子"
+                assert terms[0]["caption_evidence_ids"]
+            return {"corrected_text":"The cup is here."}
+        if uid==c:
+            return {"corrected_text":"Tablet."}
+        if "supplementary_observations" not in p:
+            return {"corrected_text":"The object.","evidence_request":{
+                **evidence_request(a),"focus":"text"}}
+        cap,=p["supplementary_observations"][0]["visible_text"]
+        reference={"target":a,"unlisted_occurrence":c,
+                   "caption_id":cap["caption_id"],"wrong_target_literal":a}[link]
+        term=structured_term("碑子","cup",b,kind="term",sense="drinking vessel",
+            referent="",alternative="杯子",mentions=[
+                {"source":"杯子" if link=="wrong_target_literal" else "碑子",
+                 "reference_id":reference,"relation":"context"},
+                {"source":"杯子","reference_id":b,"relation":"context"}])
+        observed_terms.append(term)
+        return {"corrected_text":"The cup.","discourse_terms":[term],
+                "caption_evidence_ids":[cap["caption_id"]]}
+    def compare(p,kw):
+        assert ids(p)==[a]
+        record,=p["candidate_discourse_terms"]
+        assert record["id"]==a
+        assert bool(record["terms"])==(link=="target")
+        assert p["caption_interpretations"][0]["literal_captions"][0]["literal_text"]=="杯子"
+        return decisions(p)
+    cp=tmp_path/"progress.json"
+    cfg=config(batch_size=1)
+    out,report=run(rows,Model(propose,compare),cfg=cfg,evidence_provider=provider,checkpoint_path=cp)
+    assert report["status"]=="completed"
+    assert report["supplementary_proposal_errors"]==[]
+    assert out[0]["translated_text"]=="The cup."
+    assert out[0]["source_text"]==rows[0]["source_text"]
+    assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["translation_review_caption_interpretation"]["status"]=="selected_interpretation"
+    assert report["discourse_assessments"][0]["nominated"]==observed_terms
+    assert bool(report["discourse_terms"])==(link=="target")
+    assert bool(out[0].get("translation_review_discourse_terms"))==(link=="target")
+    assert len(vision.calls)==1 and report["review_execution"]["evidence_proposal_recovery_requests"]==0
+    replay,summary=run(rows,Model(lambda t,p:pytest.fail("unexpected inference")),
+                       cfg=cfg,evidence_provider=provider,checkpoint_path=cp)
+    assert replay==out and summary["api_calls"]==0 and len(vision.calls)==1
+    assert summary["discourse_terms"]==report["discourse_terms"]
+    assert summary["recording_context_receipts"]==report["recording_context_receipts"]

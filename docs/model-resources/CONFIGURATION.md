@@ -55,7 +55,17 @@ preferred English, sense, contextual referent, model-assessed confidence, eviden
 exact alias/context mentions. An alternate source literal requires a cited, occurrence-bound,
 source-language caption actually used in the supplementary proposal. That caption can anchor a
 single-occurrence alternative; a self-only source reference cannot. Records are advisory
-hypotheses, not a canonical entity database or string substitution. Competing senses remain
+hypotheses, not a canonical entity database or string substitution. Complete structured
+nominations with unsupported mention links are retained in the raw nomination receipt but
+excluded from comparator advisory terms and the accepted ledger. They do not invalidate
+an otherwise complete translation allocation or occurrence-owned caption citations.
+A mention may refer to the already-bound target using its actual source literal; every
+other mention requires a listed source occurrence and an exact literal anchor. Caption IDs
+are not occurrence IDs. The generation schema, comparative decision contract and v3
+checkpoint identity are unchanged: formerly admissible nominations retain identical
+evidence admission, and completed v3 decisions replay against their exact stored context.
+Only incomplete work needs ordinary continuation; do not edit checkpoint identities.
+Competing senses remain
 separate; referent hypotheses only project to explicitly cited contextual occurrences.
 The existing categorical comparator inspects both exact candidates and their source/evidence,
 including materially supported neutral referents and conflicting terminology. No extra

@@ -89,7 +89,11 @@ def _bounded_text(value, maximum, *, empty=False):
 
 
 def structured_term_shape(term):
-    """Validate generation shape separately from contextual evidence admission."""
+    """Validate the required generation shape, not semantic reference links.
+
+    A complete advisory with an unsupported link is not malformed English
+    or an invalid caption citation. Its evidence admission is independent.
+    """
     if (not isinstance(term,dict) or set(term)!={"source","english","reference_ids","interpretation"}
             or not _bounded_text(term["source"],80) or not _bounded_text(term["english"],100)
             or not isinstance(term["reference_ids"],list) or not 1<=len(term["reference_ids"])<=4
@@ -107,7 +111,7 @@ def structured_term_shape(term):
         return False
     return all(isinstance(m,dict) and set(m)=={"source","reference_id","relation"}
                and _bounded_text(m["source"],80) and isinstance(m["reference_id"],str)
-               and m["reference_id"] in term["reference_ids"]
+               and bool(m["reference_id"].strip())
                and m["relation"] in ("alias","context") for m in info["mentions"])
 
 
@@ -115,9 +119,20 @@ def _interpretation(term, item, target, all_rows):
     info=term["interpretation"]
     anchored=set()
     for mention in info["mentions"]:
-        if mention["source"] not in all_rows[mention["reference_id"]]["source_text"]:
+        ref=mention["reference_id"]
+        # The target is already bound by the proposal; requiring it again in
+        # the external support list rejects legitimate local context mentions.
+        # Every other mention still requires an explicit source occurrence
+        # reference. A visual caption ID is never a source occurrence ID.
+        if ref==target["utterance_id"]:
+            row=target
+        elif ref in term["reference_ids"] and ref in all_rows:
+            row=all_rows[ref]
+        else:
             return None
-        anchored.add(mention["reference_id"])
+        if mention["source"] not in row["source_text"]:
+            return None
+        anchored.add(ref)
     if any(term["source"] not in all_rows[ref]["source_text"] and ref not in anchored
            for ref in term["reference_ids"]):
         return None
