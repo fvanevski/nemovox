@@ -15,15 +15,23 @@ access. The explicit assess-source command remains non-destructive diagnostics.
 
 The scheduler groups nearby overlap observations, apportions at most 12 crops
 and 180 seconds across overlap, timing and uncovered-speech causes, at most
-24 seconds per crop; excess nominations remain recorded. CPU Whisper uses
+24 seconds per crop; short gaps (up to 1.5 s) compete in their own round-robin
+bucket rather than being starved by longer gaps. Excess nominations remain recorded. CPU Whisper uses
 bounded mixed crops, not full-recording transcription. MOSS uses the existing
 managed local worker and checkpoint, not a different primary recognizer.
 A crop must have exact parent PCM identity and a measured sample offset.
 A source-language MOSS observation must have a temporally and lexically
 corresponding independent segment and relevant activity. A secondary addition
 also requires overlap evidence and a different concurrent crop-local observation
-matching an already-present native line. A detector alone cannot add words.
-Strict admission can abstain on real speech; report unresolved cases explicitly.
+matching an already-present native line. For secondary insertion only, a
+distinctive exact phrase unique in both recognizers may corroborate identity
+despite segment-boundary skew: at least five normalized characters, at least
+0.25 s common timing, onset and end disagreement at most 1 s, plus existing
+independent quality, activity, duplicate, overlap and concurrent-primary
+gates. This is not independent agreement on exact acoustic boundaries and
+does not apply to timing correction or uncovered-speech admission.
+A detector alone cannot add words. Strict admission can abstain on real
+speech; report unresolved cases explicitly.
 Do not mistake thresholds or source script checks for calibrated truth.
 
 Two corroborated disjoint same-phrase observations may split a coarse native
@@ -34,8 +42,13 @@ No VAD-only trimming or fabricated word timing. A source recovery insertion has
 no fabricated recording speaker: crop labels are local, and the inserted row has
 a distinct unresolved effective label.
 
-Optional CPU WeSpeaker selects bounded nonconcurrent longer speech with limited
-observed music/singing/overlap. Two candidate anchors must support the target,
+Optional CPU WeSpeaker selects at most 96 individual nonconcurrent speech
+events, at most three per native label. Eligible advisory events are 1.5–18 s,
+with at least 70% speech activity and at most 15% combined singing/overlap.
+Music-masked or shorter events are advisory only. Automatic provisional
+reassignment still requires the target and every supporting/contradicting
+anchor to satisfy the original 4 s minimum and at most 15% combined music,
+singing and overlap. Two candidate anchors must support the target,
 and two coherent native-label controls must contradict it before a provisional
 occurrence-level reassignment. Anchors cannot themselves be changed or proposed,
 and a conflicting concurrent candidate label blocks the assignment. Thresholds
@@ -61,7 +74,12 @@ Identity binds exact native source, CPU activity, worker/adapter source,
 checkpoint assets, interpreter/package identity and actual crop bytes. Reuse
 matching successful observations; stale keys recompute, corrupt matching
 receipts fail visibly. Resource-blocked or failed work is not accepted as a
-successful empty source result. Ordinary MOSS crops currently use its existing
+successful empty source result. An authenticated supplementary worker receipt
+at its exact generation cap is explicitly rejected_capacity, with no lexical
+salvage and no proof of silence. The raw generation, exact accounting and
+rejected-crop acquisition status remain durable; the primary request still
+fails on exhaustion. Missing or invalid accounting and infrastructure,
+identity or device failures remain hard failures. Ordinary MOSS crops use the existing
 per-crop managed acquisition; this preserves the accepted native worker and
 avoids a speculative new persistent GPU lifecycle.
 

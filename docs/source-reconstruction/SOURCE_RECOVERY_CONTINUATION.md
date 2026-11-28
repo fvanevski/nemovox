@@ -21,9 +21,13 @@ ordinals survive mixed lexical/nonlexical output. If grammar is malformed or
 unconsumed, no lexical fragment from that crop is admitted: the complete raw
 generation and explicit rejected_grammar disposition are retained. A rejected
 or empty observation is replayable without more inference at the same binding.
-Infrastructure, resource, input/digest, capacity and device failures are still
-hard failures, not ordinary no-speech evidence. Supplementary contracts cannot
-be used as primary recording inputs.
+Infrastructure, resource, input/digest, invalid generation accounting and
+device failures are hard failures, not ordinary no-speech evidence.
+The subsequent qualification found exact generation exhaustion on one
+supplementary crop. See SOURCE_RECOVERY_FINAL_QUALIFICATION.md for the
+current rejected_capacity policy and remaining execution scope. Primary
+capacity rejection is unchanged. Supplementary contracts cannot be used
+as primary recording inputs.
 
 Independent recognizer projection quarantines out-of-crop segments and
 pathological exact repetition loops (eight identical consecutive segment
