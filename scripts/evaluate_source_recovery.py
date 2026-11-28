@@ -270,6 +270,11 @@ def probe(args):
     recording = read(args.recording)
     validate_moss_contract(recording, media_path=args.media)
     windows = admit_plan(plan, recording, plan["recording_sha256"])
+    if args.case:
+        selected = set(args.case)
+        if not selected <= {w["id"] for w in windows if w["moss"]}:
+            raise ValueError("Requested case is not an admitted MOSS window")
+        windows = [w for w in windows if w["id"] in selected]
     native = recording["native_dialogue"]
     resource = load_model_resources(args.model_resources).resolve(
         "asr", resource_name=args.asr_resource)
@@ -322,7 +327,7 @@ def probe(args):
             crop_duration = (item["end_sample"]-item["start_sample"])/RATE
             decoded_duration = extract_wav_segment(crop, start_s=0, duration_s=crop_duration,
                                                    out_wav=check, audio_stream_index=0)
-            if decoded_duration != crop_duration:
+            if decoded_duration != round(crop_duration, 6):
                 raise ValueError("Crop decoder changed sample duration")
             verify(check, observed["native_dialogue"]["audio_sha256"])
             with wave.open(str(crop), "rb") as a, wave.open(str(check), "rb") as b:
@@ -360,6 +365,8 @@ def main():
                   "recording", "media", "output-dir", "model-resources"):
         p.add_argument("--"+field, required=True)
     p.add_argument("--asr-resource")
+    p.add_argument("--case", action="append", default=[],
+                   help="Run only selected MOSS IDs from the unchanged frozen plan")
     args = parser.parse_args()
     (trace if args.command == "trace" else probe)(args)
 

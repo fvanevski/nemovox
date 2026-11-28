@@ -111,7 +111,9 @@ job explicitly selected that resource). The evaluator authenticates exact
 parent decoded audio, cuts samples on its clock, uses the production managed
 worker, verifies worker PCM and retains raw crop generations and crop-local
 speaker scope. It does not inject results into the pipeline. Resume matching
-completed cases with the same plan/output/commit; a genuinely incompatible
+completed cases with the same plan/output/commit; optionally repeat --case ID
+for a subset of already-frozen MOSS windows, for example to complete other cases
+after an isolated failure. Do not bypass resource admission. A genuinely incompatible
 input requires a distinct private directory, never rewrite identities. Record
 failed or truncated inference and resource dispositions; a crop's same-model
 result is not independent evidence even if it agrees with the baseline.
