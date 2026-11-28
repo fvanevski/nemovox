@@ -14,6 +14,7 @@ import hashlib
 import html
 import json
 import os
+import signal
 from pathlib import Path
 import subprocess
 import time
@@ -177,6 +178,27 @@ def load_plan(args):
     return plan
 
 
+def provider_request(client, provider, source, key):
+    # Standalone Linux diagnostic process: enforce a wall-clock limit in
+    # addition to HTTPX's per-operation timeouts.
+    need(signal.getitimer(signal.ITIMER_REAL)[0] == 0, "Conflicting wall-clock timer")
+    previous = signal.getsignal(signal.SIGALRM)
+    def expired(signum, frame):
+        raise TimeoutError("provider wall-clock deadline")
+    signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, 10.)
+    try:
+        if provider == "google-v2":
+            return client.post("https://translation.googleapis.com/language/translate/v2",
+                headers={"X-Goog-Api-Key": key},
+                json={"q": source, "source": "zh-CN", "target": "en", "format": "text"})
+        return client.get("https://translate.googleapis.com/translate_a/single",
+            params={"client": "gtx", "sl": "zh-CN", "tl": "en", "dt": "t", "q": source})
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0.)
+        signal.signal(signal.SIGALRM, previous)
+
+
 def acquire(args):
     plan = load_plan(args)
     output = Path(args.receipts)
@@ -207,19 +229,13 @@ def acquire(args):
                     start = time.monotonic()
                     record = {"attempt": attempt+1}
                     try:
-                        if args.provider == "google-v2":
-                            response = client.post("https://translation.googleapis.com/language/translate/v2",
-                                headers={"X-Goog-Api-Key": key},
-                                json={"q": case["source_text"], "source": "zh-CN",
-                                      "target": "en", "format": "text"})
-                        else:
-                            response = client.get("https://translate.googleapis.com/translate_a/single",
-                                params={"client": "gtx", "sl": "zh-CN", "tl": "en", "dt": "t",
-                                        "q": case["source_text"]})
+                        response = provider_request(client, args.provider, case["source_text"], key)
                         record.update(http_status=response.status_code,
                                       response_bytes_sha256=hashlib.sha256(response.content).hexdigest())
                         if response.status_code == 200:
-                            raw = response.json()
+                            need(len(response.content) <= 65536, "Excessive provider response")
+                            raw_body = response.content.decode("utf-8")
+                            raw = json.loads(raw_body)
                             if args.provider == "google-v2":
                                 alternative = html.unescape(raw["data"]["translations"][0]["translatedText"])
                             else:
@@ -228,7 +244,8 @@ def acquire(args):
                             need(isinstance(alternative, str) and 0 < len(alternative.strip()) <= 4096,
                                  "Empty or excessive alternative")
                             item.update(status="observed", alternative=alternative,
-                                        response=raw, alternative_sha256=text_sha(alternative))
+                                        response=raw, response_body_utf8=raw_body,
+                                        alternative_sha256=text_sha(alternative))
                         elif response.status_code in (401, 402, 403, 429) or 300 <= response.status_code < 400:
                             stopped = "provider access, billing, redirect or rate limit"
                             item["reason"] = stopped
@@ -237,7 +254,7 @@ def acquire(args):
                         else:
                             stopped = "unexpected provider HTTP error"
                             item["reason"] = stopped
-                    except httpx.TransportError as exc:
+                    except (httpx.TransportError, TimeoutError) as exc:
                         record["error_type"] = type(exc).__name__
                         item["reason"] = "transient transport failure"
                     except (ValueError, TypeError, KeyError, IndexError) as exc:
@@ -367,8 +384,10 @@ def run(args):
         need(x["source_sha256"] == cases[k]["source_sha256"] and len(x["attempts"]) <= 2,
              "Receipt source or retry bound mismatch")
         if x["status"] == "observed":
-            need(text_sha(x["alternative"]) == x["alternative_sha256"] and x["alternative"].strip(),
-                 "Alternative identity mismatch")
+            need(text_sha(x["alternative"]) == x["alternative_sha256"] and x["alternative"].strip()
+                 and text_sha(x["response_body_utf8"]) == x["attempts"][-1]["response_bytes_sha256"]
+                 and json.loads(x["response_body_utf8"]) == x["response"],
+                 "Alternative or provider-response identity mismatch")
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=False)
     resources = load_model_resources(args.model_resources)
@@ -376,6 +395,7 @@ def run(args):
     summary = {"schema": SCHEMA, "plan_sha256": args.plan_sha256,
                "receipts_sha256": args.receipts_sha256, "identity": plan["identity"],
                "recordings": {}, "matched_cases": []}
+    blinded, blind_key = [], []
     for name in NAMES:
         path = Path(getattr(args, name))
         need(sha(path) == plan["recordings"][name]["contract_sha256"], "Production contract drift")
@@ -430,7 +450,36 @@ def run(args):
                 "D_status": arms["D"]["by_id"][uid].get("translation_review_status"),
                 "C_status": arms["C"]["by_id"][uid].get("translation_review_status"),
                 "C_received_challenger": uid in arms["C"]["injected"]})
+        # Compare complete connected allocations, not isolated fragments.
+        # One group may contain multiple sampled occurrences; record both
+        # occurrence and allocation denominators and avoid independent-case claims.
+        for group in groups:
+            ids = [connected_units.uid(rows[i]) for i in group]
+            sampled = [uid for uid in ids if uid in alternatives]
+            if not sampled:
+                continue
+            lo, hi = max(0,group[0]-3), min(len(rows),group[-1]+4)
+            context = [{"id":connected_units.uid(r), "source":r["source_text"],
+                        "speaker":r.get("speaker_id"),
+                        "interval":[r.get("source_start"),r.get("source_end")]}
+                       for r in rows[lo:hi]]
+            for control in ("B","D"):
+                pair_id = digest([args.plan_sha256,name,ids,control])[:24]
+                choices = [control,"C"]
+                if int(pair_id[-1],16)%2:
+                    choices.reverse()
+                def allocation(arm):
+                    source = by_id if arm == "B" else arms[arm]["by_id"]
+                    return [{"id":uid,"english":source[uid]["translated_text"]} for uid in ids]
+                blinded.append({"pair_id":pair_id,"recording":name,"sampled_ids":sampled,
+                                "allocation_ids":ids,"source_context":context,
+                                "X":allocation(choices[0]),"Y":allocation(choices[1])})
+                blind_key.append({"pair_id":pair_id,"X":choices[0],"Y":choices[1],
+                                  "control":control,"challenger_received_ids":sorted(
+                                      set(sampled)&set(arms["C"]["injected"]))})
     write(out/"matched-results.json", summary)
+    write(out/"blinded-pairs.json", blinded)
+    write(out/"blind-key.json", blind_key)
     print(json.dumps({"matched": len(summary["matched_cases"]), "recordings": summary["recordings"]}))
     incomplete = any(v["status"] == "executed" and any(
         x["status"] != "completed" or x["reviewed"] != len(v["selected_ids"])
@@ -451,7 +500,8 @@ def retained(args):
     need(sha(args.media) == MEDIA[args.recording], "Retained review media mismatch")
     rows = c["utterances"]
     ids = set(args.include)
-    need(bool(ids) and ids <= {connected_units.uid(r) for r in rows}, "Unknown retained target")
+    changed = {connected_units.uid(r) for r in rows if r.get("source_lineage")}
+    need(0 < len(ids) <= 4 and ids <= changed, "Retained review limited to previously interpreted targets")
     selected = expand(rows, groups, ids)
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=False)
