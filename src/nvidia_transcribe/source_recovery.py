@@ -70,14 +70,27 @@ def windows(recording, report, overlaps, speech):
     speech = union(speech, duration)
     overlaps = union(overlaps, duration)
     proposals = []
-    for s, e in overlaps:
-        if e-s >= .25:
-            proposals.append(("overlap", s, e, [], e-s))
+    clusters=[]
+    for s,e in overlaps:
+        if clusters and s-clusters[-1][1]<=1.25 and e-clusters[-1][0]<=MAX_WINDOW_S-2:
+            clusters[-1][1]=e
+        else:
+            clusters.append([s,e])
+    for s, e in clusters:
+        observed=covered([s,e],overlaps)
+        if observed >= .25:
+            proposals.append(("overlap", s, e, [], observed))
     for n in report.get("investigation_nominations", []):
         if n.get("kind") == "speech_activity_outside_native_events":
             s, e = n["start_s"], n["end_s"]
             if e-s >= .25:
-                proposals.append(("gap", s, e, [], e-s))
+                length=e-s
+                # Prefer compact speech-bearing gaps; singing/music informs
+                # priority, never categorically excludes masked dialogue.
+                score=min(length,5)/(1+.5*max(0.,length-5))
+                score*=1-.8*min(1.,n.get("singing_overlap_s",0)/length)
+                score*=1-.3*min(1.,n.get("music_overlap_s",0)/length)
+                proposals.append(("gap", s, e, [], score))
     for row in rows:
         span = interval(row)
         text = normalized(row["source_text"])
@@ -225,6 +238,7 @@ def reconcile(recording, cases, speech, overlaps):
     language = recording["source_language"]
     # First handle atomic splits; never interpret one original row twice.
     split_ids = set()
+    used_independent = set()
     for case in cases:
         w = case["window"]
         span = [w["start_sample"]/RATE,w["end_sample"]/RATE]
@@ -244,6 +258,7 @@ def reconcile(recording, cases, speech, overlaps):
                 # Exact repeated wording, different disjoint crop events and
                 # distinct independent events. No synthetic word boundaries.
                 items = [(m,p) for m,p in matches if p is not None
+                         and (w["id"],p["id"]) not in used_independent
                          and normalized(m["source_text"]) == normalized(row["source_text"])
                          and overlap(interval(m),iv) > 0
                          and interval(m)[0] >= iv[0]-1
@@ -266,6 +281,7 @@ def reconcile(recording, cases, speech, overlaps):
                             observation={**m,"source_text":row["source_text"]},
                             origin=row,kind="corroborated_retiming",evidence=evidence)
                         split_ids.add(uid)
+                        used_independent.add((w["id"],p["id"]))
                         decisions.append({"kind":"retiming","native_id":uid,"interpreted_ids":[uid]})
                     continue
                 if len(items) != 2:
@@ -288,6 +304,7 @@ def reconcile(recording, cases, speech, overlaps):
                     current[new_id] = interpreted(row,new_id=new_id,observation=m,
                                                  origin=row,kind="repeated_occurrence_split",evidence=evidence)
                     added.append(new_id)
+                    used_independent.add((w["id"],p["id"]))
                 split_ids.add(uid)
                 decisions.append({"kind":"split","native_id":uid,"interpreted_ids":added})
     for case in cases:
@@ -296,9 +313,10 @@ def reconcile(recording, cases, speech, overlaps):
         for m in case["moss"]:
             p = paired(m,case["independent"],span,language)
             iv = interval(m)
-            if p is None or iv is None or covered(iv,speech)<.5*(iv[1]-iv[0]):
+            if (p is None or iv is None or (w["id"],p["id"]) in used_independent
+                    or covered(iv,speech)<.5*(iv[1]-iv[0])):
                 continue
-            if any(near_duplicate(m,r) for r in current.values()):
+            if any(near_duplicate(m,r) or near_duplicate(p,r) for r in current.values()):
                 continue
             # Avoid paraphrase/partial duplicate inside dominant speech:
             # independent lexical match plus overlap evidence, and a distinct
@@ -334,6 +352,7 @@ def reconcile(recording, cases, speech, overlaps):
             kind = "secondary_speech" if active else "uncovered_speech"
             current[new_id] = interpreted(template,new_id=new_id,observation=m,
                                           origin=None,kind=kind,evidence=evidence)
+            used_independent.add((w["id"],p["id"]))
             decisions.append({"kind":kind,"interpreted_ids":[new_id]})
     rows = sorted(current.values(), key=lambda r:(interval(r) is None,
                    interval(r)[0] if interval(r) else 0,

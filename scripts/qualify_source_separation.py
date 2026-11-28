@@ -82,7 +82,11 @@ def run(args):
     asr=registry.resolve("asr",resource_name=args.asr_resource)
     challenger=registry.resolve("source_challenger")
     checkpoint=Path(args.checkpoint).resolve(strict=True)
-    interpreter=Path(args.separation_python).resolve(strict=True)
+    # Preserve a virtualenv's launcher path; resolving its symlink can invoke
+    # system Python and silently discard the admitted package environment.
+    interpreter=Path(args.separation_python).absolute()
+    if not interpreter.is_file():
+        raise ValueError("Separation worker interpreter unavailable")
     env=cpu_env() if args.device=="cpu" else {**os.environ,"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1"}
     def separator_identity():
         result=subprocess.run([str(interpreter),str(_WORKER),"--checkpoint",str(checkpoint),"--identity"],
@@ -167,8 +171,9 @@ def run(args):
             with wave.open(str(path),"rb") as a,wave.open(str(check),"rb") as b:
                 if a.readframes(a.getnframes())!=b.readframes(b.getnframes()):
                     raise ValueError("Separated stem decoder changed PCM")
-            if independent[item["id"]]["duration_s"]!=round(duration,6):
-                raise ValueError("Separated challenger duration mismatch")
+            if (independent[item["id"]]["duration_s"]!=round(duration,6)
+                    or independent[item["id"]]["language"]!=recording["source_language"]):
+                raise ValueError("Separated challenger duration/language mismatch")
             moss,invalid_moss=project(m["utterances"],w)
             other,invalid_other=project(independent[item["id"]]["segments"],w,independent=True)
             outputs.append({"case_id":item["case_id"],"stem_id":item["stem_id"],

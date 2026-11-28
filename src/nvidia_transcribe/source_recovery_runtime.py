@@ -101,10 +101,15 @@ def worker(resource, identity, inputs, output, resume):
         inp=Path(td)/"input.json"
         raw_path=Path(td)/"result.json"
         atomic(inp,inputs)
-        subprocess.run([resource.worker_python,str(_WORKER),"--adapter",resource.adapter,
-                        "--checkpoint",str(Path(resource.checkpoint_path).resolve()),
-                        "--input",str(inp),"--output",str(raw_path)],check=True,
-                       timeout=1800,env=cpu_env(),capture_output=True,text=True)
+        try:
+            process=subprocess.run([resource.worker_python,str(_WORKER),"--adapter",resource.adapter,
+                            "--checkpoint",str(Path(resource.checkpoint_path).resolve()),
+                            "--input",str(inp),"--output",str(raw_path)],check=True,
+                           timeout=1800,env=cpu_env(),capture_output=True,text=True)
+        except subprocess.CalledProcessError as exc:
+            output.with_suffix(".stderr.log").write_text(exc.stderr or "",encoding="utf-8")
+            raise RuntimeError(f"{resource.adapter} source evidence worker failed") from exc
+        output.with_suffix(".stderr.log").write_text(process.stderr or "",encoding="utf-8")
         raw=read(raw_path)
     if raw.get("device")!="cpu" or "result" not in raw or worker_identity(resource)!=identity:
         raise ValueError("Source evidence worker identity/device mismatch")
@@ -300,8 +305,9 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                     if f.readframes(f.getnframes())!=g.readframes(g.getnframes()):
                         raise ValueError("MOSS crop PCM changed")
                 independent_raw=independent[w["id"]]
-                if independent_raw["duration_s"]!=round(expected_duration,6):
-                    raise ValueError("Independent crop duration mismatch")
+                if (independent_raw["duration_s"]!=round(expected_duration,6)
+                        or independent_raw["language"]!=recording["source_language"]):
+                    raise ValueError("Independent crop duration/language mismatch")
                 moss,invalid_moss=project(observed["utterances"],w)
                 other,invalid_other=project(independent_raw["segments"],w,independent=True)
                 body={"window":w,"crop_sha256":crop_sha,
@@ -337,6 +343,10 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 crop.unlink(missing_ok=True)
         if sha(parent)!=native["audio_sha256"] or sha(media_path)!=recording["source"]["content_sha256"]:
             raise ValueError("Source media changed during recovery")
+    for role,identity in identities.items():
+        actual=(_resource_identity(resources[role]) if role=="asr" else worker_identity(resources[role]))
+        if actual!=identity:
+            raise ValueError("Source recovery resource changed during acquisition")
     acquisition={"binding_sha256":policy.digest(binding),"windows":windows,"deferred":deferred,
                  "case_observations_sha256":policy.digest(cases),
                  "overlap_intervals":overlaps,"voice_advice":advice,
