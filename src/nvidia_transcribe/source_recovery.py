@@ -249,6 +249,25 @@ def reconcile(recording, cases, speech, overlaps):
                          and interval(m)[0] >= iv[0]-1
                          and interval(m)[1] <= iv[1]+1]
                 items.sort(key=lambda x: interval(x[0]))
+                if len(items) == 1:
+                    m,p = items[0]
+                    mv,pv = interval(m),interval(p)
+                    # Two independent segment estimates must support the same
+                    # material change; activity alone never sets boundaries.
+                    if (max(abs(mv[0]-iv[0]),abs(mv[1]-iv[1])) >= .6
+                            and max(abs(mv[0]-pv[0]),abs(mv[1]-pv[1])) <= .65
+                            and overlap(mv,iv) >= .5*min(mv[1]-mv[0],iv[1]-iv[0])
+                            and covered(mv,speech) >= .5*(mv[1]-mv[0])
+                            and not any(near_duplicate(m,r) for r in current.values()
+                                        if r["id"] != uid)):
+                        evidence = {"case_id":w["id"],"moss_id":m["id"],"independent_id":p["id"],
+                                    "moss_interval":mv,"independent_interval":pv}
+                        current[uid] = interpreted(row,new_id=uid,
+                            observation={**m,"source_text":row["source_text"]},
+                            origin=row,kind="corroborated_retiming",evidence=evidence)
+                        split_ids.add(uid)
+                        decisions.append({"kind":"retiming","native_id":uid,"interpreted_ids":[uid]})
+                    continue
                 if len(items) != 2:
                     continue
                 (m1,p1),(m2,p2) = items
@@ -353,8 +372,10 @@ def voice_targets(recording, speech, music, singing, overlaps, *, maximum=96):
 def voice_advice(rows, vectors):
     """Multi-observation, occurrence-level evidence, not global relabeling.
 
-    Thresholds are intentionally conservative and uncalibrated. Record candidate
-    assignments only; lexical recovery never depends on this advisory channel.
+    Thresholds are intentionally conservative and uncalibrated. Independent
+    cluster cohesion and competing native controls are required for provisional
+    reassignment; otherwise retain evidence as advisory. Lexical recovery never
+    depends on this channel.
     """
     by_id = {r["id"]:r for r in rows}
     if not set(vectors)<=set(by_id):
@@ -383,11 +404,57 @@ def voice_advice(rows, vectors):
             if target == label or len(pairs)<2:
                 continue
             pairs.sort(reverse=True)
-            if pairs[1][0]>=.62 and len(own)>=2 and own[0][0]<=.40:
+            if pairs[1][0]>=.62:
                 alternatives.append((target,pairs[:2]))
         if len(alternatives)==1:
             target,pairs = alternatives[0]
+            def coherence(pair):
+                return sum(a*b for a,b in zip(norms[pair[0][1]],norms[pair[1][1]]))
+            candidate_cohesion=coherence(pairs)
+            native_cohesion=coherence(own[:2]) if len(own)>=2 else None
+            # A plausible fragmented singleton lacks negative native controls:
+            # report it, but do not auto-equate a whole anonymous label.
+            provisional=(candidate_cohesion>=.62 and len(own)>=2 and own[0][0]<=.40
+                         and native_cohesion>=.62
+                         and not overlap(interval(by_id[pairs[0][1]]),interval(by_id[pairs[1][1]]))
+                         and not overlap(interval(by_id[own[0][1]]),interval(by_id[own[1][1]])))
             result.append({"occurrence_id":uid,"native_label":label,"candidate_label":target,
                            "support":[list(p) for p in pairs],"native_controls":[list(p) for p in own[:2]],
-                           "status":"advisory_uncalibrated"})
+                           "candidate_anchor_cohesion":candidate_cohesion,
+                           "native_anchor_cohesion":native_cohesion,
+                           "status":"provisional_candidate" if provisional else "advisory_uncalibrated"})
     return result
+
+
+def apply_voice_advice(recording, rows, advice):
+    """Apply only nonconflicting occurrence-local, multi-anchor proposals.
+
+    The effective label is still anonymous, provisional and uncalibrated.
+    Never use a changed observation as an anchor or propagate a global alias.
+    """
+    native={r["id"]:r for r in recording["utterances"]}
+    current={r["id"]:deepcopy(r) for r in rows}
+    proposed={a["occurrence_id"] for a in advice}
+    decisions=[]
+    for item in advice:
+        uid=item["occurrence_id"]
+        if item["status"]!="provisional_candidate":
+            continue
+        anchors={pair[1] for pair in item["support"]+item["native_controls"]}
+        if (uid not in current or current[uid]!=native[uid] or anchors&proposed
+                or any(a not in current or current[a]!=native[a] for a in anchors)):
+            continue
+        row=current[uid]
+        # Existing simultaneous speech attributed to the candidate label is
+        # contradictory, not a reason to suppress one of the voices.
+        if any(other["id"]!=uid and other["speaker_id"]==item["candidate_label"]
+                and overlap(interval(row),interval(other))>.1 for other in current.values()):
+            continue
+        row["speaker_id"]=item["candidate_label"]
+        row["source_lineage"]={"policy":POLICY,"kind":"provisional_speaker_reassignment",
+            "native_occurrence_ids":[uid],"native_interval":interval(native[uid]),
+            "native_speaker_id":native[uid]["speaker_id"],"evidence":deepcopy(item),
+            "timing_status":"unchanged_native_segment",
+            "speaker_status":"provisional_multi_anchor_uncalibrated"}
+        decisions.append({"kind":"speaker_reassignment","native_id":uid,"interpreted_ids":[uid]})
+    return [current[r["id"]] for r in rows],decisions

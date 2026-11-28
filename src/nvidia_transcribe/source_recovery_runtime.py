@@ -221,7 +221,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
     if not configured(resources) or lifecycle is None or media_path is None:
         raise ValueError("Source recovery needs original media and admitted acoustic resources")
     validate_moss_contract(recording,media_path=media_path)
-    root=Path(output_dir)/"source-recovery"
+    root=Path(output_dir).resolve()/"source-recovery"
     root.mkdir(parents=True,exist_ok=True)
     report,activity_resume=assess_recording_activity(recording,media_path=media_path,
                  resource=resources["speech_activity"],output_dir=root,resume=resume)
@@ -328,8 +328,10 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                     if set(vectors)!={r["id"] for r in targets}:
                         raise ValueError("Voice observation inventory mismatch")
                     advice=policy.voice_advice(targets,vectors)
+                rows,voice_decisions=policy.apply_voice_advice(recording,rows,advice)
+                decisions.extend(voice_decisions)
                 atomic(run/"voice-advice.json",{"target_ids":[r["id"] for r in targets],
-                                                "advice":advice})
+                                                "advice":advice,"decisions":voice_decisions})
         finally:
             for crop in crops:
                 crop.unlink(missing_ok=True)
