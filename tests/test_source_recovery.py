@@ -194,17 +194,38 @@ def test_multi_anchor_voice_proposal_is_local_and_provisional():
     c=native("[1][S0]甲[2][3][S0]乙[4][5][S0]丙[6][7][S1]丁[8][9][S1]戊[10]")
     rows=c["utterances"]
     vectors={r["id"]:v for r,v in zip(rows,[[1.,0.],[0.,1.],[0.,1.],[1.,0.],[1.,0.]])}
-    advice=p.voice_advice(rows,vectors)
+    advice=p.voice_advice(rows,vectors,provisional_ids=set(vectors))
     assert len(advice)==1 and advice[0]["status"]=="provisional_candidate"
+    advisory=p.voice_advice(rows,vectors,provisional_ids=set(vectors)-{rows[3]["id"]})
+    assert len(advisory)==1 and advisory[0]["status"]=="advisory_uncalibrated"
+    assert p.apply_voice_advice(c,rows,advisory)[0]==rows
     selected,decisions=p.apply_voice_advice(c,rows,advice)
     assert len(decisions)==1 and selected[0]["speaker_id"]=="S1"
     assert selected[0]["source_lineage"]["native_speaker_id"]=="S0"
     assert selected[0]["source_lineage"]["speaker_status"]=="provisional_multi_anchor_uncalibrated"
     assert selected[1:]==rows[1:] and c["utterances"][0]["speaker_id"]=="S0"
-    assert p.voice_advice(rows,{rows[0]["id"]:[1,0],rows[3]["id"]:[1,0]})==[]
-    singleton=p.voice_advice(rows,{rows[0]["id"]:[1,0],rows[3]["id"]:[1,0],rows[4]["id"]:[1,0]})
+    assert p.voice_advice(rows,{rows[0]["id"]:[1,0],rows[3]["id"]:[1,0]},provisional_ids=set())==[]
+    singleton=p.voice_advice(rows,{rows[0]["id"]:[1,0],rows[3]["id"]:[1,0],rows[4]["id"]:[1,0]},
+                            provisional_ids=set())
     assert singleton[0]["status"]=="advisory_uncalibrated"
     assert p.apply_voice_advice(c,rows,singleton)[0]==rows
+
+
+def test_voice_acquisition_includes_short_and_music_masked_advisory_targets_only():
+    c=native("[1][S0]甲乙[3][4][S0]丙丁[9][10][S1]戊己[12][13][S1]庚辛[18][20][S2]壬癸[23]")
+    rows=c["utterances"]
+    speech=[[1,3],[4,9],[10,12],[13,18],[20,23]]
+    music=[[1,3],[13,18]]
+    singing=[[20,23]]
+    overlap=[]
+    profiles=p.voice_target_profiles(c,speech,music,singing,overlap)
+    targets=p.voice_targets(c,speech,music,singing,overlap)
+    assert {r["id"] for r in targets}==set(profiles)=={r["id"] for r in rows[:4]}
+    assert profiles[rows[0]["id"]]["provisional_eligible"] is False
+    assert profiles[rows[1]["id"]]["provisional_eligible"] is True
+    assert profiles[rows[2]["id"]]["provisional_eligible"] is False
+    assert profiles[rows[3]["id"]]["provisional_eligible"] is False
+    assert p.voice_targets(c,speech,music,singing,overlap,maximum=1)==[rows[1]]
 
 
 def test_cpu_acoustic_resources_explicit_and_optional(tmp_path):

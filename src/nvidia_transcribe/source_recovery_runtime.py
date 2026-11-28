@@ -368,9 +368,13 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 cases.append(body)
             rows,decisions=policy.reconcile(recording,cases,tracks["speech"],overlaps)
             advice=[]
+            voice_profiles={}
             if resources.get("source_voice"):
                 targets=policy.voice_targets(recording,tracks["speech"],tracks["music"],
                                               tracks["singing"],overlaps)
+                profiles=policy.voice_target_profiles(recording,tracks["speech"],tracks["music"],
+                                                       tracks["singing"],overlaps)
+                voice_profiles={r["id"]:profiles[r["id"]] for r in targets}
                 voice_items=[]
                 for row in targets:
                     path=run/"voice-crops"/(row["id"]+".wav")
@@ -384,10 +388,12 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                                    prior_outputs=prior_receipts("voice.json"))
                     if set(vectors)!={r["id"] for r in targets}:
                         raise ValueError("Voice observation inventory mismatch")
-                    advice=policy.voice_advice(targets,vectors)
+                    advice=policy.voice_advice(targets,vectors,provisional_ids={
+                        uid for uid,profile in voice_profiles.items() if profile["provisional_eligible"]})
                 rows,voice_decisions=policy.apply_voice_advice(recording,rows,advice)
                 decisions.extend(voice_decisions)
                 atomic(run/"voice-advice.json",{"target_ids":[r["id"] for r in targets],
+                                                "profiles":voice_profiles,
                                                 "advice":advice,"decisions":voice_decisions})
         finally:
             for crop in crops:
@@ -402,7 +408,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                  "case_observations_sha256":policy.digest(cases),
                  "moss_dispositions":[{"case_id":c["window"]["id"],
                     "observation":c["moss_disposition"]} for c in cases],
-                 "overlap_intervals":overlaps,"voice_advice":advice,
+                 "overlap_intervals":overlaps,"voice_advice":advice,"voice_profiles":voice_profiles,
                  "status":("bounded_observations_with_rejected_crops" if any(
                      c["moss_disposition"]["status"].startswith("rejected_") for c in cases)
                      else "bounded_observations_not_global_truth")}
@@ -416,6 +422,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                      "status":c["moss_disposition"]["status"],
                      "nonlexical_count":len(c["moss_disposition"]["nonlexical_spans"])}
                      for c in cases],
+                "speaker_evidence_target_count":len(voice_profiles),
+                "speaker_provisional_eligible_count":sum(r["provisional_eligible"] for r in voice_profiles.values()),
                 "speaker_advice_count":len(advice),"overlap_detection_verified":False}}
     result["source_quality"]=report
     atomic(run/"interpretation.json",result["source_interpretation"])

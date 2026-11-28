@@ -400,25 +400,54 @@ def reconcile(recording, cases, speech, overlaps):
     return rows, decisions
 
 
-def voice_targets(recording, speech, music, singing, overlaps, *, maximum=96):
-    """Select bounded long, low-contamination, nonconcurrent native observations."""
+def voice_target_profiles(recording, speech, music, singing, overlaps):
+    """Separate acquisition eligibility from automatic attribution eligibility.
+
+    Short turns and music-masked speech may provide advisory voice evidence,
+    but never supply automatic reassignment targets or anchors. Do not combine
+    disjoint native events into a presumed single-speaker recording.
+    """
     duration = recording["native_dialogue"]["decoded_duration_s"]
-    speech = union(speech,duration)
-    noise = union([*music,*singing,*overlaps],duration)
-    by_label = defaultdict(list)
-    rows = recording["utterances"]
+    speech=union(speech,duration)
+    music=union(music,duration)
+    singing=union(singing,duration)
+    overlaps=union(overlaps,duration)
+    noise=union([*music,*singing,*overlaps],duration)
+    conflicting=union([*singing,*overlaps],duration)
+    profiles={}
+    rows=recording["utterances"]
     for row in rows:
-        iv = interval(row)
-        if not iv or not 4 <= iv[1]-iv[0] <= 18:
+        iv=interval(row)
+        if not iv or not 1.5<=iv[1]-iv[0]<=18:
             continue
-        length = iv[1]-iv[0]
-        if (covered(iv,speech)<.7*length or covered(iv,noise)>.15*length
+        length=iv[1]-iv[0]
+        fractions={"speech_fraction":covered(iv,speech)/length,
+                   "music_fraction":covered(iv,music)/length,
+                   "singing_fraction":covered(iv,singing)/length,
+                   "overlap_fraction":covered(iv,overlaps)/length,
+                   "contaminated_fraction":covered(iv,noise)/length}
+        if (fractions["speech_fraction"]<.7 or covered(iv,conflicting)>.15*length
                 or any(overlap(iv,interval(other))>.15 for other in rows if other["id"]!=row["id"])):
             continue
-        by_label[row["speaker_id"]].append(row)
-    result = []
+        profiles[row["id"]]={**fractions,"duration_s":length,
+            "provisional_eligible":length>=4 and fractions["contaminated_fraction"]<=.15}
+    return profiles
+
+
+def voice_targets(recording, speech, music, singing, overlaps, *, maximum=96):
+    """Bound acquisition across anonymous labels, prioritizing clean anchors."""
+    profiles=voice_target_profiles(recording,speech,music,singing,overlaps)
+    by_label=defaultdict(list)
+    for row in recording["utterances"]:
+        if row["id"] in profiles:
+            by_label[row["speaker_id"]].append(row)
+    def rank(row):
+        profile=profiles[row["id"]]
+        return (not profile["provisional_eligible"], profile["music_fraction"],
+                -profile["duration_s"],row["id"])
     for items in by_label.values():
-        items.sort(key=lambda r:(-(r["source_end"]-r["source_start"]),r["id"]))
+        items.sort(key=rank)
+    result=[]
     for i in range(3):
         for label in sorted(by_label):
             if len(by_label[label])>i and len(result)<maximum:
@@ -426,7 +455,7 @@ def voice_targets(recording, speech, music, singing, overlaps, *, maximum=96):
     return result
 
 
-def voice_advice(rows, vectors):
+def voice_advice(rows, vectors, *, provisional_ids):
     """Multi-observation, occurrence-level evidence, not global relabeling.
 
     Thresholds are intentionally conservative and uncalibrated. Independent
@@ -435,8 +464,8 @@ def voice_advice(rows, vectors):
     depends on this channel.
     """
     by_id = {r["id"]:r for r in rows}
-    if not set(vectors)<=set(by_id):
-        raise ValueError("Unknown voice observation")
+    if not set(vectors)<=set(by_id) or not set(provisional_ids)<=set(vectors):
+        raise ValueError("Unknown voice observation or provisional eligibility")
     norms = {}
     size = None
     for uid,v in vectors.items():
@@ -471,7 +500,9 @@ def voice_advice(rows, vectors):
             native_cohesion=coherence(own[:2]) if len(own)>=2 else None
             # A plausible fragmented singleton lacks negative native controls:
             # report it, but do not auto-equate a whole anonymous label.
-            provisional=(candidate_cohesion>=.62 and len(own)>=2 and own[0][0]<=.40
+            eligibility={uid,*(pair[1] for pair in pairs),*(pair[1] for pair in own[:2])}
+            provisional=(eligibility<=set(provisional_ids)
+                         and candidate_cohesion>=.62 and len(own)>=2 and own[0][0]<=.40
                          and native_cohesion>=.62
                          and not overlap(interval(by_id[pairs[0][1]]),interval(by_id[pairs[1][1]]))
                          and not overlap(interval(by_id[own[0][1]]),interval(by_id[own[1][1]])))
@@ -479,6 +510,7 @@ def voice_advice(rows, vectors):
                            "support":[list(p) for p in pairs],"native_controls":[list(p) for p in own[:2]],
                            "candidate_anchor_cohesion":candidate_cohesion,
                            "native_anchor_cohesion":native_cohesion,
+                           "all_observations_provisional_eligible":eligibility<=set(provisional_ids),
                            "status":"provisional_candidate" if provisional else "advisory_uncalibrated"})
     return result
 
