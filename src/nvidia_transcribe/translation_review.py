@@ -271,11 +271,12 @@ def _caption_supported_for_target(caption, observation, target):
         return False
     supporting=set(caption.get("frame_ids",[]))
     absent=set(observation.get("caption_absent_frame_ids",[]))
-    if not supporting.intersection(absent):
-        return True
     start,end=target.get("start"),target.get("end")
-    if type(start) not in (int,float) or type(end) not in (int,float):
+    if type(start) not in (int,float) or type(end) not in (int,float) or not 0 <= start < end:
         return False
+    # The provider derives related_occurrence_ids from requested seeks.
+    # Recheck that association at consumption, even without absence claims.
+    # An occurrence ID alone cannot admit an unbound retained literal.
     surviving=supporting-absent
     return any(frame.get("id") in surviving
                and type(frame.get("requested_seek_s")) in (int,float)

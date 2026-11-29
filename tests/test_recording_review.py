@@ -387,7 +387,7 @@ def test_caption_interpretation_is_bound_to_source_and_comparative_selection(tmp
     class CaptionProvider(Provider):
         def collect(self,uid,request):
             self.requests.append((uid,request))
-            body={"frames":[{"id":"frame-1","sha256":"a"*64}],
+            body={"frames":[{"id":"frame-1","sha256":"a"*64,"requested_seek_s":.5}],
                   "observations":[{"description":"A character speaks."}],
                   "visible_text":[{"caption_id":"visible-test","literal_text":"打又打不过",
                       "text_kind":"dialogue_caption","source_language_match":True,
@@ -512,14 +512,22 @@ def test_keyed_comparison_keeps_uncited_cross_target_receipt():
 def test_caption_references_reject_wrong_occurrence_wrong_language_and_logo():
     from nvidia_transcribe.translation_review import _caption_references, ProposalDecisionError
     caption={"caption_id":"v1","text_kind":"dialogue_caption","source_language_match":True,
-             "related_occurrence_ids":["u1"]}
+             "related_occurrence_ids":["u1"],"frame_ids":["f1"]}
+    target={"utterance_id":"u1","start":1,"end":2}
+    receipt={"kind":"visual","status":"observed","frames":[{"id":"f1","requested_seek_s":1.5}]}
     item={"caption_evidence_ids":["v1"]}
     for c in ({**caption,"related_occurrence_ids":["u2"]},
               {**caption,"source_language_match":False},
-              {**caption,"text_kind":"other_text"}):
+              {**caption,"text_kind":"other_text"},
+              {**caption,"frame_ids":["missing"]}):
         with pytest.raises(ProposalDecisionError):
-            _caption_references(item,{"utterance_id":"u1"},[{"kind":"visual","status":"observed","visible_text":[c]}])
-    assert _caption_references(item,{"utterance_id":"u1"},[{"kind":"visual","status":"observed","visible_text":[caption]}])==[caption]
+            _caption_references(item,target,[{**receipt,"visible_text":[c]}])
+    assert _caption_references(item,target,[{**receipt,"visible_text":[caption]}])==[caption]
+    # An asserted association without a supporting in-interval seek is not
+    # admissible, even when the receipt does not assert frame absence.
+    with pytest.raises(ProposalDecisionError):
+        _caption_references(item,target,[{**receipt,"visible_text":[caption],
+            "frames":[{"id":"f1","requested_seek_s":2.5}]}])
 
 
 def test_rejected_term_never_enters_later_batches():
