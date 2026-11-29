@@ -459,7 +459,7 @@ def reconcile(recording, cases, speech, overlaps):
     return rows, decisions
 
 
-def lexical_challenges(recording, rows, cases, speech, overlaps, music=(), singing=()):
+def lexical_challenges(recording, rows, cases, speech, overlaps, music=(), singing=(), *, audit=None):
     """Find occurrence-local alternatives in the existing bounded crops.
 
     A native event must be unchanged and isolated. A qualifying independent
@@ -470,7 +470,8 @@ def lexical_challenges(recording, rows, cases, speech, overlaps, music=(), singi
     """
     duration = recording["native_dialogue"]["decoded_duration_s"]
     speech = union(speech, duration)
-    noise = union([*overlaps, *music, *singing], duration)
+    noise = union([*overlaps, *singing], duration)
+    music = union(music, duration)
     current = {r["id"]: r for r in rows}
     language = recording["source_language"]
     result = []
@@ -484,11 +485,14 @@ def lexical_challenges(recording, rows, cases, speech, overlaps, music=(), singi
             continue
         evidence = []
         blocked = False
+        considered = []
+        reason = None
         for case in cases:
             w = case["window"]
             span = [w["start_sample"]/RATE, w["end_sample"]/RATE]
             if not span[0] <= iv[0] < iv[1] <= span[1]:
                 continue
+            considered.append(w["id"])
             def associated(items):
                 return [r for r in items if overlap(iv, interval(r)) > .1]
             def full(r):
@@ -501,6 +505,7 @@ def lexical_challenges(recording, rows, cases, speech, overlaps, music=(), singi
             if (disposition not in ("lexical_observations", "no_lexical_observations")
                     or len(other) != 1 or not full(other[0]) or len(moss) > 1
                     or case.get("invalid_moss") or case.get("invalid_independent")):
+                reason = "unusable_or_nonunique_full_occurrence"
                 blocked = True
                 break
             p = other[0]
@@ -509,22 +514,34 @@ def lexical_challenges(recording, rows, cases, speech, overlaps, music=(), singi
                     or not localized_variant(native["source_text"], p["source_text"])
                     or (moss and (not full(moss[0]) or
                                   lexical_key(moss[0]["source_text"]) != lexical_key(p["source_text"])))):
+                reason = "no_supported_localized_alternative_or_acoustic_conflict"
                 blocked = True
                 break
             # No use of the crop speaker tag to revise recording identity.
             evidence.append({"case_id": w["id"], "independent": deepcopy(p),
                              "moss": deepcopy(moss[0]) if moss else None})
         if blocked or not evidence:
+            if audit is not None and considered:
+                audit.append({"native_id":uid,"case_ids":considered,"status":reason or "no_observation"})
             continue
         keys = {lexical_key(e["independent"]["source_text"]) for e in evidence}
         if len(keys) != 1:
+            if audit is not None:
+                audit.append({"native_id":uid,"case_ids":considered,"status":"cross_crop_conflict"})
             continue
         # Select actual text from a matching acoustic observation; never
         # synthesize wording by splicing fragments or normalizing spelling.
         supported = next((e["moss"] for e in evidence if e["moss"] is not None), None)
+        if supported is None and covered(iv, music) > .15*(iv[1]-iv[0]):
+            if audit is not None:
+                audit.append({"native_id":uid,"case_ids":considered,"status":"masked_single_acoustic"})
+            continue
         alternative = (supported or evidence[0]["independent"])["source_text"]
         result.append({"native_id": uid, "source_text": alternative,
                        "acoustic_pair": supported is not None, "evidence": evidence})
+        if audit is not None:
+            audit.append({"native_id":uid,"case_ids":considered,
+                          "status":"paired_alternative" if supported is not None else "single_acoustic_alternative"})
     return result
 
 

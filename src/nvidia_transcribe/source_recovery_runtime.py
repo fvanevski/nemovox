@@ -300,10 +300,14 @@ def validate_interpretation(contract):
         # native row only for rows not otherwise changed by source recovery.
         before = [by_id[r["id"]] if r["id"] in by_id and
                   (r["id"] in lexical_ids or not r.get("source_lineage")) else r for r in rows]
+        audit = []
         expected = policy.lexical_challenges(base, before, inputs["cases"], inputs["speech"],
-                       acquisition["overlap_intervals"], inputs["music"], inputs["singing"])
-        if expected != inputs["challenges"]:
+                       acquisition["overlap_intervals"], inputs["music"], inputs["singing"], audit=audit)
+        if expected != inputs["challenges"] or audit != inputs["audit"]:
             raise ValueError("Lexical challenge evidence mismatch")
+        pending = [c["native_id"] for c in expected if not c["acoustic_pair"]][:policy.MAX_LEXICAL_VISUAL]
+        if not set(inputs["visual_receipts"]) <= set(pending):
+            raise ValueError("Unbound lexical visual receipt")
         expected_rows, expected_decisions = policy.apply_lexical(
             base, before, expected, inputs["visual_receipts"])
         expected_by_id = {r["id"]:r for r in expected_rows}
@@ -477,8 +481,9 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 atomic(run/"voice-advice.json",{"target_ids":[r["id"] for r in targets],
                                                 "profiles":voice_profiles,
                                                 "advice":advice,"decisions":voice_decisions})
+            lexical_audit = []
             challenges = policy.lexical_challenges(recording, rows, cases, tracks["speech"],
-                            overlaps, tracks["music"], tracks["singing"])
+                            overlaps, tracks["music"], tracks["singing"], audit=lexical_audit)
             visual_receipts = {}
             pending = [c for c in challenges if not c["acoustic_pair"]][:policy.MAX_LEXICAL_VISUAL]
             if pending and visual_resource is not None:
@@ -518,7 +523,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
             decisions.extend(lexical_decisions)
             lexical_inputs = {"policy":policy.LEXICAL_POLICY,"cases":cases,
                 "speech":tracks["speech"],"music":tracks["music"],"singing":tracks["singing"],
-                "challenges":challenges,"visual_receipts":visual_receipts}
+                "challenges":challenges,"audit":lexical_audit,"visual_receipts":visual_receipts}
         finally:
             for crop in crops:
                 crop.unlink(missing_ok=True)

@@ -480,8 +480,10 @@ def test_correlated_lexical_change_retains_native_and_validates_evidence():
     assert rows[0]["source_text"] == alternative
     assert {k:v for k,v in rows[0].items() if k not in ("source_text","source_lineage")} == {
         k:v for k,v in c["utterances"][0].items() if k != "source_text"}
+    audit = []
+    assert p.lexical_challenges(c,c["utterances"],[item],speech,[],audit=audit) == challenges
     inputs = {"policy":p.LEXICAL_POLICY,"cases":[item],"speech":speech,
-              "music":[],"singing":[],"challenges":challenges,"visual_receipts":{}}
+              "music":[],"singing":[],"challenges":challenges,"audit":audit,"visual_receipts":{}}
     interpreted = rt.build_interpretation(c, rows, decisions, acquisition={
         "windows":[item["window"]],"overlap_intervals":[],
         "case_observations_sha256":p.digest([item]),"lexical_inputs":inputs,
@@ -508,7 +510,10 @@ def test_lexical_conflict_partial_span_music_and_ambiguous_association_abstain()
         {"moss_disposition":{"status":"rejected_capacity"}},
     ):
         assert not p.lexical_challenges(c,c["utterances"],[{**item,**patch}],[[2,5]],[])
-    assert not p.lexical_challenges(c,c["utterances"],[item],[[2,5]],[],[[2,5]])
+    assert p.lexical_challenges(c,c["utterances"],[item],[[2,5]],[],[[2,5]])[0]["acoustic_pair"]
+    assert not p.lexical_challenges(c,c["utterances"],[item],[[2,5]],[],[],[[2,5]])
+    no_moss = {**item,"moss":[],"moss_disposition":{"status":"no_lexical_observations"}}
+    assert not p.lexical_challenges(c,c["utterances"],[no_moss],[[2,5]],[],[[2,5]])
     assert not p.lexical_challenges(c,c["utterances"],[item],[[2,5]],[[2,5]])
     conflict = deepcopy(item)
     conflict["window"]["id"] = "second"

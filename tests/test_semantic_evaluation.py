@@ -38,3 +38,27 @@ def test_plan_expands_reserved_and_acquisition_targets_to_atomic_candidates():
         {"id": ids[3], "reasons": ["documented_development_case"]},
     ]
     assert ids[2] not in {entry["id"] for entry in bounded}
+
+
+
+def test_baseline_admits_interpreted_count_not_forged_native_count():
+    import pytest
+    from scripts.evaluate_semantic_review import admit_baseline_contract
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe import source_recovery as p
+    from nvidia_transcribe import source_recovery_runtime as rt
+    c = build_native_recording({"path":"clip.wav","content_sha256":"media","selected_audio_stream":0},
+        "zh",{"model":"test"},{"text":"[2][S0]原始对话[5]","generated_tokens":100,
+        "max_new_tokens":4096,"prompt_len":200,"max_input_tokens":131072},30.,"audio")
+    observed = {"id":"m","source_text":"额外的话","source_start":7,"source_end":8,"speaker_id":"S0"}
+    item = {"window":{"id":"window","start_sample":0,"end_sample":20*p.RATE,
+                     "reasons":[{"kind":"gap","interval":[6,9],"native_ids":[]}]},
+            "moss":[observed],"independent":[{**observed,"id":"w","no_speech_prob":.01,"avg_logprob":-.3}]}
+    rows, decisions = p.reconcile(c,[item],[[2,5],[6,9]],[])
+    contract = rt.build_interpretation(c,rows,decisions,acquisition={})
+    assert len(rows) == 2 and c["native_dialogue"]["event_count"] == 1
+    admit_baseline_contract(contract)
+    invalid = deepcopy(contract)
+    invalid.pop("source_interpretation")
+    with pytest.raises(ValueError):
+        admit_baseline_contract(invalid)

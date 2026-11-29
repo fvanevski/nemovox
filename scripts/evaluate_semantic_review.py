@@ -132,6 +132,14 @@ def freeze(args):
     return 0
 
 
+def admit_baseline_contract(baseline, media=None):
+    from nvidia_transcribe.source_recovery_runtime import validate_interpretation
+    validate_interpretation(baseline)
+    ledger = baseline.get("source_interpretation")
+    native = {**baseline, "utterances":ledger["native_utterances"]} if ledger is not None else baseline
+    validate_moss_contract(native, media_path=media)
+
+
 def run(args):
     root=Path(args.source_root).resolve()
     if not Path(translation_review.__file__).resolve().is_relative_to(root/"src"):
@@ -150,11 +158,7 @@ def run(args):
     verify(args.baseline,plan["baseline_sha256"])
     verify(args.presentation,plan["presentation_sha256"])
     baseline=read(args.baseline)
-    from nvidia_transcribe.source_recovery_runtime import validate_interpretation
-    validate_interpretation(baseline)
-    ledger = baseline.get("source_interpretation")
-    native = {**baseline, "utterances":ledger["native_utterances"]} if ledger is not None else baseline
-    validate_moss_contract(native,media_path=args.media)
+    admit_baseline_contract(baseline,args.media)
     if baseline["source"]["content_sha256"]!=plan["media_sha256"]:
         raise ValueError("Evaluation media mismatch")
     observations=admit_observations(read(args.presentation),baseline["source"])
