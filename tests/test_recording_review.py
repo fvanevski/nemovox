@@ -2066,3 +2066,27 @@ def test_generic_text_and_canonical_caption_remain_distinct():
     assert not caption_question_mismatch("visual","caption",CAPTION_QUESTION)
     assert caption_question_mismatch("visual","caption",CAPTION_QUESTION+" Please.")
     assert caption_question_mismatch("visual","text",CAPTION_QUESTION.upper().replace(" ","  "))
+
+
+def test_terminal_exhausted_proposal_remains_auditable_and_retryable(tmp_path):
+    from scripts.evaluate_semantic_review import request_audit
+    rows=[row(0,"不能去。","Cannot go.")]
+    uid=rows[0]["id"]
+    class ExhaustedModel:
+        def complete(self, **kwargs):
+            return exhausted()
+    cp=tmp_path/"progress.json"
+    out,report=run(rows,ExhaustedModel(),checkpoint_path=cp)
+    assert report["status"]=="completed_with_errors"
+    assert out[0]["translated_text"]==rows[0]["machine_translated_text"]
+    audit=request_audit(cp,{uid})
+    assert audit["missing_entry_ids"]==[uid]
+    batch,=audit["batches"]
+    assert batch["attempted_ids"]==[uid] and batch["entries"]=={}
+    request,=batch["requests"]
+    assert request["stage"]=="proposal"
+    assert request["response"][0]["finish_reason"]=="length"
+    fresh=Model(lambda t,p:{"corrected_text":"You cannot go."})
+    again,summary=run(rows,fresh,checkpoint_path=cp)
+    assert summary["status"]=="completed" and summary["cache_hits"]==0
+    assert again[0]["translated_text"]=="You cannot go."

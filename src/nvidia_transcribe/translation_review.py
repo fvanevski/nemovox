@@ -1670,6 +1670,12 @@ def review_translated_utterances(
                                                     **verdict, "utterance_id": uid,
                                                     "atomic_verdict_id": passage["utterance_id"]}
             except Exception as exc:
+                # The final exhausted or invalid proposal may have no admitted
+                # entries and no later batch to flush its actual request.
+                # Persist that diagnostic, never mark the proposal complete.
+                if (native_review and state["entries"] is None
+                        and state.get("proposal_request_sha256")):
+                    progress.save()
                 if isinstance(exc, ResourceLifecycleError):
                     # Do not repeatedly attempt a blocked model acquisition on
                     # subsequent batches. Still preserve all original Riva MT.
