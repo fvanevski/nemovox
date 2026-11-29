@@ -125,8 +125,15 @@ selected-only discourse ledger remain authoritative. Routing favors a
 discriminating modality, including captions for lexical alternatives
 when plausible. No additional model pass, output schema obligation,
 acquisition budget, source-admission path or persistent glossary is
-introduced. Native review policy v18 invalidates incompatible v16/v17
-progress; current compatible resume remains supported. The reserved
+introduced. Native review policy v19 invalidates incompatible v16/v17/v18
+progress; current compatible resume remains supported. Native v19 keeps
+v18's semantic policy unchanged, adding one existing keyed supplementary
+recovery attempt after genuine native max_tokens exhaustion. A complete
+connected allocation must pass the same parser, exact per-row caption
+citation and comparative selection checks. No partial JSON salvage,
+additional acquisition or higher token ceiling. Failed recovery preserves
+primary MT and remains explicitly deferred; same-version compatible retry
+and completed-work reuse remain supported. The reserved
 caption-only question is admitted only with visual/caption focus; a
 copied reserved sentence with another focus or appended instructions
 is rejected through the existing bounded proposal recovery. Generic

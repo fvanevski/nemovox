@@ -1442,8 +1442,9 @@ def test_invalid_acoustic_focus_recovery_isolates_atomic_units(tmp_path,persiste
 
 @pytest.mark.parametrize("persistent",[False,True])
 @pytest.mark.parametrize("contradicted_shared_frame",[False,True])
+@pytest.mark.parametrize("failure",["citation","native_exhaustion"])
 def test_connected_caption_citation_recovery_uses_exact_owned_choices(
-        tmp_path,monkeypatch,persistent,contradicted_shared_frame):
+        tmp_path,monkeypatch,persistent,contradicted_shared_frame,failure):
     rows=[row(0,"拿","Take",start=1,end=2),row(1,"那个","that.",start=2.1,end=3),
           row(2,"好了。","All right.",start=10,end=11)]
     a,b,c=[r["id"] for r in rows]
@@ -1484,9 +1485,24 @@ def test_connected_caption_citation_recovery_uses_exact_owned_choices(
         def complete(self,*,messages,**kw):
             payload=json.loads(messages[-1]["content"])
             if "response_keys" not in payload:
+                if failure=="native_exhaustion" and "supplementary_observations" in payload:
+                    self.calls.append(payload)
+                    response=exhausted()
+                    # A plausible partial English/citation object is still
+                    # not a complete response and must never be admitted.
+                    response["choices"][0]["message"]["content"] = (
+                        '{"reviews":[{"corrected_text":"the cup.","discourse_terms":['
+                        + "\\r     "*1024)
+                    return response
                 return super().complete(messages=messages,**kw)
             self.calls.append(payload)
             assert "supplementary_observations" in payload
+            guidance=messages[0]["content"]
+            if failure=="native_exhaustion":
+                assert "exhausted its output budget" in guidance
+                assert "invalid caption citations or structured discourse records" not in guidance
+            else:
+                assert "invalid caption citations or structured discourse records" in guidance
             schema=kw["response_format"]["schema"]["properties"]["reviews"]
             targets={t["utterance_id"]:t for t in payload["target_utterances"]}
             assert set(payload["response_keys"].values())=={a,b}
@@ -1495,6 +1511,8 @@ def test_connected_caption_citation_recovery_uses_exact_owned_choices(
                 assert cap_schema["maxItems"]==(0 if uid==a else 1)
                 if uid==b:
                     assert cap_schema["items"]["enum"]==payload["admissible_caption_ids"][b]
+            if failure=="native_exhaustion" and persistent:
+                return exhausted()
             return reply({"reviews":{key:{"reason":"source evidence","discourse_terms":[],
                 **self.propose(targets[uid],payload)} for key,uid in payload["response_keys"].items()}})
 
@@ -1508,6 +1526,13 @@ def test_connected_caption_citation_recovery_uses_exact_owned_choices(
     requests=[q for rec in records for q in rec["requests"].values()]
     assert sum(q["stage"]=="evidence_proposal" for q in requests)==1
     assert sum(q["stage"]=="evidence_proposal_recovery" for q in requests)==1
+    if failure=="native_exhaustion":
+        original,=[q for q in requests if q["stage"]=="evidence_proposal"]
+        assert original["response"][0]["finish_reason"]=="length"
+        assert original["diagnostics"]["native_stop_reason"]=="max_tokens"
+        if persistent:
+            assert all(e["reason"]=="incomplete_supplemented_proposal"
+                       for e in report["supplementary_proposal_errors"])
     if persistent:
         assert report["status"]=="completed_with_deferred_evidence"
         assert [r["translated_text"] for r in out[:2]]==["Take","that."]
@@ -1987,7 +2012,8 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
 
 
 @pytest.mark.parametrize("old_policy", ["mt_postedit_v16_structured_discourse_caption_contrast",
-                                        "mt_postedit_v17_proposition_evidence_scope"])
+                                        "mt_postedit_v17_proposition_evidence_scope",
+                                        "mt_postedit_v18_bound_caption_semantics"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]

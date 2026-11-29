@@ -32,7 +32,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
-_NATIVE_PROMPT_VERSION = "mt_postedit_v18_bound_caption_semantics"
+_NATIVE_PROMPT_VERSION = "mt_postedit_v19_supplement_recovery"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
     " Establish the propositions and relations before choosing English: predicates, "
@@ -364,7 +364,7 @@ def _caption_choice_schema(allowed):
             "items":{"type":"string",**({"enum":sorted(allowed)} if allowed else {})}}
 
 
-def _keyed_supplement_request(messages, schema, ids, choices):
+def _keyed_supplement_request(messages, schema, ids, choices, *, output_exhausted=False):
     """Retry the entire connected allocation, with exact per-row citation choices."""
     aliases={f"r{i+1:02d}":uid for i,uid in enumerate(ids)}
     base=deepcopy(schema["properties"]["reviews"]["items"])
@@ -382,9 +382,16 @@ def _keyed_supplement_request(messages, schema, ids, choices):
     payload=json.loads(alternate[-1]["content"])
     payload["response_keys"]=aliases
     alternate[-1]["content"]=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
+    failure_guidance = (
+        " The previous response exhausted its output budget without completing the required JSON. "
+        "Return a concise complete object; include only materially supported discourse records, "
+        "finish every required field and close the object. Do not continue the partial response. "
+        if output_exhausted else
+        " The previous response contained invalid caption citations or structured discourse records. "
+    )
     alternate[0]["content"]+=(
-        " The previous response contained invalid caption citations or structured discourse records. Reconsider the COMPLETE "
-        "connected allocation with the same evidence, not only its citation list. "
+        failure_guidance
+        + "Reconsider the COMPLETE connected allocation with the same evidence, not only its citation list. "
         "Return reviews as an OBJECT keyed by response_keys; each value has corrected_text, "
         "reason, discourse_terms and caption_evidence_ids, no utterance_id or evidence_request. "
         "Every nonempty discourse_terms entry must include its complete interpretation object; use [] "
@@ -517,8 +524,9 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             spec["required"].append("caption_evidence_ids")
             aliases=None
             stage="evidence_proposal"
-            # One bounded recovery for citation-specific errors. Never reacquire
-            # media or publish only part of a connected allocation.
+            # One alternate geometry for genuine native exhaustion or
+            # citation/discourse validation errors. Never salvage a partial
+            # response, reacquire media or admit only part of an allocation.
             for attempt in range(2):
                 try:
                     response=client.complete(messages=alternate,max_tokens=cfg.max_tokens,temperature=cfg.temperature,
@@ -540,9 +548,13 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                         _caption_references(item,by_id[uid],receipts)
                 except ProposalDecisionError as exc:
                     error=str(exc)
-                    if attempt==0 and error in ("unbound_caption_reference","invalid_caption_reference_collection",
-                                                "invalid_structured_discourse_term"):
-                        alternate,schema,aliases=_keyed_supplement_request(alternate,schema,ids,choices)
+                    output_exhausted = (error == "incomplete_supplemented_proposal"
+                                        and _native_output_exhausted(response))
+                    if attempt==0 and (output_exhausted or error in (
+                            "unbound_caption_reference","invalid_caption_reference_collection",
+                            "invalid_structured_discourse_term")):
+                        alternate,schema,aliases=_keyed_supplement_request(
+                            alternate,schema,ids,choices,output_exhausted=output_exhausted)
                         stage="evidence_proposal_recovery"
                         continue
                     break
