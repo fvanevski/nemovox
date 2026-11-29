@@ -134,3 +134,42 @@ def test_public_request_audit_includes_failed_unadmitted_attempt(tmp_path):
     assert receipt["response"][0]["finish_reason"]=="length"
     assert receipt["response_sha256"]==digest(receipt["response"])
     assert "recording_context" not in receipt["payload_projection"]
+
+
+def test_prepare_supplement_replay_requires_exact_native_exhaustion(tmp_path):
+    import json
+    import pytest
+    from nvidia_transcribe.recording_context import digest
+    from nvidia_transcribe.review_execution import ReviewProgress
+    from scripts.evaluate_semantic_review import prepare_supplement_replay
+    cp=tmp_path/"review.json"
+    progress=ReviewProgress(cp,False)
+    record=progress.admit({"test":1},[],[])
+    payload={"target_utterances":[{"utterance_id":"a","source_text":"甲",
+                                  "machine_translation":"A"}],
+             "supplementary_observations":[{"status":"observed","kind":"acoustic"}],
+             "admissible_caption_ids":{"a":[]}}
+    spec={"type":"object","properties":{"utterance_id":{"type":"string"},
+          "corrected_text":{"type":"string"},"reason":{"type":"string"},
+          "discourse_terms":{"type":"array"},"caption_evidence_ids":{"type":"array"}},
+          "required":["utterance_id","corrected_text","reason","discourse_terms","caption_evidence_ids"]}
+    schema={"type":"object","properties":{"reviews":{"type":"array","items":spec}}}
+    messages=[{"role":"system","content":"Reconsider."},
+              {"role":"user","content":json.dumps(payload)}]
+    progress.entries(record,{"a":{}})
+    key=progress.request(record,"evidence_proposal",messages,schema,
+        {"choices":[{"finish_reason":"length","message":{"content":"partial"}}],
+         "_client_request_diagnostics":{"native_stop_reason":"max_tokens"}})
+    other=progress.request(record,"evidence_proposal",messages,schema,
+        {"choices":[{"finish_reason":"length","message":{"content":"partial"}}]})
+    progress.save()
+    before=cp.read_bytes()
+    request,targets,receipts,alternate,keyed,aliases=prepare_supplement_replay(cp,key)
+    assert digest(request)==key and targets==payload["target_utterances"]
+    assert receipts==payload["supplementary_observations"] and aliases=={"r01":"a"}
+    assert "exhausted its output budget" in alternate[0]["content"]
+    assert json.loads(alternate[-1]["content"])=={**payload,"response_keys":aliases}
+    assert keyed["properties"]["reviews"]["properties"]["r01"]["properties"]["caption_evidence_ids"]["maxItems"]==0
+    assert cp.read_bytes()==before
+    with pytest.raises(ValueError,match="genuine native output exhaustion"):
+        prepare_supplement_replay(cp,other)
