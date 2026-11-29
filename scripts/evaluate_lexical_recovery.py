@@ -7,7 +7,6 @@ No destination subtitle or oracle enters an inference request.
 from __future__ import annotations
 
 import argparse
-import inspect
 import json
 from pathlib import Path
 import subprocess
@@ -102,22 +101,16 @@ def run(args, recording):
     root = Path(args.output_dir).resolve()
     root.mkdir(parents=True,exist_ok=True)
     marker = root/"matched-source-arm.json"
-    supports_lexical = "lexical_visual" in inspect.signature(runtime.recover_source).parameters
-    if args.lexical_visual and not supports_lexical:
-        raise ValueError("Requested lexical vision on a baseline without that implementation")
     binding = {"source_commit":args.expected_commit,"recording_sha256":args.recording_sha256,
                "media_sha256":recording["source"]["content_sha256"],
                "resources":{role:r.fingerprint() for role,r in resources.items()},
-               "lexical_visual":args.lexical_visual,"visual_max_frames":args.visual_max_frames,
-               "visual_thinking_budget":args.visual_thinking_budget}
+               "acquisition":"ordinary_source_recovery"}
     if marker.is_file() and read(marker) != binding:
         raise ValueError("Arm output directory belongs to another input")
     write(marker,binding)
-    kwargs = {"lexical_visual":args.lexical_visual,"visual_max_frames":args.visual_max_frames,
-              "visual_thinking_budget":args.visual_thinking_budget} if supports_lexical else {}
     start = time.perf_counter()
     selected,report,resume = runtime.recover_source(recording,media_path=args.media,
-        resources=resources,lifecycle=ModelLifecycle(),output_dir=root,resume=True,**kwargs)
+        resources=resources,lifecycle=ModelLifecycle(),output_dir=root,resume=True)
     runtime.validate_interpretation(selected)
     ledger = selected["source_interpretation"]
     if ledger["native_utterances"] != recording["utterances"]:
@@ -195,9 +188,7 @@ def main():
                 cmd.add_argument("--"+field,required=True)
             cmd.add_argument("--visual-max-frames",type=int,default=6)
             cmd.add_argument("--visual-thinking-budget",type=int,default=1024)
-            if name=="run":
-                cmd.add_argument("--lexical-visual",action="store_true")
-            else:
+            if name=="captions":
                 cmd.add_argument("--selection",required=True)
                 cmd.add_argument("--selection-sha256",required=True)
     args=parser.parse_args()

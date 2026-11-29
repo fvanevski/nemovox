@@ -1,5 +1,6 @@
 """Deterministic regressions for localized contextual source feedback."""
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 
@@ -165,3 +166,86 @@ def test_same_model_acoustic_nomination_is_not_independent_admission():
     assert planned["selected"]
     assert not f.adjudicate(c,planned,independent(planned,first="请把重要的书"))[1]
     assert f.adjudicate(c,planned,independent(planned))[1]
+
+
+def test_background_music_is_not_categorical_lexical_veto():
+    c,tracks,*_=fixture()
+    r=receipt(c,c["utterances"][0])
+    planned=f.plan(c,[r],{**tracks,"music":[[2,7]]})
+    assert planned["selected"][0]["music_fraction"]==1
+    assert f.adjudicate(c,planned,independent(planned))[1]
+
+
+@pytest.mark.parametrize("admit",[False,True])
+def test_public_pipeline_feedback_runs_at_most_once_and_rerenders(tmp_path,monkeypatch,admit):
+    from contextlib import nullcontext
+    from dataclasses import replace
+    import json
+    from types import SimpleNamespace
+    from nvidia_transcribe import subtitle_pipeline as pipeline, review_evidence
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    from nvidia_transcribe.media import compute_file_sha256
+    from nvidia_transcribe.source_assessment import _source_identity
+
+    c,tracks,activity,binding,identity=fixture()
+    media=tmp_path/"clip.wav"
+    media.write_bytes(b"synthetic media")
+    base={**c,"utterances":deepcopy(c["source_interpretation"]["native_utterances"])}
+    base.pop("source_interpretation")
+    base["source"]={**base["source"],"path":str(media),"content_sha256":compute_file_sha256(media)}
+    from nvidia_transcribe.source_assessment import assess_native_dialogue
+    base["source_quality"]=assess_native_dialogue(base)
+    binding={**binding,"source_identity":_source_identity(base)}
+    c=rt.build_interpretation(base,deepcopy(base["utterances"]),[],
+        acquisition={"binding_sha256":p.digest(binding),"overlap_intervals":[]})
+    r=receipt(c,c["utterances"][0])
+    planned=f.plan(c,[r],tracks)
+    raw=independent(planned,first="请把重要的信" if admit else "请把重要的书")
+    acq=acquisition(c,planned,raw,activity,binding,identity)
+    acq["media_sha256"]=base["source"]["content_sha256"]
+    corrected,feedback=f.apply_feedback(c,receipts=[r],tracks=tracks,independent=raw,
+                                        planned=planned,acquisition=acq)
+    path=tmp_path/"recording.contract.json"
+    path.write_text(json.dumps(base))
+    original=path.read_bytes()
+    monkeypatch.setattr(rt,"recover_source",lambda *a,**k:(
+        deepcopy(c),deepcopy(c["source_quality"]),"computed_activity"))
+    monkeypatch.setattr(pipeline,"managed_text_client",lambda *a,**k:nullcontext(object()))
+    class Provider:
+        def __init__(self,**kw):
+            self.identity=r["provider"]
+    monkeypatch.setattr(review_evidence,"ReviewEvidenceProvider",Provider)
+    calls={"mt":[],"review":[],"feedback":0}
+    def translate(rows,**kw):
+        calls["mt"].append(rows[0]["source_text"])
+        return [{**u,"translated_text":"Give it to the teacher.",
+                 "machine_translated_text":"Give it to the teacher."} for u in rows],{"backend":"riva"}
+    def review(rows,**kw):
+        calls["review"].append(rows[0]["source_text"])
+        return rows,{"status":"completed","supplementary_evidence":[r] if len(calls["review"])==1 else []}
+    def feedback_call(*a,**kw):
+        calls["feedback"]+=1
+        return deepcopy(corrected),deepcopy(feedback)
+    monkeypatch.setattr(pipeline,"translate_utterances",translate)
+    monkeypatch.setattr(pipeline,"review_translated_utterances",review)
+    monkeypatch.setattr(f,"recover_feedback",feedback_call)
+    cfg=pipeline.SubtitlePipelineConfig(translation=TranslationConfig(backend="riva"),
+        translation_review=TranslationReviewConfig(profile="balanced"),
+        subtitles=SubtitleConfig(ass_layout="standard"),episode_stem="clip")
+    resources={role:object() for role in rt.REQUIRED_ROLES}
+    resources.update(translation_review=object(),riva_translation=SimpleNamespace(name="riva"))
+    out=tmp_path/"out"
+    result=pipeline.generate_subtitles(media,recording_contract_path=path,output_dir=out,
+        config=cfg,lifecycle=object(),lifecycle_resources=resources)
+    assert path.read_bytes()==original and calls["feedback"]==1
+    assert len(calls["mt"])==len(calls["review"])==(2 if admit else 1)
+    final=json.loads((out/"translated.contract.json").read_text())
+    rt.validate_interpretation(final)
+    assert final["utterances"][0]["source_text"]==corrected["utterances"][0]["source_text"]
+    assert calls["mt"][-1]==calls["review"][-1]==final["utterances"][0]["source_text"]
+    files={fmt:Path(result["files"][fmt]).read_bytes() for fmt in ("srt","ass")}
+    rerender=pipeline.generate_subtitles(output_dir=out,config=replace(cfg,re_render_only=True))
+    assert all(Path(rerender["files"][fmt]).read_bytes()==data for fmt,data in files.items())
+    assert calls["feedback"]==1

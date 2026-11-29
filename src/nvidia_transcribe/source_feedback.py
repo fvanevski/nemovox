@@ -62,6 +62,14 @@ def align_fragment(source, fragment):
         for hi in range(lo+max(2,len(y)-4), min(len(x),lo+len(y)+4)+1):
             match = SequenceMatcher(None,x[lo:hi],y,autojunk=False)
             ops = match.get_opcodes()
+            # SequenceMatcher can choose one of several repeated anchors.
+            # Reverse traversal must give the same disputed token spans.
+            reverse=SequenceMatcher(None,x[lo:hi][::-1],y[::-1],autojunk=False)
+            forward_edits=[(a,b,c,d) for tag,a,b,c,d in ops if tag!="equal"]
+            reverse_edits=[(hi-lo-b,hi-lo-a,len(y)-d,len(y)-c)
+                           for tag,a,b,c,d in reversed(reverse.get_opcodes()) if tag!="equal"]
+            if forward_edits!=reverse_edits:
+                continue
             equal = sum(b-a for tag,a,b,c,d in ops if tag=="equal")
             if equal < 2 or match.ratio() < .5 or not any(
                     tag=="equal" and b-a>=2 for tag,a,b,c,d in ops):
@@ -225,7 +233,8 @@ def receipt_fragments(contract, receipt, row):
                 return []
             projected.append({"id":str(i),"source_text":item["source"],
                               "source_start":absolute[0],"source_end":absolute[1]})
-        return acoustic_fragments(projected,iv)
+        fragments=acoustic_fragments(projected,iv)
+        return [] if any(a["end"]>b["start"]+.001 for a,b in zip(fragments,fragments[1:])) else fragments
     return []
 
 
@@ -249,7 +258,6 @@ def plan(contract, receipts, tracks):
         if (not iv or not 1<=iv[1]-iv[0]<=MAX_EVENT_S
                 or p.covered(iv,speech)<.7*(iv[1]-iv[0])
                 or p.covered(iv,noise)>.1*(iv[1]-iv[0])
-                or p.covered(iv,music)>.5*(iv[1]-iv[0])
                 or any(r["id"]!=uid and p.overlap(iv,p.interval(r))>.05 for r in rows)):
             continue
         fragments=receipt_fragments(contract,receipt,row)
@@ -262,9 +270,10 @@ def plan(contract, receipts, tracks):
             continue
         entry=nominations.setdefault(uid,{"id":uid,
             "start_sample":round(iv[0]*p.RATE),"end_sample":round(iv[1]*p.RATE),
-            "observations":[]})
-        entry["observations"].append({"receipt_sha256":p.digest(receipt),
-            "kind":receipt["kind"],"alignments":alignments})
+            "music_fraction":p.covered(iv,music)/(iv[1]-iv[0]),"observations":[]})
+        observation={"receipt_sha256":p.digest(receipt),"kind":receipt["kind"],"alignments":alignments}
+        if observation not in entry["observations"]:
+            entry["observations"].append(observation)
     selected,deferred=[],[]
     used=0
     for row in rows:
@@ -450,6 +459,8 @@ def recover_feedback(contract, *, receipts, media_path, resources, output_dir, r
     from nvidia_transcribe.media import probe_media, extract_wav_segment
     from nvidia_transcribe.speech_activity import _normalize
     rt.validate_interpretation(contract)
+    if not receipts:
+        return contract,{"status":"no_nomination","plan":{"selected":[],"deferred":[]}}
     root=Path(output_dir)/"source-recovery"
     input_root=Path(recovery_input_dir)/"source-recovery" if recovery_input_dir is not None else root
     native=contract["native_dialogue"]

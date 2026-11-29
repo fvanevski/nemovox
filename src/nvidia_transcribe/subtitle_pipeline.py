@@ -438,13 +438,15 @@ def generate_subtitles(
             feedback_summary = None
             if (source_recovery_enabled and evidence_provider is not None
                     and contract.get("source_interpretation") is not None
-                    and review_summary["status"]=="completed"):
+                    and review_summary["status"] in ("completed","completed_with_deferred_comparisons",
+                                                       "completed_with_deferred_evidence")):
                 from nvidia_transcribe.source_feedback import recover_feedback
                 first_review = review_summary
                 receipts = first_review.get("supplementary_evidence",[])
                 if receipts:
                     if any(r.get("provider")!=evidence_provider.identity for r in receipts):
                         raise ValueError("Source feedback review provider identity mismatch")
+                    (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
                     corrected, feedback_summary = recover_feedback(contract, receipts=receipts,
                         media_path=media_path,resources=lifecycle_resources,output_dir=out_dir,
                         resume=cfg.resume)
