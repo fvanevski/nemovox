@@ -1849,3 +1849,58 @@ def test_supplementary_discourse_link_admission_is_independent_of_translation(
     assert replay==out and summary["api_calls"]==0 and len(vision.calls)==1
     assert summary["discourse_terms"]==report["discourse_terms"]
     assert summary["recording_context_receipts"]==report["recording_context_receipts"]
+
+
+
+def test_caption_seeks_use_existing_budget_inside_occurrence():
+    from nvidia_transcribe.review_evidence import visual_seeks
+    seeks = visual_seeks(5, 10, 30, 6, "caption")
+    assert len(seeks) == 6 and seeks == sorted(set(seeks))
+    assert 5 < seeks[0] < 5.5 and seeks[-1] < 10
+    assert all(5 <= s <= 10 for s in seeks)
+
+
+@pytest.mark.parametrize("count",range(3,9))
+@pytest.mark.parametrize("start,end,duration",[(0.,2.,30.),(5.,12.,30.),(28.,30.,30.),(0.,.05,.05)])
+def test_caption_seeks_respect_occurrence_and_configured_budget(count,start,end,duration):
+    from nvidia_transcribe.review_evidence import visual_seeks
+    seeks=visual_seeks(start,end,duration,count,"caption")
+    assert 1<=len(seeks)<=count and seeks==sorted(set(seeks))
+    assert all(start<=s<=end and 0<=s<=duration-.01+1e-6 for s in seeks)
+
+
+def test_caption_policy_transition_invalidates_review_progress_and_current_resume(tmp_path,monkeypatch):
+    from nvidia_transcribe import review_evidence
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    rows=[row(0,"杯子。","Cup.",start=1,end=2)]
+    uid=rows[0]["id"]
+    cp=tmp_path/"progress.json"
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            cap,=p["supplementary_observations"][0]["visible_text"]
+            return {"corrected_text":"The cup.","caption_evidence_ids":[cap["caption_id"]]}
+        return {"corrected_text":"The object.","evidence_request":{
+            **evidence_request(uid),"focus":"caption","question":CAPTION_QUESTION}}
+    current_policy=review_evidence._POLICY
+    assert current_policy=="adaptive-media-observations/v5"
+    # Simulate an older provider identity, without shipping a legacy
+    # production sampling branch. The checkpoint is generated through the
+    # actual review admission and provider transport.
+    with monkeypatch.context() as old:
+        old.setattr(review_evidence,"_POLICY","adaptive-media-observations/v4")
+        old_vision=FixtureVision(caption_only_body())
+        _,old_report=run(rows,Model(propose),cfg=config(batch_size=1),
+            evidence_provider=visual_fixture(tmp_path,old,rows,old_vision),checkpoint_path=cp)
+        assert old_report["status"]=="completed" and len(old_vision.calls)==1
+    new_vision=FixtureVision(caption_only_body())
+    updated,report=run(rows,Model(propose),cfg=config(batch_size=1),
+        evidence_provider=visual_fixture(tmp_path,monkeypatch,rows,new_vision),checkpoint_path=cp)
+    assert report["status"]=="completed" and report["cache_hits"]==0
+    assert len(new_vision.calls)==1 and report["api_calls"]>0
+    assert updated[0]["source_text"]==rows[0]["source_text"]
+    assert updated[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+    forbidden=FixtureVision(error=AssertionError("unexpected new visual acquisition"))
+    replay,receipt=run(rows,Model(lambda t,p:pytest.fail("unexpected new review inference")),
+        cfg=config(batch_size=1),evidence_provider=visual_fixture(tmp_path,monkeypatch,rows,forbidden),
+        checkpoint_path=cp)
+    assert replay==updated and receipt["api_calls"]==0 and not forbidden.calls

@@ -26,7 +26,7 @@ from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, s
 from nvidia_transcribe.presentation import admit_observations
 
 
-_POLICY = "adaptive-media-observations/v4"
+_POLICY = "adaptive-media-observations/v5"
 _SCENE_CATEGORIES = ("participants", "actions", "interactions", "temporal_progression",
                      "speech_activity", "affect", "environment", "other")
 _VISUAL_FOCI = ("scene", "speech_activity", "interaction", "text", CAPTION_FOCUS)
@@ -59,6 +59,14 @@ def visual_seeks(start, end, duration, max_frames, focus):
     if focus=="scene":
         return [lo+(hi-lo)*i/(count-1) for i in range(count)]
     count=max_frames
+    if focus == CAPTION_FOCUS:
+        # Spend the same frame budget inside the occurrence. Include a
+        # near-onset sample and distribute the rest over the actual event,
+        # rather than spending two frames outside the investigated speech.
+        a,b=max(lo,start),min(hi,end)
+        if b <= a:
+            return []
+        return sorted(set(round(a+(b-a)*(i+.3)/count, 6) for i in range(count)))
     mid=(start+end)/2
     if focus=="speech_activity":
         # Retain temporal anchors; spend the remaining frames on short

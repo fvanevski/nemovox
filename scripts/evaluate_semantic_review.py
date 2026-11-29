@@ -51,7 +51,7 @@ def spread(values, limit):
     return [values[round(i*(len(values)-1)/(limit-1))] for i in range(limit)]
 
 
-def select_targets(contract, windows, include):
+def select_targets(contract, windows, include, *, explicit_only=False):
     """Select mechanism controls without treating model status as semantic truth."""
     rows=contract["utterances"]
     by_id={connected_units.uid(r):r for r in rows}
@@ -69,30 +69,31 @@ def select_targets(contract, windows, include):
             s,e=r.get("source_start"),r.get("source_end")
             if s is not None and e is not None and s<hi and e>lo:
                 add(uid,f"reserved_comparison_window_{i+1}")
-    # All small historic visual sets, or an ordered spread of larger sets;
-    # include acoustic negatives without assuming that every query was wasteful.
-    assessments=contract["translation_review"].get("evidence_assessments",[])
-    for kind,limit in (("visual",8),("acoustic",3)):
-        for item in spread([r for r in assessments if r.get("kind")==kind],limit):
-            add(item["target_id"],f"prior_{kind}_acquisition")
-            if item.get("reference_id") in by_id:
-                add(item["reference_id"],f"prior_{kind}_reference")
-    rejected=[uid for uid,r in by_id.items() if r.get("translation_review_status","").startswith("review_rejected")]
-    for uid in spread(rejected,5):
-        add(uid,"comparative_rejection_control")
-    gender=re.compile(r"\b(?:he|she|him|her|his|hers|they|them|their)\b",re.I)
-    changed=[uid for uid,r in by_id.items() if any(ch in r["source_text"] for ch in "他她它")
-             and {x.casefold() for x in gender.findall(r["machine_translated_text"])}
-                 !={x.casefold() for x in gender.findall(r["translated_text"])}]
-    for uid in spread(changed,5):
-        add(uid,"referent_change_candidate")
-    variants=defaultdict(lambda:defaultdict(list))
-    for term in contract["translation_review"].get("discourse_terms",[]):
-        variants[term["source"]][term["english"].casefold()].append(term["accepted_target_id"])
-    conflicts=[v for v in variants.values() if len(v)>1]
-    for group in conflicts[:4]:
-        for occurrences in list(group.values())[:4]:
-            add(occurrences[0],"terminology_variant_control")
+    if not explicit_only:
+        # All small historic visual sets, or an ordered spread of larger sets;
+        # include acoustic negatives without assuming that every query was wasteful.
+        assessments=contract["translation_review"].get("evidence_assessments",[])
+        for kind,limit in (("visual",8),("acoustic",3)):
+            for item in spread([r for r in assessments if r.get("kind")==kind],limit):
+                add(item["target_id"],f"prior_{kind}_acquisition")
+                if item.get("reference_id") in by_id:
+                    add(item["reference_id"],f"prior_{kind}_reference")
+        rejected=[uid for uid,r in by_id.items() if r.get("translation_review_status","").startswith("review_rejected")]
+        for uid in spread(rejected,5):
+            add(uid,"comparative_rejection_control")
+        gender=re.compile(r"\b(?:he|she|him|her|his|hers|they|them|their)\b",re.I)
+        changed=[uid for uid,r in by_id.items() if any(ch in r["source_text"] for ch in "他她它")
+                 and {x.casefold() for x in gender.findall(r["machine_translated_text"])}
+                     !={x.casefold() for x in gender.findall(r["translated_text"])}]
+        for uid in spread(changed,5):
+            add(uid,"referent_change_candidate")
+        variants=defaultdict(lambda:defaultdict(list))
+        for term in contract["translation_review"].get("discourse_terms",[]):
+            variants[term["source"]][term["english"].casefold()].append(term["accepted_target_id"])
+        conflicts=[v for v in variants.values() if len(v)>1]
+        for group in conflicts[:4]:
+            for occurrences in list(group.values())[:4]:
+                add(occurrences[0],"terminology_variant_control")
     # Include the full atomic candidate, even when a reserved window straddles it.
     for block in connected_units.groups(rows):
         ids=[connected_units.uid(rows[i]) for i in block]
@@ -117,7 +118,8 @@ def freeze(args):
     plan={"schema":"nemovox-semantic-evaluation/v1","baseline_sha256":args.baseline_sha256,
           "media_sha256":args.media_sha256,
           "presentation_sha256":compute_file_sha256(Path(args.presentation)),
-          "windows":args.reserved_window,"selection":select_targets(baseline,args.reserved_window,args.include),
+          "windows":args.reserved_window,"selection":select_targets(baseline,args.reserved_window,args.include,
+              explicit_only=args.explicit_only),
           "controls":{"context_max_bytes":args.context_max_bytes,"evidence_budget":args.evidence_budget,
                       "visual_max_frames":args.visual_max_frames,"visual_thinking_budget":args.visual_thinking_budget}}
     path=Path(args.plan)
@@ -128,6 +130,14 @@ def freeze(args):
     print(json.dumps({"plan":str(path),"sha256":compute_file_sha256(path),
                       "selected":len(plan["selection"])}))
     return 0
+
+
+def admit_baseline_contract(baseline, media=None):
+    from nvidia_transcribe.source_recovery_runtime import validate_interpretation
+    validate_interpretation(baseline)
+    ledger = baseline.get("source_interpretation")
+    native = {**baseline, "utterances":ledger["native_utterances"]} if ledger is not None else baseline
+    validate_moss_contract(native, media_path=media)
 
 
 def run(args):
@@ -148,7 +158,7 @@ def run(args):
     verify(args.baseline,plan["baseline_sha256"])
     verify(args.presentation,plan["presentation_sha256"])
     baseline=read(args.baseline)
-    validate_moss_contract(baseline,media_path=args.media)
+    admit_baseline_contract(baseline,args.media)
     if baseline["source"]["content_sha256"]!=plan["media_sha256"]:
         raise ValueError("Evaluation media mismatch")
     observations=admit_observations(read(args.presentation),baseline["source"])
@@ -200,7 +210,7 @@ def run(args):
             review_resource=review,visual_resource=visual,acoustic_resource=acoustic,
             review_client=client,max_frames=control["visual_max_frames"],
             visual_thinking_budget=control["visual_thinking_budget"],
-            **({"presentation_observations":observations} if args.policy=="candidate" else {}))
+            **({"presentation_observations":observations} if args.policy!="reference" else {}))
         result,summary=review_translated_utterances(rows,source_language=baseline["source_language"],
             config=cfg,glossary=gl,text_client=client,checkpoint_path=out/"translation-review.checkpoint.json",
             target_utterance_ids=ids,evidence_provider=provider)
@@ -232,6 +242,8 @@ def main(argv=None):
         f.add_argument("--"+name,required=True)
     f.add_argument("--reserved-window",type=float,nargs=2,action="append",default=[])
     f.add_argument("--include",action="append",default=[])
+    f.add_argument("--explicit-only", action="store_true",
+                   help="Select only supplied windows/IDs and their complete connected allocations")
     f.add_argument("--context-max-bytes",type=int,required=True)
     f.add_argument("--evidence-budget",type=int,required=True)
     f.add_argument("--visual-max-frames",type=int,required=True)
@@ -240,7 +252,7 @@ def main(argv=None):
     for name in ("baseline","presentation","plan","plan-sha256","media","source-root","expected-commit",
                  "model-resources","output-dir"):
         e.add_argument("--"+name,required=True)
-    e.add_argument("--policy",choices=("reference","candidate"),required=True)
+    e.add_argument("--policy",choices=("reference","matched-baseline","candidate"),required=True)
     for name in ("glossary","review-resource","visual-resource","asr-resource"):
         e.add_argument("--"+name)
     args=parser.parse_args(argv)

@@ -83,6 +83,31 @@ identity or device failures remain hard failures. Ordinary MOSS crops use the ex
 per-crop managed acquisition; this preserves the accepted native worker and
 avoids a speculative new persistent GPU lifecycle.
 
+## Selective caption observations during contextual review
+
+For an ordinary caption-focused evidence nomination, the existing visual
+provider distributes the configured frame budget within the nominated
+occurrence, including a near-onset seek. This replaces the two exterior
+anchors used by the older caption sampling policy. Scene, speech-activity,
+interaction and other text sampling retain their existing geometry.
+Requested seeks are not measured frame PTS or speech timings. No additional
+vision calls, mandatory caption availability, full-recording scan,
+source rewrite, independent acoustic pass or additional English review
+round is introduced. Existing evidence association, literal/scene
+distinction, conflict and uncertainty handling remain authoritative.
+Provider identity is advanced to adaptive-media-observations/v5 so
+incompatible review progress is not reused.
+
+Issue #37 experiments in earlier lexical nomination, whole-occurrence
+admission and post-review localized canonical source feedback are not
+promoted. The established acoustic recovery operations remain unchanged;
+the observed lexical discrepancies and suspected coverage gaps may remain
+unresolved. Contextual evidence may improve selected English without
+rewriting the native source or dedicated primary MT. Evidence modality
+selection, semantic roles, evidence weighting and terminology consistency
+are successor #38 work. See the current issue qualification record for
+scoped evidence and residuals; historical candidates remain in Git history.
+
 ## Private resource bindings
 
 Extend a private COPY of the accepted host model-resource JSON, preserving
