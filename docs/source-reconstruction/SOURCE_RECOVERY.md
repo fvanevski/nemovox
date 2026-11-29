@@ -125,8 +125,15 @@ selected-only discourse ledger remain authoritative. Routing favors a
 discriminating modality, including captions for lexical alternatives
 when plausible. No additional model pass, output schema obligation,
 acquisition budget, source-admission path or persistent glossary is
-introduced. Native review policy v17 invalidates incompatible v16
-progress; current compatible resume remains supported. Semantic benefit
+introduced. Native review policy v18 invalidates incompatible v16/v17
+progress; current compatible resume remains supported. The reserved
+caption-only question is admitted only with visual/caption focus; a
+copied reserved sentence with another focus or appended instructions
+is rejected through the existing bounded proposal recovery. Generic
+mixed scene/text questions remain distinct. This is a protocol
+invariant, not arbitrary natural-language intent recognition. Explicit
+magnitudes and meaningful components of terms must survive semantic
+selection; nearby pronouns do not alone establish an omitted actor. Semantic benefit
 must be measured from matched outcomes, not inferred from prompts.
 
 ## Private resource bindings

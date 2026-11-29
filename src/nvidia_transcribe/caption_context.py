@@ -10,6 +10,21 @@ CAPTION_QUESTION = "Read the source-language dialogue captions in the referenced
 CAPTION_FOCUS = "caption"
 
 
+def caption_question_mismatch(kind, focus, question):
+    """Bind the reserved question bidirectionally to caption focus.
+
+    Reject the reserved literal even with copied trailing instructions in
+    another focus. This is a protocol check, not an arbitrary semantic intent
+    classifier. Never rewrite a model nomination or infer one from its reason.
+    """
+    if not isinstance(question, str):
+        return False
+    if focus == CAPTION_FOCUS:
+        return kind != "visual" or question != CAPTION_QUESTION
+    reserved = " ".join(CAPTION_QUESTION.casefold().split()).rstrip(".")
+    return reserved in " ".join(question.casefold().split())
+
+
 def _number(value):
     return type(value) in (int, float) and math.isfinite(value)
 

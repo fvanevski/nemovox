@@ -24,7 +24,7 @@ from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertaint
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA)
-from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS
+from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport)
@@ -32,20 +32,26 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
-_NATIVE_PROMPT_VERSION = "mt_postedit_v17_proposition_evidence_scope"
+_NATIVE_PROMPT_VERSION = "mt_postedit_v18_bound_caption_semantics"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
     " Establish the propositions and relations before choosing English: predicates, "
     "participant roles, polarity and its scope, restriction, condition and consequence, "
-    "modality, quantities, chronology, idiom and referents. Preserve meanings, not "
+    "modality, quantities, chronology, idiom and referents. Check explicit magnitudes "
+    "and units, including meaningful numerical components of titles, named objects and "
+    "compound terms; do not shorten a magnitude to a different one or conflate it with "
+    "a count of referents. Preserve meaningful components unless a supported idiomatic "
+    "or operator rendering conveys the same sense. Preserve meanings, not "
     "surface grammar. An imperative with a threatened consequence, an unless clause "
     "and an if-not clause can express the same condition; compare the actual relation "
     "rather than requiring an English if token. "
     "An acoustic speaker label identifies an attributed voice, not the grammatical "
     "subject, semantic agent, patient or addressee. A subjectless clause is not "
     "automatically first person. Resolve roles from source syntax and the actual "
-    "exchange; preserve unresolved ambiguity with natural wording, not invented identity "
-    "or omitted material content. Mandarin spoken ta does not establish gender. "
+    "exchange. A nearby pronoun is evidence, not automatic ownership of a later "
+    "subjectless clause; test continuity of actor, patient and addressee across the "
+    "exchange. Use person-specific wording only when that role is supported; otherwise "
+    "prefer natural role-neutral wording without dropping material content. Mandarin spoken ta does not establish gender. "
     "Native wording and associated literal observations are evidence; primary MT, "
     "joint MT, prior English and model reasons are interpretations, not independent "
     "confirmation. Compare competing source readings explicitly. A clear associated "
@@ -275,7 +281,7 @@ def _advisory_decision(item, *, allow_evidence, reference_ids=()):
     if (request["kind"]=="visual" and request["focus"] not in ("scene","speech_activity","interaction","text",CAPTION_FOCUS)
             or request["kind"]!="visual" and request["focus"]!="none"):
         raise ProposalDecisionError("invalid_evidence_focus")
-    if request["kind"]=="visual" and request["focus"]==CAPTION_FOCUS and request["question"]!=CAPTION_QUESTION:
+    if caption_question_mismatch(request["kind"], request["focus"], request["question"]):
         raise ProposalDecisionError("invalid_caption_question")
     if request["kind"] == "none":
         if request["reference_id"] or request["question"]:
@@ -486,8 +492,10 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "or incorrect. Cite exact associated caption IDs only if used to support the interpretation. "
                 "Read caption_literal_alternatives beside each canonical source string. When a legible, "
                 "associated caption differs from anomalous or ambiguous ASR, explicitly compare the competing "
-                "source meanings against dialogue context; do not prefer literal ASR by default. Adopt the "
-                "better supported reading, or state why not. A citation is not itself evidence that the English "
+                "source meanings against dialogue context; do not prefer literal ASR by default. "
+                "Distinguish a visible lexical alternative from a merely plausible name or title; "
+                "when readings conflict, explain why the exact literal does or does not support "
+                "the candidate. Adopt the better supported reading, or state why not. A citation is not itself evidence that the English "
                 "uses that reading; cite only when it actually supports the proposed meaning. "
                 "admissible_caption_ids gives the complete permitted citation list per target occurrence; "
                 "use [] if none are available or used. Never borrow a neighboring occurrence's ID. "
@@ -841,7 +849,10 @@ def _keyed_proposal(client,messages,ids,wire,cfg,*,record_request=None,invalid_f
             "For acoustic use focus none, never speech_activity; acoustic observes sound. "
             "For none use focus none and empty reference_id and question. "
             "Only visual may use scene, speech_activity, interaction, text or caption. "
-            "For caption focus use exactly: " + CAPTION_QUESTION + " "
+            "For dialogue-caption retrieval choose visual/caption, not text, scene or acoustic. "
+            "Use exactly this question, without appended instructions: " + CAPTION_QUESTION + " "
+            "The reserved question is invalid in every other focus. For genuinely mixed "
+            "scene/text evidence ask a distinct observational question. "
             "Choose the modality justified by the actual uncertainty; do not simply switch modality "
             "to fit a previously emitted focus.")
     reply=client.complete(messages=alternate,max_tokens=cfg.max_tokens,temperature=cfg.temperature,
@@ -1298,9 +1309,12 @@ def review_translated_utterances(
                                "intelligibility or genuinely distinguishable sounds choose acoustic when useful. "
                                "For uncertain visible participants, roles or actions prefer scene, interaction or "
                                "speech_activity evidence over repeating clear words. Visual focus is scene, "
-                               "speech_activity (mouth/beak activity), interaction, text (labels/signs or mixed "
-                               "questions), or caption (literal dialogue captions). For caption use exactly this "
-                               "question: " + CAPTION_QUESTION + " "
+                               "speech_activity (mouth/beak activity), interaction, text (labels/signs or genuinely "
+                               "mixed scene/text questions), or caption (literal dialogue captions). A request "
+                               "to retrieve dialogue captions alone MUST use visual/caption, never text or "
+                               "acoustic. For caption use this exact question and nothing else: "
+                               + CAPTION_QUESTION + " Do not append routing instructions to the question "
+                               "or copy the reserved sentence into another focus. Put rationale in reason. "
                                "Use occurrence-level observations before global yield hints. Unconfirmed "
                                "grayscale candidates, sparse samples and unobserved frames are not proof of "
                                "caption presence or absence. With no_video do not nominate visual. Low observed "
@@ -1530,7 +1544,8 @@ def review_translated_utterances(
                                 "separately and preserve each occurrence's meaning, independent turn, "
                                 "vocative and chronology. Reject omitted propositions, invented facts "
                                 "or identity, reversed agency, changed conditional scope, duplicated "
-                                "meaning and genuinely malformed joined English; minor cue punctuation "
+                                "meaning, changed explicit magnitude or meaningful term component, and genuinely "
+                                "malformed joined English; minor cue punctuation "
                                 "or phrasing is not semantic loss. "
                                 "Read caption_alternatives for each owned target: available associated "
                                 "literal observations even when the proposer did not cite them. Distinguish "

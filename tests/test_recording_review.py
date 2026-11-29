@@ -1986,13 +1986,14 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
     assert actual["complete_target_passage"]==targets
 
 
-def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch):
+@pytest.mark.parametrize("old_policy", ["mt_postedit_v16_structured_discourse_caption_contrast",
+                                        "mt_postedit_v17_proposition_evidence_scope"])
+def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]
     cp=tmp_path/"progress.json"
     with monkeypatch.context() as old:
-        old.setattr(translation_review,"_NATIVE_PROMPT_VERSION",
-                    "mt_postedit_v16_structured_discourse_caption_contrast")
+        old.setattr(translation_review,"_NATIVE_PROMPT_VERSION",old_policy)
         run(rows,Model(lambda t,p:{"corrected_text":"You must not go."}),checkpoint_path=cp)
     client=Model(lambda t,p:{"corrected_text":"You cannot go."})
     out,report=run(rows,client,checkpoint_path=cp)
@@ -2003,3 +2004,65 @@ def test_semantic_policy_version_retires_old_progress_without_changing_source(tm
     replay=Model(lambda t,p:pytest.fail("unexpected regeneration"))
     again,summary=run(rows,replay,checkpoint_path=cp)
     assert again==out and summary["api_calls"]==0
+
+
+@pytest.mark.parametrize("kind,focus", [
+    ("visual","text"), ("visual","scene"), ("visual","interaction"),
+    ("visual","speech_activity"), ("acoustic","none")])
+@pytest.mark.parametrize("suffix", ["", " Use occurrence-level observations before global yield hints."])
+def test_reserved_caption_question_requires_caption_focus(tmp_path,monkeypatch,kind,focus,suffix):
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    from nvidia_transcribe.translation_review import _advisory_decision, ProposalDecisionError
+    rows=[row(0,"杯子。","Cup.",start=1,end=2)]
+    uid=rows[0]["id"]
+    request={"kind":kind,"focus":focus,"reference_id":uid,
+             "question":CAPTION_QUESTION+suffix,"reason":"Literal needed"}
+    with pytest.raises(ProposalDecisionError, match="invalid_caption_question"):
+        _advisory_decision({"discourse_terms":[],"evidence_request":request},
+                           allow_evidence=True, reference_ids=[uid])
+    vision=FixtureVision(caption_only_body())
+    provider=visual_fixture(tmp_path,monkeypatch,rows,vision)
+    assert provider.collect(uid,{k:v for k,v in request.items() if k!="reason"})["status"]=="invalid_nomination"
+    assert not vision.calls and provider.cache=={}
+
+
+@pytest.mark.parametrize("persistent",[False,True])
+def test_caption_focus_mismatch_recovers_before_acquisition_and_progress(tmp_path,monkeypatch,persistent):
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    rows=[row(0,"碑子。","Tablet.",start=1,end=2)]
+    uid=rows[0]["id"]
+    vision=FixtureVision(caption_only_body())
+    provider=visual_fixture(tmp_path,monkeypatch,rows,vision)
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            cap,=p["supplementary_observations"][0]["visible_text"]
+            return {"corrected_text":"The cup.","caption_evidence_ids":[cap["caption_id"]]}
+        valid="response_keys" in p and not persistent
+        return {"corrected_text":"The object.","evidence_request":{
+            **evidence_request(uid),"focus":"caption" if valid else "text",
+            "question":CAPTION_QUESTION if valid else CAPTION_QUESTION+" Read occurrence-level hints."}}
+    cp=tmp_path/"review.json"
+    out,report=run(rows,NominationModel(propose),evidence_provider=provider,checkpoint_path=cp)
+    assert len(report["proposal_recoveries"])==1
+    assert "invalid_caption_question" in json.dumps(report["proposal_recoveries"])
+    if persistent:
+        assert report["status"]=="completed_with_errors"
+        assert out[0]["translated_text"]=="Tablet."
+        assert not vision.calls
+        return
+    assert report["status"]=="completed"
+    assert len(vision.calls)==1
+    assert out[0]["translation_review_evidence"]["request"]["focus"]=="caption"
+    assert out[0]["source_text"]==rows[0]["source_text"]
+    assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+    replay=Model(lambda t,p:pytest.fail("unexpected new inference"))
+    again,summary=run(rows,replay,evidence_provider=provider,checkpoint_path=cp)
+    assert again==out and summary["api_calls"]==0 and len(vision.calls)==1
+
+
+def test_generic_text_and_canonical_caption_remain_distinct():
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION, caption_question_mismatch
+    assert not caption_question_mismatch("visual","text","What does the sign say and who points to it?")
+    assert not caption_question_mismatch("visual","caption",CAPTION_QUESTION)
+    assert caption_question_mismatch("visual","caption",CAPTION_QUESTION+" Please.")
+    assert caption_question_mismatch("visual","text",CAPTION_QUESTION.upper().replace(" ","  "))
