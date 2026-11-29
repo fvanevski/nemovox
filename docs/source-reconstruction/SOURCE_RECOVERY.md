@@ -92,7 +92,9 @@ nomination signals, not error findings. All existing fully covering crop
 observations may supply an isolated full-occurrence lexical challenge.
 Only a localized alternative with exact independent acoustic agreement and
 strong temporal correspondence is eligible; ambiguous, overlapping,
-music/singing-contaminated, partial and conflicting observations abstain.
+singing-contaminated, partial and conflicting observations abstain. Music
+alone does not veto two matching acoustic observations; materially
+music-masked single-acoustic hypotheses remain unresolved.
 If the independent acoustic alternative is eligible but the authenticated MOSS
 crop supplies no competing lexical observation, at most two optional caption
 requests may corroborate it using the existing managed visual provider. These

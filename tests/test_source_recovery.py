@@ -556,3 +556,54 @@ def test_caption_can_corroborate_only_a_full_acoustic_alternative():
     bad["observation_sha256"] = visual_digest(bad)
     assert not p.apply_lexical(c,c["utterances"],challenges,{uid:bad})[1]
     assert not p.apply_lexical(c,c["utterances"],[],{uid:receipt})[1]
+
+
+
+def test_lexical_selected_source_public_pipeline_and_offline_rerender(tmp_path, monkeypatch):
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    media = tmp_path/"clip.wav"
+    media.write_bytes(b"synthetic media")
+    c = native("[2][S0]请把重要的书交给老师[5]",source={
+        "path":str(media),"content_sha256":compute_file_sha256(media),
+        "selected_audio_stream":0,"duration_s":30.})
+    _,item,alternative = lexical_fixture()
+    audit = []
+    challenges = p.lexical_challenges(c,c["utterances"],[item],[[2,5]],[],audit=audit)
+    rows,decisions = p.apply_lexical(c,c["utterances"],challenges,{})
+    inputs = {"policy":p.LEXICAL_POLICY,"cases":[item],"speech":[[2,5]],
+              "music":[],"singing":[],"challenges":challenges,"audit":audit,"visual_receipts":{}}
+    selected = rt.build_interpretation(c,rows,decisions,acquisition={
+        "windows":[item["window"]],"overlap_intervals":[],
+        "case_observations_sha256":p.digest([item]),"lexical_inputs":inputs,
+        "lexical_inputs_sha256":p.digest(inputs)})
+    report = {**c["source_quality"],"scope":"geometry_acoustic_activity_and_selective_recovery",
+              "applied_corrections":1}
+    def recover(*args,**kw):
+        assert not kw["lexical_visual"]
+        return deepcopy(selected),deepcopy(report),"computed_activity"
+    monkeypatch.setattr(rt,"recover_source",recover)
+    path = tmp_path/"recording.contract.json"
+    path.write_text(json.dumps(c))
+    original = path.read_bytes()
+    cfg = pipeline.SubtitlePipelineConfig(translation=TranslationConfig(backend="none"),
+        translation_review=TranslationReviewConfig(profile="off"),
+        subtitles=SubtitleConfig(ass_layout="standard"),episode_stem="clip")
+    out = tmp_path/"out"
+    resources = {role:object() for role in rt.REQUIRED_ROLES}
+    result = pipeline.generate_subtitles(media,recording_contract_path=path,output_dir=out,
+        config=cfg,lifecycle=object(),lifecycle_resources=resources)
+    translated = json.loads((out/"translated.contract.json").read_text())
+    rt.validate_interpretation(translated)
+    assert path.read_bytes()==original
+    assert translated["utterances"][0]["source_text"]==alternative
+    assert c["utterances"][0]["source_text"] in (out/"raw_source_transcript.txt").read_text()
+    assert alternative in (out/"refined_source_transcript.txt").read_text()
+    assert alternative not in (out/"raw_source_transcript.txt").read_text()
+    assert result["cue_lineage"][0]["actual_event_interval"]==[2,5]
+    files = {fmt:Path(result["files"][fmt]).read_bytes() for fmt in ("srt","ass")}
+    monkeypatch.setattr(rt,"recover_source",lambda *a,**k:pytest.fail("offline inference"))
+    replay = pipeline.generate_subtitles(output_dir=out,config=replace(cfg,re_render_only=True))
+    assert all(Path(replay["files"][fmt]).read_bytes()==data for fmt,data in files.items())

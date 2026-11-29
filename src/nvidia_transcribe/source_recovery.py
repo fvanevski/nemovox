@@ -509,7 +509,9 @@ def lexical_challenges(recording, rows, cases, speech, overlaps, music=(), singi
                 blocked = True
                 break
             p = other[0]
-            if (p.get("no_speech_prob", 1) > .35 or p.get("avg_logprob", -100) < -.8
+            if (any(type(p.get(k)) not in (int,float) or not math.isfinite(p[k])
+                    for k in ("no_speech_prob","avg_logprob"))
+                    or not 0 <= p["no_speech_prob"] <= .35 or p["avg_logprob"] < -.8
                     or not looks_source(p["source_text"], language)
                     or not localized_variant(native["source_text"], p["source_text"])
                     or (moss and (not full(moss[0]) or

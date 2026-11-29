@@ -391,3 +391,46 @@ def test_invalid_overlay_result_rejected_before_contract_publication(tmp_path,mo
             config=replace(cfg,validation_overlay_path=overlay_path))
     assert all((tmp_path/name).read_bytes()==data for name,data in before.items())
     assert {p.name for p in tmp_path.iterdir() if p.is_file()}==set(before)|{"overlay.json"}
+
+
+
+def test_lexical_admission_invalidates_changed_mt_and_retires_prior_connected_context(tmp_path, monkeypatch):
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe import source_recovery as policy
+
+    native = build_native_recording({"path":"clip.wav"}, "zh", {"model":"local"},
+        {"text":"[2][S01]请把重要的书交给老师[5][5.1][S01]然后回来[6.5]",
+         "generated_tokens":100,"max_new_tokens":4096,"prompt_len":200,"max_input_tokens":131072},
+        30.,"audio")
+    rows = native["utterances"]
+    a,b = [r["id"] for r in rows]
+    observed = {"id":"m","source_text":"请把重要的信交给老师",
+                "source_start":2,"source_end":5,"speaker_id":"S7"}
+    case = {"window":{"id":"crop","start_sample":0,"end_sample":20*policy.RATE},
+            "moss":[observed],"independent":[{**observed,"id":"w","no_speech_prob":.01,"avg_logprob":-.3}],
+            "moss_disposition":{"status":"lexical_observations"}}
+    challenges = policy.lexical_challenges(native,rows,[case],[[2,6.5]],[])
+    corrected,decisions = policy.apply_lexical(native,rows,challenges,{})
+    assert decisions[0]["kind"]=="lexical_correction"
+    calls = fake_worker(monkeypatch,{a:"Give it to the teacher.",b:"Then return."})
+    mt = tmp_path/"mt.json"
+    rc = tmp_path/"review.json"
+    cfg = TranslationConfig(backend="riva",connected_hypotheses=True)
+    baseline,_ = translate_utterances(rows,source_language="zh",config=cfg,checkpoint_path=mt)
+    assert len(calls[0]["items"])==3 and cu.groups(baseline)==[[0,1]]
+    first = Review({a:"Give it to the teacher.",b:"Then return."})
+    review(baseline,first,checkpoint_path=rc)
+    candidate,_ = translate_utterances(corrected,source_language="zh",config=cfg,checkpoint_path=mt)
+    assert len(calls)==2
+    assert [(item["utterance_id"],item["text"]) for item in calls[-1]["items"]]==[
+        (a,observed["source_text"])]
+    assert cu.groups(candidate)==[[0],[1]]
+    # The mocked MT is unchanged in English; changed source / connected
+    # identity must still invalidate the prior contextual review.
+    second = Review({a:"Give it to the teacher.",b:"Then return."})
+    review(candidate,second,checkpoint_path=rc)
+    assert second.calls
+    assert any(t.get("source_text")==observed["source_text"]
+               for payload in second.calls for t in payload.get("target_utterances",[]))
+    same,_ = translate_utterances(corrected,source_language="zh",config=cfg,checkpoint_path=mt)
+    assert len(calls)==2 and cu.groups(same)==[[0],[1]]

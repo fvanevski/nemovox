@@ -511,7 +511,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                             receipt = stored["receipt"]
                             if receipt.get("status") == "observed":
                                 provider.validate_retained_visual(receipt)
-                                if receipt.get("provider") != provider.identity or receipt.get("request") != request:
+                                if (receipt.get("provider") != provider.identity or receipt.get("request") != request
+                                        or receipt.get("target_id") != uid):
                                     raise ValueError("Lexical visual receipt identity mismatch")
                             else:
                                 receipt = provider.collect(uid, request)
