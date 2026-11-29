@@ -62,3 +62,43 @@ def test_baseline_admits_interpreted_count_not_forged_native_count():
     invalid.pop("source_interpretation")
     with pytest.raises(ValueError):
         admit_baseline_contract(invalid)
+
+
+def test_request_audit_preserves_real_request_and_omits_full_dialogue(tmp_path):
+    import json
+    import pytest
+    from nvidia_transcribe.recording_context import digest
+    from nvidia_transcribe.review_execution import ReviewProgress
+    from scripts.evaluate_semantic_review import request_audit
+    cp=tmp_path/"review.json"
+    progress=ReviewProgress(cp,False)
+    record=progress.admit({"test":1},[],[])
+    global_context={"representation":"bilingual","coverage":"complete",
+                    "included_occurrences":2,"dialogue":[["private source dialogue"]]}
+    payload={"recording_context":global_context,
+             "comparisons":[{"key":"d01","target_ids":["a"],"atomic":False}],
+             "caption_alternatives":[{"id":"a","alternatives":[{"caption_id":"cap-a"}]}]}
+    messages=[{"role":"system","content":"Compare meaning."},
+              {"role":"user","content":json.dumps(payload)}]
+    response=[{"finish_reason":"stop","message":{"content":
+        '{"decisions":{"d01":{"choice":"proposal","reason":"Preserves condition."}}}'}}]
+    key=progress.request(record,"comparison",messages,{},{"choices":response})
+    progress.entries(record,{"a":{"comparison_request_sha256":key}})
+    audit=request_audit(cp,{"a"})
+    assert audit["missing_entry_ids"]==[] and audit["projection_only"]
+    batch,=audit["batches"]
+    item,=batch["requests"]
+    assert item["request_sha256"]==key and item["response"]==response
+    assert item["response_sha256"]==digest(response)
+    assert item["recording_context"]["sha256"]==digest(global_context)
+    assert "recording_context" not in item["payload_projection"]
+    assert item["payload_projection"]["caption_alternatives"]==payload["caption_alternatives"]
+    assert audit["system_prompts"][item["system_sha256"]]=="Compare meaning."
+    assert request_audit(cp,{"a","b"})["missing_entry_ids"]==["b"]
+    doc=json.loads(cp.read_text())
+    wrapped=next(iter(doc["records"].values()))
+    wrapped["record"]["requests"][key]["response"]=[]
+    wrapped["sha256"]=digest(wrapped["record"])
+    cp.write_text(json.dumps(doc))
+    with pytest.raises(ValueError,match="request digest mismatch"):
+        request_audit(cp,{"a"})

@@ -24,6 +24,7 @@ from nvidia_transcribe.refinement import load_glossary
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA
+from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
 
 
@@ -140,6 +141,65 @@ def admit_baseline_contract(baseline, media=None):
     validate_moss_contract(native, media_path=media)
 
 
+def request_audit(checkpoint, selected_ids):
+    """Inspect actual keyed requests; no inference and no semantic grading.
+
+    Whole request digests bind the private original checkpoint. Omit the
+    recording-wide dialogue from the portable projection, retaining its
+    digest and coverage; never call a projection the full original request.
+    """
+    checkpoint = Path(checkpoint)
+    doc = read(checkpoint)
+    if doc.get("schema") != "native-review-progress/v3":
+        raise ValueError("Expected current native review progress")
+    requested = set(selected_ids)
+    batches = []
+    seen = set()
+    systems = {}
+    for batch_key, wrapped in doc["records"].items():
+        record = wrapped["record"]
+        if digest(record) != wrapped["sha256"] or record["base_sha256"] != batch_key:
+            raise ValueError("Review progress digest mismatch in audit")
+        entries = record.get("entries") or {}
+        owners = sorted(requested.intersection(entries))
+        if not owners:
+            continue
+        seen.update(owners)
+        requests = []
+        for key, request in record["requests"].items():
+            if digest(request) != key:
+                raise ValueError("Review request digest mismatch in audit")
+            messages = request["messages"]
+            payload = json.loads(messages[-1]["content"])
+            recording = payload.pop("recording_context", None)
+            context = None if recording is None else {
+                "sha256": digest(recording), "representation": recording.get("representation"),
+                "coverage": recording.get("coverage"),
+                "included_occurrences": recording.get("included_occurrences")}
+            system = messages[0]["content"]
+            system_key = digest(system)
+            systems[system_key] = system
+            response = request["response"]
+            encoded = json.dumps(response, ensure_ascii=False, separators=(",", ":"))
+            requests.append({"request_sha256": key, "stage": request["stage"],
+                "system_sha256": system_key, "schema_sha256": digest(request["schema"]),
+                "recording_context": context, "payload_projection": payload,
+                "response_sha256": digest(response),
+                "response": response if len(encoded.encode("utf-8")) <= 65536 else None,
+                "response_omitted_for_size": len(encoded.encode("utf-8")) > 65536,
+                "transport_error": request.get("transport_error"),
+                "diagnostics": request.get("diagnostics", {})})
+        batches.append({"batch_key": batch_key, "record_sha256": wrapped["sha256"],
+            "context_sha256": record["context_sha256"], "selected_ids": owners,
+            "requests": requests,
+            "entries": {uid: entries[uid] for uid in owners}})
+    return {"schema": "nemovox-review-request-audit/v1",
+            "checkpoint_sha256": compute_file_sha256(checkpoint),
+            "selected_ids": sorted(requested), "missing_entry_ids": sorted(requested-seen),
+            "system_prompts": systems, "batches": batches,
+            "projection_only": True}
+
+
 def run(args):
     root=Path(args.source_root).resolve()
     if not Path(translation_review.__file__).resolve().is_relative_to(root/"src"):
@@ -147,6 +207,9 @@ def run(args):
     current=subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()
     if current!=args.expected_commit:
         raise ValueError("Wrong evaluation source commit")
+    actual_prompt = getattr(translation_review, "_NATIVE_PROMPT_VERSION", None)
+    if args.expected_native_prompt_version and actual_prompt != args.expected_native_prompt_version:
+        raise ValueError("Wrong native semantic prompt version")
     expected_schema="native-review-progress/v1" if args.policy=="reference" else "native-review-progress/v3"
     if REVIEW_SCHEMA!=expected_schema:
         raise ValueError("Wrong evaluation review policy")
@@ -199,6 +262,8 @@ def run(args):
               "plan_sha256":args.plan_sha256,
               "review_resource":review.fingerprint(),"visual_resource":visual.fingerprint(),
               "acoustic_resource":acoustic.fingerprint(),"glossary_digest":gl.digest()}
+    if args.expected_native_prompt_version:
+        manifest["native_prompt_version"]=actual_prompt
     marker=out/"evaluation-inputs.json"
     if marker.exists() and read(marker)!=manifest:
         raise ValueError("Evaluation output directory belongs to another run")
@@ -228,6 +293,16 @@ def run(args):
     connected_units.validate_selected_units(result,require_complete=True)
     write(out/"selected-results.json",selected)
     write(out/"review-summary.json",summary)
+    if args.request_audit:
+        checkpoint=out/"translation-review.checkpoint.json"
+        if checkpoint.is_file():
+            audit=request_audit(checkpoint,ids)
+            audit["binding"]=manifest
+            write(out/"request-audit.json",audit)
+            if summary["status"]=="completed" and audit["missing_entry_ids"]:
+                raise ValueError("Completed selective review lacks auditable entries")
+        elif summary["status"]=="completed":
+            raise ValueError("Completed selective review lacks checkpoint")
     print(json.dumps({"selected":len(selected),"status":summary["status"],
                      "reviewed":summary["reviewed"],"api_calls":summary["api_calls"],
                      "elapsed_s":summary["elapsed_s"],"execution":summary.get("review_execution")}))
@@ -253,6 +328,9 @@ def main(argv=None):
                  "model-resources","output-dir"):
         e.add_argument("--"+name,required=True)
     e.add_argument("--policy",choices=("reference","matched-baseline","candidate"),required=True)
+    e.add_argument("--expected-native-prompt-version")
+    e.add_argument("--request-audit", action="store_true",
+                   help="Emit private v3 request/response projections with full-checkpoint digests")
     for name in ("glossary","review-resource","visual-resource","asr-resource"):
         e.add_argument("--"+name)
     args=parser.parse_args(argv)
