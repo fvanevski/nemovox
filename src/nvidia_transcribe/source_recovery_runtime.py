@@ -282,43 +282,8 @@ def validate_interpretation(contract):
                              or selected[uid]["source_lineage"].get("native_occurrence_ids")!=expected_origins
                              for uid in outputs)):
             raise ValueError("Source interpretation decision lineage mismatch")
-    lexical = [d for d in ledger["decisions"] if d["kind"] == "lexical_correction"]
-    acquisition = ledger["acquisition"]
-    inputs = acquisition.get("lexical_inputs")
-    if lexical or inputs is not None:
-        if (not isinstance(inputs, dict) or inputs.get("policy") != policy.LEXICAL_POLICY
-                or acquisition.get("lexical_inputs_sha256") != policy.digest(inputs)
-                or acquisition.get("case_observations_sha256") != policy.digest(inputs["cases"])
-                or [c["window"] for c in inputs["cases"]] != acquisition.get("windows")
-                or len(inputs["cases"]) > policy.MAX_WINDOWS
-                or sum(c["window"]["end_sample"]-c["window"]["start_sample"]
-                       for c in inputs["cases"]) > policy.MAX_SECONDS*policy.RATE
-                or len(inputs["visual_receipts"]) > policy.MAX_LEXICAL_VISUAL):
-            raise ValueError("Lexical interpretation acquisition mismatch")
-        lexical_ids = {d["native_id"] for d in lexical}
-        # Translation/refinement add fields downstream. Reconstruct the
-        # native row only for rows not otherwise changed by source recovery.
-        before = [by_id[r["id"]] if r["id"] in by_id and
-                  (r["id"] in lexical_ids or not r.get("source_lineage")) else r for r in rows]
-        audit = []
-        expected = policy.lexical_challenges(base, before, inputs["cases"], inputs["speech"],
-                       acquisition["overlap_intervals"], inputs["music"], inputs["singing"], audit=audit)
-        if expected != inputs["challenges"] or audit != inputs["audit"]:
-            raise ValueError("Lexical challenge evidence mismatch")
-        pending = [c["native_id"] for c in expected if not c["acoustic_pair"]][:policy.MAX_LEXICAL_VISUAL]
-        if not set(inputs["visual_receipts"]) <= set(pending):
-            raise ValueError("Unbound lexical visual receipt")
-        expected_rows, expected_decisions = policy.apply_lexical(
-            base, before, expected, inputs["visual_receipts"])
-        expected_by_id = {r["id"]:r for r in expected_rows}
-        if expected_decisions != lexical or any(
-                row_projection([selected[uid]]) != row_projection([expected_by_id[uid]])
-                or any(selected[uid].get(k) != by_id[uid].get(k) for k in
-                       ("source_words","source_characters","source_unit_ids","unit_count",
-                        "timed_unit_count","untimed_unit_count","alignment_status",
-                        "raw_speaker_tag","local_speaker_id","chunk_indices"))
-                for uid in lexical_ids):
-            raise ValueError("Lexical interpretation decision mismatch")
+    from nvidia_transcribe.source_feedback import validate_feedback
+    validate_feedback(contract,base,ledger)
     quality=contract.get("source_quality") or {}
     if "source_recovery" in quality:
         summary=quality["source_recovery"]
@@ -348,8 +313,7 @@ def validate_interpretation(contract):
 
 
 def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
-                   resume=True, lexical_visual=False, visual_max_frames=6,
-                   visual_thinking_budget=1024):
+                   resume=True):
     if not configured(resources) or lifecycle is None or media_path is None:
         raise ValueError("Source recovery needs original media and admitted acoustic resources")
     validate_moss_contract(recording,media_path=media_path)
@@ -365,14 +329,9 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
     identities={role:worker_identity(resources[role]) for role in
                 ("source_overlap","source_challenger",*OPTIONAL_ROLES) if resources.get(role)}
     identities["asr"]=_resource_identity(resources["asr"])
-    visual_resource = resources.get("visual_inspection") if lexical_visual else None
     binding={"policy":policy.POLICY,"source_identity":_source_identity(recording),
              "activity_identity":policy.digest(activity),"resources":identities,
-             "code":{"runtime":sha(__file__),"policy":sha(policy.__file__)},
-             "lexical_visual": {"resource":visual_resource.fingerprint(),
-                 "max_frames":visual_max_frames,"thinking_budget":visual_thinking_budget,
-                 "provider_sha256":sha(Path(__file__).with_name("review_evidence.py"))}
-                 if visual_resource is not None else None}
+             "code":{"runtime":sha(__file__),"policy":sha(policy.__file__)}}
     run=root/policy.digest(binding)[:32]
     run.mkdir(exist_ok=True)
     marker=run/"inputs.json"
@@ -481,50 +440,6 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 atomic(run/"voice-advice.json",{"target_ids":[r["id"] for r in targets],
                                                 "profiles":voice_profiles,
                                                 "advice":advice,"decisions":voice_decisions})
-            lexical_audit = []
-            challenges = policy.lexical_challenges(recording, rows, cases, tracks["speech"],
-                            overlaps, tracks["music"], tracks["singing"], audit=lexical_audit)
-            visual_receipts = {}
-            pending = [c for c in challenges if not c["acoustic_pair"]][:policy.MAX_LEXICAL_VISUAL]
-            if pending and visual_resource is not None:
-                from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
-                from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION
-                from nvidia_transcribe.resource_lifecycle import managed_text_client
-                # The existing model lease is lazy; no-video media does not
-                # start a text/vision service. No separate inference cache.
-                with managed_text_client(lifecycle, visual_resource, timeout_s=600,
-                                         wire_protocol="ninfer_messages") as client:
-                    provider = ReviewEvidenceProvider(media_path=media_path, contract=recording,
-                        lifecycle=lifecycle, review_resource=visual_resource,
-                        visual_resource=visual_resource, acoustic_resource=None, review_client=client,
-                        max_frames=visual_max_frames, visual_thinking_budget=visual_thinking_budget)
-                    for challenge in pending:
-                        uid = challenge["native_id"]
-                        request = {"kind":"visual","reference_id":uid,
-                                   "question":CAPTION_QUESTION,"focus":CAPTION_FOCUS}
-                        path = run / ("lexical-visual-" + policy.digest(uid)[:20] + ".json")
-                        marker = {"provider":provider.identity,"challenge":policy.digest(challenge)}
-                        if resume and path.is_file():
-                            stored = read(path)
-                            if stored.get("binding") != marker:
-                                raise ValueError("Lexical visual checkpoint binding mismatch")
-                            receipt = stored["receipt"]
-                            if receipt.get("status") == "observed":
-                                provider.validate_retained_visual(receipt)
-                                if (receipt.get("provider") != provider.identity or receipt.get("request") != request
-                                        or receipt.get("target_id") != uid):
-                                    raise ValueError("Lexical visual receipt identity mismatch")
-                            else:
-                                receipt = provider.collect(uid, request)
-                        else:
-                            receipt = provider.collect(uid, request)
-                        atomic(path, {"binding":marker,"receipt":receipt})
-                        visual_receipts[uid] = receipt
-            rows, lexical_decisions = policy.apply_lexical(recording, rows, challenges, visual_receipts)
-            decisions.extend(lexical_decisions)
-            lexical_inputs = {"policy":policy.LEXICAL_POLICY,"cases":cases,
-                "speech":tracks["speech"],"music":tracks["music"],"singing":tracks["singing"],
-                "challenges":challenges,"audit":lexical_audit,"visual_receipts":visual_receipts}
         finally:
             for crop in crops:
                 crop.unlink(missing_ok=True)
@@ -534,12 +449,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         actual=(_resource_identity(resources[role]) if role=="asr" else worker_identity(resources[role]))
         if actual!=identity:
             raise ValueError("Source recovery resource changed during acquisition")
-    if visual_resource is not None and visual_resource.fingerprint()!=binding["lexical_visual"]["resource"]:
-        raise ValueError("Lexical visual resource changed during acquisition")
     acquisition={"binding_sha256":policy.digest(binding),"windows":windows,"deferred":deferred,
                  "case_observations_sha256":policy.digest(cases),
-                 "lexical_inputs":lexical_inputs,
-                 "lexical_inputs_sha256":policy.digest(lexical_inputs),
                  "moss_dispositions":[{"case_id":c["window"]["id"],
                     "observation":c["moss_disposition"]} for c in cases],
                  "overlap_intervals":overlaps,"voice_advice":advice,"voice_profiles":voice_profiles,
@@ -552,10 +463,6 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 result["source_interpretation"]["selected_source_sha256"],
             "source_recovery":{"policy":policy.POLICY,"window_count":len(windows),
                 "deferred_nomination_count":len(deferred),"decisions":decisions,
-                "lexical_challenge_count":len(challenges),
-                "lexical_visual_attempt_count":len(visual_receipts),
-                "lexical_unresolved_ids":[c["native_id"] for c in challenges
-                    if not any(d["native_id"]==c["native_id"] for d in lexical_decisions)],
                 "moss_dispositions":[{"case_id":c["window"]["id"],
                      "status":c["moss_disposition"]["status"],
                      "nonlexical_count":len(c["moss_disposition"]["nonlexical_spans"])}

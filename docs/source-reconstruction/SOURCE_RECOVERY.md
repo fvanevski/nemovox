@@ -83,36 +83,28 @@ identity or device failures remain hard failures. Ordinary MOSS crops use the ex
 per-crop managed acquisition; this preserves the accepted native worker and
 avoids a speculative new persistent GPU lifecycle.
 
-### Issue #37 lexical-challenge candidate (qualification pending)
+### Contextual source feedback (candidate; empirical qualification pending)
 
-The existing acoustic window inventory additionally admits up to three newly
-allocated local near-variant lexical probes, sharing the unchanged 12-window,
-180-second and 24-second-per-window ceilings. Near variants are uncalibrated
-nomination signals, not error findings. All existing fully covering crop
-observations may supply an isolated full-occurrence lexical challenge.
-Only a localized alternative with exact independent acoustic agreement and
-strong temporal correspondence is eligible; ambiguous, overlapping,
-singing-contaminated, partial and conflicting observations abstain. Music
-alone does not veto two matching acoustic observations; materially
-music-masked single-acoustic hypotheses remain unresolved.
-If the independent acoustic alternative is eligible but the authenticated MOSS
-crop supplies no competing lexical observation, at most two optional caption
-requests may corroborate it using the existing managed visual provider. These
-requests require ordinary review-evidence opt-in and a configured visual
-resource; no additional model, full-media scan or caption-first path. Full
-literal matching, exclusive temporal association and at least two distinct
-supporting frames are required. Missing or conflicting caption evidence never
-authorizes a replacement. The caption-only sampling policy spends the same
-frame budget inside the event. These are conservative experimental thresholds,
-not calibrated speech truth.
-
-The interpretation ledger records bounded input observations, challenges,
-optional visual receipts and a digest; offline admission re-derives lexical
-decisions. Native text, event ID, speaker and timing remain intact in the native
-ledger, while the selected source wording enters normal dedicated MT. No
-word times or speaker identities are invented. Report observed lexical
-alternatives, abstentions, scheduler displacement, added visual calls,
-actual incremental utility and downstream cache behavior before promotion.
+The ordinary recovery scheduler and admission operations are unchanged. A
+completed managed contextual review may nominate localized source uncertainty
+through its actual source-language visual or same-model acoustic observations.
+Only unique anchored literal alternatives associated with an unchanged
+isolated native occurrence enter a bounded independent CPU acoustic challenge
+(up to four exact parent-PCM crops and 48 seconds, no extra vision requests).
+Caption fragments and independent segments can support localized substitutions
+without whole-event literal equality. A conflicting observed alignment or
+unanchored replacement abstains. No caption-only admission, inferred word
+times, speaker reassignment or full-media caption scan. Thresholds are
+experimental, not calibrated confidence. The existing recovery ledger retains
+native rows, actual receipt/crop provenance, selected wording and replayable
+feedback decisions. If and only if a correction is admitted, dedicated MT
+consumes the new selected source; compatible unchanged Riva keys remain
+reusable, while the existing recording-wide review context is recomputed once
+under new source-bound identities. No recursive feedback round. The prior
+review is provisional and its English is not carried into final selection.
+Review-disabled, evidence-disabled and unconfigured recovery routes remain
+unchanged. The retained caption seek improvement uses the same frame budget
+inside the target occurrence. See the Slice 3 handoff for qualification.
 
 ## Private resource bindings
 
