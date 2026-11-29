@@ -30,3 +30,11 @@ def test_plan_expands_reserved_and_acquisition_targets_to_atomic_candidates():
     assert "reserved_comparison_window_1" in by_id[ids[1]]
     assert {"prior_visual_acquisition","referent_change_candidate"}<=set(by_id[ids[2]])
     assert by_id[ids[3]]==["documented_development_case"]
+
+    bounded = select_targets(contract, [(2.5, 2.9)], [ids[3]], explicit_only=True)
+    assert bounded == [
+        {"id": ids[0], "reasons": ["connected_allocation_member"]},
+        {"id": ids[1], "reasons": ["reserved_comparison_window_1"]},
+        {"id": ids[3], "reasons": ["documented_development_case"]},
+    ]
+    assert ids[2] not in {entry["id"] for entry in bounded}

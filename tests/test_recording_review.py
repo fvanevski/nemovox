@@ -426,6 +426,89 @@ def test_caption_interpretation_is_bound_to_source_and_comparative_selection(tmp
     assert summary["cache_hits"]==2
 
 
+def test_comparison_sees_uncited_associated_lexical_counterevidence(tmp_path):
+    """Actual native proposal -> supplement -> keyed comparator -> resume path.
+
+    A model may omit a citation even after seeing a lexical observation.
+    Neither losing the counterevidence nor automatically treating it as
+    accepted source wording is justified by that omission.
+    """
+    rows = [row(0, "第三组。", "Third group."), row(1, "走吧。", "Let's go.")]
+    a, b = [r["id"] for r in rows]
+
+    class CounterevidenceProvider(Provider):
+        def collect(self, uid, request):
+            self.requests.append((uid, request))
+            cap = {"caption_id": "visible-counter", "literal_text": "第二组",
+                   "text_kind": "dialogue_caption", "source_language_match": True,
+                   "frame_ids": ["f1"], "related_occurrence_ids": [a],
+                   "uncertainty": "", "independently_confirmed": False}
+            body = {"frames": [{"id": "f1", "requested_seek_s": .5,
+                                "sha256": "a"*64}],
+                    "observations": [], "visible_text": [cap,
+                        {**cap, "caption_id": "other-text", "text_kind": "other_text"},
+                        {**cap, "caption_id": "wrong-language", "source_language_match": False},
+                        {**cap, "caption_id": "other-occurrence", "related_occurrence_ids": [b]}],
+                    "focus": "text"}
+            return {"target_id": uid, "request": request, "provider": self.identity,
+                    "status": "observed", "kind": "visual", **body,
+                    "observation_sha256": digest(body)}
+
+    provider = CounterevidenceProvider()
+
+    def propose(t, payload):
+        if t["utterance_id"] == b:
+            return {"corrected_text": "Let's go."}
+        if "supplementary_observations" in payload:
+            # An alternative English wording, but no caption citation.
+            return {"corrected_text": "The third team.", "caption_evidence_ids": []}
+        return {"corrected_text": "The third team.", "evidence_request": {
+            "kind": "visual", "reference_id": a, "question": "Read visible dialogue.",
+            "reason": "A different group number would alter the instruction.", "focus": "text"}}
+
+    def compare(payload, kw):
+        assert payload["caption_interpretations"] == []
+        assert payload["caption_literal_alternatives"] == {a: [{
+            "caption_id": "visible-counter", "literal_text": "第二组",
+            "uncertainty": "", "related_occurrence_ids": [a]}]}
+        assert payload["supplementary_observations"][0]["visible_text"][0]["caption_id"] == "visible-counter"
+        return decisions(payload, "original")
+
+    cp = tmp_path/"review.json"
+    client = Model(propose, compare)
+    out, report = run(rows, client, evidence_provider=provider, checkpoint_path=cp)
+    assert report["status"] == "completed"
+    assert len(provider.requests) == 1
+    assert out[0]["translated_text"] == rows[0]["machine_translated_text"]
+    assert out[0]["source_text"] == rows[0]["source_text"]
+    assert "translation_review_caption_interpretation" not in out[0]
+    assert out[1]["translated_text"] == rows[1]["translated_text"]
+    replay = Model(propose, compare)
+    again, summary = run(rows, replay, evidence_provider=provider, checkpoint_path=cp)
+    assert again == out and not replay.calls and len(provider.requests) == 1
+    assert summary["cache_hits"] == 2
+
+
+def test_keyed_comparison_keeps_uncited_cross_target_receipt():
+    from nvidia_transcribe.review_execution import comparison_messages
+    # A receipt collected for one target can contain a frame associated with
+    # another. Keyed subset recovery must retain that receipt for the owner.
+    cap = {"caption_id": "v", "literal_text": "Second", "related_occurrence_ids": ["a"]}
+    data = {"comparisons": [{"utterance_id": "a"}, {"utterance_id": "b"}],
+            "passage_checks": [], "caption_interpretations": [],
+            "caption_literal_alternatives": {"a": [cap], "b": []},
+            "supplementary_observations": [
+                {"target_id": "b", "visible_text": [cap], "provider": {"policy": "test"}},
+                {"target_id": "b", "visible_text": [{"caption_id": "unrelated"}]}]}
+    messages = [{"role": "system", "content": "Compare."},
+                {"role": "user", "content": json.dumps(data)}]
+    result, _, _ = comparison_messages(messages, ["a"], recovery=True)
+    projected = json.loads(result[-1]["content"])
+    assert projected["caption_literal_alternatives"] == {"a": [cap]}
+    assert projected["supplementary_observations"] == [{"target_id": "b", "visible_text": [cap]}]
+    assert json.loads(messages[-1]["content"]) == data
+
+
 def test_caption_references_reject_wrong_occurrence_wrong_language_and_logo():
     from nvidia_transcribe.translation_review import _caption_references, ProposalDecisionError
     caption={"caption_id":"v1","text_kind":"dialogue_caption","source_language_match":True,
