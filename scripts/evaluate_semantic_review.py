@@ -199,6 +199,21 @@ def run(args):
               "plan_sha256":args.plan_sha256,
               "review_resource":review.fingerprint(),"visual_resource":visual.fingerprint(),
               "acoustic_resource":acoustic.fingerprint(),"glossary_digest":gl.digest()}
+    feedback_args=(args.feedback_canonical,args.feedback_canonical_sha256,args.feedback_recovery_dir)
+    if any(feedback_args) and not all(feedback_args):
+        raise ValueError("Feedback evaluation requires canonical contract, hash and recovery input directory")
+    if all(feedback_args):
+        if args.policy!="candidate":
+            raise ValueError("Only the candidate has contextual source feedback")
+        verify(args.feedback_canonical,args.feedback_canonical_sha256)
+        manifest["feedback_canonical_sha256"]=args.feedback_canonical_sha256
+        if bool(args.feedback_mt_checkpoint)!=bool(args.feedback_mt_checkpoint_sha256):
+            raise ValueError("MT checkpoint requires a path and digest")
+        if args.feedback_mt_checkpoint:
+            verify(args.feedback_mt_checkpoint,args.feedback_mt_checkpoint_sha256)
+            manifest["feedback_mt_checkpoint_sha256"]=args.feedback_mt_checkpoint_sha256
+    elif args.feedback_mt_checkpoint or args.feedback_mt_checkpoint_sha256:
+        raise ValueError("MT checkpoint is only applicable to feedback")
     marker=out/"evaluation-inputs.json"
     if marker.exists() and read(marker)!=manifest:
         raise ValueError("Evaluation output directory belongs to another run")
@@ -228,6 +243,82 @@ def run(args):
     connected_units.validate_selected_units(result,require_complete=True)
     write(out/"selected-results.json",selected)
     write(out/"review-summary.json",summary)
+    if all(feedback_args) and summary["status"]=="completed" and summary["reviewed"]==len(ids):
+        # Diagnostic selection uses the very same production admission
+        # mechanism on actual review receipts, not forced caption or oracle
+        # nominations. Full recording context remains read-only in this arm.
+        from nvidia_transcribe.source_feedback import recover_feedback
+        from nvidia_transcribe.source_recovery_runtime import row_projection, validate_interpretation
+        canonical=read(args.feedback_canonical)
+        validate_interpretation(canonical)
+        if (canonical.get("source_interpretation") is None
+                or row_projection(canonical["utterances"])!=row_projection(rows)
+                or canonical["source"]!=baseline["source"]
+                or canonical["native_dialogue"]!=baseline["native_dialogue"]
+                or canonical["source_interpretation"]!=baseline.get("source_interpretation")):
+            raise ValueError("Canonical contract does not bind matched baseline source")
+        receipts=summary.get("supplementary_evidence",[])
+        if any(r.get("provider")!=provider.identity or r.get("target_id") not in ids for r in receipts):
+            raise ValueError("Feedback evidence escaped matched selection or provider")
+        corrected,feedback=recover_feedback(canonical,receipts=receipts,media_path=args.media,
+            resources={"source_challenger":resources.resolve("source_challenger")},
+            output_dir=out,recovery_input_dir=args.feedback_recovery_dir)
+        write(out/"feedback-result.json",feedback)
+        if feedback["status"]=="admitted":
+            write(out/"feedback-canonical.contract.json",corrected)
+            from nvidia_transcribe.refinement import RefinementConfig, refine_utterances_with_text_model
+            from nvidia_transcribe.translation import TranslationConfig, translate_utterances
+            from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
+            import shutil
+            riva=resources.resolve("riva_translation",require_local_paths=True)
+            if (baseline["translation"]["backend"]!="riva"
+                    or baseline["translation"]["resource_fingerprint"]!=riva.fingerprint()):
+                raise ValueError("Feedback evaluation primary MT resource mismatch")
+            clean,_=refine_utterances_with_text_model(corrected["utterances"],
+                source_language=corrected["source_language"],config=RefinementConfig(backend="off",profile="off"),
+                glossary=gl)
+            clean=bind_review_uncertainty(clean,corrected["source_quality"])
+            checkpoint=out/"feedback-translation.checkpoint.json"
+            if args.feedback_mt_checkpoint and not checkpoint.exists():
+                shutil.copyfile(args.feedback_mt_checkpoint,checkpoint)
+                verify(checkpoint,args.feedback_mt_checkpoint_sha256)
+            translated,mt_summary=translate_utterances(clean,source_language=corrected["source_language"],
+                config=TranslationConfig(backend="riva",style=cfg.style,target_language=cfg.target_language,
+                    resource_fingerprint=riva.fingerprint(),riva_model_path=riva.checkpoint_path,
+                    riva_python=riva.worker_python,riva_device=riva.device or "cuda:0",connected_hypotheses=True),
+                glossary=gl,lifecycle=manager,riva_resource_name=riva.name,checkpoint_path=checkpoint)
+            translated=bind_review_uncertainty(translated,corrected["source_quality"])
+            final_ids=ids|{r["id"] for r in translated if
+                (r.get("source_lineage") or {}).get("kind")=="corroborated_lexical_correction"}
+            for group in connected_units.groups(translated):
+                group_ids={connected_units.uid(translated[i]) for i in group}
+                if group_ids&final_ids:
+                    final_ids.update(group_ids)
+            with managed_text_client(manager,review,timeout_s=cfg.timeout_s,
+                    reasoning_effort=cfg.reasoning_effort,wire_protocol=cfg.wire_protocol) as client:
+                updated_provider=ReviewEvidenceProvider(media_path=args.media,contract=corrected,lifecycle=manager,
+                    review_resource=review,visual_resource=visual,acoustic_resource=acoustic,review_client=client,
+                    max_frames=control["visual_max_frames"],visual_thinking_budget=control["visual_thinking_budget"],
+                    presentation_observations=observations)
+                final,final_summary=review_translated_utterances(translated,
+                    source_language=corrected["source_language"],config=cfg,glossary=gl,text_client=client,
+                    checkpoint_path=out/"translation-review.checkpoint.json",
+                    target_utterance_ids=final_ids,evidence_provider=updated_provider)
+            if (row_projection(final)!=row_projection(corrected["utterances"])
+                    or any(r["machine_translated_text"]!=t["machine_translated_text"]
+                           for r,t in zip(final,translated))):
+                raise ValueError("Final review changed selected source or dedicated MT")
+            connected_units.validate_selected_units(final)
+            write(out/"feedback-mt-summary.json",mt_summary)
+            write(out/"feedback-review-summary.json",final_summary)
+            write(out/"feedback-selected-results.json",
+                  [{"id":r["id"],"after":r} for r in final if r["id"] in final_ids])
+            if final_summary["status"]!="completed" or final_summary["reviewed"]!=len(final_ids):
+                return 1
+        verify(args.feedback_canonical,args.feedback_canonical_sha256)
+    verify(args.baseline,plan["baseline_sha256"])
+    verify(args.plan,args.plan_sha256)
+    subprocess.run(["git","-C",str(root),"diff","--quiet","HEAD","--"],check=True)
     print(json.dumps({"selected":len(selected),"status":summary["status"],
                      "reviewed":summary["reviewed"],"api_calls":summary["api_calls"],
                      "elapsed_s":summary["elapsed_s"],"execution":summary.get("review_execution")}))
@@ -253,7 +344,9 @@ def main(argv=None):
                  "model-resources","output-dir"):
         e.add_argument("--"+name,required=True)
     e.add_argument("--policy",choices=("reference","matched-baseline","candidate"),required=True)
-    for name in ("glossary","review-resource","visual-resource","asr-resource"):
+    for name in ("glossary","review-resource","visual-resource","asr-resource",
+                 "feedback-canonical","feedback-canonical-sha256","feedback-recovery-dir",
+                 "feedback-mt-checkpoint","feedback-mt-checkpoint-sha256"):
         e.add_argument("--"+name)
     args=parser.parse_args(argv)
     return freeze(args) if args.command=="freeze" else run(args)

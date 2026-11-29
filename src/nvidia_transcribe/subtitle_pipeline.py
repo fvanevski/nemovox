@@ -443,11 +443,14 @@ def generate_subtitles(
                 first_review = review_summary
                 receipts = first_review.get("supplementary_evidence",[])
                 if receipts:
+                    if any(r.get("provider")!=evidence_provider.identity for r in receipts):
+                        raise ValueError("Source feedback review provider identity mismatch")
                     corrected, feedback_summary = recover_feedback(contract, receipts=receipts,
                         media_path=media_path,resources=lifecycle_resources,output_dir=out_dir,
                         resume=cfg.resume)
                     if feedback_summary["status"]=="admitted":
                         (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
+                        initial_mt=trans_summary
                         contract=corrected
                         _atomic_write(out_dir / "source-quality.json", json.dumps(
                             contract["source_quality"],ensure_ascii=False,indent=2))
@@ -479,6 +482,7 @@ def generate_subtitles(
                         # Complete context/discourse identity changed: re-use
                         # the ordinary reviewer with new source-bound keys.
                         # This is at most one additional review, not a loop.
+                        _event("review","running","Reviewing updated source context")
                         with _text_stage("translation_review") as stage_client:
                             evidence_provider=ReviewEvidenceProvider(media_path=media_path,contract=contract,
                                 lifecycle=lifecycle,review_resource=review_resource,
@@ -491,6 +495,7 @@ def generate_subtitles(
                                 glossary=gl,text_client=stage_client,
                                 checkpoint_path=out_dir/"translation-review.checkpoint.json",
                                 resume=cfg.resume_translation_review,evidence_provider=evidence_provider)
+                        review_summary["pre_feedback_primary_mt"]=initial_mt
                         review_summary["pre_feedback_review"]={
                             "status":first_review["status"],"api_calls":first_review.get("api_calls"),
                             "review_execution":first_review.get("review_execution"),

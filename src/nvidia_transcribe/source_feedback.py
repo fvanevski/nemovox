@@ -17,7 +17,6 @@ import unicodedata
 from nvidia_transcribe import source_recovery as p
 from nvidia_transcribe.recording_context import digest as review_digest
 from nvidia_transcribe.review_execution import visual_digest
-from nvidia_transcribe.caption_context import CAPTION_FOCUS
 
 POLICY = "contextual-source-feedback/v1"
 MAX_CROPS = 4
@@ -144,6 +143,9 @@ def receipt_fragments(contract, receipt, row):
             or provider.get("source_language")!=contract["source_language"]
             or provider.get("selected_audio_stream")!=contract["source"]["selected_audio_stream"]
             or provider.get("duration_s")!=contract["native_dialogue"]["decoded_duration_s"]
+            or provider.get("selected_source_sha256") != (
+                contract["source_interpretation"]["selected_source_sha256"]
+                if contract["source_interpretation"]["decisions"] else None)
             or not provider.get("available") or not provider.get("enabled")
             or receipt.get("target_id") not in {r["id"] for r in contract["utterances"]}):
         return []
@@ -155,7 +157,9 @@ def receipt_fragments(contract, receipt, row):
             return []
         frames=receipt.get("frames",[])
         by_frame={f["id"]:f for f in frames}
-        if (not 1<=len(frames)<=8 or len(by_frame)!=len(frames)
+        limit=provider.get("max_frames")
+        if (type(limit) is not int or not 3<=limit<=8
+                or not 1<=len(frames)<=limit or len(by_frame)!=len(frames)
                 or any(not sha_value(f.get("sha256")) or not finite(f.get("requested_seek_s"))
                        or not 0<=f["requested_seek_s"]<=provider["duration_s"] for f in frames)):
             return []
@@ -176,6 +180,7 @@ def receipt_fragments(contract, receipt, row):
             if (lit.get("source_language_match") is not True or lit.get("uncertainty")!=""
                     or lit.get("related_occurrence_ids")!=[uid]
                     or lit.get("reference_occurrence_id")!=uid
+                    or lit.get("independently_confirmed") is not False
                     or lit.get("frame_sha256")!=[by_frame[fid]["sha256"] for fid in ids]
                     or len(inside)!=len(ids) or absent.intersection(ids)
                     or not isinstance(lit.get("literal_text"),str) or not keys(lit["literal_text"])):
@@ -203,7 +208,8 @@ def receipt_fragments(contract, receipt, row):
             return []
         native=body["native_dialogue"] or {}
         model=body["model_receipt"] or {}
-        if (model.get("adapter")!="moss_events" or native.get("event_count")!=len(body["observations"])
+        if (model.get("adapter")!="moss_events" or native.get("schema")!="nemovox-native-dialogue/v1"
+                or native.get("event_count")!=len(body["observations"])
                 or not sha_value(native.get("generation_sha256"))
                 or not sha_value(native.get("audio_sha256"))):
             return []
@@ -303,7 +309,10 @@ def adjudicate(contract, planned, independent):
         good=[r for r in projected if -.85<=r["avg_logprob"] and 0<=r["no_speech_prob"]<=.35
               and p.looks_source(r["source_text"],contract["source_language"])]
         iv=[target["start_sample"]/p.RATE,target["end_sample"]/p.RATE]
-        acoustic=fragment_alignments(source,acoustic_fragments(good,iv))
+        fragments=acoustic_fragments(good,iv)
+        # Overlapping independent segments are ambiguous, not separate votes.
+        acoustic=([] if any(a["end"]>b["start"]+.001 for a,b in zip(fragments,fragments[1:]))
+                  else fragment_alignments(source,fragments))
         nominations=[a for obs in target["observations"] for a in obs["alignments"]]
         possible={edit_key(e):e for a in nominations for e in a["edits"]}
         acoustic_keys={edit_key(e) for a in acoustic for e in a["edits"]}
@@ -393,6 +402,22 @@ def validate_feedback(contract, base, ledger):
     if expected_plan!=record["plan"]:
         raise ValueError("Source feedback plan does not replay")
     acq=record["acquisition"]
+    recovery_binding=acq["recovery_binding"]
+    activity=acq["activity"]
+    worker_key=acq["worker_key"]
+    expected_key={"identity":acq["worker_identity"],"inputs":{"language":base["source_language"],
+                   "item_ids":[n["id"] for n in expected_plan["selected"]]},
+                  "pcm_sha256":acq["crop_sha256"]}
+    if (p.digest(recovery_binding)!=prior["acquisition"]["binding_sha256"]
+            or recovery_binding["source_identity"]!=ledger["native_source_identity"]
+            or recovery_binding["activity_identity"]!=p.digest(activity)
+            or activity["audio_sha256"]!=base["native_dialogue"]["audio_sha256"]
+            or activity["decoded_duration_s"]!=base["native_dialogue"]["decoded_duration_s"]
+            or activity["event_intervals"]!=record["tracks"]
+            or recovery_binding["resources"]["source_challenger"]!=acq["worker_identity"]
+            or worker_key!=expected_key
+            or acq["worker_raw_sha256"]!=p.digest({"device":"cpu","result":record["independent"]})):
+        raise ValueError("Source feedback original recovery/worker binding mismatch")
     if (acq["parent_audio_sha256"]!=base["native_dialogue"]["audio_sha256"]
             or acq["media_sha256"]!=base["source"]["content_sha256"]
             or acq["stream"]!=base["source"]["selected_audio_stream"]
@@ -400,6 +425,10 @@ def validate_feedback(contract, base, ledger):
             or not all(sha_value(v) for v in acq["crop_sha256"].values())
             or not acq.get("worker_identity")):
         raise ValueError("Source feedback acquisition identity mismatch")
+    if any(r.get("status")=="observed" and r.get("kind")=="acoustic"
+           and (r.get("model_receipt") or {}).get("resource_identity")!=recovery_binding["resources"]["asr"]
+           for r in record["receipts"]):
+        raise ValueError("Source feedback acoustic resource identity mismatch")
     rows,expected,audit=adjudicate(previous,expected_plan,record["independent"])
     if (expected!=decisions or audit!=record["audit"]
             or row_projection(rows)!=row_projection(contract["utterances"])):
@@ -414,15 +443,25 @@ def validate_feedback(contract, base, ledger):
                     raise ValueError("Source feedback changed native observation metadata")
 
 
-def recover_feedback(contract, *, receipts, media_path, resources, output_dir, resume=True):
+def recover_feedback(contract, *, receipts, media_path, resources, output_dir, resume=True,
+                     recovery_input_dir=None):
     """Use the existing recovery worker and exact parent PCM; no new model."""
     from nvidia_transcribe import source_recovery_runtime as rt
     from nvidia_transcribe.media import probe_media, extract_wav_segment
     from nvidia_transcribe.speech_activity import _normalize
     rt.validate_interpretation(contract)
     root=Path(output_dir)/"source-recovery"
+    input_root=Path(recovery_input_dir)/"source-recovery" if recovery_input_dir is not None else root
     native=contract["native_dialogue"]
-    activity=rt.read(root/"speech-activity.raw.json")
+    ledger=contract["source_interpretation"]
+    original_binding_sha=ledger["acquisition"]["binding_sha256"]
+    if not sha_value(original_binding_sha):
+        raise ValueError("Invalid source recovery binding identity")
+    recovery_binding=rt.read(input_root/original_binding_sha[:32]/"inputs.json")
+    if (p.digest(recovery_binding)!=original_binding_sha
+            or recovery_binding["source_identity"]!=ledger["native_source_identity"]):
+        raise ValueError("Source feedback original recovery binding mismatch")
+    activity=rt.read(input_root/"speech-activity.raw.json")
     key=activity["key"]
     if (key["audio_sha256"]!=native["audio_sha256"]
             or key["media_sha256"]!=contract["source"]["content_sha256"]
@@ -431,16 +470,25 @@ def recover_feedback(contract, *, receipts, media_path, resources, output_dir, r
         raise ValueError("Source feedback activity identity mismatch")
     normalized=_normalize(activity["raw"],duration=native["decoded_duration_s"],
                            audio_sha=native["audio_sha256"],identity=key["resource"])
-    if normalized!=activity["activity"]:
+    if (normalized!=activity["activity"]
+            or p.digest(normalized)!=recovery_binding["activity_identity"]):
         raise ValueError("Source feedback activity receipt mismatch")
     tracks=normalized["event_intervals"]
+    # The original review provider is bound to the selected source. A
+    # same-model crop also must use the actual admitted recovery ASR identity.
+    for receipt in receipts:
+        if (receipt.get("status")=="observed" and receipt.get("kind")=="acoustic"
+                and (receipt.get("model_receipt") or {}).get("resource_identity")
+                    != recovery_binding["resources"]["asr"]):
+            raise ValueError("Source feedback acoustic resource identity mismatch")
     planned=plan(contract,receipts,tracks)
     if not planned["selected"]:
         return contract,{"status":"no_nomination","plan":planned}
     resource=resources["source_challenger"]
     identity=rt.worker_identity(resource)
-    if resource.adapter!="whisper_challenger":
-        raise ValueError("Source feedback requires independent Whisper")
+    if (resource.adapter!="whisper_challenger"
+            or identity!=recovery_binding["resources"]["source_challenger"]):
+        raise ValueError("Source feedback independent worker identity changed")
     binding={"policy":POLICY,"source":contract["source_interpretation"]["selected_source_sha256"],
              "receipts_sha256":p.digest(receipts),"plan":planned,"activity_sha256":p.digest(normalized),
              "worker":identity,"code_sha256":rt.sha(__file__)}
@@ -469,7 +517,10 @@ def recover_feedback(contract, *, receipts, media_path, resources, output_dir, r
                 or rt.sha(media_path)!=contract["source"]["content_sha256"]
                 or any(rt.sha(item["path"])!=crops[item["id"]] for item in items)):
             raise ValueError("Source feedback media changed during acquisition")
-    acquisition={"parent_audio_sha256":native["audio_sha256"],
+    retained=rt.read(run/"independent.json")
+    acquisition={"recovery_binding":recovery_binding,"activity":normalized,
+                 "worker_key":retained["key"],"worker_raw_sha256":retained["digest"],
+                 "parent_audio_sha256":native["audio_sha256"],
                  "media_sha256":contract["source"]["content_sha256"],
                  "stream":contract["source"]["selected_audio_stream"],"crop_sha256":crops,
                  "worker_identity":identity,"binding_sha256":p.digest(binding)}
