@@ -102,3 +102,35 @@ def test_request_audit_preserves_real_request_and_omits_full_dialogue(tmp_path):
     cp.write_text(json.dumps(doc))
     with pytest.raises(ValueError,match="request digest mismatch"):
         request_audit(cp,{"a"})
+
+
+def test_public_request_audit_includes_failed_unadmitted_attempt(tmp_path):
+    import json
+    from nvidia_transcribe.recording_context import digest
+    from nvidia_transcribe.review_execution import ReviewProgress
+    from nvidia_transcribe.media import compute_file_sha256
+    from scripts.evaluate_semantic_review import main
+    cp=tmp_path/"review.json"
+    progress=ReviewProgress(cp,False)
+    record=progress.admit({"test":1},[],[])
+    payload={"target_utterances":[{"utterance_id":"a"}],
+             "recording_context":{"dialogue":[["private"]],"coverage":"complete"}}
+    key=progress.request(record,"proposal",
+        [{"role":"system","content":"Review."},{"role":"user","content":json.dumps(payload)}],
+        {},{"choices":[{"finish_reason":"length","message":{"content":""}}]})
+    progress.save()
+    contract=tmp_path/"translated.json"
+    contract.write_text(json.dumps({"utterances":[{"id":"a"}]}))
+    out=tmp_path/"audit.json"
+    assert main(["audit","--checkpoint",str(cp),"--checkpoint-sha256",compute_file_sha256(cp),
+                 "--contract",str(contract),"--contract-sha256",compute_file_sha256(contract),
+                 "--output",str(out)])==0
+    audit=json.loads(out.read_text())
+    assert audit["missing_entry_ids"]==["a"]
+    batch,=audit["batches"]
+    assert batch["attempted_ids"]==["a"] and batch["selected_ids"]==[]
+    receipt,=batch["requests"]
+    assert receipt["request_sha256"]==key
+    assert receipt["response"][0]["finish_reason"]=="length"
+    assert receipt["response_sha256"]==digest(receipt["response"])
+    assert "recording_context" not in receipt["payload_projection"]

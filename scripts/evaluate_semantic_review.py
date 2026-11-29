@@ -162,15 +162,23 @@ def request_audit(checkpoint, selected_ids):
             raise ValueError("Review progress digest mismatch in audit")
         entries = record.get("entries") or {}
         owners = sorted(requested.intersection(entries))
-        if not owners:
-            continue
-        seen.update(owners)
-        requests = []
+        # Exhausted/invalid proposals may have requests but no admitted
+        # entries. Preserve their target binding and actual failure receipt.
+        decoded = []
+        attempted = set(owners)
         for key, request in record["requests"].items():
             if digest(request) != key:
                 raise ValueError("Review request digest mismatch in audit")
+            payload = json.loads(request["messages"][-1]["content"])
+            attempted.update(t["utterance_id"] for t in payload.get("target_utterances", []))
+            decoded.append((key, request, payload))
+        attempted = sorted(requested.intersection(attempted))
+        if not attempted:
+            continue
+        seen.update(owners)
+        requests = []
+        for key, request, payload in decoded:
             messages = request["messages"]
-            payload = json.loads(messages[-1]["content"])
             recording = payload.pop("recording_context", None)
             context = None if recording is None else {
                 "sha256": digest(recording), "representation": recording.get("representation"),
@@ -191,7 +199,7 @@ def request_audit(checkpoint, selected_ids):
                 "diagnostics": request.get("diagnostics", {})})
         batches.append({"batch_key": batch_key, "record_sha256": wrapped["sha256"],
             "context_sha256": record["context_sha256"], "selected_ids": owners,
-            "requests": requests,
+            "attempted_ids": attempted, "requests": requests,
             "entries": {uid: entries[uid] for uid in owners}})
     return {"schema": "nemovox-review-request-audit/v1",
             "checkpoint_sha256": compute_file_sha256(checkpoint),
@@ -309,6 +317,26 @@ def run(args):
     return 0 if summary["status"]=="completed" and summary["reviewed"]==len(ids) else 1
 
 
+def audit_public(args):
+    """Project an existing public run's actual review requests, without inference."""
+    ids = list(args.include)
+    binding = {"checkpoint_sha256": verify(args.checkpoint, args.checkpoint_sha256)}
+    if args.contract:
+        if not args.contract_sha256:
+            raise ValueError("Contract digest required")
+        binding["contract_sha256"] = verify(args.contract, args.contract_sha256)
+        rows = read(args.contract)["utterances"]
+        ids.extend(connected_units.uid(row) for row in rows)
+    elif args.contract_sha256:
+        raise ValueError("Contract required with contract digest")
+    if not ids or any(not isinstance(uid, str) or not uid for uid in ids):
+        raise ValueError("Explicit occurrence IDs or a hashed contract required")
+    audit = request_audit(args.checkpoint, set(ids))
+    audit["binding"] = binding
+    write(args.output, audit)
+    return 0
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="command",required=True)
@@ -333,7 +361,15 @@ def main(argv=None):
                    help="Emit private v3 request/response projections with full-checkpoint digests")
     for name in ("glossary","review-resource","visual-resource","asr-resource"):
         e.add_argument("--"+name)
+    a=sub.add_parser("audit", help="Project existing private public-workflow review requests")
+    for name in ("checkpoint", "checkpoint-sha256", "output"):
+        a.add_argument("--"+name, required=True)
+    a.add_argument("--contract")
+    a.add_argument("--contract-sha256")
+    a.add_argument("--include", action="append", default=[])
     args=parser.parse_args(argv)
+    if args.command=="audit":
+        return audit_public(args)
     return freeze(args) if args.command=="freeze" else run(args)
 
 
