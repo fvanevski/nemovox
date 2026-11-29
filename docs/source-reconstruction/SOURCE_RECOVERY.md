@@ -108,6 +108,27 @@ selection, semantic roles, evidence weighting and terminology consistency
 are successor #38 work. See the current issue qualification record for
 scoped evidence and residuals; historical candidates remain in Git history.
 
+## Native semantic selection (issue #38 candidate)
+
+The source-first proposal, supplementary reconsideration and existing
+comparative decision share proposition/evidence guidance: preserve
+conditional scope, polarity, modality, agency and referents rather than
+surface wording; voice attribution is not grammatical subject or actor
+proof. The comparator judges the exact primary and candidate allocation,
+not a third translation. Occurrence-admissible literal alternatives are
+projected separately from actual proposal citations, including uncited
+alternatives in the same acquisition unit. They do not create source
+corrections or retroactive citations. Relevant same-batch term hypotheses
+survive bounded comparison subset/recovery as context-only records,
+never as accepted interpretations. Existing exact-anchor admission and
+selected-only discourse ledger remain authoritative. Routing favors a
+discriminating modality, including captions for lexical alternatives
+when plausible. No additional model pass, output schema obligation,
+acquisition budget, source-admission path or persistent glossary is
+introduced. Native review policy v17 invalidates incompatible v16
+progress; current compatible resume remains supported. Semantic benefit
+must be measured from matched outcomes, not inferred from prompts.
+
 ## Private resource bindings
 
 Extend a private COPY of the accepted host model-resource JSON, preserving

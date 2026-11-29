@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.recording_context import digest, term_applies
 
 
 SCHEMA = "native-review-progress/v3"
@@ -183,9 +183,25 @@ def comparison_messages(messages, ids, *, recovery=False):
     del data["passage_checks"]
     data["caption_interpretations"]=[x for x in data["caption_interpretations"] if x["id"] in owned]
     if "candidate_discourse_terms" in data:
-        data["candidate_discourse_terms"]=[x for x in data["candidate_discourse_terms"]
-                                           if x["id"] in owned]
+        # Other decisions' relevant hypotheses remain context, never verdict
+        # owners or accepted ledger entries, including during recovery.
+        targets=[row for row in data["complete_target_passage"]
+                 if row["utterance_id"] in owned]
+        terms=[]
+        for record in data["candidate_discourse_terms"]:
+            if record["id"] in owned:
+                terms.append(record)
+            else:
+                relevant=[term for term in record["terms"]
+                          if any(term_applies(term,t) for t in targets)]
+                if relevant:
+                    terms.append({**record,"terms":relevant,"context_only":True})
+        data["candidate_discourse_terms"]=terms
     cited={v for x in data["caption_interpretations"] for v in x["caption_ids"]}
+    if "caption_alternatives" in data:
+        data["caption_alternatives"]=[x for x in data["caption_alternatives"] if x["id"] in owned]
+        cited.update(cap["caption_id"] for x in data["caption_alternatives"]
+                     for cap in x["alternatives"])
     data["supplementary_observations"]=[x for x in data["supplementary_observations"]
         if x.get("target_id") in owned or any(v["caption_id"] in cited for v in x.get("visible_text",[]))]
     # Strip transport/usage metadata, retain exact observation content and

@@ -180,21 +180,23 @@ def supported_terms(item, target, all_rows):
     return result[:4]
 
 
+def term_applies(term, t):
+    """Literal/citation relevance, not proof of same sense or identity."""
+    info=term.get("interpretation") or {}
+    # A pronoun/referent hypothesis belongs to cited contextual occurrences;
+    # do not propagate it just because the same pronoun appears elsewhere.
+    if info.get("kind")=="referent":
+        return t["utterance_id"] in term["reference_ids"]
+    aliases=[m["source"] for m in info.get("mentions",[]) if m["relation"]=="alias"]
+    alternative=info.get("source_alternative") if term.get("caption_evidence_ids") else None
+    return (t["utterance_id"] in term["reference_ids"] or
+            any(literal and literal in t["source_text"]
+                for literal in [term["source"],*aliases,alternative]))
+
+
 def relevant_terms(ledger, targets, limit=32, max_bytes=16000):
-    # Never apply a global string replacement. Supply conflicting interpretations
-    # as alternatives, restricted to literally present mentions.
-    def applies(term,t):
-        info=term.get("interpretation") or {}
-        # A pronoun/referent hypothesis belongs to cited contextual occurrences;
-        # do not propagate it just because the same pronoun appears elsewhere.
-        if info.get("kind")=="referent":
-            return t["utterance_id"] in term["reference_ids"]
-        aliases=[m["source"] for m in info.get("mentions",[]) if m["relation"]=="alias"]
-        alternative=info.get("source_alternative") if term.get("caption_evidence_ids") else None
-        return (t["utterance_id"] in term["reference_ids"] or
-                any(literal and literal in t["source_text"]
-                    for literal in [term["source"],*aliases,alternative]))
-    relevant = [term for term in ledger if any(applies(term,t) for t in targets)]
+    # Never apply a global string replacement.
+    relevant = [term for term in ledger if any(term_applies(term,t) for t in targets)]
     # Collapse repeated equal interpretations while preserving competing senses
     # and their exact accepted occurrences. Do not let frequent repetitions evict
     # every distinct term in the current target batch.
