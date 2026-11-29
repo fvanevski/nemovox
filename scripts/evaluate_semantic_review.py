@@ -150,7 +150,11 @@ def run(args):
     verify(args.baseline,plan["baseline_sha256"])
     verify(args.presentation,plan["presentation_sha256"])
     baseline=read(args.baseline)
-    validate_moss_contract(baseline,media_path=args.media)
+    from nvidia_transcribe.source_recovery_runtime import validate_interpretation
+    validate_interpretation(baseline)
+    ledger = baseline.get("source_interpretation")
+    native = {**baseline, "utterances":ledger["native_utterances"]} if ledger is not None else baseline
+    validate_moss_contract(native,media_path=args.media)
     if baseline["source"]["content_sha256"]!=plan["media_sha256"]:
         raise ValueError("Evaluation media mismatch")
     observations=admit_observations(read(args.presentation),baseline["source"])

@@ -12,6 +12,7 @@ from difflib import SequenceMatcher
 import hashlib
 import json
 import math
+import re
 import unicodedata
 
 POLICY = "source-recovery/v1"
@@ -19,6 +20,9 @@ RATE = 16000
 MAX_WINDOWS = 12
 MAX_SECONDS = 180
 MAX_WINDOW_S = 24
+LEXICAL_POLICY = "bounded-lexical-challenge/v1"
+MAX_LEXICAL_WINDOWS = 3
+MAX_LEXICAL_VISUAL = 2
 
 
 def digest(value):
@@ -57,6 +61,51 @@ def union(spans, duration):
 
 def covered(span, spans):
     return sum(overlap(span, s) for s in spans)
+
+
+def lexical_key(text):
+    # Preserve word boundaries in scripts using whitespace. Ignore only
+    # punctuation/case; never equate "now here" with "nowhere".
+    return tuple(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold()))
+
+
+def localized_variant(a, b):
+    x, y = normalized(a), normalized(b)
+    if not (6 <= min(len(x), len(y)) <= max(len(x), len(y)) <= 120
+            and lexical_key(a) != lexical_key(b)):
+        return False
+    # Uncalibrated nomination / admission guard, not semantic equivalence.
+    match = SequenceMatcher(None, x, y, autojunk=False)
+    return (match.ratio() >= .75
+            and sum(block.size for block in match.get_matching_blocks()) >= 5
+            and sum(tag != "equal" for tag, *_ in match.get_opcodes()) == 1)
+
+
+def lexical_nominations(rows, speech, overlaps):
+    """Cheap local near-variant signal; not an ASR confidence estimate.
+
+    Compare at most twelve preceding events. A genuine variation may be
+    correct, so the signal buys investigation only, not replacement.
+    """
+    result = {}
+    for i, row in enumerate(rows):
+        iv = interval(row)
+        if not iv or not 1 <= iv[1]-iv[0] <= 12:
+            continue
+        if covered(iv, speech) < .7*(iv[1]-iv[0]) or covered(iv, overlaps) > .15:
+            continue
+        for prior in rows[max(0, i-12):i]:
+            pv = interval(prior)
+            if (not pv or not 1 <= pv[1]-pv[0] <= 12 or pv[1] > iv[0]
+                    or iv[0]-pv[1] > 90
+                    or covered(pv, speech) < .7*(pv[1]-pv[0])
+                    or covered(pv, overlaps) > .15
+                    or not localized_variant(prior["source_text"], row["source_text"])):
+                continue
+            for target, span in ((prior, pv), (row, iv)):
+                uid = target["id"]
+                result[uid] = ("lexical", *span, [uid], len(normalized(target["source_text"])))
+    return list(result.values())
 
 
 def windows(recording, report, overlaps, speech):
@@ -105,6 +154,7 @@ def windows(recording, report, overlaps, speech):
             b[0]-a[1] >= .25 for a, b in zip(islands, islands[1:]))
         if (sparse or separated) and e-s <= MAX_WINDOW_S-2:
             proposals.append(("timing", s, e, [row["id"]], (e-s)/(1+len(text))))
+    proposals.extend(lexical_nominations(rows, speech, overlaps))
     buckets = defaultdict(list)
     deferred = []
     for kind, s, e, ids, score in proposals:
@@ -125,9 +175,10 @@ def windows(recording, report, overlaps, speech):
         items.sort(key=lambda x: (-x[4], x[1], x[2], x[3]))
     selected = []
     used = 0
+    lexical_windows = 0
     # Deduplicate overlapping nominations without dropping their reasons.
     while any(buckets.values()):
-        for bucket in ("overlap", "timing", "short_gap", "gap"):
+        for bucket in ("overlap", "timing", "short_gap", "gap", "lexical"):
             if not buckets[bucket]:
                 continue
             kind, s, e, ids, _ = buckets[bucket].pop(0)
@@ -139,7 +190,9 @@ def windows(recording, report, overlaps, speech):
             if existing is not None:
                 if reason not in existing["reasons"]:
                     existing["reasons"].append(reason)
-            elif len(selected) < MAX_WINDOWS and used+hi-lo <= MAX_SECONDS*RATE:
+            elif (len(selected) < MAX_WINDOWS and used+hi-lo <= MAX_SECONDS*RATE
+                  and (kind != "lexical" or lexical_windows < MAX_LEXICAL_WINDOWS)):
+                lexical_windows += int(kind == "lexical")
                 selected.append({"start_sample":lo, "end_sample":hi, "reasons":[reason]})
                 used += hi-lo
             else:
@@ -404,6 +457,164 @@ def reconcile(recording, cases, speech, overlaps):
                    next((i for i,x in enumerate(original) if x["id"]==r["id"]),len(original)),
                    r["id"]))
     return rows, decisions
+
+
+def lexical_challenges(recording, rows, cases, speech, overlaps, music=(), singing=()):
+    """Find occurrence-local alternatives in the existing bounded crops.
+
+    A native event must be unchanged and isolated. A qualifying independent
+    observation must span the whole event, not just match a substring. Every
+    fully covering crop must agree; partial or conflicting segments abstain.
+    A missing same-model lexical observation is not silence and does not by
+    itself corroborate a challenger.
+    """
+    duration = recording["native_dialogue"]["decoded_duration_s"]
+    speech = union(speech, duration)
+    noise = union([*overlaps, *music, *singing], duration)
+    current = {r["id"]: r for r in rows}
+    language = recording["source_language"]
+    result = []
+    for native in recording["utterances"]:
+        uid = native["id"]
+        iv = interval(native)
+        if (not iv or current.get(uid) != native or not 1 <= iv[1]-iv[0] <= 12
+                or covered(iv, speech) < .8*(iv[1]-iv[0])
+                or covered(iv, noise) > .15*(iv[1]-iv[0])
+                or any(r["id"] != uid and overlap(iv, interval(r)) > .1 for r in rows)):
+            continue
+        evidence = []
+        blocked = False
+        for case in cases:
+            w = case["window"]
+            span = [w["start_sample"]/RATE, w["end_sample"]/RATE]
+            if not span[0] <= iv[0] < iv[1] <= span[1]:
+                continue
+            def associated(items):
+                return [r for r in items if overlap(iv, interval(r)) > .1]
+            def full(r):
+                v = interval(r)
+                return (v is not None and span[0] <= v[0] < v[1] <= span[1]
+                        and max(abs(v[0]-iv[0]), abs(v[1]-iv[1])) <= .65
+                        and overlap(v, iv) >= .8*max(v[1]-v[0], iv[1]-iv[0]))
+            other, moss = associated(case["independent"]), associated(case["moss"])
+            disposition = (case.get("moss_disposition") or {}).get("status")
+            if (disposition not in ("lexical_observations", "no_lexical_observations")
+                    or len(other) != 1 or not full(other[0]) or len(moss) > 1
+                    or case.get("invalid_moss") or case.get("invalid_independent")):
+                blocked = True
+                break
+            p = other[0]
+            if (p.get("no_speech_prob", 1) > .35 or p.get("avg_logprob", -100) < -.8
+                    or not looks_source(p["source_text"], language)
+                    or not localized_variant(native["source_text"], p["source_text"])
+                    or (moss and (not full(moss[0]) or
+                                  lexical_key(moss[0]["source_text"]) != lexical_key(p["source_text"])))):
+                blocked = True
+                break
+            # No use of the crop speaker tag to revise recording identity.
+            evidence.append({"case_id": w["id"], "independent": deepcopy(p),
+                             "moss": deepcopy(moss[0]) if moss else None})
+        if blocked or not evidence:
+            continue
+        keys = {lexical_key(e["independent"]["source_text"]) for e in evidence}
+        if len(keys) != 1:
+            continue
+        # Select actual text from a matching acoustic observation; never
+        # synthesize wording by splicing fragments or normalizing spelling.
+        supported = next((e["moss"] for e in evidence if e["moss"] is not None), None)
+        alternative = (supported or evidence[0]["independent"])["source_text"]
+        result.append({"native_id": uid, "source_text": alternative,
+                       "acoustic_pair": supported is not None, "evidence": evidence})
+    return result
+
+
+def caption_corroborates(recording, challenge, receipt):
+    """Conservative full-literal corroboration of an independent acoustic alternative.
+
+    Missing / delayed / ambiguous captions are not negative speech evidence.
+    Requested seeks do not establish measured PTS, speaker or word times.
+    """
+    from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION
+    from nvidia_transcribe.review_execution import visual_digest
+    uid = challenge["native_id"]
+    native = next(r for r in recording["utterances"] if r["id"] == uid)
+    iv = interval(native)
+    provider = receipt.get("provider") or {}
+    request = receipt.get("request") or {}
+    stream = receipt.get("visual_stream") or {}
+    if (receipt.get("status") != "observed" or receipt.get("kind") != "visual"
+            or receipt.get("focus") != CAPTION_FOCUS or receipt.get("target_id") != uid
+            or request != {"kind":"visual", "reference_id":uid,
+                           "question":CAPTION_QUESTION, "focus":CAPTION_FOCUS}
+            or provider.get("media_sha256") != recording["source"]["content_sha256"]
+            or provider.get("source_language") != recording["source_language"]
+            or provider.get("duration_s") != recording["native_dialogue"]["decoded_duration_s"]
+            or not provider.get("visual_resource") or stream.get("selector") != "0:V:0"
+            or type(stream.get("container_index")) is not int
+            or receipt.get("observation_sha256") != visual_digest(receipt)):
+        return False
+    frames = receipt.get("frames", [])
+    limit = provider.get("max_frames")
+    if type(limit) is not int or not 3 <= limit <= 8 or not 1 <= len(frames) <= limit:
+        return False
+    by_frame = {f["id"]: f for f in frames}
+    if len(by_frame) != len(frames):
+        return False
+    if any(type(f.get("requested_seek_s")) not in (int, float)
+           or not math.isfinite(f["requested_seek_s"])
+           or not 0 <= f["requested_seek_s"] <= provider["duration_s"]
+           or not isinstance(f.get("sha256"), str)
+           or not re.fullmatch(r"[a-f0-9]{64}", f["sha256"]) for f in frames):
+        return False
+    absent = set(receipt.get("caption_absent_frame_ids", []))
+    key = lexical_key(challenge["source_text"])
+    support = set()
+    for literal in receipt.get("visible_text", []):
+        if literal.get("text_kind") != "dialogue_caption":
+            continue
+        ids = literal.get("frame_ids", [])
+        if not ids or not set(ids) <= set(by_frame):
+            return False
+        inside = [fid for fid in ids if iv[0] <= by_frame[fid]["requested_seek_s"] <= iv[1]]
+        if not inside:
+            continue
+        if (literal.get("source_language_match") is not True or literal.get("uncertainty") != ""
+                or literal.get("related_occurrence_ids") != [uid]
+                or literal.get("reference_occurrence_id") != uid
+                or literal.get("frame_sha256") != [by_frame[fid]["sha256"] for fid in ids]
+                or not isinstance(literal.get("literal_text"), str)
+                or lexical_key(literal["literal_text"]) != key
+                or absent.intersection(inside)):
+            return False
+        support.update(inside)
+    return (len({by_frame[f]["sha256"] for f in support}) >= 2
+            and len({by_frame[f]["requested_seek_s"] for f in support}) >= 2)
+
+
+def apply_lexical(recording, rows, challenges, visual_receipts):
+    """Add a single authenticated lexical decision, retaining native geometry."""
+    native = {r["id"]: r for r in recording["utterances"]}
+    current = {r["id"]: deepcopy(r) for r in rows}
+    decisions = []
+    for challenge in challenges:
+        uid = challenge["native_id"]
+        if current.get(uid) != native.get(uid):
+            continue
+        receipt = visual_receipts.get(uid)
+        acoustic = challenge["acoustic_pair"]
+        if not acoustic and (not receipt or not caption_corroborates(recording, challenge, receipt)):
+            continue
+        row = current[uid]
+        row["source_text"] = challenge["source_text"]
+        row["source_lineage"] = {"policy": POLICY, "kind": "corroborated_lexical_correction",
+            "native_occurrence_ids": [uid], "native_interval": interval(native[uid]),
+            "native_speaker_id": native[uid]["speaker_id"],
+            "evidence": {"lexical_policy": LEXICAL_POLICY, "challenge_sha256": digest(challenge),
+                         "support": "acoustic_pair" if acoustic else "independent_acoustic_and_caption",
+                         **({} if acoustic else {"visual_sha256": receipt["observation_sha256"]})},
+            "timing_status": "unchanged_native_segment", "speaker_status": "native_label_unverified"}
+        decisions.append({"kind":"lexical_correction","native_id":uid,"interpreted_ids":[uid]})
+    return [current[r["id"]] for r in rows], decisions
 
 
 def voice_target_profiles(recording, speech, music, singing, overlaps):

@@ -186,13 +186,6 @@ def comparison_messages(messages, ids, *, recovery=False):
         data["candidate_discourse_terms"]=[x for x in data["candidate_discourse_terms"]
                                            if x["id"] in owned]
     cited={v for x in data["caption_interpretations"] for v in x["caption_ids"]}
-    if "caption_literal_alternatives" in data:
-        data["caption_literal_alternatives"] = {
-            uid: alternatives for uid, alternatives in data["caption_literal_alternatives"].items()
-            if uid in owned}
-        cited.update(cap["caption_id"]
-                     for alternatives in data["caption_literal_alternatives"].values()
-                     for cap in alternatives)
     data["supplementary_observations"]=[x for x in data["supplementary_observations"]
         if x.get("target_id") in owned or any(v["caption_id"] in cited for v in x.get("visible_text",[]))]
     # Strip transport/usage metadata, retain exact observation content and

@@ -83,6 +83,35 @@ identity or device failures remain hard failures. Ordinary MOSS crops use the ex
 per-crop managed acquisition; this preserves the accepted native worker and
 avoids a speculative new persistent GPU lifecycle.
 
+### Issue #37 lexical-challenge candidate (qualification pending)
+
+The existing acoustic window inventory additionally admits up to three newly
+allocated local near-variant lexical probes, sharing the unchanged 12-window,
+180-second and 24-second-per-window ceilings. Near variants are uncalibrated
+nomination signals, not error findings. All existing fully covering crop
+observations may supply an isolated full-occurrence lexical challenge.
+Only a localized alternative with exact independent acoustic agreement and
+strong temporal correspondence is eligible; ambiguous, overlapping,
+music/singing-contaminated, partial and conflicting observations abstain.
+If the independent acoustic alternative is eligible but the authenticated MOSS
+crop supplies no competing lexical observation, at most two optional caption
+requests may corroborate it using the existing managed visual provider. These
+requests require ordinary review-evidence opt-in and a configured visual
+resource; no additional model, full-media scan or caption-first path. Full
+literal matching, exclusive temporal association and at least two distinct
+supporting frames are required. Missing or conflicting caption evidence never
+authorizes a replacement. The caption-only sampling policy spends the same
+frame budget inside the event. These are conservative experimental thresholds,
+not calibrated speech truth.
+
+The interpretation ledger records bounded input observations, challenges,
+optional visual receipts and a digest; offline admission re-derives lexical
+decisions. Native text, event ID, speaker and timing remain intact in the native
+ledger, while the selected source wording enters normal dedicated MT. No
+word times or speaker identities are invented. Report observed lexical
+alternatives, abstentions, scheduler displacement, added visual calls,
+actual incremental utility and downstream cache behavior before promotion.
+
 ## Private resource bindings
 
 Extend a private COPY of the accepted host model-resource JSON, preserving

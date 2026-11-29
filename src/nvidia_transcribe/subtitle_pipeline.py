@@ -311,7 +311,12 @@ def generate_subtitles(
                 (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
                 contract, report, quality_resume = recover_source(contract, media_path=media_path,
                     resources=lifecycle_resources, lifecycle=lifecycle, output_dir=out_dir,
-                    resume=cfg.resume)
+                    resume=cfg.resume,
+                    lexical_visual=(cfg.review_evidence=="auto" and cfg.translation_review.profile!="off"
+                                    and cfg.translation_review.max_evidence_requests_per_batch>0
+                                    and text_client is None),
+                    visual_max_frames=cfg.visual_max_frames,
+                    visual_thinking_budget=cfg.visual_thinking_budget)
             elif cfg.source_quality == "on":
                 report, quality_resume = assess_recording_activity(contract, media_path=media_path,
                     resource=lifecycle_resources["speech_activity"], output_dir=out_dir,

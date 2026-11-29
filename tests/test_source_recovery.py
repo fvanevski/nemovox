@@ -445,3 +445,109 @@ def test_separation_energy_abstention_and_possible_bleed_are_not_admission(tmp_p
     b["moss"][0]["source_start"],b["moss"][0]["source_end"]=3,4
     assert cross_stem_duplicates([a,b])==[]
 
+
+
+
+def lexical_fixture():
+    recording = native("[2][S0]请把重要的书交给老师[5]")
+    alternative = "请把重要的信交给老师"
+    item = case([obs("m", alternative, 2, 5)],
+                [independent("w", alternative, 2, 5)],
+                "lexical", (2, 5), ["event-00000"])
+    item["moss_disposition"] = {"status":"lexical_observations"}
+    return recording, item, alternative
+
+
+def test_lexical_nomination_is_bounded_and_not_an_admission():
+    c = native("[2][S0]请把重要的书交给老师[5][7][S0]请把重要的信交给老师[10]")
+    w, d = p.windows(c, assess_native_dialogue(c), [], [[2,5],[7,10]])
+    assert any(n["kind"]=="lexical" for crop in w for n in crop["reasons"])
+    assert len(w) <= p.MAX_WINDOWS
+    assert sum(x["end_sample"]-x["start_sample"] for x in w) <= p.MAX_SECONDS*p.RATE
+    assert p.reconcile(c, [], [[2,5],[7,10]], [])[0] == c["utterances"]
+
+
+def test_correlated_lexical_change_retains_native_and_validates_evidence():
+    c, item, alternative = lexical_fixture()
+    original = deepcopy(c)
+    speech = [[2,5]]
+    challenges = p.lexical_challenges(c, c["utterances"], [item], speech, [])
+    assert len(challenges) == 1 and challenges[0]["acoustic_pair"]
+    rows, decisions = p.apply_lexical(c, c["utterances"], challenges, {})
+    assert decisions == [{"kind":"lexical_correction","native_id":"event-00000",
+                          "interpreted_ids":["event-00000"]}]
+    assert c == original
+    assert rows[0]["source_text"] == alternative
+    assert {k:v for k,v in rows[0].items() if k not in ("source_text","source_lineage")} == {
+        k:v for k,v in c["utterances"][0].items() if k != "source_text"}
+    inputs = {"policy":p.LEXICAL_POLICY,"cases":[item],"speech":speech,
+              "music":[],"singing":[],"challenges":challenges,"visual_receipts":{}}
+    interpreted = rt.build_interpretation(c, rows, decisions, acquisition={
+        "windows":[item["window"]],"overlap_intervals":[],
+        "case_observations_sha256":p.digest([item]),"lexical_inputs":inputs,
+        "lexical_inputs_sha256":p.digest(inputs)})
+    rt.validate_interpretation(interpreted)
+    bad = deepcopy(interpreted)
+    bad["utterances"][0]["source_text"] = "unsupported"
+    bad["source_interpretation"]["selected_source_sha256"] = p.digest(rt.row_projection(bad["utterances"]))
+    with pytest.raises(ValueError, match="Lexical interpretation decision mismatch"):
+        rt.validate_interpretation(bad)
+    bad = deepcopy(interpreted)
+    bad["source_interpretation"]["acquisition"]["lexical_inputs"]["cases"][0]["independent"][0]["source_text"] = "wrong"
+    with pytest.raises(ValueError, match="Lexical interpretation acquisition mismatch"):
+        rt.validate_interpretation(bad)
+
+
+def test_lexical_conflict_partial_span_music_and_ambiguous_association_abstain():
+    c, item, alt = lexical_fixture()
+    for patch in (
+        {"moss":[{**item["moss"][0],"source_text":c["utterances"][0]["source_text"]}]},
+        {"independent":[{**item["independent"][0],"source_end":3}]},
+        {"independent":[{**item["independent"][0],"no_speech_prob":.9}]},
+        {"independent":[*item["independent"],independent("w2",alt,2,5)]},
+        {"moss_disposition":{"status":"rejected_capacity"}},
+    ):
+        assert not p.lexical_challenges(c,c["utterances"],[{**item,**patch}],[[2,5]],[])
+    assert not p.lexical_challenges(c,c["utterances"],[item],[[2,5]],[],[[2,5]])
+    assert not p.lexical_challenges(c,c["utterances"],[item],[[2,5]],[[2,5]])
+    conflict = deepcopy(item)
+    conflict["window"]["id"] = "second"
+    conflict["independent"][0]["source_text"] = c["utterances"][0]["source_text"]
+    assert not p.lexical_challenges(c,c["utterances"],[item,conflict],[[2,5]],[])
+    assert p.lexical_key("now here") != p.lexical_key("nowhere")
+
+
+def test_caption_can_corroborate_only_a_full_acoustic_alternative():
+    from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION
+    from nvidia_transcribe.review_execution import visual_digest
+    c, item, alt = lexical_fixture()
+    item["moss"] = []
+    item["moss_disposition"] = {"status":"no_lexical_observations"}
+    challenges = p.lexical_challenges(c,c["utterances"],[item],[[2,5]],[])
+    assert len(challenges) == 1 and not challenges[0]["acoustic_pair"]
+    assert p.apply_lexical(c,c["utterances"],challenges,{})[1] == []
+    uid = challenges[0]["native_id"]
+    frames = [{"id":"a","sha256":"a"*64,"requested_seek_s":2.5},
+              {"id":"b","sha256":"b"*64,"requested_seek_s":3.5}]
+    receipt = {"status":"observed","kind":"visual","target_id":uid,"focus":CAPTION_FOCUS,
+        "request":{"kind":"visual","reference_id":uid,"question":CAPTION_QUESTION,"focus":CAPTION_FOCUS},
+        "provider":{"media_sha256":c["source"]["content_sha256"],"source_language":"zh",
+                    "duration_s":30.,"visual_resource":"model","max_frames":6},
+        "visual_stream":{"selector":"0:V:0","container_index":0},
+        "frames":frames,"observations":[],"visible_text":[{
+            "text_kind":"dialogue_caption","source_language_match":True,"uncertainty":"",
+            "related_occurrence_ids":[uid],"reference_occurrence_id":uid,"literal_text":alt,
+            "frame_ids":["a","b"],"frame_sha256":["a"*64,"b"*64]}]}
+    receipt["observation_sha256"] = visual_digest(receipt)
+    assert p.apply_lexical(c,c["utterances"],challenges,{uid:receipt})[1]
+    for field,value in (("literal_text","another line"),("related_occurrence_ids",[uid,"other"]),
+                        ("uncertainty","unclear"),("source_language_match",False)):
+        bad = deepcopy(receipt)
+        bad["visible_text"][0][field] = value
+        bad["observation_sha256"] = visual_digest(bad)
+        assert not p.apply_lexical(c,c["utterances"],challenges,{uid:bad})[1]
+    bad = deepcopy(receipt)
+    bad["caption_absent_frame_ids"] = ["a"]
+    bad["observation_sha256"] = visual_digest(bad)
+    assert not p.apply_lexical(c,c["utterances"],challenges,{uid:bad})[1]
+    assert not p.apply_lexical(c,c["utterances"],[],{uid:receipt})[1]
