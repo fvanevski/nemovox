@@ -262,8 +262,7 @@ def validate_interpretation(contract):
     selected={r["id"]:r for r in rows}
     kinds={"split":"repeated_occurrence_split","retiming":"corroborated_retiming",
            "speaker_reassignment":"provisional_speaker_reassignment",
-           "secondary_speech":"secondary_speech","uncovered_speech":"uncovered_speech",
-           "lexical_correction":"corroborated_lexical_correction"}
+           "secondary_speech":"secondary_speech","uncovered_speech":"uncovered_speech"}
     for decision in ledger["decisions"]:
         kind=decision.get("kind")
         outputs=decision["interpreted_ids"]
@@ -271,7 +270,7 @@ def validate_interpretation(contract):
         if kind in {"secondary_speech","uncovered_speech"}:
             valid=(len(outputs)==1 and origin is None and outputs[0] not in by_id)
             expected_origins=[]
-        elif kind in {"split","retiming","speaker_reassignment","lexical_correction"}:
+        elif kind in {"split","retiming","speaker_reassignment"}:
             valid=(origin in by_id and len(outputs)==(2 if kind=="split" else 1)
                    and outputs[0]==origin and all(uid not in by_id for uid in outputs[1:]))
             expected_origins=[origin]
@@ -282,8 +281,6 @@ def validate_interpretation(contract):
                              or selected[uid]["source_lineage"].get("native_occurrence_ids")!=expected_origins
                              for uid in outputs)):
             raise ValueError("Source interpretation decision lineage mismatch")
-    from nvidia_transcribe.source_feedback import validate_feedback
-    validate_feedback(contract,base,ledger)
     quality=contract.get("source_quality") or {}
     if "source_recovery" in quality:
         summary=quality["source_recovery"]

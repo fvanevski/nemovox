@@ -432,82 +432,9 @@ def generate_subtitles(
                     resume=cfg.resume_translation_review,
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
                 )
-            # Reuse the existing contextual acquisition decisions. No source
-            # rewrite from an English proposal; no additional review round
-            # unless independently corroborated source wording is admitted.
-            feedback_summary = None
-            if (source_recovery_enabled and evidence_provider is not None
-                    and contract.get("source_interpretation") is not None
-                    and review_summary["status"] in ("completed","completed_with_deferred_comparisons",
-                                                       "completed_with_deferred_evidence")):
-                from nvidia_transcribe.source_feedback import recover_feedback
-                first_review = review_summary
-                receipts = first_review.get("supplementary_evidence",[])
-                if receipts:
-                    if any(r.get("provider")!=evidence_provider.identity for r in receipts):
-                        raise ValueError("Source feedback review provider identity mismatch")
-                    (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
-                    corrected, feedback_summary = recover_feedback(contract, receipts=receipts,
-                        media_path=media_path,resources=lifecycle_resources,output_dir=out_dir,
-                        resume=cfg.resume)
-                    if feedback_summary["status"]=="admitted":
-                        (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
-                        initial_mt=trans_summary
-                        contract=corrected
-                        _atomic_write(out_dir / "source-quality.json", json.dumps(
-                            contract["source_quality"],ensure_ascii=False,indent=2))
-                        _atomic_write(out_dir / "canonical-source.contract.json",json.dumps(
-                            contract,ensure_ascii=False,indent=2))
-                        # The original native rows stay in the ledger. Re-run
-                        # normal refinement/MT from clean selected source;
-                        # Riva only executes requests whose identity changed.
-                        refined_utts,ref_summary=refine_utterances_with_text_model(
-                            contract["utterances"],source_language=src_lang,config=cfg.refinement,
-                            glossary=gl,checkpoint_path=out_dir/"refinement.checkpoint.json",
-                            resume=cfg.resume_refinement)
-                        refined_contract={**contract,"utterances":refined_utts,"refinement":ref_summary}
-                        _atomic_write(refined_path,json.dumps(refined_contract,ensure_ascii=False,indent=2))
-                        translation_input=bind_review_uncertainty(refined_utts,contract["source_quality"])
-                        _event("translation","running","Retranslating corroborated selected source")
-                        with _text_stage("text_translation") as stage_client:
-                            translated_utts,trans_summary=translate_utterances(
-                                translation_input,source_language=src_lang,config=primary_config,
-                                glossary=gl,text_client=stage_client,lifecycle=lifecycle,
-                                riva_resource_name=(lifecycle_resources["riva_translation"].name
-                                    if "riva_translation" in lifecycle_resources else "riva_local"),
-                                checkpoint_path=out_dir/"translation.checkpoint.json",
-                                resume=cfg.resume_translation)
-                        if trans_summary.get("errors"):
-                            raise RuntimeError("Corrected source translation failed")
-                        _event("translation","complete","Selected source translated")
-                        translated_utts=bind_review_uncertainty(translated_utts,contract["source_quality"])
-                        # Complete context/discourse identity changed: re-use
-                        # the ordinary reviewer with new source-bound keys.
-                        # This is at most one additional review, not a loop.
-                        _event("review","running","Reviewing updated source context")
-                        with _text_stage("translation_review") as stage_client:
-                            evidence_provider=ReviewEvidenceProvider(media_path=media_path,contract=contract,
-                                lifecycle=lifecycle,review_resource=review_resource,
-                                visual_resource=lifecycle_resources.get("visual_inspection",review_resource),
-                                acoustic_resource=asr_resource,review_client=stage_client,
-                                max_frames=cfg.visual_max_frames,visual_thinking_budget=cfg.visual_thinking_budget,
-                                presentation_observations=presentation_observations)
-                            translated_utts,review_summary=review_translated_utterances(
-                                translated_utts,source_language=src_lang,config=cfg.translation_review,
-                                glossary=gl,text_client=stage_client,
-                                checkpoint_path=out_dir/"translation-review.checkpoint.json",
-                                resume=cfg.resume_translation_review,evidence_provider=evidence_provider)
-                        review_summary["pre_feedback_primary_mt"]=initial_mt
-                        review_summary["pre_feedback_review"]={
-                            "status":first_review["status"],"api_calls":first_review.get("api_calls"),
-                            "review_execution":first_review.get("review_execution"),
-                            "recording_context_sha256":first_review.get("recording_context_sha256"),
-                            "supplementary_evidence":receipts}
-                    review_summary["source_feedback"]=feedback_summary
             if presentation_observations is not None and evidence_provider is not None:
                 merged=merge_frame_observations(presentation_observations,
-                    [*(review_summary.get("pre_feedback_review") or {}).get("supplementary_evidence",[]),
-                     *review_summary.get("supplementary_evidence",[])],contract.get("source") or {})
+                    review_summary.get("supplementary_evidence",[]),contract.get("source") or {})
                 admit_observations(merged,contract.get("source") or {})
                 if merged!=presentation_observations:
                     presentation_observations=merged

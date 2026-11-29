@@ -391,30 +391,3 @@ def test_invalid_overlay_result_rejected_before_contract_publication(tmp_path,mo
             config=replace(cfg,validation_overlay_path=overlay_path))
     assert all((tmp_path/name).read_bytes()==data for name,data in before.items())
     assert {p.name for p in tmp_path.iterdir() if p.is_file()}==set(before)|{"overlay.json"}
-
-
-
-def test_feedback_changed_source_misses_riva_key_and_retires_connected_context(tmp_path,monkeypatch):
-    rows=[row(0,"请把重要的书交给老师",1,3),row(1,"然后回来",3.1,4)]
-    a,b=[r["id"] for r in rows]
-    calls=fake_worker(monkeypatch,{a:"Give it to the teacher.",b:"Then return."})
-    cfg=TranslationConfig(backend="riva",connected_hypotheses=True)
-    ckpt=tmp_path/"mt.json"
-    base,_=translate_utterances(rows,source_language="zh",config=cfg,checkpoint_path=ckpt)
-    assert len(calls[0]["items"])==3 and cu.groups(base)==[[0,1]]
-    review_ckpt=tmp_path/"review.json"
-    first=Review({a:"Give it to the teacher.",b:"Then return."})
-    review(base,first,checkpoint_path=review_ckpt)
-    corrected=deepcopy(rows)
-    corrected[0]["source_text"]="请把重要的信交给老师"
-    corrected[0]["source_lineage"]={"policy":"source-recovery/v1","kind":"corroborated_lexical_correction"}
-    final,_=translate_utterances(corrected,source_language="zh",config=cfg,checkpoint_path=ckpt)
-    assert len(calls)==2 and [(i["utterance_id"],i["text"]) for i in calls[-1]["items"]]==[
-        (a,corrected[0]["source_text"])]
-    assert cu.groups(final)==[[0],[1]]
-    second=Review({a:"Give it to the teacher.",b:"Then return."})
-    review(final,second,checkpoint_path=review_ckpt)
-    assert any(t["source_text"]==corrected[0]["source_text"] for payload in second.calls
-               for t in payload.get("target_utterances",[]))
-    translate_utterances(corrected,source_language="zh",config=cfg,checkpoint_path=ckpt)
-    assert len(calls)==2

@@ -83,28 +83,30 @@ identity or device failures remain hard failures. Ordinary MOSS crops use the ex
 per-crop managed acquisition; this preserves the accepted native worker and
 avoids a speculative new persistent GPU lifecycle.
 
-### Contextual source feedback (candidate; empirical qualification pending)
+## Selective caption observations during contextual review
 
-The ordinary recovery scheduler and admission operations are unchanged. A
-completed managed contextual review may nominate localized source uncertainty
-through its actual source-language visual or same-model acoustic observations.
-Only unique anchored literal alternatives associated with an unchanged
-isolated native occurrence enter a bounded independent CPU acoustic challenge
-(up to four exact parent-PCM crops and 48 seconds, no extra vision requests).
-Caption fragments and independent segments can support localized substitutions
-without whole-event literal equality. A conflicting observed alignment or
-unanchored replacement abstains. No caption-only admission, inferred word
-times, speaker reassignment or full-media caption scan. Thresholds are
-experimental, not calibrated confidence. The existing recovery ledger retains
-native rows, actual receipt/crop provenance, selected wording and replayable
-feedback decisions. If and only if a correction is admitted, dedicated MT
-consumes the new selected source; compatible unchanged Riva keys remain
-reusable, while the existing recording-wide review context is recomputed once
-under new source-bound identities. No recursive feedback round. The prior
-review is provisional and its English is not carried into final selection.
-Review-disabled, evidence-disabled and unconfigured recovery routes remain
-unchanged. The retained caption seek improvement uses the same frame budget
-inside the target occurrence. See the Slice 3 handoff for qualification.
+For an ordinary caption-focused evidence nomination, the existing visual
+provider distributes the configured frame budget within the nominated
+occurrence, including a near-onset seek. This replaces the two exterior
+anchors used by the older caption sampling policy. Scene, speech-activity,
+interaction and other text sampling retain their existing geometry.
+Requested seeks are not measured frame PTS or speech timings. No additional
+vision calls, mandatory caption availability, full-recording scan,
+source rewrite, independent acoustic pass or additional English review
+round is introduced. Existing evidence association, literal/scene
+distinction, conflict and uncertainty handling remain authoritative.
+Provider identity is advanced to adaptive-media-observations/v5 so
+incompatible review progress is not reused.
+
+Issue #37 experiments in earlier lexical nomination, whole-occurrence
+admission and post-review localized canonical source feedback are not
+promoted. The established acoustic recovery operations remain unchanged;
+the observed lexical discrepancies and suspected coverage gaps may remain
+unresolved. Contextual evidence may improve selected English without
+rewriting the native source or dedicated primary MT. Evidence modality
+selection, semantic roles, evidence weighting and terminology consistency
+are successor #38 work. See the current issue qualification record for
+scoped evidence and residuals; historical candidates remain in Git history.
 
 ## Private resource bindings
 
