@@ -32,7 +32,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
-_NATIVE_PROMPT_VERSION = "mt_postedit_v16_structured_discourse_caption_contrast"
+_NATIVE_PROMPT_VERSION = "mt_postedit_v17_source_uncertainty_contrast"
 _SCHEMA = {
     "type": "json_schema",
     "json_schema": {
@@ -290,6 +290,23 @@ def _available_captions(target, receipts):
             and _caption_supported_for_target(v,obs,target)}
 
 
+def _caption_comparison_alternatives(targets, entries):
+    """Expose associated observations independently of proposal citation choices.
+
+    Eligibility is not source admission: the same caption may intersect more
+    than one event, be delayed, or disagree with speech. The comparator must
+    see counterevidence even when the proposer chose not to cite it.
+    """
+    receipts = [item["supplementary_observation"] for item in entries.values()
+                if "supplementary_observation" in item]
+    return {t["utterance_id"]: [
+        {"caption_id": cap["caption_id"], "literal_text": cap["literal_text"],
+         "uncertainty": cap.get("uncertainty", ""),
+         "related_occurrence_ids": cap["related_occurrence_ids"]}
+        for cap in _available_captions(t, receipts).values()]
+        for t in targets}
+
+
 def _caption_references(item, target, receipts):
     refs = item.get("caption_evidence_ids")
     if (not isinstance(refs, list) or len(refs) > 8
@@ -433,9 +450,13 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "Compare literal dialogue captions with original ASR; captions may be paraphrased, offset "
                 "or incorrect. Cite exact associated caption IDs only if used to support the interpretation. "
                 "Read caption_literal_alternatives beside each canonical source string. When a legible, "
-                "associated caption differs from anomalous or ambiguous ASR, explicitly compare the competing "
-                "source meanings against dialogue context; do not prefer literal ASR by default. Adopt the "
-                "better supported reading, or state why not. A citation is not itself evidence that the English "
+                "associated caption differs materially from ASR, explicitly compare the competing "
+                "lexical meanings even when both are fluent and plausible in context. A literal reading is an "
+                "observation; a scene interpretation or narrative expectation is an inference. Do not dismiss "
+                "a lexical observation solely because the ASR reading also fits the scene. Check temporal "
+                "association, possible caption paraphrase/delay, uncertainty and acoustic counterevidence. "
+                "Adopt the better supported English interpretation only when the contrast is resolved; "
+                "otherwise retain primary MT and explain the uncertainty. A citation is not itself evidence that the English "
                 "uses that reading; cite only when it actually supports the proposed meaning. "
                 "admissible_caption_ids gives the complete permitted citation list per target occurrence; "
                 "use [] if none are available or used. Never borrow a neighboring occurrence's ID. "
@@ -1260,8 +1281,13 @@ def review_translated_utterances(
                             "For EACH target return evidence_request with kind, reference_id, question and a concise reason. "
                             + ("Choose none only after considering whether the source observation itself may be wrong. "
                                "Look for anomalous grammar, suspicious near-homophones, incongruous classifiers, honorifics, "
-                               "contradictory participant roles, names and unresolved referents. A plausible fluent English "
-                               "translation of faulty ASR is not proof of correct wording. Visual inspection can read "
+                               "contradictory participant roles, names and unresolved referents. Specifically test consequential "
+                               "quantities, ranks, titles, addresses, directives and role-bearing wording for a plausible "
+                               "competing lexical reading even if the current sentence is fluent. Nominate only when "
+                               "a different reading would materially alter meaning and an observation could discriminate; "
+                               "do not generate speculative alternatives for every fluent cue. State the material "
+                               "uncertainty and what the requested observation could distinguish in the reason. "
+                               "A plausible fluent English translation of faulty ASR is not proof of correct wording. Visual inspection can read "
                                "on-screen source-language captions as well as scene actions; choose visual when such evidence "
                                "could resolve material uncertainty, acoustic when re-observing speech is more discriminating. "
                                "For uncertain referents, roles, actions or apparent speaker, prefer scene evidence over "
@@ -1471,6 +1497,7 @@ def review_translated_utterances(
                                          for uid,item in entries.items() if item.get("discourse_terms")],
                                      "supplementary_observations": [item["supplementary_observation"] for item in entries.values()
                                          if "supplementary_observation" in item],
+                                     "caption_literal_alternatives": _caption_comparison_alternatives(targets, entries),
                                      "caption_interpretations": [{"id":uid,"caption_ids":item["caption_evidence_ids"],
                                          "literal_captions":[{"caption_id":cap["caption_id"],
                                              "literal_text":cap["literal_text"],"uncertainty":cap.get("uncertainty","")}
@@ -1510,12 +1537,18 @@ def review_translated_utterances(
                                 "across a real connected boundary is not a semantic error. Prioritize factual quantities, "
                                 "participants, polarity, honorifics, names and idioms above display-fragment style. "
                                 "Read recording_context, advisory terms and supplementary observations as fallible evidence. "
-                                "For EVERY row in caption_interpretations, explicitly compare literal_captions with "
-                                "the canonical source and both exact English candidates. If a clear associated caption "
-                                "and contextual meaning contradict an anomalous ASR literal, do not reward a candidate "
-                                "for reproducing that anomaly. Identify which reading each candidate actually expresses "
-                                "and explain any decision to prefer ASR over the caption. Reject unsupported specificity "
-                                "even if the proposal cites the correct caption ID. Captions remain fallible. "
+                                "For EVERY owned row with nonempty caption_literal_alternatives, compare those literal "
+                                "observations with canonical source and both exact English candidates, regardless of "
+                                "whether the proposer cited them in caption_interpretations. Identify the competing "
+                                "lexical meanings and which each candidate actually expresses. Literal frame-bound "
+                                "text and acoustic wording are observations; scene interpretations and narrative "
+                                "plausibility are inferences. Do not discount a direct lexical observation solely "
+                                "because another reading fits the scene. Check temporal association, multiple possible "
+                                "occurrences, paraphrase, delayed captions, uncertainty and acoustic conflicts. "
+                                "Uncited captions are counterevidence, not new proposal citations or source admission. "
+                                "When association or lexical meaning remains materially unresolved, retain primary "
+                                "and state why; reject unsupported specificity even with a correct citation. "
+                                "Captions remain fallible. "
                                 "Check cited literal captions against the original ASR and actual occurrence associations. "
                                 "A caption contradicted by absence on every supporting frame is not admissible; "
                                 "mixed observations remain uncertain and do not establish an identity. "

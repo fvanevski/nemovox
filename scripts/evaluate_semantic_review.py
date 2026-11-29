@@ -51,7 +51,7 @@ def spread(values, limit):
     return [values[round(i*(len(values)-1)/(limit-1))] for i in range(limit)]
 
 
-def select_targets(contract, windows, include):
+def select_targets(contract, windows, include, *, explicit_only=False):
     """Select mechanism controls without treating model status as semantic truth."""
     rows=contract["utterances"]
     by_id={connected_units.uid(r):r for r in rows}
@@ -69,6 +69,18 @@ def select_targets(contract, windows, include):
             s,e=r.get("source_start"),r.get("source_end")
             if s is not None and e is not None and s<hi and e>lo:
                 add(uid,f"reserved_comparison_window_{i+1}")
+    if explicit_only:
+        # Freeze an operator-defined, bounded source-uncertainty cohort. Keep
+        # connected ownership atomic; do not add unrelated historic symptoms.
+        for block in connected_units.groups(rows):
+            ids = [connected_units.uid(rows[i]) for i in block]
+            if any(uid in chosen for uid in ids):
+                for uid in ids:
+                    if uid not in chosen:
+                        add(uid, "connected_allocation_member")
+        if not chosen:
+            raise ValueError("Empty evaluation selection")
+        return [{"id": uid, "reasons": sorted(chosen[uid])} for uid in by_id if uid in chosen]
     # All small historic visual sets, or an ordered spread of larger sets;
     # include acoustic negatives without assuming that every query was wasteful.
     assessments=contract["translation_review"].get("evidence_assessments",[])
@@ -117,7 +129,8 @@ def freeze(args):
     plan={"schema":"nemovox-semantic-evaluation/v1","baseline_sha256":args.baseline_sha256,
           "media_sha256":args.media_sha256,
           "presentation_sha256":compute_file_sha256(Path(args.presentation)),
-          "windows":args.reserved_window,"selection":select_targets(baseline,args.reserved_window,args.include),
+          "windows":args.reserved_window,"selection":select_targets(baseline,args.reserved_window,args.include,
+              explicit_only=args.explicit_only),
           "controls":{"context_max_bytes":args.context_max_bytes,"evidence_budget":args.evidence_budget,
                       "visual_max_frames":args.visual_max_frames,"visual_thinking_budget":args.visual_thinking_budget}}
     path=Path(args.plan)
@@ -232,6 +245,8 @@ def main(argv=None):
         f.add_argument("--"+name,required=True)
     f.add_argument("--reserved-window",type=float,nargs=2,action="append",default=[])
     f.add_argument("--include",action="append",default=[])
+    f.add_argument("--explicit-only", action="store_true",
+                   help="Select only supplied windows/IDs and their complete connected allocations")
     f.add_argument("--context-max-bytes",type=int,required=True)
     f.add_argument("--evidence-budget",type=int,required=True)
     f.add_argument("--visual-max-frames",type=int,required=True)
