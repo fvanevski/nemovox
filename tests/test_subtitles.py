@@ -141,7 +141,32 @@ def test_short_distinct_voice_overlap_preserves_main_readability(tmp_path):
     assert by_id["a"].end - by_id["a"].start >= len(line) / 25
     result = render_subtitles({"utterances": rows}, output_dir=tmp_path, episode_stem="test")
     assert result["stats"]["ass_displayed_cues"] == 2
-    assert ",Top," in Path(result["outputs"]["ass"]).read_text()
+    # Lane identity is occupancy, not the style of a measured positioned cue.
+    # Check actual concurrent events, their reading time and physical ordering.
+    lineage = {row["occurrence_id"]: row for row in result["cue_lineage"]}
+    a, b = lineage["a"], lineage["b"]
+    assert a["disposition"] == b["disposition"] == "displayed"
+    assert a["lane"] == 0 and b["lane"] == 1
+    start, end = a["display_interval"]
+    assert end - start >= len(line) / 25
+    assert start < b["display_interval"][0] < end
+    events = [line[10:].split(",", 9)
+              for line in Path(result["outputs"]["ass"]).read_text().splitlines()
+              if line.startswith("Dialogue: ")]
+    assert len(events) == 2
+    assert [(e[0], e[4]) for e in events] == [("0", "SPK_A"), ("1", "SPK_B")]
+    if result["presentation"]["status"] == "measured":
+        assert a["ass_position"] is not None and b["ass_position"] is not None
+        assert a["ass_bounds"][3] < b["ass_bounds"][1]
+        assert [e[3] for e in events] == ["Main", "Main"]
+        for event, row in zip(events, (a, b)):
+            x, y = row["ass_position"]
+            assert event[9].startswith(r"{\an5\pos(" + f"{x},{y}" + ")}")
+    else:
+        assert result["presentation"]["status"] == "measurement_unavailable"
+        assert result["presentation"]["effective_layout"] == "raised_main"
+        assert a["ass_position"] is None and b["ass_position"] is None
+        assert [e[3] for e in events] == ["Main", "Top"]
     assert not any("display_clamped_before_next_cue" in c["conflicts"]
                    for c in result["conflicts"] if c["utterance_id"] == "a")
 
@@ -292,6 +317,8 @@ def test_same_label_tail_on_secondary_lane_is_clipped_without_losing_true_overla
 
 
 def test_same_label_material_reading_pressure_retains_bounded_tail():
+    from copy import deepcopy
+
     rows = [
         {"id": "a", "speaker_id": "A", "source_start": 1., "source_end": 2.,
          "translated_text": "The entire building will collapse soon."},
@@ -299,18 +326,22 @@ def test_same_label_material_reading_pressure_retains_bounded_tail():
          "translated_text": "Run!"},
     ]
     cues = build_display_cues(rows)
+    original = deepcopy(cues)
     ass, overflow, missing = assign_subtitle_lanes(cues)
     assert not overflow and not missing
     assert ass[0].end > ass[1].start and ass[1].lane == 1
     assert "sequential_display_overlap" in ass[1].conflicts
     srt, _, _ = assign_subtitle_lanes(cues, allow_sequential_stacking=False)
     assert srt[0].end == srt[1].start
-    assert cues[0].end == ass[0].end
+    # The scheduler emits centisecond precision without mutating its inputs.
+    assert cues == original
+    assert ass[0].end == round(original[0].end * 100) / 100
     # No free lane: clipping is necessary, and pressure remains explicit.
     single, overflow, missing = assign_subtitle_lanes(cues, max_lanes=1)
     assert not overflow and not missing
     assert single[0].end == single[1].start
     assert any(x.startswith("high_reading_speed:") for x in single[0].conflicts)
+    assert cues == original
 
 
 def _connected_pressure_rows():
