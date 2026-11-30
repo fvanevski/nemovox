@@ -166,11 +166,27 @@ def test_conditional_evidence_refines_only_nominated_atomic_unit_and_replays(tmp
             result["evidence_request"]={"kind":"visual","reference_id":rows[1]["id"],
                                         "question":"What object is indicated?","reason":"Object reference ambiguous.","focus":"interaction"}
         return result
-    client=Model(propose)
+    from nvidia_transcribe.translation_review import _NATIVE_NOMINATION_GUIDANCE
+
+    class CapturingModel(Model):
+        def __init__(self, propose):
+            super().__init__(propose)
+            self.systems = []
+
+        def complete(self, *, messages, **kwargs):
+            self.systems.append(messages[0]["content"])
+            return super().complete(messages=messages, **kwargs)
+
+    client=CapturingModel(propose)
     cp=tmp_path/"review.json"
     out,report=run(rows,client,evidence_provider=p,checkpoint_path=cp)
     assert report["status"]=="completed"
     assert len(p.requests)==1 and len(client.calls)==3
+    # New source uncertainty guidance is confined to the initial decision.
+    # Neither the supplementary reconsideration nor comparator acquires again.
+    assert _NATIVE_NOMINATION_GUIDANCE in client.systems[0]
+    assert "Grammatical or superficially plausible ASR wording is not confirmation" in client.systems[0]
+    assert all(_NATIVE_NOMINATION_GUIDANCE not in system for system in client.systems[1:])
     assert [x["kind"] for x in report["evidence_assessments"]]==["none","visual","none"]
     assert out[1]["translation_review_initial_proposal"]["corrected_text"]==rows[1]["source_text"]
     assert [t["utterance_id"] for t in client.calls[1]["target_utterances"]]==[r["id"] for r in rows[:2]]
@@ -703,6 +719,8 @@ def test_zero_budget_uses_text_only_schema_and_resumes(tmp_path):
                 items=schema["properties"]["r01"] if "response_keys" in p else schema["items"]
                 assert items["properties"]["evidence_request"]["properties"]["kind"]["enum"]==["none"]
                 assert "Acquisition is disabled" in messages[0]["content"]
+                from nvidia_transcribe.translation_review import _NATIVE_NOMINATION_GUIDANCE
+                assert _NATIVE_NOMINATION_GUIDANCE not in messages[0]["content"]
             return super().complete(messages=messages,**kw)
     def propose(t,p):
         if "response_keys" not in p:
@@ -2013,7 +2031,8 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
 
 @pytest.mark.parametrize("old_policy", ["mt_postedit_v16_structured_discourse_caption_contrast",
                                         "mt_postedit_v17_proposition_evidence_scope",
-                                        "mt_postedit_v18_bound_caption_semantics"])
+                                        "mt_postedit_v18_bound_caption_semantics",
+                                        "mt_postedit_v19_supplement_recovery"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]

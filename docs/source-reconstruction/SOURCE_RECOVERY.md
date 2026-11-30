@@ -108,7 +108,7 @@ selection, semantic roles, evidence weighting and terminology consistency
 are successor #38 work. See the current issue qualification record for
 scoped evidence and residuals; historical candidates remain in Git history.
 
-## Native semantic selection (issue #38 candidate)
+## Native semantic selection
 
 The source-first proposal, supplementary reconsideration and existing
 comparative decision share proposition/evidence guidance: preserve
@@ -125,9 +125,9 @@ selected-only discourse ledger remain authoritative. Routing favors a
 discriminating modality, including captions for lexical alternatives
 when plausible. No additional model pass, output schema obligation,
 acquisition budget, source-admission path or persistent glossary is
-introduced. Native review policy v19 invalidates incompatible v16/v17/v18
-progress; current compatible resume remains supported. Native v19 keeps
-v18's semantic policy unchanged, adding one existing keyed supplementary
+introduced. Native review policy v20 invalidates incompatible earlier
+review progress; current compatible resume remains supported. The v19
+supplementary recovery remains unchanged: one existing keyed supplementary
 recovery attempt after genuine native max_tokens exhaustion. A complete
 connected allocation must pass the same parser, exact per-row caption
 citation and comparative selection checks. No partial JSON salvage,
@@ -142,6 +142,16 @@ invariant, not arbitrary natural-language intent recognition. Explicit
 magnitudes and meaningful components of terms must survive semantic
 selection; nearby pronouns do not alone establish an omitted actor. Semantic benefit
 must be measured from matched outcomes, not inferred from prompts.
+
+Issue #41 candidate v20 changes only the acquisition-enabled initial proposal
+guidance: evaluate materially different source readings before settling English,
+including superficially plausible ASR wording, and distinguish an adequately
+supported meaning from uncertainty for which no useful observation is available.
+The existing typed nomination, modality/focus and association guards, bounded
+budget, source/MT ownership, supplementary and comparison contracts are
+unchanged. No automatic nomination, caption requirement, extra model stage or
+forced alternate wording. Retain only if matched empirical outcomes support
+improved useful nomination and selected meaning without material control loss.
 
 ## Private resource bindings
 
