@@ -65,6 +65,8 @@ class SubtitleCue:
     display_order: int = 0
     ass_position: tuple[int, int] | None = None
     ass_bounds: tuple[int, int, int, int] | None = None
+    # Display-only provenance for a reallocated jointly reviewed passage.
+    display_text_segments: tuple[tuple[str, int, int, str], ...] = ()
 
 
 def _finite_nonneg(value: Any) -> float | None:
@@ -387,6 +389,111 @@ def _group_display_continuations(cues, utterances, cfg, scene_boundaries_s=()):
     return result
 
 
+def _redistribute_connected_display(cues, utterances, cfg, scene_boundaries_s=()):
+    """Conservative ASS-only phrase redistribution within a proven joint pair.
+
+    Keep the two native display anchors and immutable selected allocation.
+    The new text slices explicitly identify their original normalized token
+    ranges. Never infer translated word timing or change the source contract.
+    """
+    by_id = {str(row.get("utterance_id") or row.get("id") or f"utt-{i:04d}"):
+             (i, row) for i, row in enumerate(utterances)}
+    counts = {}
+    for c in cues:
+        counts[c.utterance_id] = counts.get(c.utterance_id, 0) + 1
+    result = list(cues)
+    for i in range(len(cues) - 1):
+        a, b = result[i:i+2]
+        if (a.unrenderable or b.unrenderable or a.display_occurrence_ids or b.display_occurrence_ids
+                or counts[a.utterance_id] != 1 or counts[b.utterance_id] != 1
+                or not a.translation_unit_id or a.translation_unit_id != b.translation_unit_id
+                or a.speaker == "SPK_UNK" or a.speaker != b.speaker
+                or a.timing_status not in ("full", "observed_segment")
+                or b.timing_status not in ("full", "observed_segment")
+                or any(v is None for v in (a.raw_start, a.raw_end, b.raw_start, b.raw_end))):
+            continue
+        ia, ra = by_id[a.utterance_id]
+        ib, rb = by_id[b.utterance_id]
+        unit = ra.get("translation_unit") or {}
+        if (ib != ia + 1 or unit != rb.get("translation_unit")
+                or unit.get("selection") != "jointly_adjudicated"
+                or [r.get("id") for r in unit.get("constituents", [])]
+                != [a.utterance_id, b.utterance_id]
+                or not ra.get("speaker_id") or ra.get("speaker_id") != rb.get("speaker_id")
+                or any(row.get(key) for row in (ra, rb) for key in
+                       ("review_source_uncertainty", "source_quality_status", "speaker_uncertainty",
+                        "condensation_applied", "pre_overlay_translation_unit"))
+                or not 0 <= b.raw_start - a.raw_end <= .25
+                or not a.text or not b.text or not b.text[0].islower()
+                or a.text.rstrip("\"'»)]}”’")[-1:] in _SENTENCE_END_CHARS | {"…"}
+                or any(a.raw_start < cut < b.raw_end for cut in scene_boundaries_s)
+                or any(c.utterance_id not in (a.utterance_id, b.utterance_id)
+                       and c.raw_start is not None and c.raw_end is not None
+                       and c.raw_start < b.raw_end and c.raw_end > a.raw_start for c in cues)):
+            continue
+        # Only native slot duration is credited: neither tail extension nor
+        # borrowing another onset can make an otherwise bad partition win.
+        da = min(cfg.max_display_s, a.raw_end - a.raw_start)
+        db = min(cfg.max_display_s, b.raw_end - b.raw_start)
+        if min(da, db) <= 0:
+            continue
+        left, right = a.text.split(), b.text.split()
+        words = left + right
+        original = len(left)
+        original_peak = max(len(a.text)/da, len(b.text)/db)
+        limit = cfg.target_cps + 4
+        if original_peak <= limit:
+            continue
+        choices = []
+        for j in range(1, len(words)):
+            if j == original:
+                continue
+            moved = words[min(j, original):max(j, original)]
+            # Keep complete sentences at their original boundary and do not
+            # introduce a sentence-internal uppercase/name break.
+            if any(w.rstrip("\"'»)]}”’")[-1:] in _SENTENCE_END_CHARS | {"…"} for w in moved):
+                continue
+            last = words[j-1].rstrip("\"'»)]}”’")[-1:]
+            if last not in _CLAUSE_END_CHARS and words[j] not in _PHRASE_BREAK_WORDS:
+                continue
+            first, second = " ".join(words[:j]), " ".join(words[j:])
+            if any(len(wrap_subtitle_lines(text, cfg.max_chars, cfg.max_lines)) > cfg.max_lines
+                   or any(len(line) > cfg.max_chars for line in
+                          wrap_subtitle_lines(text, cfg.max_chars, cfg.max_lines))
+                   for text in (first, second)):
+                continue
+            peak = max(len(first)/da, len(second)/db)
+            if peak <= limit and original_peak - peak >= 4:
+                choices.append((peak, abs(j-original), j))
+        if not choices:
+            continue
+        _, _, split = min(choices)
+        def allocated(anchor, lo, hi):
+            segments = []
+            owners = []
+            for donor, offset, tokens in ((a, 0, left), (b, original, right)):
+                start = max(lo-offset, 0)
+                end = min(hi-offset, len(tokens))
+                if start < end:
+                    segments.append((donor.utterance_id, start, end, " ".join(tokens[start:end])))
+                    owners.append(donor)
+            text = " ".join(segment[3] for segment in segments)
+            end = min(anchor.start + cfg.max_display_s,
+                      max(anchor.raw_end, anchor.start + cfg.min_display_s,
+                          anchor.start + len(text)/max(10., cfg.target_cps)))
+            return replace(anchor, text=text, end=round(end, 3),
+                           display_text_segments=tuple(segments),
+                           display_occurrence_ids=[c.utterance_id for c in owners],
+                           grouped_utterance_ids=list(dict.fromkeys(
+                               x for c in owners for x in c.grouped_utterance_ids)),
+                           source_turn_ids=list(dict.fromkeys(
+                               x for c in owners for x in c.source_turn_ids)),
+                           conflicts=[*anchor.conflicts, "display_connected_phrase_redistributed"])
+        result[i] = allocated(a, 0, split)
+        result[i+1] = allocated(b, split, len(words))
+    return result
+
+
 def _acoustic_bounds(cue: SubtitleCue) -> tuple[float, float]:
     if cue.raw_start is not None and cue.raw_end is not None:
         return cue.raw_start, cue.raw_end
@@ -421,8 +528,9 @@ def assign_subtitle_lanes(
     Prefer the bottom lane and trailing slack. Retain real concurrency.
     Only stack successive turns when truncation creates real reading pressure
     and the aggregate simultaneous burden is bounded. Avoid discretionary
-    stacking of successive cues with the same known observed speaker label;
-    the label does not override acoustic concurrency. Never move an onset
+    stacking of successive cues with the same known observed speaker label
+    unless clipping sacrifices material reading time and bounded occupancy
+    can preserve it; the label does not override acoustic concurrency. Never move an onset
     later to clear a lane. Saturation is explicit, not a hidden collision.
     SRT uses the same policy without discretionary sequential stacking.
     """
@@ -494,13 +602,23 @@ def assign_subtitle_lanes(
             overflow.append(cue)
             continue
 
-        # A repeated observed label is a continuity hint, not identity proof.
-        # Do not carry a discretionary tail of that label on any lane into
-        # its next cue. Preserve genuinely concurrent distinct occurrences,
-        # including same-label cases, and leave the existing SRT policy alone.
+        # Same-label continuity is not identity proof. Prefer a single cue
+        # unless clipping creates material reading pressure AND keeping the
+        # tail actually buys reading time within the existing occupancy budget.
+        # A short dwell by itself is not evidence that short text needs a tail.
         if allow_sequential_stacking and cue.speaker != "SPK_UNK":
             for lane, prev in list(active.items()):
-                if prev.speaker == cue.speaker and trim_safe(prev):
+                if prev.speaker != cue.speaker or not trim_safe(prev):
+                    continue
+                dwell = cue.start - prev.start
+                required = len(prev.text) / max(10., target_cps)
+                useful_tail = min(prev.end, prev.start + required) - cue.start
+                retain = (len(prev.text) / dwell > target_cps + 4
+                          and required - dwell >= min_display_s / 2
+                          and useful_tail >= min_display_s / 4
+                          and len(active) < num_lanes
+                          and burden_ok(list(active.values())))
+                if not retain:
                     clip(prev)
                     del active[lane]
 
@@ -643,7 +761,11 @@ def format_ass(lane_cues: Iterable[SubtitleCue], *, config: SubtitleConfig | Non
     ]
     ordered = sorted((c for c in lane_cues if not c.unrenderable), key=lambda c: (c.start, c.display_order))
     for cue in ordered:
-        style = "Main" if cue.lane == 0 else ("Top" if cue.lane == 1 else "TopAlt")
+        # Measured adaptive placement already expresses chronological spatial
+        # relationships via explicit positions. Use the same neutral style as
+        # the measurement probe; lane is occupancy, not speaker identity.
+        style = ("Main" if cue.ass_position is not None or cue.lane == 0
+                 else ("Top" if cue.lane == 1 else "TopAlt"))
         wrapped = "\n".join(wrap_subtitle_lines(cue.text, max_chars=cfg.max_chars, max_lines=cfg.max_lines))
         lines.append(
             f"Dialogue: {cue.lane},{_ass_timestamp(cue.start)},{_ass_timestamp(cue.end)},{style},{cue.speaker},0,0,0,,"
@@ -687,9 +809,16 @@ def render_subtitles(
         cfg = adaptive_config(cfg, observation)
     cues = build_display_cues(utterances, config=cfg,
                               scene_boundaries_s=(observation or {}).get("known_scene_boundaries_s", []))
+    ass_cues = (_redistribute_connected_display(
+        cues, utterances, cfg, (observation or {}).get("known_scene_boundaries_s", []))
+        if "ass" in {f.strip().lower() for f in formats} else cues)
     constrain_scene_padding(cues, observation)
+    # Unchanged ASS cues share the already-constrained objects; only new
+    # display allocations need a separate scene-padding pass.
+    constrain_scene_padding([c for c, original in zip(ass_cues, cues)
+                             if c is not original], observation)
     displayed, overflow, unrenderable = assign_subtitle_lanes(
-        cues,
+        ass_cues,
         utterances=utterances,
         overlap_threshold_s=cfg.overlap_threshold_s,
         max_lanes=cfg.ass_max_lanes,
@@ -825,6 +954,12 @@ def render_subtitles(
                                              else None),
                         "disposition": ("displayed" if srt and disposition == "overflow" else disposition),
                         "lane": None if srt else cue.lane, "text": cue.text,
+                        **({"display_anchor_occurrence_id": cue.utterance_id,
+                            "display_text_segments": [
+                                {"occurrence_id": owner, "token_start": start,
+                                 "token_end": end, "text": text}
+                                for owner, start, end, text in cue.display_text_segments]}
+                           if cue.display_text_segments else {}),
                         "ass_position": None if srt else cue.ass_position,
                         "ass_bounds": None if srt else cue.ass_bounds,
                         "conflicts": list(cue.conflicts)})

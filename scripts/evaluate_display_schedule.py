@@ -13,6 +13,7 @@ import json
 import re
 import statistics
 from unittest.mock import patch
+from contextlib import ExitStack
 from pathlib import Path
 
 from nvidia_transcribe import subtitles
@@ -122,6 +123,8 @@ def main():
     parser.add_argument("--episode-stem", default="comparison", help="Original export stem for byte replay")
     parser.add_argument("--no-sequential-stacking", action="store_true",
                         help="Diagnostic control only: disable discretionary stacking in both formats")
+    parser.add_argument("--no-connected-redistribution", action="store_true",
+                        help="Diagnostic ablation: keep scheduler/style, retain original allocation")
     args = parser.parse_args()
     expected = args.repo.resolve() / "src/nvidia_transcribe/subtitles.py"
     if Path(subtitles.__file__).resolve() != expected:
@@ -145,12 +148,15 @@ def main():
             contract, output_dir=args.output / name, episode_stem=args.episode_stem,
             config=config, **kwargs) for name in ("first", "repeat"))
 
-    if args.no_sequential_stacking:
-        with patch.object(subtitles, "assign_subtitle_lanes", control_scheduler):
-            first, second = render_pair()
-    else:
+    with ExitStack() as stack:
+        if args.no_sequential_stacking:
+            stack.enter_context(patch.object(subtitles, "assign_subtitle_lanes", control_scheduler))
+        if args.no_connected_redistribution:
+            stack.enter_context(patch.object(subtitles, "_redistribute_connected_display",
+                                             lambda cues, *args, **kwargs: cues))
         first, second = render_pair()
     report = {"diagnostic_no_sequential_stacking": args.no_sequential_stacking,
+              "diagnostic_no_connected_redistribution": args.no_connected_redistribution,
               "contract_sha256": source_hash, "renderer_sha256": digest(expected),
               "config": dataclasses.asdict(config), "config_sha256": digest(args.config),
               "stats": first["stats"], "presentation": first.get("presentation"),
