@@ -166,27 +166,11 @@ def test_conditional_evidence_refines_only_nominated_atomic_unit_and_replays(tmp
             result["evidence_request"]={"kind":"visual","reference_id":rows[1]["id"],
                                         "question":"What object is indicated?","reason":"Object reference ambiguous.","focus":"interaction"}
         return result
-    from nvidia_transcribe.translation_review import _NATIVE_NOMINATION_GUIDANCE
-
-    class CapturingModel(Model):
-        def __init__(self, propose):
-            super().__init__(propose)
-            self.systems = []
-
-        def complete(self, *, messages, **kwargs):
-            self.systems.append(messages[0]["content"])
-            return super().complete(messages=messages, **kwargs)
-
-    client=CapturingModel(propose)
+    client=Model(propose)
     cp=tmp_path/"review.json"
     out,report=run(rows,client,evidence_provider=p,checkpoint_path=cp)
     assert report["status"]=="completed"
     assert len(p.requests)==1 and len(client.calls)==3
-    # New source uncertainty guidance is confined to the initial decision.
-    # Neither the supplementary reconsideration nor comparator acquires again.
-    assert _NATIVE_NOMINATION_GUIDANCE in client.systems[0]
-    assert "Grammatical or superficially plausible ASR wording is not confirmation" in client.systems[0]
-    assert all(_NATIVE_NOMINATION_GUIDANCE not in system for system in client.systems[1:])
     assert [x["kind"] for x in report["evidence_assessments"]]==["none","visual","none"]
     assert out[1]["translation_review_initial_proposal"]["corrected_text"]==rows[1]["source_text"]
     assert [t["utterance_id"] for t in client.calls[1]["target_utterances"]]==[r["id"] for r in rows[:2]]
@@ -719,8 +703,6 @@ def test_zero_budget_uses_text_only_schema_and_resumes(tmp_path):
                 items=schema["properties"]["r01"] if "response_keys" in p else schema["items"]
                 assert items["properties"]["evidence_request"]["properties"]["kind"]["enum"]==["none"]
                 assert "Acquisition is disabled" in messages[0]["content"]
-                from nvidia_transcribe.translation_review import _NATIVE_NOMINATION_GUIDANCE
-                assert _NATIVE_NOMINATION_GUIDANCE not in messages[0]["content"]
             return super().complete(messages=messages,**kw)
     def propose(t,p):
         if "response_keys" not in p:
@@ -2032,7 +2014,8 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
 @pytest.mark.parametrize("old_policy", ["mt_postedit_v16_structured_discourse_caption_contrast",
                                         "mt_postedit_v17_proposition_evidence_scope",
                                         "mt_postedit_v18_bound_caption_semantics",
-                                        "mt_postedit_v19_supplement_recovery"])
+                                        "mt_postedit_v19_supplement_recovery",
+                                        "mt_postedit_v20_source_uncertainty_nomination"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]
@@ -2135,3 +2118,157 @@ def test_terminal_exhausted_proposal_remains_auditable_and_retryable(tmp_path):
     again,summary=run(rows,fresh,checkpoint_path=cp)
     assert summary["status"]=="completed" and summary["cache_hits"]==0
     assert again[0]["translated_text"]=="You cannot go."
+
+
+class SourceScreenProvider(Provider):
+    identity={"policy":"test","available":True,"duration_s":90.,
+              "visual_resource":"vision","acoustic_resource":"audio"}
+    def __init__(self, video_status="sampled", candidates=1):
+        super().__init__()
+        self.video_status=video_status
+        self.candidates=candidates
+    def caption_context(self,targets,receipts):
+        return {"video_status":self.video_status,"candidate_sample_count":self.candidates,
+                "occurrences":[{"id":t["utterance_id"],"status":"unknown"} for t in targets]}
+
+
+class SourceScreenModel(NominationModel):
+    def __init__(self, propose, nominate, compare=None):
+        super().__init__(propose,compare)
+        self.nominate=nominate
+    def complete(self, *, messages, **kw):
+        p=json.loads(messages[-1]["content"])
+        if p.get("source_nomination") is True:
+            self.calls.append(p)
+            schema=kw["response_format"]["schema"]
+            assert set(schema["properties"]["nominations"]["required"])==set(p["nomination_keys"])
+            assert "retry_max_tokens" not in kw
+            assert "recording_context" not in p
+            assert "machine_translation" not in json.dumps(p)
+            assert "corrected_text" not in json.dumps(p)
+            assert "proposed_translation" not in json.dumps(p)
+            return self.nominate(p,schema)
+        return super().complete(messages=messages,**kw)
+
+
+def _screen_none():
+    return {"kind":"none","reference_id":"","question":"","reason":"No useful observation","focus":"none"}
+
+
+def test_source_screen_spare_budget_preserves_initial_requests_and_replays(tmp_path):
+    rows=[row(i,f"甲{i}。",f"Primary {i}.") for i in range(3)]
+    a,b,c=[r["id"] for r in rows]
+    provider=SourceScreenProvider()
+    cp=tmp_path/"progress.json"
+    def propose(t,p):
+        uid=t["utterance_id"]
+        if "supplementary_observations" in p:
+            return {"corrected_text": "Supported B." if uid==b else "Primary 0."}
+        return {"corrected_text":next(r["translated_text"] for r in rows if r["id"]==uid),
+                **({"evidence_request":evidence_request(a)} if uid==a else {})}
+    def nominate(p,schema):
+        assert set(p["nomination_keys"].values())=={b,c}
+        assert p["remaining_acquisition_slots"]==1
+        assert [r["utterance_id"] for r in p["other_batch_source"]]==[a]
+        return reply({"nominations":{k:evidence_request(b) if uid==b else _screen_none()
+                                    for k,uid in p["nomination_keys"].items()}})
+    client=SourceScreenModel(propose,nominate)
+    cfg=config(max_evidence_requests_per_batch=2)
+    out,report=run(rows,client,cfg=cfg,evidence_provider=provider,checkpoint_path=cp)
+    assert report["status"]=="completed"
+    assert report["review_execution"]["source_nomination_requests"]==1
+    assert [uid for uid,_ in provider.requests]==[a,b]
+    screen,=report["source_nomination_screens"]
+    assert screen["status"]=="completed" and screen["added_ids"]==[b]
+    assert out[1]["translated_text"]=="Supported B."
+    assert out[1]["translation_review_source_nomination"]["added_request"]
+    assert not out[2]["translation_review_source_nomination"]["added_request"]
+    assert all(old["source_text"]==new["source_text"] and
+               old["machine_translated_text"]==new["machine_translated_text"]
+               for old,new in zip(rows,out))
+    replay=Model(lambda t,p:pytest.fail("completed review regenerated"))
+    p2=SourceScreenProvider()
+    again,summary=run(rows,replay,cfg=cfg,evidence_provider=p2,checkpoint_path=cp)
+    assert again==out and summary["cache_hits"]==3 and summary["api_calls"]==0
+    assert summary["source_nomination_screens"]==[screen] and p2.requests==[]
+    # A coherently rehashed checkpoint may not silently replace the screen
+    # decision or lose its request receipt.
+    doc=json.loads(cp.read_text())
+    wrapped=next(iter(doc["records"].values()))
+    record=wrapped["record"]
+    record.pop("source_nomination_request_sha256")
+    wrapped["sha256"]=digest(record)
+    cp.write_text(json.dumps(doc))
+    _,bad=run(rows,replay,cfg=cfg,evidence_provider=SourceScreenProvider(),checkpoint_path=cp)
+    assert bad["status"]=="completed_with_errors"
+    assert any("source nomination receipt mismatch" in e for e in bad["errors"])
+
+
+@pytest.mark.parametrize("failure",["over_budget","wrong_reference","incomplete"])
+def test_invalid_source_screen_never_acquires_and_retains_initial(tmp_path,failure):
+    rows=[row(i,f"甲{i}。",f"Primary {i}.") for i in range(2)]
+    provider=SourceScreenProvider()
+    def nominate(p,schema):
+        if failure=="incomplete":
+            return exhausted()
+        return reply({"nominations":{key:evidence_request(
+            "foreign" if failure=="wrong_reference" else uid)
+            for key,uid in p["nomination_keys"].items()}})
+    client=SourceScreenModel(lambda t,p:{"corrected_text":
+        next(r["translated_text"] for r in rows if r["id"]==t["utterance_id"])},nominate)
+    cp=tmp_path/"progress.json"
+    cfg=config(max_evidence_requests_per_batch=1)
+    out,report=run(rows,client,cfg=cfg,evidence_provider=provider,checkpoint_path=cp)
+    assert report["status"]=="completed" and provider.requests==[]
+    screen,=report["source_nomination_screens"]
+    assert screen["status"]=="invalid" and screen["added_ids"]==[]
+    assert all(r["translation_review_evidence_assessment"]["kind"]=="none" for r in out)
+    p2=SourceScreenProvider()
+    again,done=run(rows,Model(lambda t,p:pytest.fail("screen replayed")),
+        cfg=cfg,evidence_provider=p2,checkpoint_path=cp)
+    assert again==out and done["api_calls"]==0 and p2.requests==[]
+    assert done["source_nomination_screens"]==[screen]
+
+
+def test_no_video_modality_schema_and_parser_recover_without_visual(tmp_path):
+    rows=[row(0,"甲。","A.")]
+    uid=rows[0]["id"]
+    provider=SourceScreenProvider("no_video",0)
+    class AudioModel(NominationModel):
+        def complete(self,*,messages,**kw):
+            p=json.loads(messages[-1]["content"])
+            if "target_utterances" in p and "supplementary_observations" not in p:
+                items=kw["response_format"]["schema"]["properties"]["reviews"]
+                spec=(items["properties"]["r01"] if "response_keys" in p else items["items"])
+                variants=spec["properties"]["evidence_request"]["anyOf"]
+                assert {v["properties"]["kind"]["enum"][0] for v in variants}=={"none","acoustic"}
+            return super().complete(messages=messages,**kw)
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            return {"corrected_text":"A."}
+        return {"corrected_text":"A.","evidence_request":
+                evidence_request(uid,"acoustic" if "response_keys" in p else "visual")}
+    out,report=run(rows,AudioModel(propose),evidence_provider=provider,
+                   checkpoint_path=tmp_path/"progress.json")
+    assert report["status"]=="completed"
+    assert "unavailable_visual_nomination" in json.dumps(report["proposal_recoveries"])
+    assert [req["kind"] for _,req in provider.requests]==["acoustic"]
+    assert not report["source_nomination_screens"]
+    assert out[0]["translation_review_evidence_assessment"]["kind"]=="acoustic"
+
+
+@pytest.mark.parametrize("status,candidates,budget,initial_request",[
+    ("sampled",1,1,True),("sampled",0,3,False),("no_video",0,3,False),
+    ("sampled",1,0,False)])
+def test_source_screen_not_mandatory(status,candidates,budget,initial_request):
+    rows=[row(0,"甲。","A.")]
+    uid=rows[0]["id"]
+    p=SourceScreenProvider(status,candidates)
+    def propose(t,payload):
+        return {"corrected_text":"A.",**({"evidence_request":evidence_request(uid)}
+            if initial_request and "supplementary_observations" not in payload else {})}
+    out,report=run(rows,Model(propose),cfg=config(max_evidence_requests_per_batch=budget),evidence_provider=p)
+    assert report["status"]=="completed"
+    assert report["source_nomination_screens"]==[]
+    assert report["review_execution"]["source_nomination_requests"]==0
+    assert len(p.requests)==int(initial_request)
