@@ -22,7 +22,7 @@ from nvidia_transcribe.ninfer_messages_client import image_content_block
 from nvidia_transcribe.resource_lifecycle import managed_text_client, ResourceLifecycleError
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest, retryable_review_transport
-from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, static_context, routing_context
+from nvidia_transcribe.caption_context import CAPTION_FOCUS, caption_question_mismatch, static_context, routing_context
 from nvidia_transcribe.presentation import admit_observations
 
 
@@ -158,7 +158,7 @@ class ReviewEvidenceProvider:
                 or set(request)-{"kind","reference_id","question","focus"}
                 or (request.get("focus","scene") not in _VISUAL_FOCI if request.get("kind")=="visual"
                     else request.get("focus","none")!="none")
-                or request.get("focus")==CAPTION_FOCUS and request.get("question")!=CAPTION_QUESTION
+                or caption_question_mismatch(request.get("kind"), request.get("focus"), request.get("question"))
                 or request["kind"] not in ("visual", "acoustic")
                 or not isinstance(request["reference_id"], str)
                 or request["reference_id"] not in self.rows

@@ -62,3 +62,114 @@ def test_baseline_admits_interpreted_count_not_forged_native_count():
     invalid.pop("source_interpretation")
     with pytest.raises(ValueError):
         admit_baseline_contract(invalid)
+
+
+def test_request_audit_preserves_real_request_and_omits_full_dialogue(tmp_path):
+    import json
+    import pytest
+    from nvidia_transcribe.recording_context import digest
+    from nvidia_transcribe.review_execution import ReviewProgress
+    from scripts.evaluate_semantic_review import request_audit
+    cp=tmp_path/"review.json"
+    progress=ReviewProgress(cp,False)
+    record=progress.admit({"test":1},[],[])
+    global_context={"representation":"bilingual","coverage":"complete",
+                    "included_occurrences":2,"dialogue":[["private source dialogue"]]}
+    payload={"recording_context":global_context,
+             "comparisons":[{"key":"d01","target_ids":["a"],"atomic":False}],
+             "caption_alternatives":[{"id":"a","alternatives":[{"caption_id":"cap-a"}]}]}
+    messages=[{"role":"system","content":"Compare meaning."},
+              {"role":"user","content":json.dumps(payload)}]
+    response=[{"finish_reason":"stop","message":{"content":
+        '{"decisions":{"d01":{"choice":"proposal","reason":"Preserves condition."}}}'}}]
+    key=progress.request(record,"comparison",messages,{},{"choices":response})
+    progress.entries(record,{"a":{"comparison_request_sha256":key}})
+    audit=request_audit(cp,{"a"})
+    assert audit["missing_entry_ids"]==[] and audit["projection_only"]
+    batch,=audit["batches"]
+    item,=batch["requests"]
+    assert item["request_sha256"]==key and item["response"]==response
+    assert item["response_sha256"]==digest(response)
+    assert item["recording_context"]["sha256"]==digest(global_context)
+    assert "recording_context" not in item["payload_projection"]
+    assert item["payload_projection"]["caption_alternatives"]==payload["caption_alternatives"]
+    assert audit["system_prompts"][item["system_sha256"]]=="Compare meaning."
+    assert request_audit(cp,{"a","b"})["missing_entry_ids"]==["b"]
+    doc=json.loads(cp.read_text())
+    wrapped=next(iter(doc["records"].values()))
+    wrapped["record"]["requests"][key]["response"]=[]
+    wrapped["sha256"]=digest(wrapped["record"])
+    cp.write_text(json.dumps(doc))
+    with pytest.raises(ValueError,match="request digest mismatch"):
+        request_audit(cp,{"a"})
+
+
+def test_public_request_audit_includes_failed_unadmitted_attempt(tmp_path):
+    import json
+    from nvidia_transcribe.recording_context import digest
+    from nvidia_transcribe.review_execution import ReviewProgress
+    from nvidia_transcribe.media import compute_file_sha256
+    from scripts.evaluate_semantic_review import main
+    cp=tmp_path/"review.json"
+    progress=ReviewProgress(cp,False)
+    record=progress.admit({"test":1},[],[])
+    payload={"target_utterances":[{"utterance_id":"a"}],
+             "recording_context":{"dialogue":[["private"]],"coverage":"complete"}}
+    key=progress.request(record,"proposal",
+        [{"role":"system","content":"Review."},{"role":"user","content":json.dumps(payload)}],
+        {},{"choices":[{"finish_reason":"length","message":{"content":""}}]})
+    progress.save()
+    contract=tmp_path/"translated.json"
+    contract.write_text(json.dumps({"utterances":[{"id":"a"}]}))
+    out=tmp_path/"audit.json"
+    assert main(["audit","--checkpoint",str(cp),"--checkpoint-sha256",compute_file_sha256(cp),
+                 "--contract",str(contract),"--contract-sha256",compute_file_sha256(contract),
+                 "--output",str(out)])==0
+    audit=json.loads(out.read_text())
+    assert audit["missing_entry_ids"]==["a"]
+    batch,=audit["batches"]
+    assert batch["attempted_ids"]==["a"] and batch["selected_ids"]==[]
+    receipt,=batch["requests"]
+    assert receipt["request_sha256"]==key
+    assert receipt["response"][0]["finish_reason"]=="length"
+    assert receipt["response_sha256"]==digest(receipt["response"])
+    assert "recording_context" not in receipt["payload_projection"]
+
+
+def test_prepare_supplement_replay_requires_exact_native_exhaustion(tmp_path):
+    import json
+    import pytest
+    from nvidia_transcribe.recording_context import digest
+    from nvidia_transcribe.review_execution import ReviewProgress
+    from scripts.evaluate_semantic_review import prepare_supplement_replay
+    cp=tmp_path/"review.json"
+    progress=ReviewProgress(cp,False)
+    record=progress.admit({"test":1},[],[])
+    payload={"target_utterances":[{"utterance_id":"a","source_text":"甲",
+                                  "machine_translation":"A"}],
+             "supplementary_observations":[{"status":"observed","kind":"acoustic"}],
+             "admissible_caption_ids":{"a":[]}}
+    spec={"type":"object","properties":{"utterance_id":{"type":"string"},
+          "corrected_text":{"type":"string"},"reason":{"type":"string"},
+          "discourse_terms":{"type":"array"},"caption_evidence_ids":{"type":"array"}},
+          "required":["utterance_id","corrected_text","reason","discourse_terms","caption_evidence_ids"]}
+    schema={"type":"object","properties":{"reviews":{"type":"array","items":spec}}}
+    messages=[{"role":"system","content":"Reconsider."},
+              {"role":"user","content":json.dumps(payload)}]
+    progress.entries(record,{"a":{}})
+    key=progress.request(record,"evidence_proposal",messages,schema,
+        {"choices":[{"finish_reason":"length","message":{"content":"partial"}}],
+         "_client_request_diagnostics":{"native_stop_reason":"max_tokens"}})
+    other=progress.request(record,"evidence_proposal",messages,schema,
+        {"choices":[{"finish_reason":"length","message":{"content":"partial"}}]})
+    progress.save()
+    before=cp.read_bytes()
+    request,targets,receipts,alternate,keyed,aliases=prepare_supplement_replay(cp,key)
+    assert digest(request)==key and targets==payload["target_utterances"]
+    assert receipts==payload["supplementary_observations"] and aliases=={"r01":"a"}
+    assert "exhausted its output budget" in alternate[0]["content"]
+    assert json.loads(alternate[-1]["content"])=={**payload,"response_keys":aliases}
+    assert keyed["properties"]["reviews"]["properties"]["r01"]["properties"]["caption_evidence_ids"]["maxItems"]==0
+    assert cp.read_bytes()==before
+    with pytest.raises(ValueError,match="genuine native output exhaustion"):
+        prepare_supplement_replay(cp,other)
