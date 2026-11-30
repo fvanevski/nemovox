@@ -1420,7 +1420,8 @@ def review_translated_utterances(
                             try:
                                 entries=_native_proposals(alternate,targets,aliases,require_advisory=native_review,
                                     allow_evidence=evidence_provider is not None,reference_ids=reference_ids,
-                                    allow_visual=allow_visual) as rejected:
+                                    allow_visual=allow_visual)
+                            except ProposalDecisionError as rejected:
                                 receipt["alternate_rejected_response"]=_failure_receipt(alternate,str(rejected))
                                 if native_review:
                                     # Persist rejected attempts without admitting any proposal. Isolate
