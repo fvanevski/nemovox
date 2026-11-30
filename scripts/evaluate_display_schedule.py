@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import statistics
+from unittest.mock import patch
 from pathlib import Path
 
 from nvidia_transcribe import subtitles
@@ -73,6 +74,8 @@ def metrics(rows, fmt):
         "events": len(rows), "invalid_duration": invalid,
         "chronological": all(a[0] <= b[0] for a, b in zip(rows, rows[1:])),
         "above_20_cps": sum(1000*n > 20*(e-s) for s,e,_,n in valid),
+        "above_22_cps": sum(1000*n > 22*(e-s) for s,e,_,n in valid),
+        "median_duration_s": statistics.median(durations)/1000 if durations else None,
         "above_25_cps": sum(1000*n > 25*(e-s) for s,e,_,n in valid),
         "under_1s": sum(x < 1000 for x in durations),
         "under_1_2s": sum(x < 1200 for x in durations),
@@ -116,6 +119,9 @@ def main():
     parser.add_argument("--observations", type=Path, help="Persisted recording-bound presentation observations")
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--episode-stem", default="comparison", help="Original export stem for byte replay")
+    parser.add_argument("--no-sequential-stacking", action="store_true",
+                        help="Diagnostic control only: disable discretionary stacking in both formats")
     args = parser.parse_args()
     expected = args.repo.resolve() / "src/nvidia_transcribe/subtitles.py"
     if Path(subtitles.__file__).resolve() != expected:
@@ -126,11 +132,26 @@ def main():
     args.output.mkdir()
     kwargs = ({"presentation_observations": json.loads(args.observations.read_text(encoding="utf-8"))}
               if args.observations else {})
-    first = subtitles.render_subtitles(contract, output_dir=args.output / "first",
-                                      episode_stem="comparison", config=config, **kwargs)
-    second = subtitles.render_subtitles(contract, output_dir=args.output / "repeat",
-                                       episode_stem="comparison", config=config, **kwargs)
-    report = {"contract_sha256": source_hash, "renderer_sha256": digest(expected),
+    config_hash = digest(args.config)
+    observations_hash = digest(args.observations) if args.observations else None
+    original_scheduler = subtitles.assign_subtitle_lanes
+
+    def control_scheduler(*pos, **kw):
+        kw["allow_sequential_stacking"] = False
+        return original_scheduler(*pos, **kw)
+
+    def render_pair():
+        return tuple(subtitles.render_subtitles(
+            contract, output_dir=args.output / name, episode_stem=args.episode_stem,
+            config=config, **kwargs) for name in ("first", "repeat"))
+
+    if args.no_sequential_stacking:
+        with patch.object(subtitles, "assign_subtitle_lanes", control_scheduler):
+            first, second = render_pair()
+    else:
+        first, second = render_pair()
+    report = {"diagnostic_no_sequential_stacking": args.no_sequential_stacking,
+              "contract_sha256": source_hash, "renderer_sha256": digest(expected),
               "config": dataclasses.asdict(config), "config_sha256": digest(args.config),
               "stats": first["stats"], "presentation": first.get("presentation"),
               "observations_sha256": digest(args.observations) if args.observations else None, "formats": {},
@@ -143,7 +164,9 @@ def main():
                                   "sha256": digest(first_path),
                                   "repeat_sha256": digest(repeat_path),
                                   "byte_reproducible": first_path.read_bytes() == repeat_path.read_bytes()}
-    report["input_unchanged"] = source_hash == digest(args.contract)
+    report["input_unchanged"] = (source_hash == digest(args.contract)
+                                 and config_hash == digest(args.config)
+                                 and observations_hash == (digest(args.observations) if args.observations else None))
     report["lineage_reproducible"] = (
         first["cue_lineage"] == second["cue_lineage"]
         and first.get("srt_cue_lineage") == second.get("srt_cue_lineage"))

@@ -245,3 +245,47 @@ def test_joint_continuation_groups_only_with_membership_and_no_intervening_event
     other = {"id": "c", "speaker_id": "SPK_B", "source_start": 1.2,
              "source_end": 1.8, "translated_text": "Wait."}
     assert len(build_display_cues([a, b, other])) == 3
+
+
+@pytest.mark.parametrize("speaker,expect_overlap", [("SPK_A", False),
+                                                     ("SPK_B", True),
+                                                     ("SPK_UNK", True)])
+def test_sequential_stacking_respects_known_label_without_overriding_concurrency(
+        speaker, expect_overlap):
+    first_speaker = "SPK_UNK" if speaker == "SPK_UNK" else "SPK_A"
+    rows = [
+        {"id": "a", "speaker_id": first_speaker, "source_start": 1.0,
+         "source_end": 1.4, "translated_text": "First speaker."},
+        {"id": "b", "speaker_id": speaker, "source_start": 1.5,
+         "source_end": 1.9, "translated_text": "Second speaker."},
+    ]
+    cues = build_display_cues(rows)
+    placed, overflow, missing = assign_subtitle_lanes(cues)
+    assert not overflow and not missing
+    assert [c.utterance_id for c in placed] == ["a", "b"]
+    assert [c.text for c in placed] == [c.text for c in cues]
+    assert [c.start for c in placed] == [c.start for c in cues]
+    assert (placed[0].end > placed[1].start) == expect_overlap
+    srt, overflow, missing = assign_subtitle_lanes(
+        cues, allow_sequential_stacking=False)
+    assert not overflow and not missing
+    assert srt[0].end <= srt[1].start
+
+
+def test_same_label_tail_on_secondary_lane_is_clipped_without_losing_true_overlap():
+    rows = [
+        {"id": "a", "speaker_id": "SPK_A", "source_start": 1.0,
+         "source_end": 2.5, "translated_text": "Wait."},
+        {"id": "b", "speaker_id": "SPK_B", "source_start": 1.1,
+         "source_end": 1.4, "translated_text": "Yes."},
+        {"id": "c", "speaker_id": "SPK_B", "source_start": 1.6,
+         "source_end": 2.0, "translated_text": "Go."},
+    ]
+    placed, overflow, missing = assign_subtitle_lanes(build_display_cues(rows))
+    assert not overflow and not missing
+    a, b, c = placed
+    assert a.end >= 2.5
+    assert a.start < b.start < c.start < a.end
+    assert b.end == c.start
+    assert b.lane == c.lane == 1
+    assert [row.utterance_id for row in placed] == ["a", "b", "c"]

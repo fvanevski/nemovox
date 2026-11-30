@@ -420,7 +420,9 @@ def assign_subtitle_lanes(
 
     Prefer the bottom lane and trailing slack. Retain real concurrency.
     Only stack successive turns when truncation creates real reading pressure
-    and the aggregate simultaneous burden is bounded. Never move an onset
+    and the aggregate simultaneous burden is bounded. Avoid discretionary
+    stacking of successive cues with the same known observed speaker label;
+    the label does not override acoustic concurrency. Never move an onset
     later to clear a lane. Saturation is explicit, not a hidden collision.
     SRT uses the same policy without discretionary sequential stacking.
     """
@@ -491,6 +493,16 @@ def assign_subtitle_lanes(
             cue.conflicts.append("split_fragment_display_saturation")
             overflow.append(cue)
             continue
+
+        # A repeated observed label is a continuity hint, not identity proof.
+        # Do not carry a discretionary tail of that label on any lane into
+        # its next cue. Preserve genuinely concurrent distinct occurrences,
+        # including same-label cases, and leave the existing SRT policy alone.
+        if allow_sequential_stacking and cue.speaker != "SPK_UNK":
+            for lane, prev in list(active.items()):
+                if prev.speaker == cue.speaker and trim_safe(prev):
+                    clip(prev)
+                    del active[lane]
 
         preferred = active.get(0)
         free = [lane for lane in range(num_lanes) if lane not in active]
