@@ -125,10 +125,9 @@ selected-only discourse ledger remain authoritative. Routing favors a
 discriminating modality, including captions for lexical alternatives
 when plausible. No additional model pass, output schema obligation,
 acquisition budget, source-admission path or persistent glossary is
-introduced by the semantic selection itself. Native review policy v21
-invalidates incompatible older review progress; current compatible resume
-remains supported. The v19 supplementary recovery remains unchanged:
-one existing keyed supplementary
+introduced. Native review policy v22 invalidates incompatible older review
+progress; current compatible resume remains supported. The v19 supplementary
+recovery remains unchanged: one existing keyed supplementary
 recovery attempt after genuine native max_tokens exhaustion. A complete
 connected allocation must pass the same parser, exact per-row caption
 citation and comparative selection checks. No partial JSON salvage,
@@ -144,22 +143,19 @@ magnitudes and meaningful components of terms must survive semantic
 selection; nearby pronouns do not alone establish an omitted actor. Semantic benefit
 must be measured from matched outcomes, not inferred from prompts.
 
-Issue #41 v20 initial-prompt experiment was rejected. The v21 candidate
-restores v19 initial guidance and preserves its valid nominations. If an
-initial batch abstains on timed targets with a plausible caption opportunity
-or existing explicit source uncertainty, and unused acquisition capacity
-remains, one separate source-only screening request may nominate additional
-observations. It sees nearby native dialogue, source evidence and routing
-facts, not the English proposal, primary MT or its explanation. Each new
-request is restricted to the owned timed occurrence and feasible modalities;
-all additions fit the original spare batch budget. Malformed, incomplete
-or over-budget results are recorded and add no acquisitions. The exact
-request and response bind effective nominations on resume. Confirmed
-no-video context excludes visual in initial schema and validation, while
-unknown availability retains provider guards. No automatic caption
-retrieval, source correction, extra supplementary pathway or renderer
-change. Promotion requires actual marginal evidence utility and selected
-meaning at proportionate cost, not merely a successfully parsed screen.
+Issue #41 evaluated two nomination experiments. v20 changed initial
+guidance and was rejected after material losses; v21 retained initial
+guidance but added a separate source-only screen, which recovered no
+material miss and introduced unnecessary acquisitions. Neither mechanism
+is retained. v22 retains v19 semantic behavior and the demonstrated
+deterministic feasibility correction only: confirmed admitted no-video
+context excludes visual nominations in the initial and keyed response
+schema, parser and retained progress admission. Unknown availability
+retains existing provider checks, and acoustic and none remain available.
+No extra inference, acquisition budget, provider, source or renderer
+change. The material lexical nomination variability remains unresolved.
+See #41 acceptance evidence for qualification; no assertion of improved
+lexical reliability.
 
 ## Private resource bindings
 
