@@ -90,7 +90,8 @@ source-supported case only if existing cohorts lack meaningful such
 control and exact evidence/input available; freeze complete group and
 execute both v19 and v21, not corpus search. No whole episode inference.
 
-Existing driver unchanged. CAND cwd, actual authenticated flags:
+Existing matched driver run/freeze unchanged; staged replay-nomination
+adds one private diagnostic only. CAND cwd, actual authenticated flags:
     env PYTHONPATH=src:. "$PY" "$CAND/scripts/evaluate_semantic_review.py" run --baseline "$TC" --presentation "$PRESENTATION" --plan "$PLAN" --plan-sha256 "$PLAN_SHA" --media "$MEDIA" --source-root "$CAND" --expected-commit "$FINAL_SHA" --model-resources "$RES" --output-dir "$ARM_OUT" --policy candidate --expected-native-prompt-version mt_postedit_v21_selective_source_nomination --request-audit
 Use exact original glossary/resource overrides if applicable. Preserve
 first-batch payload/schema/system equality to v19 except known confirmed
@@ -138,20 +139,32 @@ cost time even if no acquisition. Record screening utility by eligible
 batch/target and actual marginal benefit; extrapolation to full episodes
 is estimate, not measurement. No new whole-recording run.
 
-For direct mechanism evidence, deterministic tests cover real integration.
-If no natural material initial abstention exercises screen, one bounded
-historical diagnostic is authorized ONLY using exact authenticated
-retained missed v19 initial request/response, source-only context and
-candidate screen logic; do not construct replacement from partial audit,
-do not inject historical response into ordinary production or claim
-end-to-end qualification. This diagnostic is optional only if the
-existing staged production helper can be invoked without modifying
-source or inventing a new inference harness: authenticate initial
-checkpoint, reconstruct inputs and schema via production helper, use
-managed client and actual existing settings, one attempt, no acquisition/
-selection unless through ordinary path. If unavailable, record not
-exercised; do not build replay infrastructure. Primary promotion requires
-actual ordinary-path marginal gain, not diagnostic alone.
+### One exact historical miss diagnostic
+
+Both retained fresh v19 smoke arms succeeded; natural candidate misses
+may not exercise the demonstrated failure. Use the staged driver
+replay-nomination once on the historical failed v19 public checkpoint,
+if authenticated full artifacts exist. Slice 1 historical audit binds:
+    CHECKPOINT_SHA=e319f78e4b6dc78481d66d65156e0c52a038b8600e3c6d2c22bd7a169c3a0109
+    REQUEST_SHA=672e7a1d16bc3ef36973bfa8a3ef1424cd022e71f5eb28c72cf7baddc044ee44
+    MISSED_ID=event-00005
+Locate the exact #38 Slice 3 public contract, original presentation and
+checkpoint using authenticated prior private manifest/host receipts.
+Use actual contract and presentation SHA256 and same media/settings,
+not the later successful #39 job's contract. Driver validates canonical
+source context, exact original receipt, actual routing and admitted
+resource/settings. Use actual prior resource fingerprints; compare
+to Slice 1 manifests, do not restore old binaries. From CAND:
+    env PYTHONPATH=src:. "$PY" "$CAND/scripts/evaluate_semantic_review.py" replay-nomination --checkpoint "$OLD_CP" --checkpoint-sha256 "$OLD_CP_SHA" --request-sha256 "$OLD_REQUEST_SHA" --contract "$OLD_TC" --contract-sha256 "$OLD_TC_SHA" --presentation "$OLD_PRESENTATION" --presentation-sha256 "$OLD_PRESENTATION_SHA" --media "$MEDIA" --missed-id event-00005 --source-root "$CAND" --expected-commit "$FINAL_SHA" --expected-native-prompt-version mt_postedit_v21_selective_source_nomination --model-resources "$RES" --evidence-budget 3 --visual-max-frames 6 --visual-thinking-budget 1024 --output "$ROOT/historical-screen.json"
+Adapt controls only to actual authenticated historical values. The
+missed ID is a local preflight assertion, never a model instruction.
+All eligible targets are screened; no desired-output injection.
+One logical request; no media acquisition, no comparison or admission.
+Retain actual output and failure; if input unavailable or preflight
+rejects, report limitation and continue ordinary arms. Never reconstruct
+from a projection, change prompt, build a new harness or retry to get
+desired answer. A positive historical screen is direct diagnostic
+support, not sufficient for promotion without ordinary-path utility.
 
 ## 5. Conditional ordinary public qualification
 
@@ -183,7 +196,8 @@ manifest size/hash and SHA256SUMS, verify both, mode 0600. Include exact
 source/runtime/commands/logs/import, frozen plan/input identity and prior
 evidence reuse, all candidate selected-results/review-summary/request-audit,
 bounded actual source/evidence receipts for material cases, separate
-screen/effective-nomination audit and criterion-to-artifact matrix,
+screen/effective-nomination audit, historical-screen receipt or explicit
+preflight limitation, and criterion-to-artifact matrix,
 public/continuation/offline receipts if executed, preservation and canonical
 COMMAND_SHAPE_FRICTION/COMMANDS_MATCH_HANDOFF. Full private checkpoints
 retained host-side with hashes; if decisive receipt omitted by audit

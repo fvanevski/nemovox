@@ -173,3 +173,48 @@ def test_prepare_supplement_replay_requires_exact_native_exhaustion(tmp_path):
     assert cp.read_bytes()==before
     with pytest.raises(ValueError,match="genuine native output exhaustion"):
         prepare_supplement_replay(cp,other)
+
+
+def test_prepare_source_nomination_replay_uses_complete_historical_abstention(tmp_path):
+    import json
+    import pytest
+    from types import SimpleNamespace
+    from nvidia_transcribe import translation_review
+    from nvidia_transcribe.review_execution import ReviewProgress
+    from scripts.evaluate_semantic_review import prepare_source_nomination_replay
+    rows=[row(0,"甲。","A.","A.",1,2),row(1,"乙。","B.","B.",3,4)]
+    ids=[r["id"] for r in rows]
+    context={"video_status":"sampled","candidate_sample_count":1,
+             "occurrences":[{"id":uid,"status":"unknown"} for uid in ids]}
+    provider=SimpleNamespace(identity={"available":True,"duration_s":30,
+                                     "visual_resource":"vision","acoustic_resource":"audio"},
+                             caption_context=lambda rows,receipts:context)
+    entries=[translation_review._entry(r,i) for i,r in enumerate(rows)]
+    payload={"target_utterances":[{k:v for k,v in e.items() if k!="machine_translation"} for e in entries],
+             "context_before":[],"context_after":[],"caption_context":context}
+    none={"kind":"none","reference_id":"","question":"","reason":"No request","focus":"none"}
+    body={"reviews":[{"utterance_id":uid,"corrected_text":r["translated_text"],
+                     "reason":"Initial proposal","discourse_terms":[],"evidence_request":none}
+                    for uid,r in zip(ids,rows)]}
+    cp=tmp_path/"progress.json"
+    progress=ReviewProgress(cp,False)
+    state=progress.admit({"test":1},[],[],context)
+    key=progress.request(state,"proposal",
+        [{"role":"system","content":"Historical."},{"role":"user","content":json.dumps(payload)}],
+        {},{"choices":[{"finish_reason":"stop","message":{"content":json.dumps(body)}}]})
+    state["proposal_request_sha256"]=key
+    progress.entries(state,{})
+    before=cp.read_bytes()
+    contract={"source_language":"zh","utterances":rows}
+    request,initial,spec=prepare_source_nomination_replay(cp,key,contract,provider,1,ids[0])
+    assert set(initial)==set(ids) and set(spec["aliases"].values())==set(ids)
+    assert spec["spare"]==1
+    assert "Initial proposal" not in json.dumps(spec["messages"])
+    assert "machine_translation" not in json.dumps(spec["messages"])
+    assert cp.read_bytes()==before
+    wrong=deepcopy(contract)
+    wrong["utterances"][0]["source_text"]="不同。"
+    with pytest.raises(ValueError,match="source context mismatch"):
+        prepare_source_nomination_replay(cp,key,wrong,provider,1,ids[0])
+    with pytest.raises(ValueError,match="historical abstention"):
+        prepare_source_nomination_replay(cp,key,contract,provider,1,"foreign")

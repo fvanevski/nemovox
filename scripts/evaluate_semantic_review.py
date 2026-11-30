@@ -466,6 +466,134 @@ def replay_supplement(args):
     return 1 if error else 0
 
 
+def prepare_source_nomination_replay(checkpoint, request_sha256, contract,
+                                     provider, evidence_budget, missed_id):
+    """Reconstruct the exact historical abstention batch, not a selected answer."""
+    doc=read(checkpoint)
+    if doc.get("schema")!="native-review-progress/v3":
+        raise ValueError("Expected native review progress")
+    matches=[]
+    for batch_key,wrapped in doc["records"].items():
+        record=wrapped["record"]
+        if digest(record)!=wrapped["sha256"] or record["base_sha256"]!=batch_key:
+            raise ValueError("Review progress digest mismatch")
+        if request_sha256 in record["requests"]:
+            matches.append(record)
+    if len(matches)!=1:
+        raise ValueError("Expected exactly one matching historical request")
+    record=matches[0]
+    request=record["requests"][request_sha256]
+    if (digest(request)!=request_sha256 or record.get("proposal_request_sha256")!=request_sha256
+            or request["stage"] not in ("proposal","proposal_recovery")
+            or request.get("transport_error")
+            or (request.get("response") or [{}])[0].get("finish_reason")!="stop"):
+        raise ValueError("Expected admitted completed historical initial proposal")
+    payload=json.loads(request["messages"][-1]["content"])
+    by_id={connected_units.uid(row):translation_review._entry(row,i)
+           for i,row in enumerate(contract["utterances"])}
+    targets=payload["target_utterances"]
+    rows=payload["context_before"]+targets+payload["context_after"]
+    for row in rows:
+        canonical=by_id.get(row["utterance_id"])
+        if canonical is None or row!={k:v for k,v in canonical.items() if k!="machine_translation"}:
+            raise ValueError("Historical source context mismatch")
+    if (record["snapshot"]["caption_context"]!=payload["caption_context"]
+            or provider.caption_context(rows,[])!=payload["caption_context"]):
+        raise ValueError("Historical routing context mismatch")
+    initial=translation_review._native_proposals({"choices":request["response"]},
+        [by_id[t["utterance_id"]] for t in targets],payload.get("response_keys"),
+        require_advisory=True,allow_evidence=True,reference_ids=set(by_id),
+        allow_visual=translation_review._visual_nomination_allowed(payload["caption_context"]))
+    if (missed_id not in initial or initial[missed_id]["evidence_request"]["kind"]!="none"):
+        raise ValueError("Expected historical abstention on specified occurrence")
+    spec=translation_review._source_nomination_spec(payload,initial,provider,
+        evidence_budget,contract.get("source_language"))
+    if spec is None or missed_id not in spec["aliases"].values():
+        raise ValueError("Historical abstention is not screen-eligible")
+    return request,initial,spec
+
+
+def replay_nomination(args):
+    """One diagnostic source-only request, never a production checkpoint or acquisition."""
+    import httpx
+    from nvidia_transcribe.review_execution import ReviewProgress
+    root=Path(args.source_root).resolve()
+    if not Path(translation_review.__file__).resolve().is_relative_to(root/"src"):
+        raise ValueError("Wrong review implementation imported")
+    current=subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()
+    if current!=args.expected_commit or translation_review._NATIVE_PROMPT_VERSION!=args.expected_native_prompt_version:
+        raise ValueError("Wrong nomination replay source or policy")
+    subprocess.run(["git","-C",str(root),"diff","--quiet","HEAD","--"],check=True)
+    out=Path(args.output)
+    if out.exists():
+        raise ValueError("Replay output already exists")
+    bindings=[(args.checkpoint,args.checkpoint_sha256),(args.contract,args.contract_sha256),
+              (args.presentation,args.presentation_sha256)]
+    for path,expected in bindings:
+        verify(path,expected)
+    contract=read(args.contract)
+    admit_baseline_contract(contract,args.media)
+    if contract["translation_review"]["status"]!="completed":
+        raise ValueError("Expected completed historical contract")
+    report=contract["translation_review"]
+    settings=report["review_policy"]
+    resources=load_model_resources(args.model_resources)
+    review=resources.resolve("translation_review",resource_name=args.review_resource)
+    visual=(review if resources.visual_inherits_review and args.visual_resource is None
+            else resources.resolve("visual_inspection",resource_name=args.visual_resource))
+    acoustic=resources.resolve("asr",resource_name=args.asr_resource)
+    if review.fingerprint()!=report["resource_fingerprint"]:
+        raise ValueError("Historical review resource mismatch")
+    if not 1<=args.evidence_budget<=12:
+        raise ValueError("Invalid evidence budget")
+    observations=admit_observations(read(args.presentation),contract["source"])
+    manager=ModelLifecycle()
+    # Construction validates static media/stream routing; no collect call.
+    provider=ReviewEvidenceProvider(media_path=args.media,contract=contract,lifecycle=manager,
+        review_resource=review,visual_resource=visual,acoustic_resource=acoustic,review_client=None,
+        max_frames=args.visual_max_frames,visual_thinking_budget=args.visual_thinking_budget,
+        presentation_observations=observations)
+    original,initial,spec=prepare_source_nomination_replay(
+        args.checkpoint,args.request_sha256,contract,provider,args.evidence_budget,args.missed_id)
+    diagnostics=original["diagnostics"]
+    attempts=diagnostics["completion_attempts"]
+    if (settings["wire_protocol"]!="ninfer_messages"
+            or diagnostics["thinking_budget_sent"]!=settings["thinking_budget"]
+            or diagnostics["reasoning_effort_sent"]!=settings["reasoning_effort"]
+            or not attempts or attempts[0]["max_tokens"]!=settings["max_tokens"]):
+        raise ValueError("Historical request settings mismatch")
+    with managed_text_client(manager,review,timeout_s=600.,
+                             reasoning_effort=settings["reasoning_effort"],
+                             wire_protocol=settings["wire_protocol"]) as client:
+        try:
+            response=client.complete(messages=spec["messages"],max_tokens=settings["max_tokens"],
+                temperature=settings["temperature"],thinking_budget=settings["thinking_budget"],
+                reasoning_effort=settings["reasoning_effort"],strict_reasoning_effort=True,
+                response_format={"type":"json_schema","schema":spec["schema"]})
+        except httpx.HTTPError as exc:
+            if not translation_review.retryable_review_transport(exc):
+                raise
+            response={"transport_error":{"type":type(exc).__name__,"reason":str(exc)[:500]}}
+    progress=ReviewProgress(None,False)
+    state={"requests":{}}
+    ref=progress.request(state,"source_nomination",spec["messages"],spec["schema"],response)
+    state["source_nomination_request_sha256"]=ref
+    effective,summary=translation_review._resolve_source_nomination(initial,spec,state)
+    for path,expected in bindings:
+        verify(path,expected)
+    write(out,{"schema":"nemovox-private-nomination-replay/v1","source_commit":current,
+        "native_policy":translation_review._NATIVE_PROMPT_VERSION,
+        "checkpoint_sha256":args.checkpoint_sha256,"contract_sha256":args.contract_sha256,
+        "presentation_sha256":args.presentation_sha256,"original_request_sha256":args.request_sha256,
+        "original_response_sha256":digest(original["response"]),"provider":provider.identity,
+        "settings":settings,"request_sha256":ref,"request":state["requests"][ref],
+        "initial_nominations":{uid:item["evidence_request"] for uid,item in initial.items()},
+        "effective_nominations":{uid:item["evidence_request"] for uid,item in effective.items()},
+        "screen":summary,"missed_id":args.missed_id,
+        "production_admission":False,"acquisition_executed":False,"comparison_executed":False})
+    return 0 if summary["status"]=="completed" else 1
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="command",required=True)
@@ -501,7 +629,18 @@ def main(argv=None):
                  "contract-sha256", "source-root", "expected-commit", "model-resources", "output"):
         p.add_argument("--"+name, required=True)
     p.add_argument("--review-resource")
+    n=sub.add_parser("replay-nomination",help="One private source-only screen of an authenticated historical abstention batch")
+    for name in ("checkpoint","checkpoint-sha256","request-sha256","contract","contract-sha256",
+                 "presentation","presentation-sha256","media","missed-id","source-root","expected-commit",
+                 "expected-native-prompt-version","model-resources","output"):
+        n.add_argument("--"+name,required=True)
+    for name in ("evidence-budget","visual-max-frames","visual-thinking-budget"):
+        n.add_argument("--"+name,type=int,required=True)
+    for name in ("review-resource","visual-resource","asr-resource"):
+        n.add_argument("--"+name)
     args=parser.parse_args(argv)
+    if args.command=="replay-nomination":
+        return replay_nomination(args)
     if args.command=="audit":
         return audit_public(args)
     if args.command=="replay-supplement":

@@ -751,7 +751,7 @@ def _completed_unit(ids, entries, state):
 
 
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
-                               evidence_budget=3, source_language=None):
+                               evidence_budget, source_language, expected_payload):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     ids=[t["utterance_id"] for t in targets]
     if set(entries)!=set(ids):
@@ -761,9 +761,13 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     passages=_passage_checks(targets,entries)
     initial_ref=state.get("proposal_request_sha256")
     initial_request=state["requests"].get(initial_ref)
-    if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
-        raise ValueError("Native progress initial request missing")
+    if (not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref
+            or initial_request.get("stage") not in ("proposal","proposal_recovery")
+            or (initial_request.get("response") or [{}])[0].get("finish_reason")!="stop"):
+        raise ValueError("Native progress initial request missing or incomplete")
     initial_payload=json.loads(initial_request["messages"][-1]["content"])
+    if ({k:v for k,v in initial_payload.items() if k!="response_keys"}!=expected_payload):
+        raise ValueError("Native progress initial payload mismatch")
     allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
     original=_native_proposals({"choices":initial_request["response"]},targets,
         initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
@@ -1519,7 +1523,8 @@ def review_translated_utterances(
                     entries=deepcopy(state["entries"])
                     screen=_validate_progress_entries(entries,targets,state,evidence_provider,
                         reference_ids=reference_ids,evidence_budget=cfg.max_evidence_requests_per_batch,
-                        source_language=source_language)
+                        source_language=source_language,
+                        expected_payload=json.loads(messages[-1]["content"]))
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
                               if _completed_unit([all_ids[i] for i in group],entries,state))
                     execution_telemetry["proposal_reuses"]+=len(ids)
