@@ -141,7 +141,32 @@ def test_short_distinct_voice_overlap_preserves_main_readability(tmp_path):
     assert by_id["a"].end - by_id["a"].start >= len(line) / 25
     result = render_subtitles({"utterances": rows}, output_dir=tmp_path, episode_stem="test")
     assert result["stats"]["ass_displayed_cues"] == 2
-    assert ",Top," in Path(result["outputs"]["ass"]).read_text()
+    # Lane identity is occupancy, not the style of a measured positioned cue.
+    # Check actual concurrent events, their reading time and physical ordering.
+    lineage = {row["occurrence_id"]: row for row in result["cue_lineage"]}
+    a, b = lineage["a"], lineage["b"]
+    assert a["disposition"] == b["disposition"] == "displayed"
+    assert a["lane"] == 0 and b["lane"] == 1
+    start, end = a["display_interval"]
+    assert end - start >= len(line) / 25
+    assert start < b["display_interval"][0] < end
+    events = [line[10:].split(",", 9)
+              for line in Path(result["outputs"]["ass"]).read_text().splitlines()
+              if line.startswith("Dialogue: ")]
+    assert len(events) == 2
+    assert [(e[0], e[4]) for e in events] == [("0", "SPK_A"), ("1", "SPK_B")]
+    if result["presentation"]["status"] == "measured":
+        assert a["ass_position"] is not None and b["ass_position"] is not None
+        assert a["ass_bounds"][3] < b["ass_bounds"][1]
+        assert [e[3] for e in events] == ["Main", "Main"]
+        for event, row in zip(events, (a, b)):
+            x, y = row["ass_position"]
+            assert event[9].startswith(r"{\an5\pos(" + f"{x},{y}" + ")}")
+    else:
+        assert result["presentation"]["status"] == "measurement_unavailable"
+        assert result["presentation"]["effective_layout"] == "raised_main"
+        assert a["ass_position"] is None and b["ass_position"] is None
+        assert [e[3] for e in events] == ["Main", "Top"]
     assert not any("display_clamped_before_next_cue" in c["conflicts"]
                    for c in result["conflicts"] if c["utterance_id"] == "a")
 
@@ -245,3 +270,141 @@ def test_joint_continuation_groups_only_with_membership_and_no_intervening_event
     other = {"id": "c", "speaker_id": "SPK_B", "source_start": 1.2,
              "source_end": 1.8, "translated_text": "Wait."}
     assert len(build_display_cues([a, b, other])) == 3
+
+
+@pytest.mark.parametrize("speaker,expect_overlap", [("SPK_A", False),
+                                                     ("SPK_B", True),
+                                                     ("SPK_UNK", True)])
+def test_sequential_stacking_respects_known_label_without_overriding_concurrency(
+        speaker, expect_overlap):
+    first_speaker = "SPK_UNK" if speaker == "SPK_UNK" else "SPK_A"
+    rows = [
+        {"id": "a", "speaker_id": first_speaker, "source_start": 1.0,
+         "source_end": 1.4, "translated_text": "First speaker."},
+        {"id": "b", "speaker_id": speaker, "source_start": 1.5,
+         "source_end": 1.9, "translated_text": "Second speaker."},
+    ]
+    cues = build_display_cues(rows)
+    placed, overflow, missing = assign_subtitle_lanes(cues)
+    assert not overflow and not missing
+    assert [c.utterance_id for c in placed] == ["a", "b"]
+    assert [c.text for c in placed] == [c.text for c in cues]
+    assert [c.start for c in placed] == [c.start for c in cues]
+    assert (placed[0].end > placed[1].start) == expect_overlap
+    srt, overflow, missing = assign_subtitle_lanes(
+        cues, allow_sequential_stacking=False)
+    assert not overflow and not missing
+    assert srt[0].end <= srt[1].start
+
+
+def test_same_label_tail_on_secondary_lane_is_clipped_without_losing_true_overlap():
+    rows = [
+        {"id": "a", "speaker_id": "SPK_A", "source_start": 1.0,
+         "source_end": 2.5, "translated_text": "Wait."},
+        {"id": "b", "speaker_id": "SPK_B", "source_start": 1.1,
+         "source_end": 1.4, "translated_text": "Yes."},
+        {"id": "c", "speaker_id": "SPK_B", "source_start": 1.6,
+         "source_end": 2.0, "translated_text": "Go."},
+    ]
+    placed, overflow, missing = assign_subtitle_lanes(build_display_cues(rows))
+    assert not overflow and not missing
+    a, b, c = placed
+    assert a.end >= 2.5
+    assert a.start < b.start < c.start < a.end
+    assert b.end == c.start
+    assert b.lane == c.lane == 1
+    assert [row.utterance_id for row in placed] == ["a", "b", "c"]
+
+
+def test_same_label_material_reading_pressure_retains_bounded_tail():
+    from copy import deepcopy
+
+    rows = [
+        {"id": "a", "speaker_id": "A", "source_start": 1., "source_end": 2.,
+         "translated_text": "The entire building will collapse soon."},
+        {"id": "b", "speaker_id": "A", "source_start": 2., "source_end": 2.4,
+         "translated_text": "Run!"},
+    ]
+    cues = build_display_cues(rows)
+    original = deepcopy(cues)
+    ass, overflow, missing = assign_subtitle_lanes(cues)
+    assert not overflow and not missing
+    assert ass[0].end > ass[1].start and ass[1].lane == 1
+    assert "sequential_display_overlap" in ass[1].conflicts
+    srt, _, _ = assign_subtitle_lanes(cues, allow_sequential_stacking=False)
+    assert srt[0].end == srt[1].start
+    # The scheduler emits centisecond precision without mutating its inputs.
+    assert cues == original
+    assert ass[0].end == round(original[0].end * 100) / 100
+    # No free lane: clipping is necessary, and pressure remains explicit.
+    single, overflow, missing = assign_subtitle_lanes(cues, max_lanes=1)
+    assert not overflow and not missing
+    assert single[0].end == single[1].start
+    assert any(x.startswith("high_reading_speed:") for x in single[0].conflicts)
+    assert cues == original
+
+
+def _connected_pressure_rows():
+    unit = {"unit_id": "joint", "selection": "jointly_adjudicated",
+            "constituents": [{"id": "a"}, {"id": "b"}]}
+    return [
+        {"id": "a", "speaker_id": "A", "source_start": 1., "source_end": 2.5,
+         "timing_status": "full", "translation_unit": unit,
+         "translated_text": "We are looking for a place that will shelter everyone"},
+        {"id": "b", "speaker_id": "A", "source_start": 2.5, "source_end": 5.5,
+         "timing_status": "full", "translation_unit": unit,
+         "translated_text": "during the storm."},
+    ]
+
+
+def test_connected_phrase_redistribution_is_display_only_and_token_owned():
+    from copy import deepcopy
+    from nvidia_transcribe.subtitles import _redistribute_connected_display
+    rows = _connected_pressure_rows()
+    original_rows = deepcopy(rows)
+    cfg = SubtitleConfig()
+    cues = build_display_cues(rows)
+    allocated = _redistribute_connected_display(cues, rows, cfg)
+    assert rows == original_rows
+    assert len(allocated) == len(cues) == 2
+    assert allocated[0].text != cues[0].text
+    assert " ".join(c.text for c in allocated) == " ".join(c.text for c in cues)
+    assert [(c.raw_start, c.raw_end, c.start) for c in allocated] == [
+        (c.raw_start, c.raw_end, c.start) for c in cues]
+    assert all(len(c.text)/(c.raw_end-c.raw_start) <= cfg.target_cps+4 for c in allocated)
+    for original in cues:
+        segments = [s for c in allocated for s in c.display_text_segments
+                    if s[0] == original.utterance_id]
+        assert " ".join(s[3] for s in segments) == original.text
+        assert segments[0][1] == 0
+        assert segments[-1][2] == len(original.text.split())
+        assert all(x[2] == y[1] for x, y in zip(segments, segments[1:]))
+    displayed, overflow, missing = assign_subtitle_lanes(allocated)
+    assert not overflow and not missing
+    assert displayed[0].end <= displayed[1].start
+
+
+@pytest.mark.parametrize("case", ["unrelated", "speaker", "sentence", "scene", "intervening",
+                                  "uncertain", "no_gain"])
+def test_connected_phrase_redistribution_declines_unsafe_or_unhelpful_cases(case):
+    from nvidia_transcribe.subtitles import _redistribute_connected_display
+    rows = _connected_pressure_rows()
+    cuts = ()
+    if case == "unrelated":
+        rows[1] = {**rows[1], "translation_unit": None}
+    elif case == "speaker":
+        rows[1] = {**rows[1], "speaker_id": "B"}
+    elif case == "sentence":
+        rows[0] = {**rows[0], "translated_text": rows[0]["translated_text"] + "."}
+    elif case == "scene":
+        cuts = (2.5,)
+    elif case == "intervening":
+        rows.append({"id": "c", "speaker_id": "B", "source_start": 2.1,
+                     "source_end": 2.8, "translated_text": "Wait."})
+    elif case == "uncertain":
+        rows[1] = {**rows[1], "speaker_uncertainty": True}
+    elif case == "no_gain":
+        rows[0] = {**rows[0], "translated_text": "We need a place"}
+    cfg = SubtitleConfig()
+    cues = build_display_cues(rows, config=cfg, scene_boundaries_s=cuts)
+    assert _redistribute_connected_display(cues, rows, cfg, cuts) == cues

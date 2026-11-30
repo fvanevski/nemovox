@@ -166,3 +166,16 @@ def test_frame_presence_defeats_conflicting_absence_without_invented_region(monk
     assert max(y for _,y in conflicting)<max(y for _,y in available)
     with pytest.raises(ValueError,match="caption frame"):
         p.admit_observations({**merged,"video_stream_index":1},source)
+
+
+def test_measured_style_matches_probe_not_incidental_lane():
+    a = cue(0, 1, 3)
+    b = cue(1, 2, 4)
+    b.lane = 1
+    a.ass_position, b.ass_position = (960, 800), (960, 900)
+    positioned = [line for line in format_ass([a,b]).splitlines()
+                  if line.startswith("Dialogue: ")]
+    assert all(",Main," in line for line in positioned)
+    assert positioned[1].startswith("Dialogue: 1,")
+    b.ass_position = None
+    assert ",Top," in format_ass([b])
