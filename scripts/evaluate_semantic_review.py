@@ -393,11 +393,21 @@ def replay_supplement(args):
     contract = read(args.contract)
     admit_baseline_contract(contract)
     rows = {connected_units.uid(r): r for r in contract["utterances"]}
+    payload = json.loads(request["messages"][-1]["content"])
+    rc = payload.get("recording_context") or {}
+    cols = rc.get("columns") or []
+    mt_col = cols.index("provisional_english") if "provisional_english" in cols else None
+    rc_mt = ({d[0]: d[mt_col] for d in (rc.get("dialogue") or [])
+              if isinstance(d, list) and len(d) > mt_col}
+             if mt_col is not None else {})
+    validation_targets = []
     for t in targets:
         row = rows[t["utterance_id"]]
+        target_mt = t.get("machine_translation", rc_mt.get(t["utterance_id"]))
         if (row["source_text"] != t["source_text"]
-                or row["machine_translated_text"] != t["machine_translation"]):
+                or row["machine_translated_text"] != target_mt):
             raise ValueError("Historical target source/MT mismatch")
+        validation_targets.append({**t, "machine_translation": target_mt})
     report = contract["translation_review"]
     settings = report["review_policy"]
     review = load_model_resources(args.model_resources).resolve(
@@ -428,8 +438,8 @@ def replay_supplement(args):
     try:
         if (response.get("choices") or [{}])[0].get("finish_reason") != "stop":
             raise translation_review.ProposalDecisionError("incomplete_supplemented_proposal")
-        validated = translation_review._native_proposals(response, targets, aliases, supplemented=True)
-        for t in targets:
+        validated = translation_review._native_proposals(response, validation_targets, aliases, supplemented=True)
+        for t in validation_targets:
             translation_review._caption_references(validated[t["utterance_id"]], t, receipts)
     except translation_review.ProposalDecisionError as exc:
         error = str(exc)

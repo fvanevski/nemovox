@@ -1485,7 +1485,7 @@ def test_connected_caption_citation_recovery_uses_exact_owned_choices(
         def complete(self,*,messages,**kw):
             payload=json.loads(messages[-1]["content"])
             if "response_keys" not in payload:
-                if failure=="native_exhaustion" and "supplementary_observations" in payload:
+                if failure=="native_exhaustion" and "target_utterances" in payload and "supplementary_observations" in payload:
                     self.calls.append(payload)
                     response=exhausted()
                     # A plausible partial English/citation object is still
