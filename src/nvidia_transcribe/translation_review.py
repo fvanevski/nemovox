@@ -32,7 +32,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
-_NATIVE_PROMPT_VERSION = "mt_postedit_v19_supplement_recovery"
+_NATIVE_PROMPT_VERSION = "mt_postedit_v22_no_video_feasibility"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
     " Establish the propositions and relations before choosing English: predicates, "
@@ -245,7 +245,7 @@ _ADVISORY_PROPERTIES = {
 }
 
 
-def _evidence_request_schema(allow_evidence):
+def _evidence_request_schema(allow_evidence, *, allow_visual=True):
     """Constrain modality and focus together without changing admitted receipts."""
     def variant(kind, foci):
         spec=deepcopy(_ADVISORY_PROPERTIES["evidence_request"])
@@ -261,11 +261,13 @@ def _evidence_request_schema(allow_evidence):
         return none
     caption=variant("visual",[CAPTION_FOCUS])
     caption["properties"]["question"]["enum"]=[CAPTION_QUESTION]
-    return {"anyOf":[none,variant("acoustic",["none"]),
-                     variant("visual",["scene","speech_activity","interaction","text"]),caption]}
+    choices=[none,variant("acoustic",["none"])]
+    if allow_visual:
+        choices.extend([variant("visual",["scene","speech_activity","interaction","text"]),caption])
+    return {"anyOf":choices}
 
 
-def _advisory_decision(item, *, allow_evidence, reference_ids=()):
+def _advisory_decision(item, *, allow_evidence, reference_ids=(), allow_visual=True):
     """Missing decisions are invalid, never silently interpreted as none."""
     terms = item.get("discourse_terms")
     request = item.get("evidence_request")
@@ -291,7 +293,16 @@ def _advisory_decision(item, *, allow_evidence, reference_ids=()):
         raise ProposalDecisionError("invalid_evidence_nomination")
     elif request["reference_id"] not in reference_ids:
         raise ProposalDecisionError("unknown_evidence_reference")
+    elif request["kind"]=="visual" and not allow_visual:
+        raise ProposalDecisionError("unavailable_visual_nomination")
     return request
+
+
+def _visual_nomination_allowed(caption_context):
+    # Only admitted, confirmed no-video context excludes visual. Unknown or
+    # temporarily unavailable observations are not proof of absence.
+    return not (isinstance(caption_context,dict)
+                and caption_context.get("video_status")=="no_video")
 
 
 def _caption_supported_for_target(caption, observation, target):
@@ -601,10 +612,12 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     receipts=[item["supplementary_observation"] for item in entries.values()
               if isinstance(item.get("supplementary_observation"),dict)]
     passages=_passage_checks(targets,entries)
+    allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
     for t in targets:
         uid=t["utterance_id"]
         item=entries[uid]
-        _advisory_decision(item,allow_evidence=provider is not None,reference_ids=reference_ids)
+        _advisory_decision(item,allow_evidence=provider is not None,reference_ids=reference_ids,
+                           allow_visual=allow_visual)
         if (not isinstance(item.get("corrected_text"),str) or not item["corrected_text"].strip()
                 or item.get("changed")!=(item["corrected_text"].strip()!=t["machine_translation"].strip())
                 or not isinstance(item.get("reason"),str)):
@@ -628,7 +641,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
         initial=_native_proposals({"choices":initial_request["response"]},targets,
             initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
-             reference_ids=reference_ids)[uid]
+             reference_ids=reference_ids,allow_visual=allow_visual)[uid]
         if item["evidence_request"]!=initial["evidence_request"]:
             raise ValueError("Native progress initial nomination mismatch")
         if item.get("supplement_request_sha256"):
@@ -778,7 +791,7 @@ def _unique_json_object(pairs):
 
 
 def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, allow_evidence=False,
-                      supplemented=False, reference_ids=()):
+                      supplemented=False, reference_ids=(), allow_visual=True):
     try:
         parsed=json.loads(reply["choices"][0]["message"]["content"],
                           object_pairs_hook=_unique_json_object)
@@ -820,7 +833,8 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
         if "evidence_request" in item and not isinstance(item["evidence_request"],dict):
             raise ProposalDecisionError(f"invalid_evidence_request:{index}")
         if require_advisory:
-            _advisory_decision(item, allow_evidence=allow_evidence, reference_ids=reference_ids)
+            _advisory_decision(item, allow_evidence=allow_evidence, reference_ids=reference_ids,
+                               allow_visual=allow_visual)
         if supplemented and (not isinstance(item.get("discourse_terms"),list) or len(item["discourse_terms"])>4
                 or "evidence_request" in item or "caption_evidence_ids" not in item):
             raise ProposalDecisionError("invalid_supplemented_advisories")
@@ -1205,6 +1219,7 @@ def review_translated_utterances(
                     # Do not leave a malformed old receipt as the only cache
                     # entry after a successful new comparison.
                     del cached[key]
+        allow_visual=_visual_nomination_allowed(caption_context)
         if entries is None:
             payload = {
                 **({"recording_context": global_context, "advisory_discourse_terms": terms,
@@ -1256,7 +1271,7 @@ def review_translated_utterances(
                         item_schema["properties"].update(deepcopy(_ADVISORY_PROPERTIES))
                         item_schema["required"].extend(_ADVISORY_PROPERTIES)
                         item_schema["properties"]["evidence_request"]=_evidence_request_schema(
-                            evidence_provider is not None)
+                            evidence_provider is not None,allow_visual=allow_visual)
                     def source_only(seq):
                         return [{k:v for k,v in row.items() if k!="machine_translation"} for row in seq]
                     source_payload={**payload,"context_before":source_only(before),
@@ -1382,7 +1397,8 @@ def review_translated_utterances(
                                 json.dumps(response.get("_client_request_diagnostics",{}),ensure_ascii=False))
                         try:
                             entries=_native_proposals(response,targets,require_advisory=native_review,
-                                allow_evidence=evidence_provider is not None,reference_ids=reference_ids)
+                                allow_evidence=evidence_provider is not None,reference_ids=reference_ids,
+                                allow_visual=allow_visual)
                         except ProposalDecisionError as exc:
                             receipt={"target_ids":ids,"initial_rejected_response":_failure_receipt(response,str(exc))}
                             proposal_recoveries.append(receipt)
@@ -1403,7 +1419,8 @@ def review_translated_utterances(
                                 raise ProposalDecisionError("incomplete_keyed_proposal")
                             try:
                                 entries=_native_proposals(alternate,targets,aliases,require_advisory=native_review,
-                                    allow_evidence=evidence_provider is not None,reference_ids=reference_ids)
+                                    allow_evidence=evidence_provider is not None,reference_ids=reference_ids,
+                                    allow_visual=allow_visual)
                             except ProposalDecisionError as rejected:
                                 receipt["alternate_rejected_response"]=_failure_receipt(alternate,str(rejected))
                                 if native_review:

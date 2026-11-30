@@ -2013,7 +2013,10 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
 
 @pytest.mark.parametrize("old_policy", ["mt_postedit_v16_structured_discourse_caption_contrast",
                                         "mt_postedit_v17_proposition_evidence_scope",
-                                        "mt_postedit_v18_bound_caption_semantics"])
+                                        "mt_postedit_v18_bound_caption_semantics",
+                                        "mt_postedit_v19_supplement_recovery",
+                                        "mt_postedit_v20_source_uncertainty_nomination",
+                                        "mt_postedit_v21_selective_source_nomination"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]
@@ -2116,3 +2119,89 @@ def test_terminal_exhausted_proposal_remains_auditable_and_retryable(tmp_path):
     again,summary=run(rows,fresh,checkpoint_path=cp)
     assert summary["status"]=="completed" and summary["cache_hits"]==0
     assert again[0]["translated_text"]=="You cannot go."
+
+
+class NoVideoProvider(Provider):
+    def caption_context(self,targets,receipts):
+        return {"video_status":"no_video","candidate_sample_count":0,
+                "occurrences":[{"id":t["utterance_id"],"status":"unknown"} for t in targets]}
+
+
+def test_no_video_modality_schema_and_parser_recover_without_visual(tmp_path):
+    rows=[row(0,"甲。","A.")]
+    uid=rows[0]["id"]
+    provider=NoVideoProvider()
+    class AudioModel(NominationModel):
+        def complete(self,*,messages,**kw):
+            p=json.loads(messages[-1]["content"])
+            if "target_utterances" in p and "supplementary_observations" not in p:
+                items=kw["response_format"]["schema"]["properties"]["reviews"]
+                spec=(items["properties"]["r01"] if "response_keys" in p else items["items"])
+                variants=spec["properties"]["evidence_request"]["anyOf"]
+                assert {v["properties"]["kind"]["enum"][0] for v in variants}=={"none","acoustic"}
+            return super().complete(messages=messages,**kw)
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            return {"corrected_text":"A."}
+        return {"corrected_text":"A.","evidence_request":
+                evidence_request(uid,"acoustic" if "response_keys" in p else "visual")}
+    out,report=run(rows,AudioModel(propose),evidence_provider=provider,
+                   checkpoint_path=tmp_path/"progress.json")
+    assert report["status"]=="completed"
+    assert "unavailable_visual_nomination" in json.dumps(report["proposal_recoveries"])
+    assert [req["kind"] for _,req in provider.requests]==["acoustic"]
+    assert out[0]["translation_review_evidence_assessment"]["kind"]=="acoustic"
+    replay,receipt=run(rows,Model(lambda t,p:pytest.fail("completed review regenerated")),
+        evidence_provider=NoVideoProvider(),checkpoint_path=tmp_path/"progress.json")
+    assert replay==out and receipt["api_calls"]==0 and receipt["cache_hits"]==1
+
+
+@pytest.mark.parametrize("context,expected",[
+    (None,True),({},True),({"video_status":"unknown"},True),
+    ({"video_status":"sampled"},True),({"video_status":"no_video"},False)])
+def test_visual_nomination_feasibility_distinguishes_absence_from_unknown(context,expected):
+    from nvidia_transcribe.translation_review import (
+        _visual_nomination_allowed,_evidence_request_schema,_advisory_decision,ProposalDecisionError)
+    allowed=_visual_nomination_allowed(context)
+    assert allowed is expected
+    schema=_evidence_request_schema(True,allow_visual=allowed)
+    assert {v["properties"]["kind"]["enum"][0] for v in schema["anyOf"]}==(
+        {"none","acoustic","visual"} if expected else {"none","acoustic"})
+    item={"discourse_terms":[],"evidence_request":evidence_request("a")}
+    if expected:
+        assert _advisory_decision(item,allow_evidence=True,reference_ids={"a"},
+                                  allow_visual=allowed)==item["evidence_request"]
+    else:
+        with pytest.raises(ProposalDecisionError,match="unavailable_visual_nomination"):
+            _advisory_decision(item,allow_evidence=True,reference_ids={"a"},allow_visual=allowed)
+
+
+def test_retained_no_video_visual_nomination_is_rejected_before_reuse(tmp_path):
+    rows=[row(0,"甲。","A.")]
+    uid=rows[0]["id"]
+    cp=tmp_path/"progress.json"
+    provider=NoVideoProvider()
+    _,report=run(rows,Model(lambda t,p:{"corrected_text":"A."}),evidence_provider=provider,
+                 checkpoint_path=cp)
+    assert report["status"]=="completed"
+    doc=json.loads(cp.read_text())
+    wrapped=next(iter(doc["records"].values()))
+    record=wrapped["record"]
+    ref=record["proposal_request_sha256"]
+    receipt=record["requests"].pop(ref)
+    response=json.loads(receipt["response"][0]["message"]["content"])
+    invalid=evidence_request(uid)
+    response["reviews"][0]["evidence_request"]=invalid
+    receipt["response"][0]["message"]["content"]=json.dumps(response)
+    ref=digest(receipt)
+    record["requests"][ref]=receipt
+    record["proposal_request_sha256"]=ref
+    record["entries"][uid]["evidence_request"]=invalid
+    wrapped["sha256"]=digest(record)
+    cp.write_text(json.dumps(doc))
+    p2=NoVideoProvider()
+    _,report=run(rows,Model(lambda t,p:pytest.fail("invalid checkpoint regenerated")),
+        evidence_provider=p2,checkpoint_path=cp)
+    assert report["status"]=="completed_with_errors"
+    assert any("unavailable_visual_nomination" in e for e in report["errors"])
+    assert p2.requests==[]

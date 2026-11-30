@@ -108,7 +108,7 @@ selection, semantic roles, evidence weighting and terminology consistency
 are successor #38 work. See the current issue qualification record for
 scoped evidence and residuals; historical candidates remain in Git history.
 
-## Native semantic selection (issue #38 candidate)
+## Native semantic selection
 
 The source-first proposal, supplementary reconsideration and existing
 comparative decision share proposition/evidence guidance: preserve
@@ -125,9 +125,9 @@ selected-only discourse ledger remain authoritative. Routing favors a
 discriminating modality, including captions for lexical alternatives
 when plausible. No additional model pass, output schema obligation,
 acquisition budget, source-admission path or persistent glossary is
-introduced. Native review policy v19 invalidates incompatible v16/v17/v18
-progress; current compatible resume remains supported. Native v19 keeps
-v18's semantic policy unchanged, adding one existing keyed supplementary
+introduced. Native review policy v22 invalidates incompatible older review
+progress; current compatible resume remains supported. The v19 supplementary
+recovery remains unchanged: one existing keyed supplementary
 recovery attempt after genuine native max_tokens exhaustion. A complete
 connected allocation must pass the same parser, exact per-row caption
 citation and comparative selection checks. No partial JSON salvage,
@@ -142,6 +142,20 @@ invariant, not arbitrary natural-language intent recognition. Explicit
 magnitudes and meaningful components of terms must survive semantic
 selection; nearby pronouns do not alone establish an omitted actor. Semantic benefit
 must be measured from matched outcomes, not inferred from prompts.
+
+Issue #41 evaluated two nomination experiments. v20 changed initial
+guidance and was rejected after material losses; v21 retained initial
+guidance but added a separate source-only screen, which recovered no
+material miss and introduced unnecessary acquisitions. Neither mechanism
+is retained. v22 retains v19 semantic behavior and the demonstrated
+deterministic feasibility correction only: confirmed admitted no-video
+context excludes visual nominations in the initial and keyed response
+schema, parser and retained progress admission. Unknown availability
+retains existing provider checks, and acoustic and none remain available.
+No extra inference, acquisition budget, provider, source or renderer
+change. The material lexical nomination variability remains unresolved.
+See #41 acceptance evidence for qualification; no assertion of improved
+lexical reliability.
 
 ## Private resource bindings
 
