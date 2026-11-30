@@ -157,6 +157,24 @@ change. The material lexical nomination variability remains unresolved.
 See #41 acceptance evidence for qualification; no assertion of improved
 lexical reliability.
 
+## Integrated semantic arbitration (issue #36 candidate)
+
+Native policy v23 replaces v22 comparison choice-only responses with compact
+separate material-meaning assessments of the exact primary and proposal
+allocations. A demonstrated preserved/material-defect asymmetry determines
+selection; otherwise the model preference remains subject to the existing
+semantic/ownership guards. An asymmetric result requires an exact literal
+anchor in the owned source or associated caption alternatives. A literal
+anchor authenticates textual grounding, not semantic truth. Assessments,
+model preference and derived choice are retained in actual comparison
+receipts and revalidated on compatible resume. No extra comparison stage,
+source rewrite, caption requirement or budget increase. Older review progress
+is incompatible with v23. Supplementary reconsideration must reconstruct
+the clause relations from actual source and observations, rather than
+merely replace a term in the initial English. This is an experimental
+candidate pending paired evidence of actual benefit and control preservation;
+it does not guarantee semantic correctness or resolve #41's accepted residual.
+
 ## Private resource bindings
 
 Extend a private COPY of the accepted host model-resource JSON, preserving

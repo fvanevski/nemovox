@@ -127,16 +127,31 @@ def _unique(pairs):
 
 def keyed_schema(ids):
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
+    assessment={"type":"string","enum":["preserved","material_defect","uncertain"]}
     value={"type":"object","properties":{"choice":{"type":"string","enum":["original","proposal"]},
+                                         "original_assessment":assessment,
+                                         "proposal_assessment":assessment,
+                                         "source_anchor":{"type":"string"},
                                          "reason":{"type":"string"}},
-           "required":["choice","reason"],"additionalProperties":False}
+           "required":["choice","original_assessment","proposal_assessment","source_anchor","reason"],
+           "additionalProperties":False}
     schema={"type":"object","properties":{"decisions":{"type":"object",
                 "properties":{k:value for k in aliases},"required":list(aliases),
                 "additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
     return aliases,schema
 
 
-def keyed_decisions(reply, aliases):
+def keyed_decisions(reply, aliases, payload):
+    """Admit assessments only for their owned source; derive asymmetric choices.
+
+    A literal anchor binds the claim to an actual source/evidence string, not
+    its truth. The assessments and reason remain model interpretations.
+    """
+    rows={r["utterance_id"]:r for r in payload["complete_target_passage"]}
+    owned={d["key"]:d["target_ids"] for d in payload["comparisons"]}
+    if set(owned)!=set(aliases):
+        raise ValueError("invalid_comparison_ownership")
+    captions=payload.get("caption_alternatives",[])
     choice=(reply.get("choices") or [{}])[0]
     if choice.get("finish_reason")!="stop":
         raise ValueError("incomplete_keyed_comparison")
@@ -148,12 +163,27 @@ def keyed_decisions(reply, aliases):
         raise ValueError("invalid_keyed_comparison_ids")
     result={}
     for alias,item in values.items():
-        if (not isinstance(item,dict) or set(item)!={"choice","reason"}
+        if (not isinstance(item,dict)
+                or set(item)!={"choice","original_assessment","proposal_assessment","source_anchor","reason"}
                 or item["choice"] not in ("original","proposal")
+                or any(item[k] not in ("preserved","material_defect","uncertain")
+                       for k in ("original_assessment","proposal_assessment"))
+                or not isinstance(item["source_anchor"],str)
                 or not isinstance(item["reason"],str) or not item["reason"].strip()):
             raise ValueError("invalid_keyed_comparison_value")
         uid=aliases[alias]
-        result[uid]={"utterance_id":uid,**item}
+        anchor=item["source_anchor"]
+        source_strings=[rows[member]["source_text"] for member in owned[alias]]
+        source_strings.extend(cap["literal_text"] for record in captions
+                              if record["id"] in owned[alias] for cap in record["alternatives"])
+        contrast=(item["original_assessment"],item["proposal_assessment"])
+        decisive=contrast in (("preserved","material_defect"),("material_defect","preserved"))
+        if (decisive or anchor) and (not anchor.strip() or not any(anchor in s for s in source_strings)):
+            raise ValueError("unbound_comparison_source_anchor")
+        preference=item["choice"]
+        selected=("original" if contrast==("preserved","material_defect") else
+                  "proposal" if contrast==("material_defect","preserved") else preference)
+        result[uid]={"utterance_id":uid,**item,"model_preference":preference,"choice":selected}
     return result
 
 
@@ -223,4 +253,32 @@ def comparison_messages(messages, ids, *, recovery=False):
         "fields or canonical passage hashes. Each value contains choice and a concise specific reason. "
         "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
-    return alternate,aliases,schema
+    return constrain_comparison(alternate),aliases,schema
+
+
+def constrain_comparison(messages):
+    """Apply the same comparison contract to ordinary and frozen keyed inputs."""
+    alternate=[dict(m) for m in messages]
+    old="Each value contains choice and a concise specific reason."
+    if alternate[0]["content"].count(old)!=1:
+        raise ValueError("Expected original keyed response contract")
+    alternate[0]["content"]=alternate[0]["content"].replace(old,
+        "Each value contains original_assessment, proposal_assessment, source_anchor, choice and reason. "
+        "Assess each actual candidate independently before choosing: preserved means no demonstrated "
+        "material meaning defect; material_defect means a consequential omission, contradiction, "
+        "unsupported addition or changed relation supported by actual source evidence; uncertain means "
+        "the available evidence cannot establish that assessment. For both candidates check every "
+        "owned clause, especially explicit prohibitions, conditions and their consequences, agency, "
+        "vocatives versus destinations, meaningful quantities and term components. A stylistic or "
+        "uncertain pronoun preference cannot compensate for a lost explicit proposition. For an "
+        "atomic allocation assess the complete ordered unit, not an isolated fragment. A clear "
+        "preserved versus material_defect contrast determines selection regardless of choice. "
+        "For that contrast quote a short exact contiguous source-language anchor from an owned "
+        "source_text or its associated caption_alternatives literal_text. For other comparisons "
+        "use an exact owned anchor or an empty string. Do not quote unrelated context, invent "
+        "evidence or equate a caption with admitted spoken wording. In reason state the actual "
+        "meaning difference in the two strings; if both are imperfect or uncertain choose the "
+        "better supported one, keeping original on ties or inconclusive evidence. "
+        "Choice is your preference, not permission to ignore an established material defect. "
+        "Keep the final answer compact; no additional translations or verdicts.")
+    return alternate

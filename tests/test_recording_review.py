@@ -41,8 +41,14 @@ def ids(payload):
     return [uid for c in payload["comparisons"] for uid in c["target_ids"]]
 
 
+def assessment(choice="proposal", **fields):
+    return {"choice":choice,"original_assessment":"uncertain",
+            "proposal_assessment":"uncertain","source_anchor":"",
+            "reason":"specific source meaning",**fields}
+
+
 def decisions(payload,choice="proposal"):
-    return reply({"decisions":{c["key"]:{"choice":choice,"reason":"specific source meaning"}
+    return reply({"decisions":{c["key"]:assessment(choice)
                                for c in payload["comparisons"]}})
 
 
@@ -534,12 +540,14 @@ def test_keyed_comparison_rejects_duplicate_and_unknown_keys():
     aliases,schema=keyed_schema(["passage:"+"a"*64,"event-00001"])
     assert schema["properties"]["decisions"]["required"]==["d01","d02"]
     assert not schema["properties"]["decisions"]["additionalProperties"]
+    payload={"comparisons":[{"key":"d01","target_ids":["a","b"]},{"key":"d02","target_ids":["c"]}],
+             "complete_target_passage":[{"utterance_id":uid,"source_text":"甲。"} for uid in "abc"]}
     for raw in ('{"decisions":{"d01":{"choice":"proposal","reason":"ok"},"d01":{"choice":"original","reason":"no"}}}',
                 '{"decisions":{"d01":{"choice":"proposal","reason":"ok"},"d03":{"choice":"original","reason":"no"}}}'):
         with pytest.raises(ValueError):
-            keyed_decisions({"choices":[{"finish_reason":"stop","message":{"content":raw}}]},aliases)
-    valid=keyed_decisions(reply({"decisions":{"d01":{"choice":"proposal","reason":"ok"},
-        "d02":{"choice":"original","reason":"no"}}}),aliases)
+            keyed_decisions({"choices":[{"finish_reason":"stop","message":{"content":raw}}]},aliases,payload)
+    valid=keyed_decisions(reply({"decisions":{"d01":assessment(),
+        "d02":assessment("original")}}),aliases,payload)
     assert set(valid)==set(aliases.values())
 
 
@@ -2016,7 +2024,8 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
                                         "mt_postedit_v18_bound_caption_semantics",
                                         "mt_postedit_v19_supplement_recovery",
                                         "mt_postedit_v20_source_uncertainty_nomination",
-                                        "mt_postedit_v21_selective_source_nomination"])
+                                        "mt_postedit_v21_selective_source_nomination",
+                                        "mt_postedit_v22_no_video_feasibility"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]
@@ -2205,3 +2214,61 @@ def test_retained_no_video_visual_nomination_is_rejected_before_reuse(tmp_path):
     assert report["status"]=="completed_with_errors"
     assert any("unavailable_visual_nomination" in e for e in report["errors"])
     assert p2.requests==[]
+
+
+@pytest.mark.parametrize("old,new,preference,expected",[
+    ("material_defect","preserved","original","proposal"),
+    ("preserved","material_defect","proposal","original"),
+    ("material_defect","material_defect","proposal","proposal"),
+    ("uncertain","uncertain","original","original"),
+])
+def test_material_arbitration_derives_selection_and_reuses_receipt(tmp_path,old,new,preference,expected):
+    rows=[row(0,"許可があっても禁止です。","Even with permission.")]
+    proposal="Even with permission, it is forbidden."
+    def compare(p,kw):
+        spec=kw["response_format"]["schema"]["properties"]["decisions"]["properties"]["d01"]
+        assert set(spec["required"])==set(assessment())
+        return reply({"decisions":{"d01":assessment(preference,original_assessment=old,
+            proposal_assessment=new,source_anchor="禁止",reason="Explicit prohibition.")}})
+    cp=tmp_path/"arbitration.json"
+    client=Model(lambda t,p:{"corrected_text":proposal},compare)
+    out,report=review_translated_utterances(rows,source_language="ja",config=config(),
+        text_client=client,checkpoint_path=cp)
+    assert report["status"]=="completed"
+    assert out[0]["translated_text"]==(proposal if expected=="proposal" else rows[0]["machine_translated_text"])
+    assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["source_text"]==rows[0]["source_text"]
+    again,done=review_translated_utterances(rows,source_language="ja",config=config(),
+        text_client=Model(lambda t,p:pytest.fail("completed review regenerated")),checkpoint_path=cp)
+    assert again==out and done["api_calls"]==0 and done["cache_hits"]==1
+
+
+def test_arbitration_anchor_is_owned_literal_not_neighbor_or_rationale():
+    from nvidia_transcribe.review_execution import keyed_decisions
+    aliases={"d01":"a"}
+    payload={"comparisons":[{"key":"d01","target_ids":["a"]}],
+             "complete_target_passage":[{"utterance_id":"a","source_text":"甲。"},
+                                        {"utterance_id":"b","source_text":"禁止。"}],
+             "caption_alternatives":[{"id":"a","alternatives":[{"literal_text":"乙。"}]},
+                                     {"id":"b","alternatives":[{"literal_text":"丙。"}]}]}
+    for anchor in ("","禁止","丙","invented"):
+        with pytest.raises(ValueError,match="unbound_comparison_source_anchor"):
+            keyed_decisions(reply({"decisions":{"d01":assessment(original_assessment="material_defect",
+                proposal_assessment="preserved",source_anchor=anchor)}}),aliases,payload)
+    result=keyed_decisions(reply({"decisions":{"d01":assessment("original",
+        original_assessment="material_defect",proposal_assessment="preserved",source_anchor="乙")}}),aliases,payload)
+    assert result["a"]["choice"]=="proposal" and result["a"]["model_preference"]=="original"
+    assert result["a"]["source_anchor"]=="乙"
+    with pytest.raises(ValueError,match="invalid_keyed_comparison_value"):
+        keyed_decisions(reply({"decisions":{"d01":{"choice":"proposal","reason":"legacy"}}}),aliases,payload)
+
+
+def test_arbitration_invalid_assessment_uses_existing_bounded_recovery():
+    rows=[row(0,"禁止。","Allowed.")]
+    def compare(p,kw):
+        return reply({"decisions":{"d01":assessment(original_assessment="material_defect",
+            proposal_assessment="preserved",source_anchor="unowned")}})
+    out,report=run(rows,Model(lambda t,p:{"corrected_text":"Forbidden."},compare))
+    assert report["status"]=="completed_with_deferred_comparisons"
+    assert out[0]["translated_text"]=="Allowed."
+    assert len(report["comparison_recoveries"])==2

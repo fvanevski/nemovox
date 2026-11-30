@@ -32,7 +32,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
-_NATIVE_PROMPT_VERSION = "mt_postedit_v22_no_video_feasibility"
+_NATIVE_PROMPT_VERSION = "mt_postedit_v23_material_meaning_arbitration"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
     " Establish the propositions and relations before choosing English: predicates, "
@@ -513,7 +513,12 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "source meanings against dialogue context; do not prefer literal ASR by default. "
                 "Distinguish a visible lexical alternative from a merely plausible name or title; "
                 "when readings conflict, explain why the exact literal does or does not support "
-                "the candidate. Adopt the better supported reading, or state why not. A citation is not itself evidence that the English "
+                "the candidate. Reconstruct the clause and its relations from the native dialogue and "
+                "associated observation before reusing the initial English. Do not merely substitute "
+                "a newly observed word into the earlier proposal: check whether it changes the action, "
+                "participant, addressee, destination, condition or term scope. If the relation remains "
+                "uncertain, preserve the supported content without inventing the relation. "
+                "Adopt the better supported reading, or state why not. A citation is not itself evidence that the English "
                 "uses that reading; cite only when it actually supports the proposed meaning. "
                 "admissible_caption_ids gives the complete permitted citation list per target occurrence; "
                 "use [] if none are available or used. Never borrow a neighboring occurrence's ID. "
@@ -676,7 +681,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 members=decision["target_ids"]
                 canonical=("passage:"+text_digest(json.dumps(members)) if decision["atomic"] else members[0])
                 by_id[decision["key"]]=canonical
-            decisions=keyed_decisions({"choices":record["response"]},by_id)
+            decisions=keyed_decisions({"choices":record["response"]},by_id,payload)
             passage=next((p for p in passages if uid in p["target_ids"]),None)
             decision=decisions.get(passage["utterance_id"] if passage else uid)
             if decision is None:
@@ -733,7 +738,7 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
             progress.entries(state,entries)
             return False,receipt
         try:
-            decisions=keyed_decisions(response,aliases)
+            decisions=keyed_decisions(response,aliases,json.loads(alternate[-1]["content"]))
         except (ValueError,TypeError,KeyError,IndexError) as exc:
             receipt.update(outcome="invalid",rejected_response=_failure_receipt(response,str(exc)))
             if not recovery:

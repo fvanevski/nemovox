@@ -54,6 +54,7 @@ class Review:
         else:
             body = {"decisions": {c["key"]: {
                 "choice": "original" if (self.reject_joint if c["atomic"] else c["target_ids"][0] in self.reject) else "proposal",
+                "original_assessment":"uncertain","proposal_assessment":"uncertain","source_anchor":"",
                 "reason": "fixture complete allocation comparison" if c["atomic"] else "fixture comparison"}
                 for c in payload["comparisons"]}}
         return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(body)}}]}
