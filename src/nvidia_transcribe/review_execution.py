@@ -27,13 +27,20 @@ def retryable_review_transport(exc):
 
 
 class ReviewProgress:
-    def __init__(self, path, resume):
+    def __init__(self, path, resume, *, embedded_source_identity=None):
         self.path = Path(path) if path else None
         self.records = {}
+        self.embedded_source_identity = embedded_source_identity
+        self.embedded_source_invalidated = False
         if resume and self.path and self.path.is_file():
             document = json.loads(self.path.read_text(encoding="utf-8"))
             # Clean-forward: do not silently promote old batch-cache records.
             if document.get("schema") == SCHEMA:
+                if document.get("embedded_source_sha256") != embedded_source_identity:
+                    # All later snapshots may depend on earlier source-text decisions.
+                    # Clean-forward: invalidate incompatible recording-wide progress.
+                    self.embedded_source_invalidated = True
+                    return
                 records = document.get("records")
                 if not isinstance(records,dict):
                     raise ValueError("Invalid native review progress envelope")
@@ -62,7 +69,10 @@ class ReviewProgress:
         if not self.path:
             return
         self.path.parent.mkdir(parents=True,exist_ok=True)
-        document={"schema":SCHEMA,"records":{k:{"record":v,"sha256":digest(v)}
+        document={"schema":SCHEMA,
+                  **({"embedded_source_sha256": self.embedded_source_identity}
+                     if self.embedded_source_identity is not None else {}),
+                  "records":{k:{"record":v,"sha256":digest(v)}
                                                for k,v in self.records.items()}}
         tmp=self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(document,ensure_ascii=False,separators=(",",":")),encoding="utf-8")

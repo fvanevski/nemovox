@@ -2205,3 +2205,42 @@ def test_retained_no_video_visual_nomination_is_rejected_before_reuse(tmp_path):
     assert report["status"]=="completed_with_errors"
     assert any("unavailable_visual_nomination" in e for e in report["errors"])
     assert p2.requests==[]
+
+
+def test_embedded_source_context_is_bound_in_proposal_comparison_and_continuation(tmp_path):
+    from nvidia_transcribe import embedded_source as es
+    rows = [row(0, "我们今天去学校", "We go home.", start=0, end=2),
+            row(1, "明天我们再见", "See you tomorrow.", start=2, end=4)]
+    def receipt(text):
+        cues = [{"cue_id": "embedded-test-1", "text": text, "interval_s": [0, 2],
+                 "packet_index": 0, "native_lexical_anchor": True}]
+        return es._seal({"schema": es.SCHEMA, "status": "observed",
+                         "identity": {"source_language": "zh", "target_language": "en",
+                                      "extraction": es.EXTRACTION, "normalization": es.NORMALIZATION,
+                                      "association": es.ASSOCIATION},
+                         "cues": cues, "associations": es.associate(cues, rows)})
+    doc = receipt("我们今天去学校")
+    ckpt = tmp_path/"review.json"
+    client = Model(lambda t,p: {"corrected_text": "We go to school." if t["utterance_id"] == rows[0]["id"]
+                                else t.get("source_text")})
+    out, report = run(rows, client, checkpoint_path=ckpt, embedded_source_observations=doc,
+                      target_utterance_ids={rows[0]["id"]})
+    assert report["status"] == "completed"
+    assert len(client.calls) == 2
+    assert client.calls[0]["embedded_source_context"] == client.calls[1]["embedded_source_context"]
+    assert report["embedded_source_observations"] == doc
+    assert out[0]["machine_translated_text"] == rows[0]["machine_translated_text"]
+    assert out[0]["source_text"] == rows[0]["source_text"] and out[1] == rows[1]
+    replay = Model(client.propose)
+    _, report = run(rows, replay, checkpoint_path=ckpt, embedded_source_observations=doc,
+                    target_utterance_ids={rows[0]["id"]})
+    assert not replay.calls and report["cache_hits"] == 1
+    changed = receipt("我们今天去学校吗")
+    replay = Model(client.propose)
+    _, report = run(rows, replay, checkpoint_path=ckpt, embedded_source_observations=changed,
+                    target_utterance_ids={rows[0]["id"]})
+    assert replay.calls and report["embedded_source_progress_invalidated"]
+    replay = Model(client.propose)
+    _, report = run(rows, replay, checkpoint_path=ckpt, target_utterance_ids={rows[0]["id"]})
+    assert replay.calls and report["embedded_source_progress_invalidated"]
+    assert all("embedded_source_context" not in p for p in replay.calls)

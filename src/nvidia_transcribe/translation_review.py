@@ -1001,6 +1001,7 @@ def review_translated_utterances(
     resume: bool = True,
     target_utterance_ids: set[str] | None = None,
     evidence_provider: Any = None,
+    embedded_source_observations: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
@@ -1046,6 +1047,9 @@ def review_translated_utterances(
             "status": "disabled", "profile": "off", "reviewed": 0, "changed": 0}
     gl = glossary or GlossaryConfig()
     recording_context = RecordingContext(out, cfg.context_mode, cfg.context_max_bytes) if native_review else None
+    from nvidia_transcribe import embedded_source
+    embedded_identity = (embedded_source.validate(embedded_source_observations, out, source_language,
+                                                   cfg.target_language) if native_review else None)
     if type(cfg.max_evidence_requests_per_batch) is not int or not 0 <= cfg.max_evidence_requests_per_batch <= 12:
         raise ValueError("Invalid per-batch evidence budget")
     # Zero means text-only, including schema/prompt and checkpoint admission.
@@ -1085,7 +1089,9 @@ def review_translated_utterances(
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
     ckpt = Path(checkpoint_path) if checkpoint_path else None
-    progress=ReviewProgress(ckpt,resume) if native_review else None
+    if embedded_identity is not None:
+        signature["embedded_source_sha256"] = embedded_identity
+    progress=ReviewProgress(ckpt,resume,embedded_source_identity=embedded_identity) if native_review else None
     # Validate before admitting any frozen context, serving completed rows or
     # starting new inference. A later record may depend on an earlier receipt.
     validate_retained = getattr(evidence_provider, "validate_retained_progress", None)
@@ -1163,12 +1169,16 @@ def review_translated_utterances(
         global_context = recording_context.for_targets(start, end) if native_review else None
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
         scenes = scene_projection(scene_ledger, targets) if native_review else []
+        embedded_context = (embedded_source.project(embedded_source_observations, targets, before+after,
+                            max_bytes=min(embedded_source.MAX_CONTEXT_BYTES, cfg.context_max_bytes))
+                            if embedded_identity is not None else None)
         caption_context=None
         if native_review and callable(getattr(evidence_provider,"caption_context",None)):
             caption_context=evidence_provider.caption_context(before+targets+after,evidence_receipts)
         state=None
         if native_review:
-            base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
+            base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context,
+                  **({"embedded_source_context": embedded_context} if embedded_context is not None else {})}
             state=progress.admit(base,terms,scenes,caption_context)
             if state["split"]:
                 subdivide(start,end,range_index,"checkpointed_proposal_split")
@@ -1181,6 +1191,7 @@ def review_translated_utterances(
                 "included_occurrences": global_context.get("included_occurrences"),
                 "advisory_discourse_terms": terms, "advisory_scene_observations":scenes,
                 "caption_context":caption_context,
+                **({"embedded_source_context": embedded_context} if embedded_context is not None else {}),
                 "inference_context_sha256":state["context_sha256"],
                 "utf8_bytes": len(json.dumps(global_context, ensure_ascii=False, separators=(",", ":")).encode())})
         key = hashlib.sha256(json.dumps(
@@ -1224,6 +1235,7 @@ def review_translated_utterances(
             payload = {
                 **({"recording_context": global_context, "advisory_discourse_terms": terms,
                     "advisory_scene_observations":scenes,"caption_context":caption_context} if native_review else {}),
+                **({"embedded_source_context": embedded_context} if embedded_context is not None else {}),
                 "glossary_characters": list(gl.characters), "glossary_terms": list(gl.terms),
                 "series_notes": gl.notes,
                 "operator_translation_examples":list({ex["id"]:ex for i in range(start,end)
@@ -1354,6 +1366,10 @@ def review_translated_utterances(
                                "For none use empty reference_id and question, focus none, with reason. Do not investigate routine lexical corrections. "
                                if evidence_provider is not None else "Acquisition is disabled: return kind none with empty reference_id and question, focus none and reason. ")
                         )
+                    if embedded_context is not None:
+                        prompt = messages[0]["content"]
+                        messages[0]["content"] = prompt.replace("For EACH target return evidence_request",
+                            embedded_source.GUIDANCE + "For EACH target return evidence_request", 1)
                     direct_schema["properties"]["reviews"]["minItems"] = len(ids)
                     direct_schema["properties"]["reviews"]["maxItems"] = len(ids)
                     wire = {"response_format": {"type": "json_schema", "schema": direct_schema},
@@ -1533,6 +1549,7 @@ def review_translated_utterances(
                                 **({"recording_context": global_context, "advisory_discourse_terms": terms,
                                      "advisory_scene_observations":scenes,
                                      "caption_context":caption_context,
+                                     **({"embedded_source_context": embedded_context} if embedded_context is not None else {}),
                                      "candidate_discourse_terms":[{"id":uid,"terms":[
                                          {**{k:v for k,v in term.items() if k not in ("accepted_target_id","status")},
                                           "status":"candidate_interpretation_not_selected"}
@@ -1595,6 +1612,8 @@ def review_translated_utterances(
                                 "or inconclusive keep original. Judge exact strings, not an imagined rewrite. "
                                 "Give a concise specific reason for each decision. Return only supplied verdict IDs."
                             )
+                        if embedded_context is not None:
+                            comparison_messages[0]["content"] += embedded_source.GUIDANCE
                         if native_review:
                             counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
                                 entries,cfg,progress,state,native_attempts,comparison_recoveries)
@@ -1952,6 +1971,9 @@ def review_translated_utterances(
            if native_review else {}),
         **({"recording_context_sha256": recording_context.identity,
             "recording_context_receipts": context_receipts, "discourse_terms": discourse_ledger,
+            **({"embedded_source_observations": embedded_source_observations}
+               if embedded_source_observations is not None else {}),
+            **({"embedded_source_progress_invalidated": True} if progress.embedded_source_invalidated else {}),
             "evidence_assessments": evidence_assessments,
             "scene_observations":scene_ledger,
             "review_execution":{**execution_telemetry,**{k:v-provider_start.get(k,0)

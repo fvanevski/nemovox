@@ -411,6 +411,11 @@ def generate_subtitles(
             _log(f"Stage 3b/4: Contextual English post-edit (profile={cfg.translation_review.profile})")
             from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
             translated_utts=bind_review_uncertainty(translated_utts,contract.get("source_quality"))
+            embedded_observations = None
+            if (native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
+                    and cfg.translation_review.wire_protocol == "ninfer_messages"):
+                from nvidia_transcribe.embedded_source import collect
+                embedded_observations = collect(media_path, contract, cfg.translation_review.target_language)
             with _text_stage("translation_review") as stage_client:
                 evidence_provider = None
                 if (native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
@@ -431,6 +436,7 @@ def generate_subtitles(
                     checkpoint_path=out_dir / "translation-review.checkpoint.json",
                     resume=cfg.resume_translation_review,
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
+                    **({"embedded_source_observations": embedded_observations} if embedded_observations is not None else {}),
                 )
             if presentation_observations is not None and evidence_provider is not None:
                 merged=merge_frame_observations(presentation_observations,
