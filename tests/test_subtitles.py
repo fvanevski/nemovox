@@ -39,9 +39,12 @@ def test_build_display_cues_adjusts_duration_and_keeps_unrenderable_honest() -> 
     assert cues[0].start == 1.0
     assert cues[0].end == 2.2
     assert cues[0].raw_end == 1.4
-    # Long cue clamped to max_display_s without losing text
+    # A long indivisible phrase remains clamped with explicit infeasibility.
     assert cues[1].end - cues[1].start == pytest.approx(6.5)
     assert "max_display_clamped" in cues[1].conflicts
+    assert "temporal_fit_unresolved" in cues[1].conflicts
+    assert cues[1].raw_end == 15.0
+    assert cues[1].text == utts[1]["translated_text"]
     # Missing timing stays unrenderable (no fabricated 0.0s cue in SRT/ASS)
     assert cues[2].unrenderable is True
     # Partial timing still renders with provenance warning
@@ -408,3 +411,123 @@ def test_connected_phrase_redistribution_declines_unsafe_or_unhelpful_cases(case
     cfg = SubtitleConfig()
     cues = build_display_cues(rows, config=cfg, scene_boundaries_s=cuts)
     assert _redistribute_connected_display(cues, rows, cfg, cuts) == cues
+
+
+
+@pytest.mark.parametrize("span,count", [(6.49, 1), (6.5, 1), (6.51, 2), (11.92, 2), (13.0, 2)])
+def test_temporal_fit_compact_two_clause_passage(span, count):
+    row = {"id": "long", "speaker_id": "SPK_A", "source_start": 10.0,
+           "source_end": 10.0 + span, "translated_text": "We must leave, but you should stay here."}
+    cues = build_display_cues([row])
+    assert len(cues) == count
+    assert " ".join(c.text for c in cues) == row["translated_text"]
+    assert cues[0].raw_start == row["source_start"]
+    assert cues[-1].raw_end == row["source_end"]
+    assert cues[-1].end == pytest.approx(row["source_end"], abs=.001)
+    assert all(c.end - c.start <= 6.5 + 1e-9 for c in cues)
+    assert all(c.source_intervals == [(10.0, 10.0 + span)] for c in cues)
+    assert all("max_display_clamped" not in c.conflicts for c in cues)
+    assert all("temporal_fit_unresolved" not in c.conflicts for c in cues)
+    if count == 2:
+        assert [c.text for c in cues] == ["We must leave,", "but you should stay here."]
+        assert all(c.display_allocation_basis == "coarse_event_text_partition" for c in cues)
+        assert cues[0].raw_end == cues[1].raw_start
+        assert cues[0].end == cues[1].start
+
+
+def test_temporal_fit_redistributes_overweight_existing_text_partition():
+    from nvidia_transcribe.subtitles import _allocate_passage_dwell
+    cfg = SubtitleConfig()
+    chunks = ["A considerably longer independent passage with many words.", "Go now."]
+    # Text already has two fragments. Unbounded proportional allocation
+    # would overrun the first even though their aggregate capacity suffices.
+    slots = _allocate_passage_dwell(chunks, 11.92, cfg)
+    assert slots == pytest.approx([6.5, 5.42])
+    assert sum(slots) == pytest.approx(11.92)
+    # Ordinary already-feasible geometry is preserved.
+    span = 5.0
+    weights = [len(s) for s in chunks]
+    floor = cfg.min_display_s
+    expected = [floor + (span - 2 * floor) * w / sum(weights) for w in weights]
+    assert _allocate_passage_dwell(chunks, span, cfg) == expected
+
+
+def test_temporal_fit_multiple_meaningful_fragments_and_infeasible_capacity():
+    text = "We must leave. You must stay. They will return."
+    row = {"id": "long", "source_start": 0., "source_end": 19.5, "translated_text": text}
+    cues = build_display_cues([row])
+    assert [c.text for c in cues] == ["We must leave.", "You must stay.", "They will return."]
+    assert [c.start for c in cues] == [0., 6.5, 13.]
+    assert [c.end for c in cues] == [6.5, 13., 19.5]
+    assert all(not c.conflicts for c in cues)
+    # No repeated words, artificial timing evidence, or dwell relaxation if
+    # even all meaningful boundaries cannot cover the coarse native span.
+    row["source_end"] = 26.0
+    impossible = build_display_cues([row])
+    assert [c.text for c in impossible] == [c.text for c in cues]
+    assert all("temporal_fit_unresolved" in c.conflicts for c in impossible)
+    assert any("max_display_clamped" in c.conflicts for c in impossible)
+    assert impossible[-1].raw_end == 26.0
+    assert all(c.end - c.start <= 6.5 + 1e-9 for c in impossible)
+
+
+@pytest.mark.parametrize("text", ["Wait!", "The king and the queen", "Go home now"])
+def test_temporal_fit_sparse_text_not_artificially_repeated_or_fragmented(text):
+    row = {"id": "sparse", "source_start": 1., "source_end": 18., "translated_text": text}
+    [cue] = build_display_cues([row])
+    assert cue.text == text
+    assert cue.raw_end == 18.
+    assert cue.end == pytest.approx(7.5)
+    assert "temporal_fit_unresolved" in cue.conflicts
+    assert "max_display_clamped" in cue.conflicts
+    assert cue.display_allocation_basis is None
+
+
+def test_temporal_fit_preserves_real_overlap_and_sequential_gap():
+    rows = [
+        {"id": "long", "speaker_id": "SPK_A", "source_start": 10., "source_end": 21.92,
+         "translated_text": "We must leave, but you should stay here."},
+        {"id": "overlap", "speaker_id": "SPK_B", "source_start": 16., "source_end": 18.,
+         "translated_text": "Are you sure?"},
+        {"id": "later", "speaker_id": "SPK_A", "source_start": 25., "source_end": 27.,
+         "translated_text": "We have arrived."},
+    ]
+    cues = build_display_cues(rows)
+    for allow in (True, False):
+        displayed, overflow, unavailable = assign_subtitle_lanes(
+            cues, max_lanes=3, allow_sequential_stacking=allow)
+        assert not overflow and not unavailable
+        long = [c for c in displayed if c.utterance_id == "long"]
+        other = next(c for c in displayed if c.utterance_id == "overlap")
+        later = next(c for c in displayed if c.utterance_id == "later")
+        assert len(long) == 2 and long[0].end <= long[1].start
+        assert long[-1].start < other.end and other.start < long[-1].end
+        assert other.lane != long[-1].lane
+        assert long[-1].end == pytest.approx(21.92)
+        assert later.start == 25.
+
+
+def test_temporal_fit_emitted_lineage_keeps_source_and_display_geometry_distinct(tmp_path):
+    from copy import deepcopy
+    row = {"id": "long", "speaker_id": "SPK_A", "source_start": 10., "source_end": 21.92,
+           "source_text": "Original source", "machine_translated_text": "Primary MT",
+           "translated_text": "We must leave, but you should stay here."}
+    contract = {"source": {"duration_s": 21.92}, "utterances": [row]}
+    frozen = deepcopy(contract)
+    cfg = SubtitleConfig(ass_layout="standard")
+    result = render_subtitles(contract, output_dir=tmp_path, episode_stem="temporal", config=cfg)
+    assert contract == frozen
+    for fmt, key in (("ass", "cue_lineage"), ("srt", "srt_cue_lineage")):
+        lineage = result[key]
+        assert len(lineage) == 2
+        assert all(r["occurrence_id"] == "long" and r["disposition"] == "displayed" for r in lineage)
+        assert all(r["actual_event_interval"] == [10., 21.92] for r in lineage)
+        assert all(r["effective_event_interval"] == [10., 21.92] for r in lineage)
+        assert all(r["display_allocation_basis"] == "coarse_event_text_partition" for r in lineage)
+        assert " ".join(r["text"] for r in lineage) == row["translated_text"]
+        assert lineage[0]["display_interval"][1] == lineage[1]["display_interval"][0]
+        assert lineage[1]["display_interval"][1] == 21.92
+        assert all(r["display_interval"][1] - r["display_interval"][0] <= 6.5 + 1e-9
+                   for r in lineage)
+        emitted = Path(result["outputs"][fmt]).read_text()
+        assert "We must leave," in emitted and "but you should stay here." in emitted
