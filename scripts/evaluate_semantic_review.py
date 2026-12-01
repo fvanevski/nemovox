@@ -150,7 +150,7 @@ def request_audit(checkpoint, selected_ids):
     """
     checkpoint = Path(checkpoint)
     doc = read(checkpoint)
-    if doc.get("schema") != "native-review-progress/v3":
+    if doc.get("schema") != REVIEW_SCHEMA:
         raise ValueError("Expected current native review progress")
     requested = set(selected_ids)
     batches = []
@@ -218,7 +218,9 @@ def run(args):
     actual_prompt = getattr(translation_review, "_NATIVE_PROMPT_VERSION", None)
     if args.expected_native_prompt_version and actual_prompt != args.expected_native_prompt_version:
         raise ValueError("Wrong native semantic prompt version")
-    expected_schema="native-review-progress/v1" if args.policy=="reference" else "native-review-progress/v3"
+    expected_schema={"reference":"native-review-progress/v1",
+                     "matched-baseline":"native-review-progress/v3",
+                     "candidate":"native-review-progress/v4"}[args.policy]
     if REVIEW_SCHEMA!=expected_schema:
         raise ValueError("Wrong evaluation review policy")
     subprocess.run(["git","-C",str(root),"diff","--quiet","HEAD","--"],check=True)
@@ -340,7 +342,7 @@ def audit_public(args):
 def prepare_supplement_replay(checkpoint, request_sha256):
     """Authenticate a historical native exhaustion; construct only its alternate geometry."""
     doc = read(checkpoint)
-    if doc.get("schema") != "native-review-progress/v3":
+    if doc.get("schema") != REVIEW_SCHEMA:
         raise ValueError("Expected native review progress")
     matches = []
     for batch_key, wrapped in doc["records"].items():
@@ -487,7 +489,7 @@ def main(argv=None):
     e.add_argument("--policy",choices=("reference","matched-baseline","candidate"),required=True)
     e.add_argument("--expected-native-prompt-version")
     e.add_argument("--request-audit", action="store_true",
-                   help="Emit private v3 request/response projections with full-checkpoint digests")
+                   help="Emit private current request/response projections with full-checkpoint digests")
     for name in ("glossary","review-resource","visual-resource","asr-resource"):
         e.add_argument("--"+name)
     a=sub.add_parser("audit", help="Project existing private public-workflow review requests")
