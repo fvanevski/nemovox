@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import math
+import heapq
 import unicodedata
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -67,6 +68,8 @@ class SubtitleCue:
     ass_bounds: tuple[int, int, int, int] | None = None
     # Display-only provenance for a reallocated jointly reviewed passage.
     display_text_segments: tuple[tuple[str, int, int, str], ...] = ()
+    # Allocated fragment intervals are display estimates, not word timing.
+    display_allocation_basis: str | None = None
 
 
 def _finite_nonneg(value: Any) -> float | None:
@@ -181,6 +184,154 @@ def _punctuation_chunks(text: str, budget: int, max_chars: int, max_lines: int) 
     return chunks
 
 
+# Extra temporal cuts use stronger boundaries than ordinary line wrapping.
+# A conjunction alone is not proof of a new clause (e.g. a list of names).
+_TEMPORAL_CLAUSE_STARTS = frozenset(
+    {"but", "yet", "because", "although", "while", "when", "if", "so"}
+)
+_TEMPORAL_COORDINATE_STARTS = frozenset(
+    {"i", "you", "he", "she", "we", "they", "it", "then", "now"}
+)
+
+
+def _temporal_break_bonus(words: list[str], j: int) -> int:
+    last = words[j - 1].rstrip("\"'»)]}”’")[-1:]
+    if last in _SENTENCE_END_CHARS:
+        return 100
+    if last in _CLAUSE_END_CHARS:
+        return 60
+    following = words[j].casefold()
+    if following in _TEMPORAL_CLAUSE_STARTS:
+        return 30
+    if (following in {"and", "or"} and j + 1 < len(words)
+            and words[j + 1].casefold() in _TEMPORAL_COORDINATE_STARTS):
+        return 20
+    return 0
+
+
+def _temporal_partition_options(chunk: str, max_parts: int, cfg: SubtitleConfig):
+    """Best meaningful subpartitions of one existing text-fit chunk by count.
+
+    Preserve existing text boundaries. Never split tokens or repeat short
+    utterances just to occupy a coarse native interval. Additional boundaries
+    are heuristic grammatical opportunities, not acoustic alignment.
+    """
+    words = chunk.split()
+    n = len(words)
+    options = {1: (len(chunk) ** 2, (chunk,))}
+    if n < 2 or max_parts < 2:
+        return options
+    breaks = {j: _temporal_break_bonus(words, j) for j in range(1, n)}
+    breaks = {j: bonus for j, bonus in breaks.items() if bonus}
+    if not breaks:
+        return options
+    # Original text-fit chunks bound the search. Keep the best partition
+    # at each achievable fragment count; do not greedily choose a cut that
+    # strands a later meaningful split.
+    points = [0, *sorted(breaks), n]
+    best = {n: {0: (0, ())}}
+    for i in reversed(points[:-1]):
+        states = {}
+        for j in points:
+            if j <= i:
+                continue
+            part = " ".join(words[i:j])
+            # A one-word complete sentence can stand alone; a bare fragment
+            # of a phrase cannot justify an additional temporal-only cut.
+            if j - i == 1 and not (
+                    any(ch.isalnum() for ch in part)
+                    and part.rstrip("\"'»)]}”’")[-1:] in _SENTENCE_END_CHARS):
+                continue
+            wrapped = wrap_subtitle_lines(part, cfg.max_chars, cfg.max_lines)
+            if (len(part) > cfg.max_chars * cfg.max_lines
+                    or len(wrapped) > cfg.max_lines
+                    or any(len(line) > cfg.max_chars for line in wrapped)):
+                continue
+            for count, (tail_cost, tail) in best.get(j, {}).items():
+                count += 1
+                if count > max_parts:
+                    continue
+                candidate = (len(part) ** 2 + tail_cost - breaks.get(j, 0),
+                             (part, *tail))
+                if count not in states or candidate < states[count]:
+                    states[count] = candidate
+        best[i] = states
+    options.update({count: choice for count, choice in best[0].items() if count > 1})
+    return options
+
+
+def _partition_for_temporal_fit(chunks: list[str], span: float, cfg: SubtitleConfig) -> list[str]:
+    """Refine a text partition only if its total dwell capacity is insufficient."""
+    if span <= len(chunks) * cfg.max_display_s + 1e-9:
+        return chunks
+    # Limit the demand by the available word boundaries, not by an arbitrarily
+    # long interval. Sparse/indivisible text remains an explicit limitation.
+    max_possible = sum(max(1, len(chunk.split())) for chunk in chunks)
+    required = (max_possible if span >= max_possible * cfg.max_display_s else
+                max(len(chunks), math.ceil((span - 1e-9) / cfg.max_display_s)))
+    extra = required - len(chunks)
+    if extra <= 0:
+        return chunks
+    choices = [_temporal_partition_options(chunk, extra + 1, cfg) for chunk in chunks]
+    counts = [1] * len(chunks)
+    queue = []
+
+    def enqueue(i):
+        count = counts[i]
+        options = choices[i]
+        if count + 1 in options:
+            # Favor the largest marginal improvement in balance and grammar;
+            # stable source order resolves ties.
+            improvement = options[count][0] - options[count + 1][0]
+            heapq.heappush(queue, (-improvement, i))
+
+    for i in range(len(chunks)):
+        enqueue(i)
+    while extra > 0 and queue:
+        _, i = heapq.heappop(queue)
+        counts[i] += 1
+        extra -= 1
+        enqueue(i)
+    return [part for options, count in zip(choices, counts) for part in options[count][1]]
+
+
+def _allocate_passage_dwell(chunks: list[str], span: float, cfg: SubtitleConfig) -> list[float]:
+    """Weighted display allocation with a feasible floor and dwell ceiling.
+
+    Preserve the old allocation when it already fits. If total capacity is
+    sufficient but proportional allocation would exceed a cue's ceiling,
+    redistribute only the excess within the same coarse event. When capacity
+    is insufficient, preserve the honest allocated geometry and let the
+    compositor explicitly report the remaining max-dwell conflict.
+    """
+    n = len(chunks)
+    weights = [max(1, len(ch)) for ch in chunks]
+    floor_s = min(cfg.min_display_s, span / n)
+    remaining = max(0.0, span - floor_s * n)
+    allocs = [floor_s + remaining * w / sum(weights) for w in weights]
+    cap = cfg.max_display_s
+    if span > n * cap + 1e-9 or max(allocs) <= cap + 1e-9:
+        return allocs
+
+    floor_s = min(floor_s, cap)
+    allocs = [floor_s] * n
+    remaining = max(0.0, span - floor_s * n)
+    active = list(range(n))
+    while active:
+        total = sum(weights[i] for i in active)
+        saturated = [i for i in active if floor_s + remaining * weights[i] / total > cap]
+        if not saturated:
+            for i in active:
+                allocs[i] = floor_s + remaining * weights[i] / total
+            break
+        for i in saturated:
+            allocs[i] = cap
+        remaining = max(0.0, remaining - (cap - floor_s) * len(saturated))
+        saturated_set = set(saturated)
+        active = [i for i in active if i not in saturated_set]
+    return allocs
+
+
 def _select_utterance_display_text(utt: dict[str, Any]) -> str:
     """Select English/target subtitle text if available, else refined source, else raw source."""
     for key in ("translated_text", "english_text", "refined_text", "source_text"):
@@ -262,14 +413,14 @@ def build_display_cues(
         )
         chunks = [text] if fits_single else _punctuation_chunks(text, budget, cfg.max_chars, cfg.max_lines)
 
-        # Allocate ONLY the actual source span. A display floor is not acoustic
-        # evidence. Give each fragment an equal feasible dwell floor and distribute
-        # the remaining span by text burden.
+        # Joint feasibility: text fit alone does not establish that a passage
+        # can be displayed within the maximum dwell. Refine meaningful
+        # partitions, then allocate within the original coarse event bounds.
+        # No acoustic pause, clause boundary or word timing is inferred.
         span = raw_e - raw_s
-        weights = [max(1, len(ch)) for ch in chunks]
-        floor_s = min(cfg.min_display_s, span / len(chunks))
-        remaining = max(0.0, span - floor_s * len(chunks))
-        allocs = [floor_s + remaining * w / sum(weights) for w in weights]
+        chunks = _partition_for_temporal_fit(chunks, span, cfg)
+        allocs = _allocate_passage_dwell(chunks, span, cfg)
+        temporal_infeasible = span > len(chunks) * cfg.max_display_s + 1e-9
 
         cursor = raw_s
         for j, ch_text in enumerate(chunks):
@@ -282,8 +433,10 @@ def build_display_cues(
             if t_status in ("partial", "failed", "diarization_bounded_only", "approximate", "coarse_recovered", "relocated_reviewed"):
                 conflicts.append(f"source_timing_{t_status}")
 
+            if temporal_infeasible:
+                conflicts.append("temporal_fit_unresolved")
             dur = disp_e - disp_s
-            if dur > cfg.max_display_s:
+            if dur > cfg.max_display_s + 1e-9:
                 disp_e = disp_s + cfg.max_display_s
                 conflicts.append("max_display_clamped")
             elif dur < cfg.min_display_s:
@@ -312,6 +465,7 @@ def build_display_cues(
                     raw_start=sub_s,
                     raw_end=sub_e,
                     source_intervals=[(raw_s, raw_e)],
+                    display_allocation_basis=("coarse_event_text_partition" if len(chunks) > 1 else None),
                     timing_status=t_status,
                     unrenderable=False,
                     grouped_utterance_ids=grouped,
@@ -949,6 +1103,8 @@ def render_subtitles(
                         "effective_event_interval": connected_units.interval(row),
                         "timing_status": cue.timing_status,
                         "display_allocation_interval": [cue.raw_start, cue.raw_end],
+                        **({"display_allocation_basis": cue.display_allocation_basis}
+                           if cue.display_allocation_basis else {}),
                         "display_interval": ([cue.start, cue.end]
                                              if disposition == "displayed" or (srt and disposition == "overflow")
                                              else None),

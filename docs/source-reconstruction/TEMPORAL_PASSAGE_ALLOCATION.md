@@ -1,0 +1,15 @@
+# Issue #47: joint textual and temporal subtitle feasibility
+
+Production baseline main d57c78c2e013e1cd8367e1b3672f34068698ca24. Independent of the deferred #46 experiment; no embedded-source timing or semantic/recovery change.
+
+## Mechanism
+
+The previous compositor minimized text fragments before allocating the native event span by text burden, then capped each display interval. A textually compact 11.92-second event could consequently have a single 6.5-second cue containing its late clause and a 5.42-second undisplayed tail. Multi-fragment events could also clamp unnecessarily when aggregate capacity was sufficient but weighted allocation was uneven.
+
+Retain the existing text-fit partition if its aggregate max-dwell capacity suffices. Otherwise consider additional sentence/clause/connective boundaries within each existing fragment. Use bounded count-aware local partition search and deterministic marginal selection to find enough meaningful fragments when possible. No token split, duplicate text, or arbitrary word-by-word fragmentation merely to fill a long interval. A one-word complete sentence may be a fragment; an isolated phrase token may not. Boundaries are linguistic heuristics and may be imperfect. Within feasible capacity, keep the existing floor and proportional text burden unless it exceeds a fragment ceiling, then redistribute excess among the remaining fragments. Preserve contiguous approximate allocation within the original coarse event. Do not interpret those slots as translated word timings or confirmed speech occupancy.
+
+If meaningful fragments cannot supply sufficient aggregate dwell, preserve all text and original allocated geometry, continue applying max-dwell protection, and report temporal_fit_unresolved and actual max_display_clamped conflicts. Never manufacture repeated text to cover an event. Distinguish actual and effective source interval, display_allocation_interval, display_interval and the new display_allocation_basis=coarse_event_text_partition on split fragments. Existing explicit source-timing uncertainty remains. Unknown intra-event pauses remain unknown; no pause detector, scene-cut-as-speech assumption, padding of between-event gaps, or unsupported acoustic timing mechanism. Existing short-cue reading padding, media-end clamp, lane/concurrency/placement and format-specific ownership remain authoritative.
+
+## Qualification
+
+Freeze selected English and exact source/translation lineage. Compare the actual previous and new renderers on authenticated private retained inputs; separate actual improved passage allocation from merely increased interval occupancy. Verify 11.92-second case and other clamps, sparse/indivisible and high-CPS cases, real concurrency, inter-event gaps, media-boundary and physical geometry. Existing 40-ms sequential ASS overlap and reading-pressure tradeoffs are characterization controls, not a lane redesign. Any independent timing evidence mechanism is explicitly omitted from this slice because #46 was deferred. No ASR, MT or review reruns needed for this deterministic change. See ISSUE_47_HANDOFF.md.
