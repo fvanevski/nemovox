@@ -156,3 +156,32 @@ def test_actual_mapper_accepts_and_rejects_exact_owned_alternatives():
     assert entries["c"]["passage_review"]["target_ids"] == ["c", "d"]
     assert entries["c"]["comparison_request_sha256"] == ref
     assert all("comparative_review" not in entries[k] for k in ("skip", "d"))
+
+
+def test_controlled_discrimination_probe_uses_real_selection_resume_and_render(tmp_path):
+    from scripts.qualify_comparator_controls import run_controls
+    class Comparator:
+        calls = 0
+        def complete(self, **kw):
+            self.calls += 1
+            payload = json.loads(kw["messages"][-1]["content"])
+            assert "target_utterances" not in payload
+            aliases, rows, members = execution.comparison_ownership(payload, kw["response_format"]["schema"])
+            assert len(rows) == 6 and len(aliases) == 4
+            assert {(t["source"], t["english"]) for record in payload["candidate_discourse_terms"]
+                    for t in record["terms"]} == {("médecin", "pharmacist"), ("serrurier", "locksmith")}
+            assert "expected_material_choices" not in payload
+            return reply(json.dumps({"decisions": {
+                key: {"choice": "proposal" if owner == "event-00002" else "original",
+                      "reason": "Fixture comparison choice"}
+                for key, owner in aliases.items()}}))
+    client = Comparator()
+    resource = SimpleNamespace(endpoint="http://127.0.0.1:1/v1", model="fixture",
+                               fingerprint=lambda: "fixture")
+    out = tmp_path / "controlled"
+    # The local fake comparator exercises the real selection/checkpoint/render
+    # path but cannot satisfy the live HTTP gate.
+    assert not run_controls(client, resource, out, max_tokens=4096)
+    result = json.loads((out / "checks.json").read_text())
+    assert result["actual_http_entities"] == 0 and all(result["checks"].values())
+    assert client.calls == 1
