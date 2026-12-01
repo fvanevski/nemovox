@@ -69,6 +69,30 @@ class RecordingContext:
                 "dialogue": [records[i] for i in selected]}
 
 
+def withhold_target_primary(context, target_ids):
+    """Project the admitted compact context for source-first proposal construction.
+
+    Keep the same whole rows, coverage, order, source, speaker and interval.
+    Null means that the direct primary English for an owned batch target is
+    intentionally not supplied in this channel. Do not mutate the original
+    bilingual context: comparison still requires both actual English strings.
+    Non-target English, joint hypotheses, glossary and prior observations
+    remain fallible contextual evidence; this is not a general textual
+    information-isolation guarantee.
+    """
+    targets = frozenset(target_ids)
+    columns = context["columns"]
+    id_col = columns.index("id")
+    mt_col = columns.index("provisional_english")
+    projected = []
+    for original in context["dialogue"]:
+        row = list(original)
+        if row[id_col] in targets:
+            row[mt_col] = None
+        projected.append(row)
+    return {**context, "dialogue": projected}
+
+
 # Every nominated term carries a structured advisory interpretation, not an
 # independently confirmed identity. The collection itself may be empty.
 INTERPRETATION_SCHEMA = {"type":"object","properties":{

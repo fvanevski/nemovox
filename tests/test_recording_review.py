@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from nvidia_transcribe.recording_context import RecordingContext, supported_terms, digest
+from nvidia_transcribe.recording_context import RecordingContext, supported_terms, digest, withhold_target_primary
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe import connected_units
@@ -84,8 +84,14 @@ def test_full_context_in_both_stages_and_mode_is_cache_bound(tmp_path):
     _, report = run(rows,client,target_utterance_ids=target,checkpoint_path=ckpt)
     assert report["status"] == "completed"
     assert len(client.calls) == 2
-    assert client.calls[0]["recording_context"] == client.calls[1]["recording_context"]
     ctx = client.calls[0]["recording_context"]
+    full = client.calls[1]["recording_context"]
+    expected = deepcopy(full)
+    expected["dialogue"][7][-1] = None
+    assert ctx == expected
+    assert full["dialogue"][7][-2:] == ["明皇7。", "Emperor 7."]
+    assert ctx["dialogue"][7][-2:] == ["明皇7。", None]
+    assert report["recording_context_receipts"][0]["sha256"] == digest(full)
     assert ctx["coverage"] == "complete" and ctx["included_occurrences"] == 15
     assert ctx["dialogue"][0][-2:] == ["明皇0。","Emperor 0."]
     assert ctx["dialogue"][-1][-2:] == ["明皇14。","Emperor 14."]
@@ -98,6 +104,8 @@ def test_full_context_in_both_stages_and_mode_is_cache_bound(tmp_path):
         target_utterance_ids=target,checkpoint_path=ckpt)
     assert not summary["cache_hits"]
     assert "source" not in english.calls[0]["recording_context"]["columns"]
+    assert english.calls[0]["recording_context"]["dialogue"][7][-1] is None
+    assert english.calls[1]["recording_context"]["dialogue"][7][-1] == "Emperor 7."
     assert english.calls[0]["target_utterances"][0]["source_text"] == rows[7]["source_text"]
     changed = deepcopy(rows)
     changed[-1]["machine_translated_text"] = "Distant context changed."
@@ -113,6 +121,26 @@ def test_context_fallback_whole_observations_explicit():
     assert len(json.dumps(ctx,ensure_ascii=False,separators=(",",":")).encode()) <= 2500
     assert any(r[0]==rows[20]["id"] for r in ctx["dialogue"])
     assert [r[0] for r in ctx["dialogue"]] == sorted(r[0] for r in ctx["dialogue"])
+
+
+@pytest.mark.parametrize("mode", ["bilingual", "english"])
+@pytest.mark.parametrize("budget", [2500, 160000])
+def test_target_primary_projection_preserves_admitted_context_geometry(mode, budget):
+    rows = [row(i, "甲" * 100, f"Primary {i}: " + "English " * 40) for i in range(40)]
+    original = RecordingContext(rows, mode, budget).for_targets(20, 23)
+    frozen = deepcopy(original)
+    targets = {rows[i]["id"] for i in range(20, 23)}
+    projected = withhold_target_primary(original, targets)
+    assert original == frozen
+    assert {k: v for k, v in projected.items() if k != "dialogue"} == {
+        k: v for k, v in original.items() if k != "dialogue"}
+    assert len(projected["dialogue"]) == len(original["dialogue"])
+    for before, after in zip(original["dialogue"], projected["dialogue"]):
+        assert before[:-1] == after[:-1]
+        assert after[-1] == (None if before[0] in targets else before[-1])
+    assert any(r[0] in targets for r in projected["dialogue"])
+    assert len(json.dumps(projected, ensure_ascii=False, separators=(",", ":")).encode()) <= budget
+    assert projected == withhold_target_primary(original, targets)
 
 
 def test_advisory_term_only_after_valid_accepted_source_citations():
@@ -805,6 +833,10 @@ def test_retryable_evidence_resolves_only_pending_unit(tmp_path,failure):
     assert final[0]==old[0] and final[2]==old[2]
     assert final[1]["translated_text"]=="Refined "+b
     assert [t["utterance_id"] for t in second.calls[0]["target_utterances"]]==[b]
+    # The original batch is the stable masking authority, even when only a
+    # pending singleton is refined on continuation. Comparison sees full MT.
+    assert [r[-1] for r in second.calls[0]["recording_context"]["dialogue"]] == [None, None, None]
+    assert [r[-1] for r in second.calls[1]["recording_context"]["dialogue"]] == ["A.", "B.", "C."]
     assert ids(second.calls[1])==[b]
 
 
@@ -2016,18 +2048,24 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
                                         "mt_postedit_v18_bound_caption_semantics",
                                         "mt_postedit_v19_supplement_recovery",
                                         "mt_postedit_v20_source_uncertainty_nomination",
-                                        "mt_postedit_v21_selective_source_nomination"])
+                                        "mt_postedit_v21_selective_source_nomination",
+                                        "mt_postedit_v22_no_video_feasibility"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]
     cp=tmp_path/"progress.json"
     with monkeypatch.context() as old:
         old.setattr(translation_review,"_NATIVE_PROMPT_VERSION",old_policy)
-        run(rows,Model(lambda t,p:{"corrected_text":"You must not go."}),checkpoint_path=cp)
+        old.setattr(translation_review,"withhold_target_primary",lambda context, ids: context)
+        prior=Model(lambda t,p:{"corrected_text":"You must not go."})
+        run(rows,prior,checkpoint_path=cp)
+        assert prior.calls[0]["recording_context"]["dialogue"][0][-1] == "Cannot go."
     client=Model(lambda t,p:{"corrected_text":"You cannot go."})
     out,report=run(rows,client,checkpoint_path=cp)
     assert report["status"]=="completed" and report["cache_hits"]==0
     assert report["api_calls"]==2
+    assert client.calls[0]["recording_context"]["dialogue"][0][-1] is None
+    assert client.calls[1]["recording_context"]["dialogue"][0][-1] == "Cannot go."
     assert out[0]["source_text"]==rows[0]["source_text"]
     assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
     replay=Model(lambda t,p:pytest.fail("unexpected regeneration"))
@@ -2063,6 +2101,7 @@ def test_caption_focus_mismatch_recovers_before_acquisition_and_progress(tmp_pat
     vision=FixtureVision(caption_only_body())
     provider=visual_fixture(tmp_path,monkeypatch,rows,vision)
     def propose(t,p):
+        assert p["recording_context"]["dialogue"][0][-1] is None
         if "supplementary_observations" in p:
             cap,=p["supplementary_observations"][0]["visible_text"]
             return {"corrected_text":"The cup.","caption_evidence_ids":[cap["caption_id"]]}

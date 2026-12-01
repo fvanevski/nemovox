@@ -23,7 +23,7 @@ from nvidia_transcribe.semantic_context import current_row_context, literal_exam
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
-    supported_terms, structured_term_shape, INTERPRETATION_SCHEMA)
+    supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, withhold_target_primary)
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
@@ -32,7 +32,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
-_NATIVE_PROMPT_VERSION = "mt_postedit_v22_no_video_feasibility"
+_NATIVE_PROMPT_VERSION = "mt_postedit_v24_target_primary_withheld"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
     " Establish the propositions and relations before choosing English: predicates, "
@@ -1262,8 +1262,10 @@ def review_translated_utterances(
                     from copy import deepcopy
                     direct_schema = deepcopy(_SCHEMA["json_schema"]["schema"])
                     direct_schema["properties"]["reviews"]["items"]["properties"]["utterance_id"]["enum"] = ids
-                    # Obtain a source-first candidate without showing the
-                    # primary English. Changed status is computed locally.
+                    # Obtain a source-first candidate without directly supplying
+                    # the owned target's primary English. Other contextual
+                    # interpretations remain fallible evidence. Changed status
+                    # is computed locally.
                     item_schema=direct_schema["properties"]["reviews"]["items"]
                     del item_schema["properties"]["changed"]
                     item_schema["required"].remove("changed")
@@ -1277,6 +1279,13 @@ def review_translated_utterances(
                     source_payload={**payload,"context_before":source_only(before),
                                     "target_utterances":source_only(targets),
                                     "context_after":source_only(after)}
+                    if native_review:
+                        # The original compact context otherwise exposes the
+                        # same primary MT removed from target_utterances.
+                        # Bind the mask to this owned batch; keyed retries and
+                        # narrower supplementary proposals inherit it. Keep
+                        # global_context intact for comparison and checkpoints.
+                        source_payload["recording_context"] = withhold_target_primary(global_context, ids)
                     messages=[
                         {"role":"system","content":(
                             f"Interpret and translate {source_language or 'source'} dialogue into {cfg.target_language}. "
