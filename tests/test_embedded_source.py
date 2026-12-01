@@ -52,7 +52,7 @@ def _fixture(tmp_path, monkeypatch, *, packets=None, metadata=None):
     calls = []
     if packets is None:
         packets = [_packet(2, 2000, 3100, r"{\i1}我们今天{\i0}"),
-                   _packet(2, 3100, 4200, "去学校"),
+                   _packet(2, 3100, 4400, "去学校"),
                    _packet(2, 4200, 6000, "明天我们再见"),
                    _packet(2, 2500, 3200, "今天我们回家"),
                    _packet(2, 8000, 8500, "额外歌词")]
@@ -156,7 +156,8 @@ def test_media_mutation_is_not_optional_absence(tmp_path, monkeypatch):
         es.collect(path, contract, "en")
 
 
-def test_actual_ffmpeg_selected_source_packets(tmp_path):
+@pytest.mark.parametrize("offset", [0, 2])
+def test_actual_ffmpeg_selected_source_packets(tmp_path, offset):
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         pytest.skip("FFmpeg/FFprobe unavailable")
     zh = tmp_path/"source.srt"
@@ -165,16 +166,34 @@ def test_actual_ffmpeg_selected_source_packets(tmp_path):
                   "2\n00:00:02,000 --> 00:00:04,000\n明天我们再见\n", encoding="utf-8")
     en.write_text("1\n00:00:00,000 --> 00:00:04,000\nDESTINATION_SECRET\n", encoding="utf-8")
     media = tmp_path/"streams.mkv"
-    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
-                    "sine=frequency=440:duration=4", "-i", str(en), "-i", str(zh),
-                    "-map", "0:a", "-map", "1:s", "-map", "2:s",
-                    "-c:a", "pcm_s16le", "-c:s", "srt",
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-copyts",
+                    "-itsoffset", str(offset), "-f", "lavfi", "-i",
+                    "sine=frequency=440:duration=4", "-i", str(en),
+                    "-itsoffset", str(offset), "-i", str(zh),
+                    "-f", "lavfi", "-i", "color=black:s=32x32:r=5:d=6",
+                    "-map", "0:a", "-map", "1:s", "-map", "2:s", "-map", "3:v",
+                    "-c:a", "pcm_s16le", "-c:s", "srt", "-c:v", "ffv1",
                     "-metadata:s:a:0", "language=chi", "-metadata:s:s:0", "language=eng",
-                    "-metadata:s:s:1", "language=chi", "-disposition:s:0", "default", str(media)],
-                   check=True, timeout=30)
+                    "-metadata:s:s:1", "language=chi", "-disposition:s:0", "default",
+                    "-avoid_negative_ts", "disabled", str(media)], check=True, timeout=30)
     contract = _contract(media)
     contract["native_dialogue"]["decoded_duration_s"] = 4
     result = es.collect(media, contract, "en")
     assert result["status"] == "observed", result
     assert [c["text"] for c in result["cues"]] == ["我们今天去学校", "明天我们再见"]
     assert "DESTINATION_SECRET" not in json.dumps(result)
+    assert [c["interval_s"] for c in result["cues"]] == [[0, 2], [2, 4]]
+    assert result["clock"]["audio_origin_s"] == offset
+    # Independently compare the actual worker-style WAV extraction with a
+    # zero-offset decode of the same generated signal, not another PTS formula.
+    from nvidia_transcribe.media import extract_wav_segment
+    import wave
+    wav = tmp_path/"selected.wav"
+    reference = tmp_path/"reference.wav"
+    extract_wav_segment(media, start_s=0, duration_s=6, out_wav=wav)
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
+                    "sine=frequency=440:duration=4", "-ac", "1", "-ar", "16000",
+                    "-c:a", "pcm_s16le", str(reference)], check=True, timeout=30)
+    with wave.open(str(wav), "rb") as actual, wave.open(str(reference), "rb") as control:
+        assert actual.getnframes() == control.getnframes() == 64000
+        assert actual.readframes(64000) == control.readframes(64000)

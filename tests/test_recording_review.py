@@ -2212,12 +2212,22 @@ def test_embedded_source_context_is_bound_in_proposal_comparison_and_continuatio
     rows = [row(0, "我们今天去学校", "We go home.", start=0, end=2),
             row(1, "明天我们再见", "See you tomorrow.", start=2, end=4)]
     def receipt(text):
-        cues = [{"cue_id": "embedded-test-1", "text": text, "interval_s": [0, 2],
-                 "packet_index": 0, "native_lexical_anchor": True}]
+        stream = {"container_index": 1, "codec": "subrip", "language_tag": "chi",
+                  "selected_audio_container_index": 0, "selected_audio_language_tag": "chi"}
+        cue = {"text": text, "original_text": text, "interval_s": [0, 2],
+               "packet_index": 0, "packet_sha256": hashlib.sha256(text.encode()).hexdigest(),
+               "pts": 0, "duration_ticks": 2000, "clipped_to_recording": False}
+        cue["cue_id"] = "embedded-" + digest({"media": "1"*64, "stream": stream, "packet": cue})
+        cue["native_lexical_anchor"] = True
+        cues = [cue]
         return es._seal({"schema": es.SCHEMA, "status": "observed",
                          "identity": {"source_language": "zh", "target_language": "en",
+                                      "media_sha256": "1"*64, "native_rows_sha256": digest(rows),
+                                      "selected_audio_ordinal": 0,
+                                      "canonical_occurrences_sha256": es.occurrence_identity(rows),
                                       "extraction": es.EXTRACTION, "normalization": es.NORMALIZATION,
                                       "association": es.ASSOCIATION},
+                         "stream": stream, "clock": {"acoustic_alignment_confirmed": False},
                          "cues": cues, "associations": es.associate(cues, rows)})
     doc = receipt("我们今天去学校")
     ckpt = tmp_path/"review.json"

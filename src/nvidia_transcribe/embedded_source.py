@@ -115,12 +115,12 @@ def select_streams(metadata, audio_ordinal, source_language, target_language):
     if type(audio_ordinal) is not int or not 0 <= audio_ordinal < len(audio):
         raise ObservationUnavailable("selected_audio_missing")
     audio = audio[audio_ordinal]
-    if (_language(_tags(audio).get("language")) != source_language
-            or _title_conflict(audio, source_language)):
-        return "selected_audio_language_unconfirmed", audio, None
     subs = [s for s in streams if s.get("codec_type") == "subtitle"]
     if not subs:
         return "no_subtitle_stream", audio, None
+    if (_language(_tags(audio).get("language")) != source_language
+            or _title_conflict(audio, source_language)):
+        return "selected_audio_language_unconfirmed", audio, None
     eligible = []
     for s in subs:
         disposition = s.get("disposition") or {}
@@ -314,6 +314,12 @@ def _rows(rows):
     return sorted(result, key=lambda r: (r[1], r[2], r[0]))
 
 
+def occurrence_identity(rows):
+    """Bind actual source wording and geometry, independent of MT/review fields."""
+    return digest([[r.get("utterance_id") or r.get("id"), r.get("source_text"),
+                    r.get("source_start"), r.get("source_end")] for r in rows])
+
+
 def associate(cues, rows):
     """Ordered many-to-many candidate edges; no speaker or lexical assignment."""
     ordered = _rows(rows)
@@ -351,6 +357,7 @@ def collect(media_path, contract, target_language):
                 "selected_audio_ordinal": source.get("selected_audio_stream"),
                 "source_language": language, "target_language": target,
                 "native_rows_sha256": digest(native),
+                "canonical_occurrences_sha256": occurrence_identity(rows),
                 "extraction": EXTRACTION, "normalization": NORMALIZATION,
                 "association": ASSOCIATION}
     body = {"schema": SCHEMA, "identity": identity}
@@ -369,9 +376,11 @@ def collect(media_path, contract, target_language):
         clock = _clock(path, metadata, audio, stream)
         stream_identity = {"container_index": stream["index"], "codec": stream["codec_name"],
                            "language_tag": _tags(stream).get("language"),
+                           "title": _tags(stream).get("title"),
                            "variant": _variant(stream), "selection": selection,
                            "selected_audio_container_index": audio["index"],
-                           "selected_audio_language_tag": _tags(audio).get("language")}
+                           "selected_audio_language_tag": _tags(audio).get("language"),
+                           "selected_audio_title": _tags(audio).get("title")}
         body.update(stream=stream_identity, clock=clock)
         packets = _probe(path, ["-select_streams", str(stream["index"]), "-show_packets",
                                 "-show_data", "-show_entries",
@@ -463,15 +472,49 @@ def validate(document, rows, source_language, target_language):
         if "cues" in document or "associations" in document:
             raise ValueError("Unavailable embedded source receipt contains text")
         return None
+    stream = document.get("stream")
+    clock = document.get("clock")
+    def sha(value):
+        return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+    if (not sha(identity.get("media_sha256")) or not sha(identity.get("native_rows_sha256"))
+            or type(identity.get("selected_audio_ordinal")) is not int
+            or identity["selected_audio_ordinal"] < 0
+            or identity.get("canonical_occurrences_sha256") != occurrence_identity(rows)
+            or not isinstance(stream, dict) or type(stream.get("container_index")) is not int
+            or type(stream.get("selected_audio_container_index")) is not int
+            or stream["container_index"] == stream["selected_audio_container_index"]
+            or stream.get("codec") not in TEXT_CODECS
+            or _language(stream.get("language_tag")) != identity["source_language"]
+            or _language(stream.get("selected_audio_language_tag")) != identity["source_language"]
+            or identity["source_language"] == identity["target_language"]
+            or not isinstance(clock, dict)
+            or clock.get("acoustic_alignment_confirmed") is not False):
+        raise ValueError("Embedded source recording/stream/association identity mismatch")
     cues = document.get("cues")
-    if not isinstance(cues, list) or len(cues) > MAX_CUES:
+    if not isinstance(cues, list) or not cues or len(cues) > MAX_CUES:
         raise ValueError("Invalid embedded source cue inventory")
     ids = set()
     for cue in cues:
+        if not isinstance(cue, dict):
+            raise ValueError("Invalid embedded source cue")
         uid = cue.get("cue_id")
+        interval = cue.get("interval_s")
         if (not isinstance(uid, str) or uid in ids
+                or not sha(cue.get("packet_sha256"))
+                or type(cue.get("packet_index")) is not int or cue["packet_index"] < 0
+                or type(cue.get("pts")) is not int or type(cue.get("duration_ticks")) is not int
+                or cue["duration_ticks"] <= 0
+                or type(cue.get("native_lexical_anchor")) is not bool
+                or type(cue.get("clipped_to_recording")) is not bool
+                or not isinstance(cue.get("original_text"), str)
+                or len(cue["original_text"].encode()) > MAX_CUE_BYTES
                 or not isinstance(cue.get("text"), str) or not _script_ok(cue["text"], identity["source_language"])
-                or len(cue["text"].encode()) > MAX_CUE_BYTES):
+                or len(cue["text"].encode()) > MAX_CUE_BYTES
+                or not isinstance(interval, list) or len(interval) != 2
+                or any(type(t) not in (int, float) or not math.isfinite(t) for t in interval)
+                or not 0 <= interval[0] < interval[1]
+                or uid != "embedded-" + digest({"media": identity["media_sha256"], "stream": stream,
+                    "packet": {k: v for k, v in cue.items() if k not in ("cue_id", "native_lexical_anchor")}})):
             raise ValueError("Invalid embedded source cue")
         ids.add(uid)
     if associate(cues, rows) != document.get("associations"):
