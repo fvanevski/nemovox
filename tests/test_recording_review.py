@@ -2213,3 +2213,40 @@ def test_retained_no_video_visual_nomination_is_rejected_before_reuse(tmp_path):
     assert report["status"]=="completed_with_errors"
     assert any("unavailable_visual_nomination" in e for e in report["errors"])
     assert p2.requests==[]
+
+
+@pytest.mark.parametrize("defect", ["context_source", "owned_proposal", "swap_keys"])
+def test_rehashed_comparator_receipt_cannot_rebind_current_decisions(tmp_path, defect):
+    rows = [row(0, "一。", "One."), row(1, "二。", "Two."), row(2, "三。", "Three.")]
+    cp = tmp_path / "review.json"
+    def propose(t, p):
+        return {"corrected_text": {"event-00000":"First.", "event-00001":"Two.",
+                                    "event-00002":"Third."}[t["utterance_id"]]}
+    _, report = run(rows, Model(propose), checkpoint_path=cp)
+    assert report["status"] == "completed"
+    doc = json.loads(cp.read_text())
+    wrapped, = doc["records"].values()
+    state = wrapped["record"]
+    ref, = [k for k, v in state["requests"].items() if v["stage"] == "comparison"]
+    request = state["requests"].pop(ref)
+    data = json.loads(request["messages"][-1]["content"])
+    blocks = data["ordered_passage"]
+    if defect == "context_source":
+        blocks[1]["row"]["source_text"] = "Different source"
+    elif defect == "owned_proposal":
+        blocks[0]["constituents"][0]["proposed_translation"] = "Different proposal"
+    else:
+        blocks[0]["key"], blocks[2]["key"] = blocks[2]["key"], blocks[0]["key"]
+    request["messages"][-1]["content"] = json.dumps(data, ensure_ascii=False, separators=(",",":"))
+    new_ref = digest(request)
+    state["requests"][new_ref] = request
+    for entry in state["entries"].values():
+        if entry.get("comparison_request_sha256") == ref:
+            entry["comparison_request_sha256"] = new_ref
+    wrapped["sha256"] = digest(state)
+    cp.write_text(json.dumps(doc))
+    client = Model(lambda t,p:pytest.fail("invalid receipt must not regenerate inference"))
+    result, summary = run(rows, client, checkpoint_path=cp)
+    assert summary["status"] == "completed_with_errors" and not client.calls
+    assert any("Native progress comparison" in e for e in summary["errors"])
+    assert [r["translated_text"] for r in result] == [r["machine_translated_text"] for r in rows]

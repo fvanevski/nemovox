@@ -23,6 +23,7 @@ from nvidia_transcribe import translation_review as review
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.model_resources import load_model_resources
+from scripts.qualify_comparator_controls import run_controls
 
 BASE = "97aa20cf96a8630c5b53a1106adebb7e40e9130f"
 AB_COMMIT = "d1c931cf19c7d26fc4d03179380f595f89c2c6b0"
@@ -347,7 +348,7 @@ def authenticate_source(expected):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=["freeze", "run", "verify-ab"])
+    p.add_argument("mode", choices=["freeze", "run", "verify-ab", "controls"])
     p.add_argument("--plan")
     p.add_argument("--plan-sha256")
     p.add_argument("--output-dir")
@@ -360,6 +361,18 @@ def main():
     head = authenticate_source(args.expected_commit)
     if args.mode == "verify-ab":
         print(json.dumps(verify_ab(args.ab_frozen, args.freeze_sha256)))
+        return
+    if args.mode == "controls":
+        if not args.output_dir:
+            p.error("controls requires output-dir")
+        resource = load_model_resources(args.model_resources).resolve(
+            "translation_review", resource_name=args.review_resource)
+        with managed_text_client(ModelLifecycle(), resource, timeout_s=600., reasoning_effort="xhigh",
+                                 wire_protocol="ninfer_messages") as client:
+            ok = run_controls(client, resource, args.output_dir, max_tokens=4096)
+        authenticate_source(args.expected_commit)
+        if not ok:
+            raise SystemExit(1)
         return
     if not all((args.plan, args.plan_sha256, args.output_dir)):
         p.error("freeze/run require plan, plan-sha256 and output-dir")
@@ -400,11 +413,13 @@ def main():
             for arm in (("baseline", "candidate") if i % 2 == 0 else ("candidate", "baseline")):
                 ok = run_arm(client, case, arm, result_dir / f"{i:02d}-{arm}.json")
                 outcomes.append({"case": i, "arm": arm, "parsed_and_observed": ok})
+        control_ok = run_controls(client, resource, out / "controlled", max_tokens=cases[0]["max_tokens"])
     if sha(frozen_path) != args.freeze_sha256 or sha(args.plan) != args.plan_sha256:
         raise ValueError("input changed during execution")
     authenticate_source(args.expected_commit)
-    dump(out / "outcomes.json", {"outcomes": outcomes, "production_admission": False})
-    if not all(item["parsed_and_observed"] for item in outcomes):
+    dump(out / "outcomes.json", {"outcomes": outcomes, "controlled_pass": control_ok,
+                                 "production_admission": False})
+    if not control_ok or not all(item["parsed_and_observed"] for item in outcomes):
         raise SystemExit(1)
 
 
