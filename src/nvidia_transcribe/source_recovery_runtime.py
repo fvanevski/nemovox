@@ -74,8 +74,11 @@ def worker_identity(resource):
 
 
 def cpu_env():
+    # pyannote has its own model-init metrics, independent of HF telemetry.
+    # Set the opt-out in the child environment before imports or model loading.
     return {**os.environ,"CUDA_VISIBLE_DEVICES":"","HF_HUB_OFFLINE":"1",
-            "TRANSFORMERS_OFFLINE":"1","HF_HUB_DISABLE_TELEMETRY":"1"}
+            "TRANSFORMERS_OFFLINE":"1","HF_HUB_DISABLE_TELEMETRY":"1",
+            "PYANNOTE_METRICS_ENABLED":"0"}
 
 
 def worker(resource, identity, inputs, output, resume, *, prior_outputs=()):
