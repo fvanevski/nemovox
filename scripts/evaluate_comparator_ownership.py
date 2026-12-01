@@ -1,0 +1,336 @@
+"""Issue 52 private paired comparator experiment; never a production policy.
+
+Run from the experimental worktree with PYTHONPATH=src:. No media, reference,
+proposal generation or evidence acquisition. Freeze before live execution.
+"""
+from __future__ import annotations
+
+import argparse
+from copy import deepcopy
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import time
+from unittest.mock import patch
+
+import httpx
+
+from nvidia_transcribe import review_execution as execution
+from nvidia_transcribe import translation_review as review
+from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
+from nvidia_transcribe.model_resources import load_model_resources
+
+BASE = "97aa20cf96a8630c5b53a1106adebb7e40e9130f"
+PRIMARY = "cdc5a03e35d7c55a412fe5b88f34d6060c923bc38ddc8db9d8bc96f646bb17d2"
+SCHEMA = "nemovox-issue52-matched/v1"
+OLD_INSTRUCTION = (
+    "Use complete_target_passage rows in target_ids order to read exact source, primary and proposal; "
+    "atomic=true means evaluate the entire allocation as one decision. Other rows are read-only. "
+)
+NEW_INSTRUCTION = (
+    "Read ordered_passage in order. Each decision record contains its exact constituent source, "
+    "primary and proposal rows; atomic=true means evaluate the entire allocation as one decision. "
+    "Records marked context_only are read-only. "
+)
+
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def sha(path):
+    return hashlib.file_digest(open_file(path), "sha256").hexdigest()
+
+
+def open_file(path):
+    # Use read_bytes for these bounded private JSON inputs instead of holding
+    # an open descriptor across the evaluation lifecycle.
+    import io
+    return io.BytesIO(Path(path).read_bytes())
+
+
+def dump(path, value):
+    path = Path(path)
+    with path.open("x", encoding="utf-8") as out:
+        json.dump(value, out, ensure_ascii=False, indent=2)
+
+
+def canonical_id(members, atomic):
+    return "passage:" + review.text_digest(json.dumps(members)) if atomic else members[0]
+
+
+def ownership(payload, schema):
+    rows = payload["complete_target_passage"]
+    ids = [r["utterance_id"] for r in rows]
+    if not ids or len(ids) != len(set(ids)):
+        raise ValueError("duplicate or empty passage rows")
+    for row in rows:
+        for field in ("source_text", "machine_translation", "proposed_translation"):
+            if not isinstance(row[field], str):
+                raise ValueError("invalid alternative")
+    by_key = {}
+    used = set()
+    for d in payload["comparisons"]:
+        if set(d) != {"key", "target_ids", "atomic"} or type(d["atomic"]) is not bool:
+            raise ValueError("invalid ownership record")
+        key, members = d["key"], d["target_ids"]
+        if (key in by_key or not isinstance(members, list) or not members
+                or len(members) != len(set(members)) or not set(members) <= set(ids)
+                or used.intersection(members)
+                or (len(members) > 1) != d["atomic"]):
+            raise ValueError("invalid or overlapping ownership")
+        positions = [ids.index(uid) for uid in members]
+        if positions != list(range(positions[0], positions[0] + len(positions))):
+            raise ValueError("noncontiguous or reordered allocation")
+        used.update(members)
+        by_key[key] = canonical_id(members, d["atomic"])
+    keys = schema["properties"]["decisions"]["required"]
+    if len(keys) != len(set(keys)) or set(keys) != set(by_key):
+        raise ValueError("schema/ownership mismatch")
+    aliases, expected = execution.keyed_schema([by_key[k] for k in keys])
+    if schema != expected or aliases != by_key:
+        raise ValueError("current keyed schema differs")
+    return by_key
+
+
+def direct_messages(messages, schema):
+    """Lossless representation change; each detailed row occurs exactly once."""
+    baseline = json.loads(messages[-1]["content"])
+    ownership(baseline, schema)
+    data = deepcopy(baseline)
+    decisions = data.pop("comparisons")
+    rows = data.pop("complete_target_passage")
+    owners = {uid: d for d in decisions for uid in d["target_ids"]}
+    by_id = {r["utterance_id"]: r for r in rows}
+    ordered = []
+    for row in rows:
+        uid = row["utterance_id"]
+        d = owners.get(uid)
+        if d is None:
+            ordered.append({"context_only": True, "row": row})
+        elif uid == d["target_ids"][0]:
+            ordered.append({"key": d["key"], "atomic": d["atomic"],
+                            "constituents": [by_id[m] for m in d["target_ids"]]})
+    data["ordered_passage"] = ordered
+    reconstructed = [r for block in ordered for r in
+                     ([block["row"]] if block.get("context_only") else block["constituents"])]
+    if reconstructed != baseline["complete_target_passage"]:
+        raise ValueError("passage order/content changed")
+    alternate = deepcopy(messages)
+    system = alternate[0]["content"]
+    if system.count(OLD_INSTRUCTION) != 1:
+        raise ValueError("unrecognized current comparator instruction")
+    alternate[0]["content"] = system.replace(OLD_INSTRUCTION, NEW_INSTRUCTION).replace(
+        "comparisons contains the only requested short keys",
+        "decision records in ordered_passage contain the only requested short keys").replace(
+        "Inspect constituent complete_target_passage rows separately",
+        "Inspect constituent rows separately")
+    alternate[-1]["content"] = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    return alternate
+
+
+def admit(spec):
+    for key in ("checkpoint", "contract"):
+        if sha(spec[key]) != spec[key + "_sha256"]:
+            raise ValueError("frozen input digest mismatch: " + key)
+    doc = read(spec["checkpoint"])
+    if doc["schema"] != execution.SCHEMA:
+        raise ValueError("not current v3 checkpoint")
+    found = []
+    for batch, wrapped in doc["records"].items():
+        record = wrapped["record"]
+        if digest(record) != wrapped["sha256"] or batch != record["base_sha256"]:
+            raise ValueError("checkpoint record mismatch")
+        if spec["request_sha256"] in record["requests"]:
+            found.append(record)
+    if len(found) != 1:
+        raise ValueError("request not uniquely retained")
+    record = found[0]
+    req = record["requests"][spec["request_sha256"]]
+    if digest(req) != spec["request_sha256"] or req["stage"] not in ("comparison", "comparison_recovery"):
+        raise ValueError("request identity/stage mismatch")
+    payload = json.loads(req["messages"][-1]["content"])
+    aliases = ownership(payload, req["schema"])
+    contract = read(spec["contract"])
+    rows = {review._uid(r, i): r for i, r in enumerate(contract["utterances"])}
+    if len(rows) != len(contract["utterances"]):
+        raise ValueError("duplicate contract occurrence")
+    entries = record["entries"]
+    for row in payload["complete_target_passage"]:
+        uid = row["utterance_id"]
+        if (rows[uid]["source_text"] != row["source_text"]
+                or rows[uid]["machine_translated_text"] != row["machine_translation"]
+                or entries[uid]["corrected_text"] != row["proposed_translation"]):
+            raise ValueError("frozen source/primary/proposal mismatch")
+    historical = execution.keyed_decisions({"choices": req["response"]}, aliases)
+    for d in payload["comparisons"]:
+        verdict = historical[aliases[d["key"]]]
+        for uid in d["target_ids"]:
+            item = entries[uid]
+            if not item["changed"]:
+                continue
+            expected = ({**verdict, "utterance_id": uid, "atomic_verdict_id": verdict["utterance_id"]}
+                        if d["atomic"] else verdict)
+            if item.get("comparison_request_sha256") != spec["request_sha256"] or item.get("comparative_review") != expected:
+                raise ValueError("retained mapping mismatch or superseded response")
+    # Reconstruct the input geometry for the actual current serializer. The
+    # historical evidence was already filtered; do not pretend to recover
+    # omitted original pre-serialization inputs.
+    raw = deepcopy(payload)
+    raw["comparisons"] = [{"utterance_id": d["target_ids"][0]} for d in payload["comparisons"] if not d["atomic"]]
+    raw["passage_checks"] = [{"utterance_id": aliases[d["key"]], "target_ids": d["target_ids"]}
+                             for d in payload["comparisons"] if d["atomic"]]
+    original = deepcopy(req["messages"])
+    prefix, sep, _ = original[0]["content"].partition(" RESPONSE CONTRACT:")
+    if not sep:
+        raise ValueError("missing historical response contract")
+    original[0]["content"] = prefix
+    original[-1]["content"] = json.dumps(raw, ensure_ascii=False, separators=(",", ":"))
+    keys = req["schema"]["properties"]["decisions"]["required"]
+    regenerated, new_aliases, schema = execution.comparison_messages(
+        original, [aliases[k] for k in keys], recovery=req["stage"] == "comparison_recovery")
+    if (new_aliases != aliases or schema != req["schema"]
+            or regenerated[0]["content"] != req["messages"][0]["content"]
+            or json.loads(regenerated[-1]["content"]) != payload):
+        raise ValueError("current serializer does not reproduce frozen request projection")
+    candidate = direct_messages(regenerated, schema)
+    settings = contract["translation_review"]["review_policy"]
+    report = contract["translation_review"]
+    if settings["wire_protocol"] != "ninfer_messages":
+        raise ValueError("wrong comparator wire protocol")
+    max_tokens = settings["max_tokens"]
+    attempts = req["diagnostics"]["completion_attempts"]
+    if (not attempts or attempts[0]["max_tokens"] != max_tokens
+            or req["diagnostics"]["thinking_budget_sent"] != 1024
+            or req["diagnostics"]["reasoning_effort_sent"] != "xhigh"):
+        raise ValueError("retained comparator settings mismatch")
+    return {"spec": spec, "request": req, "baseline": regenerated, "candidate": candidate,
+            "schema": schema, "aliases": aliases, "historical": historical,
+            "resource": report["resource_fingerprint"], "max_tokens": max_tokens,
+            "historical_selected": {u: rows[u].get("translated_text") for u in entries}}
+
+
+def selection_projection(case, decisions):
+    """Comparator choice only; deliberately not final pipeline delivery."""
+    payload = json.loads(case["baseline"][-1]["content"])
+    owners = {uid: case["aliases"][d["key"]] for d in payload["comparisons"] for uid in d["target_ids"]}
+    result = []
+    for row in payload["complete_target_passage"]:
+        uid = row["utterance_id"]
+        owner = owners.get(uid)
+        decision = decisions.get(owner)
+        result.append({"id": uid, "owner": owner, "source": row["source_text"],
+                       "primary": row["machine_translation"], "proposal": row["proposed_translation"],
+                       "decision": decision, "comparator_selected": row["proposed_translation"]
+                       if decision and decision["choice"] == "proposal" else row["machine_translation"],
+                       "historical_delivered": case["historical_selected"].get(uid)})
+    return result
+
+
+def run_arm(client, case, arm, out):
+    messages = case[arm]
+    wire = []
+    original = httpx.Client.send
+    def observe(self, request, *args, **kwargs):
+        if request.url.path.endswith("/messages"):
+            # HTTP entity bytes, not TLS packets. Never collect headers.
+            rec = {"request_hex": request.content.hex(),
+                   "request_sha256": hashlib.sha256(request.content).hexdigest()}
+            wire.append(rec)
+            response = original(self, request, *args, **kwargs)
+            body = response.read()
+            rec.update(status=response.status_code, response_hex=body.hex(),
+                       response_sha256=hashlib.sha256(body).hexdigest())
+            return response
+        return original(self, request, *args, **kwargs)
+    started = time.monotonic()
+    response = None
+    decisions = {}
+    error = None
+    try:
+        with patch.object(httpx.Client, "send", observe):
+            response = client.complete(messages=messages, max_tokens=case["max_tokens"],
+                temperature=0., response_format={"type": "json_schema", "schema": case["schema"]},
+                thinking_budget=1024, reasoning_effort="xhigh", strict_reasoning_effort=True,
+                stop_on_whitespace_loop=True)
+        decisions = execution.keyed_decisions(response, case["aliases"])
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError) as exc:
+        # Do not expose transport URL or credentials in the summary.
+        error = type(exc).__name__
+    finally:
+        dump(out, {"arm": arm, "messages": messages, "schema": case["schema"],
+                   "aliases": case["aliases"], "response": response, "wire": wire,
+                   "elapsed_s": time.monotonic() - started, "error_type": error,
+                   "decisions": decisions, "selection_projection": selection_projection(case, decisions),
+                   "production_admission": False})
+    return error is None and bool(wire)
+
+
+def authenticate_source(expected):
+    root = Path(__file__).resolve().parents[1]
+    if Path.cwd().resolve() != root or not Path(execution.__file__).resolve().is_relative_to(root / "src"):
+        raise ValueError("wrong source/import root")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if head != expected:
+        raise ValueError("wrong experiment commit")
+    subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], check=True)
+    return head
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("mode", choices=["freeze", "run"])
+    p.add_argument("--plan", required=True)
+    p.add_argument("--plan-sha256", required=True)
+    p.add_argument("--output-dir", required=True)
+    p.add_argument("--expected-commit", required=True)
+    p.add_argument("--model-resources")
+    p.add_argument("--review-resource")
+    p.add_argument("--freeze-sha256")
+    args = p.parse_args()
+    head = authenticate_source(args.expected_commit)
+    if sha(args.plan) != args.plan_sha256:
+        raise ValueError("plan changed")
+    plan = read(args.plan)
+    if plan["schema"] != SCHEMA or not 6 <= len(plan["cases"]) <= 10:
+        raise ValueError("require six to ten predeclared cases")
+    cases = [admit(spec) for spec in plan["cases"]]
+    ids = [c["spec"]["request_sha256"] for c in cases]
+    if len(set(ids)) != len(ids) or PRIMARY not in ids:
+        raise ValueError("missing primary or duplicate cases")
+    if len({digest(c["resource"]) for c in cases}) != 1:
+        raise ValueError("mixed model/resource cohort")
+    frozen = {"schema": SCHEMA, "source_commit": head, "plan_sha256": args.plan_sha256,
+              "cases": cases}
+    out = Path(args.output_dir)
+    if args.mode == "freeze":
+        out.mkdir(mode=0o700, parents=True, exist_ok=False)
+        dump(out / "frozen.json", frozen)
+        return
+    frozen_path = out / "frozen.json"
+    if sha(frozen_path) != args.freeze_sha256 or read(frozen_path) != frozen:
+        raise ValueError("frozen cohort changed")
+    result_dir = out / "matched"
+    result_dir.mkdir(mode=0o700, exist_ok=False)
+    resource = load_model_resources(args.model_resources).resolve(
+        "translation_review", resource_name=args.review_resource)
+    if resource.fingerprint() != cases[0]["resource"]:
+        raise ValueError("resource changed")
+    manager = ModelLifecycle()
+    outcomes = []
+    with managed_text_client(manager, resource, timeout_s=600., reasoning_effort="xhigh",
+                             wire_protocol="ninfer_messages") as client:
+        for i, case in enumerate(cases):
+            for arm in (("baseline", "candidate") if i % 2 == 0 else ("candidate", "baseline")):
+                ok = run_arm(client, case, arm, result_dir / f"{i:02d}-{arm}.json")
+                outcomes.append({"case": i, "arm": arm, "parsed_and_observed": ok})
+    if sha(frozen_path) != args.freeze_sha256 or sha(args.plan) != args.plan_sha256:
+        raise ValueError("input changed during execution")
+    authenticate_source(args.expected_commit)
+    dump(out / "outcomes.json", {"outcomes": outcomes, "production_admission": False})
+
+
+if __name__ == "__main__":
+    main()
