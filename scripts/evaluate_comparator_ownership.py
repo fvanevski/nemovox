@@ -10,6 +10,7 @@ from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import subprocess
 import time
 from unittest.mock import patch
@@ -41,14 +42,8 @@ def read(path):
 
 
 def sha(path):
-    return hashlib.file_digest(open_file(path), "sha256").hexdigest()
-
-
-def open_file(path):
-    # Use read_bytes for these bounded private JSON inputs instead of holding
-    # an open descriptor across the evaluation lifecycle.
-    import io
-    return io.BytesIO(Path(path).read_bytes())
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def dump(path, value):
@@ -165,6 +160,19 @@ def admit(spec):
                 or entries[uid]["corrected_text"] != row["proposed_translation"]):
             raise ValueError("frozen source/primary/proposal mismatch")
     historical = execution.keyed_decisions({"choices": req["response"]}, aliases)
+    # Authenticate production atomic allocations, including unchanged
+    # constituents, against the exact ordered source and alternatives.
+    targets = [{k: v for k, v in row.items() if k != "proposed_translation"}
+               for row in payload["complete_target_passage"]]
+    computed_passages = {p["utterance_id"]: p for p in review._passage_checks(targets, entries)}
+    passages = []
+    for d in payload["comparisons"]:
+        if d["atomic"]:
+            passage = computed_passages[aliases[d["key"]]]
+            if (not passage.get("atomic_connected_allocation")
+                    or passage["target_ids"] != d["target_ids"]):
+                raise ValueError("retained atomic ownership mismatch")
+            passages.append(passage)
     for d in payload["comparisons"]:
         verdict = historical[aliases[d["key"]]]
         for uid in d["target_ids"]:
@@ -175,6 +183,9 @@ def admit(spec):
                         if d["atomic"] else verdict)
             if item.get("comparison_request_sha256") != spec["request_sha256"] or item.get("comparative_review") != expected:
                 raise ValueError("retained mapping mismatch or superseded response")
+            if d["atomic"] and item.get("passage_review") != {
+                    **computed_passages[verdict["utterance_id"]], "verdict": verdict}:
+                raise ValueError("retained atomic receipt mismatch")
     # Reconstruct the input geometry for the actual current serializer. The
     # historical evidence was already filtered; do not pretend to recover
     # omitted original pre-serialization inputs.
@@ -208,6 +219,7 @@ def admit(spec):
         raise ValueError("retained comparator settings mismatch")
     return {"spec": spec, "request": req, "baseline": regenerated, "candidate": candidate,
             "schema": schema, "aliases": aliases, "historical": historical,
+            "entries": entries, "passages": passages,
             "resource": report["resource_fingerprint"], "max_tokens": max_tokens,
             "historical_selected": {u: rows[u].get("translated_text") for u in entries}}
 
@@ -229,6 +241,63 @@ def selection_projection(case, decisions):
     return result
 
 
+def replay_mapping(case, arm, response):
+    """Feed a validated decoded reply through the actual production mapper.
+
+    Inject only the frozen representation and already observed response.
+    No live calls, no production checkpoint writes, no claimed continuation.
+    """
+    expected = execution.keyed_decisions(response, case["aliases"])
+    ids = [case["aliases"][k] for k in case["schema"]["properties"]["decisions"]["required"]]
+    passage_ids = {p["utterance_id"] for p in case["passages"]}
+    entries = deepcopy(case["entries"])
+    members = {uid for p in case["passages"] for uid in p["target_ids"]}
+    members.update(uid for uid in ids if uid not in passage_ids)
+    changed = {uid for uid in members if entries[uid]["changed"]}
+    for uid in changed:
+        for key in ("comparison_request_sha256", "comparative_review", "passage_review",
+                    "comparison_recovery", "deferred_comparison"):
+            entries[uid].pop(key, None)
+        if entries[uid].get("supplement_error"):
+            raise ValueError("cannot replay deferred proposal")
+    state = {"requests": {}}
+    progress = execution.ReviewProgress(None, False)
+    invocations = []
+    class FrozenClient:
+        def complete(self, **kwargs):
+            invocations.append(kwargs)
+            if len(invocations) != 1 or kwargs["messages"] != case[arm]:
+                raise ValueError("unexpected replay call")
+            return deepcopy(response)
+    def serializer(_messages, requested, *, recovery=False):
+        if requested != ids or recovery:
+            raise ValueError("unexpected replay scope")
+        return deepcopy(case[arm]), case["aliases"], case["schema"]
+    with patch.object(review, "keyed_messages", serializer):
+        counts = review._native_comparisons(
+            FrozenClient(), case["baseline"], ids, [i for i in ids if i not in passage_ids],
+            case["passages"], entries, SimpleNamespace(max_tokens=case["max_tokens"]),
+            progress, state, [], [])
+    if len(invocations) != 1 or counts["comparative"] != 1:
+        raise ValueError("mapping did not complete in one replay")
+    ref = next(iter(state["requests"]))
+    if len(state["requests"]) != 1 or digest(state["requests"][ref]) != ref:
+        raise ValueError("invalid experimental request receipt")
+    for uid in changed:
+        item = state["entries"][uid]
+        passage = next((p for p in case["passages"] if uid in p["target_ids"]), None)
+        decision = expected[passage["utterance_id"] if passage else uid]
+        mapped = ({**decision, "utterance_id": uid, "atomic_verdict_id": passage["utterance_id"]}
+                  if passage else decision)
+        if item["comparative_review"] != mapped or item["comparison_request_sha256"] != ref:
+            raise ValueError("production mapping mismatch")
+        if passage and item["passage_review"] != {**passage, "verdict": decision}:
+            raise ValueError("production atomic mapping mismatch")
+    return {"request_sha256": ref, "request": state["requests"][ref],
+            "mapped_entries": {uid: state["entries"][uid] for uid in sorted(changed)},
+            "counts": counts, "production_admission": False}
+
+
 def run_arm(client, case, arm, out):
     messages = case[arm]
     wire = []
@@ -248,6 +317,7 @@ def run_arm(client, case, arm, out):
     started = time.monotonic()
     response = None
     decisions = {}
+    mapping = None
     error = None
     try:
         with patch.object(httpx.Client, "send", observe):
@@ -256,6 +326,7 @@ def run_arm(client, case, arm, out):
                 thinking_budget=1024, reasoning_effort="xhigh", strict_reasoning_effort=True,
                 stop_on_whitespace_loop=True)
         decisions = execution.keyed_decisions(response, case["aliases"])
+        mapping = replay_mapping(case, arm, response)
     except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError) as exc:
         # Do not expose transport URL or credentials in the summary.
         error = type(exc).__name__
@@ -263,9 +334,10 @@ def run_arm(client, case, arm, out):
         dump(out, {"arm": arm, "messages": messages, "schema": case["schema"],
                    "aliases": case["aliases"], "response": response, "wire": wire,
                    "elapsed_s": time.monotonic() - started, "error_type": error,
-                   "decisions": decisions, "selection_projection": selection_projection(case, decisions),
+                   "decisions": decisions, "mapping": mapping,
+                   "selection_projection": selection_projection(case, decisions),
                    "production_admission": False})
-    return error is None and bool(wire)
+    return error is None and bool(wire) and mapping is not None
 
 
 def authenticate_source(expected):

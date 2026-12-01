@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from scripts.evaluate_comparator_ownership import direct_messages, ownership
+from scripts.evaluate_comparator_ownership import direct_messages, ownership, replay_mapping
 from nvidia_transcribe.review_execution import keyed_schema, keyed_decisions, comparison_messages
 from nvidia_transcribe.translation_review import text_digest
 
@@ -78,3 +78,28 @@ def test_bad_keys_rejected(content):
     _, aliases, _ = fixture()
     with pytest.raises(ValueError):
         keyed_decisions(reply(content), aliases)
+
+def test_actual_mapper_preserves_atomic_and_individual_ownership():
+    messages, aliases, schema = fixture()
+    candidate = direct_messages(messages, schema)
+    atomic = aliases["d03"]
+    case = {"baseline": messages, "candidate": candidate, "aliases": aliases,
+            "schema": schema, "max_tokens": 4096,
+            "entries": {uid: {"changed": uid not in ("skip", "d"), "corrected_text": "P " + uid}
+                        for uid in ("a", "skip", "b", "c", "d")},
+            "passages": [{"utterance_id": atomic, "target_ids": ["c", "d"],
+                          "atomic_connected_allocation": True}]}
+    values = {k: {"choice": "proposal" if k != "d02" else "original",
+                  "reason": "Reason for " + k} for k in reversed(aliases)}
+    response = reply(json.dumps({"decisions": values}))
+    base = replay_mapping(case, "baseline", response)
+    direct = replay_mapping(case, "candidate", response)
+    assert base["request_sha256"] != direct["request_sha256"]
+    for result in (base, direct):
+        mapped = result["mapped_entries"]
+        assert set(mapped) == {"a", "b", "c"}
+        assert mapped["a"]["comparative_review"]["reason"] == "Reason for d01"
+        assert mapped["b"]["comparative_review"]["choice"] == "original"
+        assert mapped["c"]["comparative_review"]["atomic_verdict_id"] == atomic
+        assert mapped["c"]["passage_review"]["target_ids"] == ["c", "d"]
+        assert mapped["c"]["comparison_request_sha256"] == result["request_sha256"]
