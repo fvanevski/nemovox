@@ -402,6 +402,73 @@ def test_projection_quarantines_periodic_loops_and_overflows_without_discarding_
     assert rows[0]["source_start"]==0
 
 
+@pytest.mark.parametrize("adapter", ["pyannote_powerset", "wespeaker_embedding"])
+@pytest.mark.parametrize("inherited_metrics", [None, "1"])
+def test_cpu_evidence_launch_disables_pyannote_metrics(tmp_path, monkeypatch, adapter,
+                                                      inherited_metrics):
+    from types import SimpleNamespace
+
+    if inherited_metrics is None:
+        monkeypatch.delenv("PYANNOTE_METRICS_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("PYANNOTE_METRICS_ENABLED", inherited_metrics)
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "0")
+    monkeypatch.setenv("TRANSFORMERS_OFFLINE", "0")
+    monkeypatch.setenv("HF_HUB_DISABLE_TELEMETRY", "0")
+    monkeypatch.setenv("NEMOVOX_TEST_INHERITED", "preserve")
+
+    checkpoint = tmp_path / "model.ckpt"
+    interpreter = tmp_path / "python"
+    audio = tmp_path / "audio.wav"
+    for path in (checkpoint, interpreter, audio):
+        path.write_bytes(b"local fixture")
+    resource = SimpleNamespace(device="cpu", adapter=adapter,
+                               checkpoint_path=str(checkpoint),
+                               worker_python=str(interpreter),
+                               fingerprint=lambda: "fixture-resource")
+    runtime = {"python": "fixture"}
+    if adapter == "pyannote_powerset":
+        inputs = {"audio": str(audio)}
+        result = {"intervals": []}
+    else:
+        inputs = {"items": [{"id": "owner", "path": str(audio)}]}
+        result = {"owner": [0.25, 0.5]}
+    raw = {"device": "cpu", "result": result}
+    launches = []
+
+    def run(argv, **kwargs):
+        assert argv[:4] == [str(interpreter), str(rt._WORKER), "--adapter", adapter]
+        env = kwargs["env"]
+        assert env["PYANNOTE_METRICS_ENABLED"] == "0"
+        assert env["CUDA_VISIBLE_DEVICES"] == ""
+        assert env["HF_HUB_OFFLINE"] == "1"
+        assert env["TRANSFORMERS_OFFLINE"] == "1"
+        assert env["HF_HUB_DISABLE_TELEMETRY"] == "1"
+        assert env["NEMOVOX_TEST_INHERITED"] == "preserve"
+        assert kwargs["check"] and kwargs["capture_output"] and kwargs["text"]
+        if "--identity" in argv:
+            launches.append("identity")
+            return rt.subprocess.CompletedProcess(argv, 0, json.dumps(runtime), "")
+        launches.append("inference")
+        assert argv[argv.index("--checkpoint") + 1] == str(checkpoint.resolve())
+        assert rt.read(argv[argv.index("--input") + 1]) == inputs
+        rt.atomic(argv[argv.index("--output") + 1], raw)
+        return rt.subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(rt.subprocess, "run", run)
+    identity = rt.worker_identity(resource)
+    output = tmp_path / "receipt.json"
+    assert rt.worker(resource, identity, inputs, output, resume=False) == result
+    assert launches == ["identity", "inference", "identity"]
+    assert rt.read(output)["raw"] == raw
+    # The caller's process environment is not mutated.
+    assert rt.os.environ.get("PYANNOTE_METRICS_ENABLED") == inherited_metrics
+    assert rt.os.environ["CUDA_VISIBLE_DEVICES"] == "0"
+    for flag in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_HUB_DISABLE_TELEMETRY"):
+        assert rt.os.environ[flag] == "0"
+
+
 def test_matching_cpu_acquisition_reuses_prior_receipt_without_worker(tmp_path,monkeypatch):
     from types import SimpleNamespace
     audio=tmp_path/"audio.wav"

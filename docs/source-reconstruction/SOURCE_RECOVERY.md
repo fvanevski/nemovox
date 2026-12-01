@@ -13,6 +13,14 @@ recovery when the full role set is present. Off skips acquisition. No automatic
 download, model substitution, named character identity or destination-subtitle
 access. The explicit assess-source command remains non-destructive diagnostics.
 
+Application-owned CPU source-evidence identity and inference subprocesses
+explicitly set `PYANNOTE_METRICS_ENABLED=0` before imports and model loading,
+including overlap and optional voice-embedding adapters. This overrides an
+inherited enable setting independently of the existing Hugging Face offline
+and telemetry flags, without changing the caller environment, shared pyannote
+installation or model assets. This is a worker-scoped telemetry opt-out, not
+a general network sandbox or a change to recovery/translation policy.
+
 The scheduler groups nearby overlap observations, apportions at most 12 crops
 and 180 seconds across overlap, timing and uncovered-speech causes, at most
 24 seconds per crop; short gaps (up to 1.5 s) compete in their own round-robin
