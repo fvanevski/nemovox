@@ -1169,7 +1169,7 @@ def review_translated_utterances(
         global_context = recording_context.for_targets(start, end) if native_review else None
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
         scenes = scene_projection(scene_ledger, targets) if native_review else []
-        embedded_context = (embedded_source.project(embedded_source_observations, targets, before+after,
+        embedded_context = (embedded_source.project(embedded_source_observations, targets,
                             max_bytes=min(embedded_source.MAX_CONTEXT_BYTES, cfg.context_max_bytes))
                             if embedded_identity is not None else None)
         caption_context=None

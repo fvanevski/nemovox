@@ -2225,8 +2225,9 @@ def test_embedded_source_context_is_bound_in_proposal_comparison_and_continuatio
                                       "media_sha256": "1"*64, "native_rows_sha256": digest(rows),
                                       "selected_audio_ordinal": 0,
                                       "canonical_occurrences_sha256": es.occurrence_identity(rows),
-                                      "extraction": es.EXTRACTION, "normalization": es.NORMALIZATION,
-                                      "association": es.ASSOCIATION},
+                                      "selection": es.SELECTION, "extraction": es.EXTRACTION,
+                                      "normalization": es.NORMALIZATION, "association": es.ASSOCIATION,
+                                      "projection": es.PROJECTION},
                          "stream": stream, "clock": {"acoustic_alignment_confirmed": False},
                          "cues": cues, "associations": es.associate(cues, rows)})
     doc = receipt("我们今天去学校")
@@ -2239,6 +2240,11 @@ def test_embedded_source_context_is_bound_in_proposal_comparison_and_continuatio
     assert len(client.calls) == 2
     assert client.calls[0]["embedded_source_context"] == client.calls[1]["embedded_source_context"]
     assert report["embedded_source_observations"] == doc
+    projected = client.calls[0]["embedded_source_context"]
+    assert projected["schema"] == es.PROJECTION
+    assert projected["cues"][0]["cue_ref"] == "ep0"
+    assert doc["cues"][0]["cue_id"] not in json.dumps(projected)
+    assert projected["cues"][0]["occurrence_ids"] == [rows[0]["id"]]
     assert out[0]["machine_translated_text"] == rows[0]["machine_translated_text"]
     assert out[0]["source_text"] == rows[0]["source_text"] and out[1] == rows[1]
     replay = Model(client.propose)
@@ -2254,3 +2260,11 @@ def test_embedded_source_context_is_bound_in_proposal_comparison_and_continuatio
     _, report = run(rows, replay, checkpoint_path=ckpt, target_utterance_ids={rows[0]["id"]})
     assert replay.calls and report["embedded_source_progress_invalidated"]
     assert all("embedded_source_context" not in p for p in replay.calls)
+    # The same observed recording contains no cue for the other target.
+    # Keep the recording-wide observation identity but do not inject an empty
+    # evidence payload or unrelated cue into that target's actual requests.
+    unrelated = Model(lambda t,p: {"corrected_text": "Until tomorrow."})
+    _, summary = run(rows, unrelated, embedded_source_observations=doc,
+                     target_utterance_ids={rows[1]["id"]})
+    assert summary["status"] == "completed" and unrelated.calls
+    assert all("embedded_source_context" not in p for p in unrelated.calls)
