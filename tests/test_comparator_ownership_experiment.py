@@ -1,25 +1,26 @@
-"""Structural tests; semantic reason correctness is an independent judgment."""
+"""Direct ownership regression tests against the production serializer and mapper."""
 import json
+from types import SimpleNamespace
 
 import pytest
 
-from scripts.evaluate_comparator_ownership import direct_messages, ownership, replay_mapping
-from nvidia_transcribe.review_execution import keyed_schema, keyed_decisions, comparison_messages
-from nvidia_transcribe.translation_review import text_digest
+from nvidia_transcribe import review_execution as execution
+from nvidia_transcribe import translation_review as review
 
 
 def fixture():
     ids = ["a", "skip", "b", "c", "d"]
     rows = [{"utterance_id": uid, "source_text": uid, "machine_translation": "MT " + uid,
-             "proposed_translation": "P " + uid if uid != "skip" else "MT skip"} for uid in ids]
-    atomic = "passage:" + text_digest(json.dumps(["c", "d"]))
+             "proposed_translation": "P " + uid if uid not in ("skip", "d") else "MT " + uid}
+            for uid in ids]
+    atomic = "passage:" + review.text_digest(json.dumps(["c", "d"]))
     raw = {"comparisons": [{"utterance_id": "a"}, {"utterance_id": "b"}],
            "passage_checks": [{"utterance_id": atomic, "target_ids": ["c", "d"]}],
            "complete_target_passage": rows, "caption_interpretations": [],
            "supplementary_observations": [], "context_before": ["before"], "context_after": ["after"]}
     messages = [{"role": "system", "content": "Inspect source_occurrences separately"},
                 {"role": "user", "content": json.dumps(raw)}]
-    return comparison_messages(messages, ["a", "b", atomic])
+    return messages, raw, ["a", "b", atomic]
 
 
 def reply(content):
@@ -27,46 +28,92 @@ def reply(content):
 
 
 def test_direct_exact_order_and_context():
-    messages, aliases, schema = fixture()
-    result = json.loads(direct_messages(messages, schema)[-1]["content"])
-    baseline = json.loads(messages[-1]["content"])
-    blocks = result.pop("ordered_passage")
+    messages, raw, ids = fixture()
+    projected, aliases, schema = execution.comparison_messages(messages, ids)
+    data = json.loads(projected[-1]["content"])
+    actual, rows, members = execution.comparison_ownership(data, schema)
+    assert actual == aliases and rows == raw["complete_target_passage"]
+    assert members == {"a": ["a"], "b": ["b"], ids[2]: ["c", "d"]}
+    blocks = data.pop("ordered_passage")
     assert [b.get("key") for b in blocks] == ["d01", None, "d02", "d03"]
-    assert blocks[1] == {"context_only": True, "row": baseline["complete_target_passage"][1]}
-    assert blocks[3]["constituents"] == baseline["complete_target_passage"][3:]
-    assert blocks[0]["constituents"][0] == baseline["complete_target_passage"][0]
-    assert blocks[2]["constituents"][0] == baseline["complete_target_passage"][2]
-    assert result == {k: v for k, v in baseline.items() if k not in ("comparisons", "complete_target_passage")}
-    assert ownership(baseline, schema) == aliases
+    assert blocks[1] == {"context_only": True, "row": rows[1]}
+    assert blocks[3]["constituents"] == rows[3:]
+    assert blocks[0]["constituents"] == rows[:1]
+    assert blocks[2]["constituents"] == rows[2:3]
+    assert data == {k: v for k, v in raw.items()
+                    if k not in ("comparisons", "passage_checks", "complete_target_passage")}
+    assert "decision records in ordered_passage" in projected[0]["content"]
+    assert "complete_target_passage" not in projected[0]["content"]
 
 
-@pytest.mark.parametrize("defect", ["overlap", "unknown", "reverse", "duplicate", "missing"])
-def test_explicit_ownership_mismatch(defect):
-    messages, _, schema = fixture()
-    data = json.loads(messages[-1]["content"])
+@pytest.mark.parametrize("defect", ["overlap", "unknown", "reverse", "noncontiguous", "duplicate", "missing",
+                                    "duplicate_row", "wrong_passage_id", "duplicate_alias"])
+def test_invalid_input_ownership(defect):
+    messages, data, ids = fixture()
     if defect == "overlap":
-        data["comparisons"][1]["target_ids"] = ["a"]
+        data["passage_checks"][0]["target_ids"] = ["b", "c"]
     elif defect == "unknown":
-        data["comparisons"][1]["target_ids"] = ["unknown"]
+        data["passage_checks"][0]["target_ids"] = ["c", "unknown"]
     elif defect == "reverse":
-        data["comparisons"][2]["target_ids"].reverse()
+        data["passage_checks"][0]["target_ids"].reverse()
+    elif defect == "noncontiguous":
+        data["passage_checks"][0]["target_ids"] = ["skip", "d"]
     elif defect == "duplicate":
-        data["comparisons"][1]["key"] = "d01"
-    else:
+        data["comparisons"].append({"utterance_id": "a"})
+    elif defect == "missing":
         data["comparisons"].pop()
+    elif defect == "duplicate_row":
+        data["complete_target_passage"].append(data["complete_target_passage"][0])
+    elif defect == "wrong_passage_id":
+        data["passage_checks"][0]["utterance_id"] = ids[2] = "passage:wrong"
+    else:
+        ids.append("a")
+    messages[-1]["content"] = json.dumps(data)
     with pytest.raises(ValueError):
-        ownership(data, schema)
+        execution.comparison_messages(messages, ids)
+
+
+@pytest.mark.parametrize("defect", ["duplicate_key", "duplicate_member", "missing_key", "mixed_context", "invalid_atomic"])
+def test_invalid_checkpoint_wire_ownership(defect):
+    messages, _, ids = fixture()
+    projected, _, schema = execution.comparison_messages(messages, ids)
+    data = json.loads(projected[-1]["content"])
+    blocks = data["ordered_passage"]
+    if defect == "duplicate_key":
+        blocks[2]["key"] = "d01"
+    elif defect == "duplicate_member":
+        blocks[3]["constituents"][1] = blocks[0]["constituents"][0]
+    elif defect == "missing_key":
+        blocks.pop(2)
+    elif defect == "mixed_context":
+        blocks[1]["key"] = "d04"
+    else:
+        blocks[3]["atomic"] = False
+    with pytest.raises(ValueError):
+        execution.comparison_ownership(data, schema)
+
+
+def test_recovery_subset_preserves_atomic_order_and_read_only_context():
+    messages, raw, ids = fixture()
+    projected, aliases, schema = execution.comparison_messages(messages, [ids[2]], recovery=True)
+    actual = json.loads(projected[-1]["content"])
+    blocks = actual["ordered_passage"]
+    assert aliases == {"d01": ids[2]}
+    assert blocks[:3] == [{"context_only": True, "row": r} for r in raw["complete_target_passage"][:3]]
+    assert blocks[3] == {"key": "d01", "atomic": True, "constituents": raw["complete_target_passage"][3:]}
+    assert execution.comparison_ownership(actual, schema)[1] == raw["complete_target_passage"]
+    assert "judge only its keys" in projected[0]["content"]
 
 
 def test_order_independence_and_semantic_gap():
-    _, aliases, _ = fixture()
+    messages, _, ids = fixture()
+    _, aliases, _ = execution.comparison_messages(messages, ids)
     values = {k: {"choice": "proposal", "reason": "Adjacent target b is a distinct reaction."}
               for k in reversed(aliases)}
-    actual = keyed_decisions(reply(json.dumps({"decisions": values})), aliases)
+    actual = execution.keyed_decisions(reply(json.dumps({"decisions": values})), aliases)
     assert actual["a"]["reason"] == values["d01"]["reason"]
     assert actual["a"]["utterance_id"] == "a"
-    # Schema-valid off-target reason is accepted. Do not pretend a parser
-    # can distinguish it from a legitimate contextual reference.
+    # A structural parser cannot judge arbitrary natural-language rationale correspondence.
 
 
 @pytest.mark.parametrize("content", [
@@ -75,31 +122,37 @@ def test_order_independence_and_semantic_gap():
     '{"decisions":{"d01":{},"d02":{},"d03":{},"d04":{}}}',
 ])
 def test_bad_keys_rejected(content):
-    _, aliases, _ = fixture()
+    messages, _, ids = fixture()
+    _, aliases, _ = execution.comparison_messages(messages, ids)
     with pytest.raises(ValueError):
-        keyed_decisions(reply(content), aliases)
+        execution.keyed_decisions(reply(content), aliases)
 
-def test_actual_mapper_preserves_atomic_and_individual_ownership():
-    messages, aliases, schema = fixture()
-    candidate = direct_messages(messages, schema)
-    atomic = aliases["d03"]
-    case = {"baseline": messages, "candidate": candidate, "aliases": aliases,
-            "schema": schema, "max_tokens": 4096,
-            "entries": {uid: {"changed": uid not in ("skip", "d"), "corrected_text": "P " + uid}
-                        for uid in ("a", "skip", "b", "c", "d")},
-            "passages": [{"utterance_id": atomic, "target_ids": ["c", "d"],
-                          "atomic_connected_allocation": True}]}
-    values = {k: {"choice": "proposal" if k != "d02" else "original",
-                  "reason": "Reason for " + k} for k in reversed(aliases)}
-    response = reply(json.dumps({"decisions": values}))
-    base = replay_mapping(case, "baseline", response)
-    direct = replay_mapping(case, "candidate", response)
-    assert base["request_sha256"] != direct["request_sha256"]
-    for result in (base, direct):
-        mapped = result["mapped_entries"]
-        assert set(mapped) == {"a", "b", "c"}
-        assert mapped["a"]["comparative_review"]["reason"] == "Reason for d01"
-        assert mapped["b"]["comparative_review"]["choice"] == "original"
-        assert mapped["c"]["comparative_review"]["atomic_verdict_id"] == atomic
-        assert mapped["c"]["passage_review"]["target_ids"] == ["c", "d"]
-        assert mapped["c"]["comparison_request_sha256"] == result["request_sha256"]
+
+def test_actual_mapper_accepts_and_rejects_exact_owned_alternatives():
+    messages, raw, ids = fixture()
+    entries = {r["utterance_id"]: {"changed": r["machine_translation"] != r["proposed_translation"],
+                                  "corrected_text": r["proposed_translation"]}
+               for r in raw["complete_target_passage"]}
+    passages = [{"utterance_id": ids[2], "target_ids": ["c", "d"],
+                 "atomic_connected_allocation": True}]
+    state = {"requests": {}}
+    class Client:
+        def complete(self, **kw):
+            payload = json.loads(kw["messages"][-1]["content"])
+            aliases, rows, members = execution.comparison_ownership(payload, kw["response_format"]["schema"])
+            assert rows == raw["complete_target_passage"]
+            values = {key: {"choice": "original" if owner == "b" else "proposal",
+                            "reason": "Reason for " + key}
+                      for key, owner in reversed(list(aliases.items()))}
+            return reply(json.dumps({"decisions": values}))
+    counts = review._native_comparisons(Client(), messages, ids, ids[:2], passages, entries,
+                                        SimpleNamespace(max_tokens=4096),
+                                        execution.ReviewProgress(None, False), state, [], [])
+    assert counts["comparative"] == 1 and len(state["requests"]) == 1
+    ref = next(iter(state["requests"]))
+    assert entries["a"]["comparative_review"]["reason"] == "Reason for d01"
+    assert entries["b"]["comparative_review"]["choice"] == "original"
+    assert entries["c"]["comparative_review"]["atomic_verdict_id"] == ids[2]
+    assert entries["c"]["passage_review"]["target_ids"] == ["c", "d"]
+    assert entries["c"]["comparison_request_sha256"] == ref
+    assert all("comparative_review" not in entries[k] for k in ("skip", "d"))

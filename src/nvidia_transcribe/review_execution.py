@@ -170,6 +170,10 @@ def comparison_ownership(payload, schema):
     members_by_owner = {}
     rows = []
     seen = set()
+    if (not isinstance(payload.get("ordered_passage"), list)
+            or "comparisons" in payload or "complete_target_passage" in payload
+            or "passage_checks" in payload):
+        raise ValueError("Invalid current comparison passage")
     for block in payload["ordered_passage"]:
         if not isinstance(block, dict):
             raise ValueError("Invalid comparison block")

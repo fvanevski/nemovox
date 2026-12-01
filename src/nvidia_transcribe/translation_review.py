@@ -612,6 +612,9 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     receipts=[item["supplementary_observation"] for item in entries.values()
               if isinstance(item.get("supplementary_observation"),dict)]
     passages=_passage_checks(targets,entries)
+    atomic_members = {member for passage in passages for member in passage["target_ids"]}
+    expected_owners = {uid: [uid] for uid in ids if entries[uid]["changed"] and uid not in atomic_members}
+    expected_owners.update({passage["utterance_id"]: passage["target_ids"] for passage in passages})
     allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
     for t in targets:
         uid=t["utterance_id"]
@@ -672,6 +675,11 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
+            actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
+            if (any(expected_owners.get(owner) != members
+                    for owner, members in members_by_owner.items())
+                    or actual_order != [owner for owner in expected_owners if owner in members_by_owner]):
+                raise ValueError("Native progress comparison decision ownership mismatch")
             if [row["utterance_id"] for row in stored_rows] != ids:
                 raise ValueError("Native progress comparison passage order mismatch")
             decisions=keyed_decisions({"choices":record["response"]},by_id)
