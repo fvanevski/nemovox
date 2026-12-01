@@ -833,9 +833,9 @@ def test_retryable_evidence_resolves_only_pending_unit(tmp_path,failure):
     assert final[0]==old[0] and final[2]==old[2]
     assert final[1]["translated_text"]=="Refined "+b
     assert [t["utterance_id"] for t in second.calls[0]["target_utterances"]]==[b]
-    # The original batch is the stable masking authority, even when only a
-    # pending singleton is refined on continuation. Comparison sees full MT.
-    assert [r[-1] for r in second.calls[0]["recording_context"]["dialogue"]] == [None, None, None]
+    # Evidence-conditioned refinement and comparison retain the original
+    # full context, including when only a pending singleton is resumed.
+    assert [r[-1] for r in second.calls[0]["recording_context"]["dialogue"]] == ["A.", "B.", "C."]
     assert [r[-1] for r in second.calls[1]["recording_context"]["dialogue"]] == ["A.", "B.", "C."]
     assert ids(second.calls[1])==[b]
 
@@ -2101,10 +2101,11 @@ def test_caption_focus_mismatch_recovers_before_acquisition_and_progress(tmp_pat
     vision=FixtureVision(caption_only_body())
     provider=visual_fixture(tmp_path,monkeypatch,rows,vision)
     def propose(t,p):
-        assert p["recording_context"]["dialogue"][0][-1] is None
         if "supplementary_observations" in p:
+            assert p["recording_context"]["dialogue"][0][-1] == "Tablet."
             cap,=p["supplementary_observations"][0]["visible_text"]
             return {"corrected_text":"The cup.","caption_evidence_ids":[cap["caption_id"]]}
+        assert p["recording_context"]["dialogue"][0][-1] is None
         valid="response_keys" in p and not persistent
         return {"corrected_text":"The object.","evidence_request":{
             **evidence_request(uid),"focus":"caption" if valid else "text",

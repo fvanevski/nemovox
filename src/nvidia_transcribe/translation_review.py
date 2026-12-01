@@ -443,7 +443,7 @@ def _owned_groups(partitions,start,end):
 
 
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
-                            partitions, start, progress, state, telemetry):
+                            partitions, start, progress, state, telemetry, *, recording_context):
     """Persist acquisitions before refining; retry only incomplete atomic units."""
     count=0
     responses=[]
@@ -485,6 +485,10 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
         elif observed:
             alternate=[dict(m) for m in messages]
             payload=json.loads(alternate[-1]["content"])
+            # Only initial construction (including keyed recovery) is target-
+            # primary-withheld. Evidence-conditioned refinement reconsiders
+            # actual initial proposals using the original admitted context.
+            payload["recording_context"]=recording_context
             payload["target_utterances"]=[t for t in payload["target_utterances"] if t["utterance_id"] in ids]
             payload["supplementary_observations"]=[{k:v for k,v in r.items() if k not in ("model_receipt","provider")}
                                                    for r in receipts]
@@ -1282,9 +1286,9 @@ def review_translated_utterances(
                     if native_review:
                         # The original compact context otherwise exposes the
                         # same primary MT removed from target_utterances.
-                        # Bind the mask to this owned batch; keyed retries and
-                        # narrower supplementary proposals inherit it. Keep
-                        # global_context intact for comparison and checkpoints.
+                        # Bind the mask to this owned batch; keyed initial
+                        # retries inherit it. Keep global_context intact for
+                        # evidence refinement, comparison and checkpoints.
                         source_payload["recording_context"] = withhold_target_primary(global_context, ids)
                     messages=[
                         {"role":"system","content":(
@@ -1476,7 +1480,7 @@ def review_translated_utterances(
                         progress.entries(state,entries)
                 if native_review and evidence_provider is not None:
                     responses=_supplemented_proposals(client,evidence_provider,messages,wire,cfg,targets,entries,
-                        partitions,start,progress,state,execution_telemetry)
+                        partitions,start,progress,state,execution_telemetry,recording_context=global_context)
                     for supplement_stage,supplement in responses:
                         attempts=supplement.get("_client_request_diagnostics",{}).get("completion_attempts",[])
                         native_attempts.extend({"stage":supplement_stage,**x} for x in attempts)
