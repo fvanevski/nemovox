@@ -1224,7 +1224,7 @@ def review_translated_utterances(
                 **({"progressive_context_policy":context_policy,
                     "eligible_prior_selected_count":state["snapshot"]["selected_context"]["eligible_prior_count"],
                     "progressive_context_status":("projected" if progressive_context else
-                        "omitted_by_context_budget" if state["snapshot"]["selected_context"]["eligible_prior_count"] else
+                        "no_relevant_contrast_or_context_budget" if state["snapshot"]["selected_context"]["eligible_prior_count"] else
                         "no_prior_admitted_selection")} if context_policy else {}),
                 **({"comparison_representation":alternative_policy} if alternative_policy else {}),
                 **({"selected_english_context":global_context["selected_english_context"],
@@ -1899,7 +1899,9 @@ def review_translated_utterances(
                 if (context_policy and _completed_unit([all_ids[i] for i in group],entries,state)
                         and not any(current_uncertainty(out[i]) or str(out[i].get("source_quality_status") or "").startswith("unresolved")
                                     for i in group)):
-                    for receipt in progressive.admitted_group(out,group):
+                    for receipt in progressive.admitted_group(out,group,terms_by_id={
+                            all_ids[i]:supported_terms(entries[all_ids[i]],source_entries[all_ids[i]],source_entries)
+                            for i in group if out[i].get("translation_review_status") in ("corrected","unchanged")}):
                         if receipt["id"] in selected_context_ledger:
                             raise ValueError("Duplicate prior selected-context admission")
                         selected_context_ledger[receipt["id"]]=receipt

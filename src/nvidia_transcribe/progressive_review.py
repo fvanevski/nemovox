@@ -5,18 +5,22 @@ and locally finalizable native allocations enter a subsequent batch. The
 caller supplies rows replayed through its actual current progress validator.
 """
 from copy import deepcopy
+from difflib import SequenceMatcher
+import re
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe import allocation_review as allocations
 
-POLICY = "progressive-selected-english/v1"
+POLICY = "progressive-source-bound-contrast/v2"
 ALTERNATIVES = "alternative-centered/v1"
 CONTEXT_GUIDANCE = (
-    " The recording_context selected_english_context contains prior completed "
-    "review decisions, not additional source observations. Use these fallible "
-    "interpretations for discourse continuity; original source and associated "
-    "evidence prevail over an incompatible earlier interpretation. "
-    "Provisional English remains primary MT; do not count agreement with a "
-    "selected interpretation as independent corroboration. "
+    " The selected_english_context supplies prior reviewed English contrasts linked "
+    "to exact shared source spans in current targets. A shared literal is a relevance "
+    "cue, not proof of the same sense, referent, or alignment. A localized English "
+    "edit is not a claimed translation of that span; nominated terms are fallible "
+    "interpretations. Use the contrasts only where the current source supports "
+    "their applicability. Source grammar, role, modality and polarity remain "
+    "authoritative; do not borrow a participant or proposition from another cue. "
+    "Neither selection nor repetition is independent corroboration. "
 )
 ALTERNATIVE_GUIDANCE = (
     " Atomic blocks contain source constituents once and two explicitly labeled "
@@ -26,7 +30,7 @@ ALTERNATIVE_GUIDANCE = (
     "The original and proposal labels select those exact arrays. "
 )
 
-def admitted_group(rows, group):
+def admitted_group(rows, group, *, terms_by_id=None):
     """Only expose groups that the final native rollback cannot invalidate.
 
     Match the acceptance boundary in translation_review, not model confidence.
@@ -34,7 +38,7 @@ def admitted_group(rows, group):
     the existing joined-direction guard before invoking this function.
     """
     members=[rows[i] for i in group]
-    if not all(r.get("translation_review_status") in ("corrected","unchanged")
+    if not all(r.get("translation_review_status") in ("corrected","unchanged",allocations.RETAINED)
                and r.get("translation_review_batch_sha256")
                and r.get("translation_review_proposal_request_sha256")
                and isinstance(r.get("translated_text"),str)
@@ -46,12 +50,7 @@ def admitted_group(rows, group):
     if len(group)>1 and corrected:
         receipt=corrected[0].get("translation_review_passage")
         ids=[r.get("utterance_id") or r.get("id") for r in members]
-        if (not isinstance(receipt,dict) or not receipt.get("atomic_connected_allocation")
-                or receipt.get("verdict",{}).get("choice")!="proposal"
-                or receipt.get("proposal_allocation")!=[
-                    {"id":uid,"english":r["translated_text"].strip()}
-                    for uid,r in zip(ids,members)]
-                or receipt.get("target_ids")!=ids
+        if (not allocations.valid_receipt(members,receipt)
                 or any(r.get("translation_review_passage")!=receipt for r in corrected)):
             return []
     result=[]
@@ -64,8 +63,12 @@ def admitted_group(rows, group):
         comparison=r.get("translation_review_comparison_request_sha256")
         if not uid or (changed and not comparison) or (not changed and selected!=primary):
             return []
+        if not changed:
+            continue
         result.append({"id":uid,"selected_english":selected,
-            "basis":"comparatively_selected" if changed else "proposal_matches_primary",
+            "source_text":source,"primary_english":primary,
+            "terms":deepcopy((terms_by_id or {}).get(uid,[])),
+            "basis":"comparatively_selected",
             "source_sha256":digest(source),"primary_sha256":digest(primary),
             "batch_sha256":r["translation_review_batch_sha256"],
             "proposal_request_sha256":r["translation_review_proposal_request_sha256"],
@@ -74,42 +77,147 @@ def admitted_group(rows, group):
             "semantic_truth_established":False})
     return result
 
+def _span_matches(anchor, target, literal=None):
+    """Exact surface linkage, not a language parser or inferred alignment."""
+    # Latin words require boundaries; for unsegmented CJK require a
+    # reasonably substantial ideographic/katakana span. Preserve exact text
+    # and offsets rather than normalize away source observations.
+    if literal is not None:
+        candidates=[literal]
+    else:
+        matcher=SequenceMatcher(None,anchor,target,autojunk=False)
+        candidates=[]
+        for i,j,n in matcher.get_matching_blocks():
+            shared=anchor[i:i+n]
+            candidates.extend(re.findall(r"[\u3400-\u9fff\u3040-\u30ff]{2,24}|[^\W\d_]+(?:[ -][^\W\d_]+){0,2}",shared,flags=re.UNICODE))
+    result=[]
+    for quote in sorted(set(candidates),key=lambda s:(-len(s),s)):
+        if len(quote)>80:
+            continue
+        cjk=bool(re.search(r"[\u3400-\u9fff\u3040-\u30ff]",quote))
+        if cjk:
+            if literal is None and not (len(re.findall(r"[\u3400-\u9fff]",quote))>=2
+                                        or len(re.findall(r"[\u30a0-\u30ff]",quote))>=3):
+                continue
+            pattern=re.escape(quote)
+        else:
+            if literal is None and len(quote)<5:
+                continue
+            pattern=r"(?<!\w)"+re.escape(quote)+r"(?!\w)"
+        m,n=re.search(pattern,anchor),re.search(pattern,target)
+        if m and n:
+            result.append({"source_quote":quote,"anchor_span":list(m.span()),
+                           "target_span":list(n.span())})
+    return result[:2]
+
+
+def _localized_edit(primary, selected):
+    """A single bounded exact English edit; not a source-span alignment.
+
+    Multi-edit sentences do not support an automatic attribution of one
+    edit to the matched source literal. Use separately nominated terms
+    instead. Punctuation-only changes are not lexical evidence.
+    """
+    tokens=lambda s:list(re.finditer(r"\w+(?:['’]\w+)?",s,flags=re.UNICODE))
+    a,b=tokens(primary),tokens(selected)
+    av,bv=[m.group().casefold() for m in a],[m.group().casefold() for m in b]
+    changes=[op for op in SequenceMatcher(None,av,bv,autojunk=False).get_opcodes() if op[0]!="equal"]
+    if len(changes)!=1:
+        return None
+    _,i,j,k,l=changes[0]
+    # Include a shared neighboring word for insertion/deletion, so e.g.
+    # "pot" -> "hot pot" is an exact bounded contrast, not a floating word.
+    if i==j or k==l:
+        if j<len(a) and l<len(b) and av[j]==bv[l]:
+            j+=1
+            l+=1
+        elif i and k and av[i-1]==bv[k-1]:
+            i-=1
+            k-=1
+        else:
+            return None
+    if not (0<j-i<=5 and 0<l-k<=5 and (i>0 or j<len(a)) and (k>0 or l<len(b))):
+        return None
+    pspan=[a[i].start(),a[j-1].end()]
+    sspan=[b[k].start(),b[l-1].end()]
+    return {"kind":"localized_english_edit_not_aligned",
+            "primary_quote":primary[slice(*pspan)],"primary_span":pspan,
+            "selected_quote":selected[slice(*sspan)],"selected_span":sspan}
+
+
+def _contrast_record(receipt, target_sources):
+    source=receipt.get("source_text","")
+    primary=receipt.get("primary_english","")
+    selected=receipt["selected_english"]
+    if (receipt.get("basis")!="comparatively_selected" or not source or not primary
+            or digest(source)!=receipt.get("source_sha256") or digest(primary)!=receipt.get("primary_sha256")):
+        return None
+    matches=[]
+    for uid,target in target_sources.items():
+        nominated=[]
+        for term in receipt.get("terms",[]):
+            literal=term.get("source")
+            english=term.get("english")
+            if (term.get("accepted_target_id")!=receipt["id"]
+                    or not isinstance(literal,str) or not literal or not isinstance(english,str) or not english):
+                continue
+            m=re.search(r"(?<!\w)"+re.escape(english)+r"(?!\w)",selected,re.IGNORECASE)
+            if not m:
+                continue
+            for link in _span_matches(source,target,literal):
+                nominated.append({"target_id":uid,**link,"contrast":{
+                    "kind":"prior_nominated_term_not_verified","selected_quote":m.group(),
+                    "selected_span":list(m.span()),"term_sha256":digest(term)}})
+        if nominated:
+            matches.extend(nominated[:4])
+        else:
+            edit=_localized_edit(primary,selected)
+            if edit:
+                matches.extend({"target_id":uid,**link,"contrast":edit}
+                               for link in _span_matches(source,target))
+    if not matches:
+        return None
+    return [receipt["id"],matches,receipt["basis"]]
+
+
 def extend_context(global_context, ledger, all_ids, start, end, max_bytes):
-    """Preserve original complete/bounded source+primary. Add prior selections
-    in recording order, using remaining byte allowance (not tokenizer count).
-    All prior inputs remain private; current targets and never-reviewed rows
-    are not selected-context records. A snapshot digest binds exact receipts.
+    """Expose only relevant exact source-bound prior contrasts, not whole
+    selected cues. Full immutable dialogue remains unchanged. The receipt
+    contains the actual prior full selection; its limited wire projection
+    is reconstructed on continuation. Bounded/no-source context abstains.
     """
     positions={uid:i for i,uid in enumerate(all_ids)}
     if len(positions)!=len(all_ids):
         raise ValueError("Duplicate progressive occurrence identity")
-    if not ledger:
-        return global_context
     if any(uid!=r["id"] or uid not in positions or start<=positions[uid]<end
            for uid,r in ledger.items()):
         raise ValueError("Invalid progressive context membership")
-    ordered=sorted(ledger.values(),key=lambda r:positions[r["id"]])
+    if not ledger or "source" not in global_context.get("columns",[]):
+        return global_context
+    col=global_context["columns"].index("source")
+    targets={r[0]:r[col] for r in global_context["dialogue"]
+             if r[0] in set(all_ids[start:end])}
     selected=[]
-    # Reserve a conservative envelope and retain whole records. Never evict
-    # immutable dialogue to make room for speculative selected context.
-    available=max_bytes-len(encode(global_context).encode())-640
-    for r in sorted(ordered,key=lambda r:(max(start-positions[r["id"]],
+    available=max_bytes-len(encode(global_context).encode())-768
+    for r in sorted(ledger.values(),key=lambda r:(max(start-positions[r["id"]],
                                                 positions[r["id"]]-end+1,0),
                                             positions[r["id"]])):
-        wire=[r["id"],r["selected_english"],r["basis"]]
+        wire=_contrast_record(r,targets)
+        if wire is None:
+            continue
         size=len(encode(wire).encode())+1
         if size<=available:
-            selected.append(r)
+            selected.append((r,wire))
             available-=size
-    selected.sort(key=lambda r:positions[r["id"]])
+    selected.sort(key=lambda rw:positions[rw[0]["id"]])
     if not selected:
         return global_context
-    projection={"schema":POLICY,"authority":"fallible_prior_selection_not_source_evidence",
-                "coverage":"complete" if len(selected)==len(ordered) else "bounded",
-                "eligible_prior_occurrences":len(ordered),"included_occurrences":len(selected),
-                "columns":["id","selected_english","basis"],
-                "dialogue":[[r["id"],r["selected_english"],r["basis"]] for r in selected],
-                "receipt_sha256":digest(selected)}
+    projection={"schema":POLICY,"authority":"fallible_source_linked_contrast_not_source_evidence",
+                "coverage":"complete" if len(selected)==len(ledger) else "bounded",
+                "eligible_prior_occurrences":len(ledger),"included_occurrences":len(selected),
+                "columns":["id","target_links_and_english_contrasts","basis"],
+                "dialogue":[wire for _,wire in selected],
+                "receipt_sha256":digest([r for r,_ in selected])}
     return {**global_context,"selected_english_context":projection}
 
 def context_policy():
