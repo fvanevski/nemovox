@@ -27,7 +27,8 @@ def test_exact_pcm_crop_and_context(tmp_path):
     ("song_only", "uncertain", "exclude_narratively_ineligible_song", "mixed_or_uncertain"),
     ("mixed", "bound", "exclude_narratively_ineligible_song", "mixed_or_uncertain"),
     ("speech", "bound", "retain", "dialogue"),
-    ("song_only", "bound", "retain", "other_or_unassessed"),
+    ("song_only", "bound", "retain", "mixed_or_uncertain"),
+    ("speech", "bound", "uncertain", "dialogue"),
     ("no_vocal", "bound", "exclude_narratively_ineligible_song", "other_or_unassessed"),
 ])
 def test_exclusion_requires_modality_linkage_and_delivery(mode, link, delivery, want):

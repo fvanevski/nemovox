@@ -97,8 +97,26 @@ def unpack(archive, out):
 def choose(case, registry, old_labels):
     """All actual exclusions, all prior positives, predeclared relevant controls."""
     by_id = {x["occurrence_id"]: x for x in case["decision_ledger"]}
-    if case["case_id"] != "dotsr14":
+    if case["case_id"] in {"control_es", "control_ja"}:
         return set(by_id)
+    if case["case_id"] != "dotsr14":
+        # Independently selected retained recording: all active exclusions
+        # plus predeclared, position-spread speech/mixed/music controls.
+        chosen = {uid for uid, row in by_id.items()
+                  if any(row["arms"][p] for p in ("local", "region", "context"))}
+        for predicate in (
+            lambda x: x["activity"] and x["activity"]["speech_s"] > 1e-9 and x["activity"]["singing_s"] > 1e-9,
+            lambda x: x["activity"] and x["activity"]["speech_s"] > 1e-9 and x["activity"]["music_s"] > 1e-9,
+            lambda x: x["activity"] and x["activity"]["speech_s"] > 1e-9 and x["activity"]["music_s"] <= 1e-9,
+            lambda x: x["activity"] and x["activity"]["singing_s"] > 1e-9 and not x["arms"]["local"],
+        ):
+            subset = sorted((x["occurrence_id"] for x in by_id.values() if predicate(x)))
+            if subset:
+                chosen.update((subset[0], subset[len(subset)//2], subset[-1]))
+        timed = sorted(uid for uid, x in by_id.items() if x["interval"])
+        if timed:
+            chosen.update((timed[0], timed[len(timed)//2], timed[-1]))
+        return chosen
     chosen = {uid for uid, row in by_id.items() if any(row["arms"][p] for p in ("local", "region", "context"))}
     chosen |= {r["occurrence_id"] for r in old_labels if r["case_id"] == "dotsr14" and r["label"] == "dialogue"}
     chosen |= {"event-00009", "event-00293"}
@@ -190,20 +208,60 @@ def apply_activity(case, data, receipt_path, out):
     return updated
 
 
-def prepare(prior, media_map, activity_map, out, expected):
+def prepare(prior, media_map, activity_map, out, expected, extra_spec=None):
     source = a.exact_source(expected)
+    source.update(a2_runner_sha256=sha(__file__),
+                  listening_template_sha256=sha(Path(__file__).with_name("modality_listening.html")))
     prior, out = Path(prior), Path(out)
     report = verify_prior(prior)
     media = a.read(media_map)
     activity = a.read(activity_map) if activity_map else {}
     cases = {x["case_id"]: x for x in report["cases"]}
-    if set(media) - set(cases) or set(activity) - {"control_es", "control_ja"}:
-        raise ValueError("Only predeclared predecessor recordings are admitted")
+    if set(activity) - {"control_es", "control_ja"}:
+        raise ValueError("Only fixed predecessor controls accept new activity overrides")
     out.mkdir(mode=0o700)
     listening = out / "listen"
     listening.mkdir(mode=0o700)
     private = out / "private"
     private.mkdir(mode=0o700)
+    extra_data = {}
+    if extra_spec is not None:
+        # A single optional, prospectively selected independent retained job;
+        # use the existing full matched A harness rather than inventing a
+        # separate renderer or adapting a case after results.
+        spec = a.read(extra_spec)
+        if len(spec.get("cases", [])) != 1:
+            raise ValueError("At most one predeclared extra recording")
+        item = spec["cases"][0]
+        cid = item["case_id"]
+        if (cid in cases or item["exposure"] != "independent"
+                or not {"contract", "recording", "config", "activity"} <= set(item["files"])
+                or "confirmations" in item["files"]):
+            raise ValueError("Extra case requires a distinct retained selected recording and activity")
+        ef = private / "extra-freeze.json"
+        ef_sha = a.freeze(extra_spec, ef, expected)
+        frozen = a.read(ef)["cases"][0]
+        data = a.bound_inputs(frozen)
+        existing_media = {a.read(prior / "inputs" / k / "recording.contract.json")["source"]["content_sha256"]
+                          for k in cases}
+        if data["recording"]["source"]["content_sha256"] in existing_media:
+            raise ValueError("Extra recording is not distinct")
+        a.admit(data["contract"], data["recording"], data["activity"])
+        extra_run = private / "extra-run"
+        extra_rc = a.run(ef, ef_sha, extra_run, expected)
+        if not (extra_run / "report.json").is_file():
+            raise ValueError("Extra case did not return a report")
+        extra = a.read(extra_run / "report.json")["cases"][0]
+        if extra.get("status") != "executed":
+            raise ValueError("Extra case could not be admitted; preserve failure")
+        cases[cid] = extra
+        extra_data[cid] = data
+        # Retain original bytes for independent Central inspection.
+        for name, item in frozen["files"].items():
+            (private / ("extra-" + name + ".json")).write_bytes(Path(item["path"]).read_bytes())
+        a.write(private / "extra-execution.json", {"freeze_sha256": ef_sha, "exit_code": extra_rc})
+    if set(media) - set(cases):
+        raise ValueError("Media map contains unadmitted case")
     registry = a.read(prior / "case-registry.json")
     old_labels = a.read(prior / "assessment/labels.json")["labels"]
     rng = random.Random(int(A_FREEZE[:16], 16))
@@ -212,7 +270,7 @@ def prepare(prior, media_map, activity_map, out, expected):
     started = time.perf_counter()
     for cid, original in cases.items():
         case = original
-        data = load_case(prior, case)
+        data = extra_data[cid] if cid in extra_data else load_case(prior, case)
         recording = data["recording"]
         native = recording["native_dialogue"]
         src = recording["source"]
@@ -233,6 +291,7 @@ def prepare(prior, media_map, activity_map, out, expected):
                          "audio_sha256": native["audio_sha256"], "stream": src["selected_audio_stream"],
                          "detector_admitted": case["detector_admitted"]}
         path = Path(media.get(cid, src["path"]))
+        before_files = set(listening.iterdir())
         try:
             if sha(path) != src["content_sha256"]:
                 raise ValueError("Media content mismatch")
@@ -269,6 +328,8 @@ def prepare(prior, media_map, activity_map, out, expected):
                     (listening / key[opaque][role]["name"]).unlink(missing_ok=True)
                 del key[opaque]
             blind_rows = [r for r in blind_rows if r["id"] in key]
+            for orphan in set(listening.iterdir()) - before_files:
+                orphan.unlink()
     rng.shuffle(blind_rows)
     pack_id = digest({"schema": SCHEMA, "key": key, "review_rows": blind_rows})
     template = Path(__file__).with_name("modality_listening.html").read_text()
@@ -277,8 +338,15 @@ def prepare(prior, media_map, activity_map, out, expected):
     if template.count("__PACK_JSON__") != 1:
         raise ValueError("Invalid listening template")
     (listening / "review.html").write_text(template.replace("__PACK_JSON__", payload), encoding="utf-8")
-    a.write(private / "report.json", {**report, "cases": cases_for_score})
+    generation_files = {p.relative_to(out).as_posix(): sha(p) for p in sorted(private.rglob("*")) if p.is_file()}
+    a2_freeze = digest({"predecessor_freeze": A_FREEZE, "source": source, "bindings": bindings,
+                        "generation_files": generation_files, "pack_id": pack_id,
+                        "decision_inventory": [{"case_id": c["case_id"], "ledger": c["decision_ledger"]}
+                                               for c in cases_for_score]})
+    a.write(private / "report.json", {**report, "source": source, "predecessor_freeze_sha256": A_FREEZE,
+                                    "freeze_sha256": a2_freeze, "cases": cases_for_score})
     plan = {"schema": SCHEMA, "source": source, "pack_id": pack_id, "bindings": bindings,
+            "a2_freeze_sha256": a2_freeze, "generation_files": generation_files,
             "key": key, "failed": failures, "review_html_sha256": sha(listening / "review.html"),
             "report_sha256": sha(private / "report.json"), "elapsed_s": time.perf_counter() - started}
     a.write(private / "plan.json", plan)
@@ -293,10 +361,14 @@ def label_of(row):
     # ownership and editorial eligibility, not an inference from confidence.
     if row["mode"] in {"mixed", "uncertain"} or row["linkage"] != "bound":
         return "mixed_or_uncertain"
-    if row["mode"] == "speech" and row["delivery"] == "retain":
+    if row["mode"] == "speech":
         return "dialogue"
-    if row["mode"] == "song_only" and row["delivery"] == "exclude_narratively_ineligible_song":
-        return "song_only_ineligible"
+    if row["mode"] == "song_only":
+        if row["delivery"] == "exclude_narratively_ineligible_song":
+            return "song_only_ineligible"
+        # A narrated song, or unresolved narrative relevance, must not be
+        # silently counted as a positive or missing preservation control.
+        return "mixed_or_uncertain"
     return "other_or_unassessed"
 
 
@@ -333,6 +405,14 @@ def score(root, plan_sha, reviews, output):
     if sha(plan_path) != plan_sha:
         raise ValueError("Plan bytes changed")
     plan = a.read(plan_path)
+    current = a.exact_source(plan["source"]["head"])
+    current.update(a2_runner_sha256=sha(__file__),
+                   listening_template_sha256=sha(Path(__file__).with_name("modality_listening.html")))
+    if current != plan["source"]:
+        raise ValueError("Scoring source identity differs from preparation")
+    for name, expected in plan["generation_files"].items():
+        if sha(root / name) != expected:
+            raise ValueError("New generation evidence changed: " + name)
     report_path = root / "private/report.json"
     if sha(report_path) != plan["report_sha256"] or sha(root / "listen/review.html") != plan["review_html_sha256"]:
         raise ValueError("Sealed generation bytes changed")
@@ -360,7 +440,7 @@ def score(root, plan_sha, reviews, output):
                 prev["observations"].append(row)
                 if prev["label"] != row["label"]:
                     prev["label"] = "mixed_or_uncertain"
-    labels = {"schema": "nemovox-delivery-evaluation/v1", "freeze_sha256": A_FREEZE,
+    labels = {"schema": "nemovox-delivery-evaluation/v1", "freeze_sha256": plan["a2_freeze_sha256"],
               "labels": list(merged.values())}
     a.write(output / "labels.json", labels)
     a.score(report_path, output / "labels.json", output / "score.json")
@@ -399,6 +479,7 @@ def main():
     q.add_argument("--prior", required=True, type=Path)
     q.add_argument("--media-map", required=True, type=Path)
     q.add_argument("--activity-map", type=Path)
+    q.add_argument("--extra-spec", type=Path)
     q.add_argument("--output", required=True, type=Path)
     q.add_argument("--expected-commit", required=True)
     s = sub.add_parser("score")
@@ -410,7 +491,7 @@ def main():
     if args.command == "unpack":
         unpack(args.archive, args.output)
     elif args.command == "prepare":
-        prepare(args.prior, args.media_map, args.activity_map, args.output, args.expected_commit)
+        prepare(args.prior, args.media_map, args.activity_map, args.output, args.expected_commit, args.extra_spec)
     else:
         score(args.packet, args.plan_sha256, args.review, args.output)
 
