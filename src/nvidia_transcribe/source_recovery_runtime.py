@@ -294,8 +294,6 @@ def validate_interpretation(contract):
     if ledger.get("effective_speaker_ids")!=list(dict.fromkeys(r["speaker_id"] for r in rows)):
         raise ValueError("Effective speaker inventory mismatch")
     duration=contract["native_dialogue"]["decoded_duration_s"]
-    from nvidia_transcribe.retained_acoustic import validate_catalog
-    validate_catalog(contract)
     for r in rows:
         uid=r["id"]
         ln=r.get("source_lineage")
@@ -459,10 +457,6 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                  "status":("bounded_observations_with_rejected_crops" if any(
                      c["moss_disposition"]["status"].startswith("rejected_") for c in cases)
                      else "bounded_observations_not_global_truth")}
-    from nvidia_transcribe.retained_acoustic import FIELD, build_catalog, catalog_summary
-    acquisition[FIELD] = build_catalog(recording, rows, cases, speech=tracks["speech"],
-        overlaps=overlaps, singing=tracks["singing"], acquisition=acquisition,
-        challenger_identity=identities["source_challenger"])
     result=build_interpretation(recording,rows,decisions,acquisition=acquisition)
     report={**report,"scope":"geometry_acoustic_activity_and_selective_recovery",
             "applied_corrections":len(decisions),"selected_source_sha256":
@@ -475,8 +469,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                      for c in cases],
                 "speaker_evidence_target_count":len(voice_profiles),
                 "speaker_provisional_eligible_count":sum(r["provisional_eligible"] for r in voice_profiles.values()),
-                "speaker_advice_count":len(advice),"overlap_detection_verified":False,
-                FIELD:catalog_summary(acquisition[FIELD])}}
+                "speaker_advice_count":len(advice),"overlap_detection_verified":False}}
     result["source_quality"]=report
     atomic(run/"interpretation.json",result["source_interpretation"])
     return result,report,activity_resume

@@ -615,12 +615,6 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     atomic_members = {member for passage in passages for member in passage["target_ids"]}
     expected_owners = {uid: [uid] for uid in ids if entries[uid]["changed"] and uid not in atomic_members}
     expected_owners.update({passage["utterance_id"]: passage["target_ids"] for passage in passages})
-    from nvidia_transcribe.retained_acoustic import WIRE_FIELD
-    def validate_acoustic(rows, expected):
-        if ({r["utterance_id"]:r.get(WIRE_FIELD) for r in rows} !=
-                {r["utterance_id"]:r.get(WIRE_FIELD) for r in expected}
-                or len(rows) != len(expected)):
-            raise ValueError("Native progress retained acoustic projection mismatch")
     allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
     for t in targets:
         uid=t["utterance_id"]
@@ -648,7 +642,6 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
             raise ValueError("Native progress initial request missing")
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
-        validate_acoustic(initial_payload["target_utterances"], targets)
         initial=_native_proposals({"choices":initial_request["response"]},targets,
             initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
              reference_ids=reference_ids,allow_visual=allow_visual)[uid]
@@ -661,7 +654,6 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress supplementary request missing")
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
-            validate_acoustic(payload["target_utterances"], [x for x in targets if x["utterance_id"] in owned])
             revised=_native_proposals({"choices":request["response"]},
                 [x for x in targets if x["utterance_id"] in owned],
                 payload.get("response_keys"),supplemented=True)[uid]
@@ -683,7 +675,6 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
-            validate_acoustic(stored_rows, targets)
             actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
             if (any(expected_owners.get(owner) != members
                     for owner, members in members_by_owner.items())
@@ -1020,7 +1011,6 @@ def review_translated_utterances(
     resume: bool = True,
     target_utterance_ids: set[str] | None = None,
     evidence_provider: Any = None,
-    source_contract: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
@@ -1064,9 +1054,6 @@ def review_translated_utterances(
                 u["translation_review_status"] = "off"
         return [u if all_ids[i] in selected else {**utterances[i]} for i, u in enumerate(out)], {
             "status": "disabled", "profile": "off", "reviewed": 0, "changed": 0}
-    from nvidia_transcribe.retained_acoustic import review_index, project_targets, GUIDANCE, SCHEMA as ACOUSTIC_SCHEMA
-    acoustic_index, acoustic_catalog = review_index(source_contract, out) if native_review else ({}, None)
-    acoustic_projections = []
     gl = glossary or GlossaryConfig()
     recording_context = RecordingContext(out, cfg.context_mode, cfg.context_max_bytes) if native_review else None
     if type(cfg.max_evidence_requests_per_batch) is not int or not 0 <= cfg.max_evidence_requests_per_batch <= 12:
@@ -1182,10 +1169,6 @@ def review_translated_utterances(
             continue
         before = [_entry(out[i], i) for i in range(max(0, start - cfg.context_utterances_before), start)]
         targets = [_entry(out[i], i) for i in range(start, end)]
-        projection = project_targets(targets, acoustic_index)
-        has_acoustic = bool(projection["included_observation_ids"])
-        if acoustic_catalog is not None:
-            acoustic_projections.append({"target_ids":all_ids[start:end], **projection})
         after = [_entry(out[i], i) for i in range(end, min(n, end + cfg.context_utterances_after))]
         global_context = recording_context.for_targets(start, end) if native_review else None
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
@@ -1196,8 +1179,6 @@ def review_translated_utterances(
         state=None
         if native_review:
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
-            if has_acoustic:
-                base["retained_acoustic_policy"] = ACOUSTIC_SCHEMA
             state=progress.admit(base,terms,scenes,caption_context)
             if state["split"]:
                 subdivide(start,end,range_index,"checkpointed_proposal_split")
@@ -1355,8 +1336,7 @@ def review_translated_utterances(
                             "caption literal) and mentions with exact source text, reference_id and relation "
                             "alias or context. For non-entity terms use kind term and empty referent. Context "
                             "mentions are not aliases. Do not invent anchors or metadata; return [] if none. "
-                            + (GUIDANCE + " " if has_acoustic else "")
-                            + "For EACH target return evidence_request with kind, reference_id, question and a concise reason. "
+                            "For EACH target return evidence_request with kind, reference_id, question and a concise reason. "
                             + ("Identify the material uncertainty and select the observation that could "
                                "distinguish alternatives, not simply the default modality. For uncertain lexical "
                                "meaning, suspicious homophones, classifiers, names/titles or anomalous wording "
@@ -1624,7 +1604,6 @@ def review_translated_utterances(
                                 "If both are imperfect choose the more faithful one when supported; if tied "
                                 "or inconclusive keep original. Judge exact strings, not an imagined rewrite. "
                                 "Give a concise specific reason for each decision. Return only supplied verdict IDs."
-                                + (GUIDANCE if has_acoustic else "")
                             )
                         if native_review:
                             counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
@@ -1991,10 +1970,6 @@ def review_translated_utterances(
             "supplementary_evidence": evidence_receipts,
             "supplementary_evidence_unresolved_count": sum(x.get("status") != "observed" for x in evidence_receipts),
             "supplementary_proposal_errors": supplementary_proposal_errors} if native_review else {}),
-        **({"retained_acoustic_advisory":{"catalog_sha256":acoustic_catalog["sha256"],
-            "dispositions":acoustic_catalog["counts"],
-            "request_projections":acoustic_projections,
-            "semantic_resolution_established":False}} if acoustic_catalog is not None else {}),
         "joined_passage_rejections": passage_rejections,
         "unresolved_source_rejections":uncertainty_rejections,
         "direction_grammar_rejections":direction_rejections,
