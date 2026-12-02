@@ -199,3 +199,144 @@ def test_actual_initial_pair_delta_and_no_passage_cache(tmp_path):
     fresh=Review(proposals(rows))
     result,summary=review(cu.bind_review_passages(isolated),fresh,language="fr",checkpoint_path=p)
     assert not fresh.calls and summary["api_calls"]==0 and result==old
+
+
+def assessment(*, first="preserved", second="gain", relation="gain", dependency="coupled"):
+    return {"dependency":dependency, **{key:{"verdict":value,"reason":"fixture assessment"}
+        for key,value in (("first",first),("second",second),("relation",relation))}}
+
+
+@pytest.mark.parametrize("values,expected",[
+    ({"first":"loss"},"reported_material_loss"),
+    ({"relation":"uncertain"},"reported_material_uncertainty"),
+    ({"second":"preserved","relation":"preserved"},"no_reported_material_gain"),
+    ({},None),
+    ({"dependency":"independent","relation":"preserved"},None),
+])
+def test_structured_assessment_preserves_raw_choice_and_enforces_gate(values,expected):
+    from nvidia_transcribe.review_execution import keyed_schema,keyed_decisions,validate_assessed_selection
+    aliases,schema=keyed_schema(["pair","singleton"],assessment_keys={"d01"})
+    assert schema["properties"]["decisions"]["properties"]["d01"]["required"]==[
+        "passage_assessment","choice","reason"]
+    assert schema["properties"]["decisions"]["properties"]["d02"]["required"]==["choice","reason"]
+    body={"decisions":{"d01":{"passage_assessment":assessment(**values),
+                            "choice":"proposal","reason":"fixture reported choice"},
+                       "d02":{"choice":"proposal","reason":"ordinary decision"}}}
+    reply={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(body)}}]}
+    result=keyed_decisions(reply,aliases,schema)
+    assert result["pair"]["reported_choice"]=="proposal"
+    assert result["pair"]["assessment_veto"]==expected
+    assert result["pair"]["choice"]==("original" if expected else "proposal")
+    assert result["singleton"]=={"utterance_id":"singleton","choice":"proposal","reason":"ordinary decision"}
+    validate_assessed_selection(result["pair"])
+    # No automatic promotion of original even if the assessments report gain.
+    body["decisions"]["d01"]["choice"]="original"
+    reply["choices"][0]["message"]["content"]=json.dumps(body)
+    assert keyed_decisions(reply,aliases,schema)["pair"]["choice"]=="original"
+
+
+@pytest.mark.parametrize("fault",["missing","invalid_enum","missing_reason","extra_key","duplicate"])
+def test_malformed_assessment_is_not_a_valid_decision(fault):
+    from nvidia_transcribe.review_execution import keyed_schema,keyed_decisions
+    aliases,schema=keyed_schema(["pair"],assessment_keys={"d01"})
+    d={"choice":"proposal","reason":"fixture","passage_assessment":assessment()}
+    if fault=="missing": del d["passage_assessment"]
+    if fault=="invalid_enum": d["passage_assessment"]["first"]["verdict"]="maybe"
+    if fault=="missing_reason": d["passage_assessment"]["first"]["reason"]=""
+    if fault=="extra_key": d["passage_assessment"]["first"]["owner"]="other"
+    raw=json.dumps({"decisions":{"d01":d}})
+    if fault=="duplicate": raw=raw.replace('"dependency": "coupled"', '"dependency": "coupled", "dependency": "independent"')
+    with pytest.raises(ValueError):
+        keyed_decisions({"choices":[{"finish_reason":"stop","message":{"content":raw}}]},aliases,schema)
+
+
+class MixedAssessmentReview(Review):
+    def complete(self,*,messages,**kwargs):
+        reply=super().complete(messages=messages,**kwargs)
+        body=json.loads(reply["choices"][0]["message"]["content"])
+        for decision in body.get("decisions",{}).values():
+            if "passage_assessment" in decision:
+                decision["passage_assessment"]=assessment(first="loss",relation="preserved")
+        reply["choices"][0]["message"]["content"]=json.dumps(body)
+        return reply
+
+
+def test_actual_passage_veto_atomic_rollback_other_owner_and_resume(tmp_path):
+    rows=cu.bind_review_passages(specimen())
+    p=proposals(rows)
+    p[rows[3]["id"]]="It's forbidden."
+    cp=tmp_path/"review.json"
+    c=MixedAssessmentReview(p)
+    out,report=review(rows,c,language="fr",checkpoint_path=cp)
+    assert report["status"]=="completed" and len(c.calls)==2
+    assert [r["translated_text"] for r in out[:2]]==[r["machine_translated_text"] for r in rows[:2]]
+    assert out[3]["translated_text"]=="It's forbidden."
+    assert not report["review_passage_selected_count"]
+    for row in out[:2]:
+        decision=row["translation_comparative_review"]
+        assert decision["reported_choice"]=="proposal" and decision["choice"]=="original"
+        assert decision["assessment_veto"]=="reported_material_loss"
+    raw=cp.read_bytes()
+    resume=Review({})
+    again,summary=review(rows,resume,language="fr",checkpoint_path=cp)
+    assert not resume.calls and summary["api_calls"]==0 and again==out and cp.read_bytes()==raw
+
+
+def test_scoped_policy_retires_affected_batch_not_unaffected(tmp_path,monkeypatch):
+    import nvidia_transcribe.translation_review as tr
+    rows=cu.bind_review_passages(specimen())
+    cp=tmp_path/"review.json"
+    p=proposals(rows)
+    policy=tr.PASSAGE_ASSESSMENT_POLICY
+    # Different policy marker simulates a previous affected batch identity,
+    # not an alternate production mode or historical model output.
+    monkeypatch.setattr(tr,"PASSAGE_ASSESSMENT_POLICY","prior-experiment-fixture")
+    old=Review(p)
+    review(rows,old,language="fr",checkpoint_path=cp)
+    assert len(old.calls)==2
+    unchanged=rows[2:]
+    separate=tmp_path/"unaffected.json"
+    review(unchanged,Review(p),language="fr",checkpoint_path=separate)
+    monkeypatch.setattr(tr,"PASSAGE_ASSESSMENT_POLICY",policy)
+    current=Review(p)
+    review(rows,current,language="fr",checkpoint_path=cp)
+    assert len(current.calls)==2
+    ordinary=Review({})
+    _,report=review(unchanged,ordinary,language="fr",checkpoint_path=separate)
+    assert not ordinary.calls and report["api_calls"]==0
+
+
+def test_selected_receipt_rejects_inconsistent_assessment(tmp_path):
+    rows=cu.bind_review_passages(specimen())
+    out,_=review(rows,Review(proposals(rows)),language="fr")
+    bad=deepcopy(out)
+    for r in bad[:2]:
+        r["translation_review_passage"]["verdict"]["passage_assessment"]["first"]["verdict"]="loss"
+    with pytest.raises(ValueError,match="inconsistent_passage_assessment_receipt"):
+        cu.validate_selected_units(bad)
+
+
+def test_rehashed_checkpoint_cannot_admit_reported_loss(tmp_path):
+    rows=cu.bind_review_passages(specimen())
+    cp=tmp_path/"review.json"
+    review(rows,Review(proposals(rows)),language="fr",checkpoint_path=cp)
+    document=json.loads(cp.read_text())
+    wrapped,=document["records"].values()
+    state=wrapped["record"]
+    old,=[k for k,v in state["requests"].items() if v["stage"]=="comparison"]
+    req=state["requests"].pop(old)
+    response=json.loads(req["response"][0]["message"]["content"])
+    response["decisions"]["d01"]["passage_assessment"]["first"]["verdict"]="loss"
+    req["response"][0]["message"]["content"]=json.dumps(response)
+    new=digest(req)
+    state["requests"][new]=req
+    for entry in state["entries"].values():
+        if entry.get("comparison_request_sha256")==old:
+            entry["comparison_request_sha256"]=new
+    wrapped["sha256"]=digest(state)
+    cp.write_text(json.dumps(document))
+    replay=Review({})
+    out,summary=review(rows,replay,language="fr",checkpoint_path=cp)
+    assert summary["status"]=="completed_with_errors" and not replay.calls
+    assert any("comparative receipt mismatch" in e for e in summary["errors"])
+    assert all(r["translated_text"]==r["machine_translated_text"] for r in out)

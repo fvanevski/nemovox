@@ -184,6 +184,11 @@ def assessment_messages(messages, aliases):
     keys=_assessment_keys(json.loads(alternate[-1]["content"]))
     _, schema=keyed_schema(list(aliases.values()), assessment_keys=keys)
     if keys:
+        marker="Each value contains choice and a concise specific reason. "
+        if alternate[0]["content"].count(marker)!=1:
+            raise ValueError("Missing exact comparison response contract")
+        alternate[0]["content"]=alternate[0]["content"].replace(
+            marker,"Each value contains choice and a concise specific reason; assessed keys also contain passage_assessment. ")
         alternate[0]["content"]+=ASSESSMENT_GUIDANCE
     return alternate,schema
 

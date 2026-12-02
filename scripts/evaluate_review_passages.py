@@ -199,10 +199,12 @@ def settings(item, resource, glossary):
         context_max_bytes=160000,max_evidence_requests_per_batch=0)
 
 
-def arm(client, item, ids, config, glossary, out, candidate):
+def arm(client, item, ids, config, glossary, out, candidate, *, seed_checkpoint=None):
     out.mkdir(mode=0o700,exist_ok=False)
     source=deepcopy(item["source_contract"])
     rows=deepcopy(item["candidate_rows"] if candidate else item["primary_rows"])
+    if seed_checkpoint is not None:
+        (out/"translation-review.checkpoint.json").write_bytes(seed_checkpoint)
     wire=[]
     original=httpx.Client.send
     def observe(self, request, *args, **kwargs):
