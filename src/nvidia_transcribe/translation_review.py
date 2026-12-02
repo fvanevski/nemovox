@@ -1011,6 +1011,7 @@ def review_translated_utterances(
     resume: bool = True,
     target_utterance_ids: set[str] | None = None,
     evidence_provider: Any = None,
+    source_contract: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
@@ -1054,6 +1055,9 @@ def review_translated_utterances(
                 u["translation_review_status"] = "off"
         return [u if all_ids[i] in selected else {**utterances[i]} for i, u in enumerate(out)], {
             "status": "disabled", "profile": "off", "reviewed": 0, "changed": 0}
+    from nvidia_transcribe.retained_acoustic import review_index, project_targets, GUIDANCE, SCHEMA as ACOUSTIC_SCHEMA
+    acoustic_index, acoustic_catalog = review_index(source_contract, out) if native_review else ({}, None)
+    acoustic_projections = []
     gl = glossary or GlossaryConfig()
     recording_context = RecordingContext(out, cfg.context_mode, cfg.context_max_bytes) if native_review else None
     if type(cfg.max_evidence_requests_per_batch) is not int or not 0 <= cfg.max_evidence_requests_per_batch <= 12:
@@ -1169,6 +1173,10 @@ def review_translated_utterances(
             continue
         before = [_entry(out[i], i) for i in range(max(0, start - cfg.context_utterances_before), start)]
         targets = [_entry(out[i], i) for i in range(start, end)]
+        projection = project_targets(targets, acoustic_index)
+        has_acoustic = bool(projection["included_observation_ids"])
+        if acoustic_catalog is not None:
+            acoustic_projections.append({"target_ids":all_ids[start:end], **projection})
         after = [_entry(out[i], i) for i in range(end, min(n, end + cfg.context_utterances_after))]
         global_context = recording_context.for_targets(start, end) if native_review else None
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
@@ -1179,6 +1187,8 @@ def review_translated_utterances(
         state=None
         if native_review:
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
+            if has_acoustic:
+                base["retained_acoustic_policy"] = ACOUSTIC_SCHEMA
             state=progress.admit(base,terms,scenes,caption_context)
             if state["split"]:
                 subdivide(start,end,range_index,"checkpointed_proposal_split")
@@ -1336,7 +1346,8 @@ def review_translated_utterances(
                             "caption literal) and mentions with exact source text, reference_id and relation "
                             "alias or context. For non-entity terms use kind term and empty referent. Context "
                             "mentions are not aliases. Do not invent anchors or metadata; return [] if none. "
-                            "For EACH target return evidence_request with kind, reference_id, question and a concise reason. "
+                            + (GUIDANCE if has_acoustic else "")
+                            + " For EACH target return evidence_request with kind, reference_id, question and a concise reason. "
                             + ("Identify the material uncertainty and select the observation that could "
                                "distinguish alternatives, not simply the default modality. For uncertain lexical "
                                "meaning, suspicious homophones, classifiers, names/titles or anomalous wording "
@@ -1604,6 +1615,7 @@ def review_translated_utterances(
                                 "If both are imperfect choose the more faithful one when supported; if tied "
                                 "or inconclusive keep original. Judge exact strings, not an imagined rewrite. "
                                 "Give a concise specific reason for each decision. Return only supplied verdict IDs."
+                                + (GUIDANCE if has_acoustic else "")
                             )
                         if native_review:
                             counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
@@ -1970,6 +1982,10 @@ def review_translated_utterances(
             "supplementary_evidence": evidence_receipts,
             "supplementary_evidence_unresolved_count": sum(x.get("status") != "observed" for x in evidence_receipts),
             "supplementary_proposal_errors": supplementary_proposal_errors} if native_review else {}),
+        **({"retained_acoustic_advisory":{"catalog_sha256":acoustic_catalog["sha256"],
+            "dispositions":acoustic_catalog["counts"],
+            "request_projections":acoustic_projections,
+            "semantic_resolution_established":False}} if acoustic_catalog is not None else {}),
         "joined_passage_rejections": passage_rejections,
         "unresolved_source_rejections":uncertainty_rejections,
         "direction_grammar_rejections":direction_rejections,

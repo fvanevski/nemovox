@@ -370,3 +370,29 @@ COMMAND_SHAPE_FRICTION:
 COMMANDS_MATCH_HANDOFF: yes|no
 
 Return directly to Central in chat, not only in a file. Use events: [] when none.
+
+## Retained independent acoustic alternatives (issue #53 candidate)
+
+The existing bounded recovery path records a recording- and selected-source-bound
+retained acoustic catalog from its admitted independent crop observations.
+Acquisition, conservative row association, recognizer disagreement, unowned gap
+hypotheses and semantic resolution are distinct. The catalog does not admit
+new source rows, edit text, infer speaker identity or relax any recovery gate.
+Only unresolved competing wording with unique bounded whole-row correspondence
+to an unchanged native occurrence is projected into that occurrence's existing
+review target. Strong overlap/singing ambiguity, poor recognition quality,
+unowned gaps and other uncertain associations remain diagnostic, not review
+dialogue. Speech detector coverage is not lexical confirmation. Repeated
+observations from one recognizer are not independent votes. The forced source
+language is not independent language identification.
+
+The review addition is bounded per row and batch, kept out of primary MT,
+and hashed with the actual batch input and policy only when used. No-observation
+review requests and the existing direct comparator contract remain unchanged.
+The ordinary proposal, supplementary reconsideration and comparator use the
+same row-local alternatives. No extra mandatory inference or response schema.
+The retained catalog records exposure and unresolved dispositions, not proof
+of semantic resolution; qualification requires independent assessment. Prior
+source artifacts without a catalog remain valid for offline reading; ordinary
+recovery rebuilds the projection from authenticated acquired evidence. This
+candidate is experimental pending #53 qualification.
