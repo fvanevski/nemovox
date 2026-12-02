@@ -132,121 +132,20 @@ def _unique(pairs):
     return result
 
 
-PASSAGE_ASSESSMENT_POLICY = "constituent_assessment/v1"
-ASSESSMENT_VALUES = ("gain", "preserved", "loss", "uncertain")
-DEPENDENCY_VALUES = ("coupled", "independent", "uncertain")
-ASSESSMENT_FIELDS = ("first", "second", "relation")
-ASSESSMENT_GUIDANCE = (
-    " For review_passage/v1 atomic keys only, return passage_assessment BEFORE choice. "
-    "Dependency describes the actual English allocation: coupled when correctness of one "
-    "constituent depends on the other allocation, independent when both stand separately, "
-    "uncertain otherwise. It does not assert a common acoustic turn or grammatical actor. "
-    "Assess the exact proposal relative to primary for the first and second ordered "
-    "constituents and their relation, using the complete source and surrounding context. "
-    "A dependent fragment is assessed in its complete allocation, not as a standalone sentence. "
-    "For each give verdict gain, preserved, loss or uncertain and a brief source-grounded reason. "
-    "Gain means a supported material improvement; preserved means no material change, including "
-    "unchanged preexisting uncertainty; loss means a new consequential error, even if another "
-    "aspect improves; uncertain means a material difference whose correctness cannot be established. "
-    "Check who acts on whom, negation, condition, quotation, possibility versus assertion, "
-    "quantities and separate propositions. A fluent whole does not compensate for a constituent "
-    "loss. If a constituent both gains and loses material meaning, report loss. "
-    "Select proposal only if at least one assessment is gain and none is loss or uncertain. "
-    "Otherwise select original. Never invent a hybrid or third allocation. "
-    "For other keys retain the ordinary response fields."
-)
-
-
-def _assessment_schema():
-    item = {"type":"object","properties":{
-        "verdict":{"type":"string","enum":list(ASSESSMENT_VALUES)},
-        "reason":{"type":"string"}},"required":["verdict","reason"],"additionalProperties":False}
-    properties={"dependency":{"type":"string","enum":list(DEPENDENCY_VALUES)},
-                **{field:deepcopy(item) for field in ASSESSMENT_FIELDS}}
-    return {"type":"object","properties":properties,"required":list(properties),
-            "additionalProperties":False}
-
-
-def _assessment_keys(payload):
-    # Only the newly nominated two-constituent review alternatives receive
-    # this contract. Existing joint-Riva and singleton decisions are unchanged.
-    from nvidia_transcribe.connected_units import is_review_passage
-    return {b["key"] for b in payload["ordered_passage"]
-            if b.get("atomic") is True and len(b["constituents"]) == 2
-            and is_review_passage(b["constituents"][0].get("connected_hypothesis"))
-            and b["constituents"][0]["connected_hypothesis"] ==
-                b["constituents"][1].get("connected_hypothesis")}
-
-
-def assessment_messages(messages, aliases):
-    """Add the scoped assessment contract to already-owned wire records."""
-    alternate=deepcopy(messages)
-    keys=_assessment_keys(json.loads(alternate[-1]["content"]))
-    _, schema=keyed_schema(list(aliases.values()), assessment_keys=keys)
-    if keys:
-        marker="Each value contains choice and a concise specific reason. "
-        if alternate[0]["content"].count(marker)!=1:
-            raise ValueError("Missing exact comparison response contract")
-        alternate[0]["content"]=alternate[0]["content"].replace(
-            marker,"Each value contains choice and a concise specific reason; assessed keys also contain passage_assessment. ")
-        alternate[0]["content"]+=ASSESSMENT_GUIDANCE
-    return alternate,schema
-
-
-def _assessment_veto(assessment):
-    if (not isinstance(assessment,dict)
-            or set(assessment)!={"dependency",*ASSESSMENT_FIELDS}
-            or assessment["dependency"] not in DEPENDENCY_VALUES):
-        raise ValueError("invalid_passage_assessment")
-    values=[]
-    for field in ASSESSMENT_FIELDS:
-        item=assessment[field]
-        if (not isinstance(item,dict) or set(item)!={"verdict","reason"}
-                or item["verdict"] not in ASSESSMENT_VALUES
-                or not isinstance(item["reason"],str) or not item["reason"].strip()):
-            raise ValueError("invalid_passage_assessment_item")
-        values.append(item["verdict"])
-    if "loss" in values:
-        return "reported_material_loss"
-    if "uncertain" in values:
-        return "reported_material_uncertainty"
-    if "gain" not in values:
-        return "no_reported_material_gain"
-    return None
-
-
-def validate_assessed_selection(decision):
-    """Check receipt consistency; never infer semantic truth from a label."""
-    if not isinstance(decision,dict) or decision.get("reported_choice") not in ("original","proposal"):
-        raise ValueError("missing_passage_assessment_receipt")
-    veto=_assessment_veto(decision.get("passage_assessment"))
-    expected_veto=veto if decision["reported_choice"]=="proposal" else None
-    expected_choice="original" if expected_veto else decision["reported_choice"]
-    if decision.get("choice")!=expected_choice or decision.get("assessment_veto")!=expected_veto:
-        raise ValueError("inconsistent_passage_assessment_receipt")
-
-
-def keyed_schema(ids, *, assessment_keys=()):
+def keyed_schema(ids):
     if len(ids) != len(set(ids)) or not ids:
         raise ValueError("Duplicate or empty comparison identities")
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
     value={"type":"object","properties":{"choice":{"type":"string","enum":["original","proposal"]},
                                          "reason":{"type":"string"}},
            "required":["choice","reason"],"additionalProperties":False}
-    if not set(assessment_keys)<=set(aliases):
-        raise ValueError("Unknown assessed comparison keys")
-    values={k:deepcopy(value) for k in aliases}
-    for key in assessment_keys:
-        v=values[key]
-        v["properties"]={"passage_assessment":_assessment_schema(),**v["properties"]}
-        v["required"]=["passage_assessment",*v["required"]]
     schema={"type":"object","properties":{"decisions":{"type":"object",
-                "properties":values,"required":list(aliases),
+                "properties":{k:value for k in aliases},"required":list(aliases),
                 "additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
     return aliases,schema
 
 
-def keyed_decisions(reply, aliases, schema=None):
+def keyed_decisions(reply, aliases):
     choice=(reply.get("choices") or [{}])[0]
     if choice.get("finish_reason")!="stop":
         raise ValueError("incomplete_keyed_comparison")
@@ -258,21 +157,12 @@ def keyed_decisions(reply, aliases, schema=None):
         raise ValueError("invalid_keyed_comparison_ids")
     result={}
     for alias,item in values.items():
-        assessed=(schema is not None and "passage_assessment" in
-                  schema["properties"]["decisions"]["properties"][alias]["required"])
-        fields={"choice","reason","passage_assessment"} if assessed else {"choice","reason"}
-        if (not isinstance(item,dict) or set(item)!=fields
+        if (not isinstance(item,dict) or set(item)!={"choice","reason"}
                 or item["choice"] not in ("original","proposal")
                 or not isinstance(item["reason"],str) or not item["reason"].strip()):
             raise ValueError("invalid_keyed_comparison_value")
         uid=aliases[alias]
-        decision={"utterance_id":uid,**item}
-        if assessed:
-            veto=_assessment_veto(item["passage_assessment"]) if item["choice"]=="proposal" else None
-            decision.update(reported_choice=item["choice"],assessment_veto=veto,
-                            choice="original" if veto else item["choice"])
-            validate_assessed_selection(decision)
-        result[uid]=decision
+        result[uid]={"utterance_id":uid,**item}
     return result
 
 
@@ -328,8 +218,7 @@ def comparison_ownership(payload, schema):
     keys = schema["properties"]["decisions"]["required"]
     if len(keys) != len(set(keys)) or set(keys) != set(aliases):
         raise ValueError("Comparison schema/ownership mismatch")
-    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys],
-                                                      assessment_keys=_assessment_keys(payload))
+    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys])
     if aliases != expected_aliases or schema != expected_schema:
         raise ValueError("Invalid comparison schema or alias identity")
     return aliases, rows, members_by_owner
@@ -412,7 +301,6 @@ def comparison_messages(messages, ids, *, recovery=False):
             ordered.append({"key": decision["key"], "atomic": decision["atomic"],
                             "constituents": [by_id_row[m] for m in decision["target_ids"]]})
     data["ordered_passage"] = ordered
-    _,schema=keyed_schema(ids,assessment_keys=_assessment_keys(data))
     actual_aliases, reconstructed, _ = comparison_ownership(data, schema)
     if reconstructed != rows or actual_aliases != aliases:
         raise ValueError("Comparison passage order/content or owner changed")
@@ -434,5 +322,4 @@ def comparison_messages(messages, ids, *, recovery=False):
         + CHOICE_BINDING
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
-    alternate,schema=assessment_messages(alternate,aliases)
     return alternate,aliases,schema
