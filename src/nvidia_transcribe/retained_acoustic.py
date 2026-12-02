@@ -131,13 +131,22 @@ def build_catalog(recording, rows, cases, *, speech, overlaps, singing, acquisit
     return {**body, "sha256": p.digest(body)}
 
 
+def catalog_summary(catalog):
+    return {"catalog_sha256":catalog["sha256"],"dispositions":catalog["counts"],
+            "rejected_projection_count":catalog["rejected_projection_count"],
+            "semantic_resolution_established":False}
+
+
 def validate_catalog(contract):
     """Integrity/association check, not independent proof of rehashed observations."""
     from nvidia_transcribe.source_recovery_runtime import row_projection
 
     ledger = contract.get("source_interpretation") or {}
     acquisition = ledger.get("acquisition") or {}
+    summary = (contract.get("source_quality") or {}).get("source_recovery") or {}
     if FIELD not in acquisition:
+        if FIELD in summary:
+            raise ValueError("Retained acoustic catalog missing")
         return None
     catalog = acquisition[FIELD]
     if not isinstance(catalog, dict):
@@ -183,6 +192,8 @@ def validate_catalog(contract):
             or type(catalog["rejected_projection_count"]) is not int
             or catalog["rejected_projection_count"] < 0):
         raise ValueError("Retained acoustic disposition inventory mismatch")
+    if summary and summary.get(FIELD) != catalog_summary(catalog):
+        raise ValueError("Retained acoustic source report mismatch")
     return catalog
 
 

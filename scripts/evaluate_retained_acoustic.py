@@ -23,7 +23,7 @@ from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
 from nvidia_transcribe.refinement import load_glossary
 from nvidia_transcribe.model_resources import load_model_resources
-from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
+from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client, ResourceLifecycleError
 from nvidia_transcribe.subtitles import render_subtitles, SubtitleConfig
 from scripts.evaluate_comparator_ownership import authenticate_source, dump, read, sha
 
@@ -137,8 +137,13 @@ def primary_rows(translated):
     return rows
 
 
-def gap_diagnostics(catalog, cases, language):
+def gap_diagnostics(catalog, cases, language, selected_rows):
     by_case = {c["window"]["id"]: c for c in cases}
+    admitted = {}
+    for row in selected_rows:
+        evidence = (row.get("source_lineage") or {}).get("evidence") or {}
+        if evidence.get("case_id") and evidence.get("independent_id"):
+            admitted.setdefault((evidence["case_id"],evidence["independent_id"]), []).append(row["id"])
     result = []
     # Preserve all unowned hypotheses, including rejected/ambiguous geometry,
     # and actual existing lexical pairing outcomes, not a new admission gate.
@@ -154,9 +159,11 @@ def gap_diagnostics(catalog, cases, language):
                 continue
             pair = p.paired(m, case["independent"], span, language)
             matching.append({"moss":m, "ordinary_pair_id":pair["id"] if pair else None})
+        admitted_ids=admitted.get((record["case_id"],record["segment_id"]),[])
         result.append({"observation":record, "competing_moss":matching,
                        "moss_disposition":case["moss_disposition"],
-                       "canonical_admission":False})
+                       "canonical_admission":bool(admitted_ids),
+                       "admitted_source_ids":admitted_ids})
     return result
 
 
@@ -185,6 +192,7 @@ def intake(args):
         acquisition=acquisition, challenger_identity=binding["resources"]["source_challenger"])
     candidate = rt.build_interpretation(recording, rows, decisions, acquisition=acquisition)
     candidate["source_quality"] = deepcopy(translated["source_quality"])
+    candidate["source_quality"]["source_recovery"][advisory.FIELD] = advisory.catalog_summary(acquisition[advisory.FIELD])
     rt.validate_interpretation(candidate)
     primary = primary_rows(translated)
     index, catalog = advisory.review_index(candidate, primary)
@@ -197,7 +205,7 @@ def intake(args):
         "recording_sha256":recording["source"]["content_sha256"],
         "candidate_contract":candidate,"primary_rows":primary,"historical_review":report,
         "eligible_groups":[g for g in groups if any(uid in index for uid in g)],
-        "unowned_diagnostics":gap_diagnostics(catalog,cases,recording["source_language"]),
+        "unowned_diagnostics":gap_diagnostics(catalog,cases,recording["source_language"],rows),
         "admitted_source_decisions":decisions,
         "acquisition_binding":binding,"activity_sha256":p.digest(activity),
         "case_sha256":p.digest(cases),"production_admission":False}
@@ -223,8 +231,12 @@ def load_case(spec):
         members = {cu.uid(rows[i]) for i in group}
         if ids & members and not members <= ids:
             raise ValueError("Incomplete atomic selection")
+    positions = [i for i,r in enumerate(rows) if cu.uid(r) in ids]
+    if positions != list(range(positions[0],positions[-1]+1)) or len(ids)>item["historical_review"]["batch_size"]:
+        raise ValueError("Expected one contiguous review batch")
+    projection = advisory.project_targets([{"utterance_id":cu.uid(rows[i])} for i in positions],index)
     if (spec["role"] not in ("disagreement","control") or
-            (spec["role"]=="disagreement") != bool(ids & set(index))
+            (spec["role"]=="disagreement") != bool(projection["included_observation_ids"])
             or spec["exposure"] not in ("development_exposed","independent","unverified")
             or not spec["cohort_reason"].strip()):
         raise ValueError("Invalid predeclared cohort classification")
@@ -274,6 +286,7 @@ def arm(client, item, ids, config, glossary, out, candidate):
     source=deepcopy(item["candidate_contract"])
     if not candidate:
         del source["source_interpretation"]["acquisition"][advisory.FIELD]
+        del source["source_quality"]["source_recovery"][advisory.FIELD]
     rows=deepcopy(item["primary_rows"])
     wire=[]
     original=httpx.Client.send
@@ -303,6 +316,8 @@ def arm(client, item, ids, config, glossary, out, candidate):
         contract={**source,"utterances":result,"translation_review":report}
         rt.validate_interpretation(contract)
         dump(out/"translated.contract.json",contract)
+        if report.get("resource_blocked_reason"):
+            raise ResourceLifecycleError(report["resource_blocked_reason"],"Review resource unavailable")
         if report["status"]!="completed":
             return False
         checkpoint_sha=sha(kwargs["checkpoint_path"])
@@ -348,7 +363,19 @@ def run(args):
         reasoning_effort=configs[0].reasoning_effort,wire_protocol="ninfer_messages") as client:
         for i,((item,ids),cfg) in enumerate(zip(cases,configs)):
             for label in (("baseline","candidate") if i%2==0 else ("candidate","baseline")):
-                ok=arm(client,item,ids,cfg,glossary,out/f"{i:02d}-{label}",label=="candidate")
+                arm_out = out/f"{i:02d}-{label}"
+                try:
+                    ok=arm(client,item,ids,cfg,glossary,arm_out,label=="candidate")
+                except ResourceLifecycleError as exc:
+                    outcomes.append({"case":i,"arm":label,"structural_pass":False,
+                                     "error_type":type(exc).__name__,"resource_blocked":True})
+                    dump(out/"outcomes.json",{"outcomes":outcomes,"production_admission":False})
+                    raise
+                except (ValueError,TypeError,KeyError,IndexError,AssertionError,httpx.HTTPError) as exc:
+                    # Preserve actual wire and checkpoint; don't replay a
+                    # completed inference solely because evidence checks fail.
+                    dump(arm_out/"error.json",{"type":type(exc).__name__,"message":str(exc)[:500]})
+                    ok=False
                 outcomes.append({"case":i,"arm":label,"structural_pass":ok})
     verify(args.frozen,args.freeze_sha256)
     for spec in specs:
