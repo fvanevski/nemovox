@@ -35,15 +35,15 @@ def test_lossless_centered_projection_rejects_wrong_alternative_membership():
 
 def rows():
     return [row(0,"Le pharmacien est ici.",1,2,"The doctor is here."),
-            row(1,"Il attend dehors.",6,7,"He waits outside."),
-            row(2,"Le train est parti.",11,12,"The train left.")]
+            row(1,"Le pharmacien attend dehors.",6,7,"The pharmacist waits outside."),
+            row(2,"Le pharmacien a pris le train.",11,12,"The pharmacist took the train.")]
 
 
 def test_actual_progression_freezes_receipts_and_current_resume(tmp_path):
     source=rows()
     proposals={r["id"]:r["machine_translated_text"] for r in source}
     proposals[source[0]["id"]]="The pharmacist is here."
-    proposals[source[1]["id"]]="He is waiting outside."
+    proposals[source[1]["id"]]="The pharmacist is waiting outside."
     client=Review(proposals)
     cp=tmp_path/"review.json"
     cfg=config(batch_size=1)
@@ -53,11 +53,17 @@ def test_actual_progression_freezes_receipts_and_current_resume(tmp_path):
     assert "selected_english_context" not in initial
     second=client.calls[2]["recording_context"]
     overlay=second["selected_english_context"]
-    assert overlay["dialogue"]==[[source[0]["id"],proposals[source[0]["id"]],"comparatively_selected"]]
+    anchor,links,basis=overlay["dialogue"][0]
+    assert anchor==source[0]["id"] and basis=="comparatively_selected"
+    assert any(link["source_quote"]=="pharmacien" or "pharmacien" in link["source_quote"] for link in links)
+    assert all(link["target_id"]==source[1]["id"] for link in links)
+    assert all(link["contrast"]["primary_quote"]=="doctor" and link["contrast"]["selected_quote"]=="pharmacist"
+               for link in links)
+    assert proposals[source[0]["id"]] not in json.dumps(overlay)
     assert second["dialogue"]==initial["dialogue"]
     assert client.calls[3]["recording_context"]==second
     assert overlay["receipt_sha256"]==digest(report["recording_context_receipts"][1]["selected_english_receipts"])
-    assert overlay["authority"]=="fallible_prior_selection_not_source_evidence"
+    assert overlay["authority"]=="fallible_source_linked_contrast_not_source_evidence"
     assert not any(r["semantic_truth_established"] for r in report["recording_context_receipts"][1]["selected_english_receipts"])
     assert [r["machine_translated_text"] for r in out]==[r["machine_translated_text"] for r in source]
     before=cp.read_bytes()
@@ -88,9 +94,13 @@ def test_snapshot_newly_available_anchor_does_not_rewrite_completed_context():
     source=rows()
     ids=[r["id"] for r in source]
     context=RecordingContext(source,"bilingual",160000).for_targets(2,3)
-    a={"id":ids[0],"selected_english":"Prior selected text","basis":"comparatively_selected",
+    a={"id":ids[0],"selected_english":"The pharmacist is here.","basis":"comparatively_selected",
+       "source_text":source[0]["source_text"],"primary_english":source[0]["machine_translated_text"],
+       "source_sha256":digest(source[0]["source_text"]),"primary_sha256":digest(source[0]["machine_translated_text"]),
        "proposal_request_sha256":"a","comparison_request_sha256":"b","semantic_truth_established":False}
-    b={**a,"id":ids[1],"selected_english":"Other prior selected text"}
+    b={**a,"id":ids[1],"source_text":source[1]["source_text"],"primary_english":source[1]["machine_translated_text"],
+       "source_sha256":digest(source[1]["source_text"]),"primary_sha256":digest(source[1]["machine_translated_text"]),
+       "selected_english":"The pharmacist waits indoors."}
     snap=pr.freeze_context(context,{ids[0]:a},ids,2,3,160000)
     before=pr.apply_snapshot(context,snap,{ids[0]:a},ids,2,3,160000)
     assert pr.apply_snapshot(context,snap,{ids[0]:a,ids[1]:b},ids,2,3,160000)==before
@@ -99,14 +109,16 @@ def test_snapshot_newly_available_anchor_does_not_rewrite_completed_context():
     with pytest.raises(ValueError,match="dependency changed"):
         pr.apply_snapshot(context,snap,{},ids,2,3,160000)
     bad=deepcopy(snap)
-    bad["projection"]["dialogue"][0][1]="Forged English"
+    bad["projection"]["dialogue"][0][1][0]["contrast"]["selected_quote"]="Forged English"
     with pytest.raises(ValueError,match="projection differs"):
         pr.apply_snapshot(context,bad,{ids[0]:a},ids,2,3,160000)
 
 
 def test_rehashed_actual_request_cannot_remove_prior_context(tmp_path):
     source=rows()
-    proposals={r["id"]:"Changed "+r["machine_translated_text"] for r in source}
+    proposals={r["id"]:r["machine_translated_text"] for r in source}
+    proposals[source[0]["id"]]="The pharmacist is here."
+    proposals[source[1]["id"]]="The pharmacist waits indoors."
     cp=tmp_path/"review.json"
     cfg=config(batch_size=1)
     review(source,Review(proposals),cfg=cfg,language="fr",checkpoint_path=cp)
@@ -134,12 +146,13 @@ def test_rehashed_actual_request_cannot_remove_prior_context(tmp_path):
 def test_experimental_order_has_no_chronological_identity_effect(monkeypatch):
     source=rows()
     proposals={r["id"]:r["machine_translated_text"] for r in source}
+    proposals[source[1]["id"]]="The pharmacist waits indoors."
     monkeypatch.setattr(pr,"order_ranges",lambda ranges,rows:[ranges[1],ranges[0],ranges[2]])
     c=Review(proposals)
     out,report=review(source,c,cfg=config(batch_size=1),language="fr")
     assert report["status"]=="completed"
     assert [r["id"] for r in out]==[r["id"] for r in source]
-    overlay=c.calls[1]["recording_context"]["selected_english_context"]
+    overlay=c.calls[2]["recording_context"]["selected_english_context"]
     assert overlay["dialogue"][0][0]==source[1]["id"]
     monkeypatch.setattr(pr,"order_ranges",lambda ranges,rows:ranges[:-1])
     with pytest.raises(ValueError,match="preserve exact review ranges"):
@@ -178,7 +191,9 @@ def test_context_budget_records_omission_without_removing_source():
     source=rows()
     ids=[r["id"] for r in source]
     context=RecordingContext(source,"bilingual",1024).for_targets(1,2)
-    a={"id":ids[0],"selected_english":"x"*5000,"basis":"comparatively_selected"}
+    a={"id":ids[0],"selected_english":"The pharmacist is here.","basis":"comparatively_selected",
+       "source_text":source[0]["source_text"],"primary_english":source[0]["machine_translated_text"],
+       "source_sha256":digest(source[0]["source_text"]),"primary_sha256":digest(source[0]["machine_translated_text"])}
     snap=pr.freeze_context(context,{ids[0]:a},ids,1,2,1024)
     assert snap["projection"] is None and snap["receipts"]==[]
     assert snap["eligible_prior_count"]==1

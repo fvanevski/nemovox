@@ -616,6 +616,11 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     atomic_members = {member for passage in passages for member in passage["target_ids"]}
     expected_owners = {uid: [uid] for uid in ids if entries[uid]["changed"] and uid not in atomic_members}
     expected_owners.update({passage["utterance_id"]: passage["target_ids"] for passage in passages})
+    def check_hypotheses(rows,expected):
+        if ([r["utterance_id"] for r in rows]!=[r["utterance_id"] for r in expected]
+                or any(r.get("connected_hypothesis")!=t.get("connected_hypothesis")
+                       for r,t in zip(rows,expected))):
+            raise ValueError("Native progress connected hypothesis mismatch")
     allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
     for t in targets:
         uid=t["utterance_id"]
@@ -645,6 +650,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         if global_context is not None:
             progressive.check_context(initial_request,global_context)
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
+        check_hypotheses(initial_payload["target_utterances"],targets)
         initial=_native_proposals({"choices":initial_request["response"]},targets,
             initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
              reference_ids=reference_ids,allow_visual=allow_visual)[uid]
@@ -659,6 +665,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 progressive.check_context(request,global_context)
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
+            check_hypotheses(payload["target_utterances"],[t for t in targets if t["utterance_id"] in owned])
             revised=_native_proposals({"choices":request["response"]},
                 [x for x in targets if x["utterance_id"] in owned],
                 payload.get("response_keys"),supplemented=True)[uid]
@@ -682,6 +689,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
+            check_hypotheses(stored_rows,targets)
             actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
             if (any(expected_owners.get(owner) != members
                     for owner, members in members_by_owner.items())
