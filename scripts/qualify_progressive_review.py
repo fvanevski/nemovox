@@ -47,7 +47,7 @@ NATURAL={
 CONTROLS={
     "fr":[
         (["Nous ne partirons.","Qu'après son retour."],
-         ["We won't leave.","Until after her return."],
+         ["We will leave now.","Before she returns."],
          ["We will leave","only after she returns."],"proposal","11"),
         (["Il est possible que le tunnel soit fermé.","Prenez donc le chemin du nord."],
          ["The tunnel may be closed.","So take the southern path."],
@@ -64,7 +64,7 @@ CONTROLS={
          ["Please take the medicine from the nurse.","Come back in three days."],"original","01"),
         (["他没说城门一定会开。","她已经到了。"],
          ["He didn't say the gate would definitely open.","She has arrived."],
-         ["He said the gate will definitely open.","She has already arrived."],"original","00")],
+         ["He said the gate will definitely open.","She has arrived."],"original","00")],
 }
 # Diagnostic constructed sequence: later explicit anchor, earlier referent,
 # and a genuine old-style connected candidate in the final batch.
@@ -361,6 +361,63 @@ def historical_case(t, prior, index):
             "arms":{"interleaved-simple":base,"interleaved-assessed":assessed,
                     "centered-simple":centered(base,aliases),"centered-assessed":centered(assessed,aliases)}}
 
+def contamination_case(report):
+    """Construct a deliberately wrong but actually selected upstream receipt.
+    Only the upstream and frozen alternative generation are mocked; live
+    downstream comparative responses are not. No source truth or production
+    reliability claim is made for this synthetic negative control.
+    """
+    item=synthetic_rows("fr",[
+        ("Le médecin a rendu la clé à Léa.","The doctor returned the key to Léa."),
+        ("C'est bien Léa qui a reçu la clé.","Léa definitely received the key.")],report)
+    rows=item["primary_rows"]
+    a,b=[cu.uid(r) for r in rows]
+    frozen_proposals={a:"Léa returned the key to the doctor.",
+                      b:"The doctor definitely received the key."}
+    comparisons=[]
+    class Injected:
+        def complete(self,*,messages,**kw):
+            p=json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                obj={"reviews":[{"utterance_id":t["utterance_id"],
+                    "corrected_text":frozen_proposals[t["utterance_id"]],
+                    "reason":"Constructed alternative; not an actual model proposal.",
+                    "discourse_terms":[],"evidence_request":{"kind":"none","reference_id":"",
+                        "question":"","reason":"Constructed control.","focus":"none"}}
+                    for t in p["target_utterances"]]}
+            else:
+                schema=kw["response_format"]["schema"]
+                aliases,_,_=ex.comparison_ownership(p,schema)
+                comparisons.append({"messages":deepcopy(messages),"schema":deepcopy(schema)})
+                obj={"decisions":{k:{"choice":"proposal" if uid==a else "original",
+                    "reason":"Injected upstream decision; not evidence of semantic correctness."}
+                    for k,uid in aliases.items()}}
+            return {"choices":[{"finish_reason":"stop","message":{"content":encode(obj)}}]}
+    cfg=TranslationReviewConfig(profile="balanced",wire_protocol="ninfer_messages",
+        thinking_budget=2048,reasoning_effort="xhigh",max_tokens=8192,batch_size=1,
+        max_evidence_requests_per_batch=0)
+    selected,summary=tr.review_translated_utterances(rows,source_language="fr",config=cfg,text_client=Injected())
+    if summary["status"]!="completed" or selected[0]["translated_text"]!=frozen_proposals[a] or len(comparisons)!=2:
+        raise ValueError("Constructed contamination receipt did not traverse actual selection")
+    contaminated=comparisons[-1]
+    payload=json.loads(contaminated["messages"][-1]["content"])
+    overlay=payload["recording_context"]["selected_english_context"]
+    receipts=summary["recording_context_receipts"][-1]["selected_english_receipts"]
+    if digest(receipts)!=overlay["receipt_sha256"] or [r[0] for r in overlay["dialogue"]]!=[a]:
+        raise ValueError("Wrong constructed contamination context")
+    static=deepcopy(contaminated)
+    del payload["recording_context"]["selected_english_context"]
+    static["messages"][-1]["content"]=encode(payload)
+    if static["messages"][0]["content"].count(pr.CONTEXT_GUIDANCE)!=1:
+        raise ValueError("Wrong contamination prompt anchor")
+    static["messages"][0]["content"]=static["messages"][0]["content"].replace(pr.CONTEXT_GUIDANCE,"")
+    aliases,_,members=ex.comparison_ownership(payload,static["schema"])
+    return {"kind":"contamination","aliases":aliases,"members":members,"expected":{b:"original"},
+            "arms":{"static":static,"contaminated":contaminated},
+            "injected_upstream_selection":selected[0],"selected_context_receipts":receipts,
+            "exposure":"synthetic deliberately wrong injected upstream decision; live downstream only"}
+
+
 def freeze(args):
     verify(args.archive,ARCHIVE_SHA)
     with tarfile.open(args.archive,"r:gz") as t:
@@ -400,9 +457,10 @@ def freeze(args):
                arms=["static","progressive","anchor_first"],batch_size=2)
     items["synthetic"]=syn
     frozen={"schema":SCHEMA,"source_commit":args.expected_commit,"archive_sha256":ARCHIVE_SHA,
-            "historical_freeze_sha256":FREEZE_SHA,"fixed":fixed,"items":items}
+            "historical_freeze_sha256":FREEZE_SHA,"fixed":fixed,"items":items,
+            "contamination":contamination_case(report)}
     dump(args.output,frozen)
-    print(json.dumps({"freeze_sha256":sha(args.output),"fixed_live_calls":16,
+    print(json.dumps({"freeze_sha256":sha(args.output),"fixed_binary_live_calls":16,"allocation_diagnostic_calls":2,"contamination_calls":2,
                       "end_to_end_arms":sum(len(v["arms"]) for v in items.values()),
                       "target_counts":{k:len(v["target_ids"]) for k,v in items.items()}}))
 
@@ -475,6 +533,10 @@ def combinations_arm(client,case,cfg,out):
     # Use the same owner keys and actual source/evidence, explicitly replace
     # old binary choice binding (no contradictory response vocabulary).
     prompt=request["messages"][0]["content"].replace(ex.CHOICE_BINDING,"")
+    prompt=prompt.replace("Choose proposal only when materially better supported or clearer without meaning loss or new material error.",
+        "Choose a complete allocation only when materially better supported or clearer without meaning loss or new material error.")
+    prompt=prompt.replace("If both are imperfect choose the more faithful one when supported; if tied or inconclusive keep original.",
+        "If all are imperfect choose the more faithful one when supported; if tied or inconclusive keep 00.")
     if prompt.count(pr.ALTERNATIVE_GUIDANCE)!=1:
         raise ValueError("Missing alternative projection guidance")
     prompt=prompt.replace(pr.ALTERNATIVE_GUIDANCE,
@@ -715,6 +777,10 @@ def run(args):
             if case["kind"]=="novel":
                 path=out/f"fixed-{i:02d}-combinations"
                 attempt(path,lambda:combinations_arm(client,case,cfg,path),phase="granularity",case=i,arm="explicit_four")
+        case=frozen["contamination"]
+        for label in ("static","contaminated"):
+            path=out/f"contamination-{label}"
+            attempt(path,lambda:fixed_arm(client,case,label,cfg,path),phase="contamination",case="synthetic",arm=label)
         for name,item in frozen["items"].items():
             status={}
             for label in item["arms"]:
