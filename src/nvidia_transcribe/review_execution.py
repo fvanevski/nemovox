@@ -377,6 +377,11 @@ def project_owned_messages(messages, aliases):
             raise ValueError("Missing binary choice contract")
         alternate[0]["content"]=alternate[0]["content"].replace(CHOICE_BINDING,
             "For binary keys use original for primary or proposal for proposed text. ")
+        alternate[0]["content"]=alternate[0]["content"].replace(
+            "Choose proposal only when materially better supported or clearer without meaning loss or new material error.",
+            "Choose changed text only when materially better supported or clearer without meaning loss or new material error.").replace(
+            "If both are imperfect choose the more faithful one when supported; if tied or inconclusive keep original.",
+            "If alternatives are imperfect choose the more faithful complete allocation when supported; if tied or inconclusive keep the primary allocation for that key.")
         alternate[0]["content"]+=allocations.GUIDANCE
     preflight_schema(schema)
     if comparison_ownership(projected,schema)!=expected:

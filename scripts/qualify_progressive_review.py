@@ -1,9 +1,8 @@
-"""Private #53 architecture qualification; no experimental production switches.
+"""Qualification for exact review-only allocations and selective progressive context.
 
-Reuse exact retained fixed requests, test orthogonal representation/assessment
-on new controls, then run actual native review with static and progressive
-recording contexts. Model-facing fixtures contain only original constructed
-text or retained generation-side observations. No reference text is admitted.
+Prior failed factorial cells are completed, not repeated. Retained source and
+primary are immutable. Fresh natural ordinary CLI is a separately bounded
+experiment. All diagnostic selections and private media stay local.
 """
 from __future__ import annotations
 
@@ -19,7 +18,7 @@ from unittest.mock import patch
 
 import httpx
 
-from nvidia_transcribe import connected_units as cu, progressive_review as pr
+from nvidia_transcribe import connected_units as cu, progressive_review as pr, allocation_review as al
 from nvidia_transcribe import review_execution as ex, translation_review as tr
 from nvidia_transcribe.recording_context import RecordingContext, digest, encode
 from nvidia_transcribe.moss_recording import build_native_recording, validate_moss_contract
@@ -31,19 +30,13 @@ from nvidia_transcribe.subtitles import render_subtitles, SubtitleConfig
 from nvidia_transcribe.translation_review import TranslationReviewConfig
 from scripts.evaluate_comparator_ownership import authenticate_source, dump, read, sha
 
-ARCHIVE_SHA="fb2785863394e05085569b81d9b586826987a5001a4242ff57c44e0b018fed25"
-FREEZE_SHA="eb232bfcd22722db351bb36348c83daa3461b46ed603dade8d5df0c56c14e099"
-OLD_HEAD="fb20f7793f25cffd7c5d4ad554a8056031639912"
-SCHEMA="nemovox-progressive-qualification/v1"
-# Retain lexical gain, mixed modality failure, coupled dependency and
-# Mandarin controls; previous failed response remains a failed control.
-HISTORICAL=[1,2,3,5]
-NATURAL={
-    "dotsr":[(37,42),(75,77)],
-    "botg":[(47,50),(55,59),(111,115)],
-}
-# Original constructed contrasts; no destination references or natural dialogue.
-# Expected complete allocation choices are evaluator-only.
+
+ARCHIVE_SHA="e4c70958e4d707e56315a8010681449356072aaae17adc093362c3a21f434d9d"
+FREEZE_SHA="f7366f629500789b45f7036739ae766671e82e6c3e84f8e0a05c2fb2d87b3a5e"
+OLD_HEAD="8d76337e4b6748b7c45db69128a13cda5ed5c7ab"
+SCHEMA="nemovox-selective-allocations-qualification/v1"
+NATURAL={"dotsr":[(37,38),(75,77),(83,84)],
+         "botg":[(37,41),(47,50),(111,115)]}
 CONTROLS={
     "fr":[
         (["Nous ne partirons.","Qu'après son retour."],
@@ -66,16 +59,6 @@ CONTROLS={
          ["He didn't say the gate would definitely open.","She has arrived."],
          ["He said the gate will definitely open.","She has arrived."],"original","00")],
 }
-# Diagnostic constructed sequence: later explicit anchor, earlier referent,
-# and a genuine old-style connected candidate in the final batch.
-SYNTHETIC=[
-    ("Tu l'as mise où ?","Where did you put him?"),
-    ("Dans le sas.","In the lock."),
-    ("C'est Léa qui gardait la mallette.","Leo was guarding the suitcase."),
-    ("Son frère n'y a jamais touché.","Her brother never went there."),
-    ("Si elle revient","If she comes back."),
-    ("rends-la-lui.","Give her back to him."),
-]
 
 # Exact retired assessment contract is reused ONLY in controlled comparison.
 PASSAGE_ASSESSMENT_POLICY = "constituent_assessment/v1"
@@ -207,6 +190,7 @@ def assessed_request(request, aliases):
     result["messages"][0]["content"]=result["messages"][0]["content"].replace(marker,
         "Each value contains choice and a concise specific reason; assessed keys also contain passage_assessment. ")
     result["messages"][0]["content"]+=ASSESSMENT_GUIDANCE
+    ex.preflight_schema(result["schema"])
     return result
 
 def centered(request,aliases):
@@ -222,6 +206,24 @@ def centered(request,aliases):
     return out
 
 def mapped(case,request,response):
+    if case.get("kind")=="natural_allocation":
+        payload=json.loads(request["messages"][-1]["content"])
+        aliases,rows,members=ex.comparison_ownership(payload,request["schema"])
+        if aliases!=case["aliases"] or members!=case["members"]:
+            raise ValueError("Fixed explicit allocation ownership mismatch")
+        decisions=ex.keyed_decisions(response,aliases,request["schema"])
+        records=[]
+        for block in payload["ordered_passage"]:
+            if "key" not in block:
+                continue
+            d=decisions[aliases[block["key"]]]
+            if d["choice"] in al.CODES:
+                selected=block["alternatives"][d["choice"]]
+            else:
+                field="proposed_translation" if d["choice"]=="proposal" else "machine_translation"
+                selected=[{"id":r["utterance_id"],"english":r[field]} for r in pr.expand_block(block)]
+            records.append({"decision":d,"selected":selected})
+        return {"decisions":decisions,"allocations":records,"fixture_choice_pass":None,"production_delivery":False}
     # Validate schema-selected assessed response then use the actual #52
     # categorical mapper on its plain projection. Preserve every reported
     # assessment and effective guard decision separately.
@@ -330,37 +332,6 @@ def novel_fixed(language,controls,report,template):
                   "centered-simple":centered(base,aliases),"centered-assessed":centered(assessed,aliases)}
     return case
 
-def historical_case(t, prior, index):
-    c=prior["fixed"][index]
-    base={k:deepcopy(c["baseline"][k]) for k in ("messages","schema")}
-    assessed=deepcopy(c["candidate"])
-    aliases=c["aliases"]
-    # Archived frozen and actual requests are both authenticated. Do not
-    # regenerate either prior response, including an incomplete one.
-    if assessed_request(base,aliases)!=assessed:
-        raise ValueError("Prior assessment contract differs from exact replay")
-    receipts={}
-    if c["kind"]=="historical":
-        receipts["interleaved-simple"]={"wire":[c["baseline_wire"]],"response":c["baseline"]["response"]}
-    else:
-        root=f"matched/fixed-{index:02d}-baseline"
-        receipts["interleaved-simple"]={"wire":json.loads(member(t,root+"/wire.json")),
-                    "response":json.loads(member(t,root+"/response.json"))["choices"]}
-    root=f"matched/fixed-{index:02d}-candidate"
-    receipts["interleaved-assessed"]={"wire":json.loads(member(t,root+"/wire.json")),
-                "response":json.loads(member(t,root+"/response.json"))["choices"]}
-    for label,req in (("interleaved-simple",base),("interleaved-assessed",assessed)):
-        receipt=receipts[label]
-        if len(receipt["wire"])!=1 or receipt["wire"][0]["status"]!=200:
-            raise ValueError("Archived fixed receipt incomplete")
-        body=decode_wire(receipt["wire"][0],"request")
-        response=decode_wire(receipt["wire"][0],"response")
-        if not match_request(body,req) or response_choices(response)!=receipt["response"]:
-            raise ValueError("Archived fixed request/response mismatch")
-    return {"kind":"retained","prior_index":index,"aliases":aliases,"members":c["members"],
-            "expected":c.get("expected"),"historical":receipts,
-            "arms":{"interleaved-simple":base,"interleaved-assessed":assessed,
-                    "centered-simple":centered(base,aliases),"centered-assessed":centered(assessed,aliases)}}
 
 def contamination_case(report):
     """Construct a deliberately wrong but actually selected upstream receipt.
@@ -369,12 +340,12 @@ def contamination_case(report):
     reliability claim is made for this synthetic negative control.
     """
     item=synthetic_rows("fr",[
-        ("Le médecin a rendu la clé à Léa.","The doctor returned the key to Léa."),
-        ("C'est bien Léa qui a reçu la clé.","Léa definitely received the key.")],report)
+        ("La clé est dans le tiroir.","The key is in the drawer."),
+        ("La clé est bien dans le tiroir.","The key is definitely in the drawer.")],report)
     rows=item["primary_rows"]
     a,b=[cu.uid(r) for r in rows]
-    frozen_proposals={a:"Léa returned the key to the doctor.",
-                      b:"The doctor definitely received the key."}
+    frozen_proposals={a:"The key is in the cupboard.",
+                      b:"The key is definitely in the cupboard."}
     comparisons=[]
     class Injected:
         def complete(self,*,messages,**kw):
@@ -419,51 +390,6 @@ def contamination_case(report):
             "exposure":"synthetic deliberately wrong injected upstream decision; live downstream only"}
 
 
-def freeze(args):
-    verify(args.archive,ARCHIVE_SHA)
-    with tarfile.open(args.archive,"r:gz") as t:
-        raw=member(t,"frozen.json")
-        if hashlib.sha256(raw).hexdigest()!=FREEZE_SHA:
-            raise ValueError("Wrong retained freeze")
-        old=json.loads(raw)
-        if old["source_commit"]!=OLD_HEAD or old["schema"]!="nemovox-issue53-constituent-qualification/v1":
-            raise ValueError("Wrong predecessor experiment")
-        fixed=[historical_case(t,old,i) for i in HISTORICAL]
-    items={}
-    for name,ranges in NATURAL.items():
-        data=old["items"][name]
-        source=deepcopy(data["source_contract"])
-        rows=deepcopy(data["primary_rows"])
-        validate_interpretation(source)
-        if row_projection(rows)!=row_projection(source["utterances"]):
-            raise ValueError("Retained canonical source mismatch")
-        if any(r["translated_text"]!=r["machine_translated_text"] for r in rows):
-            raise ValueError("Retained rows not primary MT")
-        cu.groups(rows)
-        ids=[f"event-{i:05d}" for start,end in ranges for i in range(start,end+1)]
-        if [cu.uid(r) for r in rows if cu.uid(r) in ids]!=ids:
-            raise ValueError("Retained natural cohort membership mismatch")
-        if any(len(g)>1 and set(cu.uid(rows[i]) for i in g)&set(ids)
-                for g in cu.groups(rows)):
-            raise ValueError("Expected singleton natural cohort; do not relax existing grouping")
-        items[name]={"source_contract":source,"primary_rows":rows,
-                     "historical_review":data["historical_review"],
-                     "exposure":"development_exposed","target_ids":ids,
-                     "arms":["static","progressive"] if name=="dotsr" else ["progressive","static"]}
-    report=items["dotsr"]["historical_review"]
-    for lang,controls in CONTROLS.items():
-        fixed.append(novel_fixed(lang,controls,report,fixed[0]["arms"]["interleaved-simple"]["messages"][0]["content"]))
-    syn=synthetic_rows("fr",SYNTHETIC,report,connected=True)
-    syn.update(target_ids=[cu.uid(r) for r in syn["primary_rows"]],
-               arms=["static","progressive","anchor_first"],batch_size=2)
-    items["synthetic"]=syn
-    frozen={"schema":SCHEMA,"source_commit":args.expected_commit,"archive_sha256":ARCHIVE_SHA,
-            "historical_freeze_sha256":FREEZE_SHA,"fixed":fixed,"items":items,
-            "contamination":contamination_case(report)}
-    dump(args.output,frozen)
-    print(json.dumps({"freeze_sha256":sha(args.output),"fixed_binary_live_calls":16,"allocation_diagnostic_calls":2,"contamination_calls":2,
-                      "end_to_end_arms":sum(len(v["arms"]) for v in items.values()),
-                      "target_counts":{k:len(v["target_ids"]) for k,v in items.items()}}))
 
 def settings(item, resource, glossary):
     report=item["historical_review"]
@@ -502,6 +428,7 @@ def capture(wire):
 def fixed_arm(client,case,label,cfg,out):
     out.mkdir(mode=0o700,exist_ok=False)
     request=case["arms"][label]
+    ex.preflight_schema(request["schema"])
     dump(out/"request.json",request)
     wire=[]
     try:
@@ -517,87 +444,18 @@ def fixed_arm(client,case,label,cfg,out):
     finally:
         dump(out/"wire.json",wire)
 
-def combinations_arm(client,case,cfg,out):
-    """Diagnostic only: compare ALL exact feasible complete allocations.
-    No new production choice vocabulary or automatic hybrid selection.
-    """
-    request=deepcopy(case["arms"]["centered-simple"])
-    payload=json.loads(request["messages"][-1]["content"])
-    for b in payload["ordered_passage"]:
-        if not b.get("atomic"):
-            continue
-        rows=pr.expand_block(b)
-        b["alternatives"]={bits:[{"id":r["utterance_id"],"english":r[
-            "proposed_translation" if bit=="1" else "machine_translation"]}
-            for r,bit in zip(rows,bits,strict=True)] for bits in ("00","01","10","11")}
-    request["messages"][-1]["content"]=encode(payload)
-    # Use the same owner keys and actual source/evidence, explicitly replace
-    # old binary choice binding (no contradictory response vocabulary).
-    prompt=request["messages"][0]["content"].replace(ex.CHOICE_BINDING,"")
-    prompt=prompt.replace("Choose proposal only when materially better supported or clearer without meaning loss or new material error.",
-        "Choose a complete allocation only when materially better supported or clearer without meaning loss or new material error.")
-    prompt=prompt.replace("If both are imperfect choose the more faithful one when supported; if tied or inconclusive keep original.",
-        "If all are imperfect choose the more faithful one when supported; if tied or inconclusive keep 00.")
-    if prompt.count(pr.ALTERNATIVE_GUIDANCE)!=1:
-        raise ValueError("Missing alternative projection guidance")
-    prompt=prompt.replace(pr.ALTERNATIVE_GUIDANCE,
-        " For this diagnostic every atomic key has four explicit complete allocations. "
-        "Choose exactly one of 00,01,10,11 as labeled; 0 is the original cue and 1 the proposal cue. "
-        "Read the entire actual allocation against source and preserve each contribution and relationship. "
-        "Choose the supported material improvement without new material loss; if tied keep 00. "
-        "Do not construct any other English or choose separate fragments outside these arrays. ")
-    request["messages"][0]["content"]=prompt
-    for prop in request["schema"]["properties"]["decisions"]["properties"].values():
-        prop["properties"]["choice"]["enum"]=["00","01","10","11"]
-    out.mkdir(mode=0o700,exist_ok=False)
-    dump(out/"request.json",request)
-    wire=[]
-    try:
-        with capture(wire):
-            response=client.complete(messages=request["messages"],max_tokens=cfg.max_tokens,temperature=0.,
-                response_format={"type":"json_schema","schema":request["schema"]},thinking_budget=1024,
-                reasoning_effort="xhigh",strict_reasoning_effort=True,stop_on_whitespace_loop=True)
-        dump(out/"response.json",response)
-        verify_fixed_exchange(wire,request,cfg,response)
-        if response["choices"][0]["finish_reason"]!="stop":
-            raise ValueError("Incomplete allocation diagnostic")
-        obj=json.loads(response["choices"][0]["message"]["content"],object_pairs_hook=ex._unique)
-        if set(obj)!={"decisions"} or set(obj["decisions"])!=set(case["aliases"]):
-            raise ValueError("Diagnostic ownership mismatch")
-        result={}
-        for block in payload["ordered_passage"]:
-            key=block["key"]
-            d=obj["decisions"][key]
-            if (set(d)!={"choice","reason"} or d["choice"] not in block["alternatives"]
-                    or not isinstance(d["reason"],str) or not d["reason"].strip()):
-                raise ValueError("Invalid exact allocation diagnostic decision")
-            result[case["aliases"][key]]={**d,"selected":block["alternatives"][d["choice"]]}
-        # Allow equivalent 10/11 when unchanged proposal is literally primary,
-        # not a new answer key selected after output.
-        passed={}
-        for owner,expected in case["expected_combination"].items():
-            block=next(b for b in payload["ordered_passage"] if case["aliases"][b["key"]]==owner)
-            passed[owner]=result[owner]["selected"]==block["alternatives"][expected]
-        dump(out/"mapped.json",{"decisions":result,"fixture_pass":passed,"production_delivery":False})
-        return {"structural_pass":True,"fixture_choice_pass":all(passed.values())}
-    finally:
-        dump(out/"wire.json",wire)
 
 @contextmanager
 def ablation(label):
     # Experiment-only patch points; ordinary CLI has no switch or old policy.
     with ExitStack() as stack:
-        if label=="static":
+        if label in ("baseline","pair_static"):
             stack.enter_context(patch.object(pr,"context_policy",lambda:None))
+        if label=="baseline":
             stack.enter_context(patch.object(pr,"alternative_policy",lambda targets:None))
             stack.enter_context(patch.object(pr,"center_messages",lambda messages:messages))
-        if label=="anchor_first":
-            def order(ranges,rows):
-                if ranges!=[(0,2),(2,4),(4,6)]:
-                    raise ValueError("Unexpected predeclared synthetic schedule geometry")
-                return [ranges[1],ranges[0],ranges[2]]
-            stack.enter_context(patch.object(pr,"order_ranges",order))
         yield
+
 
 def verify_current_wire(wire,checkpoint):
     """Match each admitted stage request with its actual native exchange.
@@ -630,7 +488,7 @@ def verify_current_wire(wire,checkpoint):
 def arm(client,item,cfg,glossary,out,label):
     out.mkdir(mode=0o700,exist_ok=False)
     source=deepcopy(item["source_contract"])
-    rows=deepcopy(item["primary_rows"])
+    rows=deepcopy(item["primary_rows"] if label=="baseline" else item["candidate_rows"])
     ids=set(item["target_ids"])
     if "batch_size" in item:
         cfg=replace(cfg,batch_size=item["batch_size"])
@@ -677,12 +535,16 @@ def arm(client,item,cfg,glossary,out,label):
                             (r.get("occurrence_id")==uid or uid in (r.get("display_occurrence_ids") or []))
                            for r in first[k]):
                     raise ValueError("Target not physically delivered")
+        for r in first["cue_lineage"]:
+            if any(cu.uid(row)==r.get("occurrence_id") and cu.is_review_passage(row.get("translation_unit_candidate")) for row in selected):
+                if len(r.get("display_occurrence_ids") or [r["occurrence_id"]])>1 or r.get("display_text_segments"):
+                    raise ValueError("Review-only allocation acquired physical redistribution")
         dump(out/"render.json",{"first":first,"repeat":second,
                                 "sha256":{fmt:sha(path) for fmt,path in first["outputs"].items()}})
         contexts=report["recording_context_receipts"]
-        if label=="static" and any(r.get("selected_english_context") for r in contexts):
+        if label in ("baseline","pair_static") and any(r.get("selected_english_context") for r in contexts):
             raise ValueError("Static ablation received progressive overlay")
-        if label!="static":
+        if label=="selective":
             for receipt in contexts:
                 overlay=receipt.get("selected_english_context")
                 if overlay and digest(receipt["selected_english_receipts"])!=overlay["receipt_sha256"]:
@@ -730,120 +592,6 @@ def verify_pair(baseline,candidate):
             "note":"Later actual proposals/terms may differ because preceding decisions differ; fixed overlay isolates selection."}
 
 
-def isolate_overlay(client,item,cfg,out,baseline,progressive):
-    """Predeclared last natural batch, exact baseline comparison, only add
-    the actual completed progressive arm's prior context. No new proposal.
-    """
-    receipt=read(progressive/"report.json")["recording_context_receipts"][-1]
-    overlay=receipt.get("selected_english_context")
-    if not overlay:
-        return {"structural_pass":True,"status":"no_admitted_prior_context"}
-    if digest(receipt["selected_english_receipts"])!=overlay["receipt_sha256"]:
-        raise ValueError("Unbound selected context")
-    target=receipt["target_ids"]
-    cp=read(baseline/"translation-review.checkpoint.json")
-    matches=[]
-    for wrapped in cp["records"].values():
-        state=wrapped["record"]
-        for req in state["requests"].values():
-            if req["stage"]=="comparison":
-                p=json.loads(req["messages"][-1]["content"])
-                aliases,rows,members=ex.comparison_ownership(p,req["schema"])
-                if [r["utterance_id"] for r in rows]==target:
-                    matches.append((req,aliases,members))
-    if len(matches)!=1:
-        return {"structural_pass":True,"status":"no_unique_baseline_comparison"}
-    req,aliases,members=matches[0]
-    request={k:deepcopy(req[k]) for k in ("messages","schema")}
-    payload=json.loads(request["messages"][-1]["content"])
-    if payload["recording_context"].get("selected_english_context"):
-        raise ValueError("Expected static baseline")
-    payload["recording_context"]["selected_english_context"]=overlay
-    request["messages"][-1]["content"]=encode(payload)
-    request["messages"][0]["content"]+=pr.CONTEXT_GUIDANCE
-    case={"aliases":aliases,"members":members,"arms":{"overlay":request}}
-    out.mkdir(mode=0o700,exist_ok=False)
-    dump(out/"baseline-request.json",req)
-    dump(out/"overlay-receipts.json",receipt["selected_english_receipts"])
-    return fixed_arm(client,case,"overlay",cfg,out/"actual")
-
-def run(args):
-    verify(args.frozen,args.freeze_sha256)
-    frozen=read(args.frozen)
-    if frozen["schema"]!=SCHEMA or frozen["source_commit"]!=args.expected_commit:
-        raise ValueError("Wrong sealed experiment identity")
-    resource=load_model_resources(args.model_resources).resolve("translation_review",resource_name=args.review_resource)
-    glossary=load_glossary(args.glossary)
-    configs={k:settings(item,resource,glossary) for k,item in frozen["items"].items()}
-    cfg=configs["dotsr"]
-    if any(c.max_tokens!=8192 or c.thinking_budget!=2048 or c.reasoning_effort!="xhigh"
-           or c.model!=cfg.model for c in configs.values()):
-        raise ValueError("Expected retained model/budget contract")
-    for case in frozen["fixed"]:
-        for receipt in case.get("historical",{}).values():
-            req=decode_wire(receipt["wire"][0],"request")
-            if (req["model"]!=cfg.model or req["max_tokens"]!=cfg.max_tokens
-                    or req["thinking"]!={"type":"enabled","budget_tokens":1024}
-                    or req["output_config"]["effort"]!="xhigh"):
-                raise ValueError("Historical model/budget mismatch")
-    out=Path(args.output)
-    out.mkdir(mode=0o700,parents=True,exist_ok=False)
-    results=[]
-    def attempt(path,fn,**identity):
-        try:
-            result=fn()
-        except ResourceLifecycleError:
-            dump(out/f"outcome-{len(results)+1:02d}.json",{**identity,"resource_blocked":True})
-            raise
-        except (OSError,ValueError,TypeError,KeyError,IndexError,AssertionError,httpx.HTTPError) as exc:
-            path.mkdir(mode=0o700,parents=True,exist_ok=True)
-            dump(path/"error.json",{"type":type(exc).__name__,"message":str(exc)[:500]})
-            result={"structural_pass":False,"error":type(exc).__name__}
-        result={**identity,**result}
-        results.append(result)
-        dump(out/f"outcome-{len(results):02d}.json",result)
-        return result
-    with managed_text_client(ModelLifecycle(),resource,timeout_s=600.,
-            reasoning_effort=cfg.reasoning_effort,wire_protocol="ninfer_messages") as client:
-        for i,case in enumerate(frozen["fixed"]):
-            labels=(["centered-simple","centered-assessed"] if case["kind"]=="retained" else
-                    ["interleaved-simple","centered-assessed","centered-simple","interleaved-assessed"])
-            if i%2:
-                labels.reverse()
-            for label in labels:
-                path=out/f"fixed-{i:02d}-{label}"
-                attempt(path,lambda:fixed_arm(client,case,label,cfg,path),phase="fixed",case=i,arm=label)
-            if case["kind"]=="novel":
-                path=out/f"fixed-{i:02d}-combinations"
-                attempt(path,lambda:combinations_arm(client,case,cfg,path),phase="granularity",case=i,arm="explicit_four")
-        case=frozen["contamination"]
-        for label in ("static","contaminated"):
-            path=out/f"contamination-{label}"
-            attempt(path,lambda:fixed_arm(client,case,label,cfg,path),phase="contamination",case="synthetic",arm=label)
-        for name,item in frozen["items"].items():
-            status={}
-            for label in item["arms"]:
-                path=out/f"e2e-{name}-{label}"
-                status[label]=attempt(path,lambda:arm(client,item,configs[name],glossary,path,label),
-                                      phase="e2e",case=name,arm=label)
-            if all(status.get(l,{}).get("structural_pass") for l in ("static","progressive")):
-                path=out/f"pair-{name}"
-                def pair_proof():
-                    proof=verify_pair(out/f"e2e-{name}-static",out/f"e2e-{name}-progressive")
-                    path.mkdir(mode=0o700,exist_ok=False)
-                    dump(path/"proof.json",proof)
-                    return {"structural_pass":True,"same_batch_geometry":proof["same_batch_geometry"]}
-                attempt(path,pair_proof,phase="pair_binding",case=name,arm="actual_delta")
-                if name in NATURAL:
-                    path=out/f"overlay-{name}"
-                    attempt(path,lambda:isolate_overlay(client,item,configs[name],path,
-                        out/f"e2e-{name}-static",out/f"e2e-{name}-progressive"),
-                        phase="fixed_overlay",case=name,arm="overlay")
-    verify(args.frozen,args.freeze_sha256)
-    authenticate_source(args.expected_commit)
-    dump(out/"outcomes.json",{"outcomes":results,"production_admission":False})
-    if not all(r["structural_pass"] for r in results):
-        raise SystemExit(1)
 
 def inspect_job(args):
     root=Path(args.job)
@@ -883,23 +631,310 @@ def inspect_job(args):
         "physical_files":files,"report_api_calls":report["api_calls"]})
 
 
+
+
+def repaired_case(t,old,index,label):
+    case=deepcopy(old["fixed"][index])
+    invalid=case["arms"][label]
+    simple=case["arms"][label.replace("-assessed","-simple")]
+    repaired=assessed_request(simple,case["aliases"])
+    ex.preflight_schema(repaired["schema"])
+    if repaired["messages"]!=invalid["messages"]:
+        raise ValueError("Repair altered frozen semantic input")
+    # Verify the exact historical defect without mutating the historical
+    # object or using a deduplicated malformed request as the new source.
+    rejected=deepcopy(invalid["schema"])
+    props=rejected["properties"]["decisions"]["properties"]
+    if len(props)!=3:
+        raise ValueError("Unexpected missing factorial owner count")
+    for v in props.values():
+        if v["required"]!=["passage_assessment"]*3+["choice","reason"]:
+            raise ValueError("Historical invalid schema differs")
+        v["required"]=["passage_assessment","choice","reason"]
+    if rejected!=repaired["schema"]:
+        raise ValueError("Rebuilt schema differs beyond exact defect")
+    path=f"matched/fixed-{index:02d}-{label}/wire.json"
+    wire=json.loads(member(t,path))
+    if len(wire)!=1 or wire[0]["status"]!=400 or not match_request(decode_wire(wire[0],"request"),invalid):
+        raise ValueError("Missing exact rejected factorial witness")
+    error=decode_wire(wire[0],"response")
+    if "required must contain distinct property names" not in error["error"]["message"]:
+        raise ValueError("Unexpected historical rejection")
+    return {**case,"arms":{"repaired":repaired},"original_failed_request":invalid,
+            "original_failed_wire":wire,"previous_index":index,"previous_label":label}
+
+
+def fixed_allocation(old,index):
+    case=deepcopy(old["fixed"][index])
+    request=case["arms"]["interleaved-simple"]
+    messages,schema=ex.project_owned_messages(request["messages"],case["aliases"])
+    payload=json.loads(messages[-1]["content"])
+    if not any(set(b.get("alternatives",{}))==set(al.CODES) for b in payload["ordered_passage"]):
+        raise ValueError("Expected actual review-only allocation options")
+    return {**case,"kind":"natural_allocation","arms":{"explicit":{"messages":messages,"schema":schema}},
+            "prior_binary_request":request,"previous_index":index}
+
+
+def historical_overlay(t,old,name):
+    root=f"matched/overlay-{name}"
+    base=json.loads(member(t,root+"/baseline-request.json"))
+    receipt=json.loads(member(t,root+"/overlay-receipts.json"))
+    prior_request=json.loads(member(t,root+"/actual/request.json"))
+    prior_wire=json.loads(member(t,root+"/actual/wire.json"))
+    if len(prior_wire)!=1 or prior_wire[0]["status"]!=200 or not match_request(decode_wire(prior_wire[0],"request"),prior_request):
+        raise ValueError("Historical overlay wire mismatch")
+    original=json.loads(base["messages"][-1]["content"])
+    whole=json.loads(prior_request["messages"][-1]["content"])
+    overlay=whole["recording_context"].pop("selected_english_context")
+    if whole!=original or digest(receipt)!=overlay["receipt_sha256"]:
+        raise ValueError("Unbound prior actual selected context")
+    final=json.loads(member(t,f"matched/e2e-{name}-progressive/translated.contract.json"))
+    rows={cu.uid(r):r for r in final["utterances"]}
+    all_ids=[cu.uid(r) for r in old["items"][name]["primary_rows"]]
+    ledger={}
+    for item in receipt:
+        row=rows[item["id"]]
+        if (item["selected_english"]!=row["translated_text"] or item["source_sha256"]!=digest(row["source_text"])
+                or item["primary_sha256"]!=digest(row["machine_translated_text"])
+                or item["proposal_request_sha256"]!=row["translation_review_proposal_request_sha256"]
+                or item["comparison_request_sha256"]!=row.get("translation_review_comparison_request_sha256")):
+            raise ValueError("Historical upstream selection receipt mismatch")
+        if item["basis"]=="comparatively_selected":
+            if row["translation_review_status"]!="corrected":
+                raise ValueError("Historical anchor not selected")
+            ledger[item["id"]]={**item,"source_text":row["source_text"],
+                "primary_english":row["machine_translated_text"],
+                "terms":row.get("translation_review_discourse_terms",[])}
+    aliases,targets,members=ex.comparison_ownership(original,base["schema"])
+    indices=[all_ids.index(r["utterance_id"]) for r in targets]
+    if indices!=list(range(indices[0],indices[-1]+1)):
+        raise ValueError("Noncontiguous fixed overlay targets")
+    result=pr.freeze_context(original["recording_context"],ledger,all_ids,indices[0],indices[-1]+1,160000)
+    case={"kind":"historical_overlay","recording":name,"aliases":aliases,"members":members,
+          "static_request":base,"prior_full_overlay_request":prior_request,
+          "prior_full_overlay_wire":prior_wire,"prior_receipts":receipt,"selective_snapshot":result}
+    if result["projection"] is None:
+        return {**case,"arms":{},"status":"no_relevant_prior_contrast"}
+    request={k:deepcopy(base[k]) for k in ("messages","schema")}
+    original["recording_context"]=pr.apply_snapshot(original["recording_context"],result,
+        ledger,all_ids,indices[0],indices[-1]+1,160000)
+    request["messages"][-1]["content"]=encode(original)
+    request["messages"][0]["content"]+=pr.CONTEXT_GUIDANCE
+    return {**case,"arms":{"selective":request}}
+
+
+def prepare_item(data,ranges):
+    source=deepcopy(data["source_contract"])
+    rows=deepcopy(data["primary_rows"])
+    validate_interpretation(source)
+    if row_projection(rows)!=row_projection(source["utterances"]) or any(
+            r["translated_text"]!=r["machine_translated_text"] for r in rows):
+        raise ValueError("Source/primary mismatch")
+    ids=[f"event-{i:05d}" for start,end in ranges for i in range(start,end+1)]
+    if [cu.uid(r) for r in rows if cu.uid(r) in ids]!=ids:
+        raise ValueError("Predeclared cohort missing")
+    selected=set(ids)
+    candidate=cu.bind_review_passages(rows)
+    for group in cu.groups(candidate):
+        if len(group)>1:
+            members={cu.uid(candidate[i]) for i in group}
+            if members&selected and not members<=selected:
+                raise ValueError("Predeclared cohort crosses pair")
+            if not members&selected and cu.is_review_passage(candidate[group[0]].get("translation_unit_candidate")):
+                for i in group:
+                    candidate[i].pop("translation_unit_candidate")
+    cu.groups(candidate)
+    if not any(cu.is_review_passage(r.get("translation_unit_candidate")) for r in candidate):
+        raise ValueError("No predeclared review-only pairs")
+    return {"source_contract":source,"primary_rows":rows,"candidate_rows":candidate,
+            "historical_review":data["historical_review"],"target_ids":ids,"exposure":"development_exposed"}
+
+
+def freeze(args):
+    verify(args.archive,ARCHIVE_SHA)
+    with tarfile.open(args.archive,"r:gz") as t:
+        raw=member(t,"frozen.json")
+        if hashlib.sha256(raw).hexdigest()!=FREEZE_SHA:
+            raise ValueError("Wrong preceding freeze")
+        old=json.loads(raw)
+        if old["source_commit"]!=OLD_HEAD or old["schema"]!="nemovox-progressive-qualification/v1":
+            raise ValueError("Wrong preceding experiment")
+        repaired=[repaired_case(t,old,i,label) for i in (4,5)
+                  for label in ("interleaved-assessed","centered-assessed")]
+        fixed=[fixed_allocation(old,i) for i in (0,1)]
+        overlays=[historical_overlay(t,old,n) for n in NATURAL]
+    items={n:prepare_item(old["items"][n],ranges) for n,ranges in NATURAL.items()}
+    contamination=contamination_case(items["dotsr"]["historical_review"])
+    frozen={"schema":SCHEMA,"source_commit":args.expected_commit,"archive_sha256":ARCHIVE_SHA,
+            "previous_freeze_sha256":FREEZE_SHA,"repaired":repaired,"fixed":fixed,
+            "overlays":overlays,"items":items,"contamination":contamination}
+    for case in [*repaired,*fixed,*overlays,contamination]:
+        for req in case["arms"].values():
+            ex.preflight_schema(req["schema"])
+    dump(args.output,frozen)
+    print(json.dumps({"freeze_sha256":sha(args.output),"repaired_calls":len(repaired),
+        "fixed_calls":len(fixed),"selective_overlay_calls":sum(bool(c["arms"]) for c in overlays),
+        "contamination_calls":2,"natural_arms":6}))
+
+
+def run(args):
+    verify(args.frozen,args.freeze_sha256)
+    frozen=read(args.frozen)
+    if frozen["schema"]!=SCHEMA or frozen["source_commit"]!=args.expected_commit:
+        raise ValueError("Wrong sealed experiment identity")
+    resource=load_model_resources(args.model_resources).resolve("translation_review",resource_name=args.review_resource)
+    glossary=load_glossary(args.glossary)
+    configs={k:settings(item,resource,glossary) for k,item in frozen["items"].items()}
+    cfg=configs["dotsr"]
+    if any(c.max_tokens!=8192 or c.thinking_budget!=2048 or c.reasoning_effort!="xhigh"
+           or c.model!=cfg.model for c in configs.values()):
+        raise ValueError("Unexpected actual retained review configuration")
+    out=Path(args.output)
+    out.mkdir(mode=0o700,parents=True,exist_ok=False)
+    results=[]
+    def attempt(path,fn,**identity):
+        try:
+            result=fn()
+        except ResourceLifecycleError:
+            dump(out/f"outcome-{len(results)+1:02d}.json",{**identity,"resource_blocked":True})
+            raise
+        except (OSError,ValueError,TypeError,KeyError,IndexError,AssertionError,httpx.HTTPError) as exc:
+            path.mkdir(mode=0o700,parents=True,exist_ok=True)
+            dump(path/"error.json",{"type":type(exc).__name__,"message":str(exc)[:500]})
+            result={"structural_pass":False,"error":type(exc).__name__}
+        result={**identity,**result}
+        results.append(result)
+        dump(out/f"outcome-{len(results):02d}.json",result)
+        return result
+    with managed_text_client(ModelLifecycle(),resource,timeout_s=600.,
+            reasoning_effort=cfg.reasoning_effort,wire_protocol="ninfer_messages") as client:
+        for phase in ("repaired","fixed","overlays"):
+            for i,case in enumerate(frozen[phase]):
+                if not case["arms"]:
+                    result={"phase":phase,"case":i,"structural_pass":True,"status":case["status"]}
+                    results.append(result)
+                    dump(out/f"outcome-{len(results):02d}.json",result)
+                    continue
+                label,=case["arms"]
+                path=out/f"{phase}-{i:02d}"
+                attempt(path,lambda:fixed_arm(client,case,label,cfg,path),phase=phase,case=i,arm=label)
+        case=frozen["contamination"]
+        for label in ("static","contaminated"):
+            path=out/f"contamination-{label}"
+            attempt(path,lambda:fixed_arm(client,case,label,cfg,path),phase="contamination",arm=label)
+        for name,item in frozen["items"].items():
+            order=["baseline","pair_static","selective"] if name=="dotsr" else ["selective","pair_static","baseline"]
+            results_by_arm={}
+            for label in order:
+                path=out/f"e2e-{name}-{label}"
+                results_by_arm[label]=attempt(path,lambda:arm(client,item,configs[name],glossary,path,label),
+                                             phase="natural",case=name,arm=label)
+            if all(results_by_arm.get(l,{}).get("structural_pass") for l in ("pair_static","selective")):
+                path=out/f"pair-{name}"
+                def prove():
+                    proof=verify_pair(out/f"e2e-{name}-pair_static",out/f"e2e-{name}-selective")
+                    path.mkdir(mode=0o700)
+                    dump(path/"proof.json",proof)
+                    return {"structural_pass":True}
+                attempt(path,prove,phase="context_isolation",case=name)
+    verify(args.frozen,args.freeze_sha256)
+    authenticate_source(args.expected_commit)
+    dump(out/"outcomes.json",{"outcomes":results,"production_admission":False})
+    if not all(r["structural_pass"] for r in results):
+        raise SystemExit(1)
+
+
+def fresh_freeze(args):
+    """All actual native occurrences, no output-based selection. Compare
+    same primary and source against accepted static #52 after ordinary CLI.
+    The actual CLI job was predeclared by input content hash before inference.
+    """
+    root=Path(args.job)
+    source=read(root/"refined.contract.json")
+    translated=read(root/"translated.contract.json")
+    if (source["source"]["content_sha256"]!=args.media_sha256 or
+            translated["source"]["content_sha256"]!=args.media_sha256
+            or translated["translation_review"]["status"]!="completed"
+            or translated["translation"].get("errors")):
+        raise ValueError("Fresh ordinary source/MT/review incomplete")
+    validate_interpretation(source)
+    rows=[]
+    for r in translated["utterances"]:
+        row={k:deepcopy(v) for k,v in r.items() if not k.startswith(("translation_review","translation_comparison","translation_comparative_review"))}
+        row["translated_text"]=row["machine_translated_text"]
+        if cu.is_review_passage(row.get("translation_unit_candidate")):
+            row.pop("translation_unit_candidate")
+        row["translation_unit"]=cu.selected_unit([row],jointly_adjudicated=False)
+        rows.append(row)
+    if row_projection(rows)!=row_projection(source["utterances"]):
+        raise ValueError("Fresh static source differs from actual native input")
+    cu.groups(rows)
+    item={"source_contract":source,"primary_rows":rows,"historical_review":translated["translation_review"],
+          "target_ids":[cu.uid(r) for r in rows],"exposure":"operator_predeclared_distinct_recording"}
+    dump(args.output,{"schema":SCHEMA+"/fresh","source_commit":args.expected_commit,
+        "media_sha256":args.media_sha256,"candidate_contract_sha256":sha(root/"translated.contract.json"),
+        "item":item})
+    print(json.dumps({"freeze_sha256":sha(args.output),"occurrences":len(rows)}))
+
+
+def fresh_control(args):
+    verify(args.frozen,args.freeze_sha256)
+    data=read(args.frozen)
+    if data["schema"]!=SCHEMA+"/fresh" or data["source_commit"]!=args.expected_commit:
+        raise ValueError("Wrong fresh control freeze")
+    item=data["item"]
+    resource=load_model_resources(args.model_resources).resolve("translation_review",resource_name=args.review_resource)
+    glossary=load_glossary(args.glossary)
+    cfg=settings(item,resource,glossary)
+    with managed_text_client(ModelLifecycle(),resource,timeout_s=600.,
+            reasoning_effort=cfg.reasoning_effort,wire_protocol="ninfer_messages") as client:
+        result=arm(client,item,cfg,glossary,Path(args.output),"baseline")
+    dump(Path(args.output)/"outcome.json",result)
+    if not result["structural_pass"]:
+        raise SystemExit(1)
+
+
+def capture_cli(args):
+    """Invoke the actual public CLI with unchanged arguments, capture native
+    request entities; no headers/credentials. Host owns actual worker calls.
+    """
+    from nvidia_transcribe.cli import main as cli_main
+    out=Path(args.output)
+    out.mkdir(mode=0o700,parents=True,exist_ok=False)
+    if not args.cli_args or args.cli_args[0]!="--":
+        raise ValueError("Expected -- followed by ordinary CLI argv")
+    wire=[]
+    try:
+        with capture(wire):
+            result=cli_main(args.cli_args[1:])
+        dump(out/"exit.json",{"exit":result})
+    finally:
+        dump(out/"wire.json",wire)
+    if result:
+        raise SystemExit(result)
+
+
 def main():
     p=argparse.ArgumentParser()
     sub=p.add_subparsers(dest="mode",required=True)
-    for name,fields in (("freeze",("archive","output")),("run",("frozen","freeze-sha256","model-resources","output"))):
+    for name,fields in (("freeze",("archive","output")),("run",("frozen","freeze-sha256","model-resources","output")),
+                        ("fresh-freeze",("job","media-sha256","output")),
+                        ("fresh-control",("frozen","freeze-sha256","model-resources","output")),
+                        ("inspect-job",("job","output")),("capture-cli",("output",))):
         cmd=sub.add_parser(name)
         cmd.add_argument("--expected-commit",required=True)
         for field in fields:
             cmd.add_argument("--"+field,required=True)
-        if name=="run":
+        if name in ("run","fresh-control"):
             cmd.add_argument("--review-resource")
             cmd.add_argument("--glossary")
-    inspect=sub.add_parser("inspect-job")
-    for field in ("expected-commit","job","output"):
-        inspect.add_argument("--"+field,required=True)
+        if name=="capture-cli":
+            cmd.add_argument("cli_args",nargs=argparse.REMAINDER)
     args=p.parse_args()
     authenticate_source(args.expected_commit)
-    {"freeze":freeze,"run":run,"inspect-job":inspect_job}[args.mode](args)
+    {"freeze":freeze,"run":run,"fresh-freeze":fresh_freeze,"fresh-control":fresh_control,
+     "inspect-job":inspect_job,"capture-cli":capture_cli}[args.mode](args)
+
 
 if __name__=="__main__":
     main()

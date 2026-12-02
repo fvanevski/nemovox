@@ -2021,7 +2021,11 @@ def review_translated_utterances(
         **({"translation_unit_schema": connected_units.SCHEMA,
             "connected_candidate_count": sum(len(g) > 1 for g in partitions),
             "jointly_adjudicated_count": len({r["translation_unit"]["unit_id"] for r in out
-                if (r.get("translation_unit") or {}).get("selection") == "jointly_adjudicated"})}
+                if (r.get("translation_unit") or {}).get("selection") == "jointly_adjudicated"}),
+            "review_passage_candidate_count":sum(len(g)>1 and connected_units.is_review_passage(
+                out[g[0]].get("translation_unit_candidate")) for g in partitions),
+            "review_passage_selected_count":len({r["translation_unit"]["unit_id"] for r in out
+                if (r.get("translation_unit") or {}).get("selection")==connected_units.PASSAGE_SELECTION})}
            if native_review else {}),
         **({"recording_context_sha256": recording_context.identity,
             "recording_context_receipts": context_receipts, "discourse_terms": discourse_ledger,
