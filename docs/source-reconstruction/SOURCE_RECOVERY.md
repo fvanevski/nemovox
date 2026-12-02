@@ -371,44 +371,57 @@ COMMANDS_MATCH_HANDOFF: yes|no
 
 Return directly to Central in chat, not only in a file. Use events: [] when none.
 
-## Progressive selected-English context and alternative-centered comparison (#53 experimental candidate)
+## Selective progressive contrasts and explicit complete review allocations (#53 experimental candidate)
 
-The accepted immutable bilingual recording context remains the evidence
-foundation. After a completed native group passes existing proposal,
-comparison, uncertainty and complete-allocation rollback predicates, the
-reviewer can expose its selected English to subsequent review batches.
-The overlay is explicitly prior fallible selection, not source truth,
-independent corroboration or calibrated confidence. A rejected, deferred,
-incomplete, unresolved-source or rolled-back group is not an anchor.
-Proposal/primary agreement and comparative selection have distinct bases.
-Actual completed prior decisions can be used across the recording; current
-targets and unreviewed alternatives cannot enter the overlay. The current
-production candidate retains chronological review order.
+Immutable native source, primary MT, existing recovery and the complete
+bilingual recording context remain authoritative. The preceding unrestricted
+selected-English overlay failed natural semantic qualification; the candidate
+retains authenticated progressive snapshot machinery but replaces whole-cue
+projection with target-linked translation contrasts. Only actually corrected,
+locally finalizable decisions can supply a contrast. Use exact repeated
+source spans (with offsets in both occurrences) plus an existing validated
+term nomination, or a bounded localized edit in the actual primary/selected
+English. Multiple-edit cues require a unique localized contrast with an
+additional exact target-primary surface match. These are relevance links,
+not proven bilingual alignments, sense identity, grammatical facts or
+independent corroboration. If no usable link or byte allowance exists,
+abstain from projection, retain the immutable full/bounded source+primary
+context, and report coverage. Source grammar and evidence prevail over
+prior selection. Previously admitted batch snapshots remain immutable on
+continuation; cited selection changes/missing dependencies fail closed.
+New policy identity distinguishes previous experiments; no silent migration.
+Normal review order remains chronological. No mandatory new call.
 
-The overlay is bounded within the existing recording context UTF-8 byte
-allowance without evicting immutable dialogue. Report omissions; actual
-native tokenizer, cache and context-window use are separate measurements.
-Each batch freezes the exact selected-context projection and provenance
-receipts alongside the existing term/scene/caption snapshot. On compatible
-continuation, new upstream selections do not expand previously admitted
-contexts; a missing or changed cited selection invalidates that dependent
-snapshot before inference. Replay validates actual transmitted context.
-New policy identity separates prior static native progress; this is not a
-silent migration, and old completed artifacts are not rewritten. A fresh
-ordinary job or explicit compatible current-version review is required for
-the candidate. Current zero-call continuation and offline rendering remain
-required.
+The previously investigated punctuation-only, same-speaker, consecutive
+two-occurrence review-only nomination is restored after primary MT, without
+changing the existing joint-Riva path or other protected geometry/source
+constraints. It is an interpretation opportunity, not acoustic/turn
+authority or joint MT. For a changed review-only pair the actual comparator
+receives every complete feasible allocation of its existing primary and
+proposed strings (00,01,10,11). Each exact ordered allocation is verified
+against the canonical constituent rows and keyed owner before inference
+and during continuation. The raw categorical choice and selected complete
+allocation remain distinct from derived per-member decisions. A retained
+primary member has explicit status; a nonselected erroneous proposal
+does not trigger a selected-member veto. All selected changes still pass
+existing polarity, uncertainty and complete-allocation guards. If any
+selected member fails, the entire affected allocation rolls back, not an
+unevaluated hybrid. Selected review-only groups have passage_adjudicated
+status, never the old jointly_adjudicated display merge/redistribution
+privileges. Offline validation rechecks exact allocation receipts. Ordinary
+singletons and existing Riva candidates retain binary #52 selection.
+The centered presentation remains scoped to atomic owners.
 
-For existing valid atomic comparisons the wire now stores source
-constituents once, with separately labeled complete ordered original and
-proposal allocations. Each allocation member carries its exact occurrence
-ID and English. The canonical #52 parser reconstructs and validates the
-exact same ordered rows, keyed owners and complete allocations. Singletons
-and read-only rows retain their existing wire shape. This is a lossless
-presentation change, not broader grouping, joint MT, new source admission,
-third translation or additional display authority. Current batch identity
-binds the changed representation. The experimental runner uses controlled
-ablations only; neither the retired structured-assessment response nor the
-explicit four-allocation diagnostic is a production policy. Promotion of
-any component depends on comparative semantic utility and safe context
-propagation, not merely correct receipts.
+Per-owner response schema values are independent objects. The current
+comparison schema and repaired historical assessed diagnostic schemas
+must pass a local closed-object/enum preflight (not a general provider
+compatibility guarantee). Structured-assessment rehabilitation is a
+diagnostic completion of four previously ungenerated factorial cells,
+not a production requirement. The preceding invalid requests and all
+valid historical cells remain in exact history. Current qualification
+runner replaces the previous campaign, whose handoff is archived at
+8d76337e4b6748b7c45db69128a13cda5ed5c7ab. No generalized scheduling,
+automatic lexical alignment, acoustic acquisition, global glossary or
+reference-based source rewrite. Promotion depends on actual representative
+semantic utility, no new material regression, current exact-head verification
+and bounded ordinary path. Partial component dispositions are independent.
