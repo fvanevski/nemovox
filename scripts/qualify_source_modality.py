@@ -399,7 +399,7 @@ def review_labels(review, plan):
     return labels
 
 
-def score(root, plan_sha, reviews, output):
+def verified_plan(root, plan_sha):
     root = Path(root)
     plan_path = root / "private/plan.json"
     if sha(plan_path) != plan_sha:
@@ -421,6 +421,12 @@ def score(root, plan_sha, reviews, output):
             item = v[role]
             if sha(root / "listen" / item["name"]) != item["sha256"]:
                 raise ValueError("Listening audio changed")
+    return plan, report_path
+
+
+def score(root, plan_sha, reviews, output):
+    root = Path(root)
+    plan, report_path = verified_plan(root, plan_sha)
     docs = [a.read(p) for p in reviews]
     by_observer = [review_labels(d, plan) for d in docs]
     if len({d["observer"].strip().casefold() for d in docs}) != len(docs):
@@ -468,6 +474,88 @@ def score(root, plan_sha, reviews, output):
             "assisted_arms": "not independently exercised; contrasts are nomination diagnostics only"})
 
 
+def assisted(prior, root, plan_sha, confirmation_path, evaluator_path, output):
+    """Optional genuinely separate input observer and blinded outcome observer.
+
+    This is a conditional assisted experiment, not an automatic eligibility
+    mechanism. Distinct identifiers alone do not prove independence.
+    """
+    prior, root, output = Path(prior), Path(root), Path(output)
+    verify_prior(prior)
+    plan, report_path = verified_plan(root, plan_sha)
+    input_doc = a.read(confirmation_path)
+    outcome_doc = a.read(evaluator_path)
+    if (input_doc["observer"].strip().casefold() == outcome_doc["observer"].strip().casefold()
+            or sha(confirmation_path) == sha(evaluator_path)):
+        raise ValueError("Confirmation and evaluation require distinct observers")
+    input_labels = review_labels(input_doc, plan)
+    # Validate outcome binding, but do not use outcomes in candidate decisions.
+    evaluation = review_labels(outcome_doc, plan)
+    input_digest = sha(confirmation_path)
+    review_artifact = {"schema": SCHEMA, "pack_id": plan["pack_id"],
+                       "confirmation_sha256": input_digest,
+                       "observer": input_doc["observer"], "qualification": input_doc["qualification"]}
+    output.mkdir(mode=0o700)
+    a.write(output / "confirmation-binding.json", review_artifact)
+    report = a.read(report_path)
+    confirmed_cases = []
+    for case in report["cases"]:
+        cid = case["case_id"]
+        if cid in {"dotsr14", "control_es", "control_ja"}:
+            data = load_case(prior, case)
+            raw = root / "private" / (cid + "-activity.json")
+            if raw.is_file():
+                data["activity"] = a.read(raw)
+        else:
+            data = {name: a.read(root / "private" / ("extra-" + name + ".json"))
+                    for name in ("contract", "recording", "config", "activity", "observations")
+                    if (root / "private" / ("extra-" + name + ".json")).is_file()}
+        native, tracks, duration = a.admit(data["contract"], data["recording"], data.get("activity"))
+        by_id = {r["id"]: r for r in data["contract"]["utterances"]}
+        positives = []
+        for item in input_labels:
+            if item["case_id"] != cid or item["label"] != "song_only_ineligible":
+                continue
+            uid = item["occurrence_id"]
+            row = by_id[uid]
+            positives.append({"occurrence_id": uid,
+                              "interval": [row["source_start"], row["source_end"]],
+                              "modality": "song_only_ineligible", "source_only": True,
+                              "method": "blinded direct listening and occurrence linkage",
+                              "observer": input_doc["observer"], "artifact_sha256": input_digest})
+        doc = {"schema": "nemovox-source-modality-observation/v1",
+               "audio_sha256": data["recording"]["native_dialogue"]["audio_sha256"],
+               "observations": positives}
+        admitted = a.admit_confirmations(doc, data["recording"], data["contract"]["utterances"])
+        a.write(output / (cid + "-confirmations.json"), doc)
+        ledger = decisions(data["contract"]["utterances"], tracks=tracks, duration=duration,
+                           native_rows=native, confirmations=admitted)
+        updated = {**case, "decision_ledger": ledger, "arms": dict(case["arms"]),
+                   "confirmation_count": len(positives)}
+        for name in ("confirmed", "source_confirmed"):
+            exclusion = {x["occurrence_id"] for x in ledger if x["arms"][name]}
+            matches = [arm for arm in updated["arms"].values()
+                       if arm.get("status") == "executed" and arm.get("structural_pass") is True
+                       and set(arm["excluded"]) == exclusion]
+            updated["arms"][name] = (matches[0] if matches else
+                physical_arm(case, name, data, exclusion, output / "render" / cid))
+        confirmed_cases.append(updated)
+    # Seal actual assisted outputs and decision inventory before outcome score.
+    assisted_freeze = digest({"a2_freeze": plan["a2_freeze_sha256"], "input": input_digest,
+                              "ledgers": [c["decision_ledger"] for c in confirmed_cases],
+                              "outputs": [{n: c["arms"][n]["first"]["output_sha256"]
+                                           for n in ("confirmed", "source_confirmed")} for c in confirmed_cases]})
+    a.write(output / "assisted-report.json", {**report, "freeze_sha256": assisted_freeze,
+                                            "cases": confirmed_cases})
+    a.write(output / "evaluator-labels.json", {"schema": "nemovox-delivery-evaluation/v1",
+                "freeze_sha256": assisted_freeze, "labels": evaluation})
+    a.score(output / "assisted-report.json", output / "evaluator-labels.json", output / "score.json")
+    a.write(output / "assisted-receipt.json", {"freeze_sha256": assisted_freeze,
+            "confirmation_sha256": input_digest, "evaluator_sha256": sha(evaluator_path),
+            "confirmation_observer": input_doc["observer"], "outcome_observer": outcome_doc["observer"],
+            "note": "Observer competence and actual independence require Central adjudication; not inferred from identifiers."})
+
+
 def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
@@ -487,13 +575,22 @@ def main():
     s.add_argument("--plan-sha256", required=True)
     s.add_argument("--review", required=True, type=Path, action="append")
     s.add_argument("--output", required=True, type=Path)
+    z = sub.add_parser("assisted")
+    z.add_argument("--prior", required=True, type=Path)
+    z.add_argument("--packet", required=True, type=Path)
+    z.add_argument("--plan-sha256", required=True)
+    z.add_argument("--confirmation", required=True, type=Path)
+    z.add_argument("--evaluator", required=True, type=Path)
+    z.add_argument("--output", required=True, type=Path)
     args = p.parse_args()
     if args.command == "unpack":
         unpack(args.archive, args.output)
     elif args.command == "prepare":
         prepare(args.prior, args.media_map, args.activity_map, args.output, args.expected_commit, args.extra_spec)
-    else:
+    elif args.command == "score":
         score(args.packet, args.plan_sha256, args.review, args.output)
+    else:
+        assisted(args.prior, args.packet, args.plan_sha256, args.confirmation, args.evaluator, args.output)
 
 
 if __name__ == "__main__":
