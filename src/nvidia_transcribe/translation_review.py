@@ -1221,6 +1221,12 @@ def review_translated_utterances(
                 "advisory_discourse_terms": terms, "advisory_scene_observations":scenes,
                 "caption_context":caption_context,
                 "inference_context_sha256":state["context_sha256"],
+                **({"progressive_context_policy":context_policy,
+                    "eligible_prior_selected_count":state["snapshot"]["selected_context"]["eligible_prior_count"],
+                    "progressive_context_status":("projected" if progressive_context else
+                        "omitted_by_context_budget" if state["snapshot"]["selected_context"]["eligible_prior_count"] else
+                        "no_prior_admitted_selection")} if context_policy else {}),
+                **({"comparison_representation":alternative_policy} if alternative_policy else {}),
                 **({"selected_english_context":global_context["selected_english_context"],
                     "selected_english_receipts":[deepcopy(selected_context_ledger[x[0]])
                         for x in global_context["selected_english_context"]["dialogue"]]}

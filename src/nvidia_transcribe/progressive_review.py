@@ -118,7 +118,7 @@ def context_policy():
 def freeze_context(global_context, ledger, all_ids, start, end, max_bytes):
     enriched=extend_context(global_context,ledger,all_ids,start,end,max_bytes)
     projection=enriched.get("selected_english_context")
-    return {"projection":projection,
+    return {"projection":projection,"eligible_prior_count":len(ledger),
             "receipts":[deepcopy(ledger[r[0]]) for r in projection["dialogue"]] if projection else []}
 
 
@@ -130,11 +130,13 @@ def apply_snapshot(global_context, frozen, ledger, all_ids, start, end, max_byte
     Verify the actual selected-context receipt projection before using any
     proposal/comparison record, without treating a digest as semantic truth.
     """
-    if not isinstance(frozen,dict) or set(frozen)!={"projection","receipts"}:
+    if not isinstance(frozen,dict) or set(frozen)!={"projection","receipts","eligible_prior_count"}:
         raise ValueError("Invalid progressive context snapshot")
     projection,receipts=frozen["projection"],frozen["receipts"]
-    if not isinstance(receipts,list):
-        raise ValueError("Invalid progressive context receipts")
+    count=frozen["eligible_prior_count"]
+    if (not isinstance(receipts,list) or type(count) is not int
+            or not len(receipts)<=count<=len(all_ids)-(end-start)):
+        raise ValueError("Invalid progressive context receipts or coverage")
     if projection is None:
         if receipts:
             raise ValueError("Unbound progressive context receipts")
@@ -148,8 +150,7 @@ def apply_snapshot(global_context, frozen, ledger, all_ids, start, end, max_byte
                            all_ids,start,end,max_bytes).get("selected_english_context")
     if not rebuilt:
         raise ValueError("Invalid progressive context budget or membership")
-    count=projection.get("eligible_prior_occurrences")
-    if type(count) is not int or count<len(receipts) or count>len(all_ids):
+    if projection.get("eligible_prior_occurrences")!=count:
         raise ValueError("Invalid progressive context coverage")
     rebuilt.update(eligible_prior_occurrences=count,
                    coverage="complete" if count==len(receipts) else "bounded")

@@ -370,3 +370,45 @@ COMMAND_SHAPE_FRICTION:
 COMMANDS_MATCH_HANDOFF: yes|no
 
 Return directly to Central in chat, not only in a file. Use events: [] when none.
+
+## Progressive selected-English context and alternative-centered comparison (#53 experimental candidate)
+
+The accepted immutable bilingual recording context remains the evidence
+foundation. After a completed native group passes existing proposal,
+comparison, uncertainty and complete-allocation rollback predicates, the
+reviewer can expose its selected English to subsequent review batches.
+The overlay is explicitly prior fallible selection, not source truth,
+independent corroboration or calibrated confidence. A rejected, deferred,
+incomplete, unresolved-source or rolled-back group is not an anchor.
+Proposal/primary agreement and comparative selection have distinct bases.
+Actual completed prior decisions can be used across the recording; current
+targets and unreviewed alternatives cannot enter the overlay. The current
+production candidate retains chronological review order.
+
+The overlay is bounded within the existing recording context UTF-8 byte
+allowance without evicting immutable dialogue. Report omissions; actual
+native tokenizer, cache and context-window use are separate measurements.
+Each batch freezes the exact selected-context projection and provenance
+receipts alongside the existing term/scene/caption snapshot. On compatible
+continuation, new upstream selections do not expand previously admitted
+contexts; a missing or changed cited selection invalidates that dependent
+snapshot before inference. Replay validates actual transmitted context.
+New policy identity separates prior static native progress; this is not a
+silent migration, and old completed artifacts are not rewritten. A fresh
+ordinary job or explicit compatible current-version review is required for
+the candidate. Current zero-call continuation and offline rendering remain
+required.
+
+For existing valid atomic comparisons the wire now stores source
+constituents once, with separately labeled complete ordered original and
+proposal allocations. Each allocation member carries its exact occurrence
+ID and English. The canonical #52 parser reconstructs and validates the
+exact same ordered rows, keyed owners and complete allocations. Singletons
+and read-only rows retain their existing wire shape. This is a lossless
+presentation change, not broader grouping, joint MT, new source admission,
+third translation or additional display authority. Current batch identity
+binds the changed representation. The experimental runner uses controlled
+ablations only; neither the retired structured-assessment response nor the
+explicit four-allocation diagnostic is a production policy. Promotion of
+any component depends on comparative semantic utility and safe context
+propagation, not merely correct receipts.

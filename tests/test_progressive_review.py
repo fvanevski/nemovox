@@ -172,3 +172,14 @@ def test_adversarial_overlay_uses_actual_injected_selection_only():
     assert case["injected_upstream_selection"]["translation_review_status"]=="corrected"
     assert case["injected_upstream_selection"]["translated_text"]!=case["injected_upstream_selection"]["machine_translated_text"]
     assert case["arms"]["static"]["schema"]==case["arms"]["contaminated"]["schema"]
+
+
+def test_context_budget_records_omission_without_removing_source():
+    source=rows()
+    ids=[r["id"] for r in source]
+    context=RecordingContext(source,"bilingual",1024).for_targets(1,2)
+    a={"id":ids[0],"selected_english":"x"*5000,"basis":"comparatively_selected"}
+    snap=pr.freeze_context(context,{ids[0]:a},ids,1,2,1024)
+    assert snap["projection"] is None and snap["receipts"]==[]
+    assert snap["eligible_prior_count"]==1
+    assert pr.apply_snapshot(context,snap,{ids[0]:a},ids,1,2,1024)==context

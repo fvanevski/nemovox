@@ -57,7 +57,7 @@ CONTROLS={
          ["The nurse called the surgeon.","He waited outside."],"proposal","10")],
     "zh":[
         (["除非拿到通行证。","否则不得过桥。"],
-         ["Unless you get the pass.","Otherwise you must cross the bridge."],
+         ["If you get the pass.","Otherwise you must cross the bridge."],
          ["Unless you have the pass","you must not cross the bridge."],"proposal","11"),
         (["请把药交给护士。","三天后再来。"],
          ["Please give the medicine to the nurse.","Come back in five days."],
@@ -691,6 +691,44 @@ def arm(client,item,cfg,glossary,out,label):
     finally:
         dump(out/"wire.json",wire)
 
+def verify_pair(baseline,candidate):
+    def initial(path):
+        cp=read(path/"translation-review.checkpoint.json")
+        requests={}
+        for wrapped in cp["records"].values():
+            state=wrapped["record"]
+            req=state["requests"].get(state.get("proposal_request_sha256"))
+            if req:
+                p=json.loads(req["messages"][-1]["content"])
+                ids=tuple(t["utterance_id"] for t in p["target_utterances"])
+                if ids in requests:
+                    raise ValueError("Duplicate actual proposal cohort")
+                requests[ids]=(req,p)
+        return requests
+    a,b=initial(baseline),initial(candidate)
+    common=[]
+    for ids in a.keys()&b.keys():
+        old,pa=a[ids]
+        new,pb=b[ids]
+        ctx=deepcopy(pb["recording_context"])
+        selected=ctx.pop("selected_english_context",None)
+        if ctx!=pa["recording_context"] or pb["target_utterances"]!=pa["target_utterances"]:
+            raise ValueError("Paired actual proposal changed immutable context or targets")
+        common.append({"target_ids":list(ids),"overlay":bool(selected),
+            "same_schema":old["schema"]==new["schema"],
+            "same_request":old["messages"]==new["messages"] and old["schema"]==new["schema"],
+            "same_response":old["response"]==new["response"]})
+    same_geometry=set(a)==set(b)
+    if same_geometry and a and next(iter(a))==next(iter(b)):
+        old=a[next(iter(a))][0]
+        new=b[next(iter(b))][0]
+        if old["messages"]!=new["messages"] or old["schema"]!=new["schema"]:
+            raise ValueError("First paired request changed before any selected context existed")
+    return {"common_batches":common,"same_batch_geometry":same_geometry,
+            "baseline_batches":[list(ids) for ids in a],"candidate_batches":[list(ids) for ids in b],
+            "note":"Later actual proposals/terms may differ because preceding decisions differ; fixed overlay isolates selection."}
+
+
 def isolate_overlay(client,item,cfg,out,baseline,progressive):
     """Predeclared last natural batch, exact baseline comparison, only add
     the actual completed progressive arm's prior context. No new proposal.
@@ -787,16 +825,62 @@ def run(args):
                 path=out/f"e2e-{name}-{label}"
                 status[label]=attempt(path,lambda:arm(client,item,configs[name],glossary,path,label),
                                       phase="e2e",case=name,arm=label)
-            if name in NATURAL and all(status.get(l,{}).get("structural_pass") for l in ("static","progressive")):
-                path=out/f"overlay-{name}"
-                attempt(path,lambda:isolate_overlay(client,item,configs[name],path,
-                    out/f"e2e-{name}-static",out/f"e2e-{name}-progressive"),
-                    phase="fixed_overlay",case=name,arm="overlay")
+            if all(status.get(l,{}).get("structural_pass") for l in ("static","progressive")):
+                path=out/f"pair-{name}"
+                def pair_proof():
+                    proof=verify_pair(out/f"e2e-{name}-static",out/f"e2e-{name}-progressive")
+                    path.mkdir(mode=0o700,exist_ok=False)
+                    dump(path/"proof.json",proof)
+                    return {"structural_pass":True,"same_batch_geometry":proof["same_batch_geometry"]}
+                attempt(path,pair_proof,phase="pair_binding",case=name,arm="actual_delta")
+                if name in NATURAL:
+                    path=out/f"overlay-{name}"
+                    attempt(path,lambda:isolate_overlay(client,item,configs[name],path,
+                        out/f"e2e-{name}-static",out/f"e2e-{name}-progressive"),
+                        phase="fixed_overlay",case=name,arm="overlay")
     verify(args.frozen,args.freeze_sha256)
     authenticate_source(args.expected_commit)
     dump(out/"outcomes.json",{"outcomes":results,"production_admission":False})
     if not all(r["structural_pass"] for r in results):
         raise SystemExit(1)
+
+def inspect_job(args):
+    root=Path(args.job)
+    contract=read(root/"translated.contract.json")
+    validate_interpretation(contract)
+    rows=contract["utterances"]
+    cu.validate_selected_units(rows,require_complete=True)
+    report=contract["translation_review"]
+    cp=read(root/"translation-review.checkpoint.json")
+    if cp["schema"]!=ex.SCHEMA or report["status"]!="completed":
+        raise ValueError("Ordinary current review incomplete")
+    admitted=[]
+    for wrapped in cp["records"].values():
+        state=wrapped["record"]
+        if digest(state)!=wrapped["sha256"]:
+            raise ValueError("Ordinary checkpoint record digest mismatch")
+        for key,req in state["requests"].items():
+            if digest(req)!=key:
+                raise ValueError("Ordinary request digest mismatch")
+            payload=json.loads(req["messages"][-1]["content"])
+            overlay=(payload.get("recording_context") or {}).get("selected_english_context")
+            if overlay:
+                snapshot=state["snapshot"]["selected_context"]
+                if overlay!=snapshot["projection"] or digest(snapshot["receipts"])!=overlay["receipt_sha256"]:
+                    raise ValueError("Ordinary actual selected-context receipt mismatch")
+                admitted.append({"request_sha256":key,"stage":req["stage"],"overlay":overlay,
+                                 "receipts":snapshot["receipts"]})
+    files={p.name:sha(p) for p in sorted(root.glob("*.en.srt"))+sorted(root.glob("*.en.ass"))}
+    if not any(p.endswith(".srt") for p in files) or not any(p.endswith(".ass") for p in files):
+        raise ValueError("Ordinary physical files missing")
+    dump(args.output,{"checkpoint_sha256":sha(root/"translation-review.checkpoint.json"),
+        "translated_sha256":sha(root/"translated.contract.json"),
+        "canonical_rows_sha256":digest(row_projection(rows)),
+        "primary_mt_sha256":digest([r["machine_translated_text"] for r in rows]),
+        "selected_sha256":digest([r["translated_text"] for r in rows]),
+        "selected_context_requests":admitted,"progressive_path_exercised":bool(admitted),
+        "physical_files":files,"report_api_calls":report["api_calls"]})
+
 
 def main():
     p=argparse.ArgumentParser()
@@ -809,9 +893,12 @@ def main():
         if name=="run":
             cmd.add_argument("--review-resource")
             cmd.add_argument("--glossary")
+    inspect=sub.add_parser("inspect-job")
+    for field in ("expected-commit","job","output"):
+        inspect.add_argument("--"+field,required=True)
     args=p.parse_args()
     authenticate_source(args.expected_commit)
-    {"freeze":freeze,"run":run}[args.mode](args)
+    {"freeze":freeze,"run":run,"inspect-job":inspect_job}[args.mode](args)
 
 if __name__=="__main__":
     main()
