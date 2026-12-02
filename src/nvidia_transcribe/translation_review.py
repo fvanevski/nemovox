@@ -1122,6 +1122,7 @@ def review_translated_utterances(
     )
     errors: list[str] = []
     blocked_reason: str | None = None
+    invalid_prior_progress=False
     calls = hits = changed_count = reviewed_count = rejected_polarity = 0
     comparative_calls = comparative_rejections = 0
     dependent_rejections = 0
@@ -1176,7 +1177,7 @@ def review_translated_utterances(
         subdivisions.append({"stage":stage,"target_ids":all_ids[start:end],
                              "subranges":[all_ids[start:mid],all_ids[mid:end]]})
     for range_index,(start,end) in enumerate(ranges):
-        if blocked_reason is not None:
+        if blocked_reason is not None or invalid_prior_progress:
             for i in range(start, end):
                 out[i]["translation_review_status"] = "review_error_preserved_machine_translation"
             continue
@@ -1185,10 +1186,8 @@ def review_translated_utterances(
         after = [_entry(out[i], i) for i in range(end, min(n, end + cfg.context_utterances_after))]
         global_context = recording_context.for_targets(start, end) if native_review else None
         alternative_policy=progressive.alternative_policy(targets) if native_review else None
-        if native_review:
-            global_context=progressive.extend_context(global_context,selected_context_ledger,
-                                                      all_ids,start,end,cfg.context_max_bytes)
-        progressive_context=bool(global_context and global_context.get("selected_english_context"))
+        context_policy=progressive.context_policy() if native_review else None
+        progressive_context=False
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
         scenes = scene_projection(scene_ledger, targets) if native_review else []
         caption_context=None
@@ -1199,7 +1198,17 @@ def review_translated_utterances(
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
             if alternative_policy:
                 base["comparison_representation"]=alternative_policy
-            state=progress.admit(base,terms,scenes,caption_context)
+            frozen_context=None
+            if context_policy:
+                base["progressive_context_policy"]=context_policy
+                frozen_context=progressive.freeze_context(global_context,selected_context_ledger,
+                                                           all_ids,start,end,cfg.context_max_bytes)
+            state=progress.admit(base,terms,scenes,caption_context,selected_context=frozen_context)
+            if context_policy:
+                global_context=progressive.apply_snapshot(global_context,
+                    state["snapshot"].get("selected_context"),selected_context_ledger,
+                    all_ids,start,end,cfg.context_max_bytes)
+            progressive_context=bool(global_context.get("selected_english_context"))
             if state["split"]:
                 subdivide(start,end,range_index,"checkpointed_proposal_split")
                 continue
@@ -1400,8 +1409,13 @@ def review_translated_utterances(
                         wire["retry_max_tokens"]=QUALITY_RETRY_TOKENS
                 if native_review and state["entries"] is not None:
                     entries=deepcopy(state["entries"])
-                    _validate_progress_entries(entries,targets,state,evidence_provider,reference_ids=reference_ids,
-                                               global_context=global_context,alternative_policy=alternative_policy)
+                    try:
+                        _validate_progress_entries(entries,targets,state,evidence_provider,reference_ids=reference_ids,
+                                                   global_context=global_context,alternative_policy=alternative_policy)
+                    except (ValueError,TypeError,KeyError,IndexError):
+                        if context_policy:
+                            invalid_prior_progress=True
+                        raise
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
                               if _completed_unit([all_ids[i] for i in group],entries,state))
                     execution_telemetry["proposal_reuses"]+=len(ids)
@@ -1879,7 +1893,9 @@ def review_translated_utterances(
                 # Only groups that passed the same complete native selection
                 # predicates as final rollback enter future context. Exclude
                 # unresolved-source groups rather than assert high confidence.
-                if not any(current_uncertainty(out[i]) for i in group):
+                if (context_policy and _completed_unit([all_ids[i] for i in group],entries,state)
+                        and not any(current_uncertainty(out[i]) or str(out[i].get("source_quality_status") or "").startswith("unresolved")
+                                    for i in group)):
                     for receipt in progressive.admitted_group(out,group):
                         if receipt["id"] in selected_context_ledger:
                             raise ValueError("Duplicate prior selected-context admission")

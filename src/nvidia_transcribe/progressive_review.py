@@ -111,6 +111,56 @@ def extend_context(global_context, ledger, all_ids, start, end, max_bytes):
                 "receipt_sha256":digest(selected)}
     return {**global_context,"selected_english_context":projection}
 
+def context_policy():
+    return POLICY
+
+
+def freeze_context(global_context, ledger, all_ids, start, end, max_bytes):
+    enriched=extend_context(global_context,ledger,all_ids,start,end,max_bytes)
+    projection=enriched.get("selected_english_context")
+    return {"projection":projection,
+            "receipts":[deepcopy(ledger[r[0]]) for r in projection["dialogue"]] if projection else []}
+
+
+def apply_snapshot(global_context, frozen, ledger, all_ids, start, end, max_bytes):
+    """Previously admitted contexts do not expand on ordinary continuation.
+
+    A newly resolved prior cue is not a reason to invalidate a completed
+    batch. A previously cited selection that has changed or disappeared is.
+    Verify the actual selected-context receipt projection before using any
+    proposal/comparison record, without treating a digest as semantic truth.
+    """
+    if not isinstance(frozen,dict) or set(frozen)!={"projection","receipts"}:
+        raise ValueError("Invalid progressive context snapshot")
+    projection,receipts=frozen["projection"],frozen["receipts"]
+    if not isinstance(receipts,list):
+        raise ValueError("Invalid progressive context receipts")
+    if projection is None:
+        if receipts:
+            raise ValueError("Unbound progressive context receipts")
+        return global_context
+    if not isinstance(projection,dict) or not receipts:
+        raise ValueError("Invalid progressive context projection")
+    ids=[r["id"] for r in receipts]
+    if len(ids)!=len(set(ids)) or any(ledger.get(r["id"])!=r for r in receipts):
+        raise ValueError("Prior selected-context dependency changed or unavailable")
+    rebuilt=extend_context(global_context,{r["id"]:r for r in receipts},
+                           all_ids,start,end,max_bytes).get("selected_english_context")
+    if not rebuilt:
+        raise ValueError("Invalid progressive context budget or membership")
+    count=projection.get("eligible_prior_occurrences")
+    if type(count) is not int or count<len(receipts) or count>len(all_ids):
+        raise ValueError("Invalid progressive context coverage")
+    rebuilt.update(eligible_prior_occurrences=count,
+                   coverage="complete" if count==len(receipts) else "bounded")
+    if rebuilt!=projection:
+        raise ValueError("Progressive context projection differs from receipt")
+    result={**global_context,"selected_english_context":deepcopy(projection)}
+    if len(encode(result).encode())>max_bytes:
+        raise ValueError("Progressive context exceeded its admitted allowance")
+    return result
+
+
 def alternative_policy(targets):
     return ALTERNATIVES if any(t.get("connected_hypothesis") for t in targets) else None
 
@@ -136,6 +186,8 @@ def expand_block(block):
     if block.get("atomic") is not True:
         raise ValueError("Alternatives require atomic owner")
     rows=deepcopy(block["constituents"])
+    if not isinstance(rows,list) or any(not isinstance(r,dict) for r in rows):
+        raise ValueError("Invalid alternative source constituents")
     ids=[r.get("utterance_id") for r in rows]
     a=block["alternatives"]
     if not isinstance(a,dict) or set(a)!={"original","proposal"}:

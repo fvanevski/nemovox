@@ -51,12 +51,14 @@ class ReviewProgress:
                         raise ValueError("Native review progress digest mismatch")
                     self.records[key]=wrapped["record"]
 
-    def admit(self, base, terms, scenes, caption_context=None):
+    def admit(self, base, terms, scenes, caption_context=None, *, selected_context=None):
         key=digest(base)
         record=self.records.get(key)
         if record is None:
             snapshot={"discourse_terms":deepcopy(terms),"scene_observations":deepcopy(scenes),
                       "caption_context":deepcopy(caption_context)}
+            if selected_context is not None:
+                snapshot["selected_context"]=deepcopy(selected_context)
             record={"base_sha256":key,"snapshot":snapshot,
                     "context_sha256":digest({"base":base,"snapshot":snapshot}),
                     "entries":None,"requests":{},"split":False}
