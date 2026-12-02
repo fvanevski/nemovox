@@ -176,3 +176,26 @@ def test_public_pipeline_adds_passage_only_after_primary_mt(tmp_path,monkeypatch
     again=generate_subtitles(output_dir=out,config=replace(cfg,re_render_only=True))
     assert contract.read_bytes()==before and again["cue_lineage"]==meta["cue_lineage"]
     assert len(calls)==1 and len(client.calls)==2
+
+
+def test_actual_initial_pair_delta_and_no_passage_cache(tmp_path):
+    from scripts.evaluate_review_passages import verify_initial_pair
+    rows=specimen()
+    candidate=cu.bind_review_passages(rows)
+    ids=[r["id"] for r in rows]
+    item={"primary_rows":rows,"candidate_rows":candidate}
+    for label,source in (("baseline",rows),("candidate",candidate)):
+        out=tmp_path/label
+        out.mkdir()
+        review(source,Review(proposals(source)),language="fr",checkpoint_path=out/"translation-review.checkpoint.json")
+    proof=verify_initial_pair(tmp_path/"baseline",tmp_path/"candidate",item,ids)
+    assert proof["exact_declared_delta"]
+    assert len(proof["changed_candidate_records"])==2
+    isolated=rows[2:]
+    assert cu.bind_review_passages(isolated)==isolated
+    p=tmp_path/"control.json"
+    client=Review(proposals(rows))
+    old,_=review(isolated,client,language="fr",checkpoint_path=p)
+    fresh=Review(proposals(rows))
+    result,summary=review(cu.bind_review_passages(isolated),fresh,language="fr",checkpoint_path=p)
+    assert not fresh.calls and summary["api_calls"]==0 and result==old

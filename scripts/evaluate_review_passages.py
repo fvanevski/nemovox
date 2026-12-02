@@ -121,7 +121,18 @@ def inventory(item):
                       "review_passage_nominated":tuple(ids) in admitted,
                       "disposition":("nominated" if tuple(ids) in admitted else
                           "displaced_by_disjoint_partition" if reasons==["terminal_punctuation"] else "not_eligible")})
+    def packed_batches(rows):
+        ranges=[]
+        batch=item["historical_review"]["batch_size"]
+        for block in cu.groups(rows):
+            lo,hi=block[0],block[-1]+1
+            if ranges and ranges[-1][1]==lo and hi-ranges[-1][0]<=batch:
+                ranges[-1]=(ranges[-1][0],hi)
+            else:
+                ranges.append((lo,hi))
+        return [list(x) for x in ranges]
     return candidate,{"boundary_count":len(pairs),"exclusion_counts":dict(Counter(x for p in pairs for x in p["exclusions"])),
+        "baseline_full_batch_ranges":packed_batches(rows),"candidate_full_batch_ranges":packed_batches(candidate),
         "punctuation_only":sum(p["exclusions"]==["terminal_punctuation"] for p in pairs),
         "nominated":len(admitted),"boundaries":pairs}
 
@@ -241,10 +252,12 @@ def arm(client, item, ids, config, glossary, out, candidate):
         if (files!={fmt:sha(path) for fmt,path in repeated["outputs"].items()}
                 or any(render[k]!=repeated[k] for k in ("cue_lineage","srt_cue_lineage"))):
             raise ValueError("Frozen selected output did not reproduce")
+        dump(out/"render.json",{"file_sha256":files,"render":render,"scope":"selected cohort plus unchanged primary context"})
         for key in ("cue_lineage","srt_cue_lineage"):
             lineage=render[key]
             for uid in ids:
-                if not any(uid==r.get("occurrence_id") or uid in (r.get("display_occurrence_ids") or [])
+                if not any(r.get("disposition")=="displayed" and
+                           (uid==r.get("occurrence_id") or uid in (r.get("display_occurrence_ids") or []))
                            for r in lineage):
                     raise ValueError("Selected target not physically delivered")
         # A review-only pair can share semantic adjudication, but never the
@@ -253,9 +266,8 @@ def arm(client, item, ids, config, glossary, out, candidate):
         for r in render["cue_lineage"]:
             if r.get("occurrence_id") in review_only and (
                     len(r.get("display_occurrence_ids") or [r["occurrence_id"]])>1
-                    or r.get("display_allocation_basis")=="connected_pair_display_partition"):
+                    or r.get("display_text_segments")):
                 raise ValueError("Review-only passage acquired display ownership")
-        dump(out/"render.json",{"file_sha256":files,"render":render,"scope":"selected cohort plus unchanged primary context"})
         return bool(wire) and all(w.get("status")==200 for w in wire)
     finally:
         dump(out/"wire.json",wire)

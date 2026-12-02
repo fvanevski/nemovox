@@ -370,3 +370,28 @@ COMMAND_SHAPE_FRICTION:
 COMMANDS_MATCH_HANDOFF: yes|no
 
 Return directly to Central in chat, not only in a file. Use events: [] when none.
+
+## Review-only passage interpretation (issue #53 C candidate)
+
+The original joint-Riva alternative and eligibility rules are retained. After
+primary MT and current-source uncertainty binding, native managed English
+review may nominate disjoint two-occurrence review_passage/v1 alternatives
+only where terminal punctuation was the sole existing exclusion. Other
+source, timing, speaker, repeat, intervening overlap and evidence boundaries
+remain protected. Existing joint-Riva candidates have priority; a greedy
+chronological pair partition records displaced opportunities in qualification.
+No extra Riva request, source edit, new acquisition, automatic turn merge or
+additional mandatory review stage is introduced. Nomination is not proof of
+a same sentence, same conversational turn or grammatical subject.
+
+The native proposer evaluates supported dependencies versus complete
+separate propositions and the #52 comparator judges the complete exact
+allocation. Atomic selection and downstream rollback remain authoritative.
+The new passage_adjudicated selection does not confer the old
+jointly_adjudicated display merge/redistribution privileges. Physical cues
+remain occurrence-owned. Candidate membership is included in batch identity
+and checked against actual persisted proposal, supplementary and comparison
+requests. No-candidate batches with unchanged context retain the old wire
+and cache identity. This is an experimental intervention pending semantic,
+cost, current-version and ordinary-workflow qualification, not a claim that
+all punctuation-only boundaries are actual continuations.
