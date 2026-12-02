@@ -1929,7 +1929,6 @@ def review_translated_utterances(
             if native_review and len(group) > 1:
                 receipts = [out[i].get("translation_review_passage") for i in accepted]
                 receipt = receipts[0]
-                allocation = [{"id": all_ids[i], "english": out[i]["translated_text"].strip()} for i in group]
                 atomic_mismatch = (
                     not allocations.valid_receipt([out[i] for i in group],receipt)
                     or any(r != receipt for r in receipts)

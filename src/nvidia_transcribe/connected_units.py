@@ -39,14 +39,6 @@ PASSAGE_PROPOSAL = (
     "Other connected_hypothesis records are optional joint MT, not source truth. "
     "Use earlier AND later recording dialogue as fallible context. "
 )
-PASSAGE_COMPARE = (
-    " A review_passage/v1 hypothesis is not a claim of joined speech or one sentence. "
-    "For its atomic allocation compare each constituent and the dependency, if any. "
-    "Do not reward concatenation, role transfer, added referents or loss of a separate "
-    "proposition merely because the combined English sounds fluent. Keep independent "
-    "turns and vocatives distinct. Reject an allocation that trades a material gain "
-    "for a new material loss; if no supported improvement keep original. "
-)
 _TERMINAL = re.compile(r"""[.!?。！？…][\s"'”’」』]*$""")
 
 
