@@ -395,3 +395,27 @@ requests. No-candidate batches with unchanged context retain the old wire
 and cache identity. This is an experimental intervention pending semantic,
 cost, current-version and ordinary-workflow qualification, not a claim that
 all punctuation-only boundaries are actual continuations.
+
+### Constituent assessment refinement (issue #53 C successor)
+
+The initial C experiment supported dependent allocation but exposed a
+comparative preference that knowingly accepted a new modality loss in one
+constituent. The successor retains the existing candidate partitions and
+exact original/proposal ownership. The proposer checks role continuity and
+the epistemic status of each proposition before forming English. Only the
+new review-only atomic keys require a structured dependency classification
+and first/second/relation assessments before the categorical selection.
+The model's reported choice and all assessments are retained. A reported
+proposal with a loss, material uncertainty, or no reported gain selects
+the complete primary allocation instead; the receipt records the reported
+choice and precise veto. An original choice is never promoted automatically.
+No independent semantic oracle, extra inference, automatic hybrid allocation,
+same-turn admission or new physical display authority is introduced.
+Dependency classification is diagnostic for allocation adequacy, not
+permission to split or combine unadjudicated strings. Scoped batch identity
+invalidates earlier affected C requests without changing singleton or
+joint-Riva schemas. Current offline selected passage validation requires
+a consistent assessed verdict. The unqualified C output is experimental
+history, not a supported current output schema. The actual correctness of
+the reported assessments, opportunity cost of conservative atomic rejection
+and ordinary workflow remain to be qualified.

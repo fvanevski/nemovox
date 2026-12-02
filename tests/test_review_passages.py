@@ -340,3 +340,21 @@ def test_rehashed_checkpoint_cannot_admit_reported_loss(tmp_path):
     assert summary["status"]=="completed_with_errors" and not replay.calls
     assert any("comparative receipt mismatch" in e for e in summary["errors"])
     assert all(r["translated_text"]==r["machine_translated_text"] for r in out)
+
+
+@pytest.mark.parametrize("language,name",[("fr","FIXED_FR"),("zh","FIXED_ZH")])
+def test_novel_fixed_controls_use_actual_serializer_and_no_answer_keys(language,name):
+    from scripts import qualify_passage_assessment as qa
+    from nvidia_transcribe import review_execution as ex
+    report={"batch_size":12}
+    case=qa.synthetic_fixed(language,getattr(qa,name),report,"Evaluate exact source and alternatives. RESPONSE CONTRACT: prior")
+    baseline,candidate=case["baseline"],case["candidate"]
+    assert baseline["messages"][-1]==candidate["messages"][-1]
+    assert len(case["expected"])==4 and list(case["expected"].values()).count("proposal") in (1,2)
+    assert "expected" not in json.loads(candidate["messages"][-1]["content"])
+    messages,schema=ex.assessment_messages(baseline["messages"],case["aliases"])
+    assert messages==candidate["messages"] and schema==candidate["schema"]
+    aliases,rows,members=ex.comparison_ownership(json.loads(messages[-1]["content"]),schema)
+    assert aliases==case["aliases"] and members==case["members"] and len(rows)==8
+    assert all("passage_assessment" in prop["required"]
+               for prop in schema["properties"]["decisions"]["properties"].values())

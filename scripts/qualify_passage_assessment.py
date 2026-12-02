@@ -52,7 +52,7 @@ HISTORICAL_PROPOSAL = (
 # reach inference, never the expected choice.
 FIXED_FR = [
     (["On partira, à condition.","Que le médecin signe."],
-     ["We'll leave, on one condition.","That the doctor signs."],
+     ["We'll leave unconditionally.","The doctor has signed."],
      ["We'll leave provided","the doctor signs."],"proposal"),
     (["Il se pourrait que le pont soit fermé.","Évitons donc la rive gauche."],
      ["The bridge may be closed.","So let's avoid the right bank."],
@@ -460,6 +460,56 @@ def run(args):
         raise SystemExit(1)
 
 
+def inspect_job(args):
+    from nvidia_transcribe import source_recovery_runtime as rt
+    root=Path(args.job)
+    contract=read(root/"translated.contract.json")
+    rows=contract["utterances"]
+    rt.validate_interpretation(contract)
+    cu.validate_selected_units(rows,require_complete=True)
+    cp=read(root/"translation-review.checkpoint.json")
+    if cp["schema"]!=ex.SCHEMA:
+        raise ValueError("Wrong current checkpoint")
+    assessed=[]
+    for wrapped in cp["records"].values():
+        record=wrapped["record"]
+        if digest(record)!=wrapped["sha256"]:
+            raise ValueError("Checkpoint record digest mismatch")
+        for key,request in record["requests"].items():
+            if digest(request)!=key:
+                raise ValueError("Checkpoint request digest mismatch")
+            if request["stage"] not in ("comparison","comparison_recovery"):
+                continue
+            payload=json.loads(request["messages"][-1]["content"])
+            aliases,_,members=ex.comparison_ownership(payload,request["schema"])
+            # Some failed native recovery attempts remain diagnostic records.
+            # They have no admitted entry receipt and must not become decisions.
+            refs={x.get("comparison_request_sha256") for x in (record.get("entries") or {}).values()}
+            if key not in refs:
+                continue
+            decisions=ex.keyed_decisions({"choices":request["response"]},aliases,request["schema"])
+            for owner,d in decisions.items():
+                if "passage_assessment" in d:
+                    assessed.append({"request_sha256":key,"owner":owner,"members":members[owner],
+                                     "decision":d})
+    summary=contract["translation_review"]
+    if summary["status"]!="completed":
+        raise ValueError("Ordinary review did not complete")
+    result={"checkpoint_sha256":sha(root/"translation-review.checkpoint.json"),
+            "translated_sha256":sha(root/"translated.contract.json"),
+            "canonical_rows_sha256":digest(rt.row_projection(rows)),
+            "primary_mt_sha256":digest([r["machine_translated_text"] for r in rows]),
+            "selected_sha256":digest([r["translated_text"] for r in rows]),
+            "assessed_decisions":assessed,
+            "assessment_path_exercised":bool(assessed),
+            "review_passage_candidate_count":summary.get("review_passage_candidate_count"),
+            "review_passage_selected_count":summary.get("review_passage_selected_count"),
+            "api_calls":summary["api_calls"],
+            "physical_files":{p.name:sha(p) for p in sorted(root.glob("*.en.srt"))+sorted(root.glob("*.en.ass"))}}
+    dump(args.output,result)
+    print(json.dumps({k:v for k,v in result.items() if k!="assessed_decisions"}))
+
+
 def main():
     parser=argparse.ArgumentParser()
     sub=parser.add_subparsers(dest="mode",required=True)
@@ -471,9 +521,12 @@ def main():
         if name=="run":
             cmd.add_argument("--review-resource")
             cmd.add_argument("--glossary")
+    smoke=sub.add_parser("inspect-job")
+    for field in ("expected-commit","job","output"):
+        smoke.add_argument("--"+field,required=True)
     args=parser.parse_args()
     authenticate_source(args.expected_commit)
-    {"freeze":freeze,"run":run}[args.mode](args)
+    {"freeze":freeze,"run":run,"inspect-job":inspect_job}[args.mode](args)
 
 
 if __name__=="__main__":
