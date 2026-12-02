@@ -197,7 +197,8 @@ def assessed_request(request, aliases):
     payload=json.loads(result["messages"][-1]["content"])
     keys={b["key"] for b in payload["ordered_passage"] if b.get("atomic")}
     for key in keys:
-        v=result["schema"]["properties"]["decisions"]["properties"][key]
+        v=deepcopy(result["schema"]["properties"]["decisions"]["properties"][key])
+        result["schema"]["properties"]["decisions"]["properties"][key]=v
         v["properties"]={"passage_assessment":_assessment_schema(),**v["properties"]}
         v["required"]=["passage_assessment",*v["required"]]
     marker="Each value contains choice and a concise specific reason. "

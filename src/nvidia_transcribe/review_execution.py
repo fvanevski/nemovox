@@ -14,7 +14,7 @@ import httpx
 
 from nvidia_transcribe.recording_context import digest, term_applies
 from nvidia_transcribe.semantic_context import text_digest
-from nvidia_transcribe import progressive_review as progressive
+from nvidia_transcribe import progressive_review as progressive, allocation_review as allocations
 
 
 SCHEMA = "native-review-progress/v5"
@@ -135,20 +135,25 @@ def _unique(pairs):
     return result
 
 
-def keyed_schema(ids):
+def keyed_schema(ids, *, allocation_keys=()):
     if len(ids) != len(set(ids)) or not ids:
         raise ValueError("Duplicate or empty comparison identities")
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
     value={"type":"object","properties":{"choice":{"type":"string","enum":["original","proposal"]},
                                          "reason":{"type":"string"}},
            "required":["choice","reason"],"additionalProperties":False}
+    if not set(allocation_keys)<=set(aliases):
+        raise ValueError("Unknown allocation keys")
+    values={k:deepcopy(value) for k in aliases}
+    for k in allocation_keys:
+        values[k]["properties"]["choice"]["enum"]=list(allocations.CODES)
     schema={"type":"object","properties":{"decisions":{"type":"object",
-                "properties":{k:value for k in aliases},"required":list(aliases),
+                "properties":values,"required":list(aliases),
                 "additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
     return aliases,schema
 
 
-def keyed_decisions(reply, aliases):
+def keyed_decisions(reply, aliases, schema=None):
     choice=(reply.get("choices") or [{}])[0]
     if choice.get("finish_reason")!="stop":
         raise ValueError("incomplete_keyed_comparison")
@@ -161,7 +166,8 @@ def keyed_decisions(reply, aliases):
     result={}
     for alias,item in values.items():
         if (not isinstance(item,dict) or set(item)!={"choice","reason"}
-                or item["choice"] not in ("original","proposal")
+                or item["choice"] not in (schema["properties"]["decisions"]["properties"][alias]["properties"]["choice"]["enum"]
+                                           if schema else ("original","proposal"))
                 or not isinstance(item["reason"],str) or not item["reason"].strip()):
             raise ValueError("invalid_keyed_comparison_value")
         uid=aliases[alias]
@@ -222,7 +228,8 @@ def comparison_ownership(payload, schema):
     keys = schema["properties"]["decisions"]["required"]
     if len(keys) != len(set(keys)) or set(keys) != set(aliases):
         raise ValueError("Comparison schema/ownership mismatch")
-    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys])
+    allocation_keys={b["key"] for b in payload["ordered_passage"] if set(b.get("alternatives",{}))==set(allocations.CODES)}
+    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys],allocation_keys=allocation_keys)
     if aliases != expected_aliases or schema != expected_schema:
         raise ValueError("Invalid comparison schema or alias identity")
     return aliases, rows, members_by_owner
@@ -328,7 +335,11 @@ def comparison_messages(messages, ids, *, recovery=False):
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
     alternate=progressive.center_messages(alternate)
     projected=json.loads(alternate[-1]["content"])
+    allocation_keys={b["key"] for b in projected["ordered_passage"] if set(b.get("alternatives",{}))==set(allocations.CODES)}
+    if allocation_keys:
+        _,schema=keyed_schema(ids,allocation_keys=allocation_keys)
+        alternate[0]["content"]+=allocations.GUIDANCE
     if comparison_ownership(projected,schema)!=(actual_aliases,reconstructed,
-        comparison_ownership(data,schema)[2]):
+        comparison_ownership(data,keyed_schema(ids)[1])[2]):
         raise ValueError("Centered comparison changed ownership")
     return alternate,aliases,schema

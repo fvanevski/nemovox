@@ -6,6 +6,7 @@ caller supplies rows replayed through its actual current progress validator.
 """
 from copy import deepcopy
 from nvidia_transcribe.recording_context import digest, encode
+from nvidia_transcribe import allocation_review as allocations
 
 POLICY = "progressive-selected-english/v1"
 ALTERNATIVES = "alternative-centered/v1"
@@ -163,6 +164,8 @@ def apply_snapshot(global_context, frozen, ledger, all_ids, start, end, max_byte
 
 
 def alternative_policy(targets):
+    if any((t.get("connected_hypothesis") or {}).get("kind")=="review_passage/v1" for t in targets):
+        return allocations.POLICY
     return ALTERNATIVES if any(t.get("connected_hypothesis") for t in targets) else None
 
 def project_alternatives(payload):
@@ -175,6 +178,8 @@ def project_alternatives(payload):
         block["alternatives"]={label:[{"id":r["utterance_id"],"english":r[field]} for r in rows]
                                for label,field in (("original","machine_translation"),
                                                    ("proposal","proposed_translation"))}
+        if allocations.review_only(block):
+            block["alternatives"]=allocations.options(block["alternatives"]["original"],block["alternatives"]["proposal"])
         block["constituents"]=[{k:v for k,v in r.items()
                                 if k not in ("machine_translation","proposed_translation")}
                                for r in rows]
@@ -191,7 +196,13 @@ def expand_block(block):
         raise ValueError("Invalid alternative source constituents")
     ids=[r.get("utterance_id") for r in rows]
     a=block["alternatives"]
-    if not isinstance(a,dict) or set(a)!={"original","proposal"}:
+    if not isinstance(a,dict):
+        raise ValueError("Invalid alternative labels")
+    if set(a)==set(allocations.CODES):
+        if not allocations.review_only(block) or a!=allocations.options(a["00"],a["11"]):
+            raise ValueError("Invalid explicit pair allocation")
+        a={"original":a["00"],"proposal":a["11"]}
+    if set(a)!={"original","proposal"}:
         raise ValueError("Invalid alternative labels")
     for label,field in (("original","machine_translation"),("proposal","proposed_translation")):
         seq=a[label]
@@ -223,7 +234,9 @@ def check_context(request, expected, policy=None):
     if payload.get("recording_context")!=expected:
         raise ValueError("Native progress recording context mismatch")
     if policy:
-        if any(b.get("atomic") and "alternatives" not in b
+        if any(b.get("atomic") and ("alternatives" not in b or
+                  (policy==allocations.POLICY and allocations.review_only(b)
+                   and set(b["alternatives"])!=set(allocations.CODES)))
                for b in payload.get("ordered_passage",[])):
             raise ValueError("Native progress alternative representation mismatch")
 
