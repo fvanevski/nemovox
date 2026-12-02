@@ -14,6 +14,7 @@ import httpx
 
 from nvidia_transcribe.recording_context import digest, term_applies
 from nvidia_transcribe.semantic_context import text_digest
+from nvidia_transcribe import progressive_review as progressive
 
 
 SCHEMA = "native-review-progress/v5"
@@ -188,7 +189,8 @@ def comparison_ownership(payload, schema):
                 raise ValueError("Invalid context-only comparison block")
             constituents = [block["row"]]
         else:
-            if (set(block) != {"key", "atomic", "constituents"}
+            if (set(block) not in ({"key", "atomic", "constituents"},
+                                   {"key", "atomic", "constituents", "alternatives"})
                     or type(block["atomic"]) is not bool
                     or not isinstance(block["constituents"], list)
                     or not block["constituents"]
@@ -196,7 +198,7 @@ def comparison_ownership(payload, schema):
                     or not isinstance(block["key"], str)
                     or block["key"] in aliases):
                 raise ValueError("Invalid comparison ownership block")
-            constituents = block["constituents"]
+            constituents = progressive.expand_block(block)
         members = []
         for row in constituents:
             if (not isinstance(row, dict)
@@ -322,4 +324,9 @@ def comparison_messages(messages, ids, *, recovery=False):
         + CHOICE_BINDING
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
+    alternate=progressive.center_messages(alternate)
+    projected=json.loads(alternate[-1]["content"])
+    if comparison_ownership(projected,schema)!=(actual_aliases,reconstructed,
+        comparison_ownership(data,schema)[2]):
+        raise ValueError("Centered comparison changed ownership")
     return alternate,aliases,schema

@@ -21,7 +21,7 @@ from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaw
 from nvidia_transcribe.refinement import GlossaryConfig, OpenAIChatTextClient
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
-from nvidia_transcribe import connected_units
+from nvidia_transcribe import connected_units, progressive_review as progressive
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA)
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
@@ -604,7 +604,8 @@ def _completed_unit(ids, entries, state):
     return True
 
 
-def _validate_progress_entries(entries, targets, state, provider, *, reference_ids):
+def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
+                               global_context=None, alternative_policy=None):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     ids=[t["utterance_id"] for t in targets]
     if set(entries)!=set(ids):
@@ -641,6 +642,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         initial_request=state["requests"].get(initial_ref)
         if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
             raise ValueError("Native progress initial request missing")
+        if global_context is not None:
+            progressive.check_context(initial_request,global_context)
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
         initial=_native_proposals({"choices":initial_request["response"]},targets,
             initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
@@ -652,6 +655,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             request=state["requests"].get(ref)
             if not isinstance(request,dict) or digest(request)!=ref or request.get("stage") not in ("evidence_proposal","evidence_proposal_recovery"):
                 raise ValueError("Native progress supplementary request missing")
+            if global_context is not None:
+                progressive.check_context(request,global_context)
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
             revised=_native_proposals({"choices":request["response"]},
@@ -672,6 +677,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             record=state["requests"].get(ref)
             if not isinstance(record,dict) or digest(record)!=ref or record.get("stage") not in ("comparison","comparison_recovery"):
                 raise ValueError("Native progress comparison request missing")
+            if global_context is not None:
+                progressive.check_context(record,global_context,alternative_policy)
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
@@ -1153,6 +1160,12 @@ def review_translated_utterances(
                 ranges[-1] = (ranges[-1][0], hi)
             else:
                 ranges.append((lo, hi))
+    selected_context_ledger = {}
+    if native_review:
+        ordered=progressive.order_ranges(ranges,out)
+        if sorted(ordered)!=sorted(ranges):
+            raise ValueError("Progressive schedule must preserve exact review ranges")
+        ranges=list(ordered)
     boundaries = {g[0] for g in partitions}
     def split_points(start, end):
         return [i for i in range(start+1, end) if not native_review or i in boundaries]
@@ -1171,6 +1184,11 @@ def review_translated_utterances(
         targets = [_entry(out[i], i) for i in range(start, end)]
         after = [_entry(out[i], i) for i in range(end, min(n, end + cfg.context_utterances_after))]
         global_context = recording_context.for_targets(start, end) if native_review else None
+        alternative_policy=progressive.alternative_policy(targets) if native_review else None
+        if native_review:
+            global_context=progressive.extend_context(global_context,selected_context_ledger,
+                                                      all_ids,start,end,cfg.context_max_bytes)
+        progressive_context=bool(global_context and global_context.get("selected_english_context"))
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
         scenes = scene_projection(scene_ledger, targets) if native_review else []
         caption_context=None
@@ -1179,6 +1197,8 @@ def review_translated_utterances(
         state=None
         if native_review:
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
+            if alternative_policy:
+                base["comparison_representation"]=alternative_policy
             state=progress.admit(base,terms,scenes,caption_context)
             if state["split"]:
                 subdivide(start,end,range_index,"checkpointed_proposal_split")
@@ -1192,6 +1212,10 @@ def review_translated_utterances(
                 "advisory_discourse_terms": terms, "advisory_scene_observations":scenes,
                 "caption_context":caption_context,
                 "inference_context_sha256":state["context_sha256"],
+                **({"selected_english_context":global_context["selected_english_context"],
+                    "selected_english_receipts":[deepcopy(selected_context_ledger[x[0]])
+                        for x in global_context["selected_english_context"]["dialogue"]]}
+                   if progressive_context else {}),
                 "utf8_bytes": len(json.dumps(global_context, ensure_ascii=False, separators=(",", ":")).encode())})
         key = hashlib.sha256(json.dumps(
             {"config": signature, "before": before, "targets": targets, "after": after,
@@ -1364,6 +1388,8 @@ def review_translated_utterances(
                                "For none use empty reference_id and question, focus none, with reason. Do not investigate routine lexical corrections. "
                                if evidence_provider is not None else "Acquisition is disabled: return kind none with empty reference_id and question, focus none and reason. ")
                         )
+                    if progressive_context:
+                        messages[0]["content"]+=progressive.CONTEXT_GUIDANCE
                     direct_schema["properties"]["reviews"]["minItems"] = len(ids)
                     direct_schema["properties"]["reviews"]["maxItems"] = len(ids)
                     wire = {"response_format": {"type": "json_schema", "schema": direct_schema},
@@ -1374,7 +1400,8 @@ def review_translated_utterances(
                         wire["retry_max_tokens"]=QUALITY_RETRY_TOKENS
                 if native_review and state["entries"] is not None:
                     entries=deepcopy(state["entries"])
-                    _validate_progress_entries(entries,targets,state,evidence_provider,reference_ids=reference_ids)
+                    _validate_progress_entries(entries,targets,state,evidence_provider,reference_ids=reference_ids,
+                                               global_context=global_context,alternative_policy=alternative_policy)
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
                               if _completed_unit([all_ids[i] for i in group],entries,state))
                     execution_telemetry["proposal_reuses"]+=len(ids)
@@ -1605,6 +1632,8 @@ def review_translated_utterances(
                                 "or inconclusive keep original. Judge exact strings, not an imagined rewrite. "
                                 "Give a concise specific reason for each decision. Return only supplied verdict IDs."
                             )
+                        if progressive_context:
+                            comparison_messages[0]["content"]+=progressive.CONTEXT_GUIDANCE
                         if native_review:
                             counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
                                 entries,cfg,progress,state,native_attempts,comparison_recoveries)
@@ -1847,6 +1876,14 @@ def review_translated_utterances(
                             or receipt.get("target_ids") != [all_ids[i] for i in group]
                             or any(row.get("translation_review_passage")!=receipt for row in corrected)):
                         continue
+                # Only groups that passed the same complete native selection
+                # predicates as final rollback enter future context. Exclude
+                # unresolved-source groups rather than assert high confidence.
+                if not any(current_uncertainty(out[i]) for i in group):
+                    for receipt in progressive.admitted_group(out,group):
+                        if receipt["id"] in selected_context_ledger:
+                            raise ValueError("Duplicate prior selected-context admission")
+                        selected_context_ledger[receipt["id"]]=receipt
                 for i in group:
                     uid = all_ids[i]
                     item = entries[uid]
