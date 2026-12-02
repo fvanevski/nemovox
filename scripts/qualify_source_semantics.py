@@ -634,6 +634,9 @@ def fresh_pair(contract, records, comparisons, exposure):
             by_id = {row["utterance_id"]: row for row in actual}
             if not set(ids) <= set(by_id):
                 continue
+            actual_ids = [row["utterance_id"] for row in actual]
+            if actual_ids.index(ids[1]) != actual_ids.index(ids[0]) + 1:
+                continue
             if all(by_id[v]["machine_translation"] == by_id[v]["proposed_translation"] for v in ids):
                 continue
             payload = json.loads(req["messages"][-1]["content"])

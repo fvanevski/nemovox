@@ -118,8 +118,31 @@ def make_case(label, request, *, anchors=(), synthetic=False, exposure="developm
         r = block["constituents"]
         a = [{"id": x["utterance_id"], "english": x["machine_translation"]} for x in r]
         b = [{"id": x["utterance_id"], "english": x["proposed_translation"]} for x in r]
-        four = (len(r) == 2 and (synthetic or all(
-            (x.get("connected_hypothesis") or {}).get("kind") == "review_passage/v1" for x in r)))
+        hypotheses = [x.get("connected_hypothesis") or {} for x in r]
+        review_only = any(h.get("kind") == "review_passage/v1" for h in hypotheses)
+        if review_only:
+            h = hypotheses[0]
+            if (len(r) != 2 or any(v != h for v in hypotheses)
+                    or set(h) != {"schema", "kind", "constituents", "candidate_id"}
+                    or h["schema"] != "connected-translation/v1"
+                    or h["candidate_id"] != "passage-" + digest(
+                        {k: v for k, v in h.items() if k != "candidate_id"})):
+                raise ValueError("Invalid review-only candidate identity")
+            indices = []
+            if len(h["constituents"]) != 2:
+                raise ValueError("Invalid review-only candidate membership")
+            for row, obs in zip(r, h["constituents"], strict=True):
+                uid = row["utterance_id"]
+                d = dialogue[uid]
+                if (obs["id"] != uid or obs["source_text"] != d["source"]
+                        or obs["speaker_id"] != d["speaker"]
+                        or obs["interval"] != [d["start"], d["end"]]
+                        or type(obs["native_event_index"]) is not int):
+                    raise ValueError("Review-only candidate source observation differs")
+                indices.append(obs["native_event_index"])
+            if indices[1] != indices[0] + 1:
+                raise ValueError("Nonconsecutive review-only candidate")
+        four = len(r) == 2 and (synthetic or review_only)
         options = ({"".join(bits): [deepcopy(b[i] if bit == "1" else a[i])
                                    for i, bit in enumerate(bits)]
                     for bits in ("00", "01", "10", "11")} if four else
