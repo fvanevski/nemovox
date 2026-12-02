@@ -177,7 +177,7 @@ def run_controls(client, resource, output, *, max_tokens, holdout=False, expecte
             checks["current_resume"] = resumed == selected and receipt["api_calls"] == 0
             checks["checkpoint_stable"] = digest(json.loads(before)) == digest(json.loads(checkpoint.read_bytes()))
             contract = {"source": {"path": "synthetic.wav", "duration_s": 40.0},
-                        "source_language": "fr", "utterances": selected, "translation_review": report}
+                        "source_language": language, "utterances": selected, "translation_review": report}
             write("translated.contract.json", contract)
             cfg = SubtitleConfig(ass_layout="standard")
             first = render_subtitles(contract, output_dir=output/"first", episode_stem="control", config=cfg)

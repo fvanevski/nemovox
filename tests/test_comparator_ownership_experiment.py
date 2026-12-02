@@ -192,6 +192,9 @@ def test_controlled_discrimination_probe_uses_real_selection_resume_and_render(t
     result = json.loads((out / "checks.json").read_text())
     assert result["actual_http_entities"] == 0 and all(result["checks"].values())
     assert client.calls == 1
+    expected_language = "es" if holdout else "fr"
+    assert json.loads((out / "sealed-inputs.json").read_text())["source_language"] == expected_language
+    assert json.loads((out / "translated.contract.json").read_text())["source_language"] == expected_language
 
 
 def test_choice_binding_delta_is_exact_and_not_a_general_prompt_allowance():
