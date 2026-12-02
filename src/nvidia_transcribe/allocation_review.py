@@ -132,7 +132,7 @@ def valid_receipt(rows, receipt):
         if not isinstance(observations,list) or len(observations)!=2:
             return False
         for uid,r,obs in zip(ids,rows,observations):
-            if (obs.get("utterance_id")!=uid or obs.get("source_text")!=r["source_text"]
+            if (not isinstance(obs,dict) or obs.get("utterance_id")!=uid or obs.get("source_text")!=r["source_text"]
                     or obs.get("machine_translation")!=r["machine_translated_text"]
                     or obs.get("connected_hypothesis")!=r.get("translation_unit_candidate")
                     or obs.get("speaker")!=(r.get("speaker_id") or r.get("global_speaker_id"))

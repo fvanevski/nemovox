@@ -370,3 +370,41 @@ COMMAND_SHAPE_FRICTION:
 COMMANDS_MATCH_HANDOFF: yes|no
 
 Return directly to Central in chat, not only in a file. Use events: [] when none.
+
+## #53 D: Review-only complete allocations
+
+The production candidate keeps accepted native observations, canonical
+source, dedicated primary MT, recording-wide context, evidence and
+singleton/joint-Riva adjudication. The bounded post-MT review-only
+nomination relaxes terminal punctuation alone for disjoint native
+same-speaker consecutive pairs satisfying all other protected geometry
+and evidence predicates. Existing Riva connected candidates take priority.
+The nomination is not a reconstructed acoustic/grammatical turn or
+permission for new speech, source, timing, display redistribution, or
+extra MT. The existing proposal pass evaluates connected or independent
+interpretations and returns one nonempty string per actual occurrence.
+
+Only review-only pairs with changed proposals receive distinct exact
+complete ordered allocations (00/01/10/11); identical English arrays
+are represented once using the first canonical code and proposal_choice
+identifies the complete proposal array. The direct categorical comparator
+selects one actual option, not independent bits combined after judgment.
+Reconstruct canonical source/primary/proposal rows and exact alias/schema
+membership before inference and on continuation. Preserve the raw
+allocation verdict separately from derived member decisions. Existing
+selected-member polarity, uncertainty, joined-direction and complete
+rollback apply. A retained primary member is not a corrected cue;
+a rejected proposal that is not selected does not veto another selected
+member. A failed selected member retires the entire allocation. Receipt
+validation includes selected arrays and original observation identity.
+Review-only selected units have passage_adjudicated status, not
+jointly_adjudicated display authority. No additional mandatory stage,
+structured semantic-label veto, automatic source rewrite, progressive
+context, surface-link heuristics or generalized scheduler.
+
+Earlier evidence-conditioned source/turn experiments and structured,
+progressive, source-first diagnostics are disposed separately in #53
+and preserved in Git history (latest adjudication 7355473945); their
+unqualified production consumers are absent. This candidate is pending
+actual deterministic, natural, ordinary and exact-head qualification.
+See ISSUE_53_D_HANDOFF.md. No positive diagnostic alone grants promotion.

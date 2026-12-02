@@ -440,8 +440,39 @@ def freeze(args):
         raise ValueError("Wrong preceding freeze authority")
     items={n:prepare_item(old["items"][n],ranges) for n,ranges in NATURAL.items()}
     fixed=[fixed_case(old,i) for i in (0,1)]
+    # Authenticate the unchanged no-review-pair wire projection on actual
+    # prior baseline requests, not a mock or a historical prose summary.
+    unchanged=[]
+    for name in NATURAL:
+        root=f"matched/e2e-{name}-baseline"
+        cp=json.loads(data[root+"/translation-review.checkpoint.json"])
+        wire=json.loads(data[root+"/wire.json"])
+        for wrapped in cp["records"].values():
+            state=wrapped["record"]
+            if digest(state)!=wrapped["sha256"]:
+                raise ValueError("Prior baseline checkpoint digest mismatch")
+            for key,req in state["requests"].items():
+                if req["stage"]!="comparison" or not req.get("response"):
+                    continue
+                if digest(req)!=key:
+                    raise ValueError("Prior baseline request digest mismatch")
+                matches=[w for w in wire if w.get("status")==200 and
+                    match_request(decode_wire(w,"request"),req) and
+                    response_choices(decode_wire(w,"response"))==req["response"]]
+                if not matches:
+                    raise ValueError("Prior baseline comparison lacks wire witness")
+                p=json.loads(req["messages"][-1]["content"])
+                aliases,_,_=ex.comparison_ownership(p,req["schema"])
+                messages,schema=ex.project_owned_messages(req["messages"],aliases)
+                if messages!=req["messages"] or schema!=req["schema"]:
+                    raise ValueError("Unaffected baseline comparison changed")
+                unchanged.append({"recording":name,"request_sha256":key,
+                                  "native_response_sha256":matches[0]["response_sha256"]})
+    if not unchanged:
+        raise ValueError("No authenticated unaffected baseline request")
     result={"schema":SCHEMA,"source_commit":args.expected_commit,"archive_sha256":ARCHIVE_SHA,
-            "previous_freeze_sha256":FREEZE_SHA,"items":items,"fixed":fixed}
+            "previous_freeze_sha256":FREEZE_SHA,"items":items,"fixed":fixed,
+            "unaffected_wire_equivalence":unchanged}
     dump(args.output,result)
     print(json.dumps({"freeze_sha256":sha(args.output),"fixed_calls":sum(len(c["arms"]) for c in fixed),
         "items":{k:{"targets":v["target_ids"],"pairs":[[cu.uid(v["candidate_rows"][i]) for i in g]

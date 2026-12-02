@@ -6,7 +6,7 @@ The backend is the repository's FastAPI Studio service (nvidia_transcribe.studio
 
 The normal Riva translation and bounded English review settings, glossary selection, preview, export and ASS presentation controls remain available.
 
-Studio's managed native reviewer receives recording-wide context and may acquire targeted visual/acoustic observations from the admitted job media. Visual inspection inherits the translation review resource unless the host registry binds `visual_inspection` separately. Contract-only imports remain text-based unless original media is explicitly admitted by the workflow. See the model-resource configuration documentation.
+Studio's managed native reviewer receives recording-wide context and may acquire targeted visual/acoustic observations from the admitted job media. The shared CLI/Studio path can adjudicate bounded review-only pairs after primary MT using exact distinct complete English allocations. This does not change source, speaker, timing or physical cue ownership, add a model stage, or introduce a separate Studio option. Visual inspection inherits the translation review resource unless the host registry binds `visual_inspection` separately. Contract-only imports remain text-based unless original media is explicitly admitted by the workflow. See the model-resource configuration documentation.
 
 The shared native workflow records explicit evidence-need decisions and contextual, source-cited advisory entity/terminology interpretations. Caption-only queries can reuse exact observations, and managed review shares the renderer's bounded picture inspection. Source-language captions may support competing wording without changing the original dialogue record.
 
