@@ -14,6 +14,7 @@ import httpx
 
 from nvidia_transcribe.recording_context import digest, term_applies
 from nvidia_transcribe.semantic_context import text_digest
+from nvidia_transcribe import allocation_review as allocations
 
 
 SCHEMA = "native-review-progress/v5"
@@ -132,20 +133,52 @@ def _unique(pairs):
     return result
 
 
-def keyed_schema(ids):
+def keyed_schema(ids, *, allocation_choices=None):
     if len(ids) != len(set(ids)) or not ids:
         raise ValueError("Duplicate or empty comparison identities")
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
     value={"type":"object","properties":{"choice":{"type":"string","enum":["original","proposal"]},
                                          "reason":{"type":"string"}},
            "required":["choice","reason"],"additionalProperties":False}
+    allocation_choices=allocation_choices or {}
+    if not set(allocation_choices)<=set(aliases):
+        raise ValueError("Unknown allocation keys")
+    values={k:deepcopy(value) for k in aliases}
+    for k,choices in allocation_choices.items():
+        if not choices or list(choices)!=[c for c in allocations.CODES if c in choices] or choices[0]!="00":
+            raise ValueError("Invalid explicit allocation vocabulary")
+        values[k]["properties"]["choice"]["enum"]=list(choices)
     schema={"type":"object","properties":{"decisions":{"type":"object",
-                "properties":{k:value for k in aliases},"required":list(aliases),
+                "properties":values,"required":list(aliases),
                 "additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
     return aliases,schema
 
 
-def keyed_decisions(reply, aliases):
+def preflight_schema(schema):
+    """Check the supported closed-object/array/enum response schema subset.
+
+    This is a local contract check, not a claim of general JSON Schema or
+    provider compatibility. Reject duplicate required names before inference.
+    """
+    if not isinstance(schema,dict):
+        raise ValueError("Invalid response schema node")
+    if "properties" in schema:
+        props=schema["properties"]
+        required=schema.get("required")
+        if (schema.get("type")!="object" or not isinstance(props,dict)
+                or not isinstance(required,list) or len(required)!=len(set(required))
+                or set(required)!=set(props) or schema.get("additionalProperties") is not False):
+            raise ValueError("Response schema required/properties identity or uniqueness mismatch")
+        for value in props.values():
+            preflight_schema(value)
+    if "items" in schema:
+        preflight_schema(schema["items"])
+    if "enum" in schema:
+        if not isinstance(schema["enum"],list) or not schema["enum"] or len(schema["enum"])!=len(set(schema["enum"])):
+            raise ValueError("Invalid response schema enum")
+
+
+def keyed_decisions(reply, aliases, schema=None):
     choice=(reply.get("choices") or [{}])[0]
     if choice.get("finish_reason")!="stop":
         raise ValueError("incomplete_keyed_comparison")
@@ -158,7 +191,8 @@ def keyed_decisions(reply, aliases):
     result={}
     for alias,item in values.items():
         if (not isinstance(item,dict) or set(item)!={"choice","reason"}
-                or item["choice"] not in ("original","proposal")
+                or item["choice"] not in (schema["properties"]["decisions"]["properties"][alias]["properties"]["choice"]["enum"]
+                                           if schema else ("original","proposal"))
                 or not isinstance(item["reason"],str) or not item["reason"].strip()):
             raise ValueError("invalid_keyed_comparison_value")
         uid=aliases[alias]
@@ -188,7 +222,8 @@ def comparison_ownership(payload, schema):
                 raise ValueError("Invalid context-only comparison block")
             constituents = [block["row"]]
         else:
-            if (set(block) != {"key", "atomic", "constituents"}
+            if (set(block) not in ({"key", "atomic", "constituents"},
+                                   {"key", "atomic", "constituents", "alternatives", "proposal_choice"})
                     or type(block["atomic"]) is not bool
                     or not isinstance(block["constituents"], list)
                     or not block["constituents"]
@@ -196,7 +231,7 @@ def comparison_ownership(payload, schema):
                     or not isinstance(block["key"], str)
                     or block["key"] in aliases):
                 raise ValueError("Invalid comparison ownership block")
-            constituents = block["constituents"]
+            constituents = allocations.expand_block(block)
         members = []
         for row in constituents:
             if (not isinstance(row, dict)
@@ -218,7 +253,8 @@ def comparison_ownership(payload, schema):
     keys = schema["properties"]["decisions"]["required"]
     if len(keys) != len(set(keys)) or set(keys) != set(aliases):
         raise ValueError("Comparison schema/ownership mismatch")
-    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys])
+    allocation_choices={b["key"]:list(b["alternatives"]) for b in payload["ordered_passage"] if "alternatives" in b}
+    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys],allocation_choices=allocation_choices)
     if aliases != expected_aliases or schema != expected_schema:
         raise ValueError("Invalid comparison schema or alias identity")
     return aliases, rows, members_by_owner
@@ -322,4 +358,38 @@ def comparison_messages(messages, ids, *, recovery=False):
         + CHOICE_BINDING
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
+    alternate,schema=project_owned_messages(alternate,aliases)
     return alternate,aliases,schema
+
+
+def project_owned_messages(messages, aliases):
+    """Actual lossless wire projection also used by exact fixed-input study."""
+    schema=keyed_schema(list(aliases.values()))[1]
+    data=json.loads(messages[-1]["content"])
+    expected=comparison_ownership(data,schema)
+    if expected[0]!=aliases:
+        raise ValueError("Projection alias mismatch")
+    alternate=deepcopy(messages)
+    projected=deepcopy(data)
+    projected["ordered_passage"]=[allocations.project_block(b) for b in data["ordered_passage"]]
+    allocation_choices={b["key"]:list(b["alternatives"]) for b in projected["ordered_passage"] if "alternatives" in b}
+    if allocation_choices:
+        alternate[-1]["content"]=json.dumps(projected,ensure_ascii=False,separators=(",",":"))
+        _,schema=keyed_schema(list(aliases.values()),allocation_choices=allocation_choices)
+        if alternate[0]["content"].count(CHOICE_BINDING)!=1:
+            raise ValueError("Missing binary choice contract")
+        alternate[0]["content"]=alternate[0]["content"].replace(CHOICE_BINDING,
+            "For binary keys use original for primary or proposal for proposed text. ")
+        alternate[0]["content"]=alternate[0]["content"].replace(
+            "Choose proposal only when materially better supported or clearer without meaning loss or new material error.",
+            "Choose changed text only when materially better supported or clearer without meaning loss or new material error.").replace(
+            "If both are imperfect choose the more faithful one when supported; if tied or inconclusive keep original.",
+            "If alternatives are imperfect choose the more faithful complete allocation when supported; if tied or inconclusive keep the primary allocation for that key.")
+        alternate[0]["content"]=alternate[0]["content"].replace(
+            "Each decision record contains its exact constituent source, primary and proposal rows;",
+            "Each decision record contains exact source and primary/proposal rows or explicit allocations;")
+        alternate[0]["content"]+=allocations.GUIDANCE
+    preflight_schema(schema)
+    if comparison_ownership(projected,schema)!=expected:
+        raise ValueError("Explicit comparison changed ownership")
+    return alternate,schema
