@@ -210,8 +210,9 @@ def physical_events(result, fmt, config):
         else:
             pos = row["ass_position"]
             tag = (r"{\an5\pos(" + f"{pos[0]},{pos[1]}" + ")}") if pos else ""
+            style = "Main" if pos or row["lane"] == 0 else "Top" if row["lane"] == 1 else "TopAlt"
             expected.append((str(row["lane"]), subtitles._ass_timestamp(s),
-                             subtitles._ass_timestamp(e), tag + subtitles._ass_escape(wrapped)))
+                             subtitles._ass_timestamp(e), style, tag + subtitles._ass_escape(wrapped)))
         stats.append({"event_id": eid, "owners": owners, "start_s": s, "end_s": e,
                       "visible_characters": sum(len(line) for line in lines),
                       "line_lengths": [len(line) for line in lines],
@@ -233,7 +234,7 @@ def physical_events(result, fmt, config):
                 fields = line[10:].split(",", 9)
                 if len(fields) != 10:
                     raise ValueError("Malformed ASS event")
-                actual.append((fields[0], fields[1], fields[2], fields[9]))
+                actual.append((fields[0], fields[1], fields[2], fields[3], fields[9]))
     if Counter(actual) != Counter(expected):
         raise ValueError("Physical event text/time/layer/position differs from lineage: " + fmt)
     return sorted(stats, key=lambda r: (r["start_s"], r["event_id"]))
@@ -348,6 +349,7 @@ def run(frozen, expected_digest, output, expected):
                                native_rows=native, confirmations=confirmations)
             config = subtitles.SubtitleConfig(**data["config"])
             entry.update(detector_admitted=tracks is not None, confirmation_count=len(confirmations),
+                         independent_confirmation_available=bool(confirmations),
                          decision_ledger=ledger)
             baseline = None
             for name in POLICIES:

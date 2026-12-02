@@ -5,7 +5,10 @@ import pytest
 
 from nvidia_transcribe.subtitles import SubtitleConfig
 from scripts.delivery_disposition import decisions, ids
-from scripts.evaluate_delivery_disposition import compare_arm, render_arm, score, write, read
+from scripts.evaluate_delivery_disposition import (
+    admit, admit_confirmations, compare_arm, physical_events, render_arm, score, write, read,
+)
+from nvidia_transcribe.speech_activity import _normalize
 
 
 def row(uid, s, e, **kw):
@@ -28,7 +31,7 @@ def test_singing_and_speech_are_distinct_and_union_overlap():
                              music=[(0, 20)]))
     assert out["song"]["activity"]["singing_fraction"] == 1
     assert out["song"]["arms"] == dict(retain=False, local=True, region=True,
-                                       context=True, confirmed=False)
+                                       context=True, confirmed=False, source_confirmed=False)
     assert not any(out["mixed"]["arms"].values())
     assert not any(out["music"]["arms"].values())
 
@@ -118,3 +121,88 @@ def test_scoring_does_not_credit_unknown_exclusion(tmp_path):
         assert r["supported_song_excluded"] == []
         assert r["excluded_unassessed"] == ["song"]
         assert r["known_dialogue_lost"] == ["speech"]
+
+
+def test_independent_positive_evidence_can_test_detector_nomination_recall():
+    rows = [row("missed", 2, 4), row("contradicted", 6, 8)]
+    confirmations = {uid: {"modality": "song_only_ineligible"} for uid in ("missed", "contradicted")}
+    out = choose(rows, track(speech=[(6, 7)]), confirmations=confirmations)
+    assert not out["missed"]["arms"]["confirmed"]
+    assert out["missed"]["arms"]["source_confirmed"]
+    assert not out["contradicted"]["arms"]["source_confirmed"]
+    absent = choose(rows, None, confirmations={"missed": confirmations["missed"]})
+    assert absent["missed"]["arms"]["source_confirmed"]
+    assert not absent["contradicted"]["arms"]["source_confirmed"]
+
+
+def native_fixture():
+    original = row("native", 2, 4, source_language="ja",
+                   timestamp_provenance={"backend": "moss_events", "timing_status": "observed_segment"})
+    original.pop("translated_text")
+    recording = {
+        "source": {"content_sha256": "a"*64, "selected_audio_stream": 0, "duration_s": 20},
+        "native_dialogue": {"schema": "nemovox-native-dialogue/v1", "decoded_duration_s": 20,
+                            "audio_sha256": "b"*64, "event_count": 1, "untimed_event_ids": []},
+        "source_language": "ja", "model_provenance": {"adapter": "moss_events"},
+        "utterances": [original],
+    }
+    selected = deepcopy(recording)
+    selected["utterances"][0]["translated_text"] = "A selected sentence."
+    key = {"media_sha256": "a"*64, "audio_sha256": "b"*64, "stream": 0,
+           "decoded_duration_s": 20, "resource": {"model": "synthetic-test"}}
+    raw = {"device": "cpu", "duration_s": 20,
+           "event_intervals": track(singing=[(1, 5)])}
+    activity = _normalize(raw, duration=20, audio_sha="b"*64, identity=key["resource"])
+    return recording, selected, {"key": key, "raw": raw, "activity": activity}
+
+
+def test_raw_activity_must_bind_actual_selected_native_source_and_normalized_observation():
+    recording, selected, detector = native_fixture()
+    rows, tracks, duration = admit(selected, recording, detector)
+    assert rows == recording["utterances"] and duration == 20
+    assert tracks == detector["activity"]["event_intervals"]
+    wrong = deepcopy(detector)
+    wrong["key"]["stream"] = 1
+    with pytest.raises(ValueError, match="original audio"):
+        admit(selected, recording, wrong)
+    wrong = deepcopy(detector)
+    wrong["activity"]["event_intervals"]["speech"] = [[2, 4]]
+    with pytest.raises(ValueError, match="normalized"):
+        admit(selected, recording, wrong)
+    changed = deepcopy(selected)
+    changed["utterances"][0]["source_start"] = 2.1
+    with pytest.raises(ValueError, match="not identical"):
+        admit(changed, recording, detector)
+
+
+def test_confirmation_requires_exact_owner_audio_interval_and_source_only_observation():
+    recording, selected, _ = native_fixture()
+    observation = {"schema": "nemovox-source-modality-observation/v1", "audio_sha256": "b"*64,
+                   "observations": [{"occurrence_id": "native", "interval": [2, 4],
+                                     "modality": "song_only_ineligible", "source_only": True,
+                                     "method": "synthetic test", "observer": "test",
+                                     "artifact_sha256": "c"*64}]}
+    assert "native" in admit_confirmations(observation, recording, selected["utterances"])
+    wrong = deepcopy(observation)
+    wrong["observations"][0]["interval"] = [2, 4.1]
+    with pytest.raises(ValueError, match="Unbound"):
+        admit_confirmations(wrong, recording, selected["utterances"])
+    wrong = deepcopy(observation)
+    wrong["observations"][0]["source_only"] = False
+    with pytest.raises(ValueError, match="Unbound"):
+        admit_confirmations(wrong, recording, selected["utterances"])
+
+
+def test_physical_receipt_detects_changed_ass_text_and_style(tmp_path):
+    contract = {"source": {"duration_s": 10}, "utterances": [row("a", 2, 4)]}
+    cfg = SubtitleConfig(ass_layout="standard")
+    report = render_arm(contract, cfg, None, set(), tmp_path, "test")
+    from pathlib import Path
+    path = Path(report["result"]["outputs"]["ass"])
+    text = path.read_text()
+    path.write_text(text.replace("Selected a", "Unowned text"))
+    with pytest.raises(ValueError, match="Physical event"):
+        physical_events(report["result"], "ass", cfg)
+    path.write_text(text.replace(",Main,S0,", ",Top,S0,"))
+    with pytest.raises(ValueError, match="Physical event"):
+        physical_events(report["result"], "ass", cfg)
