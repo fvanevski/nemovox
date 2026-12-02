@@ -64,6 +64,14 @@ class Review:
                 "choice": "original" if (self.reject_joint if c["atomic"] else member_ids(c)[0] in self.reject) else "proposal",
                 "reason": "fixture complete allocation comparison" if c["atomic"] else "fixture comparison"}
                 for c in owned_blocks(payload)}}
+        if "decisions" in body:
+            schema=kwargs["response_format"]["schema"]
+            for key,decision in body["decisions"].items():
+                if "passage_assessment" in schema["properties"]["decisions"]["properties"][key]["required"]:
+                    decision["passage_assessment"]={"dependency":"coupled",
+                        "first":{"verdict":"preserved","reason":"fixture first"},
+                        "second":{"verdict":"gain","reason":"fixture second"},
+                        "relation":{"verdict":"gain","reason":"fixture relation"}}
         return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(body)}}]}
 
 

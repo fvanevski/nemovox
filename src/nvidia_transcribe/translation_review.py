@@ -27,7 +27,7 @@ from nvidia_transcribe.recording_context import (RecordingContext, digest, relev
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
-    retryable_review_transport, comparison_ownership)
+    retryable_review_transport, comparison_ownership, PASSAGE_ASSESSMENT_POLICY)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
@@ -691,7 +691,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress comparison decision ownership mismatch")
             if [row["utterance_id"] for row in stored_rows] != ids:
                 raise ValueError("Native progress comparison passage order mismatch")
-            decisions=keyed_decisions({"choices":record["response"]},by_id)
+            decisions=keyed_decisions({"choices":record["response"]},by_id,record["schema"])
             passage=next((p for p in passages if uid in p["target_ids"]),None)
             owner = passage["utterance_id"] if passage else uid
             members = passage["target_ids"] if passage else [uid]
@@ -752,7 +752,7 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
             progress.entries(state,entries)
             return False,receipt
         try:
-            decisions=keyed_decisions(response,aliases)
+            decisions=keyed_decisions(response,aliases,schema)
         except (ValueError,TypeError,KeyError,IndexError) as exc:
             receipt.update(outcome="invalid",rejected_response=_failure_receipt(response,str(exc)))
             if not recovery:
@@ -1190,6 +1190,8 @@ def review_translated_utterances(
         state=None
         if native_review:
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
+            if passage_context:
+                base["review_passage_policy"]=PASSAGE_ASSESSMENT_POLICY
             state=progress.admit(base,terms,scenes,caption_context)
             if state["split"]:
                 subdivide(start,end,range_index,"checkpointed_proposal_split")

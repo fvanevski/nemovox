@@ -29,9 +29,16 @@ PASSAGE_PROPOSAL = (
     "with kind review_passage/v1 is a bounded interpretation alternative, not joint MT "
     "or proof of one sentence or turn. Inspect the ordered source occurrences together. "
     "Determine whether a construction actually depends on its neighbor or contains "
-    "complete separate propositions. Resolve omitted arguments, quotation, condition "
-    "and agency from the source and exchange; equal speaker labels do not establish "
-    "one grammatical subject or turn. Preserve each occurrence's supported contribution, "
+    "complete separate propositions. Before writing either allocation, resolve each "
+    "predicate's participant roles from syntax and the exchange: test continuity of an "
+    "omitted subject or object against an actual change of actor; do not default to the "
+    "attributed speaker. Preserve the epistemic status of each proposition, including "
+    "a proposed alternative, tentative conclusion, question, condition, or reported "
+    "statement; do not turn possible outcomes into accomplished facts. When role or "
+    "modality remains ambiguous, use the least committal faithful English, not an invented "
+    "participant or a stronger assertion. In each reason identify the relevant role "
+    "and modality evidence, or the unresolved contrast. Equal speaker labels do not "
+    "establish one grammatical subject or turn. Preserve each occurrence's supported contribution, "
     "vocative, repetition and chronological position. Compose coherent English across "
     "a supported dependency, with a nonempty allocation to every constituent; otherwise "
     "keep independent clauses and turns separate. Do not transfer content across blocks. "
@@ -311,6 +318,9 @@ def validate_selected_units(rows, *, require_complete=False):
             accepted = [r for r in chunk if r.get("translation_review_status") == "corrected"]
             receipts = [r.get("translation_review_passage") for r in accepted]
             expected = [{"id": uid(r), "english": r["translated_text"].strip()} for r in chunk]
+            if record.get("selection")==PASSAGE_SELECTION and receipts and isinstance(receipts[0],dict):
+                from nvidia_transcribe.review_execution import validate_assessed_selection
+                validate_assessed_selection(receipts[0].get("verdict"))
             if (not receipts or not isinstance(receipts[0], dict)
                     or not receipts[0].get("atomic_connected_allocation")
                     or receipts[0].get("proposal_allocation") != expected
