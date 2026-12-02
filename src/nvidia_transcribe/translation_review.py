@@ -615,6 +615,12 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     atomic_members = {member for passage in passages for member in passage["target_ids"]}
     expected_owners = {uid: [uid] for uid in ids if entries[uid]["changed"] and uid not in atomic_members}
     expected_owners.update({passage["utterance_id"]: passage["target_ids"] for passage in passages})
+    from nvidia_transcribe.retained_acoustic import WIRE_FIELD
+    def validate_acoustic(rows, expected):
+        if ({r["utterance_id"]:r.get(WIRE_FIELD) for r in rows} !=
+                {r["utterance_id"]:r.get(WIRE_FIELD) for r in expected}
+                or len(rows) != len(expected)):
+            raise ValueError("Native progress retained acoustic projection mismatch")
     allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
     for t in targets:
         uid=t["utterance_id"]
@@ -642,6 +648,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
             raise ValueError("Native progress initial request missing")
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
+        validate_acoustic(initial_payload["target_utterances"], targets)
         initial=_native_proposals({"choices":initial_request["response"]},targets,
             initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
              reference_ids=reference_ids,allow_visual=allow_visual)[uid]
@@ -654,6 +661,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress supplementary request missing")
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
+            validate_acoustic(payload["target_utterances"], [x for x in targets if x["utterance_id"] in owned])
             revised=_native_proposals({"choices":request["response"]},
                 [x for x in targets if x["utterance_id"] in owned],
                 payload.get("response_keys"),supplemented=True)[uid]
@@ -675,6 +683,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
+            validate_acoustic(stored_rows, targets)
             actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
             if (any(expected_owners.get(owner) != members
                     for owner, members in members_by_owner.items())
@@ -1346,8 +1355,8 @@ def review_translated_utterances(
                             "caption literal) and mentions with exact source text, reference_id and relation "
                             "alias or context. For non-entity terms use kind term and empty referent. Context "
                             "mentions are not aliases. Do not invent anchors or metadata; return [] if none. "
-                            + (GUIDANCE if has_acoustic else "")
-                            + " For EACH target return evidence_request with kind, reference_id, question and a concise reason. "
+                            + (GUIDANCE + " " if has_acoustic else "")
+                            + "For EACH target return evidence_request with kind, reference_id, question and a concise reason. "
                             + ("Identify the material uncertainty and select the observation that could "
                                "distinguish alternatives, not simply the default modality. For uncertain lexical "
                                "meaning, suspicious homophones, classifiers, names/titles or anomalous wording "

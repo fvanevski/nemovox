@@ -188,14 +188,12 @@ def validate_catalog(contract):
 
 def review_index(contract, rows):
     """Bind the review projection to unchanged selected source, after primary MT."""
-    if contract is None:
+    if contract is None or FIELD not in ((contract.get("source_interpretation") or {}).get("acquisition") or {}):
         return {}, None
     from nvidia_transcribe.source_recovery_runtime import row_projection, validate_interpretation
 
     validate_interpretation(contract)
     catalog = validate_catalog(contract)
-    if catalog is None:
-        return {}, None
     if p.digest(row_projection(rows)) != catalog["selected_source_sha256"]:
         raise ValueError("Review source differs from retained acoustic catalog")
     by_id = {}
@@ -215,12 +213,15 @@ def project_targets(targets, index):
     included, omitted = [], []
     for target in targets:
         projected = []
+        seen_wording = set()
         for item in index.get(target["utterance_id"], []):
+            wording = p.normalized(item["source_language_hypothesis"])
             size = len(json.dumps(item, ensure_ascii=False, separators=(",", ":")).encode())
-            if (size > MAX_RECORD_BYTES or used + size > MAX_BATCH_BYTES
+            if (wording in seen_wording or size > MAX_RECORD_BYTES or used + size > MAX_BATCH_BYTES
                     or len(projected) >= MAX_PER_ROW or len(included) >= MAX_PER_BATCH):
                 omitted.append(item["observation_id"])
                 continue
+            seen_wording.add(wording)
             projected.append(deepcopy(item))
             included.append(item["observation_id"])
             used += size
