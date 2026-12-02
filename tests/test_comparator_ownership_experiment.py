@@ -44,6 +44,11 @@ def test_direct_exact_order_and_context():
                     if k not in ("comparisons", "passage_checks", "complete_target_passage")}
     assert "decision records in ordered_passage" in projected[0]["content"]
     assert "complete_target_passage" not in projected[0]["content"]
+    assert projected[0]["content"].count(execution.CHOICE_BINDING) == 1
+    for key in aliases:
+        assert schema["properties"]["decisions"]["properties"][key]["properties"]["choice"]["enum"] == ["original", "proposal"]
+    assert '"original" to select the machine_translation' in execution.CHOICE_BINDING
+    assert '"proposal" to select the proposed_translation' in execution.CHOICE_BINDING
 
 
 @pytest.mark.parametrize("defect", ["overlap", "unknown", "reverse", "noncontiguous", "duplicate", "missing",
@@ -158,7 +163,8 @@ def test_actual_mapper_accepts_and_rejects_exact_owned_alternatives():
     assert all("comparative_review" not in entries[k] for k in ("skip", "d"))
 
 
-def test_controlled_discrimination_probe_uses_real_selection_resume_and_render(tmp_path):
+@pytest.mark.parametrize("holdout", [False, True])
+def test_controlled_discrimination_probe_uses_real_selection_resume_and_render(tmp_path, holdout):
     from scripts.qualify_comparator_controls import run_controls
     class Comparator:
         calls = 0
@@ -169,10 +175,11 @@ def test_controlled_discrimination_probe_uses_real_selection_resume_and_render(t
             aliases, rows, members = execution.comparison_ownership(payload, kw["response_format"]["schema"])
             assert len(rows) == 6 and len(aliases) == 4
             assert {(t["source"], t["english"]) for record in payload["candidate_discourse_terms"]
-                    for t in record["terms"]} == {("médecin", "pharmacist"), ("serrurier", "locksmith")}
+                    for t in record["terms"]} == ({("bibliotecaria", "librarian"), ("enfermero", "doctor")}
+                                                   if holdout else {("médecin", "pharmacist"), ("serrurier", "locksmith")})
             assert "expected_material_choices" not in payload
             return reply(json.dumps({"decisions": {
-                key: {"choice": "proposal" if owner == "event-00002" else "original",
+                key: {"choice": "proposal" if owner == ("event-00000" if holdout else "event-00002") else "original",
                       "reason": "Fixture comparison choice"}
                 for key, owner in aliases.items()}}))
     client = Comparator()
@@ -181,7 +188,19 @@ def test_controlled_discrimination_probe_uses_real_selection_resume_and_render(t
     out = tmp_path / "controlled"
     # The local fake comparator exercises the real selection/checkpoint/render
     # path but cannot satisfy the live HTTP gate.
-    assert not run_controls(client, resource, out, max_tokens=4096)
+    assert not run_controls(client, resource, out, max_tokens=4096, holdout=holdout)
     result = json.loads((out / "checks.json").read_text())
     assert result["actual_http_entities"] == 0 and all(result["checks"].values())
     assert client.calls == 1
+
+
+def test_choice_binding_delta_is_exact_and_not_a_general_prompt_allowance():
+    from scripts.evaluate_comparator_ownership import assert_choice_binding_delta
+    messages, _, ids = fixture()
+    current, _, _ = execution.comparison_messages(messages, ids)
+    prior = [dict(m) for m in current]
+    prior[0]["content"] = prior[0]["content"].replace(execution.CHOICE_BINDING, "")
+    assert_choice_binding_delta(prior, current)
+    prior[-1]["content"] += " "
+    with pytest.raises(ValueError, match="beyond the explicit choice binding"):
+        assert_choice_binding_delta(prior, current)

@@ -220,7 +220,7 @@ def run(args):
         raise ValueError("Wrong native semantic prompt version")
     expected_schema={"reference":"native-review-progress/v1",
                      "matched-baseline":"native-review-progress/v3",
-                     "candidate":"native-review-progress/v4"}[args.policy]
+                     "candidate":"native-review-progress/v5"}[args.policy]
     if REVIEW_SCHEMA!=expected_schema:
         raise ValueError("Wrong evaluation review policy")
     subprocess.run(["git","-C",str(root),"diff","--quiet","HEAD","--"],check=True)

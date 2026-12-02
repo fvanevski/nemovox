@@ -1624,13 +1624,13 @@ def test_structured_advisory_reaches_comparator_and_frozen_next_batch(tmp_path):
     replay=Model(lambda t,p:pytest.fail("unexpected regenerated proposal"))
     again,summary=run(rows,replay,cfg=config(batch_size=1),checkpoint_path=cp)
     assert again==out and summary["api_calls"]==0
-    # A v3 comparator checkpoint cannot masquerade as the successor.
-    old=json.loads(cp.read_text()); old["schema"]="native-review-progress/v3"
+    # A v4 comparator checkpoint cannot masquerade as the successor.
+    old=json.loads(cp.read_text()); old["schema"]="native-review-progress/v4"
     cp.write_text(json.dumps(old))
     fresh=Model(propose,compare)
     _,summary=run(rows,fresh,cfg=config(batch_size=1),checkpoint_path=cp)
     assert summary["cache_hits"]==0 and fresh.calls
-    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v4"
+    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v5"
 
 
 @pytest.mark.parametrize("conflict",[False,True])
@@ -2024,7 +2024,8 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
                                         "mt_postedit_v19_supplement_recovery",
                                         "mt_postedit_v20_source_uncertainty_nomination",
                                         "mt_postedit_v21_selective_source_nomination",
-                                        "mt_postedit_v22_no_video_feasibility"])
+                                        "mt_postedit_v22_no_video_feasibility",
+                                        "mt_postedit_v23_direct_comparator_ownership"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]

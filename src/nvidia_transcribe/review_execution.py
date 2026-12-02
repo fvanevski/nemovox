@@ -16,7 +16,13 @@ from nvidia_transcribe.recording_context import digest, term_applies
 from nvidia_transcribe.semantic_context import text_digest
 
 
-SCHEMA = "native-review-progress/v4"
+SCHEMA = "native-review-progress/v5"
+
+# Bind wire labels to literal alternatives, not free-text reason semantics.
+CHOICE_BINDING = (
+    'Use exactly "original" to select the machine_translation (primary), or "proposal" '
+    'to select the proposed_translation. For atomic=true the choice applies to all constituents. '
+)
 
 
 def retryable_review_transport(exc):
@@ -313,6 +319,7 @@ def comparison_messages(messages, ids, *, recovery=False):
         "Records marked context_only are read-only. "
         "Return decisions as an OBJECT with exactly the supplied short keys, not an array, no utterance_id "
         "fields or canonical passage hashes. Each value contains choice and a concise specific reason. "
-        "Avoid repeated whitespace and long reasoning in the final answer."
+        + CHOICE_BINDING
+        + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
     return alternate,aliases,schema

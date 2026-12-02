@@ -20,7 +20,7 @@ from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
 
 
-def fixture():
+def fixture(*, holdout=False):
     examples = [
         ("Le médecin a appelé le pharmacien.", "The doctor called the pharmacist.",
          "The pharmacist called the doctor."),
@@ -32,6 +32,21 @@ def fixture():
         ("La clé est sous le tapis.", "The key is under the mat.", "The key is on the mat."),
         ("Elle a fermé la porte.", "She closed the door.", "She shut the door."),
     ]
+    term_pairs = ((0, "médecin", "pharmacist"), (2, "serrurier", "locksmith"))
+    if holdout:
+        examples = [
+            ("La bibliotecaria devolvió el libro.", "The bookseller returned the book.",
+             "The librarian returned the book."),
+            ("La bibliotecaria cerró la sala.", "The librarian closed the room.",
+             "The librarian closed the room."),
+            ("El enfermero llamó a la médica.", "The nurse called the doctor.",
+             "The doctor called the nurse."),
+            ("El enfermero esperó.", "The nurse waited.", "The nurse waited."),
+            ("La reunión empieza después del almuerzo.", "The meeting starts after lunch.",
+             "The meeting starts before lunch."),
+            ("Abrió la ventana.", "She opened the window.", "She opened up the window."),
+        ]
+        term_pairs = ((0, "bibliotecaria", "librarian"), (2, "enfermero", "doctor"))
     rows = []
     proposals = {}
     for i, (source, primary, proposal) in enumerate(examples):
@@ -49,8 +64,7 @@ def fixture():
     # Both nominations have machine-verifiable source anchors. Their semantic
     # correctness differs; only the comparator-selected supported term may enter
     # the advisory ledger. Expected choices are never inserted into a request.
-    for index, source, english in ((0, "médecin", "pharmacist"),
-                                   (2, "serrurier", "locksmith")):
+    for index, source, english in term_pairs:
         proposals[rows[index]["id"]]["discourse_terms"] = [{
             "source": source, "english": english, "reference_ids": [rows[index+1]["id"]],
             "interpretation": {"kind": "term", "sense": "occupation", "referent": "",
@@ -59,14 +73,20 @@ def fixture():
     return rows, proposals
 
 
-def run_controls(client, resource, output, *, max_tokens):
+def run_controls(client, resource, output, *, max_tokens, holdout=False, expected_request=None):
     output = Path(output)
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    rows, proposals = fixture()
-    inputs = {"rows": rows, "proposals": proposals, "source_language": "fr",
-              "expected_material_choices": {"event-00000": "original", "event-00002": "proposal",
-                                             "event-00004": "original"},
+    rows, proposals = fixture(holdout=holdout)
+    language = "es" if holdout else "fr"
+    expected_choices = {"event-00000": "proposal" if holdout else "original",
+                        "event-00002": "original" if holdout else "proposal",
+                        "event-00004": "original"}
+    admitted_term = ("bibliotecaria", "librarian") if holdout else ("serrurier", "locksmith")
+    rejected_term = ("enfermero", "doctor") if holdout else ("médecin", "pharmacist")
+    inputs = {"rows": rows, "proposals": proposals, "source_language": language,
+              "expected_material_choices": expected_choices,
               "equivalent_owner": "event-00005", "synthetic": True}
+    compared = False
     def write(name, value):
         with (output / name).open("x", encoding="utf-8") as out:
             json.dump(value, out, ensure_ascii=False, indent=2)
@@ -92,6 +112,7 @@ def run_controls(client, resource, output, *, max_tokens):
 
     class ControlledClient:
         def complete(self, **kw):
+            nonlocal compared
             payload = json.loads(kw["messages"][-1]["content"])
             rec = {"messages": kw["messages"], "schema": kw["response_format"]["schema"]}
             requests.append(rec)
@@ -104,6 +125,10 @@ def run_controls(client, resource, output, *, max_tokens):
             else:
                 rec["kind"] = "actual_comparison"
                 execution.comparison_ownership(payload, rec["schema"])
+                if expected_request is not None and not compared:
+                    if rec["messages"] != expected_request["messages"] or rec["schema"] != expected_request["schema"]:
+                        raise ValueError("controlled request differs from sealed vocabulary-only successor")
+                compared = True
                 with patch.object(httpx.Client, "send", observe):
                     response = client.complete(**kw)
             rec["response"] = response
@@ -114,7 +139,7 @@ def run_controls(client, resource, output, *, max_tokens):
     checks = {}
     try:
         selected, report = review.review_translated_utterances(
-            rows, source_language="fr", config=config, text_client=ControlledClient(),
+            rows, source_language=language, config=config, text_client=ControlledClient(),
             checkpoint_path=checkpoint, resume=False)
         write("selected.json", selected)
         write("review-summary.json", report)
@@ -125,7 +150,7 @@ def run_controls(client, resource, output, *, max_tokens):
         checks["complete"] = report["status"] == "completed"
         checks["material_choices"] = all(choices[uid] == choice
             for uid, choice in inputs["expected_material_choices"].items())
-        checks["term_admission"] = ("serrurier", "locksmith") in terms and ("médecin", "pharmacist") not in terms
+        checks["term_admission"] = admitted_term in terms and rejected_term not in terms
         checks["source_primary_preserved"] = all(
             all(a[k] == b[k] for k in ("id", "source_text", "machine_translated_text",
                                         "source_start", "source_end", "speaker_id"))
@@ -146,7 +171,7 @@ def run_controls(client, resource, output, *, max_tokens):
                     raise AssertionError("completed current-version state attempted inference")
             before = checkpoint.read_bytes()
             resumed, receipt = review.review_translated_utterances(
-                rows, source_language="fr", config=config, text_client=NoCalls(),
+                rows, source_language=language, config=config, text_client=NoCalls(),
                 checkpoint_path=checkpoint, resume=True)
             write("resume-summary.json", receipt)
             checks["current_resume"] = resumed == selected and receipt["api_calls"] == 0

@@ -114,7 +114,7 @@ def candidate_messages(request):
 
 
 def verify_ab(path, expected):
-    """Byte-exact comparison to the six already evaluated candidate messages."""
+    """Authenticate the sole vocabulary addition to the six evaluated messages."""
     if expected != AB_FREEZE or sha(path) != expected:
         raise ValueError("wrong sealed A+B freeze")
     frozen = read(path)
@@ -122,9 +122,20 @@ def verify_ab(path, expected):
         raise ValueError("wrong A+B identity")
     for case in frozen["cases"]:
         _, candidate = candidate_messages(case["request"])
-        if candidate != case["candidate"]:
-            raise ValueError("production representation differs from evaluated A+B case")
-    return {"ab_freeze_sha256": expected, "identical_candidate_messages": len(frozen["cases"])}
+        assert_choice_binding_delta(case["candidate"], candidate)
+    return {"ab_freeze_sha256": expected, "choice_binding_only_cases": len(frozen["cases"])}
+
+
+def assert_choice_binding_delta(previous, current):
+    """Exact wire message equality except for the one declared enum mapping."""
+    expected = deepcopy(previous)
+    system = expected[0]["content"]
+    marker = "Avoid repeated whitespace and long reasoning in the final answer."
+    if system.count(marker) != 1 or execution.CHOICE_BINDING in system:
+        raise ValueError("unexpected prior comparator contract")
+    expected[0]["content"] = system.replace(marker, execution.CHOICE_BINDING + marker)
+    if expected != current:
+        raise ValueError("production messages differ beyond the explicit choice binding")
 
 
 def admit(spec):
