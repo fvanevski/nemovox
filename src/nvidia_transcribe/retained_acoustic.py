@@ -199,7 +199,11 @@ def validate_catalog(contract):
 
 def review_index(contract, rows):
     """Bind the review projection to unchanged selected source, after primary MT."""
-    if contract is None or FIELD not in ((contract.get("source_interpretation") or {}).get("acquisition") or {}):
+    if contract is None:
+        return {}, None
+    acquisition = (contract.get("source_interpretation") or {}).get("acquisition") or {}
+    summary = (contract.get("source_quality") or {}).get("source_recovery") or {}
+    if FIELD not in acquisition and FIELD not in summary:
         return {}, None
     from nvidia_transcribe.source_recovery_runtime import row_projection, validate_interpretation
 

@@ -344,6 +344,44 @@ def arm(client, item, ids, config, glossary, out, candidate):
         dump(out/"wire.json",wire)
 
 
+def first_proposal(path):
+    checkpoint = read(path)
+    for wrapped in checkpoint["records"].values():
+        record = wrapped["record"]
+        if digest(record) != wrapped["sha256"]:
+            raise ValueError("Invalid matched checkpoint record")
+        for key, request in record["requests"].items():
+            if digest(request) != key:
+                raise ValueError("Invalid matched request digest")
+            if request["stage"] == "proposal":
+                return key, request
+    raise ValueError("Missing actual initial proposal request")
+
+
+def verify_initial_pair(baseline_dir, candidate_dir, item, ids):
+    """Compare actual first normalized request/schema, not projected estimates."""
+    bkey, baseline = first_proposal(baseline_dir/"translation-review.checkpoint.json")
+    ckey, candidate = first_proposal(candidate_dir/"translation-review.checkpoint.json")
+    expected = deepcopy(baseline["messages"])
+    payload = json.loads(expected[-1]["content"])
+    targets = payload["target_utterances"]
+    if {r["utterance_id"] for r in targets} != ids:
+        raise ValueError("Unexpected initial matched cohort")
+    index, _ = advisory.review_index(item["candidate_contract"], item["primary_rows"])
+    projection = advisory.project_targets(targets, index)
+    if projection["included_observation_ids"]:
+        marker = "For EACH target return evidence_request"
+        if expected[0]["content"].count(marker) != 1:
+            raise ValueError("Unexpected baseline proposal prompt")
+        expected[0]["content"] = expected[0]["content"].replace(marker, advisory.GUIDANCE+" "+marker)
+        expected[-1]["content"] = json.dumps(payload,ensure_ascii=False,separators=(",",":"))
+    if candidate["messages"] != expected or candidate["schema"] != baseline["schema"]:
+        raise ValueError("Initial proposal differs beyond declared advisory projection")
+    return {"baseline_request_sha256":bkey,"candidate_request_sha256":ckey,
+            "projection":projection,"exact_declared_delta":True,
+            "scope":"initial proposal; later comparisons depend on actual proposals"}
+
+
 def run(args):
     verify(args.frozen,args.freeze_sha256)
     frozen=read(args.frozen)
@@ -377,6 +415,14 @@ def run(args):
                     dump(arm_out/"error.json",{"type":type(exc).__name__,"message":str(exc)[:500]})
                     ok=False
                 outcomes.append({"case":i,"arm":label,"structural_pass":ok})
+            try:
+                proof=verify_initial_pair(out/f"{i:02d}-baseline",out/f"{i:02d}-candidate",item,ids)
+                dump(out/f"{i:02d}-initial-pair.json",proof)
+                pair_ok=True
+            except (OSError,ValueError,TypeError,KeyError,IndexError) as exc:
+                dump(out/f"{i:02d}-initial-pair-error.json",{"type":type(exc).__name__,"message":str(exc)[:500]})
+                pair_ok=False
+            outcomes.append({"case":i,"arm":"initial_pair","structural_pass":pair_ok})
     verify(args.frozen,args.freeze_sha256)
     for spec in specs:
         verify(spec["intake"],spec["intake_sha256"])

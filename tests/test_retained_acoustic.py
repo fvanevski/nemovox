@@ -234,3 +234,19 @@ def test_public_pipeline_and_offline_render(tmp_path,monkeypatch):
     replay=pipeline.generate_subtitles(output_dir=out,config=replace(cfg,re_render_only=True))
     assert all(__import__("pathlib").Path(replay["files"][fmt]).read_bytes()==data for fmt,data in files.items())
     assert replay["cue_lineage"]==result["cue_lineage"]
+
+
+def test_matched_runner_verifies_actual_initial_request_delta(tmp_path):
+    from scripts.evaluate_retained_acoustic import verify_initial_pair
+    _, contract, rows=fixture()
+    ids={r["id"] for r in rows}
+    baseline=tmp_path/"baseline"
+    candidate=tmp_path/"candidate"
+    baseline.mkdir()
+    candidate.mkdir()
+    for path,source in ((baseline,None),(candidate,contract)):
+        review_translated_utterances(rows,source_language="zh",config=config(),text_client=Client(),
+            checkpoint_path=path/"translation-review.checkpoint.json",source_contract=source)
+    item={"candidate_contract":contract,"primary_rows":rows}
+    proof=verify_initial_pair(baseline,candidate,item,ids)
+    assert proof["exact_declared_delta"] and len(proof["projection"]["included_observation_ids"])==1
