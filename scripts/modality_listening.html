@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private source listening</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:760px;margin:32px auto;padding:0 18px;color:#202124;background:#fafafa}
+section{border:1px solid #ccc;padding:16px;margin:16px 0;border-radius:8px;background:#fff}
+label{display:block;margin:12px 0}input,select,textarea{font:inherit;max-width:100%}textarea{width:98%;min-height:64px}button{font:inherit;padding:8px 12px;margin:5px}audio{width:100%}small{color:#555}pre{white-space:pre-wrap}
+</style>
+<h1>Source-only modality assessment</h1>
+<p>Listen to the exact target, then its surrounding audio as needed. First describe what you actually hear, without seeing the recognized source words. Then assess whether the recognition belongs to the target and whether sung material is actually inappropriate for ordinary narrative dialogue. Do not equate music or singing with absence of speech. If unsure, choose uncertain. Do not consult subtitles, detector results or candidate outputs. No external network or upload is used.</p>
+<section>
+<label>Observer (private identifier) <input id="observer"></label>
+<label>Relevant listening/language competence and limitations <textarea id="qualification"></textarea></label>
+<label>Prior exposure to this episode, experiment or its outcomes (including any prior knowledge) <textarea id="exposure"></textarea></label>
+<label><input type="checkbox" id="attest"> I personally listened to the cases I submit; I have not consulted detector or candidate output while completing them.</label>
+<button id="save">Export completed/partial review JSON</button>
+<label>Resume a saved review <input type="file" id="restore" accept=".json,application/json"></label>
+<p id="progress"></p>
+</section>
+<section id="case"></section>
+<button id="prev">Previous</button><button id="next">Next</button>
+<p id="status" role="status"></p>
+<script id="pack" type="application/json">__PACK_JSON__</script>
+<script>
+"use strict";
+const pack=JSON.parse(document.getElementById("pack").textContent);
+const $=id=>document.getElementById(id);
+const answers=new Map();
+let index=0;
+const modes=[["speech","Speech"],["song_only","Sung vocals only (no audible spoken turn)"],["mixed","Mixed speech/singing"],["no_vocal","No attributable vocal content"],["uncertain","Uncertain"]];
+const links=[["bound","Recognized occurrence credibly attributable to target"],["contradicted","Recognition appears unrelated"],["uncertain","Cannot establish linkage"]];
+const delivery=[["retain","Retain as dialogue / potentially meaningful"],["exclude_narratively_ineligible_song","Song-only, not narrative dialogue and safe to omit"],["uncertain","Uncertain / cannot judge"]];
+function el(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;}
+function field(parent,title,options,value){const l=el("label",title+" ");const s=el("select");const blank=el("option","Choose…");blank.value="";s.append(blank);
+for(const [key,name] of options){const o=el("option",name);o.value=key;s.append(o);}s.value=value||"";l.append(s);parent.append(l);return s;}
+function note(parent,title,value){const l=el("label",title);const t=el("textarea");t.value=value||"";l.append(t);parent.append(l);return t;}
+function audio(parent,name,title){parent.append(el("p",title));const a=el("audio");a.controls=true;a.preload="none";a.src=name;parent.append(a);}
+function refresh(){const box=$("case");box.replaceChildren();$("progress").textContent=answers.size+" saved of "+pack.items.length+" cases.";
+if(!pack.items.length){box.append(el("p","No authenticated listening items."));return;}
+const x=pack.items[index];const old=answers.get(x.id);box.append(el("h2","Case "+(index+1)+" / "+pack.items.length));box.append(el("small",x.id+" · source language "+x.language));
+audio(box,x.target,"Exact target");
+audio(box,x.context,"Context (target "+x.target_in_context_s.map(n=>n.toFixed(2)).join("–")+" s inside context)");
+const phase=el("div");box.append(phase);
+const mode=field(phase,"Audible modality",modes,old?.mode);
+const observation=note(phase,"Direct acoustic observation (speech rhythm, singing, overlap, uncertainty)",old?.audio_note);
+const lock=el("button","Record audio observation and reveal recognized source");phase.append(lock);
+const second=el("div");box.append(second);
+function reveal(){mode.disabled=true;observation.disabled=true;lock.disabled=true;second.replaceChildren();
+second.append(el("h3","Recognized source words (fallible)"));second.append(el("pre",x.source_text));
+const linkage=field(second,"Occurrence linkage",links,old?.linkage);
+const disposition=field(second,"Ordinary dialogue delivery",delivery,old?.delivery);
+const why=note(second,"Linkage and narrative eligibility: explain evidence and limitations",old?.eligibility_note);
+const save=el("button","Save assessment");second.append(save);
+save.onclick=()=>{if(!linkage.value||!disposition.value||!why.value.trim()){$("status").textContent="Complete linkage, eligibility and rationale.";return;}
+answers.set(x.id,{id:x.id,mode:mode.value,audio_note:observation.value,linkage:linkage.value,delivery:disposition.value,eligibility_note:why.value,audio_first:true});$("status").textContent="Saved. Continue or export."; $("progress").textContent=answers.size+" saved of "+pack.items.length+" cases.";};
+}
+lock.onclick=()=>{if(!mode.value||!observation.value.trim()){$("status").textContent="Record what you heard before revealing source.";return;}reveal();};
+if(old)reveal();
+}
+$("prev").onclick=()=>{if(index>0){index--;refresh();}};
+$("next").onclick=()=>{if(index+1<pack.items.length){index++;refresh();}};
+$("save").onclick=()=>{if(!$("observer").value.trim()||!$("qualification").value.trim()||!$("exposure").value.trim()||!$("attest").checked){$("status").textContent="Complete observer metadata and direct-listening attestation.";return;}
+const data={schema:pack.schema,pack_id:pack.pack_id,observer:$("observer").value,qualification:$("qualification").value,exposure:$("exposure").value,direct_listening:true,answers:[...answers.values()]};
+const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));const a=el("a");a.href=url;a.download="source-listening-review.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$("restore").onchange=async()=>{try{const d=JSON.parse(await $("restore").files[0].text());if(d.schema!==pack.schema||d.pack_id!==pack.pack_id)throw Error("Different packet");const known=new Set(pack.items.map(x=>x.id));if(d.answers.some(x=>!known.has(x.id)))throw Error("Unknown case");answers.clear();for(const x of d.answers)answers.set(x.id,x);$("observer").value=d.observer;$("qualification").value=d.qualification;$("exposure").value=d.exposure;$("attest").checked=d.direct_listening===true;refresh();$("status").textContent="Review restored.";}catch(e){$("status").textContent=String(e);}};
+refresh();
+</script></html>
