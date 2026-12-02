@@ -146,3 +146,33 @@ def test_rehashed_receipt_cannot_remove_passage_membership(tmp_path,stage):
     assert report["status"]=="completed_with_errors" and not client.calls
     assert any("connected hypothesis mismatch" in e for e in report["errors"])
     assert all(r["translated_text"]==r["machine_translated_text"] for r in out)
+
+
+def test_public_pipeline_adds_passage_only_after_primary_mt(tmp_path,monkeypatch):
+    from dataclasses import replace
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
+    from nvidia_transcribe.translation import TranslationConfig
+    from test_connected_units import fake_worker
+    recording=build_native_recording({"path":"clip.wav"},"fr",{"model":"local"},
+        {"text":"[1][S0]Il ne faut pas.[2][2.1][S0]Que tu lui donnes le dossier.[4]",
+         "generated_tokens":120,"max_new_tokens":4096,"prompt_len":200,"max_input_tokens":131072},
+        10.,"audio")
+    raw=tmp_path/"recording.contract.json"
+    raw.write_text(json.dumps(recording))
+    a,b=[r["id"] for r in recording["utterances"]]
+    calls=fake_worker(monkeypatch,{a:"You must not.",b:"That you give him the file."})
+    client=Review({a:"You must not",b:"give him the file."})
+    cfg=SubtitlePipelineConfig(translation=TranslationConfig(backend="riva"),
+        translation_review=config(),source_quality="off",review_evidence="off")
+    out=tmp_path/"job"
+    meta=generate_subtitles(recording_contract_path=raw,output_dir=out,config=cfg,text_client=client)
+    assert len(calls)==1 and len(calls[0]["items"])==2
+    assert meta["translation"]["connected_candidate_count"]==0
+    assert meta["translation_review"]["review_passage_selected_count"]==1
+    assert len(client.calls)==2 and owned_blocks(client.calls[1])[0]["atomic"]
+    contract=out/"translated.contract.json"
+    before=contract.read_bytes()
+    again=generate_subtitles(output_dir=out,config=replace(cfg,re_render_only=True))
+    assert contract.read_bytes()==before and again["cue_lineage"]==meta["cue_lineage"]
+    assert len(calls)==1 and len(client.calls)==2
