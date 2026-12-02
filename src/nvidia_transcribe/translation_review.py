@@ -615,6 +615,11 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     atomic_members = {member for passage in passages for member in passage["target_ids"]}
     expected_owners = {uid: [uid] for uid in ids if entries[uid]["changed"] and uid not in atomic_members}
     expected_owners.update({passage["utterance_id"]: passage["target_ids"] for passage in passages})
+    def check_candidate_membership(rows, expected):
+        if ([r["utterance_id"] for r in rows] != [r["utterance_id"] for r in expected]
+                or any(r.get("connected_hypothesis") != t.get("connected_hypothesis")
+                       for r,t in zip(rows,expected))):
+            raise ValueError("Native progress connected hypothesis mismatch")
     allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
     for t in targets:
         uid=t["utterance_id"]
@@ -642,6 +647,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
             raise ValueError("Native progress initial request missing")
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
+        check_candidate_membership(initial_payload["target_utterances"],targets)
         initial=_native_proposals({"choices":initial_request["response"]},targets,
             initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
              reference_ids=reference_ids,allow_visual=allow_visual)[uid]
@@ -654,6 +660,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress supplementary request missing")
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
+            check_candidate_membership(payload["target_utterances"],
+                [x for x in targets if x["utterance_id"] in owned])
             revised=_native_proposals({"choices":request["response"]},
                 [x for x in targets if x["utterance_id"] in owned],
                 payload.get("response_keys"),supplemented=True)[uid]
@@ -675,6 +683,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
+            check_candidate_membership(stored_rows,targets)
             actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
             if (any(expected_owners.get(owner) != members
                     for owner, members in members_by_owner.items())
@@ -1169,6 +1178,8 @@ def review_translated_utterances(
             continue
         before = [_entry(out[i], i) for i in range(max(0, start - cfg.context_utterances_before), start)]
         targets = [_entry(out[i], i) for i in range(start, end)]
+        passage_context = any(connected_units.is_review_passage(t.get("connected_hypothesis"))
+                              for t in targets)
         after = [_entry(out[i], i) for i in range(end, min(n, end + cfg.context_utterances_after))]
         global_context = recording_context.for_targets(start, end) if native_review else None
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
@@ -1319,12 +1330,9 @@ def review_translated_utterances(
                     if native_review:
                         messages[0]["content"] += (
                             _NATIVE_SEMANTIC_POLICY
-                            + " Native boundaries are evidence, not punctuation. A connected_hypothesis "
-                            "is optional joint MT; inspect separate source occurrences and preserve turns, "
-                            "interruptions, vocatives and repetitions. Compose the complete clause before "
-                            "allocating a nonempty candidate to each owned ID; never transfer text across "
-                            "connected blocks. Use earlier AND later recording dialogue as fallible context. "
-                            "Cite relevant scene observation_id in the reason when used; do not repeat answered "
+                            + (connected_units.PASSAGE_PROPOSAL if passage_context
+                               else connected_units.PASSAGE_PROPOSAL_BASE)
+                            + "Cite relevant scene observation_id in the reason when used; do not repeat answered "
                             "questions. A title is not an alias by itself. For recurring names, titles and terms "
                             "check existing interpretations against current literal source and intended sense. "
                             "Nominate only material new interpretations, not routine words or duplicates. "
@@ -1604,6 +1612,7 @@ def review_translated_utterances(
                                 "If both are imperfect choose the more faithful one when supported; if tied "
                                 "or inconclusive keep original. Judge exact strings, not an imagined rewrite. "
                                 "Give a concise specific reason for each decision. Return only supplied verdict IDs."
+                                + (connected_units.PASSAGE_COMPARE if passage_context else "")
                             )
                         if native_review:
                             counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
@@ -1958,7 +1967,11 @@ def review_translated_utterances(
         **({"translation_unit_schema": connected_units.SCHEMA,
             "connected_candidate_count": sum(len(g) > 1 for g in partitions),
             "jointly_adjudicated_count": len({r["translation_unit"]["unit_id"] for r in out
-                if (r.get("translation_unit") or {}).get("selection") == "jointly_adjudicated"})}
+                if (r.get("translation_unit") or {}).get("selection") == "jointly_adjudicated"}),
+            "review_passage_candidate_count":sum(len(g)>1 and
+                connected_units.is_review_passage(out[g[0]].get("translation_unit_candidate")) for g in partitions),
+            "review_passage_selected_count":len({r["translation_unit"]["unit_id"] for r in out
+                if (r.get("translation_unit") or {}).get("selection") == connected_units.PASSAGE_SELECTION})}
            if native_review else {}),
         **({"recording_context_sha256": recording_context.identity,
             "recording_context_receipts": context_receipts, "discourse_terms": discourse_ledger,
