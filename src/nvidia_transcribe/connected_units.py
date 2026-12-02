@@ -13,40 +13,8 @@ import re
 
 from nvidia_transcribe.semantic_context import current_row_context
 from nvidia_transcribe.review_uncertainty import current_uncertainty
-from nvidia_transcribe.allocation_review import valid_receipt
 
 SCHEMA = "connected-translation/v1"
-PASSAGE_KIND = "review_passage/v1"
-PASSAGE_SELECTION = "passage_adjudicated"
-PASSAGE_PROPOSAL_BASE = (
-    " Native boundaries are evidence, not punctuation. A connected_hypothesis "
-    "is optional joint MT; inspect separate source occurrences and preserve turns, "
-    "interruptions, vocatives and repetitions. Compose the complete clause before "
-    "allocating a nonempty candidate to each owned ID; never transfer text across "
-    "connected blocks. Use earlier AND later recording dialogue as fallible context. "
-)
-PASSAGE_PROPOSAL = (
-    " Native boundaries and punctuation are fallible observations. A connected_hypothesis "
-    "with kind review_passage/v1 is a bounded interpretation alternative, not joint MT "
-    "or proof of one sentence or turn. Inspect the ordered source occurrences together. "
-    "Determine whether a construction actually depends on its neighbor or contains "
-    "complete separate propositions. Resolve omitted arguments, quotation, condition "
-    "and agency from the source and exchange; equal speaker labels do not establish "
-    "one grammatical subject or turn. Preserve each occurrence's supported contribution, "
-    "vocative, repetition and chronological position. Compose coherent English across "
-    "a supported dependency, with a nonempty allocation to every constituent; otherwise "
-    "keep independent clauses and turns separate. Do not transfer content across blocks. "
-    "Other connected_hypothesis records are optional joint MT, not source truth. "
-    "Use earlier AND later recording dialogue as fallible context. "
-)
-PASSAGE_COMPARE = (
-    " A review_passage/v1 hypothesis is not a claim of joined speech or one sentence. "
-    "For its atomic allocation compare each constituent and the dependency, if any. "
-    "Do not reward concatenation, role transfer, added referents or loss of a separate "
-    "proposition merely because the combined English sounds fluent. Keep independent "
-    "turns and vocatives distinct. Reject an allocation that trades a material gain "
-    "for a new material loss; if no supported improvement keep original. "
-)
 _TERMINAL = re.compile(r"""[.!?。！？…][\s"'”’」』]*$""")
 
 
@@ -99,85 +67,32 @@ def hypothesis_text(group):
     return text
 
 
-def boundary_reasons(group, row, rows):
-    """Report all evaluable exclusions using the actual nomination predicates."""
+def _eligible(group, row, rows):
     members = [*group, row]
     prior = group[-1]
-    reasons = []
     if len(group) >= 3 or not all(native(r) for r in members):
-        reasons.append("native_or_group_limit")
+        return False
     if not prior.get("speaker_id") or any(r.get("speaker_id") != row.get("speaker_id")
                                             for r in group):
-        reasons.append("speaker")
-    if any(_bound(r) for r in members):
-        reasons.append("protected_evidence")
-    has_text = all(isinstance(r.get("source_text"), str) and r["source_text"].strip() for r in members)
-    if not has_text:
-        reasons.append("missing_text")
-    intervals = [interval(r) for r in members]
-    if any(iv is None for iv in intervals):
-        reasons.append("invalid_interval")
-    a = (prior.get("timestamp_provenance") or {}).get("native_event_index")
-    b = (row.get("timestamp_provenance") or {}).get("native_event_index")
-    if type(a) is not int or type(b) is not int or b != a + 1:
-        reasons.append("native_order")
-    if isinstance(prior.get("source_text"), str) and _TERMINAL.search(prior["source_text"]):
-        reasons.append("terminal_punctuation")
-    if has_text and _normalized(row["source_text"]) in {_normalized(r["source_text"]) for r in group}:
-        reasons.append("repeated_wording")
-    if has_text and len(hypothesis_text(members)) > 240:
-        reasons.append("text_budget")
-    if all(iv is not None for iv in intervals):
-        start, end = intervals[0][0], intervals[-1][1]
-        gap = intervals[-1][0] - intervals[-2][1]
-        if not 0 <= gap <= 0.35 or end - start > 12:
-            reasons.append("geometry")
-        ids = {uid(r) for r in members}
-        if any(uid(r) not in ids and interval(r) is not None
-               and interval(r)[0] < end and interval(r)[1] > start for r in rows):
-            reasons.append("intervening_overlap")
-    return reasons
-
-
-def _eligible(group, row, rows):
-    return not boundary_reasons(group, row, rows)
-
-
-def passage_record(group):
-    """An interpretation alternative, not a joined source or an MT result."""
-    body = {"schema": SCHEMA, "kind": PASSAGE_KIND,
-            "constituents": [observation(r) for r in group]}
-    return {**body, "candidate_id": "passage-" + digest(body)}
-
-
-def is_review_passage(candidate):
-    return isinstance(candidate, dict) and candidate.get("kind") == PASSAGE_KIND
-
-
-def bind_review_passages(rows):
-    """Add disjoint two-row review alternatives after primary MT.
-
-    Existing Riva candidates retain priority. Terminal punctuation is the
-    sole relaxed exclusion; no asserted same turn, lexical rewrite, joint MT
-    request or display redistribution is created by this nomination.
-    """
-    out = [dict(r) for r in rows]
-    if not out or not all(native(r) for r in out):
-        return out
-    groups(out)
-    pos = 0
-    while pos + 1 < len(out):
-        pair = out[pos:pos+2]
-        if (not any(r.get("translation_unit_candidate") for r in pair)
-                and boundary_reasons(pair[:1], pair[1], out) == ["terminal_punctuation"]):
-            candidate = passage_record(pair)
-            for member in pair:
-                member["translation_unit_candidate"] = deepcopy(candidate)
-            pos += 2
-        else:
-            pos += 1
-    groups(out)
-    return out
+        return False
+    if any(not str(r.get("source_text") or "").strip() or _bound(r)
+           or interval(r) is None for r in members):
+        return False
+    a, b = observation(prior), observation(row)
+    if (type(a["native_event_index"]) is not int or type(b["native_event_index"]) is not int
+            or b["native_event_index"] != a["native_event_index"] + 1):
+        return False
+    if _TERMINAL.search(prior["source_text"]):
+        return False
+    if _normalized(row["source_text"]) in {_normalized(r["source_text"]) for r in group}:
+        return False
+    start, end = interval(group[0])[0], interval(row)[1]
+    gap = interval(row)[0] - interval(prior)[1]
+    if not 0 <= gap <= 0.35 or end - start > 12 or len(hypothesis_text(members)) > 240:
+        return False
+    ids = {uid(r) for r in members}
+    return not any(uid(r) not in ids and interval(r) is not None
+                   and interval(r)[0] < end and interval(r)[1] > start for r in rows)
 
 
 def nominate(rows):
@@ -224,24 +139,17 @@ def groups(rows):
                 or any(r.get("translation_unit_candidate") != candidate for r in chunk)
                 or not all(native(r) for r in chunk)):
             raise ValueError("Candidate source/membership mismatch")
-        if is_review_passage(candidate):
-            if (len(chunk) != 2 or boundary_reasons(chunk[:1], chunk[1], rows) != ["terminal_punctuation"]
-                    or candidate != passage_record(chunk)):
-                raise ValueError("Invalid review passage identity or protected boundary")
-        else:
-            if "kind" in candidate:
-                raise ValueError("Unknown connected candidate kind")
-            if not all(_eligible(chunk[:i], r, rows) for i, r in enumerate(chunk) if i):
-                raise ValueError("Candidate violates protected boundary")
-            examples = candidate.get("context_examples")
-            if not isinstance(examples, list) or len(examples) > 4:
-                raise ValueError("Invalid candidate examples")
-            if any(candidate.get(k) != v for k, v in request_record(chunk, examples).items()):
-                raise ValueError("Candidate identity mismatch")
-            if (not isinstance(candidate.get("joint_mt"), str) or not candidate["joint_mt"].strip()
-                    or type(candidate.get("joint_input_tokens")) is not int
-                    or not 0 < candidate["joint_input_tokens"] <= 8192):
-                raise ValueError("Missing candidate MT receipt")
+        if not all(_eligible(chunk[:i], r, rows) for i, r in enumerate(chunk) if i):
+            raise ValueError("Candidate violates protected boundary")
+        examples = candidate.get("context_examples")
+        if not isinstance(examples, list) or len(examples) > 4:
+            raise ValueError("Invalid candidate examples")
+        if any(candidate.get(k) != v for k, v in request_record(chunk, examples).items()):
+            raise ValueError("Candidate identity mismatch")
+        if (not isinstance(candidate.get("joint_mt"), str) or not candidate["joint_mt"].strip()
+                or type(candidate.get("joint_input_tokens")) is not int
+                or not 0 < candidate["joint_input_tokens"] <= 8192):
+            raise ValueError("Missing candidate MT receipt")
         result.append(list(range(pos, end)))
         pos = end
     return result
@@ -250,8 +158,7 @@ def groups(rows):
 def selected_unit(rows, *, jointly_adjudicated):
     body = {"schema": SCHEMA, "constituents": [observation(r) for r in rows],
             "allocation": [{"id": uid(r), "english": r["translated_text"]} for r in rows],
-            "selection": (PASSAGE_SELECTION if is_review_passage(rows[0].get("translation_unit_candidate"))
-                          else "jointly_adjudicated") if jointly_adjudicated else "independent",
+            "selection": "jointly_adjudicated" if jointly_adjudicated else "independent",
             "candidate_id": (rows[0]["translation_unit_candidate"]["candidate_id"]
                              if jointly_adjudicated else None)}
     return {**body, "unit_id": "linguistic-" + digest(body)}
@@ -293,13 +200,6 @@ def validate_selected_units(rows, *, require_complete=False):
                 or any(r.get("translation_unit") != record for r in chunk)):
             raise ValueError("Selected unit occurrence mismatch")
         joint = len(chunk) > 1
-        if joint and (record.get("selection") == PASSAGE_SELECTION
-                      or any(is_review_passage(r.get("translation_unit_candidate")) for r in chunk)):
-            expected = passage_record(chunk)
-            if (len(chunk) != 2 or record.get("selection") != PASSAGE_SELECTION
-                    or any(r.get("translation_unit_candidate") != expected for r in chunk)
-                    or boundary_reasons(chunk[:1], chunk[1], rows) != ["terminal_punctuation"]):
-                raise ValueError("Invalid selected review passage")
         if joint and (any(r.get("condensation_applied") for r in chunk)
                       or any((r.get("translation_unit_candidate") or {}).get("candidate_id")
                              != record.get("candidate_id") for r in chunk)):
@@ -313,7 +213,10 @@ def validate_selected_units(rows, *, require_complete=False):
             receipts = [r.get("translation_review_passage") for r in accepted]
             expected = [{"id": uid(r), "english": r["translated_text"].strip()} for r in chunk]
             if (not receipts or not isinstance(receipts[0], dict)
-                    or not valid_receipt(chunk,receipts[0])
+                    or not receipts[0].get("atomic_connected_allocation")
+                    or receipts[0].get("proposal_allocation") != expected
+                    or receipts[0].get("target_ids") != [uid(r) for r in chunk]
+                    or receipts[0].get("verdict", {}).get("choice") != "proposal"
                     or any(r != receipts[0] for r in receipts)):
                 raise ValueError("Missing exact atomic review allocation receipt")
         pos += len(chunk)

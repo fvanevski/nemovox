@@ -37,10 +37,7 @@ def test_direct_exact_order_and_context():
     blocks = data.pop("ordered_passage")
     assert [b.get("key") for b in blocks] == ["d01", None, "d02", "d03"]
     assert blocks[1] == {"context_only": True, "row": rows[1]}
-    assert execution.progressive.expand_block(blocks[3]) == rows[3:]
-    assert set(blocks[3]["alternatives"]) == {"original","proposal"}
-    assert all("machine_translation" not in r and "proposed_translation" not in r
-               for r in blocks[3]["constituents"])
+    assert blocks[3]["constituents"] == rows[3:]
     assert blocks[0]["constituents"] == rows[:1]
     assert blocks[2]["constituents"] == rows[2:3]
     assert data == {k: v for k, v in raw.items()
@@ -108,8 +105,7 @@ def test_recovery_subset_preserves_atomic_order_and_read_only_context():
     blocks = actual["ordered_passage"]
     assert aliases == {"d01": ids[2]}
     assert blocks[:3] == [{"context_only": True, "row": r} for r in raw["complete_target_passage"][:3]]
-    assert blocks[3]["key"]=="d01" and blocks[3]["atomic"] is True
-    assert execution.progressive.expand_block(blocks[3])==raw["complete_target_passage"][3:]
+    assert blocks[3] == {"key": "d01", "atomic": True, "constituents": raw["complete_target_passage"][3:]}
     assert execution.comparison_ownership(actual, schema)[1] == raw["complete_target_passage"]
     assert "judge only its keys" in projected[0]["content"]
 

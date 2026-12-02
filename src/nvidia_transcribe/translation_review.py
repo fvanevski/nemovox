@@ -21,7 +21,7 @@ from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaw
 from nvidia_transcribe.refinement import GlossaryConfig, OpenAIChatTextClient
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
-from nvidia_transcribe import connected_units, progressive_review as progressive, allocation_review as allocations
+from nvidia_transcribe import connected_units
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA)
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
@@ -604,8 +604,7 @@ def _completed_unit(ids, entries, state):
     return True
 
 
-def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
-                               global_context=None, alternative_policy=None):
+def _validate_progress_entries(entries, targets, state, provider, *, reference_ids):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     ids=[t["utterance_id"] for t in targets]
     if set(entries)!=set(ids):
@@ -616,11 +615,6 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     atomic_members = {member for passage in passages for member in passage["target_ids"]}
     expected_owners = {uid: [uid] for uid in ids if entries[uid]["changed"] and uid not in atomic_members}
     expected_owners.update({passage["utterance_id"]: passage["target_ids"] for passage in passages})
-    def check_hypotheses(rows,expected):
-        if ([r["utterance_id"] for r in rows]!=[r["utterance_id"] for r in expected]
-                or any(r.get("connected_hypothesis")!=t.get("connected_hypothesis")
-                       for r,t in zip(rows,expected))):
-            raise ValueError("Native progress connected hypothesis mismatch")
     allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
     for t in targets:
         uid=t["utterance_id"]
@@ -647,10 +641,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         initial_request=state["requests"].get(initial_ref)
         if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
             raise ValueError("Native progress initial request missing")
-        if global_context is not None:
-            progressive.check_context(initial_request,global_context)
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
-        check_hypotheses(initial_payload["target_utterances"],targets)
         initial=_native_proposals({"choices":initial_request["response"]},targets,
             initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
              reference_ids=reference_ids,allow_visual=allow_visual)[uid]
@@ -661,11 +652,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             request=state["requests"].get(ref)
             if not isinstance(request,dict) or digest(request)!=ref or request.get("stage") not in ("evidence_proposal","evidence_proposal_recovery"):
                 raise ValueError("Native progress supplementary request missing")
-            if global_context is not None:
-                progressive.check_context(request,global_context)
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
-            check_hypotheses(payload["target_utterances"],[t for t in targets if t["utterance_id"] in owned])
             revised=_native_proposals({"choices":request["response"]},
                 [x for x in targets if x["utterance_id"] in owned],
                 payload.get("response_keys"),supplemented=True)[uid]
@@ -684,12 +672,9 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             record=state["requests"].get(ref)
             if not isinstance(record,dict) or digest(record)!=ref or record.get("stage") not in ("comparison","comparison_recovery"):
                 raise ValueError("Native progress comparison request missing")
-            if global_context is not None:
-                progressive.check_context(record,global_context,alternative_policy)
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
-            check_hypotheses(stored_rows,targets)
             actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
             if (any(expected_owners.get(owner) != members
                     for owner, members in members_by_owner.items())
@@ -697,7 +682,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress comparison decision ownership mismatch")
             if [row["utterance_id"] for row in stored_rows] != ids:
                 raise ValueError("Native progress comparison passage order mismatch")
-            decisions=keyed_decisions({"choices":record["response"]},by_id,record["schema"])
+            decisions=keyed_decisions({"choices":record["response"]},by_id)
             passage=next((p for p in passages if uid in p["target_ids"]),None)
             owner = passage["utterance_id"] if passage else uid
             members = passage["target_ids"] if passage else [uid]
@@ -712,8 +697,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                         or row["source_text"] != target["source_text"]
                         or row["machine_translation"] != target["machine_translation"]):
                     raise ValueError("Native progress comparison allocation mismatch")
-            expected=allocations.member_decision(passage,decision,uid) if passage else decision
-            if item.get("comparative_review")!=expected or (passage and item.get("passage_review")!=allocations.receipt(passage,decision)):
+            expected={**decision,"utterance_id":uid,"atomic_verdict_id":passage["utterance_id"]} if passage else decision
+            if item.get("comparative_review")!=expected or (passage and item.get("passage_review")!={**passage,"verdict":decision}):
                 raise ValueError("Native progress comparative receipt mismatch")
 
 
@@ -758,7 +743,7 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
             progress.entries(state,entries)
             return False,receipt
         try:
-            decisions=keyed_decisions(response,aliases,schema)
+            decisions=keyed_decisions(response,aliases)
         except (ValueError,TypeError,KeyError,IndexError) as exc:
             receipt.update(outcome="invalid",rejected_response=_failure_receipt(response,str(exc)))
             if not recovery:
@@ -771,9 +756,9 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
                 item=entries[uid]
                 item.pop("deferred_comparison",None)
                 item["comparison_request_sha256"]=ref
-                item["comparative_review"]=allocations.member_decision(passage,decision,uid) if passage else decision
+                item["comparative_review"]={**decision,"utterance_id":uid,"atomic_verdict_id":d} if passage else decision
                 if passage:
-                    item["passage_review"]=allocations.receipt(passage,decision)
+                    item["passage_review"]={**passage,"verdict":decision}
                 if recovery:
                     item["comparison_recovery"]={**receipt,"outcome":"complete"}
         receipt["outcome"]="complete"
@@ -1130,7 +1115,6 @@ def review_translated_utterances(
     )
     errors: list[str] = []
     blocked_reason: str | None = None
-    invalid_prior_progress=False
     calls = hits = changed_count = reviewed_count = rejected_polarity = 0
     comparative_calls = comparative_rejections = 0
     dependent_rejections = 0
@@ -1169,12 +1153,6 @@ def review_translated_utterances(
                 ranges[-1] = (ranges[-1][0], hi)
             else:
                 ranges.append((lo, hi))
-    selected_context_ledger = {}
-    if native_review:
-        ordered=progressive.order_ranges(ranges,out)
-        if sorted(ordered)!=sorted(ranges):
-            raise ValueError("Progressive schedule must preserve exact review ranges")
-        ranges=list(ordered)
     boundaries = {g[0] for g in partitions}
     def split_points(start, end):
         return [i for i in range(start+1, end) if not native_review or i in boundaries]
@@ -1185,7 +1163,7 @@ def review_translated_utterances(
         subdivisions.append({"stage":stage,"target_ids":all_ids[start:end],
                              "subranges":[all_ids[start:mid],all_ids[mid:end]]})
     for range_index,(start,end) in enumerate(ranges):
-        if blocked_reason is not None or invalid_prior_progress:
+        if blocked_reason is not None:
             for i in range(start, end):
                 out[i]["translation_review_status"] = "review_error_preserved_machine_translation"
             continue
@@ -1193,9 +1171,6 @@ def review_translated_utterances(
         targets = [_entry(out[i], i) for i in range(start, end)]
         after = [_entry(out[i], i) for i in range(end, min(n, end + cfg.context_utterances_after))]
         global_context = recording_context.for_targets(start, end) if native_review else None
-        alternative_policy=progressive.alternative_policy(targets) if native_review else None
-        context_policy=progressive.context_policy() if native_review else None
-        progressive_context=False
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
         scenes = scene_projection(scene_ledger, targets) if native_review else []
         caption_context=None
@@ -1204,19 +1179,7 @@ def review_translated_utterances(
         state=None
         if native_review:
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
-            if alternative_policy:
-                base["comparison_representation"]=alternative_policy
-            frozen_context=None
-            if context_policy:
-                base["progressive_context_policy"]=context_policy
-                frozen_context=progressive.freeze_context(global_context,selected_context_ledger,
-                                                           all_ids,start,end,cfg.context_max_bytes)
-            state=progress.admit(base,terms,scenes,caption_context,selected_context=frozen_context)
-            if context_policy:
-                global_context=progressive.apply_snapshot(global_context,
-                    state["snapshot"].get("selected_context"),selected_context_ledger,
-                    all_ids,start,end,cfg.context_max_bytes)
-            progressive_context=bool(global_context.get("selected_english_context"))
+            state=progress.admit(base,terms,scenes,caption_context)
             if state["split"]:
                 subdivide(start,end,range_index,"checkpointed_proposal_split")
                 continue
@@ -1229,16 +1192,6 @@ def review_translated_utterances(
                 "advisory_discourse_terms": terms, "advisory_scene_observations":scenes,
                 "caption_context":caption_context,
                 "inference_context_sha256":state["context_sha256"],
-                **({"progressive_context_policy":context_policy,
-                    "eligible_prior_selected_count":state["snapshot"]["selected_context"]["eligible_prior_count"],
-                    "progressive_context_status":("projected" if progressive_context else
-                        "no_relevant_contrast_or_context_budget" if state["snapshot"]["selected_context"]["eligible_prior_count"] else
-                        "no_prior_admitted_selection")} if context_policy else {}),
-                **({"comparison_representation":alternative_policy} if alternative_policy else {}),
-                **({"selected_english_context":global_context["selected_english_context"],
-                    "selected_english_receipts":[deepcopy(selected_context_ledger[x[0]])
-                        for x in global_context["selected_english_context"]["dialogue"]]}
-                   if progressive_context else {}),
                 "utf8_bytes": len(json.dumps(global_context, ensure_ascii=False, separators=(",", ":")).encode())})
         key = hashlib.sha256(json.dumps(
             {"config": signature, "before": before, "targets": targets, "after": after,
@@ -1366,9 +1319,12 @@ def review_translated_utterances(
                     if native_review:
                         messages[0]["content"] += (
                             _NATIVE_SEMANTIC_POLICY
-                            + (connected_units.PASSAGE_PROPOSAL if any(connected_units.is_review_passage(
-                                t.get("connected_hypothesis")) for t in targets) else connected_units.PASSAGE_PROPOSAL_BASE)
-                            + "Cite relevant scene observation_id in the reason when used; do not repeat answered "
+                            + " Native boundaries are evidence, not punctuation. A connected_hypothesis "
+                            "is optional joint MT; inspect separate source occurrences and preserve turns, "
+                            "interruptions, vocatives and repetitions. Compose the complete clause before "
+                            "allocating a nonempty candidate to each owned ID; never transfer text across "
+                            "connected blocks. Use earlier AND later recording dialogue as fallible context. "
+                            "Cite relevant scene observation_id in the reason when used; do not repeat answered "
                             "questions. A title is not an alias by itself. For recurring names, titles and terms "
                             "check existing interpretations against current literal source and intended sense. "
                             "Nominate only material new interpretations, not routine words or duplicates. "
@@ -1408,8 +1364,6 @@ def review_translated_utterances(
                                "For none use empty reference_id and question, focus none, with reason. Do not investigate routine lexical corrections. "
                                if evidence_provider is not None else "Acquisition is disabled: return kind none with empty reference_id and question, focus none and reason. ")
                         )
-                    if progressive_context:
-                        messages[0]["content"]+=progressive.CONTEXT_GUIDANCE
                     direct_schema["properties"]["reviews"]["minItems"] = len(ids)
                     direct_schema["properties"]["reviews"]["maxItems"] = len(ids)
                     wire = {"response_format": {"type": "json_schema", "schema": direct_schema},
@@ -1420,13 +1374,7 @@ def review_translated_utterances(
                         wire["retry_max_tokens"]=QUALITY_RETRY_TOKENS
                 if native_review and state["entries"] is not None:
                     entries=deepcopy(state["entries"])
-                    try:
-                        _validate_progress_entries(entries,targets,state,evidence_provider,reference_ids=reference_ids,
-                                                   global_context=global_context,alternative_policy=alternative_policy)
-                    except (ValueError,TypeError,KeyError,IndexError):
-                        if context_policy:
-                            invalid_prior_progress=True
-                        raise
+                    _validate_progress_entries(entries,targets,state,evidence_provider,reference_ids=reference_ids)
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
                               if _completed_unit([all_ids[i] for i in group],entries,state))
                     execution_telemetry["proposal_reuses"]+=len(ids)
@@ -1657,8 +1605,6 @@ def review_translated_utterances(
                                 "or inconclusive keep original. Judge exact strings, not an imagined rewrite. "
                                 "Give a concise specific reason for each decision. Return only supplied verdict IDs."
                             )
-                        if progressive_context:
-                            comparison_messages[0]["content"]+=progressive.CONTEXT_GUIDANCE
                         if native_review:
                             counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
                                 entries,cfg,progress,state,native_attempts,comparison_recoveries)
@@ -1836,14 +1782,7 @@ def review_translated_utterances(
                 continue
             if item.get("comparison_recovery"):
                 out[i]["translation_comparison_recovery"] = item["comparison_recovery"]
-            # A nonselected proposal is not an admitted polarity change.
-            # Only an actual explicit pair choice can retain one member while
-            # accepting another; every selected proposal still passes the guard.
-            pair=item.get("passage_review") or {}
-            retained_by_choice=(pair.get("allocation_policy")==allocations.POLICY
-                and pair.get("verdict",{}).get("choice") in ("01","10","11")
-                and (item.get("comparative_review") or {}).get("choice")=="original")
-            if changed and not retained_by_choice and _unsupported_polarity_inversion(
+            if changed and _unsupported_polarity_inversion(
                 str(out[i].get("source_text") or ""),
                 original, candidate, source_language,
             ):
@@ -1867,17 +1806,14 @@ def review_translated_utterances(
                 if passage is not None and passage.get("atomic_connected_allocation"):
                     out[i]["translation_review_passage"]=passage
                 if comparison["choice"] == "original":
-                    out[i]["translation_review_status"] = (allocations.RETAINED if passage and
-                        passage.get("allocation_policy")==allocations.POLICY and
-                        passage["verdict"]["choice"]!="00" else
-                        "review_rejected_comparative_preserved_machine_translation")
+                    out[i]["translation_review_status"] = "review_rejected_comparative_preserved_machine_translation"
                     comparative_rejections += 1
                     reviewed_count += 1
                     continue
                 passage=item.get("passage_review")
                 if passage is not None:
                     out[i]["translation_review_passage"]=passage
-                    if passage["verdict"]["choice"]!="proposal" and passage.get("allocation_policy")!=allocations.POLICY:
+                    if passage["verdict"]["choice"]!="proposal":
                         out[i]["translation_review_status"]="review_rejected_joined_passage_preserved_machine_translation"
                         passage_rejections+=1
                         reviewed_count+=1
@@ -1896,7 +1832,7 @@ def review_translated_utterances(
             reviewed_count += 1
         if native_review:
             for group in _owned_groups(partitions,start,end):
-                if not all(out[i].get("translation_review_status") in ("corrected", "unchanged", allocations.RETAINED) for i in group):
+                if not all(out[i].get("translation_review_status") in ("corrected", "unchanged") for i in group):
                     continue
                 joined = " ".join(out[i]["translated_text"] for i in group)
                 original_joined = " ".join(out[i]["machine_translated_text"] for i in group)
@@ -1905,26 +1841,15 @@ def review_translated_utterances(
                 corrected = [out[i] for i in group if out[i]["translation_review_status"] == "corrected"]
                 if len(group)>1 and corrected:
                     receipt = corrected[0].get("translation_review_passage")
-                    if (not allocations.valid_receipt([out[i] for i in group],receipt)
+                    if (not isinstance(receipt,dict) or not receipt.get("atomic_connected_allocation")
+                            or receipt.get("verdict",{}).get("choice")!="proposal"
+                            or receipt.get("proposal_allocation") != [{"id":all_ids[i],"english":out[i]["translated_text"].strip()} for i in group]
+                            or receipt.get("target_ids") != [all_ids[i] for i in group]
                             or any(row.get("translation_review_passage")!=receipt for row in corrected)):
                         continue
-                # Only groups that passed the same complete native selection
-                # predicates as final rollback enter future context. Exclude
-                # unresolved-source groups rather than assert high confidence.
-                if (context_policy and _completed_unit([all_ids[i] for i in group],entries,state)
-                        and not any(current_uncertainty(out[i]) or str(out[i].get("source_quality_status") or "").startswith("unresolved")
-                                    for i in group)):
-                    for receipt in progressive.admitted_group(out,group,terms_by_id={
-                            all_ids[i]:supported_terms(entries[all_ids[i]],source_entries[all_ids[i]],source_entries)
-                            for i in group if out[i].get("translation_review_status") in ("corrected","unchanged")}):
-                        if receipt["id"] in selected_context_ledger:
-                            raise ValueError("Duplicate prior selected-context admission")
-                        selected_context_ledger[receipt["id"]]=receipt
                 for i in group:
                     uid = all_ids[i]
                     item = entries[uid]
-                    if out[i].get("translation_review_status") not in ("corrected","unchanged"):
-                        continue
                     accepted = supported_terms(item, source_entries[uid], source_entries)
                     for term in accepted:
                         if term not in discourse_ledger:
@@ -1972,7 +1897,7 @@ def review_translated_utterances(
                 continue
             keys={out[i].get("translation_review_batch_sha256") for i in accepted}
             rejected=any(
-                out[i].get("translation_review_status") not in ("corrected","unchanged",allocations.RETAINED)
+                out[i].get("translation_review_status") not in ("corrected","unchanged")
                 and (out[i].get("translation_reviewed_text")!=out[i].get("machine_translated_text")
                      or out[i].get("translation_review_status","").startswith(("review_error","review_invalid","review_deferred")))
                 for i in group)
@@ -1988,7 +1913,11 @@ def review_translated_utterances(
                 receipt = receipts[0]
                 allocation = [{"id": all_ids[i], "english": out[i]["translated_text"].strip()} for i in group]
                 atomic_mismatch = (
-                    not allocations.valid_receipt([out[i] for i in group],receipt)
+                    not isinstance(receipt, dict)
+                    or not receipt.get("atomic_connected_allocation")
+                    or receipt.get("proposal_allocation") != allocation
+                    or receipt.get("target_ids") != [all_ids[i] for i in group]
+                    or receipt.get("verdict", {}).get("choice") != "proposal"
                     or any(r != receipt for r in receipts)
                 )
             if rejected or len(keys)>1 or direction_error or atomic_mismatch:
@@ -2029,11 +1958,7 @@ def review_translated_utterances(
         **({"translation_unit_schema": connected_units.SCHEMA,
             "connected_candidate_count": sum(len(g) > 1 for g in partitions),
             "jointly_adjudicated_count": len({r["translation_unit"]["unit_id"] for r in out
-                if (r.get("translation_unit") or {}).get("selection") == "jointly_adjudicated"}),
-            "review_passage_candidate_count":sum(len(g)>1 and connected_units.is_review_passage(
-                out[g[0]].get("translation_unit_candidate")) for g in partitions),
-            "review_passage_selected_count":len({r["translation_unit"]["unit_id"] for r in out
-                if (r.get("translation_unit") or {}).get("selection")==connected_units.PASSAGE_SELECTION})}
+                if (r.get("translation_unit") or {}).get("selection") == "jointly_adjudicated"})}
            if native_review else {}),
         **({"recording_context_sha256": recording_context.identity,
             "recording_context_receipts": context_receipts, "discourse_terms": discourse_ledger,
