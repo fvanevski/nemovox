@@ -158,7 +158,7 @@ def test_selective_projection_omits_unrelated_and_multiedit_without_explicit_ter
     projection=pr.freeze_context(base.for_targets(1,2),{ids[0]:a},ids,1,2,160000)["projection"]
     assert projection and projection["dialogue"][0][1][0]["contrast"]["selected_quote"]=="pharmacist"
     assert pr.freeze_context(base.for_targets(2,3),{ids[0]:a},ids,2,3,160000)["projection"] is None
-    b=receipt(0,"A pharmacist is over there now.")
+    b=receipt(0,"The doctor was not here yesterday.")
     assert pr.freeze_context(base.for_targets(1,2),{ids[0]:b},ids,1,2,160000)["projection"] is None
     c=receipt(0,"The doctor is here.")
     c["basis"]="proposal_matches_primary"
@@ -195,3 +195,15 @@ def test_public_pipeline_pair_mixed_allocation_after_primary_mt(tmp_path,monkeyp
     again=generate_subtitles(output_dir=out,config=replace(cfg,re_render_only=True))
     assert contract.read_bytes()==before and again["cue_lineage"]==meta["cue_lineage"]
     assert len(calls)==1 and len(client.calls)==2
+
+
+def test_multi_edit_requires_unique_target_primary_link():
+    edit=pr._localized_edit("The vessel is here, next to a wall.",
+                            "A cooking vessel is there, next to the wall.",
+                            "Please clean the vessel before dinner.")
+    assert edit is not None and edit["primary_quote"]=="The vessel"
+    assert edit["target_primary_quote"]=="the vessel"
+    assert edit["selected_quote"]=="A cooking vessel"
+    assert pr._localized_edit("The vessel is here, next to a wall.",
+                            "A cooking vessel is there, next to the wall.",
+                            "Please close the door.") is None

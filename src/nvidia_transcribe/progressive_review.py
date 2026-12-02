@@ -111,39 +111,45 @@ def _span_matches(anchor, target, literal=None):
     return result[:2]
 
 
-def _localized_edit(primary, selected):
-    """A single bounded exact English edit; not a source-span alignment.
+def _localized_edit(primary, selected, target_primary):
+    """A bounded exact English contrast, not a source-span alignment.
 
-    Multi-edit sentences do not support an automatic attribution of one
-    edit to the matched source literal. Use separately nominated terms
-    instead. Punctuation-only changes are not lexical evidence.
+    A single local edit can accompany a literal source link. For multiple
+    edits, admit only one contrast with an additional exact target-primary
+    lexical link. Shared bilingual surfaces do not establish equal sense
+    or grammatical role; do not infer a translation alignment from them.
     """
     tokens=lambda s:list(re.finditer(r"\w+(?:['’]\w+)?",s,flags=re.UNICODE))
     a,b=tokens(primary),tokens(selected)
     av,bv=[m.group().casefold() for m in a],[m.group().casefold() for m in b]
     changes=[op for op in SequenceMatcher(None,av,bv,autojunk=False).get_opcodes() if op[0]!="equal"]
-    if len(changes)!=1:
-        return None
-    _,i,j,k,l=changes[0]
-    # Include a shared neighboring word for insertion/deletion, so e.g.
-    # "pot" -> "hot pot" is an exact bounded contrast, not a floating word.
-    if i==j or k==l:
-        if j<len(a) and l<len(b) and av[j]==bv[l]:
-            j+=1
-            l+=1
-        elif i and k and av[i-1]==bv[k-1]:
-            i-=1
-            k-=1
-        else:
-            return None
-    if not (0<j-i<=5 and 0<l-k<=5 and (i>0 or j<len(a)) and (k>0 or l<len(b))):
-        return None
-    pspan=[a[i].start(),a[j-1].end()]
-    sspan=[b[k].start(),b[l-1].end()]
-    return {"kind":"localized_english_edit_not_aligned",
-            "primary_quote":primary[slice(*pspan)],"primary_span":pspan,
-            "selected_quote":selected[slice(*sspan)],"selected_span":sspan}
-
+    eligible=[]
+    for _,i,j,k,l in changes:
+        # Keep one neighboring shared word for an insertion/deletion or
+        # a short change in a sentence with several edits. The word makes
+        # a repeat link explicit, not a claim about source correspondence.
+        if i==j or k==l or len(changes)>1:
+            if j<len(a) and l<len(b) and av[j]==bv[l]:
+                j+=1
+                l+=1
+            elif i and k and av[i-1]==bv[k-1]:
+                i-=1
+                k-=1
+            elif i==j or k==l:
+                continue
+        if not (0<j-i<=5 and 0<l-k<=5 and (i>0 or j<len(a)) and (k>0 or l<len(b))):
+            continue
+        pspan=[a[i].start(),a[j-1].end()]
+        sspan=[b[k].start(),b[l-1].end()]
+        old=primary[slice(*pspan)]
+        new=selected[slice(*sspan)]
+        m=re.search(r"(?<!\w)"+re.escape(old)+r"(?!\w)",target_primary,re.IGNORECASE)
+        if len(changes)>1 and not (m and any(len(w.group())>=3 for w in tokens(old))):
+            continue
+        eligible.append({"kind":"localized_english_edit_not_aligned",
+            "primary_quote":old,"primary_span":pspan,"selected_quote":new,"selected_span":sspan,
+            **({"target_primary_quote":m.group(),"target_primary_span":list(m.span())} if m else {})})
+    return eligible[0] if len(eligible)==1 else None
 
 def _contrast_record(receipt, target_sources):
     source=receipt.get("source_text","")
@@ -153,7 +159,7 @@ def _contrast_record(receipt, target_sources):
             or digest(source)!=receipt.get("source_sha256") or digest(primary)!=receipt.get("primary_sha256")):
         return None
     matches=[]
-    for uid,target in target_sources.items():
+    for uid,(target,target_primary) in target_sources.items():
         nominated=[]
         for term in receipt.get("terms",[]):
             literal=term.get("source")
@@ -171,7 +177,7 @@ def _contrast_record(receipt, target_sources):
         if nominated:
             matches.extend(nominated[:4])
         else:
-            edit=_localized_edit(primary,selected)
+            edit=_localized_edit(primary,selected,target_primary)
             if edit:
                 matches.extend({"target_id":uid,**link,"contrast":edit}
                                for link in _span_matches(source,target))
@@ -195,7 +201,8 @@ def extend_context(global_context, ledger, all_ids, start, end, max_bytes):
     if not ledger or "source" not in global_context.get("columns",[]):
         return global_context
     col=global_context["columns"].index("source")
-    targets={r[0]:r[col] for r in global_context["dialogue"]
+    mt_col=global_context["columns"].index("provisional_english")
+    targets={r[0]:(r[col],r[mt_col]) for r in global_context["dialogue"]
              if r[0] in set(all_ids[start:end])}
     selected=[]
     available=max_bytes-len(encode(global_context).encode())-768
