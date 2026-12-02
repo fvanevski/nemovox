@@ -237,3 +237,52 @@ def test_existing_riva_and_singletons_keep_binary_wire():
     assert report["status"]=="completed"
     assert all("alternatives" not in b and "proposal_choice" not in b
                for b in owned_blocks(client.calls[1]))
+
+
+def test_mixed_selected_member_veto_retires_retained_status():
+    rows=pair()
+    out,report=review(rows,ExactReview(proposals(rows),code="10"),language="fr")
+    assert [r["translated_text"] for r in out]==[r["machine_translated_text"] for r in rows]
+    assert out[0]["translation_review_status"]=="review_rejected_polarity_preserved_machine_translation"
+    assert out[1]["translation_review_status"]=="review_rejected_dependent_passage_preserved_machine_translation"
+    assert not report["review_passage_selected_count"]
+    assert all(r["translation_unit"]["selection"]=="independent" for r in out)
+
+
+def test_spoken_language_gate_binds_actual_clip_and_native_contract(tmp_path,monkeypatch):
+    from scripts import qualify_distinct_allocations as qa
+    clip=tmp_path/"clip.wav"
+    clip.write_bytes(b"fixture audio identity")
+    evidence=tmp_path/"observed.txt"
+    evidence.write_text("fixture qualified language observation")
+    pre=tmp_path/"pre.json"
+    post=tmp_path/"post.json"
+    recording=tmp_path/"recording.json"
+    p={"schema":"nemovox-spoken-language-admission/v1","status":"confirmed",
+       "clip_sha256":qa.sha(clip),"method":"qualified_listening",
+       "declared_language":"zh","observed_language":"zh","observer":"fixture",
+       "evidence_path":str(evidence),"evidence_sha256":qa.sha(evidence)}
+    pre.write_text(json.dumps(p))
+    assert qa.check_language(clip,pre)["language"]=="zh"
+    raw={"source_language":"zh","source":{"content_sha256":qa.sha(clip)}}
+    recording.write_text(json.dumps(raw))
+    # Unit boundary only: real host verification uses validate_moss_contract
+    # against actual media, not this fixture substitute.
+    monkeypatch.setattr(qa,"validate_moss_contract",lambda *a,**kw:None)
+    v={"schema":"nemovox-native-language-admission/v1","status":"confirmed",
+       "clip_sha256":qa.sha(clip),"recording_sha256":qa.sha(recording),
+       "observed_language":"ja","method":"qualified_transcript_review",
+       "observer":"fixture","evidence_path":str(evidence),"evidence_sha256":qa.sha(evidence)}
+    post.write_text(json.dumps(v))
+    with pytest.raises(ValueError,match="Post-ASR"):
+        qa.check_language(clip,pre,recording,post)
+    v["observed_language"]="zh"
+    post.write_text(json.dumps(v))
+    assert qa.check_language(clip,pre,recording,post)["recording_sha256"]==qa.sha(recording)
+    recording.write_text(json.dumps({**raw,"other":"changed"}))
+    with pytest.raises(ValueError,match="Post-ASR"):
+        qa.check_language(clip,pre,recording,post)
+    p["method"]="container_tag"
+    pre.write_text(json.dumps(p))
+    with pytest.raises(ValueError,match="preflight"):
+        qa.check_language(clip,pre)

@@ -1912,6 +1912,12 @@ def review_translated_utterances(
         for group in groups:
             accepted=[i for i in group if out[i].get("translation_review_status")=="corrected"]
             if not accepted:
+                # A raw mixture can fail every selected-member safeguard.
+                # Retained primary is then part of a rejected, not admitted,
+                # complete allocation. Preserve the raw verdict receipt.
+                for i in group:
+                    if out[i].get("translation_review_status")==allocations.RETAINED:
+                        out[i]["translation_review_status"]="review_rejected_dependent_passage_preserved_machine_translation"
                 continue
             keys={out[i].get("translation_review_batch_sha256") for i in accepted}
             rejected=any(
@@ -1934,6 +1940,9 @@ def review_translated_utterances(
                     or any(r != receipt for r in receipts)
                 )
             if rejected or len(keys)>1 or direction_error or atomic_mismatch:
+                for i in group:
+                    if out[i].get("translation_review_status")==allocations.RETAINED:
+                        out[i]["translation_review_status"]="review_rejected_dependent_passage_preserved_machine_translation"
                 for i in accepted:
                     out[i]["translated_text"]=out[i]["machine_translated_text"]
                     if direction_error:

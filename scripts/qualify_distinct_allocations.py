@@ -20,8 +20,8 @@ import httpx
 
 from nvidia_transcribe import connected_units as cu, allocation_review as al
 from nvidia_transcribe import review_execution as ex, translation_review as tr
-from nvidia_transcribe.recording_context import RecordingContext, digest, encode
-from nvidia_transcribe.moss_recording import build_native_recording, validate_moss_contract
+from nvidia_transcribe.recording_context import digest, encode
+from nvidia_transcribe.moss_recording import validate_moss_contract
 from nvidia_transcribe.source_recovery_runtime import row_projection, validate_interpretation
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
@@ -79,12 +79,6 @@ def load_archive(path):
 def verify(path, expected):
     if sha(path)!=expected:
         raise ValueError("Sealed file digest mismatch: "+str(Path(path).name))
-
-def member(t,name):
-    matches=[m for m in t.getmembers() if m.name==name]
-    if len(matches)!=1 or not matches[0].isfile():
-        raise ValueError("Missing/duplicate regular member: "+name)
-    return t.extractfile(matches[0]).read()
 
 def decode_wire(entry,field):
     raw=bytes.fromhex(entry[field+"_hex"])
@@ -399,7 +393,7 @@ def fixed_case(old,index):
     single["schema"]=ss
     ex.comparison_ownership(s,ss)
     arms={"explicit":explicit,"singleton":single}
-    if binary!=explicit:
+    if len(bb["alternatives"])<len(block["alternatives"]):
         arms["binary"]=binary
     for req in arms.values():
         ex.preflight_schema(req["schema"])

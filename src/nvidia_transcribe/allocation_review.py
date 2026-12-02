@@ -128,10 +128,22 @@ def valid_receipt(rows, receipt):
             return False
         if expected!=actual or receipt.get("selected_allocation")!=expected:
             return False
-        for uid,r in zip(ids,rows):
+        observations=receipt.get("source_occurrences")
+        if not isinstance(observations,list) or len(observations)!=2:
+            return False
+        for uid,r,obs in zip(ids,rows,observations):
+            if (obs.get("utterance_id")!=uid or obs.get("source_text")!=r["source_text"]
+                    or obs.get("machine_translation")!=r["machine_translated_text"]
+                    or obs.get("connected_hypothesis")!=r.get("translation_unit_candidate")
+                    or obs.get("speaker")!=(r.get("speaker_id") or r.get("global_speaker_id"))
+                    or obs.get("start")!=r.get("source_start") or obs.get("end")!=r.get("source_end")):
+                return False
             if r.get("translation_reviewed_text","").strip()!=r["machine_translated_text"].strip():
+                member=member_decision(receipt,verdict,uid)
+                expected_status="corrected" if member["choice"]=="proposal" else RETAINED
                 if (r.get("translation_review_passage")!=receipt
-                        or r.get("translation_comparative_review")!=member_decision(receipt,verdict,uid)):
+                        or r.get("translation_comparative_review")!=member
+                        or r.get("translation_review_status")!=expected_status):
                     return False
         return True
     return (verdict.get("choice")=="proposal" and receipt.get("proposal_allocation")==actual
