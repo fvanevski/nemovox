@@ -18,7 +18,9 @@ from unittest.mock import patch
 
 import httpx
 
-from nvidia_transcribe import review_execution as ex
+from nvidia_transcribe import review_execution as ex, connected_units as cu
+from nvidia_transcribe.connected_units import (native, uid, interval, hypothesis_text,
+                                               _bound, _normalized, _TERMINAL)
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
@@ -36,6 +38,26 @@ SAMECALL = {"retained-modality", "retained-role", "novel-fr"}
 PRIMARY_VISIBLE = {"retained-role", "retained-statues"}
 COMPUTE_CONTROL = {"retained-role", "novel-fr"}
 NOVEL = ("novel-fr", "novel-zh")
+BINARY_CONTROL = {"retained-lexical", "retained-modality", "fresh-pair"}
+# Constructed applicability intervention, not model-generated links.
+FORCED_LINKS = {
+    "novel-fr": {"d02": {"anchor_id": "syn-00", "target_id": "syn-04",
+        "anchor_quote": "douille de la lampe", "target_quote": "douille",
+        "relation": "lexical", "applicability": "The earlier mention identifies the kind of part."},
+        "d03": {"anchor_id": "syn-01", "target_id": "syn-05",
+        "anchor_quote": "clé est dans le tiroir", "target_quote": "clé soit encore dans le tiroir",
+        "relation": "referent", "applicability": "Both refer to the same key and its location."}},
+    "novel-zh": {"d02": {"anchor_id": "syn-00", "target_id": "syn-03",
+        "anchor_quote": "令牌", "target_quote": "令牌", "relation": "lexical",
+        "applicability": "The earlier seal identifies the entry credential."},
+        "d04": {"anchor_id": "syn-01", "target_id": "syn-06",
+        "anchor_quote": "交给李医师", "target_quote": "李医师收到药",
+        "relation": "discourse", "applicability": "Both concern the direction of the medicine transfer."}}
+}
+
+
+class AuthorityError(RuntimeError):
+    pass
 
 
 def load_archive(path):
@@ -270,7 +292,7 @@ def novel_cases():
     fr = synthetic("fr", [
         ("S0", "La douille de la lampe est fendue.", "The shell of the lamp is cracked.", "The lamp socket is cracked."),
         ("S0", "La clé est dans le tiroir.", "The key is in the drawer.", "The key is in the cupboard."),
-        ("S1", "On ne l'utilisera.", "We will use it.", "We will use it"),
+        ("S1", "On ne l'utilisera.", "We will use it immediately.", "We will use it"),
         ("S1", "Qu'après l'avoir remplacée.", "Before replacing it.", "only after replacing it."),
         ("S2", "Rapporte la douille au magasin.", "Take the shell back to the shop.", "Take the socket back to the shop."),
         ("S2", "Il se peut que la clé soit encore dans le tiroir.", "The key may still be in the drawer.", "The key is still in the cupboard."),
@@ -330,6 +352,16 @@ def freeze(args):
     cases.extend(constructed)
     for c in cases:
         sc.validate_case(c)
+        if c["label"] in FORCED_LINKS:
+            # Static source quote preflight before the first model call.
+            records = {k: {"claims": [{"dimension": "other", "reading": "Preflight only",
+                "status": "unresolved", "citations": [{"id": o["target_ids"][0],
+                "quote": next(row[4] for row in sc.source_payload(c)["source_dialogue"]["dialogue"]
+                              if row[0] == o["target_ids"][0])}]}], "prior_links": []}
+                for k, o in c["owners"].items()}
+            for key, link in FORCED_LINKS[c["label"]].items():
+                records[key]["prior_links"] = [link]
+            sc.verify_records(c, records)
     report = old["items"]["dotsr"]["historical_review"]
     model = decode_wire(cases[0]["historical"]["wire"], "request")["model"]
     frozen = {"schema": SCHEMA, "source_commit": args.expected_commit, "archive_sha256": ARCHIVE_SHA,
@@ -378,14 +410,17 @@ def live(client, resource, request, budget, out):
                 thinking_budget=budget, reasoning_effort="xhigh", strict_reasoning_effort=True,
                 stop_on_whitespace_loop=True)
         dump(out / "response.json", reply)
-        entry = witness(request, wire, reply["choices"])
+        try:
+            entry = witness(request, wire, reply["choices"])
+        except ValueError as exc:
+            raise AuthorityError("Actual native request/response binding failed") from exc
         if len(wire) != 1:
-            raise ValueError("Diagnostic call did not remain single-shot")
+            raise AuthorityError("Diagnostic call did not remain single-shot")
         body = decode_wire(entry, "request")
         if (body["model"] != resource.model or body["max_tokens"] != 8192
                 or body["temperature"] != 0. or body["thinking"] != {"type": "enabled", "budget_tokens": budget}
                 or body["output_config"]["effort"] != "xhigh"):
-            raise ValueError("Actual native resource/budget mismatch")
+            raise AuthorityError("Actual native resource/budget mismatch")
         sc.read_reply(reply, request["schema"])
         return reply
     finally:
@@ -436,6 +471,8 @@ def execute_case(client, resource, case, expected, adversarial, out, outcomes):
         labels.reverse()
     for arm in labels:
         run_arm(arm, sc.compare_request(case, assessed=arm.endswith("assessed")))
+    if label in BINARY_CONTROL:
+        run_arm("direct-assessed-binary-options", sc.compare_request(case, assessed=True, binary_only=True))
     if label in SAMECALL:
         run_arm("samecall-assessed", sc.compare_request(case, assessed=True, samecall=True))
     if label in COMPUTE_CONTROL:
@@ -473,8 +510,17 @@ def execute_case(client, resource, case, expected, adversarial, out, outcomes):
                     "reading": a[variant], "status": "explicit",
                     "citations": [{"id": a["id"], "quote": a["quote"]}]}], "prior_links": []}
                 run_arm("injected-record-" + variant, sc.compare_request(case, assessed=True, records=records))
+            records = deepcopy(blind["records"])
+            # Hold the exact constructed source-record links fixed; only
+            # reveal (or withhold) the synthetic prior selected English.
+            for key, link in FORCED_LINKS[label].items():
+                records[key]["prior_links"] = [deepcopy(link)]
+            sc.verify_records(case, records)
+            run_arm("injected-link-withheld", sc.compare_request(case, assessed=True, records=records))
+            run_arm("injected-link-revealed", sc.compare_request(case, assessed=True, records=records, linked=True))
         else:
             unavailable("injected-record-pair", "no_valid_blind_record")
+            unavailable("injected-link-pair", "no_valid_blind_record")
 
 
 def run(args):
@@ -493,15 +539,21 @@ def run(args):
     out = Path(args.output)
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     outcomes = []
-    with managed_text_client(ModelLifecycle(), resource, timeout_s=600., reasoning_effort="xhigh",
-                             wire_protocol="ninfer_messages") as client:
-        for case in frozen["cases"]:
-            execute_case(client, resource, case, frozen["expected"].get(case["label"]),
-                         frozen["adversarial"].get(case["label"]), out / case["label"], outcomes)
-    if sha(args.frozen) != args.freeze_sha256:
-        raise ValueError("Sealed freeze changed")
-    authenticate_source(args.expected_commit)
-    dump(out / "outcomes.json", {"outcomes": outcomes, "production_admission": False})
+    complete = False
+    try:
+        if frozen["cases"]:
+            with managed_text_client(ModelLifecycle(), resource, timeout_s=600., reasoning_effort="xhigh",
+                                     wire_protocol="ninfer_messages") as client:
+                for case in frozen["cases"]:
+                    execute_case(client, resource, case, frozen["expected"].get(case["label"]),
+                                 frozen["adversarial"].get(case["label"]), out / case["label"], outcomes)
+        if sha(args.frozen) != args.freeze_sha256:
+            raise AuthorityError("Sealed freeze changed")
+        authenticate_source(args.expected_commit)
+        complete = True
+    finally:
+        dump(out / "outcomes.json", {"outcomes": outcomes, "completed_campaign": complete,
+                                    "production_admission": False})
     if any(r["status"] == "failed" for r in outcomes):
         raise SystemExit(1)
 
@@ -521,6 +573,95 @@ def capture_cli(args):
         dump(out / "wire.json", wire)
     if code:
         raise SystemExit(code)
+
+
+def boundary_reasons(group, row, rows):
+    """Report all evaluable exclusions using the actual nomination predicates."""
+    members = [*group, row]
+    prior = group[-1]
+    reasons = []
+    if len(group) >= 3 or not all(native(r) for r in members):
+        reasons.append("native_or_group_limit")
+    if not prior.get("speaker_id") or any(r.get("speaker_id") != row.get("speaker_id")
+                                            for r in group):
+        reasons.append("speaker")
+    if any(_bound(r) for r in members):
+        reasons.append("protected_evidence")
+    has_text = all(isinstance(r.get("source_text"), str) and r["source_text"].strip() for r in members)
+    if not has_text:
+        reasons.append("missing_text")
+    intervals = [interval(r) for r in members]
+    if any(iv is None for iv in intervals):
+        reasons.append("invalid_interval")
+    a = (prior.get("timestamp_provenance") or {}).get("native_event_index")
+    b = (row.get("timestamp_provenance") or {}).get("native_event_index")
+    if type(a) is not int or type(b) is not int or b != a + 1:
+        reasons.append("native_order")
+    if isinstance(prior.get("source_text"), str) and _TERMINAL.search(prior["source_text"]):
+        reasons.append("terminal_punctuation")
+    if has_text and _normalized(row["source_text"]) in {_normalized(r["source_text"]) for r in group}:
+        reasons.append("repeated_wording")
+    if has_text and len(hypothesis_text(members)) > 240:
+        reasons.append("text_budget")
+    if all(iv is not None for iv in intervals):
+        start, end = intervals[0][0], intervals[-1][1]
+        gap = intervals[-1][0] - intervals[-2][1]
+        if not 0 <= gap <= 0.35 or end - start > 12:
+            reasons.append("geometry")
+        ids = {uid(r) for r in members}
+        if any(uid(r) not in ids and interval(r) is not None
+               and interval(r)[0] < end and interval(r)[1] > start for r in rows):
+            reasons.append("intervening_overlap")
+    return reasons
+
+
+
+
+def fresh_pair(contract, records, comparisons, exposure):
+    """One diagnostic pair, using the exact historical C eligibility rule.
+    No new proposal, source modification, or production nomination.
+    """
+    rows = contract["utterances"]
+    for i in range(len(rows)-1):
+        pair = rows[i:i+2]
+        if (any(row.get("translation_unit_candidate") for row in pair)
+                or boundary_reasons(pair[:1], pair[1], rows) != ["terminal_punctuation"]):
+            continue
+        ids = [cu.uid(row) for row in pair]
+        for _, item in comparisons:
+            req = item["request"]
+            aliases, actual, _ = ownership(req)
+            by_id = {row["utterance_id"]: row for row in actual}
+            if not set(ids) <= set(by_id):
+                continue
+            if all(by_id[v]["machine_translation"] == by_id[v]["proposed_translation"] for v in ids):
+                continue
+            payload = json.loads(req["messages"][-1]["content"])
+            # The complete arrays are built from actual fixed proposal text,
+            # with the new grouping marked diagnostic rather than historical.
+            body = {"schema": cu.SCHEMA, "kind": "review_passage/v1",
+                    "constituents": [cu.observation(row) for row in pair]}
+            candidate = {**body, "candidate_id": "passage-" + cu.digest(body)}
+            selected = [{**by_id[v], "connected_hypothesis": candidate} for v in ids]
+            owners, schema = ex.keyed_schema(["passage:" + ex.text_digest(json.dumps(ids))])
+            ordered = []
+            for row in actual:
+                v = row["utterance_id"]
+                if v == ids[0]:
+                    ordered.append({"key": next(iter(owners)), "atomic": True, "constituents": selected})
+                elif v != ids[1]:
+                    ordered.append({"context_only": True, "row": row})
+            payload["ordered_passage"] = ordered
+            projected = plain(req)
+            projected["messages"][-1]["content"] = encode(payload)
+            projected["schema"] = schema
+            case = sc.make_case("fresh-pair", projected,
+                anchors=prior_anchors(contract, records, projected), exposure=exposure,
+                historical={"request": plain(req), "response": req["response"], "wire": item["wire"],
+                            "subset_of_original": True, "diagnostic_regrouped": True,
+                            "eligibility": ["terminal_punctuation"], "pair_ids": ids})
+            return case, item
+    return None, None
 
 
 def freeze_fresh(args):
@@ -560,8 +701,18 @@ def freeze_fresh(args):
     # Selection rule is independent of comparator outcome: first and last
     # chronological complete ordinary comparison batch, first four owners.
     cases = []
-    picks = ([("fresh-first", comparisons[0]), ("fresh-last", comparisons[-1])]
-             if len(comparisons) > 1 else [("fresh-first", comparisons[0])] if comparisons else [])
+    pair_case, pair_item = fresh_pair(contract, records, comparisons, args.exposure)
+    if pair_case is not None:
+        cases.append(pair_case)
+        remaining = [entry for entry in comparisons if entry[1] is not pair_item]
+        picks = [("fresh-last", remaining[-1])] if remaining else []
+        # If the only ordinary comparison contains the pair, retain its
+        # ordinary owners as a separate diagnostic (not independent evidence).
+        if not picks and comparisons:
+            picks = [("fresh-first", comparisons[0])]
+    else:
+        picks = ([("fresh-first", comparisons[0]), ("fresh-last", comparisons[-1])]
+                 if len(comparisons) > 1 else [("fresh-first", comparisons[0])] if comparisons else [])
     for label, (_, item) in picks:
         cases.append(from_actual(label, item["request"], item["wire"], contract, records,
                                  exposure=args.exposure))

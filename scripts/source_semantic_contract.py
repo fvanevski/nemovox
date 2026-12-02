@@ -243,7 +243,7 @@ COMPARE_GUIDANCE = (
 
 
 def compare_request(case, *, assessed=False, records=None, linked=False,
-                    samecall=False, reverse=False):
+                    samecall=False, reverse=False, binary_only=False):
     if samecall and (records is not None or not assessed):
         raise ValueError("Invalid same-call control")
     if linked and records is None:
@@ -252,14 +252,24 @@ def compare_request(case, *, assessed=False, records=None, linked=False,
     if "selected_english_context" in p["recording_context"]:
         raise ValueError("Unexpected historical progressive context")
     p["diagnostic_options"] = {}
+    # Preserve original evidence and read-only rows. Owned English is
+    # represented only in exact option arrays, not interleaved duplicates.
+    for block in p["ordered_passage"]:
+        if "key" in block:
+            block["constituents"] = [{k: v for k, v in row.items()
+                if k not in ("machine_translation", "proposed_translation")}
+                for row in block["constituents"]]
     values = {}
     for key, owner in case["owners"].items():
-        opts = list(owner["options"].items())
+        options = owner["options"]
+        if binary_only and len(options) == 4:
+            options = {k: options[k] for k in ("00", "11")}
+        opts = list(options.items())
         if reverse:
             opts.reverse()
         p["diagnostic_options"][key] = {"primary": owner["primary"], "allocations": [
             {"choice": label, "members": deepcopy(rows)} for label, rows in opts]}
-        fields = {"choice": enum(owner["options"]), "reason": TEXT}
+        fields = {"choice": enum(options), "reason": TEXT}
         if assessed:
             # Assess each member and the relationship for the SELECTED option
             # versus primary; do not give dependency labels downstream authority.
@@ -277,9 +287,11 @@ def compare_request(case, *, assessed=False, records=None, linked=False,
                    "its relative labels are preserved. Do not hide a loss in an overall gain.")
     if samecall:
         p["source_analysis_contract"] = {"eligible_prior_ids": list(case["prior"])}
-        prompt += (" Also report the source interpretation and exact citations using the "
-                   "source_reading field. This is a same-call analysis with alternatives "
-                   "visible; the record is not independent.")
+        prompt += (" For source_reading, identify consequential source meaning, mark explicit, "
+                   "inferred or unresolved claims, cite exact source substrings with IDs including "
+                   "an owned target for each claim, and nominate only genuinely applicable prior "
+                   "links with exact source citations and reasons. The alternatives are visible "
+                   "in this same call; this is not an independently obtained interpretation.")
     if records is not None:
         verify_records(case, records)
         p["source_semantic_record"] = deepcopy(records)
@@ -292,7 +304,28 @@ def compare_request(case, *, assessed=False, records=None, linked=False,
                          {"role": "user", "content": encode(p)}], "schema": schema}
 
 
+def verify_comparison_request(case, request):
+    """Reconstruct the exact submitted diagnostic request, not just its keys."""
+    p = json.loads(request["messages"][-1]["content"])
+    values = request["schema"]["properties"]["decisions"]["properties"]
+    if set(values) != set(case["owners"]):
+        raise ValueError("Diagnostic request owner mismatch")
+    first = next(iter(values.values()))["properties"]
+    assessed = "members" in first
+    samecall = "source_reading" in first
+    records = p.get("source_semantic_record")
+    linked = "linked_prior_selections" in p
+    # Reconstruct one of the explicitly supported deterministic projections.
+    for reverse in (False, True):
+        for binary in (False, True):
+            if request == compare_request(case, assessed=assessed, records=records,
+                    linked=linked, samecall=samecall, reverse=reverse, binary_only=binary):
+                return
+    raise ValueError("Diagnostic exact option/evidence projection mismatch")
+
+
 def map_decisions(case, request, response):
+    verify_comparison_request(case, request)
     decisions = read_reply(response, request["schema"])["decisions"]
     result = {}
     for key, decision in decisions.items():
