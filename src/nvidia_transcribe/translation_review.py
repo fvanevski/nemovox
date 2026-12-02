@@ -27,12 +27,12 @@ from nvidia_transcribe.recording_context import (RecordingContext, digest, relev
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
-    retryable_review_transport)
+    retryable_review_transport, comparison_ownership)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
-_NATIVE_PROMPT_VERSION = "mt_postedit_v22_no_video_feasibility"
+_NATIVE_PROMPT_VERSION = "mt_postedit_v24_explicit_comparator_choice_binding"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
     " Establish the propositions and relations before choosing English: predicates, "
@@ -612,6 +612,9 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     receipts=[item["supplementary_observation"] for item in entries.values()
               if isinstance(item.get("supplementary_observation"),dict)]
     passages=_passage_checks(targets,entries)
+    atomic_members = {member for passage in passages for member in passage["target_ids"]}
+    expected_owners = {uid: [uid] for uid in ids if entries[uid]["changed"] and uid not in atomic_members}
+    expected_owners.update({passage["utterance_id"]: passage["target_ids"] for passage in passages})
     allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
     for t in targets:
         uid=t["utterance_id"]
@@ -671,25 +674,32 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress comparison request missing")
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
-            by_id={}
-            for decision in payload["comparisons"]:
-                members=decision["target_ids"]
-                canonical=("passage:"+text_digest(json.dumps(members)) if decision["atomic"] else members[0])
-                by_id[decision["key"]]=canonical
+            by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
+            actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
+            if (any(expected_owners.get(owner) != members
+                    for owner, members in members_by_owner.items())
+                    or actual_order != [owner for owner in expected_owners if owner in members_by_owner]):
+                raise ValueError("Native progress comparison decision ownership mismatch")
+            if [row["utterance_id"] for row in stored_rows] != ids:
+                raise ValueError("Native progress comparison passage order mismatch")
             decisions=keyed_decisions({"choices":record["response"]},by_id)
             passage=next((p for p in passages if uid in p["target_ids"]),None)
-            decision=decisions.get(passage["utterance_id"] if passage else uid)
-            if decision is None:
+            owner = passage["utterance_id"] if passage else uid
+            members = passage["target_ids"] if passage else [uid]
+            decision=decisions.get(owner)
+            if decision is None or members_by_owner.get(owner) != members:
                 raise ValueError("Native progress decision ownership mismatch")
+            # Source and primary MT are immutable even for context-only rows.
+            # A pending contextual proposal may later be refined during resume.
+            for row, target in zip(stored_rows, targets):
+                if ((row["utterance_id"] in members
+                        and row["proposed_translation"] != entries[target["utterance_id"]]["corrected_text"])
+                        or row["source_text"] != target["source_text"]
+                        or row["machine_translation"] != target["machine_translation"]):
+                    raise ValueError("Native progress comparison allocation mismatch")
             expected={**decision,"utterance_id":uid,"atomic_verdict_id":passage["utterance_id"]} if passage else decision
             if item.get("comparative_review")!=expected or (passage and item.get("passage_review")!={**passage,"verdict":decision}):
                 raise ValueError("Native progress comparative receipt mismatch")
-            stored={row["utterance_id"]:row for row in payload["complete_target_passage"]}
-            for member in (passage["target_ids"] if passage else [uid]):
-                if (stored[member]["proposed_translation"]!=entries[member]["corrected_text"]
-                        or stored[member]["source_text"]!=next(x["source_text"] for x in targets if x["utterance_id"]==member)
-                        or stored[member]["machine_translation"]!=next(x["machine_translation"] for x in targets if x["utterance_id"]==member)):
-                    raise ValueError("Native progress comparison allocation mismatch")
 
 
 def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_checks,

@@ -76,7 +76,9 @@ def test_request_audit_preserves_real_request_and_omits_full_dialogue(tmp_path):
     global_context={"representation":"bilingual","coverage":"complete",
                     "included_occurrences":2,"dialogue":[["private source dialogue"]]}
     payload={"recording_context":global_context,
-             "comparisons":[{"key":"d01","target_ids":["a"],"atomic":False}],
+             "ordered_passage":[{"key":"d01","atomic":False,"constituents":[{
+                 "utterance_id":"a","source_text":"source","machine_translation":"primary",
+                 "proposed_translation":"proposal"}]}],
              "caption_alternatives":[{"id":"a","alternatives":[{"caption_id":"cap-a"}]}]}
     messages=[{"role":"system","content":"Compare meaning."},
               {"role":"user","content":json.dumps(payload)}]

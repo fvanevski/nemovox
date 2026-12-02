@@ -35,6 +35,14 @@ def config(**kw):
         "thinking_budget": 2048, "reasoning_effort": "xhigh", "max_tokens": 4096, **kw})
 
 
+def owned_blocks(payload):
+    return [c for c in payload["ordered_passage"] if "key" in c]
+
+
+def member_ids(block):
+    return [row["utterance_id"] for row in block["constituents"]]
+
+
 class Review:
     """Return explicit fixture decisions; inspect the actual native wire payload."""
     def __init__(self, proposals, *, reject=(), reject_joint=False):
@@ -53,9 +61,9 @@ class Review:
                 for t in payload["target_utterances"]]}
         else:
             body = {"decisions": {c["key"]: {
-                "choice": "original" if (self.reject_joint if c["atomic"] else c["target_ids"][0] in self.reject) else "proposal",
+                "choice": "original" if (self.reject_joint if c["atomic"] else member_ids(c)[0] in self.reject) else "proposal",
                 "reason": "fixture complete allocation comparison" if c["atomic"] else "fixture comparison"}
-                for c in payload["comparisons"]}}
+                for c in owned_blocks(payload)}}
         return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(body)}}]}
 
 
@@ -103,9 +111,9 @@ def test_cjk_hypothesis_never_replaces_observed_boundaries():
     targets = client.calls[0]["target_utterances"]
     assert [t["source_text"] for t in targets] == ["那不是他", "老师，这"]
     assert targets[0]["connected_hypothesis"]["joint_mt"] == "That is not his teacher."
-    assert len(client.calls[1]["comparisons"])==1
-    assert client.calls[1]["comparisons"][0]["atomic"] is True
-    assert client.calls[1]["comparisons"][0]["target_ids"]==[r["id"] for r in rows]
+    block, = owned_blocks(client.calls[1])
+    assert block["atomic"] is True
+    assert member_ids(block)==[r["id"] for r in rows]
     bad = deepcopy(rows)
     bad[1]["source_text"] = "changed"
     with pytest.raises(ValueError, match="membership"):
@@ -131,8 +139,8 @@ def test_atomic_acceptance_does_not_revert_unrelated_units_and_resumes(tmp_path)
     assert out[2]["translation_unit"] != out[3]["translation_unit"]
     assert [r["machine_translated_text"] for r in out] == [r["machine_translated_text"] for r in rows]
     comparison = client.calls[1]
-    assert {c["target_ids"][0] for c in comparison["comparisons"] if not c["atomic"]} == {rows[2]["id"], rows[3]["id"]}
-    assert [c["target_ids"] for c in comparison["comparisons"] if c["atomic"]] == [[rows[0]["id"], rows[1]["id"]]]
+    assert {member_ids(c)[0] for c in owned_blocks(comparison) if not c["atomic"]} == {rows[2]["id"], rows[3]["id"]}
+    assert [member_ids(c) for c in owned_blocks(comparison) if c["atomic"]] == [[rows[0]["id"], rows[1]["id"]]]
     replay_client = Review({})
     replay, result = review(rows, replay_client, checkpoint_path=ckpt)
     assert not replay_client.calls and replay == out and result["cache_hits"] == len(rows)

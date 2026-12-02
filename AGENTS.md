@@ -59,10 +59,75 @@ historical evidence documents.
   lexical meaning, occurrence, timing and speaker evidence. Configurable
   bounds are resource controls, not assumed universally optimal chunk sizes.
 - Consolidate substantive work in appropriately sized changes on the existing
-  PR. Central owns architectural decisions and implementation; local agents
+  branch/PR. Central owns architectural decisions and implementation; local agents
   perform host integration and bounded mechanical cleanup from an explicit
   reviewed inventory. No serial historical replay campaign, artificial
   exact-output preservation gate, or test-count target.
+
+## Development Contract: Evidence-Driven Experimental Refinement
+
+This contract applies to all empirical mechanism and model-quality development
+across ASR, source/evidence interpretation, translation, comparative review,
+terminology, selection and delivery. It complements Clean Forward Development
+and governs future handoffs, including those whose older stop language might
+otherwise imply automatic mechanism rejection.
+
+- Distinguish capability (can the model/system perform the operation?),
+  elicitation (does the mechanism reliably obtain the useful result?), and
+  integration (does the application faithfully validate, select and exploit it?).
+  Localize the earliest demonstrated failure. A failed implementation must not
+  be promoted, but does not automatically disprove its underlying mechanism.
+  Retain separately demonstrated component benefits and uncertainty.
+- Before execution, Central predeclares the testable hypothesis, changed
+  causal boundary, exact controls and candidate, frozen representative
+  positive/negative/ambiguous cases, appropriate novel/independent validation,
+  material acceptance and cost bounds. Preserve source, evidence, actual
+  alternatives, model/runtime settings and decision ownership except for the
+  declared intervention. Distinguish exposed specimens from independent
+  controls, repeated observations from independent support, and reference
+  witnesses from source truth. Freeze generation outputs before reference
+  assessment; never feed destination references or case-specific answer keys
+  into generation.
+- For each owned decision or complete atomic allocation, retain enough
+  original request/schema/response, provider-reported reasoning when available,
+  decoded response, exact inputs, observation/ownership and receipt identities
+  to independently reconstruct the outcome. In the private evaluation record,
+  assess source meaning and alternatives separately before inspecting model
+  explanations where practical. Record explicit intended choice if established,
+  final categorical decision and rationale, agreement/disagreement/unknown,
+  mapped and selected output, veto/rollback, terminology or other derived
+  admissions, actual delivered output and lineage where exercised, materiality,
+  first demonstrated failure boundary, competing explanations and uncertainty.
+  Distinguish missing evidence from negative evidence. Provider reasoning is
+  not independent source evidence or privileged knowledge of internal
+  computation; do not infer intention from ambiguous text or edit observations
+  to fit an explanation. The diagnostic record is separate from production
+  decisions; no required extra checker call, universal schema expansion or
+  unbounded logging/retention simply to fill a report.
+- For a negative, mixed or inconclusive result, preserve original failures and
+  useful unaffected evidence, distinguish demonstrated facts from hypotheses,
+  and evaluate concrete attributable interventions with expected benefit,
+  discriminating tests, incremental cost and risks. Central may authorize
+  further bounded refinement, including model-facing representation, response
+  vocabulary/structure, evidence projection or inference settings when
+  justified. Isolate changes and protect positive controls; use appropriate
+  novel validation and requalify invalidated evidence. No serial tuning to known
+  reveals, retries for favorable stochastic outcomes, unrelated campaigns,
+  weakened gates or retrospective acceptance changes. Local agents must stop
+  unauthorized semantic remediation and return diagnostic evidence; that stop
+  does not prohibit subsequent Central-directed research.
+- Record separate dispositions for the implementation (promote/revise/
+  nonpromote), mechanism (supported/promising/inconclusive/unsupported, scoped
+  to evidence) and research direction (continue/defer/discontinue). Continue
+  only where a sufficiently supported, testable and proportionate intervention
+  remains within the governing scope; seek operator approval for material
+  scope, architecture, budget or acceptance-standard changes. End on qualified
+  acceptance or reasoned deferral/discontinuation, not an arbitrary attempt
+  limit. Hard acceptance, privacy, lifecycle, exact-head and deployment gates
+  remain unchanged. Nonpromotion retains the accepted baseline; no shipping
+  PR is required. Preserve durable findings and development guidance even if
+  the experimental branch is not merged, without retaining obsolete production
+  paths or every historical artifact forever.
 
 ## Workspace Boundaries
 - This repository (normally `/workspace/nvidia-transcribe`, but isolated worktrees are supported) is the Nemovox development workspace. Recording recognition uses the local MOSS native-event worker, configured by role.

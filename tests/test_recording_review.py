@@ -37,13 +37,17 @@ def exhausted():
             "_client_request_diagnostics":{"native_stop_reason":"max_tokens"}}
 
 
+def owned_blocks(payload):
+    return [c for c in payload["ordered_passage"] if "key" in c]
+
+
 def ids(payload):
-    return [uid for c in payload["comparisons"] for uid in c["target_ids"]]
+    return [r["utterance_id"] for c in owned_blocks(payload) for r in c["constituents"]]
 
 
 def decisions(payload,choice="proposal"):
     return reply({"decisions":{c["key"]:{"choice":choice,"reason":"specific source meaning"}
-                               for c in payload["comparisons"]}})
+                               for c in owned_blocks(payload)}})
 
 
 class Model:
@@ -202,7 +206,7 @@ def test_recovery_preserves_other_decisions_and_never_regenerates_proposals():
     assert out[0]["translated_text"]=="Correct "+rows[0]["id"]
     assert out[2]["translated_text"]=="Correct "+rows[2]["id"]
     assert len(summary["comparison_recoveries"])==5
-    assert [len(p["comparisons"]) for p in model.calls if "comparisons" in p]==[3,2,1,1,1]
+    assert [len(owned_blocks(p)) for p in model.calls if "ordered_passage" in p]==[3,2,1,1,1]
 
 
 def test_visual_role_inherits_or_is_explicit(tmp_path):
@@ -1620,13 +1624,13 @@ def test_structured_advisory_reaches_comparator_and_frozen_next_batch(tmp_path):
     replay=Model(lambda t,p:pytest.fail("unexpected regenerated proposal"))
     again,summary=run(rows,replay,cfg=config(batch_size=1),checkpoint_path=cp)
     assert again==out and summary["api_calls"]==0
-    # A v2 semantic checkpoint cannot masquerade as current policy.
-    old=json.loads(cp.read_text()); old["schema"]="native-review-progress/v2"
+    # A v4 comparator checkpoint cannot masquerade as the successor.
+    old=json.loads(cp.read_text()); old["schema"]="native-review-progress/v4"
     cp.write_text(json.dumps(old))
     fresh=Model(propose,compare)
     _,summary=run(rows,fresh,cfg=config(batch_size=1),checkpoint_path=cp)
     assert summary["cache_hits"]==0 and fresh.calls
-    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v3"
+    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v5"
 
 
 @pytest.mark.parametrize("conflict",[False,True])
@@ -1991,6 +1995,8 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
     pronoun={**structured_term("他","they","c",kind="referent"),"status":"candidate_interpretation_not_selected"}
     unrelated={**structured_term("杯子","cup","d",kind="term",referent=""),
                "status":"candidate_interpretation_not_selected"}
+    for t in targets:
+        t.update(machine_translation="primary", proposed_translation="proposal")
     payload={"comparisons":[{"utterance_id":"a"},{"utterance_id":"b"}],
              "passage_checks":[],"complete_target_passage":targets,
              "candidate_discourse_terms":[{"id":"b","terms":[term,pronoun]},
@@ -2004,11 +2010,12 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
     projected,aliases,_=comparison_messages(messages,["a"],recovery=True)
     actual=json.loads(projected[-1]["content"])
     assert aliases=={"d01":"a"}
-    assert actual["comparisons"]==[{"key":"d01","target_ids":["a"],"atomic":False}]
+    assert owned_blocks(actual)==[{"key":"d01","constituents":[targets[0]],"atomic":False}]
     assert actual["candidate_discourse_terms"]==[{"id":"b","terms":[term],"context_only":True}]
     assert actual["caption_alternatives"]==[payload["caption_alternatives"][0]]
     assert actual["supplementary_observations"]==[payload["supplementary_observations"][0]]
-    assert actual["complete_target_passage"]==targets
+    assert actual["ordered_passage"]==[owned_blocks(actual)[0]] + [
+        {"context_only":True,"row":t} for t in targets[1:]]
 
 
 @pytest.mark.parametrize("old_policy", ["mt_postedit_v16_structured_discourse_caption_contrast",
@@ -2016,7 +2023,9 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
                                         "mt_postedit_v18_bound_caption_semantics",
                                         "mt_postedit_v19_supplement_recovery",
                                         "mt_postedit_v20_source_uncertainty_nomination",
-                                        "mt_postedit_v21_selective_source_nomination"])
+                                        "mt_postedit_v21_selective_source_nomination",
+                                        "mt_postedit_v22_no_video_feasibility",
+                                        "mt_postedit_v23_direct_comparator_ownership"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]
@@ -2205,3 +2214,40 @@ def test_retained_no_video_visual_nomination_is_rejected_before_reuse(tmp_path):
     assert report["status"]=="completed_with_errors"
     assert any("unavailable_visual_nomination" in e for e in report["errors"])
     assert p2.requests==[]
+
+
+@pytest.mark.parametrize("defect", ["context_source", "owned_proposal", "swap_keys"])
+def test_rehashed_comparator_receipt_cannot_rebind_current_decisions(tmp_path, defect):
+    rows = [row(0, "一。", "One."), row(1, "二。", "Two."), row(2, "三。", "Three.")]
+    cp = tmp_path / "review.json"
+    def propose(t, p):
+        return {"corrected_text": {"event-00000":"First.", "event-00001":"Two.",
+                                    "event-00002":"Third."}[t["utterance_id"]]}
+    _, report = run(rows, Model(propose), checkpoint_path=cp)
+    assert report["status"] == "completed"
+    doc = json.loads(cp.read_text())
+    wrapped, = doc["records"].values()
+    state = wrapped["record"]
+    ref, = [k for k, v in state["requests"].items() if v["stage"] == "comparison"]
+    request = state["requests"].pop(ref)
+    data = json.loads(request["messages"][-1]["content"])
+    blocks = data["ordered_passage"]
+    if defect == "context_source":
+        blocks[1]["row"]["source_text"] = "Different source"
+    elif defect == "owned_proposal":
+        blocks[0]["constituents"][0]["proposed_translation"] = "Different proposal"
+    else:
+        blocks[0]["key"], blocks[2]["key"] = blocks[2]["key"], blocks[0]["key"]
+    request["messages"][-1]["content"] = json.dumps(data, ensure_ascii=False, separators=(",",":"))
+    new_ref = digest(request)
+    state["requests"][new_ref] = request
+    for entry in state["entries"].values():
+        if entry.get("comparison_request_sha256") == ref:
+            entry["comparison_request_sha256"] = new_ref
+    wrapped["sha256"] = digest(state)
+    cp.write_text(json.dumps(doc))
+    client = Model(lambda t,p:pytest.fail("invalid receipt must not regenerate inference"))
+    result, summary = run(rows, client, checkpoint_path=cp)
+    assert summary["status"] == "completed_with_errors" and not client.calls
+    assert any("Native progress comparison" in e for e in summary["errors"])
+    assert [r["translated_text"] for r in result] == [r["machine_translated_text"] for r in rows]

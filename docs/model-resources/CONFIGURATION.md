@@ -26,7 +26,7 @@ Use `assess-source ORIGINAL_MEDIA --recording-contract PATH --output-dir DIR --a
 
 Adaptive review requires explicit per-target evidence dispositions. Visual inspection returns frame-linked literal text separately from scene descriptions; only source-language dialogue captions associated with the occurrence can be cited as alternative wording evidence. The configured resource retains the existing NInfer Messages image transport and xhigh reasoning effort. Caption evidence does not independently authenticate speech, speaker identity or timing.
 
-The native reviewer uses the current `native-review-progress/v3` checkpoint schema with per-stage request receipts and frozen actual advisory context for continuation. Successful media acquisition is reusable independently of subsequent semantic refinement. General visual observations carry categories, frame identities, visible descriptions, tentative interpretations and uncertainty. Task focus selects distributed scene or concentrated speech/activity/text sampling within the configured frame budget. Previously observed nearby scene facts are advisory; they do not establish speech, identities or scene continuity. Runtime summaries distinguish real acquisitions from retained/reused observations and initial versus recovery comparison requests.
+The native reviewer uses the current `native-review-progress/v5` checkpoint schema with per-stage request receipts and frozen actual advisory context for continuation. Comparative decisions directly own their ordered source, primary and proposal constituents; other passage rows are context-only. The response contract explicitly binds original to machine_translation and proposal to proposed_translation. Successful media acquisition is reusable independently of subsequent semantic refinement. General visual observations carry categories, frame identities, visible descriptions, tentative interpretations and uncertainty. Task focus selects distributed scene or concentrated speech/activity/text sampling within the configured frame budget. Previously observed nearby scene facts are advisory; they do not establish speech, identities or scene continuity. Runtime summaries distinguish real acquisitions from retained/reused observations and initial versus recovery comparison requests.
 
 The former `subtitle_condensation` role and related extra-pass options are retired. Remove that binding from custom registry configurations before using the current CLI; retain resources used by other roles. Automatic ASS presentation is CPU-only and has no model role.
 
@@ -43,8 +43,8 @@ connected allocation using the same admitted observations, with no new media acq
 Persistent failures remain visible and resumable; no invalid citation or partial connected
 allocation is admitted.
 
-The current native-review-progress/v3 policy requires structured discourse nominations and
-explicit literal caption contrasts. Prior v1/v2 review progress is not admitted into v3; retain compatible primary MT
+The current native-review-progress/v5 policy preserves structured discourse nominations and
+explicit literal caption contrasts. Prior review progress, including v4, is incompatible; retain compatible primary MT
 checkpoints, regenerate review under the current policy, and never edit checkpoint identities
 to force reuse. Current-version snapshots bind the actual discourse, scene and caption context;
 the existing recording, resource, stream, observation, allocation and decision checks remain.
@@ -64,10 +64,10 @@ excluded from comparator advisory terms and the accepted ledger. They do not inv
 an otherwise complete translation allocation or occurrence-owned caption citations.
 A mention may refer to the already-bound target using its actual source literal; every
 other mention requires a listed source occurrence and an exact literal anchor. Caption IDs
-are not occurrence IDs. The generation schema, comparative decision contract and v3
-checkpoint identity are unchanged: formerly admissible nominations retain identical
-evidence admission, and completed v3 decisions replay against their exact stored context.
-Only incomplete work needs ordinary continuation; do not edit checkpoint identities.
+are not occurrence IDs. The generation schema and nomination/evidence admission are unchanged.
+The native comparative request now directly owns its ordered constituents, and v5 decisions replay
+against their exact stored context. Incompatible v4 review progress is regenerated; only incomplete
+current-version work needs ordinary continuation. Do not edit checkpoint identities.
 Competing senses remain
 separate; referent hypotheses only project to explicitly cited contextual occurrences.
 The existing categorical comparator inspects both exact candidates and their source/evidence,

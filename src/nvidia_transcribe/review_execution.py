@@ -13,9 +13,16 @@ from pathlib import Path
 import httpx
 
 from nvidia_transcribe.recording_context import digest, term_applies
+from nvidia_transcribe.semantic_context import text_digest
 
 
-SCHEMA = "native-review-progress/v3"
+SCHEMA = "native-review-progress/v5"
+
+# Bind wire labels to literal alternatives, not free-text reason semantics.
+CHOICE_BINDING = (
+    'Use exactly "original" to select the machine_translation (primary), or "proposal" '
+    'to select the proposed_translation. For atomic=true the choice applies to all constituents. '
+)
 
 
 def retryable_review_transport(exc):
@@ -126,6 +133,8 @@ def _unique(pairs):
 
 
 def keyed_schema(ids):
+    if len(ids) != len(set(ids)) or not ids:
+        raise ValueError("Duplicate or empty comparison identities")
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
     value={"type":"object","properties":{"choice":{"type":"string","enum":["original","proposal"]},
                                          "reason":{"type":"string"}},
@@ -157,8 +166,66 @@ def keyed_decisions(reply, aliases):
     return result
 
 
+def comparison_ownership(payload, schema):
+    """Validate the actual ordered wire allocation, including read-only rows.
+
+    Return canonical aliases, complete ordered rows and owned member lists.
+    Semantic reason correctness is not machine-verifiable here.
+    """
+    aliases = {}
+    members_by_owner = {}
+    rows = []
+    seen = set()
+    if (not isinstance(payload.get("ordered_passage"), list)
+            or "comparisons" in payload or "complete_target_passage" in payload
+            or "passage_checks" in payload):
+        raise ValueError("Invalid current comparison passage")
+    for block in payload["ordered_passage"]:
+        if not isinstance(block, dict):
+            raise ValueError("Invalid comparison block")
+        if block.get("context_only") is True:
+            if set(block) != {"context_only", "row"}:
+                raise ValueError("Invalid context-only comparison block")
+            constituents = [block["row"]]
+        else:
+            if (set(block) != {"key", "atomic", "constituents"}
+                    or type(block["atomic"]) is not bool
+                    or not isinstance(block["constituents"], list)
+                    or not block["constituents"]
+                    or (len(block["constituents"]) > 1) != block["atomic"]
+                    or not isinstance(block["key"], str)
+                    or block["key"] in aliases):
+                raise ValueError("Invalid comparison ownership block")
+            constituents = block["constituents"]
+        members = []
+        for row in constituents:
+            if (not isinstance(row, dict)
+                    or not isinstance(row.get("utterance_id"), str)
+                    or not row["utterance_id"] or row["utterance_id"] in seen
+                    or any(not isinstance(row.get(field), str) for field in
+                           ("source_text", "machine_translation", "proposed_translation"))):
+                raise ValueError("Invalid or duplicate comparison row")
+            seen.add(row["utterance_id"])
+            members.append(row["utterance_id"])
+            rows.append(row)
+        if block.get("context_only") is not True:
+            owner = ("passage:" + text_digest(json.dumps(members))
+                     if block["atomic"] else members[0])
+            if owner in members_by_owner:
+                raise ValueError("Duplicate comparison owner")
+            aliases[block["key"]] = owner
+            members_by_owner[owner] = members
+    keys = schema["properties"]["decisions"]["required"]
+    if len(keys) != len(set(keys)) or set(keys) != set(aliases):
+        raise ValueError("Comparison schema/ownership mismatch")
+    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys])
+    if aliases != expected_aliases or schema != expected_schema:
+        raise ValueError("Invalid comparison schema or alias identity")
+    return aliases, rows, members_by_owner
+
+
 def comparison_messages(messages, ids, *, recovery=False):
-    """Keep detailed source observations once; short aliases own each decision."""
+    """Bind each decision directly to ordered exact alternatives and context."""
     alternate=[dict(x) for x in messages]
     data=json.loads(alternate[-1]["content"])
     aliases,schema=keyed_schema(ids)
@@ -177,9 +244,9 @@ def comparison_messages(messages, ids, *, recovery=False):
         if uid in by_id:
             decisions.append({"key":by_id[uid],"target_ids":passage["target_ids"],"atomic":True})
             owned.update(passage["target_ids"])
-    if {x["key"] for x in decisions}!=set(aliases):
-        raise ValueError("Missing comparison ownership")
-    data["comparisons"]=decisions
+    if len(decisions) != len(aliases) or {x["key"] for x in decisions} != set(aliases):
+        raise ValueError("Missing or duplicate comparison ownership")
+    del data["comparisons"]
     del data["passage_checks"]
     data["caption_interpretations"]=[x for x in data["caption_interpretations"] if x["id"] in owned]
     if "candidate_discourse_terms" in data:
@@ -208,19 +275,51 @@ def comparison_messages(messages, ids, *, recovery=False):
     # identities. Full receipts remain in progress and output.
     data["supplementary_observations"]=[{k:v for k,v in x.items() if k not in
         ("model_receipt","provider")} for x in data["supplementary_observations"]]
+    rows = data.pop("complete_target_passage")
+    row_ids = [row["utterance_id"] for row in rows]
+    if len(row_ids) != len(set(row_ids)):
+        raise ValueError("Duplicate comparison passage rows")
+    by_id_row = {row["utterance_id"]: row for row in rows}
+    owners = {}
+    for decision in decisions:
+        members = decision["target_ids"]
+        if (not isinstance(members, list) or not members
+                or len(members) != len(set(members))
+                or not set(members) <= set(row_ids)
+                or set(members).intersection(owners)
+                or (len(members) > 1) != decision["atomic"]):
+            raise ValueError("Invalid or overlapping comparison ownership")
+        for member in members:
+            owners[member] = decision
+    ordered = []
+    for row in rows:
+        uid = row["utterance_id"]
+        decision = owners.get(uid)
+        if decision is None:
+            ordered.append({"context_only": True, "row": row})
+        elif uid == decision["target_ids"][0]:
+            ordered.append({"key": decision["key"], "atomic": decision["atomic"],
+                            "constituents": [by_id_row[m] for m in decision["target_ids"]]})
+    data["ordered_passage"] = ordered
+    actual_aliases, reconstructed, _ = comparison_ownership(data, schema)
+    if reconstructed != rows or actual_aliases != aliases:
+        raise ValueError("Comparison passage order/content or owner changed")
     alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
     alternate[0]["content"]=alternate[0]["content"].replace(
         "Return one decision per supplied row AND passage ID.","").replace(
         "For each passage_checks ID","For each atomic comparison key").replace(
-        "Inspect source_occurrences separately","Inspect constituent complete_target_passage rows separately").replace(
+        "Inspect source_occurrences separately","Inspect constituent rows separately").replace(
+        "Inspect constituent complete_target_passage rows separately","Inspect constituent rows separately").replace(
         "Return only supplied verdict IDs.","").replace(
         "For an atomic_connected_allocation passage","For a comparison with atomic=true")
     alternate[0]["content"]+=(
-        " RESPONSE CONTRACT: comparisons contains the only requested short keys. "
-        "Use complete_target_passage rows in target_ids order to read exact source, primary and proposal; "
-        "atomic=true means evaluate the entire allocation as one decision. Other rows are read-only. "
+        " RESPONSE CONTRACT: decision records in ordered_passage contain the only requested short keys. "
+        "Read ordered_passage in order. Each decision record contains its exact constituent source, "
+        "primary and proposal rows; atomic=true means evaluate the entire allocation as one decision. "
+        "Records marked context_only are read-only. "
         "Return decisions as an OBJECT with exactly the supplied short keys, not an array, no utterance_id "
         "fields or canonical passage hashes. Each value contains choice and a concise specific reason. "
-        "Avoid repeated whitespace and long reasoning in the final answer."
+        + CHOICE_BINDING
+        + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
     return alternate,aliases,schema
