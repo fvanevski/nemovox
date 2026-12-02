@@ -153,6 +153,30 @@ def keyed_schema(ids, *, allocation_keys=()):
     return aliases,schema
 
 
+def preflight_schema(schema):
+    """Check the supported closed-object/array/enum response schema subset.
+
+    This is a local contract check, not a claim of general JSON Schema or
+    provider compatibility. Reject duplicate required names before inference.
+    """
+    if not isinstance(schema,dict):
+        raise ValueError("Invalid response schema node")
+    if "properties" in schema:
+        props=schema["properties"]
+        required=schema.get("required")
+        if (schema.get("type")!="object" or not isinstance(props,dict)
+                or not isinstance(required,list) or len(required)!=len(set(required))
+                or set(required)!=set(props) or schema.get("additionalProperties") is not False):
+            raise ValueError("Response schema required/properties identity or uniqueness mismatch")
+        for value in props.values():
+            preflight_schema(value)
+    if "items" in schema:
+        preflight_schema(schema["items"])
+    if "enum" in schema:
+        if not isinstance(schema["enum"],list) or not schema["enum"] or len(schema["enum"])!=len(set(schema["enum"])):
+            raise ValueError("Invalid response schema enum")
+
+
 def keyed_decisions(reply, aliases, schema=None):
     choice=(reply.get("choices") or [{}])[0]
     if choice.get("finish_reason")!="stop":
@@ -333,13 +357,28 @@ def comparison_messages(messages, ids, *, recovery=False):
         + CHOICE_BINDING
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
-    alternate=progressive.center_messages(alternate)
+    alternate,schema=project_owned_messages(alternate,aliases)
+    return alternate,aliases,schema
+
+
+def project_owned_messages(messages, aliases):
+    """Actual lossless wire projection also used by exact fixed-input study."""
+    schema=keyed_schema(list(aliases.values()))[1]
+    data=json.loads(messages[-1]["content"])
+    expected=comparison_ownership(data,schema)
+    if expected[0]!=aliases:
+        raise ValueError("Projection alias mismatch")
+    alternate=progressive.center_messages(messages)
     projected=json.loads(alternate[-1]["content"])
     allocation_keys={b["key"] for b in projected["ordered_passage"] if set(b.get("alternatives",{}))==set(allocations.CODES)}
     if allocation_keys:
-        _,schema=keyed_schema(ids,allocation_keys=allocation_keys)
+        _,schema=keyed_schema(list(aliases.values()),allocation_keys=allocation_keys)
+        if alternate[0]["content"].count(CHOICE_BINDING)!=1:
+            raise ValueError("Missing binary choice contract")
+        alternate[0]["content"]=alternate[0]["content"].replace(CHOICE_BINDING,
+            "For binary keys use original for primary or proposal for proposed text. ")
         alternate[0]["content"]+=allocations.GUIDANCE
-    if comparison_ownership(projected,schema)!=(actual_aliases,reconstructed,
-        comparison_ownership(data,keyed_schema(ids)[1])[2]):
+    preflight_schema(schema)
+    if comparison_ownership(projected,schema)!=expected:
         raise ValueError("Centered comparison changed ownership")
-    return alternate,aliases,schema
+    return alternate,schema

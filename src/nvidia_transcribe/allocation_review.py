@@ -5,6 +5,8 @@ no Riva or physical display authority. Raw verdict is retained separately
 from the derived member decisions.
 """
 from copy import deepcopy
+import json
+from nvidia_transcribe.semantic_context import text_digest
 
 POLICY = "explicit-pair-allocation/v1"
 CODES = ("00","01","10","11")
@@ -64,7 +66,10 @@ def valid_receipt(rows, receipt):
         return False
     verdict=receipt.get("verdict",{})
     if receipt.get("allocation_policy")==POLICY:
-        if (len(rows)!=2 or not all((r.get("translation_unit_candidate") or {}).get("kind")=="review_passage/v1" for r in rows)
+        if (len(rows)!=2 or receipt.get("utterance_id")!="passage:"+text_digest(json.dumps(ids))
+                or verdict.get("utterance_id")!=receipt.get("utterance_id")
+                or not isinstance(verdict.get("reason"),str) or not verdict["reason"].strip()
+                or not all((r.get("translation_unit_candidate") or {}).get("kind")=="review_passage/v1" for r in rows)
                 or receipt.get("primary_allocation")!=[
                     {"id":uid,"english":r["machine_translated_text"]} for uid,r in zip(ids,rows)]):
             return False

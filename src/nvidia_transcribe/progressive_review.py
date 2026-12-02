@@ -331,8 +331,11 @@ def center_messages(messages):
     result=deepcopy(messages)
     payload=json.loads(result[-1]["content"])
     if any(b.get("atomic") for b in payload["ordered_passage"]):
-        result[-1]["content"]=encode(project_alternatives(payload))
-        result[0]["content"]+=ALTERNATIVE_GUIDANCE
+        projected=project_alternatives(payload)
+        result[-1]["content"]=encode(projected)
+        if any(b.get("atomic") and set(b.get("alternatives",{}))=={"original","proposal"}
+               for b in projected["ordered_passage"]):
+            result[0]["content"]+=ALTERNATIVE_GUIDANCE
     return result
 
 def check_context(request, expected, policy=None):

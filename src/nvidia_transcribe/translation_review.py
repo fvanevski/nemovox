@@ -1828,7 +1828,14 @@ def review_translated_utterances(
                 continue
             if item.get("comparison_recovery"):
                 out[i]["translation_comparison_recovery"] = item["comparison_recovery"]
-            if changed and _unsupported_polarity_inversion(
+            # A nonselected proposal is not an admitted polarity change.
+            # Only an actual explicit pair choice can retain one member while
+            # accepting another; every selected proposal still passes the guard.
+            pair=item.get("passage_review") or {}
+            retained_by_choice=(pair.get("allocation_policy")==allocations.POLICY
+                and pair.get("verdict",{}).get("choice") in ("01","10","11")
+                and (item.get("comparative_review") or {}).get("choice")=="original")
+            if changed and not retained_by_choice and _unsupported_polarity_inversion(
                 str(out[i].get("source_text") or ""),
                 original, candidate, source_language,
             ):
