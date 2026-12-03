@@ -66,6 +66,12 @@ Arms:
   both), isolated with deliberately wrong synthetic recognition hypothesis.
   Source is constructed, not media. Only proposal calls for synthetic arms.
 
+Frozen coverage: 94 source occurrences, 76 assessment owners, 64 historical
+comparison owners per core arm. 10 retained recognition hypotheses and one
+explicit unrelated hypothesis. Central independently checked each observation
+locator and overlap, the original target/source/primary identity and all
+selected request-stage/policy preconditions against the actual archives.
+
 27 natural proposal requests (8 ordinary + 8 target-isolated + 4 evidence +
 4 isolated-evidence + 2 full-isolated + 1 irrelevant), at most 27 corresponding
 binary comparison requests, 8 synthetic proposal requests. Maximum 62 calls,

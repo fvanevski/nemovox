@@ -102,3 +102,27 @@ def test_synthetic_isolation_removes_perturbation(lang):
     observation, = payload(arms["isolated_misleading"])["retained_recognition_hypotheses"]
     assert observation["recognizer_family"] == "synthetic_control"
     assert "crop_sha256" not in observation
+
+
+def test_retained_observation_identity_and_rejected_moss():
+    from scripts.evaluate_issue56_information import retained, PREFIX
+    value = {"window": {"id":"crop", "start_sample":0, "end_sample":32000},
+             "crop_sha256":"fixture", "moss_disposition":{"status":"lexical_observations"},
+             "moss":[{"id":"row","source_text":"词", "source_language":"zh",
+                      "source_start":0.1,"source_end":1.9}], "independent":[]}
+    path = PREFIX["D"]+"source-recovery/run/crop/observations.json"
+    files = {path: json.dumps(value).encode()}
+    contract = {"source_language":"zh","utterances":[{"id":"event-1",
+                 "source_start":0.2,"source_end":1.8}]}
+    spec = [("event-1","crop","moss","row")]
+    result, = retained(files,"D",contract,spec)
+    assert result["candidate_occurrence_id"] == "event-1"
+    assert result["authority"] == "unadmitted_recognition_hypothesis"
+    assert result["recognizer_family"] == "same_family_moss"
+    value["moss_disposition"]["status"] = "rejected_capacity"
+    with pytest.raises(ValueError, match="rejected/nonlexical"):
+        retained({path:json.dumps(value).encode()},"D",contract,spec)
+    value["moss_disposition"]["status"] = "lexical_observations"
+    contract["utterances"][0].update(source_start=4.,source_end=5.)
+    with pytest.raises(ValueError, match="unusable retained observation"):
+        retained({path:json.dumps(value).encode()},"D",contract,spec)

@@ -202,6 +202,7 @@ def comparison_for(batch, candidate, arm):
             and not data["caption_interpretations"], "post-acquisition comparison excluded")
     data["candidate_discourse_terms"] = []
     aliases, old_rows, owners = execution.comparison_ownership(data, req["schema"])
+    old_rows = deepcopy(old_rows)
     require(set(candidate) == {r["utterance_id"] for r in old_rows},
             "generated proposal coverage mismatch")
     for block in data["ordered_passage"]:
@@ -345,6 +346,13 @@ def build_plan(a_path, ce_path, head):
     synthetic_cases = [synthetic(next(b["proposal"] for b in batches if b["id"] == bid), lang)
                        for bid, lang in (("D-01", "zh"), ("E-01", "ja"))]
     count = sum(len(natural_arms(b)) for b in batches)
+    require(sum(len(b["primary"]) for b in batches) == 94
+            and sum(len(b["groups"]) for b in batches) == 76
+            and sum(len(execution.comparison_ownership(payload(b["comparison"]),
+                    b["comparison"]["schema"])[0]) for b in batches) == 64
+            and sum(len(b["evidence"]) for b in batches) == 10
+            and sum(len(b["irrelevant"]) for b in batches) == 1,
+            "unexpected frozen occurrence/owner/evidence coverage")
     require(count == 27 and sum(len(s["arms"]) for s in synthetic_cases) == 8,
             "unexpected campaign size")
     return {"schema": "issue56-information-v1", "head": head, "baseline": BASE,
@@ -378,14 +386,14 @@ def execute(client, root, plan):
 def summarize(root, plan, dest):
     expected = set()
     totals, worksheet, mapping, receipts = {}, [], {}, []
-    def inspect(case, arm, phase, req, parser):
+    def inspect(case, arm, phase, req, parser, *, prerequisite_missing=False):
         stem = arm + "-" + phase
         folder = root / case
         path, marker = folder / (stem + ".json"), folder / (stem + ".started.json")
         expected.update((path, marker))
         if req is None:
             require(not path.exists() and not marker.exists(), "ineligible receipt")
-            status, decoded = "not_eligible", None
+            status, decoded = ("blocked_by_proposal" if prerequisite_missing else "not_eligible"), None
         else:
             identity = sha(encoded(req))
             if marker.exists():
@@ -421,6 +429,7 @@ def summarize(root, plan, dest):
             "elapsed_s": 0., "native_attempts": 0, "usage": {}, "missing": {}})
         stat["statuses"][status] = stat["statuses"].get(status, 0) + 1
         receipts.append({"case": case, "arm": arm, "phase": phase, "status": status,
+                         "started_marker": marker.exists(),
                          "request_sha256": sha(encoded(req)) if req is not None else None,
                          "decoded": decoded})
         return decoded
@@ -452,7 +461,8 @@ def summarize(root, plan, dest):
             comp, aliases = (comparison_for(batch, generated, arm) if generated is not None
                              else (None, None))
             inspect(batch["id"], arm, "comparison", comp,
-                    lambda r, a=aliases: execution.keyed_decisions(r, a))
+                    lambda r, a=aliases: execution.keyed_decisions(r, a),
+                    prerequisite_missing=req is not None and generated is None)
             if generated is not None:
                 candidates[arm] = generated
         _, old_rows, _ = execution.comparison_ownership(payload(batch["comparison"]),
@@ -476,6 +486,8 @@ def summarize(root, plan, dest):
     dest.mkdir(parents=True, exist_ok=False, mode=0o700)
     put(dest / "counts.json", {"by_arm_phase": totals,
         "statuses": dict(Counter(r["status"] for r in receipts)),
+        "attempted_markers": sum(r["started_marker"] for r in receipts),
+        "native_attempts_reported": sum(s["native_attempts"] for s in totals.values()),
         "natural_occurrences": sum(len(b["primary"]) for b in plan["batches"]),
         "natural_assessment_owners": sum(len(b["groups"]) for b in plan["batches"]),
         "natural_comparison_owners_per_core_arm": sum(len(
