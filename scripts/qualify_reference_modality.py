@@ -10,10 +10,12 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from tempfile import TemporaryDirectory
 import wave
 
 from nvidia_transcribe.media import extract_wav_segment, validate_wav_file
 from nvidia_transcribe.moss_recording import validate_moss_contract, build_native_recording
+from nvidia_transcribe import subtitles
 from scripts import evaluate_delivery_disposition as a
 from scripts.delivery_disposition import decisions, POLICIES
 from scripts import reference_modality as ref
@@ -175,6 +177,42 @@ def inspect(media,audio,tracks,out):
                    "packet_tolerance_s":.03},"probe":d,"tracks":evidence})
 
 
+def survey(inspection,admission,out):
+    """Reference-only region inventory for a prospective editorial review."""
+    inspection=Path(inspection)
+    spec=read(admission)
+    doc=read(inspection/"inspection.json")
+    by_idx={r["index"]:r for r in doc["tracks"]}
+    def load(rule):
+        if rule is None:
+            return []
+        item=by_idx[rule["index"]]
+        raw=inspection/item["file"]
+        if sha(raw)!=item["sha256"]:
+            raise ValueError("Inspection bytes changed")
+        return ref.annotate(ref.parse(raw.read_text(encoding="utf-8-sig"),item["codec"]),rule["rules"])
+    mod=load(spec["modality_track"])
+    ordinary=load(spec["ordinary_track"])
+    groups=[]
+    for row in sorted((r for r in mod if r["mode"]=="song"),key=lambda r:(r["start"],r["end"],r["id"])):
+        if groups and row["start"]<=groups[-1]["end"]+2:
+            groups[-1]["end"]=max(groups[-1]["end"],row["end"])
+            groups[-1]["lyrics"].append(row)
+        else:
+            groups.append({"start":row["start"],"end":row["end"],"lyrics":[row]})
+    for g in groups:
+        span=(g["start"],g["end"])
+        nearby=(span[0]-10,span[1]+10)
+        g["source_cue_ids"]=[r["id"] for r in g["lyrics"]]
+        g["source_context"]=[r for r in mod if r["mode"]!="song" and ref.overlap(nearby,(r["start"],r["end"]))>0]
+        g["ordinary_context"]=[r for r in ordinary if ref.overlap(nearby,(r["start"],r["end"]))>0]
+        g["ordinary_overlap_ids"]=[r["id"] for r in ordinary if r["mode"]!="non_dialogue"
+                                   and ref.overlap(span,(r["start"],r["end"]))>0]
+    write(out,{"schema":SCHEMA,"inspection_sha256":sha(inspection/"inspection.json"),
+               "admission_sha256":sha(admission),"regions":groups,
+               "note":"Reference-only inventory, not a finding of narrative ineligibility."})
+
+
 def prepare(inspection,admission,out,expected):
     source=identity(expected)
     inspection=Path(inspection)
@@ -202,11 +240,16 @@ def prepare(inspection,admission,out,expected):
     def admit(role,rule):
         if rule is None and role=="ordinary":
             return None
-        if not isinstance(rule,dict) or set(rule)!={"index","language","provenance","role_basis","rules"}:
+        if not isinstance(rule,dict) or set(rule)!={"index","language","provenance","role_basis","coverage_scope","rules"}:
             raise ValueError("Invalid track admission")
         if not all(isinstance(rule[k],str) and rule[k].strip() for k in ("language","provenance","role_basis")):
             raise ValueError("Explicit track provenance/language/role required")
         item=by_idx[rule["index"]]
+        if rule["coverage_scope"] not in {"full_dialogue","lyrics_only"}:
+            raise ValueError("Explicit track coverage scope required")
+        if role=="ordinary" and (rule["coverage_scope"]!="full_dialogue"
+                or (item["stream"].get("disposition") or {}).get("forced")):
+            raise ValueError("Forced or incomplete destination track is not ordinary-dialogue authority")
         tag=(item["stream"].get("tags") or {}).get("language","und")
         if tag not in ("und","") and lang(tag)!=lang(rule["language"]):
             raise ValueError("Declared reference language conflicts with stream metadata")
@@ -225,8 +268,8 @@ def prepare(inspection,admission,out,expected):
         rows=ref.annotate(raw,rule["rules"])
         if role=="modality" and not any(r["mode"]=="song" for r in rows):
             raise ValueError("No explicit lyric annotations in admitted track")
-        if role=="ordinary" and not any(r["mode"]=="dialogue" for r in rows):
-            raise ValueError("Ordinary track lacks admitted dialogue evidence")
+        if rule["coverage_scope"]=="full_dialogue" and not any(r["mode"]=="dialogue" for r in rows):
+            raise ValueError("Claimed full dialogue track lacks admitted dialogue evidence")
         dest=private/(role+"-annotated.json")
         write(dest,rows)
         files[dest.name]=sha(dest)
@@ -241,7 +284,8 @@ def prepare(inspection,admission,out,expected):
     by_id={r["id"]:r for r in mod}
     for region in spec["editorial_regions"]:
         if (set(region)!={"source_cue_ids","observer","qualification","context_basis","rationale"}
-                or not ordinary or not region["source_cue_ids"]
+                or not ordinary or spec["modality_track"]["coverage_scope"]!="full_dialogue"
+                or not region["source_cue_ids"]
                 or any(not isinstance(region[k],str) or not region[k].strip()
                        for k in ("observer","qualification","context_basis","rationale"))):
             raise ValueError("Incomplete independent editorial region assessment")
@@ -256,7 +300,9 @@ def prepare(inspection,admission,out,expected):
                                  audio_stream_index=doc["audio_ordinal"])
     if sha(doc["media"])!=doc["media_sha256"]:
         raise ValueError("Media changed during isolation")
-    if abs(duration-doc["duration"])>.25:
+    # Container duration may include a short video/subtitle tail. Never stretch
+    # the PCM to fit it, and retain out-of-audio reference events as unmatched.
+    if duration>doc["duration"]+.05 or doc["duration"]-duration>max(2.,doc["duration"]*.005):
         raise ValueError("Decoded duration inconsistent with reference clock")
     streams=probe(wav)["streams"]
     if len(streams)!=1 or streams[0]["codec_type"]!="audio" or streams[0]["codec_name"]!="pcm_s16le":
@@ -282,14 +328,16 @@ def seal_cohort(cases,out,expected):
     rows=[]
     seen=set()
     parents=set()
+    audio=set()
     for p in cases:
         p=Path(p).resolve(strict=True)
         seal=read(p/"reference-seal.json")
         cand=checked(p/"candidate/candidate.json",seal["candidate_sha256"])
-        if seal["source"]!=source or cand["source"]!=source or cand["case_id"]!=seal["case_id"] or cand["case_id"] in seen or cand["parent_media_sha256"] in parents:
+        if seal["source"]!=source or cand["source"]!=source or cand["case_id"]!=seal["case_id"] or cand["case_id"] in seen or cand["parent_media_sha256"] in parents or cand["audio_sha256"] in audio:
             raise ValueError("Duplicate or mismatched independent case")
         seen.add(cand["case_id"])
         parents.add(cand["parent_media_sha256"])
+        audio.add(cand["audio_sha256"])
         for name,h in seal["files"].items():
             if sha(p/"reference"/name)!=h:
                 raise ValueError("Unsealed reference")
@@ -327,9 +375,17 @@ def capture(candidate,native_dir,activity,out,expected,selected=None,config=None
     n=r["native_dialogue"]
     if r["source"]["selected_audio_stream"]!=0 or n["decoded_duration_s"]!=c["duration"]:
         raise ValueError("Native recording clock or stream mismatch")
-    native_wav=native_dir/"recording.wav"
-    if sha(native_wav)!=n["audio_sha256"] or pcm(native_wav)!=pcm(wav):
-        raise ValueError("Native decoded PCM does not match reference-isolated input")
+    # MOSS deliberately deletes recording.wav in finally. Reproduce the exact
+    # decode locally and check its identity, without rerunning recognition.
+    with TemporaryDirectory(dir=candidate) as td:
+        native_wav=Path(td)/"recording.wav"
+        recreated_duration=extract_wav_segment(wav,start_s=0,duration_s=r["source"]["duration_s"],
+                                                out_wav=native_wav,audio_stream_index=0)
+        native_pcm=pcm(native_wav)
+        isolated_pcm=pcm(wav)
+        if (recreated_duration!=n["decoded_duration_s"] or sha(native_wav)!=n["audio_sha256"]
+                or native_pcm!=isolated_pcm):
+            raise ValueError("Native decoded PCM does not match reference-isolated input")
     manifest=read(native_dir/"manifest.json")
     generation=native_dir/"native-dialogue.raw.json"
     if (manifest["recording_sha256"]!=sha(recording) or manifest["generation_file_sha256"]!=sha(generation)
@@ -353,7 +409,7 @@ def capture(candidate,native_dir,activity,out,expected,selected=None,config=None
     if activity:
         copy("speech-activity.raw.json",activity)
     result={"schema":SCHEMA,"source":source,"case_id":c["case_id"],"candidate_sha256":sha(candidate/"candidate.json"),
-            "native_pcm":pcm(native_wav),"isolated_pcm":pcm(wav),"native_audio_sha256":n["audio_sha256"],
+            "native_pcm":native_pcm,"isolated_pcm":isolated_pcm,"native_audio_sha256":n["audio_sha256"],
             "detector_admitted":tracks is not None,"decision_ledger":ledger,"files":copied}
     if selected:
         if not config:
@@ -454,6 +510,16 @@ def score(cohort,cohort_sha,case,capture_dir,capture_sha,out,expected):
         a.score(cap/"render/report.json",out/"selected-labels.json",out/"physical-score.json")
         result["selected"]={"assessments":aligned,"summary":ref.summarize(sl,aligned,ARMS),
                             "structural_return_code":capdoc["selected_render"]["return_code"]}
+        if not seal["same_language"] and lang(spec["modality_track"]["language"])==lang(selected.get("target_language","")):
+            # A translated annotation can independently witness delivered
+            # English, but cannot establish native source occurrence linkage.
+            # This comparison is explicitly diagnostic and not used by a.score.
+            projected=[{**row,"source_text":subtitles._select_utterance_display_text(row)}
+                       for row in selected["utterances"]
+                       if any(str(row.get(k) or "").strip() for k in ("translated_text","english_text"))]
+            result["selected"]["translated_reference_alignment_diagnostic"]=ref.assess(
+                projected,mod,ordinary,True,[])
+            result["selected"]["translated_reference_limit"]="Target lexical witness only; not native acoustic linkage."
     write(out/"score.json",result)
 
 
@@ -470,6 +536,9 @@ def main():
     i.add_argument("--audio",type=int,required=True)
     i.add_argument("--track",type=int,action="append",required=True)
     i.add_argument("--output",required=True)
+    q=sub.add_parser("survey")
+    for k in ("inspection","admission","output"):
+        q.add_argument("--"+k,required=True)
     q=sub.add_parser("prepare")
     q.add_argument("--inspection",required=True)
     q.add_argument("--admission",required=True)
@@ -492,6 +561,8 @@ def main():
         inventory(args.root,args.limit,args.output)
     elif args.command=="inspect":
         inspect(args.media,args.audio,args.track,args.output)
+    elif args.command=="survey":
+        survey(args.inspection,args.admission,args.output)
     elif args.command=="prepare":
         prepare(args.inspection,args.admission,args.output,args.expected_commit)
     elif args.command=="seal":

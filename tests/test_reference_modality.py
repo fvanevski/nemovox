@@ -73,3 +73,19 @@ def test_timing_sensitivity_and_unknown_exclusion_accounted():
     assert assessment[0]["label"]=="mixed_or_uncertain"
     summary=r.summarize([{"occurrence_id":"u","arms":{"local":True}}],assessment,["local"])
     assert summary["arms"]["local"]["exclusions_without_positive_editorial_evidence"]==["u"]
+
+
+def test_reviewed_leading_convention_and_ambiguous_repeated_song():
+    rs={**rules(unmarked=False),"lyric_marker_mode":"leading_each_line"}
+    cues=r.annotate([cue(1,9,15,"♪きみの未来を信じる"),cue(2,9,15,"♪きみの未来を信じる")],rs)
+    assert all(c["mode"]=="song" for c in cues)
+    ordinary=r.annotate([cue(1,30,31,"dialogue")],rules())
+    assert r.align(row("きみの未来を信じる"),cues,ordinary,True,
+                   [{"source_cue_ids":["c00001","c00002"]}])["label"]!="song_only_ineligible"
+
+
+def test_translated_reference_is_only_temporal_native_witness():
+    cues=r.annotate([cue(1,9,15,"♪ I believe in your future ♪")],rules())
+    v=r.align(row("きみの未来を信じる"),cues,[],False,[])
+    assert v["modality"]=="song_temporal_only" and v["label"]=="other_or_unassessed"
+    assert v["temporal_song_ids"]==["c00001"]

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from difflib import SequenceMatcher
 import math
 import re
 import unicodedata
@@ -84,8 +85,13 @@ def normalized(text):
 
 
 def annotate(rows, rules):
-    if set(rules) != {"styles", "unmarked_dialogue", "basis"} or type(rules["unmarked_dialogue"]) is not bool or not rules["basis"].strip():
+    if (not {"styles", "unmarked_dialogue", "basis"} <= set(rules)
+            or set(rules)-{"styles","unmarked_dialogue","basis","lyric_marker_mode"}
+            or type(rules["unmarked_dialogue"]) is not bool or not rules["basis"].strip()):
         raise ValueError("Explicit audited track convention required")
+    marker_mode=rules.get("lyric_marker_mode","paired_each_line")
+    if marker_mode not in {"paired_each_line","leading_each_line","paired_block"}:
+        raise ValueError("Unrecognized explicit lyric convention")
     if not isinstance(rules["styles"],dict) or not set(rules["styles"].values()) <= MODES:
         raise ValueError("Invalid style roles")
     if set(rules["styles"]) - {r["style"] for r in rows}:
@@ -95,6 +101,10 @@ def annotate(rows, rules):
         txt = plain(r["raw"]).strip()
         lines = [l.strip() for l in txt.splitlines() if l.strip()]
         marks = [bool(l and l[0] in MUSIC and l[-1] in MUSIC and normalized(l)) for l in lines]
+        if marker_mode=="leading_each_line":
+            marks=[bool(l and l[0] in MUSIC and normalized(l)) for l in lines]
+        elif marker_mode=="paired_block":
+            marks=[bool(txt and txt[0] in MUSIC and txt[-1] in MUSIC and normalized(txt))]
         marker = any(c in MUSIC for c in txt)
         mapped = rules["styles"].get(r["style"])
         if re.search(r"\\p[1-9]", r["raw"]) or not normalized(txt):
@@ -111,7 +121,7 @@ def annotate(rows, rules):
         else:
             mode = "unknown"
         # Bracketed descriptions are not lexical evidence, even in a dialogue style.
-        if re.fullmatch(r"(?:\s*[\[【][^\]】]+[\]】]\s*)+",txt):
+        if re.fullmatch(r"(?:\s*[\[【（(][^\]】）)]+[\]】）)]\s*)+",txt):
             mode = "unknown" if mode != "non_dialogue" else mode
         out.append({**r,"text":txt,"normalized":normalized(txt),"mode":mode,
                     "mode_basis":"explicit_style_or_delimiter" if mode=="song" else
@@ -199,7 +209,7 @@ def align(row, cues, ordinary, same_language, editorial, *, shift=0.):
     if dm and not sm:
         modality="dialogue_linked"
         label="dialogue"
-    elif sm and not dm and not speech_competes and not unknown_competes:
+    elif len(sm)==1 and not dm and not speech_competes and not unknown_competes:
         modality="song_linked"
         if ordinary_near:
             editorial_status="ordinary_track_content_present"
@@ -219,11 +229,21 @@ def align(row, cues, ordinary, same_language, editorial, *, shift=0.):
         label="mixed_or_uncertain"
     elif song_competes:
         modality="song_temporal_only"
+    similarity={}
+    if same_language and txt:
+        for mode in ("song","dialogue"):
+            candidates=[r for r in near if r["mode"]==mode and r["normalized"]]
+            similarity[mode]=sorted(
+                ({"cue_id":r["id"],"ratio":round(SequenceMatcher(None,txt,r["normalized"],autojunk=False).ratio(),4)}
+                 for r in candidates), key=lambda x:(-x["ratio"],x["cue_id"]))[:3]
     return {"label":label,"modality":modality,"editorial_status":editorial_status,
+            "diagnostic_lexical_similarity":similarity,
             "reference_ids":evidence,"near_source_ids":[r["id"] for r in near],
             "ordinary_overlap_ids":[r["id"] for r in ordinary_near],
             "song_coverage":coverage(span,song),"dialogue_coverage":coverage(span,spoken),
             "speech_competes":speech_competes,"unknown_competes":unknown_competes,
+            "temporal_song_ids":[r["id"] for r in song if overlap(span,(r["start"],r["end"]))>COMPETING],
+            "temporal_dialogue_ids":[r["id"] for r in spoken if overlap(span,(r["start"],r["end"]))>COMPETING],
             "song_match_groups":[[r["id"] for r in g] for g in sm],
             "dialogue_match_groups":[[r["id"] for r in g] for g in dm]}
 
@@ -266,7 +286,9 @@ def summarize(ledger, assessments, arms):
                       "song_reference_omitted_excluded":sorted(uid for uid in excluded if
                           by_id[uid]["primary"].get("editorial_status","").startswith("reference_omitted_song")),
                       "reference_temporal_only_excluded":sorted(uid for uid in excluded if
-                          by_id[uid]["primary"]["modality"]=="song_temporal_only")}
+                          by_id[uid]["primary"]["modality"]=="song_temporal_only"),
+                      "temporal_dialogue_witness_excluded":sorted(uid for uid in excluded if
+                          by_id[uid]["primary"].get("temporal_dialogue_ids"))}
     return {"labels":dict(Counter(r["label"] for r in assessments)),
             "modality":dict(Counter(r["primary"]["modality"] for r in assessments)),
             "arms":output}
