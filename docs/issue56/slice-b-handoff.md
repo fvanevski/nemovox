@@ -124,17 +124,25 @@ existing receipts. Never modify unit/config/model or evict another service.
    identity mismatch or deterministic implementation defect; preserve partial.
    If one arm fails, unaffected independent arms can complete. No acquired
    observations or proposed terminology applied to production.
-5. Independently read all receipt files, reconstruct counts by case/arm,
+5. Generate the deterministic offline receipt reconciliation and blinded worksheet:
+   ```sh
+   "$PY" -m scripts.evaluate_issue56_contrast summarize --archive "$ARCHIVE" \
+      --output "$RUN" --expected-commit "$HEAD_SHA" --plan-sha256 "$PLAN_SHA" \
+      --summary-output "$SUMMARY"
+   ```
+   SUMMARY is a new private directory outside the worktree. Use a new directory
+   for a subsequent partial/final summary, retaining the earlier summary. The
+   script rechecks each request, marker and decoded mapping; outputs counts.json,
+   worksheet.private.json and separate arm_mapping.private.json. Independently
+   spot-check all arms and reconstruct counts by case/arm,
    attempted/complete/invalid/ambiguous/not-run, alternatives nominated,
    complete owners and conditional comparisons, compare request hashes and
    exact inputs (including the two fixed pair schemas and user payloads).
    Sum actual provider usage (input/cache-read/cache-creation/output/thinking
    separately; do not assume additive cache semantics), client elapsed and
    overall lifecycle/wall time; record missing native/server timing as unknown.
-   No semantics inferred from reason or candidate count. Produce separate
-   blinded candidate worksheet per owner (source/context, primary, exact
-   candidates with neutral labels and a separately sealed arm mapping; no
-   model rationale/choice). Preserve raw receipts for Central. Optional
+   No semantics inferred from reason or candidate count. Preserve the generated
+   separate blinded candidate worksheet and arm mapping, plus raw receipts for Central. Optional
    factual notes only, no local promotion verdict. Do not run further model
    calls to grade results. Record normal release, no production changes,
    owner checkout, service and Studio health, model calls and any blockers.

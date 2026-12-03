@@ -268,7 +268,11 @@ def call(client, directory, name, req, parser):
     path = directory / (name + ".json")
     marker = directory / (name + ".started.json")
     identity = sha(encoded(req))
+    if marker.exists():
+        require(decode(marker.read_bytes()) == {"request_sha256": identity, "request": req},
+                "existing started marker request mismatch")
     if path.exists():
+        require(marker.exists(), "receipt missing started marker")
         old = decode(path.read_bytes())
         require(old["request_sha256"] == identity and old["request"] == req,
                 "existing receipt request mismatch")
@@ -335,6 +339,129 @@ def execute(client, directory, frozen):
                 call(client, out, arm, arm_req, lambda r, s=arm_req: parse_new(r, s))
 
 
+def summarize(directory, frozen, dest):
+    """Offline receipt reconciliation and blinded candidate worksheet."""
+    totals = {}
+    worksheet, mapping, batch_status = [], {}, []
+    expected_files = set()
+    arms = ("fixed_direct", "fixed_contrast", "ordinary", "diverse",
+            "ordinary_set_direct", "diverse_set_direct", "diverse_set_contrast")
+
+    def inspect(batch, name, req, parser):
+        key = batch["case"] + "/" + name
+        stat = totals.setdefault(key, {"eligible_requests": 0, "statuses": {},
+                                      "attempted_markers": 0, "native_attempts_reported": 0,
+                                      "elapsed_s": 0.0, "usage": {}, "usage_missing": {}})
+        folder = directory / batch["id"]
+        path = folder / (name + ".json")
+        marker = folder / (name + ".started.json")
+        expected_files.update((path, marker))
+        if req is None:
+            require(not marker.exists() and not path.exists(), "ineligible arm has receipt")
+            status, decoded = "not_eligible", None
+        else:
+            stat["eligible_requests"] += 1
+            identity = sha(encoded(req))
+            if marker.exists():
+                start = decode(marker.read_bytes())
+                require(start == {"request_sha256": identity, "request": req},
+                        "started marker mismatch")
+                stat["attempted_markers"] += 1
+            if path.exists():
+                require(marker.exists(), "receipt without started marker")
+                record = decode(path.read_bytes())
+                require(record["request_sha256"] == identity and record["request"] == req,
+                        "receipt request mismatch")
+                status = record["status"]
+                require(status in {"decoded", "invalid_response", "transport_or_lifecycle_failure"},
+                        "unknown receipt status")
+                stat["elapsed_s"] += record["elapsed_s"]
+                decoded = None
+                if status == "decoded":
+                    decoded = parser(record["response"])
+                    require(decoded == record["decoded"], "stored decoded projection mismatch")
+                for attempt in record.get("response", {}).get(
+                        "_client_request_diagnostics", {}).get("completion_attempts", []):
+                    stat["native_attempts_reported"] += 1
+                    usage = attempt.get("usage") or {}
+                    fields = {k: usage.get(k) for k in (
+                        "input_tokens", "cache_read_input_tokens",
+                        "cache_creation_input_tokens", "output_tokens")}
+                    fields["thinking_tokens"] = (usage.get("output_tokens_details") or {}).get("thinking_tokens")
+                    for k, value in fields.items():
+                        target = "usage" if type(value) is int and value >= 0 else "usage_missing"
+                        stat[target][k] = stat[target].get(k, 0) + (value if target == "usage" else 1)
+            else:
+                status, decoded = ("ambiguous_started" if marker.exists() else "not_run"), None
+        stat["statuses"][status] = stat["statuses"].get(status, 0) + 1
+        return status, decoded
+
+    for batch in frozen["batches"]:
+        p, c, groups = batch["proposal"], batch["comparison"], batch["groups"]
+        aliases, rows, _ = comparison_ownership(payload(c), c["schema"])
+        _, direct = inspect(batch, "fixed_direct", c, lambda r: keyed_decisions(r, aliases))
+        fixed_status, contrast = inspect(batch, "fixed_contrast", append_system(c, CONTRAST),
+                                         lambda r: keyed_decisions(r, aliases))
+        old_rows = {r["utterance_id"]: r for r in rows}
+        source = {r["utterance_id"]: r for r in payload(p)["target_utterances"]}
+        ordinary_status, ordinary = inspect(batch, "ordinary", p,
+                                             lambda r: parse_proposal(r, groups, False))
+        diverse_status, expanded = inspect(batch, "diverse", diverse(p, groups),
+                                           lambda r: parse_proposal(r, groups, True))
+        selection_status = {}
+        for name, candidate in (("ordinary", ordinary), ("diverse", expanded)):
+            req = new_comparison(batch, candidate) if candidate is not None else None
+            status, _ = inspect(batch, name + "_set_direct", req,
+                                lambda r, s=req: parse_new(r, s))
+            selection_status[name] = status
+            if name == "diverse":
+                extra = req is not None and any(
+                    "alternative" in v["properties"]["choice"]["enum"]
+                    for v in req["schema"]["properties"]["decisions"]["properties"].values())
+                contrast_req = append_system(req, CONTRAST) if extra else None
+                status, _ = inspect(batch, "diverse_set_contrast", contrast_req,
+                                    lambda r, s=contrast_req: parse_new(r, s))
+                selection_status["diverse_contrast"] = status
+        batch_status.append({"batch": batch["id"], "ordinary": ordinary_status,
+                             "diverse": diverse_status, "fixed_contrast": fixed_status,
+                             "fixed_direct_decoded": direct is not None,
+                             "fixed_contrast_decoded": contrast is not None,
+                             "extra_owners": len(expanded["alternatives"]) if expanded else None,
+                             "selection_status": selection_status})
+        for owner, members in groups.items():
+            uid = batch["id"] + "/" + owner
+            variants = {"primary": [batch["primary"][u] for u in members],
+                        "historical_proposal": [old_rows[u]["proposed_translation"] for u in members]}
+            for label, candidate in (("ordinary", ordinary), ("diverse_first", expanded)):
+                if candidate is not None:
+                    variants[label] = [candidate["first"][u] for u in members]
+            if expanded is not None and owner in expanded["alternatives"]:
+                variants["diverse_extra"] = expanded["alternatives"][owner]
+            # Stable per-owner permutation and deduplication, independent of
+            # arm order. Mapping stored separately; no reasons or decisions.
+            unique = sorted({tuple(v) for v in variants.values()},
+                            key=lambda v: sha(encoded([uid, v])))
+            choices = {f"option_{i+1}": list(v) for i, v in enumerate(unique)}
+            mapping[uid] = {k: next(label for label, texts in choices.items() if texts == v)
+                            for k, v in variants.items()}
+            worksheet.append({"owner": uid, "members": members,
+                              "supplement_excluded_from_new_set": bool(
+                                  set(members).intersection(batch["supplement_targets"])),
+                              "source": [source[u] for u in members],
+                              "context_locator": batch["id"], "options": choices})
+    actual_files = {p for b in frozen["batches"] for p in
+                    (directory / b["id"]).glob("*.json")}
+    require(actual_files <= expected_files, "unexpected receipt files")
+    require(len(worksheet) == 137, "worksheet owner coverage mismatch")
+    dest.mkdir(mode=0o700, parents=True, exist_ok=False)
+    put(dest / "counts.json", {"by_case_arm": totals, "batches": batch_status,
+        "attempted_markers": sum(v["attempted_markers"] for v in totals.values()),
+        "native_attempts_reported": sum(v["native_attempts_reported"] for v in totals.values()),
+        "semantic_disposition": "not_evaluated", "worksheet_owners": len(worksheet)})
+    put(dest / "worksheet.private.json", worksheet)
+    put(dest / "arm_mapping.private.json", mapping)
+
+
 def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
@@ -342,12 +469,13 @@ def git(*args):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prepare", "run"])
+    parser.add_argument("mode", choices=["prepare", "run", "summarize"])
     parser.add_argument("--archive", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--expected-commit", required=True)
     parser.add_argument("--plan-sha256")
     parser.add_argument("--resources", type=Path)
+    parser.add_argument("--summary-output", type=Path)
     args = parser.parse_args()
     require(git("rev-parse", "HEAD") == args.expected_commit
             and not git("status", "--porcelain", "--untracked-files=no")
@@ -365,12 +493,21 @@ def main():
     require(args.plan_sha256 == sha(data)
             and (args.output / "plan.private.json").read_bytes() == data,
             "unsealed or changed plan")
+    require(args.output.is_dir() and not args.output.is_symlink()
+            and args.output.stat().st_mode & 0o077 == 0, "nonprivate output directory")
+    if args.mode == "summarize":
+        require(args.summary_output is not None and not args.summary_output.resolve().is_relative_to(
+            Path(git("rev-parse", "--show-toplevel"))), "private summary location required")
+        summarize(args.output, frozen, args.summary_output)
+        return
     require(args.resources is not None and sha(args.resources.read_bytes()) == CONFIG,
             "resource config differs from accepted cohort")
     resource = load_model_resources(args.resources).resolve("translation_review")
     require((resource.name, resource.adapter, resource.endpoint, resource.model)
             == ("text_local", "openai_chat", "http://127.0.0.1:8001/v1", "chat"),
             "resource identity mismatch")
+    require(resource.fingerprint() == "7c4ddcaf9e48cbcb1e675f1484eef3d9e08aadc9fc6b4a921c8f3f6c0a03cb2a",
+            "review resource fingerprint mismatch")
     manager = ModelLifecycle()
     service = manager.services.get(resource.name)
     require(service is not None and service.unit == "nemovox-text-review.service"

@@ -80,8 +80,8 @@ def test_new_set_exact_options_and_supplement_exclusion():
 
 
 def test_no_repeat_on_ambiguous_start(tmp_path):
-    from scripts.evaluate_issue56_contrast import put
-    put(tmp_path / "x.started.json", {"started": True})
+    from scripts.evaluate_issue56_contrast import put, encoded, sha
+    put(tmp_path / "x.started.json", {"request_sha256": sha(encoded(REQ)), "request": REQ})
     assert call(None, tmp_path, "x", REQ, None) is None
 
 
