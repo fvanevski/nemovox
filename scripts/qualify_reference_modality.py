@@ -40,6 +40,8 @@ def read(path):
 
 
 def write(path,data):
+    if Path(path).exists():
+        raise FileExistsError(path)
     a.write(path,data)
 
 
@@ -296,17 +298,27 @@ def prepare(inspection,admission,out,expected):
     # Source subtitles never enter the candidate directory or CLI invocation.
     # Use exact existing PCM extraction path, not stream remux assumptions.
     wav=candidate/"input.wav"
-    duration=extract_wav_segment(doc["media"],start_s=0,duration_s=doc["duration"],out_wav=wav,
-                                 audio_stream_index=doc["audio_ordinal"])
+    isolation=["ffmpeg","-nostdin","-v","error","-n","-ss","0.000000","-t",f'{doc["duration"]:.6f}',
+               "-i",doc["media"],"-map",f'0:a:{doc["audio_ordinal"]}',
+               "-map_metadata","-1","-map_chapters","-1","-vn","-sn","-dn",
+               "-ac","1","-ar","16000","-c:a","pcm_s16le",str(wav)]
+    cmd(isolation)
+    duration,_=validate_wav_file(wav)
     if sha(doc["media"])!=doc["media_sha256"]:
         raise ValueError("Media changed during isolation")
     # Container duration may include a short video/subtitle tail. Never stretch
     # the PCM to fit it, and retain out-of-audio reference events as unmatched.
     if duration>doc["duration"]+.05 or doc["duration"]-duration>max(2.,doc["duration"]*.005):
         raise ValueError("Decoded duration inconsistent with reference clock")
-    streams=probe(wav)["streams"]
-    if len(streams)!=1 or streams[0]["codec_type"]!="audio" or streams[0]["codec_name"]!="pcm_s16le":
-        raise ValueError("Candidate input not isolated PCM")
+    isolated_probe=probe(wav)
+    streams=isolated_probe["streams"]
+    if (len(streams)!=1 or streams[0]["codec_type"]!="audio" or streams[0]["codec_name"]!="pcm_s16le"
+            or set((isolated_probe["format"].get("tags") or {}))-{"encoder"}
+            or set((streams[0].get("tags") or {}))-{"encoder"}):
+        raise ValueError("Candidate input not isolated metadata-free PCM")
+    write(private/"isolation-receipt.json",{"command":isolation,"parent_sha256":doc["media_sha256"],
+              "audio_sha256":sha(wav),"duration":duration,"pcm":pcm(wav),"probe":isolated_probe})
+    files["isolation-receipt.json"]=sha(private/"isolation-receipt.json")
     cand={"schema":SCHEMA,"source":source,"case_id":spec["case_id"],
           "source_language":spec["source_language"],"language_evidence":spec["language_evidence"],
           "audio_sha256":sha(wav),"duration":duration,"parent_media_sha256":doc["media_sha256"],
@@ -361,7 +373,7 @@ def pcm(path):
         return {"frames":w.getnframes(),"sha256":h.hexdigest()}
 
 
-def capture(candidate,native_dir,activity,out,expected,selected=None,config=None,observations=None):
+def capture(candidate,native_dir,activity,out,expected,selected=None,config=None,observations=None,public_dir=None):
     # This phase has no reference path or reference data argument.
     source=identity(expected)
     candidate,native_dir,out=map(Path,(candidate,native_dir,out))
@@ -412,8 +424,8 @@ def capture(candidate,native_dir,activity,out,expected,selected=None,config=None
             "native_pcm":native_pcm,"isolated_pcm":isolated_pcm,"native_audio_sha256":n["audio_sha256"],
             "detector_admitted":tracks is not None,"decision_ledger":ledger,"files":copied}
     if selected:
-        if not config:
-            raise ValueError("Selected render requires exact config")
+        if not config or not public_dir:
+            raise ValueError("Selected render requires exact config and actual public CLI output")
         sc=read(selected)
         a.admit(sc,r,raw)
         inputs={"contract":str(Path(selected).resolve()),"recording":str(recording.resolve()),
@@ -430,6 +442,26 @@ def capture(candidate,native_dir,activity,out,expected,selected=None,config=None
         rc=a.run(frozen,h,out/"render",expected)
         result["selected_render"]={"return_code":rc,"freeze_sha256":h,
                                     "report_sha256":sha(out/"render/report.json")}
+        public_dir=Path(public_dir).resolve()
+        metadata_path=public_dir/"subtitles.metadata.json"
+        meta=read(metadata_path)
+        retain=read(out/"render/report.json")["cases"][0]["arms"].get("retain",{})
+        checks={}
+        if (sha(public_dir/"translated.contract.json")!=sha(selected)
+                or meta.get("episode_stem")!="a3" or meta.get("target_language")!="en"
+                or meta.get("render_status") in {"failed_no_renderable_dialogue","rendered_with_review_errors"}
+                or retain.get("status")!="executed"):
+            raise ValueError("Public baseline not bound to successful selected contract")
+        copy("public-subtitles.metadata.json",metadata_path)
+        for fmt, key in (("ass","cue_lineage"),("srt","srt_cue_lineage")):
+            artifact=Path(meta["files"][fmt]).resolve()
+            if artifact.parent!=public_dir:
+                raise ValueError("Public output outside admitted job")
+            copy("public."+fmt,artifact)
+            checks[fmt]={"bytes_match":sha(artifact)==retain["first"]["output_sha256"][fmt],
+                         "lineage_match":meta[key]==retain["first"]["result"][key]}
+        result["selected_render"]["public_retain_checks"]=checks
+        result["selected_render"]["public_retain_match"]=all(all(v.values()) for v in checks.values())
         copy("translated.contract.json",selected)
         copy("subtitle-config.json",config)
         if observations:
@@ -509,7 +541,9 @@ def score(cohort,cohort_sha,case,capture_dir,capture_sha,out,expected):
         write(out/"selected-labels.json",labels)
         a.score(cap/"render/report.json",out/"selected-labels.json",out/"physical-score.json")
         result["selected"]={"assessments":aligned,"summary":ref.summarize(sl,aligned,ARMS),
-                            "structural_return_code":capdoc["selected_render"]["return_code"]}
+                            "structural_return_code":capdoc["selected_render"]["return_code"],
+                            "public_retain_match":capdoc["selected_render"]["public_retain_match"],
+                            "public_retain_checks":capdoc["selected_render"]["public_retain_checks"]}
         if not seal["same_language"] and lang(spec["modality_track"]["language"])==lang(selected.get("target_language","")):
             # A translated annotation can independently witness delivered
             # English, but cannot establish native source occurrence linkage.
@@ -551,7 +585,7 @@ def main():
     q=sub.add_parser("capture")
     for k in ("candidate","native-dir","output","expected-commit"):
         q.add_argument("--"+k,required=True)
-    for k in ("activity","selected","config","observations"):
+    for k in ("activity","selected","config","observations","public-dir"):
         q.add_argument("--"+k)
     q=sub.add_parser("score")
     for k in ("cohort","cohort-sha256","case","capture","capture-sha256","output","expected-commit"):
@@ -568,7 +602,7 @@ def main():
     elif args.command=="seal":
         seal_cohort(args.case,args.output,args.expected_commit)
     elif args.command=="capture":
-        capture(args.candidate,args.native_dir,args.activity,args.output,args.expected_commit,args.selected,args.config,args.observations)
+        capture(args.candidate,args.native_dir,args.activity,args.output,args.expected_commit,args.selected,args.config,args.observations,args.public_dir)
     else:
         score(args.cohort,args.cohort_sha256,args.case,args.capture,args.capture_sha256,args.output,args.expected_commit)
 

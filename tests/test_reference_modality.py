@@ -89,3 +89,90 @@ def test_translated_reference_is_only_temporal_native_witness():
     v=r.align(row("きみの未来を信じる"),cues,[],False,[])
     assert v["modality"]=="song_temporal_only" and v["label"]=="other_or_unassessed"
     assert v["temporal_song_ids"]==["c00001"]
+
+
+
+def test_real_container_reference_isolation_and_native_scoring(tmp_path, monkeypatch):
+    """Real FFmpeg and production native-contract path, synthetic acoustic labels only."""
+    import subprocess
+    from nvidia_transcribe.media import probe_media, extract_wav_segment
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe.speech_activity import _normalize
+    from scripts import qualify_reference_modality as q
+
+    # Unit fixture identity, not host exact-head qualification.
+    identity={"head":"a"*40}
+    monkeypatch.setattr(q,"identity",lambda expected: identity)
+    src=tmp_path/"source.srt"
+    dst=tmp_path/"ordinary.srt"
+    src.write_text("1\n00:00:01,000 --> 00:00:04,000\n♪きみの未来を信じる♪\n\n"
+                   "2\n00:00:05,000 --> 00:00:07,000\n待ってください\n",encoding="utf-8")
+    dst.write_text("1\n00:00:05,000 --> 00:00:07,000\nPlease wait.\n",encoding="utf-8")
+    media=tmp_path/"fixture.mkv"
+    subprocess.run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",
+                    "sine=frequency=440:sample_rate=16000:duration=10","-i",str(src),"-i",str(dst),
+                    "-map","0:a","-map","1:s","-map","2:s","-c:a","pcm_s16le","-c:s","srt",
+                    "-metadata:s:a:0","language=jpn","-metadata:s:s:0","language=jpn",
+                    "-metadata:s:s:1","language=eng","-metadata","title=fixture-private-title",str(media)],
+                    check=True,capture_output=True)
+    inspection=tmp_path/"inspection"
+    q.inspect(media,0,[1,2],inspection)
+    spec=tmp_path/"admission.json"
+    def track(index,language):
+        return {"index":index,"language":language,"provenance":"synthetic fixture",
+                "role_basis":"synthetic full-track role","coverage_scope":"full_dialogue","rules":rules()}
+    q.write(spec,{"case_id":"fixture","exposure":"independent","selection_basis":"synthetic predeclared",
+                  "source_language":"ja","language_evidence":"fixture, not acoustic truth",
+                  "recording_independence":"synthetic distinct media",
+                  "modality_track":track(1,"ja"),"ordinary_track":track(2,"en"),
+                  "editorial_regions":[{"source_cue_ids":["c00001"],"observer":"fixture",
+                      "qualification":"synthetic structural fixture","context_basis":"fixture",
+                      "rationale":"synthetic positive editorial annotation"}]})
+    survey=tmp_path/"survey.json"
+    q.survey(inspection,spec,survey)
+    assert q.read(survey)["regions"][0]["source_cue_ids"]==["c00001"]
+    case=tmp_path/"case"
+    q.prepare(inspection,spec,case,identity["head"])
+    cohort=tmp_path/"cohort.json"
+    q.seal_cohort([case],cohort,identity["head"])
+    cand=case/"candidate"
+    wav=cand/"input.wav"
+    assert "title" not in (q.probe(wav)["format"].get("tags") or {})
+    assert [p.name for p in sorted(cand.iterdir())]==["candidate.json","input.wav"]
+    native=tmp_path/"native"
+    native.mkdir()
+    transient=tmp_path/"decoded.wav"
+    info=probe_media(wav)
+    duration=extract_wav_segment(wav,start_s=0,duration_s=info.duration_s,out_wav=transient)
+    audio_sha=q.sha(transient)
+    source={**info.to_dict(),"content_sha256":q.sha(wav)}
+    resource={"fixture":"native"}
+    generation={"text":"[1.5][S0]きみの未来を信じる[3.5] [5.25][S1]待ってください[6.75]",
+                "generated_tokens":40,"max_new_tokens":4096,"prompt_len":20,"max_input_tokens":1000}
+    recording=build_native_recording(source,"ja",resource,generation,duration,audio_sha)
+    q.write(native/"recording.contract.json",recording)
+    q.write(native/"native-dialogue.raw.json",generation)
+    q.write(native/"manifest.json",{"key":{"media_sha256":source["content_sha256"],"stream":0,"resource":resource},
+                "recording_sha256":q.sha(native/"recording.contract.json"),
+                "generation_file_sha256":q.sha(native/"native-dialogue.raw.json"),
+                "decoded_duration_s":duration,"audio_sha256":audio_sha})
+    transient.unlink()
+    activity=tmp_path/"activity.json"
+    detector={"fixture":"activity"}
+    raw={"duration_s":duration,"device":"cpu","event_intervals":{
+        "speech":[[5,7]],"singing":[[1,4]],"music":[[0,4]]}}
+    q.write(activity,{"key":{"media_sha256":source["content_sha256"],"stream":0,
+        "audio_sha256":audio_sha,"decoded_duration_s":duration,"resource":detector},"raw":raw,
+        "activity":_normalize(raw,duration=duration,audio_sha=audio_sha,identity=detector)})
+    capture=tmp_path/"capture"
+    q.capture(cand,native,activity,capture,identity["head"])
+    score=tmp_path/"score"
+    q.score(cohort,q.sha(cohort),"fixture",capture,q.sha(capture/"capture.json"),score,identity["head"])
+    result=q.read(score/"score.json")
+    assert result["native_summary"]["arms"]["region"]["supported_editorial_projection"]==["event-00000"]
+    assert result["native_summary"]["arms"]["region"]["dialogue_excluded"]==[]
+    assert result["native_summary"]["labels"]=={"song_only_ineligible":1,"dialogue":1}
+    with (case/"reference/modality-annotated.json").open("a",encoding="utf-8") as f:
+        f.write(" ")
+    with pytest.raises(ValueError,match="Reference evidence changed"):
+        q.score(cohort,q.sha(cohort),"fixture",capture,q.sha(capture/"capture.json"),tmp_path/"bad",identity["head"])
