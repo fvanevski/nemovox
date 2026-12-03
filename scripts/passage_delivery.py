@@ -171,7 +171,7 @@ def render_mark(contract, config, observations, marked, output):
                 result.append(cue)
         return original(result,**kwargs)
     with patch.object(subtitles,"assign_subtitle_lanes",scoped):
-        return render.render_arm(contract,config,observations,set(),Path(output),"a4")
+        return render.render_arm(contract,config,observations,set(),Path(output),"a3")
 
 
 def compare_mark(base,arm,marked,config):
@@ -206,7 +206,7 @@ def compare_mark(base,arm,marked,config):
                 else:
                     text=text[2:-2]
                 actual.update(owners)
-                if not owners<=marked or not set(y["unit_occurrence_ids"])<=marked:
+                if not owners<=marked or not set(y["unit_occurrence_ids"] or [])<=marked:
                     unexpected_marks.append(eid)
                 lines=subtitles.wrap_subtitle_lines(y["text"],config.max_chars,config.max_lines)
                 original_lines=subtitles.wrap_subtitle_lines(x["text"],config.max_chars,config.max_lines)

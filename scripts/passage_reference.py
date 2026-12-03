@@ -55,7 +55,7 @@ def groups(rows,cues,same_language,shift=0.):
         spans=[(r["source_start"]+shift,r["source_end"]+shift) for r in ns]
         rspan=[(r["start"],r["end"]) for r in rs]
         # Reject order ambiguity from simultaneous different lexical streams.
-        concurrent=lambda s:any(ref.overlap(a,b)>MIN_OVERLAP for a,b in zip(s,s[1:]))
+        concurrent=lambda s:any(ref.overlap(a,b)>MIN_OVERLAP for j,a in enumerate(s) for b in s[j+1:])
         modes=sorted({r["mode"] for r in rs})
         txt="".join(ref.normalized(r["source_text"]) for r in ns)
         target="".join(r["normalized"] for r in rs)
@@ -113,4 +113,9 @@ def evaluate(rows,cues,ordinary,same_language,marks,strict):
                    "stable_exact_song_passages_complete":complete,
                    "stable_exact_song_passages_partial":[g for g in exact if set(g["owners"])&ids and g not in complete]}
     return {"groups":primary,"clock_alternatives":alternatives,"arms":out,
+            "ordinary_track_witness":[{"owners":g["owners"],"reference_cue_ids":g["cue_ids"],
+                "ordinary_ids":sorted({c["id"] for c in ordinary if c["mode"]!="non_dialogue"
+                    and any(ref.overlap((c["start"],c["end"]),(r["start"],r["end"]))>MIN_OVERLAP
+                            for r in cues if r["id"] in g["cue_ids"])})}
+                for g in primary if g["modes"]==["song"]],
             "note":"Passage edit distance is reference-relative, not acoustic CER; temporal agreement is not modality truth."}

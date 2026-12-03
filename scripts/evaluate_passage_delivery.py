@@ -257,6 +257,132 @@ def candidate(root,case,out,expected,*,fresh_capture=None,rebound=None,selected_
     print(sha(out/"candidate-report.json"))
 
 
+def audio_score(root,case,candidate_path,digest,packet,plan_sha,alternate,out,expected):
+    """Post-hoc compare alternate and native lexical hypotheses on fixed
+    source windows. Reference text is never supplied to recognizers."""
+    from scripts import passage_audio as audio
+    from scripts import passage_reference as evaluation
+    root,candidate_path,packet,out=map(Path,(root,candidate_path,packet,out))
+    item,seal,cand=prior_case(root,case,expected)
+    report=a3.checked(candidate_path/"candidate-report.json",digest)
+    if report["source"]!=identity(expected) or report["case_id"]!=case:
+        raise ValueError("A4 candidate identity mismatch")
+    plan=audio.verify(packet,plan_sha)
+    native_path=candidate_path/"recording.contract.json"
+    if (plan["case_id"]!=case or plan["recording_sha256"]!=sha(native_path)
+            or sha(native_path)!=report["files"]["recording.contract.json"]
+            or plan["parent_audio_sha256"]!=cand["audio_sha256"]):
+        raise ValueError("Window/native identity mismatch")
+    obs=read(alternate)
+    if obs["schema"]!=audio.SCHEMA or obs["plan_sha256"]!=plan_sha or obs["device"]!="cpu":
+        raise ValueError("Alternate receipt identity mismatch")
+    windows={x["id"]:x for x in plan["windows"]}
+    outcomes={x["window"]:x for x in obs["outcomes"]}
+    if len(outcomes)!=len(obs["outcomes"]) or set(outcomes)!=set(windows):
+        raise ValueError("Incomplete alternate observation inventory")
+    native=read(native_path)["utterances"]
+    by_id={r["id"]:r for r in native}
+    mod=read(root/case/"reference/modality-annotated.json")
+    results=[]
+    for uid,w in windows.items():
+        r=outcomes[uid]
+        if r["audio_sha256"]!=w["sha256"]:
+            raise ValueError("Alternate audio mismatch")
+        start,end=w["start_sample"]/w["rate"],w["end_sample"]/w["rate"]
+        # Use the same fully contained cue inventory, expose partial boundary
+        # cues and any native/alternate observation overlapping them.
+        contained=[c for c in mod if c["mode"]!="non_dialogue" and start<=c["start"]<c["end"]<=end]
+        boundary=[c["id"] for c in mod if c["mode"]!="non_dialogue" and c not in contained
+                  and c["start"]<end and c["end"]>start]
+        selected=[x for x in native if x.get("source_start") is not None
+                  and x["source_start"]<end and x["source_end"]>start]
+        alt=[]
+        for i,x in enumerate(r.get("segments",[])):
+            if not 0<=x["start"]<x["end"]<=end-start+.1:
+                raise ValueError("Alternate segment outside authenticated window")
+            alt.append({"id":f"alt-{i:03d}","source_text":x["text"],
+                        "source_start":start+x["start"],"source_end":start+x["end"]})
+        results.append({"window":uid,"fixed_owners":w["owners"],"interval":[start,end],
+                       "boundary_reference_ids":boundary,"status":r["status"],
+                       "native":evaluation.groups(selected,contained,seal["same_language"]),
+                       "alternate":evaluation.groups(alt,contained,seal["same_language"]) if r["status"]=="executed" else [],
+                       "note":"Compare corresponding cue groups and boundary inventory; no pooled accuracy or automatic label."})
+    write(out,{"schema":SCHEMA,"source":identity(expected),"case_id":case,"candidate_sha256":digest,
+               "plan_sha256":plan_sha,"alternate_sha256":sha(alternate),
+               "same_language":seal["same_language"],"windows":results})
+
+
+def conditional(root,case,candidate_path,digest,packet,plan_sha,review,output,expected):
+    """Optional source-only editorial disposition; not reference-supervised
+    candidate generation. The actual qualification is independently reviewed."""
+    from scripts import passage_audio as audio
+    root,candidate_path,packet,output=map(Path,(root,candidate_path,packet,output))
+    item,seal,cand=prior_case(root,case,expected)
+    source=identity(expected)
+    result=a3.checked(candidate_path/"candidate-report.json",digest)
+    if result["source"]!=source or result["case_id"]!=case or "selected" not in result:
+        raise ValueError("Conditional experiment requires exact selected candidate")
+    for name,h in result["files"].items():
+        if sha(candidate_path/name)!=h:
+            raise ValueError("Candidate result changed")
+    plan=audio.verify(packet,plan_sha)
+    if (plan["case_id"]!=case or plan["recording_sha256"]!=result["files"]["recording.contract.json"]
+            or plan["parent_audio_sha256"]!=cand["audio_sha256"]):
+        raise ValueError("Source-only observation plan mismatch")
+    doc=read(review)
+    required={"schema","candidate_sha256","plan_sha256","observer","qualification","exposure","source_only",
+              "direct_audio","observations"}
+    if (set(doc)!=required or doc["schema"]!="nemovox-passage-editorial/v1"
+            or doc["candidate_sha256"]!=digest or doc["plan_sha256"]!=plan_sha
+            or doc["source_only"] is not True or doc["direct_audio"] is not True
+            or any(not isinstance(doc[k],str) or not doc[k].strip() for k in ("observer","qualification","exposure"))):
+        raise ValueError("Qualified source-only observation binding required")
+    contract=read(candidate_path/"translated.contract.json")
+    props=result["selected"]["proposals"]
+    eligible={frozenset(u["owners"]) for u in props["units"] if not u["vetoes"]
+              and set(u["owners"])<=set(props["marks"]["unit_mark"])}
+    windows={w["id"]:w for w in plan["windows"]}
+    excluded=set()
+    for row in doc["observations"]:
+        if (set(row)!={"owners","window","audio_sha256","modality","linkage","editorial","rationale"}
+                or row["modality"]!="song_only" or row["linkage"]!="complete"
+                or row["editorial"]!="narratively_ineligible" or not row["rationale"].strip()):
+            raise ValueError("Positive modality, complete linkage and editorial basis required")
+        ids=set(row["owners"])
+        w=windows[row["window"]]
+        if (len(ids)!=len(row["owners"]) or not ids or ids&excluded or frozenset(ids) not in eligible
+                or not ids<=set(w["owners"]) or row["audio_sha256"]!=w["sha256"]):
+            raise ValueError("Observation does not cover one complete eligible unit")
+        excluded.update(ids)
+    if not excluded:
+        raise ValueError("No supported complete-unit suppression proposal")
+    cfg=subtitles.SubtitleConfig(**read(candidate_path/"subtitle-config.json"))
+    obs=read(candidate_path/"presentation.observations.json") if (candidate_path/"presentation.observations.json").is_file() else None
+    if not result["selected"]["physical"]["baseline_match"]:
+        raise ValueError("Selected baseline identity failed")
+    output.mkdir(mode=0o700)
+    base=result["selected"]["physical"]["retain"]
+    first=a.render_arm(contract,cfg,obs,excluded,output/"first","a3")
+    repeat=a.render_arm(contract,cfg,obs,excluded,output/"repeat","a3")
+    delta=a.compare_arm(base,first)
+    for fmt in delta:
+        # Actual owner inventory: retained timing and placement changes are
+        # reported, not assumed harmless because meaning is unchanged.
+        key="cue_lineage" if fmt=="ass" else "srt_cue_lineage"
+        def inventory(r):
+            d={}
+            for x in r["result"][key]:
+                if x["disposition"]=="displayed":
+                    d.setdefault(x["occurrence_id"],[]).append((x["display_interval"],x["lane"],x["ass_position"],x["ass_bounds"]))
+            return d
+        old,new=inventory(base),inventory(first)
+        delta[fmt]["retained_geometry_or_timing_changed"]=sorted(i for i in old.keys()&new.keys() if old[i]!=new[i])
+    write(output/"conditional-report.json",{"schema":SCHEMA,"source":source,"case_id":case,
+            "candidate_sha256":digest,"plan_sha256":plan_sha,"review_sha256":sha(review),
+            "excluded":sorted(excluded),"first":first,"repeat":repeat,"deterministic":same_render(first,repeat),
+            "delta":delta,"note":"Source-only attestation is not independently qualified outcome evidence; retain reference score and separate evaluator review."})
+
+
 def score(root,case,candidate_path,digest,out,expected):
     # This is the only phase importing the A4 reference evaluator.
     from scripts import passage_reference as evaluation
@@ -314,7 +440,7 @@ def main():
     s=sub.add_parser("unpack")
     s.add_argument("--archive",required=True)
     s.add_argument("--output",required=True)
-    for action in ("rehydrate","candidate","score"):
+    for action in ("rehydrate","candidate","score","audio-score","conditional"):
         s=sub.add_parser(action)
         for key in ("prior","case","output","expected-commit"):
             s.add_argument("--"+key,required=True)
@@ -326,6 +452,10 @@ def main():
         else:
             s.add_argument("--candidate",required=True)
             s.add_argument("--candidate-sha256",required=True)
+            if action in ("audio-score","conditional"):
+                s.add_argument("--packet",required=True)
+                s.add_argument("--plan-sha256",required=True)
+                s.add_argument("--alternate" if action=="audio-score" else "--review",required=True)
     x=cli.parse_args()
     if x.action=="unpack":
         unpack(x.archive,x.output)
@@ -334,6 +464,10 @@ def main():
     elif x.action=="candidate":
         candidate(x.prior,x.case,x.output,x.expected_commit,fresh_capture=x.fresh_capture,
                   rebound=x.rebound,selected_capture=x.selected_capture)
+    elif x.action=="audio-score":
+        audio_score(x.prior,x.case,x.candidate,x.candidate_sha256,x.packet,x.plan_sha256,x.alternate,x.output,x.expected_commit)
+    elif x.action=="conditional":
+        conditional(x.prior,x.case,x.candidate,x.candidate_sha256,x.packet,x.plan_sha256,x.review,x.output,x.expected_commit)
     else:
         score(x.prior,x.case,x.candidate,x.candidate_sha256,x.output,x.expected_commit)
 

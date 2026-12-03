@@ -14,10 +14,10 @@ import wave
 SCHEMA="nemovox-passage-audio/v1"
 # Fixed development-exposed contrasts by native ID, NOT reference cue times.
 WINDOWS={
-    "c01":[("call",60,64),("lyric_a",325,329),("lyric_b",330,334),
+    "c01":[("call",61,63),("lyric_a",325,329),("lyric_b",330,334),
            ("lyric_c",335,340),("lyric_d",341,346),("ordinary",100,105)],
     "c02":[("repeat_a",12,19),("repeat_b",20,27),("edge",391,393),
-           ("mixed",431,433),("ordinary",100,105)],
+           ("mixed",432,433),("ordinary",100,105)],
 }
 
 
