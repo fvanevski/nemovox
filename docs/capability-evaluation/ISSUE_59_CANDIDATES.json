@@ -1,0 +1,145 @@
+{
+  "schema": "nemovox-issue59-candidates/v1",
+  "note": "Publisher revision candidates as observed in repository tree links, not approved acquisitions. Metadata API must reauthenticate each exact revision and selected file manifest. No download/installation in first campaign.",
+  "candidates": [
+    {
+      "id": "hy-mt3-fp8",
+      "repo": "tencent/Hy-MT3-7B-FP8",
+      "revision": "890a023b5ab94a5be510892d68ea2de81865fffd",
+      "role": "translation",
+      "license": "Apache-2.0",
+      "engine": "vllm",
+      "source": "https://huggingface.co/tencent/Hy-MT3-7B-FP8",
+      "patterns": [
+        "LICENSE.txt",
+        "README.md",
+        "config.json",
+        "generation_config.json",
+        "hf_quant_config.json",
+        "chat_template.jinja",
+        "model-*.safetensors",
+        "model.safetensors.index.json",
+        "special_tokens_map.json",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ],
+      "required": [
+        "LICENSE.txt",
+        "README.md",
+        "config.json",
+        "generation_config.json",
+        "hf_quant_config.json",
+        "chat_template.jinja",
+        "model-00001-of-00002.safetensors",
+        "model-00002-of-00002.safetensors",
+        "model.safetensors.index.json",
+        "special_tokens_map.json",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ],
+      "caveat": "Publisher source-build vLLM guidance; installed pinned engine compatibility and native FP8 route unverified."
+    },
+    {
+      "id": "plamo-nvfp4",
+      "repo": "pfnet/plamo-3-translate-8b-NVFP4",
+      "revision": "ed1f11e7d18e99df250edf95efbb1b69a35fdec0",
+      "role": "translation",
+      "license": "PLaMo Community License",
+      "engine": "vllm",
+      "source": "https://huggingface.co/pfnet/plamo-3-translate-8b-NVFP4",
+      "patterns": [
+        "LICENSE",
+        "LICENSE/*",
+        "README.md",
+        "config.json",
+        "generation_config.json",
+        "chat_template.jinja",
+        "model-*.safetensors",
+        "model.safetensors.index.json",
+        "modeling_plamo.py",
+        "tokenization_plamo.py",
+        "special_tokens_map.json",
+        "tokenizer.jsonl",
+        "tokenizer_config.json"
+      ],
+      "required": [
+        "README.md",
+        "config.json",
+        "generation_config.json",
+        "chat_template.jinja",
+        "model-00001-of-00006.safetensors",
+        "model-00002-of-00006.safetensors",
+        "model-00003-of-00006.safetensors",
+        "model-00004-of-00006.safetensors",
+        "model-00005-of-00006.safetensors",
+        "model-00006-of-00006.safetensors",
+        "model.safetensors.index.json",
+        "modeling_plamo.py",
+        "tokenization_plamo.py",
+        "special_tokens_map.json",
+        "tokenizer.jsonl",
+        "tokenizer_config.json"
+      ],
+      "caveat": "Review pinned custom code and license before load; no FP4 emulation or engine replacement."
+    },
+    {
+      "id": "metricx-bf16",
+      "repo": "google/metricx-24-hybrid-large-v2p6-bfloat16",
+      "revision": "febb720e29a059df2e8af3ffd71dcdc9e0a24910",
+      "role": "scalar_qe",
+      "license": "Apache-2.0",
+      "engine": "isolated_transformers_worker",
+      "source": "https://huggingface.co/google/metricx-24-hybrid-large-v2p6-bfloat16",
+      "patterns": [
+        "README.md",
+        "config.json",
+        "pytorch_model.bin"
+      ],
+      "required": [
+        "README.md",
+        "config.json",
+        "pytorch_model.bin"
+      ],
+      "caveat": "PyTorch .bin requires reviewed safe weights-only loading; regression model is not generic text generation; upstream code fc4978eb064670f7cc33e93ea4f52d38396b8ae6; older upstream requirements need compatible isolated environment. No dependency install yet."
+    },
+    {
+      "id": "metricx-tokenizer",
+      "repo": "google/mt5-xl",
+      "revision": "63fc6450d80515b48e026b69ef2fbbd426433e84",
+      "role": "tokenizer_only",
+      "license": "Apache-2.0",
+      "engine": "dependency",
+      "source": "https://huggingface.co/google/mt5-xl",
+      "patterns": [
+        "README.md",
+        "config.json",
+        "special_tokens_map.json",
+        "spiece.model",
+        "tokenizer_config.json"
+      ],
+      "required": [
+        "config.json",
+        "special_tokens_map.json",
+        "spiece.model",
+        "tokenizer_config.json"
+      ],
+      "caveat": "Tokenizer ONLY; prohibit all mT5-XL weights and alternate formats."
+    }
+  ],
+  "conditional": [
+    {
+      "repo": "RedHatAI/gemma-4-12B-it-NVFP4",
+      "role": "generative comparator",
+      "reason": "Preliminary nightly-tested artifact; keep reserve until Qwen versus scalar QE discrimination establishes need."
+    }
+  ],
+  "metricx_code": {
+    "repo": "google-research/metricx",
+    "revision": "fc4978eb064670f7cc33e93ea4f52d38396b8ae6",
+    "files": {
+      "metricx24/predict.py": "318ddff72d18c7f430a13975b0da480b5a9cde0c",
+      "metricx24/models.py": "77a3f08793dea1595611cf5d51a89cd56e08a07e",
+      "requirements.txt": "ab955d50ae32a781654600b9b7088b283abf10f4"
+    }
+  }
+}

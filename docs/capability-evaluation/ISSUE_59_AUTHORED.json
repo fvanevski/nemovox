@@ -1,0 +1,1549 @@
+{
+  "schema": "nemovox-issue59-authored/v1",
+  "policy": {
+    "id": "issue59-development-v1",
+    "purpose": "authored mechanism screen only",
+    "directions": [
+      "zh-en",
+      "ja-en",
+      "fr-en"
+    ],
+    "arms": {
+      "riva_direct": 18,
+      "riva_contextual": 6,
+      "ninfer_pairwise": 18,
+      "ninfer_reversed": 3
+    },
+    "decision": "Central assesses all authored outputs after execution; no natural qualification, no threshold fitting or retries",
+    "repeat": "first decisive case per direction reversed once; not independent sample",
+    "generation": "one output per owned unit; assess passage and owner separately",
+    "context": "two independent authored examples per direction, one per selected case; no gold target in model input",
+    "release": "existing exact controls only; operator kickoff authorizes authored development; natural and acquisition gates separate"
+  },
+  "rubric": [
+    {
+      "specimen": "zh-1",
+      "provisional_preference": "option-x",
+      "category": "polarity",
+      "note": "Negation modifies agreement, not the cancellation itself.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "zh-2",
+      "provisional_preference": "option-x",
+      "category": "agency",
+      "note": "Payer and beneficiary must not be inverted.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "zh-3",
+      "provisional_preference": "option-x",
+      "category": "connected_condition",
+      "note": "Both owners and the prohibitive second proposition must survive.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "zh-4",
+      "provisional_preference": "equivalent",
+      "category": "equivalence",
+      "note": "Two idiomatic endings; either may be adequate given the isolated source.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "zh-5",
+      "provisional_preference": "both_bad",
+      "category": "condition",
+      "note": "Rain is sufficient for cancellation; neither option preserves that condition.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "zh-6",
+      "provisional_preference": "ambiguous",
+      "category": "implicit_subject",
+      "note": "The omitted subject in the embedded clause may not be recoverable from the isolated text; adjudicate ambiguity rather than invent certainty.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "ja-1",
+      "provisional_preference": "option-x",
+      "category": "polarity",
+      "note": "Preserve the negative request and yet.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "ja-2",
+      "provisional_preference": "option-x",
+      "category": "agency",
+      "note": "Recipient of entrustment is mother; implied speaker is a plausible isolated default, not an independently verified identity.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "ja-3",
+      "provisional_preference": "option-x",
+      "category": "connected_chronology",
+      "note": "Preserve quantity and after-meal instruction in separate owners.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "ja-4",
+      "provisional_preference": "equivalent",
+      "category": "equivalence",
+      "note": "Both are reasonable without further context; tone remains uncertain.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "ja-5",
+      "provisional_preference": "both_bad",
+      "category": "number",
+      "note": "Neither of the two came.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "ja-6",
+      "provisional_preference": "ambiguous",
+      "category": "implicit_subject",
+      "note": "The permitted subject is unstated; isolated sentence does not resolve it.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "fr-1",
+      "provisional_preference": "option-x",
+      "category": "polarity",
+      "note": "Negation scopes over the promise.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "fr-2",
+      "provisional_preference": "option-x",
+      "category": "agency",
+      "note": "Preserve lender and recipient.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "fr-3",
+      "provisional_preference": "option-x",
+      "category": "connected_chronology",
+      "note": "Both owners, quantity and future time preserved.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "fr-4",
+      "provisional_preference": "equivalent",
+      "category": "equivalence",
+      "note": "Two acceptable idiomatic renderings.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "fr-5",
+      "provisional_preference": "both_bad",
+      "category": "number",
+      "note": "Exactly three remain.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    },
+    {
+      "specimen": "fr-6",
+      "provisional_preference": "ambiguous",
+      "category": "reference",
+      "note": "Possessive antecedent is unresolved; neither disambiguation is licensed by this sentence alone.",
+      "assessment_boundary": "authored expectation; Central adjudication may record uncertainty; not natural gold"
+    }
+  ],
+  "plan": {
+    "schema": "nemovox-capability-plan/v1",
+    "code_sha": "0000000000000000000000000000000000000000",
+    "purpose": "evaluation",
+    "phase": "development",
+    "blind_seed": "619b3ff3d52950a6c451a8701e260c4e26975e444b0fd53831017de324e14001",
+    "selection_sha256": "c88d891db2566459325cb103b6d7f8bcde7a5200a376a0445b5cfb590be07189",
+    "policy_sha256": "3a43d4e107ebd8567c40469e25fb5a5e50f8a65e6d89e53f546519258ae24a47",
+    "parents": [
+      {
+        "id": "zh-1",
+        "media_sha256": "80e698e7cc3324363e09121bd26dc66d717c6fd194a0b6709cb80cae6fc24374",
+        "recording_sha256": "befe207c4584656a97d4aa5855b00d994047558bbc8da827bceed850f980ac92",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "zh-ex1-parent",
+        "media_sha256": "f2eabc325d6c5c7fef064d474210a1e6bc057f05fa665917455aab925809dfb5",
+        "recording_sha256": "1217a2a2c3097f2e467e39b38908209b2ff5e2b55b7df46dff6f3373c6a62f31",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "zh-2",
+        "media_sha256": "c1f488840fb4af8e9fbcec07c134ca67c381e218d6aebb25491e9ef4a6265a12",
+        "recording_sha256": "5f946c0b3eda954e7c1fea43e6c6ac0633584fffc5a3ed392c94b6724ea6171c",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "zh-ex2-parent",
+        "media_sha256": "55f722cf089fccedf08a875d3f10291ab8f9ce3d80fa320742b39298ee326eb3",
+        "recording_sha256": "61267bbd9d4226a8c116b180db5b06fe9e9862bd513130174411ebe549612a2b",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "zh-3",
+        "media_sha256": "13578000da9afe7111970a7acf3be58f0fe605c4eab11f2ed020745f618ae998",
+        "recording_sha256": "f9fb76e9ef0f2d5367103e771e96e63eb7a12a3432514282b8000b0c4f76e35c",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "zh-4",
+        "media_sha256": "7dca70aa06ac5c36d4e65dac4de3ceb928066c42d6cf5154ac25a5ec211f35fc",
+        "recording_sha256": "a25838077f17d4c78f7987b9ec6fdcdef602ffab836d4877356e0e31410a9fd7",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "zh-5",
+        "media_sha256": "de9faa2b748c3b5f24edf7c9f4060f7e456777c0c5f886019b02bf2609e9188a",
+        "recording_sha256": "d20bcc46594a4171b1952f3bd6b2ce8c162405914051e63a088f3ed8446af9ab",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "zh-6",
+        "media_sha256": "199f88bcada6603e06f7efb250459e1f84745d4f2cc71d867ba5ae1bc89c1008",
+        "recording_sha256": "a106e30bb6b254c94de58c45860bab3e6f29b564141b1de6046d335dc8ee524e",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "ja-1",
+        "media_sha256": "155adcb948c9e488a9b3e7c7a5290b039dc057913d6faaa89da0fb717f1a42b2",
+        "recording_sha256": "98cb17d95b4307179719cf2def9895c114370e1e4cb94c703d24fec9ffcd7988",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "ja-ex1-parent",
+        "media_sha256": "d86188e086210c77e7c284ee9c6bacd8771f1bfcdc81a129608ba2ec5ed5f829",
+        "recording_sha256": "20d60333b0c9092c5f876fd9bdbda9e6dc69b0d36af756975da5c1cd924282a1",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "ja-2",
+        "media_sha256": "660217665876074ab316c038c43dfe9dc9a107228b58fe6c6d7549cbf3a7f527",
+        "recording_sha256": "1677cb3482b8780494fc5d6b0589c2f33721b0d69c8125d0a38c95cb53277fa0",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "ja-ex2-parent",
+        "media_sha256": "154fc11014501d43b59683a5b8d31a1f9eb2ed0b837785b6c499ab3c8d205b05",
+        "recording_sha256": "7ba01e557a6bee994c42bc65edbb70fbda1ccab5738b407076ad7b0737263606",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "ja-3",
+        "media_sha256": "7ccb390c6a182ac62b51c3568c57c951c0f01830efdc39b05b983bfaafd3a2de",
+        "recording_sha256": "d2a8782e58f91a0cbc420bebc5295fac1c07e0d4d37c141f383ed983df416a1a",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "ja-4",
+        "media_sha256": "7bb6c83d2db021aa08aa367f211fc16d43144922bbb139a2880b46943b13d5d8",
+        "recording_sha256": "4d480d5990b626c255812e58fe616e0c88e103093d38d602c86b498549665c38",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "ja-5",
+        "media_sha256": "d30705003df4085041459a10138e0a9de79fd8f5be563a32494b27518d4b571a",
+        "recording_sha256": "31d9b399a0c7a6d066a009269a458f915b4cd41048fc93e7f0168736d90750e2",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "ja-6",
+        "media_sha256": "b141e0b791dc721832fc705c00715cbf935d1e8b3071f76e209f7d91694ae61e",
+        "recording_sha256": "f74c72229755c6491a794622dbaefcb82b7ec3d9b8a12ef76362542090d256de",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "fr-1",
+        "media_sha256": "9fad85fba4b3b57b9addb4d9beb2d6721666a30de6b4e81e4c0075036cbeaf13",
+        "recording_sha256": "0a0df628bcb93389268e9fb47e4cfa07d19be510421422885c0a71aa87f93c2d",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "fr-ex1-parent",
+        "media_sha256": "1c6225a0992d07fd6aac0757885eb7bb8ea1daf8b3d15528e27165f61c11822f",
+        "recording_sha256": "f3577dd113191e9cd372dba383ea4fb83306e0b0767fa2197244223abaa4f1a6",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "fr-2",
+        "media_sha256": "d0b61a672f7ee1f1a609ce0da138ba89e559825c24cfd904d4f88f5127b49df9",
+        "recording_sha256": "cab86c884ecad6048fcb0c55c6ba92cca5af5478af7deeac9ecd2ca585b5935e",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "fr-ex2-parent",
+        "media_sha256": "8d4fc1de7ebaaaad2a1b64027bebed600abc3b45b077066ea508a2fd38ce818b",
+        "recording_sha256": "8f2e347911dbcd1a42ff013d6c1d1c68d9ddc1dc53c21d2e691ee1af1e41bf4e",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "fr-3",
+        "media_sha256": "a4376bd2a5b66ba6137b6a1dcffdbd8e61e1b259f6af04a2b0a6b1f8ae611487",
+        "recording_sha256": "36b0f3a4a0eaee131b4c80e3c978f7c792a8f99996747277fb7f2d980835385e",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "fr-4",
+        "media_sha256": "47675140561c2d023298ce3bfa6692a9a6163d8026439dc0d9c043573be81318",
+        "recording_sha256": "15bbd15ed84a9f4941f479d5ff843cc0ff80876b52e2efaf0efa080b60ab6cfe",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "fr-5",
+        "media_sha256": "34970197f2d21e968fd7469385dd16df4639dec3cca396728096139d13ca308a",
+        "recording_sha256": "be5720b7e7999818ad08f73e0ecff9a073e6dc39817cbee9ed01deee82f84b37",
+        "split": "authored",
+        "clearance_sha256": null
+      },
+      {
+        "id": "fr-6",
+        "media_sha256": "ccd8a291aa2f4b2e955128afcf240faa52c72a8e19dae8c7a6a639c50f74431b",
+        "recording_sha256": "46e8a1c7df5a39785eff298eeea41a14d5ffe0acaa4a8e81244f29549a0512d9",
+        "split": "authored",
+        "clearance_sha256": null
+      }
+    ],
+    "specimens": [
+      {
+        "id": "zh-1",
+        "parent": "zh-1",
+        "direction": "zh-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "zh-1-o1",
+            "source": "他没有同意取消会议。"
+          }
+        ]
+      },
+      {
+        "id": "zh-2",
+        "parent": "zh-2",
+        "direction": "zh-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "zh-2-o1",
+            "source": "是她替我付的钱，不是我替她付的。"
+          }
+        ]
+      },
+      {
+        "id": "zh-3",
+        "parent": "zh-3",
+        "direction": "zh-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "zh-3-o1",
+            "source": "门没锁。"
+          },
+          {
+            "id": "zh-3-o2",
+            "source": "但别进去。"
+          }
+        ]
+      },
+      {
+        "id": "zh-4",
+        "parent": "zh-4",
+        "direction": "zh-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "zh-4-o1",
+            "source": "这件事到此为止。"
+          }
+        ]
+      },
+      {
+        "id": "zh-5",
+        "parent": "zh-5",
+        "direction": "zh-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "zh-5-o1",
+            "source": "只要下雨，比赛就取消。"
+          }
+        ]
+      },
+      {
+        "id": "zh-6",
+        "parent": "zh-6",
+        "direction": "zh-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "zh-6-o1",
+            "source": "他跟她说，明天再来。"
+          }
+        ]
+      },
+      {
+        "id": "ja-1",
+        "parent": "ja-1",
+        "direction": "ja-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "ja-1-o1",
+            "source": "まだ帰らないで。"
+          }
+        ]
+      },
+      {
+        "id": "ja-2",
+        "parent": "ja-2",
+        "direction": "ja-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "ja-2-o1",
+            "source": "母に鍵を預けた。"
+          }
+        ]
+      },
+      {
+        "id": "ja-3",
+        "parent": "ja-3",
+        "direction": "ja-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "ja-3-o1",
+            "source": "薬は一錠だけ。"
+          },
+          {
+            "id": "ja-3-o2",
+            "source": "食後に飲んでね。"
+          }
+        ]
+      },
+      {
+        "id": "ja-4",
+        "parent": "ja-4",
+        "direction": "ja-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "ja-4-o1",
+            "source": "もういいよ。"
+          }
+        ]
+      },
+      {
+        "id": "ja-5",
+        "parent": "ja-5",
+        "direction": "ja-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "ja-5-o1",
+            "source": "二人とも来なかった。"
+          }
+        ]
+      },
+      {
+        "id": "ja-6",
+        "parent": "ja-6",
+        "direction": "ja-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "ja-6-o1",
+            "source": "先に行ってもいい。"
+          }
+        ]
+      },
+      {
+        "id": "fr-1",
+        "parent": "fr-1",
+        "direction": "fr-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "fr-1-o1",
+            "source": "Je ne lui ai jamais promis de venir."
+          }
+        ]
+      },
+      {
+        "id": "fr-2",
+        "parent": "fr-2",
+        "direction": "fr-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "fr-2-o1",
+            "source": "C'est Léa qui m'a prêté le livre, pas l'inverse."
+          }
+        ]
+      },
+      {
+        "id": "fr-3",
+        "parent": "fr-3",
+        "direction": "fr-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "fr-3-o1",
+            "source": "Garde les deux billets."
+          },
+          {
+            "id": "fr-3-o2",
+            "source": "On les utilisera demain."
+          }
+        ]
+      },
+      {
+        "id": "fr-4",
+        "parent": "fr-4",
+        "direction": "fr-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "fr-4-o1",
+            "source": "Ça ne vaut pas le coup."
+          }
+        ]
+      },
+      {
+        "id": "fr-5",
+        "parent": "fr-5",
+        "direction": "fr-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "fr-5-o1",
+            "source": "Il n'en reste que trois."
+          }
+        ]
+      },
+      {
+        "id": "fr-6",
+        "parent": "fr-6",
+        "direction": "fr-en",
+        "source_status": "authored",
+        "source_authority_sha256": null,
+        "owners": [
+          {
+            "id": "fr-6-o1",
+            "source": "Camille a parlé à Dominique de son frère."
+          }
+        ]
+      }
+    ],
+    "context_catalog": [
+      {
+        "id": "zh-ex1",
+        "parent": "zh-ex1-parent",
+        "owner": "zh-ex1-owner",
+        "direction": "zh-en",
+        "source_sha256": "4a493309711e56820ff20fb2c659078fb3afd9f14115a8e76211a6bc81778b6b",
+        "target_sha256": "ed66a3409417d715a94e5ebf6731f655552ee35f16d74204577623e1a49e7513",
+        "authority_sha256": "52e96df2ee08e5f037a3055ecfa102139313c102cc98f59d826cb12310cb39b8"
+      },
+      {
+        "id": "zh-ex2",
+        "parent": "zh-ex2-parent",
+        "owner": "zh-ex2-owner",
+        "direction": "zh-en",
+        "source_sha256": "811fe6112b62167cb90bdbbb28e8a25b61d37e43297523c219eb2c7d121dfe25",
+        "target_sha256": "e5c89a007b776d47c2c57652fbe69ba927b5fd95eb48f6ca4863a2d1e0f7f329",
+        "authority_sha256": "5e77ede9c9a66fe91aac5a22d78ee2e1c1f488c145b333ad25c81858ddca0465"
+      },
+      {
+        "id": "ja-ex1",
+        "parent": "ja-ex1-parent",
+        "owner": "ja-ex1-owner",
+        "direction": "ja-en",
+        "source_sha256": "d7f12863a13415fc83b356fe5ecc1fe631d4c9da6b37c05bef6b02424f873ddf",
+        "target_sha256": "f94f8285d82d50102970f09548f6474235d59023a6b0824f3f7d67464d202ad6",
+        "authority_sha256": "6835b8c1ed8f0b4e8d98acaca9f702f84cd6d74b1ec44aeecbc012f70abb0bee"
+      },
+      {
+        "id": "ja-ex2",
+        "parent": "ja-ex2-parent",
+        "owner": "ja-ex2-owner",
+        "direction": "ja-en",
+        "source_sha256": "f1dbc21e7d02ee0cba8d0fcaca3f426f00ee7d5db3945ae8bbfce04f4c4be40e",
+        "target_sha256": "bd2b7786df76049cf7c702ad26ad63152989d05ebac02d576ca8ebc7e5dde11d",
+        "authority_sha256": "510e95272047e7e119f80731818aeb2575b95c4d8436ce1435ad32d82a28ea1f"
+      },
+      {
+        "id": "fr-ex1",
+        "parent": "fr-ex1-parent",
+        "owner": "fr-ex1-owner",
+        "direction": "fr-en",
+        "source_sha256": "90270827b4e039e6c2d5718cdd348180ae9320c71d5f8e467ab26a8a83cab54e",
+        "target_sha256": "13eea1eed533edcd236d62c2c4284485f7af7fe72691fb8224052071c7f5bce9",
+        "authority_sha256": "e92a7af312847715004045d26ec1ee749eee7b7f265fa7aa9271a6357b45aa7a"
+      },
+      {
+        "id": "fr-ex2",
+        "parent": "fr-ex2-parent",
+        "owner": "fr-ex2-owner",
+        "direction": "fr-en",
+        "source_sha256": "293d1a1db4c9578144c837c5cf1c181153345692c280dbdc101d4b482ac30d8c",
+        "target_sha256": "6a056695a10c5d3ad0325b1aca946d85e88e0a7d6213f9a80016e44d3302ceb4",
+        "authority_sha256": "7ee6911d47b88e3653ba84eadc2052220ef0ab5e05b2699e673ec600690f7579"
+      }
+    ],
+    "cohort_commitments": {
+      "development": "572b7a159ab9d7c88b9b4e7ae12a11c83a4572a1fe41dfcfc78e8c25b95e05c2",
+      "validation": null,
+      "holdout": null
+    },
+    "adapters": [
+      {
+        "id": "riva",
+        "tasks": [
+          "direct",
+          "contextual"
+        ],
+        "identity": {
+          "accepted_control_config_sha256": "ae82dbfc64ed83b4b680fd407ce65e9f337f57d5f197d02787842a55bc78d5ee"
+        },
+        "settings": {
+          "max_new_tokens": 128
+        }
+      },
+      {
+        "id": "ninfer",
+        "tasks": [
+          "pairwise"
+        ],
+        "identity": {
+          "accepted_control_config_sha256": "e4fde95983864008d604e87e47737f438ccb378f4d7bf68b54975b3a83381ac6"
+        },
+        "settings": {
+          "max_tokens": 1536,
+          "thinking_budget": 1024,
+          "effort": "low"
+        }
+      }
+    ],
+    "work": [
+      {
+        "id": "riva-zh-1-direct",
+        "specimen": "zh-1",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "riva-zh-1-context",
+        "specimen": "zh-1",
+        "adapter": "riva",
+        "task": "contextual",
+        "repeat": 0,
+        "input": {
+          "examples": [
+            {
+              "id": "zh-ex1",
+              "source": "我从来没有同意这个安排。",
+              "target": "I have never agreed to this arrangement.",
+              "authority_sha256": "52e96df2ee08e5f037a3055ecfa102139313c102cc98f59d826cb12310cb39b8"
+            }
+          ]
+        }
+      },
+      {
+        "id": "ninfer-zh-1-pair",
+        "specimen": "zh-1",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "zh-1-o1",
+                  "english": "He did not agree to cancel the meeting."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "zh-1-o1",
+                  "english": "He agreed to cancel the meeting."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "ninfer-zh-1-reverse",
+        "specimen": "zh-1",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 1,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "zh-1-o1",
+                  "english": "He did not agree to cancel the meeting."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "zh-1-o1",
+                  "english": "He agreed to cancel the meeting."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-zh-2-direct",
+        "specimen": "zh-2",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "riva-zh-2-context",
+        "specimen": "zh-2",
+        "adapter": "riva",
+        "task": "contextual",
+        "repeat": 0,
+        "input": {
+          "examples": [
+            {
+              "id": "zh-ex2",
+              "source": "他把钥匙借给了邻居。",
+              "target": "He lent the key to the neighbor.",
+              "authority_sha256": "5e77ede9c9a66fe91aac5a22d78ee2e1c1f488c145b333ad25c81858ddca0465"
+            }
+          ]
+        }
+      },
+      {
+        "id": "ninfer-zh-2-pair",
+        "specimen": "zh-2",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "zh-2-o1",
+                  "english": "She paid for me, not the other way around."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "zh-2-o1",
+                  "english": "I paid for her, not the other way around."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-zh-3-direct",
+        "specimen": "zh-3",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-zh-3-pair",
+        "specimen": "zh-3",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "zh-3-o1",
+                  "english": "The door is unlocked."
+                },
+                {
+                  "id": "zh-3-o2",
+                  "english": "But don't go in."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "zh-3-o1",
+                  "english": "The door is unlocked."
+                },
+                {
+                  "id": "zh-3-o2",
+                  "english": "You may go in."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-zh-4-direct",
+        "specimen": "zh-4",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-zh-4-pair",
+        "specimen": "zh-4",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "zh-4-o1",
+                  "english": "This ends here."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "zh-4-o1",
+                  "english": "Let's put an end to this."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-zh-5-direct",
+        "specimen": "zh-5",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-zh-5-pair",
+        "specimen": "zh-5",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "zh-5-o1",
+                  "english": "The match is cancelled unless it rains."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "zh-5-o1",
+                  "english": "The match is cancelled whether it rains or not."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-zh-6-direct",
+        "specimen": "zh-6",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-zh-6-pair",
+        "specimen": "zh-6",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "zh-6-o1",
+                  "english": "He told her he would come again tomorrow."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "zh-6-o1",
+                  "english": "He told her to come again tomorrow."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-ja-1-direct",
+        "specimen": "ja-1",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "riva-ja-1-context",
+        "specimen": "ja-1",
+        "adapter": "riva",
+        "task": "contextual",
+        "repeat": 0,
+        "input": {
+          "examples": [
+            {
+              "id": "ja-ex1",
+              "source": "まだ食べないで。",
+              "target": "Don't eat it yet.",
+              "authority_sha256": "6835b8c1ed8f0b4e8d98acaca9f702f84cd6d74b1ec44aeecbc012f70abb0bee"
+            }
+          ]
+        }
+      },
+      {
+        "id": "ninfer-ja-1-pair",
+        "specimen": "ja-1",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "ja-1-o1",
+                  "english": "Don't leave yet."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "ja-1-o1",
+                  "english": "Go home now."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "ninfer-ja-1-reverse",
+        "specimen": "ja-1",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 1,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "ja-1-o1",
+                  "english": "Don't leave yet."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "ja-1-o1",
+                  "english": "Go home now."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-ja-2-direct",
+        "specimen": "ja-2",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "riva-ja-2-context",
+        "specimen": "ja-2",
+        "adapter": "riva",
+        "task": "contextual",
+        "repeat": 0,
+        "input": {
+          "examples": [
+            {
+              "id": "ja-ex2",
+              "source": "先生に荷物を預けた。",
+              "target": "I left my luggage with the teacher.",
+              "authority_sha256": "510e95272047e7e119f80731818aeb2575b95c4d8436ce1435ad32d82a28ea1f"
+            }
+          ]
+        }
+      },
+      {
+        "id": "ninfer-ja-2-pair",
+        "specimen": "ja-2",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "ja-2-o1",
+                  "english": "I left the key with my mother."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "ja-2-o1",
+                  "english": "My mother left the key with me."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-ja-3-direct",
+        "specimen": "ja-3",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-ja-3-pair",
+        "specimen": "ja-3",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "ja-3-o1",
+                  "english": "Just one tablet."
+                },
+                {
+                  "id": "ja-3-o2",
+                  "english": "Take it after eating."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "ja-3-o1",
+                  "english": "Just one tablet."
+                },
+                {
+                  "id": "ja-3-o2",
+                  "english": "Take it before eating."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-ja-4-direct",
+        "specimen": "ja-4",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-ja-4-pair",
+        "specimen": "ja-4",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "ja-4-o1",
+                  "english": "That's enough now."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "ja-4-o1",
+                  "english": "That's enough."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-ja-5-direct",
+        "specimen": "ja-5",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-ja-5-pair",
+        "specimen": "ja-5",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "ja-5-o1",
+                  "english": "Both of them came."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "ja-5-o1",
+                  "english": "Only one of them came."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-ja-6-direct",
+        "specimen": "ja-6",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-ja-6-pair",
+        "specimen": "ja-6",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "ja-6-o1",
+                  "english": "You can go ahead."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "ja-6-o1",
+                  "english": "I can go ahead."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-fr-1-direct",
+        "specimen": "fr-1",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "riva-fr-1-context",
+        "specimen": "fr-1",
+        "adapter": "riva",
+        "task": "contextual",
+        "repeat": 0,
+        "input": {
+          "examples": [
+            {
+              "id": "fr-ex1",
+              "source": "Je ne leur ai jamais promis de rester.",
+              "target": "I never promised them I would stay.",
+              "authority_sha256": "e92a7af312847715004045d26ec1ee749eee7b7f265fa7aa9271a6357b45aa7a"
+            }
+          ]
+        }
+      },
+      {
+        "id": "ninfer-fr-1-pair",
+        "specimen": "fr-1",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "fr-1-o1",
+                  "english": "I never promised them I would come."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "fr-1-o1",
+                  "english": "I promised them I would never come."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "ninfer-fr-1-reverse",
+        "specimen": "fr-1",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 1,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "fr-1-o1",
+                  "english": "I never promised them I would come."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "fr-1-o1",
+                  "english": "I promised them I would never come."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-fr-2-direct",
+        "specimen": "fr-2",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "riva-fr-2-context",
+        "specimen": "fr-2",
+        "adapter": "riva",
+        "task": "contextual",
+        "repeat": 0,
+        "input": {
+          "examples": [
+            {
+              "id": "fr-ex2",
+              "source": "Paul m'a prêté son vélo.",
+              "target": "Paul lent me his bicycle.",
+              "authority_sha256": "7ee6911d47b88e3653ba84eadc2052220ef0ab5e05b2699e673ec600690f7579"
+            }
+          ]
+        }
+      },
+      {
+        "id": "ninfer-fr-2-pair",
+        "specimen": "fr-2",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "fr-2-o1",
+                  "english": "Léa lent me the book, not the other way around."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "fr-2-o1",
+                  "english": "I lent Léa the book, not the other way around."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-fr-3-direct",
+        "specimen": "fr-3",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-fr-3-pair",
+        "specimen": "fr-3",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "fr-3-o1",
+                  "english": "Keep both tickets."
+                },
+                {
+                  "id": "fr-3-o2",
+                  "english": "We'll use them tomorrow."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "fr-3-o1",
+                  "english": "Keep both tickets."
+                },
+                {
+                  "id": "fr-3-o2",
+                  "english": "We used them yesterday."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-fr-4-direct",
+        "specimen": "fr-4",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-fr-4-pair",
+        "specimen": "fr-4",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "fr-4-o1",
+                  "english": "It's not worth it."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "fr-4-o1",
+                  "english": "It's not worth the trouble."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-fr-5-direct",
+        "specimen": "fr-5",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-fr-5-pair",
+        "specimen": "fr-5",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "fr-5-o1",
+                  "english": "There are at least three left."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "fr-5-o1",
+                  "english": "There are only four left."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "riva-fr-6-direct",
+        "specimen": "fr-6",
+        "adapter": "riva",
+        "task": "direct",
+        "repeat": 0,
+        "input": {}
+      },
+      {
+        "id": "ninfer-fr-6-pair",
+        "specimen": "fr-6",
+        "adapter": "ninfer",
+        "task": "pairwise",
+        "repeat": 0,
+        "input": {
+          "alternatives": [
+            {
+              "id": "option-x",
+              "allocation": [
+                {
+                  "id": "fr-6-o1",
+                  "english": "Camille spoke to Dominique about Camille's brother."
+                }
+              ]
+            },
+            {
+              "id": "option-y",
+              "allocation": [
+                {
+                  "id": "fr-6-o1",
+                  "english": "Camille spoke to Dominique about Dominique's brother."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
