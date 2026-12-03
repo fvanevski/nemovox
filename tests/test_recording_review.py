@@ -2025,7 +2025,8 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
                                         "mt_postedit_v20_source_uncertainty_nomination",
                                         "mt_postedit_v21_selective_source_nomination",
                                         "mt_postedit_v22_no_video_feasibility",
-                                        "mt_postedit_v23_direct_comparator_ownership"])
+                                        "mt_postedit_v23_direct_comparator_ownership",
+                                        "mt_postedit_v24_explicit_comparator_choice_binding"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]

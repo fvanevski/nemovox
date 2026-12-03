@@ -207,3 +207,28 @@ def test_choice_binding_delta_is_exact_and_not_a_general_prompt_allowance():
     prior[-1]["content"] += " "
     with pytest.raises(ValueError, match="beyond the explicit choice binding"):
         assert_choice_binding_delta(prior, current)
+
+
+@pytest.mark.parametrize("recovery", [False, True])
+def test_issue56_exact_qualified_instruction_only_changes_system_tail(monkeypatch, recovery):
+    from copy import deepcopy
+    from scripts.evaluate_issue56_contrast import CONTRAST
+
+    messages, _, ids = fixture()
+    frozen = deepcopy(messages)
+    selected = [ids[2]] if recovery else ids
+    current, aliases, schema = execution.comparison_messages(messages, selected, recovery=recovery)
+    assert execution.CONTRAST_DIRECTION == CONTRAST
+    assert current[0]["content"].endswith(CONTRAST)
+    assert current[0]["content"].count(CONTRAST) == 1
+    assert messages == frozen
+    # Test-only removal; no production mode or runtime policy switch.
+    with monkeypatch.context() as previous:
+        previous.setattr(execution, "CONTRAST_DIRECTION", "")
+        baseline, old_aliases, old_schema = execution.comparison_messages(
+            messages, selected, recovery=recovery)
+    assert current == [{"role": "system", "content": baseline[0]["content"] + CONTRAST},
+                       baseline[1]]
+    assert aliases == old_aliases and schema == old_schema
+    assert execution.comparison_ownership(json.loads(current[1]["content"]), schema) == (
+        execution.comparison_ownership(json.loads(baseline[1]["content"]), old_schema))

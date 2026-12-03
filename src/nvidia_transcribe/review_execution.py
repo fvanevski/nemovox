@@ -25,6 +25,20 @@ CHOICE_BINDING = (
 )
 
 
+# Same-call material disagreement instruction qualified in issue 56 B.
+CONTRAST_DIRECTION = (
+    " For each exact decision, identify the single most consequential material "
+    "difference in what the alternatives entail (role, polarity, condition, "
+    "modality, quantity, lexical sense, referent, chronology, or another "
+    "material proposition). Test that difference against the actual source "
+    "and applicable evidence before choosing. If there is no material "
+    "difference, or the distinction cannot be resolved, say so and keep the "
+    "conservative default. Do not let an irrelevant contrast, a stylistic "
+    "preference or a plausible unsupported interpretation determine the choice. "
+    "Give the decisive difference and its source support in the existing reason."
+)
+
+
 def retryable_review_transport(exc):
     """Shared policy for text review and supplementary acquisition transport."""
     if isinstance(exc, httpx.HTTPStatusError):
@@ -322,4 +336,5 @@ def comparison_messages(messages, ids, *, recovery=False):
         + CHOICE_BINDING
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
+    alternate[0]["content"] += CONTRAST_DIRECTION
     return alternate,aliases,schema
