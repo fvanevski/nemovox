@@ -130,6 +130,8 @@ def test_unknown_natural_source_ineligible(plan, root, monkeypatch):
     plan = natural_plan(plan)
     plan["specimens"][0]["source_status"] = "unknown"
     plan["specimens"][0]["source_authority_sha256"] = None
+    from scripts.capability_eval import cohort_sha256
+    plan["cohort_commitments"]["validation"] = cohort_sha256(plan)
     fake = adapters(plan)
     monkeypatch.setattr(module, "verify_execution_source", lambda *_: None)
     record = approval(plan)
@@ -298,6 +300,10 @@ def natural_plan(plan, phase="validation"):
                              "direction": "ja-en", "source_sha256": digest(example["source"]),
                              "target_sha256": digest(example["target"]),
                              "authority_sha256": example["authority_sha256"]}]
+    from scripts.capability_eval import cohort_sha256
+    p["cohort_commitments"] = {"development": None, "validation": digest("fixture validation"),
+                               "holdout": digest("fixture holdout")}
+    p["cohort_commitments"][phase] = cohort_sha256(p)
     return validate(p)
 
 
@@ -504,3 +510,72 @@ def test_pairwise_option_order_not_second_opportunity(plan):
     plan["work"].append(row)
     with pytest.raises(ValueError, match="duplicate_work"):
         validate(plan)
+
+
+def test_validation_and_holdout_share_exact_prospective_cohort_commitments(plan):
+    from scripts.capability_eval import cohort_sha256, registry_sha256, configuration_sha256, verify_admission
+    validation = natural_plan(plan)
+    holdout = natural_plan(plan, "holdout")
+    # Different physical/logical parents and opaque specimen IDs. Only
+    # metadata and digests of the other phase enter each phase plan.
+    for parent in holdout["parents"][:-1]:
+        parent["id"] += "-held"
+        parent["media_sha256"] = digest([parent["id"], "media"])
+        parent["recording_sha256"] = digest([parent["id"], "recording"])
+        parent["clearance_sha256"] = digest([parent["id"], "clearance"])
+    for spec in holdout["specimens"]:
+        spec["id"] += "-held"
+        spec["parent"] += "-held"
+        spec["source_authority_sha256"] = digest(spec["id"])
+    for work in holdout["work"]:
+        work["specimen"] += "-held"
+    registry = validation["parents"] + holdout["parents"][:-1]
+    commitments = {"development": None, "validation": cohort_sha256(validation),
+                   "holdout": cohort_sha256(holdout)}
+    for p in (validation, holdout):
+        p["parents"] = copy.deepcopy(registry)
+        p["cohort_commitments"] = dict(commitments)
+        validate(p)
+    assert registry_sha256(validation) == registry_sha256(holdout)
+    assert configuration_sha256(validation) == configuration_sha256(holdout)
+    release = approval(holdout)
+    release["validation_plan_sha256"] = digest(validation)
+    release["validation_registry_sha256"] = registry_sha256(validation)
+    release["validation_configuration_sha256"] = configuration_sha256(validation)
+    verify_admission(holdout, digest(holdout), release, digest(release))
+    changed = copy.deepcopy(holdout)
+    changed["specimens"][0]["owners"][0]["source"] = "different source after validation"
+    with pytest.raises(ValueError, match="cohort_commitment_mismatch"):
+        validate(changed)
+    changed["cohort_commitments"]["holdout"] = cohort_sha256(changed)
+    validate(changed)
+    changed_release = approval(changed)
+    changed_release["validation_registry_sha256"] = registry_sha256(validation)
+    with pytest.raises(ValueError, match="holdout_validation_freeze_mismatch"):
+        verify_admission(changed, digest(changed), changed_release, digest(changed_release))
+
+
+def test_assessment_unknown_failed_and_ineligible_not_adequate(plan):
+    from scripts.capability_eval import cohort_sha256
+    p = natural_plan(plan)
+    p["specimens"][1]["source_status"] = "unknown"
+    p["specimens"][1]["source_authority_sha256"] = None
+    p["cohort_commitments"]["validation"] = cohort_sha256(p)
+    rows = {r["id"]: r for r in p["work"]}
+    receipts = {"riva-2": successful_receipt(p, rows["riva-2"])}
+    for rid, state in (("riva-0", "failed"), ("riva-1", "ineligible")):
+        receipt = {"id": rid, "plan_sha256": digest(p), "state": state, "detail": {"reason": "fixture"}}
+        receipt["receipt_sha256"] = digest(receipt)
+        receipts[rid] = receipt
+    rec = assessment_records(p)
+    rec["assessments"] = [{"work_id": "riva-2", "owner": "owner-2", "status": "unknown",
+                           "errors": [], "receipt_sha256": receipts["riva-2"]["receipt_sha256"],
+                           "authority_sha256": digest("fixture authority")}]
+    result = assessment_summary(p, digest(p), rec, receipts)
+    by = {(g["adapter"], g["direction"]): g["counts"] for g in result}
+    assert by["riva", "zh-en"]["owner_observations_failed"] == 1
+    assert by["riva", "ja-en"]["owner_observations_ineligible"] == 1
+    assert by["riva", "fr-en"]["owner_unknown"] == 1
+    assert by["riva", "fr-en"]["owner_adequate"] == 0
+    assert by["riva", "fr-en"]["missing_owner_assessments"] == 1
+    assert by["ninfer", "fr-en"]["work_unrecorded"] == 1

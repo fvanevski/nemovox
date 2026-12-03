@@ -134,7 +134,7 @@ def validate(plan):
     require(isinstance(plan, dict), "invalid_plan")
     evaluation = plan.get("purpose") == "evaluation"
     keys(plan, "schema code_sha purpose blind_seed selection_sha256 parents specimens adapters work"
-         + (" phase policy_sha256 context_catalog" if evaluation else ""))
+         + (" phase policy_sha256 context_catalog cohort_commitments" if evaluation else ""))
     require(plan["schema"] == SCHEMA and hexid(plan["code_sha"], 40), "plan_identity")
     if evaluation:
         require(plan["phase"] in PHASE_SPLITS and hexid(plan["policy_sha256"]), "evaluation_phase")
@@ -175,6 +175,15 @@ def validate(plan):
             k = (spec["parent"], owner["id"])
             require(k not in owner_keys, "duplicate_owner")
             owner_keys.add(k)
+    if evaluation:
+        commitments = plan["cohort_commitments"]
+        keys(commitments, "development validation holdout")
+        require(all(value is None or hexid(value) for value in commitments.values()),
+                "cohort_commitment_shape")
+        require(commitments[plan["phase"]] == cohort_sha256(plan), "cohort_commitment_mismatch")
+        if plan["phase"] in {"validation", "holdout"}:
+            require(hexid(commitments["validation"]) and hexid(commitments["holdout"]),
+                    "natural_cohort_commitments_required")
     # Target-bearing few-shot examples are independently admitted development
     # material, never natural validation/holdout references. Other context
     # types require their own prospective native contract, not this loophole.
@@ -279,9 +288,15 @@ def configuration_sha256(plan):
                    "adapters": sorted(plan["adapters"], key=lambda a: a["id"])})
 
 
+def cohort_sha256(plan):
+    """Commit exact qualified source/owner specimens without exposing other phases."""
+    return digest(sorted(plan["specimens"], key=lambda s: s["id"]))
+
+
 def registry_sha256(plan):
     return digest({"parents": sorted(plan["parents"], key=lambda p: p["id"]),
-                   "context_catalog": sorted(plan["context_catalog"], key=lambda e: e["id"])})
+                   "context_catalog": sorted(plan["context_catalog"], key=lambda e: e["id"]),
+                   "cohort_commitments": plan["cohort_commitments"]})
 
 
 def verify_admission(plan, expected, admission, approved_sha256):
