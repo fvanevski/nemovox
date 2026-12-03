@@ -157,3 +157,7 @@ otherwise imply automatic mechanism rejection.
 ## Native dialogue and source assessment
 
 MOSS is the normal recording backend. Assess event coverage, including both recording boundaries, without equating uncovered time with omitted speech. Optional CPU speech activity is investigative evidence, not a correction or speaker authority. Preserve coherent native events; acquire additional acoustic evidence only when justified by material uncertainty. Configured source recovery retains immutable native observations and separately admits conservative interpreted occurrences before translation. See docs/source-reconstruction/SOURCE_RECOVERY.md; separation remains experimental until independently qualified.
+
+## Model capability qualification
+
+- Qualify the exact model artifact and native adapter against the required function and language before assigning authority. Separate source truth, generation adequacy, fixed-alternative selection, scalar error detection and evidence applicability; unsupported tasks and unknowns are not failures of unrelated competence. Freeze independent source/owner/option identities and candidate-independent parent-recording splits before inference; keep holdout/reference labels private and separate. No nominal-family inference, unqualified judge authority or hidden CPU/offload substitution. Use the diagnostic capability evaluation foundation under docs/capability-evaluation/; production roles remain unchanged until independently authorized.
