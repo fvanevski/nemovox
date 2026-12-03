@@ -191,6 +191,8 @@ def compare_mark(base,arm,marked,config):
         added=sorted(set(after)-set(before))
         altered=[]
         unexpected_marks=[]
+        incomplete_mark_events=[]
+        new_material_conflicts=[]
         timing=[]
         marked_timing=[]
         width=[]
@@ -200,6 +202,13 @@ def compare_mark(base,arm,marked,config):
             tagged="a4_song_marker" in y["conflicts"]
             owners=set(y["display_occurrence_ids"])
             text=y["text"]
+            expected_owners=set(x["display_occurrence_ids"])|set(x["unit_occurrence_ids"] or [])
+            if tagged != bool(expected_owners and expected_owners<=marked):
+                incomplete_mark_events.append(eid)
+            if any(k.startswith(("placement_","display_lane_saturation","split_fragment_display_saturation",
+                                 "simultaneous_display_pressure","duplicate_display_replay"))
+                   for k in set(y["conflicts"])-set(x["conflicts"])):
+                new_material_conflicts.append(eid)
             if tagged:
                 if not (text.startswith("♪ ") and text.endswith(" ♪")):
                     altered.append(eid)
@@ -221,10 +230,14 @@ def compare_mark(base,arm,marked,config):
                 (marked_timing if tagged else timing).append(eid)
         delta=render.compare_arm(base,arm)[fmt]
         unmarked=sorted(marked.intersection(delta["baseline_displayed"])-actual)
-        structural=(not(missing or added or altered or unexpected_marks or unmarked or timing or width
+        disposition_changes=[x["occurrence_id"] for x,y in zip(base["accounting"][fmt],arm["accounting"][fmt]) if x!=y]
+        structural=(not(missing or added or altered or unexpected_marks or incomplete_mark_events or unmarked
+                        or timing or width or disposition_changes or new_material_conflicts
                         or delta["unexpected_lost_display"] or delta["unexplained_missing"]))
         result[fmt]={"structural_pass":structural,"missing_events":missing,"new_events":added,
                      "meaning_or_ownership_changes":sorted(set(altered)),"unexpected_marks":unexpected_marks,
+                     "incomplete_mark_events":incomplete_mark_events,"owner_disposition_changes":disposition_changes,
+                     "new_material_conflicts":new_material_conflicts,
                      "marked_owners":sorted(actual),"proposed_displayed_but_unmarked":unmarked,
                      "unmarked_timing_or_geometry_changes":timing,"marked_timing_or_geometry_changes":marked_timing,
                      "new_wrap_limit_violations":width,"owner_delta":delta,

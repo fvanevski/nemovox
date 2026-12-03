@@ -115,7 +115,9 @@ def recurrence(root,digest,output):
         total=np.r_[0,np.cumsum(yy)]
         i=np.arange(2*maxlag+1)
         norm=np.sqrt(np.maximum(0,energy[i+anchor]-energy[i]-(total[i+anchor]-total[i])**2/anchor)*np.dot(xx,xx))
-        scores=np.divide(corr,norm,out=np.zeros_like(corr),where=norm>0)
+        if not np.any(norm>0):
+            return {"status":"unresolved_zero_energy"}
+        scores=np.divide(corr,norm,out=np.full_like(corr,-2.),where=norm>0)
         lag=int(np.argmax(scores))-maxlag
         a=max(0,-lag)
         b=max(0,lag)

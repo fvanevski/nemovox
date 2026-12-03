@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path, PurePosixPath
 import os
 import subprocess
 import tarfile
 from copy import deepcopy
-from dataclasses import asdict
-
 from nvidia_transcribe import subtitles
 from scripts import qualify_reference_modality as a3
 from scripts import evaluate_delivery_disposition as a
@@ -153,9 +152,13 @@ def load_capture(path,cand,source,case,expected_candidate):
 
 
 def same_render(first,second):
-    return (first["output_sha256"]==second["output_sha256"] and first["physical"]==second["physical"]
-            and first["accounting"]==second["accounting"]
-            and all(first["result"][k]==second["result"][k] for k in ("cue_lineage","srt_cue_lineage")))
+    # Live tuples and archived JSON arrays are identical serialized evidence.
+    def normalized(r):
+        return json.dumps({"output_sha256":r["output_sha256"],"physical":r["physical"],
+                           "accounting":r["accounting"],
+                           "lineage":{k:r["result"][k] for k in ("cue_lineage","srt_cue_lineage")}},
+                          ensure_ascii=False,sort_keys=True,allow_nan=False)
+    return normalized(first)==normalized(second)
 
 
 def render_experiment(path,contract,proposals,out):
@@ -312,6 +315,99 @@ def audio_score(root,case,candidate_path,digest,packet,plan_sha,alternate,out,ex
                "same_language":seal["same_language"],"windows":results})
 
 
+def interpret(root,case,candidate_path,digest,packet,plan_sha,alternate,resources,out,expected):
+    """Matched passage MT diagnostic: native concatenation vs independent ASR.
+    No reference input, selected meaning or production timing is overwritten.
+    """
+    from scripts import passage_audio as audio
+    from nvidia_transcribe.translation import TranslationConfig, translate_utterances
+    from nvidia_transcribe.model_resources import load_model_resources
+    from nvidia_transcribe.resource_lifecycle import ModelLifecycle
+    root,candidate_path,packet,out=map(Path,(root,candidate_path,packet,out))
+    item,seal,cand=prior_case(root,case,expected)
+    source=identity(expected)
+    report=a3.checked(candidate_path/"candidate-report.json",digest)
+    if report["source"]!=source or report["case_id"]!=case:
+        raise ValueError("A4 candidate identity mismatch")
+    plan=audio.verify(packet,plan_sha)
+    native_path=candidate_path/"recording.contract.json"
+    if (plan["case_id"]!=case or plan["recording_sha256"]!=sha(native_path)
+            or sha(native_path)!=report["files"]["recording.contract.json"]
+            or plan["parent_audio_sha256"]!=cand["audio_sha256"]):
+        raise ValueError("Window/native identity mismatch")
+    doc=read(alternate) if alternate else None
+    if doc is not None and (doc["schema"]!=audio.SCHEMA or doc["plan_sha256"]!=plan_sha or doc["device"]!="cpu"):
+        raise ValueError("Alternate receipt mismatch")
+    observations={r["window"]:r for r in doc["outcomes"]} if doc else {}
+    if doc and (len(observations)!=len(doc["outcomes"]) or set(observations)!={w["id"] for w in plan["windows"]}):
+        raise ValueError("Incomplete alternate observation inventory")
+    rec=read(native_path)
+    rows={r["id"]:r for r in rec["utterances"]}
+    selected_path=candidate_path/"translated.contract.json"
+    selected={}
+    if selected_path.is_file():
+        if sha(selected_path)!=report["files"]["translated.contract.json"]:
+            raise ValueError("Selected context changed")
+        selected={r["id"]:r for r in read(selected_path)["utterances"]}
+    language=rec["source_language"]
+    joiner="" if language in {"zh","ja"} else " "
+    windows=[]
+    requests=[]
+    for w in plan["windows"]:
+        if w["id"] not in {"lyric_a","lyric_b","lyric_c","lyric_d","repeat_a","repeat_b","ordinary","call","edge","mixed"}:
+            continue
+        members=[rows[i] for i in w["owners"]]
+        spans=[(r["source_start"],r["source_end"]) for r in members]
+        entry={"window":w["id"],"owners":w["owners"],"audio_sha256":w["sha256"],
+               "interval":[w["start_sample"]/w["rate"],w["end_sample"]/w["rate"]],
+               "native_texts":[r["source_text"] for r in members],
+               "baseline_selected_text":[{"owner":i,"text":selected[i].get("translated_text")}
+                                         for i in w["owners"] if i in selected]}
+        windows.append(entry)
+        if len({r["speaker_id"] for r in members})!=1 or any(a[1]>b[0] for a,b in zip(spans,spans[1:])):
+            entry["status"]="mixed_or_overlapping_native_window_no_joint_mt"
+            continue
+        entry["status"]="executed_or_pending"
+        text=joiner.join(entry["native_texts"])
+        requests.append({"id":w["id"]+"-native","source_text":text})
+        if w["id"] in observations:
+            alt=observations[w["id"]]
+            if alt["audio_sha256"]!=w["sha256"]:
+                raise ValueError("Alternate observation audio mismatch")
+            if alt["status"]=="executed":
+                duration=entry["interval"][1]-entry["interval"][0]
+                segments=alt["segments"]
+                if any(not 0<=r["start"]<r["end"]<=duration+.1 for r in segments):
+                    raise ValueError("Alternate timing outside window")
+                text=joiner.join(r["text"].strip() for r in segments if r["text"].strip())
+                entry["alternate_full_window_text"]=text
+                if text:
+                    requests.append({"id":w["id"]+"-alternate","source_text":text})
+    out.mkdir(mode=0o700)
+    resource=load_model_resources(resources).resolve("riva_translation",require_local_paths=True)
+    if resource.adapter!="riva_worker" or resource.device not in ("cpu","cuda:0"):
+        raise ValueError("Require admitted explicit local Riva worker/device")
+    config=TranslationConfig(backend="riva",style="natural",target_language="en",allow_adjacent_regrouping=False,
+                             connected_hypotheses=False,riva_model_path=resource.checkpoint_path,
+                             riva_python=resource.worker_python,riva_device=resource.device,
+                             resource_fingerprint=resource.fingerprint())
+    request={"schema":SCHEMA,"source":source,"case_id":case,"candidate_sha256":digest,
+             "plan_sha256":plan_sha,"alternate_sha256":sha(alternate) if alternate else None,
+             "resource":{"name":resource.name,"fingerprint":resource.fingerprint(),"device":resource.device},
+             "language":language,"windows":windows,"items":requests}
+    write(out/"request.json",request)
+    if not requests:
+        write(out/"result.json",{"request_sha256":sha(out/"request.json"),"status":"no_unmixed_passage"})
+        return
+    translated,meta=translate_utterances(requests,source_language=language,config=config,
+                          lifecycle=ModelLifecycle(),riva_resource_name=resource.name,
+                          checkpoint_path=out/"translation-checkpoint.json",resume=False)
+    if [r["id"] for r in translated]!=[r["id"] for r in requests]:
+        raise ValueError("Translation request inventory changed")
+    write(out/"result.json",{"request_sha256":sha(out/"request.json"),"status":"executed","rows":translated,
+          "summary":meta,"note":"Joint window meaning contrast only; no selected allocation, timing, modality truth or render substitution. Alternative covers whole crop, including possible boundary context."})
+
+
 def conditional(root,case,candidate_path,digest,packet,plan_sha,review,output,expected):
     """Optional source-only editorial disposition; not reference-supervised
     candidate generation. The actual qualification is independently reviewed."""
@@ -383,7 +479,7 @@ def conditional(root,case,candidate_path,digest,packet,plan_sha,review,output,ex
             "delta":delta,"note":"Source-only attestation is not independently qualified outcome evidence; retain reference score and separate evaluator review."})
 
 
-def score(root,case,candidate_path,digest,out,expected):
+def score(root,case,candidate_path,digest,out,expected,conditional_path=None,conditional_sha=None):
     # This is the only phase importing the A4 reference evaluator.
     from scripts import passage_reference as evaluation
     from scripts import reference_modality as oldref
@@ -429,6 +525,20 @@ def score(root,case,candidate_path,digest,out,expected):
                                         level["proposals"],marks)["arms"],
                 "structural":{name:{k:v for k,v in arm.items() if k in ("deterministic","error","comparison")}
                               for name,arm in physical["arms"].items()}}
+    if conditional_path:
+        cond=a3.checked(conditional_path,conditional_sha)
+        if (cond["source"]!=source or cond["case_id"]!=case or cond["candidate_sha256"]!=digest
+                or "selected" not in report):
+            raise ValueError("Conditional suppression binding mismatch")
+        for rep in ("first","repeat"):
+            for fmt in ("ass","srt"):
+                if sha(cond[rep]["result"]["outputs"][fmt])!=cond[rep]["output_sha256"][fmt]:
+                    raise ValueError("Conditional physical output changed")
+        selected=read(candidate_path/"translated.contract.json")
+        result["conditional"]={"report_sha256":conditional_sha,"deterministic":cond["deterministic"],
+               "delta":cond["delta"],"excluded_reference_evaluation":eval_level(selected["utterances"],
+                     report["selected"]["proposals"],{"conditional_exclusion":cond["excluded"]})["arms"],
+               "note":"Reference comparison independent of source-only confirmation input; editorial eligibility still requires separate outcome adjudication."}
     out.mkdir(mode=0o700)
     write(out/"score.json",result)
 
@@ -440,7 +550,7 @@ def main():
     s=sub.add_parser("unpack")
     s.add_argument("--archive",required=True)
     s.add_argument("--output",required=True)
-    for action in ("rehydrate","candidate","score","audio-score","conditional"):
+    for action in ("rehydrate","candidate","score","audio-score","interpret","conditional"):
         s=sub.add_parser(action)
         for key in ("prior","case","output","expected-commit"):
             s.add_argument("--"+key,required=True)
@@ -452,10 +562,19 @@ def main():
         else:
             s.add_argument("--candidate",required=True)
             s.add_argument("--candidate-sha256",required=True)
-            if action in ("audio-score","conditional"):
+            if action=="score":
+                s.add_argument("--conditional-report")
+                s.add_argument("--conditional-sha256")
+            if action in ("audio-score","conditional","interpret"):
                 s.add_argument("--packet",required=True)
                 s.add_argument("--plan-sha256",required=True)
-                s.add_argument("--alternate" if action=="audio-score" else "--review",required=True)
+                if action=="audio-score":
+                    s.add_argument("--alternate",required=True)
+                elif action=="conditional":
+                    s.add_argument("--review",required=True)
+                else:
+                    s.add_argument("--alternate")
+                    s.add_argument("--resources",required=True)
     x=cli.parse_args()
     if x.action=="unpack":
         unpack(x.archive,x.output)
@@ -466,10 +585,12 @@ def main():
                   rebound=x.rebound,selected_capture=x.selected_capture)
     elif x.action=="audio-score":
         audio_score(x.prior,x.case,x.candidate,x.candidate_sha256,x.packet,x.plan_sha256,x.alternate,x.output,x.expected_commit)
+    elif x.action=="interpret":
+        interpret(x.prior,x.case,x.candidate,x.candidate_sha256,x.packet,x.plan_sha256,x.alternate,x.resources,x.output,x.expected_commit)
     elif x.action=="conditional":
         conditional(x.prior,x.case,x.candidate,x.candidate_sha256,x.packet,x.plan_sha256,x.review,x.output,x.expected_commit)
     else:
-        score(x.prior,x.case,x.candidate,x.candidate_sha256,x.output,x.expected_commit)
+        score(x.prior,x.case,x.candidate,x.candidate_sha256,x.output,x.expected_commit,x.conditional_report,x.conditional_sha256)
 
 
 if __name__=="__main__":
