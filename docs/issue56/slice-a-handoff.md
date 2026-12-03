@@ -53,10 +53,11 @@ plan.json exactly:
 }
 Use original or supplement as applicable to actual authenticated member identity.
 Record mapping basis, exact hashes, exposure and run identity before executing.
-Do not substitute similar artifacts or invent missing originals. If one case
-is unavailable, preserve failure and report usable evidence for others; do not
-generate replacement media/jobs. If archive missing altogether, return useful
-available archive inventory and precise missing inputs rather than hunting
+Do not substitute similar artifacts or invent missing originals. If one case is unavailable, preserve failure and report usable evidence for
+others; use {"unavailable":"<brief factual reason>"} as that case specification.
+The script reports a blocked case and continues. If an archive is missing,
+pass its intended absent path; available authenticated cases still project,
+with a nonzero overall exit. Do not generate replacement media/jobs or hunt
 unrelated output trees.
 
 ## 2. Deterministic execution
@@ -65,7 +66,7 @@ From the isolated candidate root, with actual owner orchestration interpreter
 PY (resolve current repository interpreter, normally owner .venv/bin/python):
     env PYTHONPATH=src:. "$PY" -m pytest -q tests/test_issue56_inventory.py
     env PYTHONPATH=src:. "$PY" -m compileall -q scripts/evaluate_issue56_inventory.py tests/test_issue56_inventory.py
-    git diff --check <production-base> HEAD
+    git diff --check 9a0c7e4c1fcb5b663af7d89379eec65a2cde52bc HEAD
     env PYTHONPATH=src:. "$PY" -m scripts.evaluate_issue56_inventory --original "$ORIGINAL" --supplement "$SUPPLEMENT" --plan "$RUN/plan.json" --plan-sha256 "$PLAN_SHA" --output-dir "$RUN/inventory" --expected-commit "$STAGE_SHA"
 
 Use actual command exit status, stdout/stderr and elapsed time. Test only

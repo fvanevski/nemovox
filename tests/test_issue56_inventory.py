@@ -33,7 +33,9 @@ def fixture(atomic=False):
         verdict["atomic_verdict_id"] = owner
     entry = {"comparison_request_sha256": ref, "comparative_review": verdict,
              "corrected_text": wire[0]["proposed_translation"]}
-    record = {"base_sha256": batch, "requests": {ref: req}, "entries": {"a": entry}}
+    context = digest({"synthetic": "context"})
+    record = {"base_sha256": batch, "context_sha256": context,
+              "requests": {ref: req}, "entries": {"a": entry}}
     if atomic:
         record["entries"]["b"] = {"corrected_text": wire[1]["proposed_translation"]}
     doc = {"schema": "native-review-progress/v5",
@@ -42,7 +44,7 @@ def fixture(atomic=False):
              "machine_translated_text": r["machine_translation"],
              "translated_text": r["machine_translation"]} for r in wire]
     rows[0].update(translation_review_comparison_request_sha256=ref,
-                   translation_review_batch_sha256=batch,
+                   translation_review_batch_sha256=context,
                    translation_comparative_review=verdict)
     return {"utterances": rows}, doc
 

@@ -97,10 +97,14 @@ def inventory(contract, checkpoint):
     requests = {}
     comparisons = []
     entries = {}
+    context_by_batch = {}
     for batch, wrapped in checkpoint["records"].items():
         record = wrapped["record"]
         require(digest(record) == wrapped["sha256"]
                 and record["base_sha256"] == batch, "record digest mismatch")
+        context = record["context_sha256"]
+        require(isinstance(context, str) and len(context) == 64, "invalid context identity")
+        context_by_batch[batch] = context
         for uid, entry in (record["entries"] or {}).items():
             require(uid in rows, "unknown entry occurrence")
             entries[(batch, uid)] = entry
@@ -150,7 +154,7 @@ def inventory(contract, checkpoint):
                         # final selected-row reference establishes final use.
                     final_ref = row.get("translation_review_comparison_request_sha256")
                     final_bound = final_ref == key and row.get(
-                        "translation_review_batch_sha256") == batch
+                        "translation_review_batch_sha256") == context_by_batch[batch]
                     if final_bound:
                         require(active, "final reference not active in batch")
                         selected_verdict = row.get("translation_comparative_review")
@@ -167,7 +171,7 @@ def inventory(contract, checkpoint):
                     "decision": decision, "failure": failure,
                     "constituents": constituents,
                 })
-    final_refs = {(c["batch"], c["request_sha256"], m["id"])
+    final_refs = {(context_by_batch[c["batch"]], c["request_sha256"], m["id"])
                   for c in comparisons for m in c["constituents"] if m["final_bound"]}
     for uid, row in rows.items():
         ref = row.get("translation_review_comparison_request_sha256")
@@ -187,6 +191,7 @@ def inventory(contract, checkpoint):
         covered.update(members)
         units.append({"owner": comp["owner"], "members": members,
                       "request_sha256": comp["request_sha256"], "batch": comp["batch"],
+                      "context_sha256": context_by_batch[comp["batch"]],
                       "alternatives": [{"id": m["id"], "source": m["wire"]["source_text"],
                                         "primary": m["wire"]["machine_translation"],
                                         "proposal": m["wire"]["proposed_translation"]}
@@ -194,7 +199,8 @@ def inventory(contract, checkpoint):
     for uid, row in rows.items():
         if uid not in covered:
             units.append({"owner": uid, "members": [uid], "request_sha256": None,
-                          "batch": row.get("translation_review_batch_sha256"),
+                          "batch": None,
+                          "context_sha256": row.get("translation_review_batch_sha256"),
                           "alternatives": [{"id": uid, "source": row["source_text"],
                                             "primary": row["machine_translated_text"],
                                             "proposal": row.get("translation_reviewed_text")}]})
@@ -269,16 +275,23 @@ def main():
     require(sha(plan_bytes) == args.plan_sha256, "plan digest mismatch")
     plan = decode(plan_bytes)
     require(set(plan) == set(EXPOSURE), "expected fixed A/B/C cohort")
-    members = {key: read_archive(getattr(args, key), expected)
-               for key, expected in ARCHIVES.items()}
+    members = {}
+    archive_failures = {}
+    for key, expected in ARCHIVES.items():
+        try:
+            members[key] = read_archive(getattr(args, key), expected)
+        except (OSError, ValueError, tarfile.TarError) as exc:
+            archive_failures[key] = type(exc).__name__
     args.output_dir.mkdir(mode=0o700, parents=False, exist_ok=False)
     summary = {"source_commit": head, "production_base": BASE, "archives": ARCHIVES,
                "plan_sha256": args.plan_sha256, "cases": {}, "model_calls": 0,
+               "archive_failures": archive_failures,
                "semantic_disposition": "not_evaluated"}
     for case, spec in plan.items():
         out = args.output_dir / case
         out.mkdir(mode=0o700)
         try:
+            require("unavailable" not in spec, "case input explicitly unavailable")
             contract_raw = select(members, spec["contract"])
             checkpoint_raw = select(members, spec["checkpoint"])
             contract = decode(contract_raw)
@@ -302,7 +315,7 @@ def main():
                                                  "detail": str(exc)})
     dump(args.output_dir / "summary.json", summary)
     print(json.dumps(summary, ensure_ascii=False))
-    return 0 if all(c["status"] == "projected" for c in summary["cases"].values()) else 1
+    return 0 if not archive_failures and all(c["status"] == "projected" for c in summary["cases"].values()) else 1
 
 
 if __name__ == "__main__":
