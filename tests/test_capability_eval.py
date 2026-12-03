@@ -125,13 +125,15 @@ def test_reference_and_partial_option_rejected(plan):
         validate(plan)
 
 
-def test_unknown_natural_source_ineligible(plan, root):
-    plan["purpose"] = "evaluation"
-    plan["parents"][0]["split"] = "validation"
-    plan["parents"][0]["clearance_sha256"] = "f"*64
+def test_unknown_natural_source_ineligible(plan, root, monkeypatch):
+    import scripts.capability_eval as module
+    plan = natural_plan(plan)
     plan["specimens"][0]["source_status"] = "unknown"
+    plan["specimens"][0]["source_authority_sha256"] = None
     fake = adapters(plan)
-    result = run(plan, digest(plan), root, fake)
+    monkeypatch.setattr(module, "verify_execution_source", lambda *_: None)
+    record = approval(plan)
+    result = run(plan, digest(plan), root, fake, admission=record, admission_sha256=digest(record))
     assert "riva-0" not in fake["riva"].calls
     assert sum(g["states"].get("ineligible", 0) for g in result["groups"]) == 1
     assert sum(g["states"].get("failed", 0) for g in result["groups"]) == 3  # mock not evaluation
@@ -276,3 +278,229 @@ def test_ninfer_busy_service_never_acquired(plan, monkeypatch):
     adapter = module.NInferAdapter(SimpleNamespace(), identity, cfg["settings"], lifecycle, "binary", "model")
     with pytest.raises(ValueError, match="busy_or_unowned_service"):
         adapter.execute([])
+
+
+def natural_plan(plan, phase="validation"):
+    """Synthetic natural-phase records only; no real corpus or authority claim."""
+    p = copy.deepcopy(plan)
+    p.update(purpose="evaluation", phase=phase, policy_sha256=digest("fixture policy"))
+    for parent in p["parents"]:
+        parent["split"] = phase
+        parent["clearance_sha256"] = digest(parent["id"])
+    for spec in p["specimens"]:
+        spec["source_status"] = "qualified"
+        spec["source_authority_sha256"] = digest(spec["id"])
+    example = p["work"][1]["input"]["examples"][0]
+    p["parents"].append({"id": "example-parent", "media_sha256": digest("example media"),
+                         "recording_sha256": digest("example recording"), "split": "authored",
+                         "clearance_sha256": None})
+    p["context_catalog"] = [{"id": example["id"], "parent": "example-parent", "owner": "example-owner",
+                             "direction": "ja-en", "source_sha256": digest(example["source"]),
+                             "target_sha256": digest(example["target"]),
+                             "authority_sha256": example["authority_sha256"]}]
+    return validate(p)
+
+
+def approval(plan):
+    from scripts.capability_eval import configuration_sha256, registry_sha256
+    cfg = configuration_sha256(plan)
+    reg = registry_sha256(plan)
+    holdout = plan["phase"] == "holdout"
+    return {"phase": plan["phase"], "plan_sha256": digest(plan),
+            "configuration_sha256": cfg, "selection_sha256": plan["selection_sha256"],
+            "registry_sha256": reg,
+            "validation_plan_sha256": digest("separate validation plan") if holdout else None,
+            "validation_review_sha256": digest("independent validation review") if holdout else None,
+            "validation_configuration_sha256": cfg if holdout else None,
+            "validation_selection_sha256": plan["selection_sha256"] if holdout else None,
+            "validation_registry_sha256": reg if holdout else None}
+
+
+def test_phase_isolation_and_holdout_admission(plan, root, monkeypatch):
+    import scripts.capability_eval as module
+    p = natural_plan(plan, "holdout")
+    mixed = copy.deepcopy(p)
+    mixed["parents"][0]["split"] = "validation"
+    with pytest.raises(ValueError, match="specimen_phase_mismatch"):
+        validate(mixed)
+    fake = adapters(p)
+    monkeypatch.setattr(module, "verify_execution_source", lambda *_: None)
+    with pytest.raises(ValueError, match="evaluation_admission_required"):
+        run(p, digest(p), root, fake)
+    record = approval(p)
+    bad = {**record, "validation_configuration_sha256": digest("different model or settings")}
+    with pytest.raises(ValueError, match="holdout_validation_freeze_mismatch"):
+        run(p, digest(p), root, fake, admission=bad, admission_sha256=digest(bad))
+    with pytest.raises(ValueError, match="evaluation_admission_required"):
+        run(p, digest(p), root, fake, admission=record, admission_sha256=digest("unapproved"))
+    assert not any(a.calls for a in fake.values())
+    assert not (root / "journal.sqlite").exists()
+    run(p, digest(p), root, fake, admission=record, admission_sha256=digest(record))
+    assert sum(len(a.calls) for a in fake.values()) == 4
+
+
+def test_context_catalog_rejects_holdout_and_payload_drift(plan):
+    p = natural_plan(plan)
+    bad = copy.deepcopy(p)
+    bad["parents"][-1].update(split="holdout", clearance_sha256=digest("clearance"))
+    with pytest.raises(ValueError, match="context_split_provenance"):
+        validate(bad)
+    bad = copy.deepcopy(p)
+    bad["work"][1]["input"]["examples"][0]["target"] = "different target"
+    with pytest.raises(ValueError, match="context_provenance_mismatch"):
+        validate(bad)
+    bad = copy.deepcopy(p)
+    bad["context_catalog"][0]["source_sha256"] = digest(p["specimens"][0]["owners"][0]["source"])
+    with pytest.raises(ValueError, match="context_reference_leakage"):
+        validate(bad)
+    bad = copy.deepcopy(p)
+    bad["context_catalog"] = []
+    with pytest.raises(ValueError, match="context_provenance_mismatch"):
+        validate(bad)
+
+
+def test_execution_gate_precedes_any_call_or_journal(plan, root, monkeypatch):
+    import scripts.capability_eval as module
+    p = natural_plan(plan)
+    record = approval(p)
+    fake = adapters(p)
+    def reject(*_):
+        raise ValueError("execution_head_mismatch")
+    monkeypatch.setattr(module, "verify_execution_source", reject)
+    with pytest.raises(ValueError, match="execution_head_mismatch"):
+        run(p, digest(p), root, fake, admission=record, admission_sha256=digest(record))
+    assert not any(a.calls for a in fake.values())
+    assert not (root / "journal.sqlite").exists()
+
+
+def test_exact_git_source_real_fixture(tmp_path):
+    import subprocess
+    from scripts.capability_eval import verify_git_source
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(tmp_path), *args],
+                                       text=True, stderr=subprocess.DEVNULL).strip()
+    git("init", "-q")
+    src = tmp_path / "scripts"
+    src.mkdir()
+    path = src / "example.py"
+    path.write_text("x = 1\n")
+    git("add", "scripts/example.py")
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+        "commit", "-qm", "fixture")
+    head = git("rev-parse", "HEAD")
+    verify_git_source(tmp_path, head, [path])
+    with pytest.raises(ValueError, match="execution_head_mismatch"):
+        verify_git_source(tmp_path, "0"*40, [path])
+    path.write_text("x = 2\n")
+    with pytest.raises(ValueError, match="execution_source_dirty"):
+        verify_git_source(tmp_path, head, [path])
+    path.write_text("x = 1\n")
+    untracked = src / "untracked.py"
+    untracked.write_text("x = 3\n")
+    with pytest.raises(ValueError, match="execution_source_dirty"):
+        verify_git_source(tmp_path, head, [path])
+    untracked.unlink()
+    outside = tmp_path.parent / "outside.py"
+    outside.write_text("x = 4\n")
+    with pytest.raises(ValueError, match="execution_source_path"):
+        verify_git_source(tmp_path, head, [outside])
+
+
+def test_resume_rejects_changed_approval(plan, root, monkeypatch):
+    import scripts.capability_eval as module
+    p = natural_plan(plan, "holdout")
+    fake = adapters(p)
+    monkeypatch.setattr(module, "verify_execution_source", lambda *_: None)
+    record = approval(p)
+    run(p, digest(p), root, fake, admission=record, admission_sha256=digest(record))
+    changed = {**record, "validation_review_sha256": digest("different review")}
+    with pytest.raises(ValueError, match="journal_admission_mismatch"):
+        run(p, digest(p), root, fake, admission=changed, admission_sha256=digest(changed))
+    assert sum(len(a.calls) for a in fake.values()) == 4
+
+
+def successful_receipt(plan, row):
+    req, mapping = request_for(plan, row)
+    fake = Fake(next(a for a in plan["adapters"] if a["id"] == row["adapter"]))
+    native = fake.execute([(row["id"], req)])[row["id"]]
+    # Synthetic receipt shape to exercise assessment; never live evidence.
+    native["response_boundary"] = "normalized"
+    config = next(a for a in plan["adapters"] if a["id"] == row["adapter"])
+    receipt = {"id": row["id"], "plan_sha256": digest(plan), "state": "succeeded",
+               "detail": {"adapter_sha256": digest(config), "request": req,
+                          "request_sha256": digest(req), "option_mapping": mapping,
+                          "receipt": native, "response_sha256": digest(native["response"])}}
+    receipt["receipt_sha256"] = digest(receipt)
+    return receipt
+
+
+def assessment_records(plan):
+    return {"plan_sha256": digest(plan), "assessments": [], "passages": [], "decisions": []}
+
+
+def test_assessment_coverage_and_atomic_choice(plan):
+    p = natural_plan(plan)
+    # Three different denominators: multi-owner generation, a single atomic
+    # comparator choice, and unrecorded planned work.
+    receipts = {r["id"]: successful_receipt(p, r) for r in p["work"] if r["id"] in {"riva-2", "ninfer-0"}}
+    rec = assessment_records(p)
+    summary = assessment_summary(p, digest(p), rec, receipts)
+    by = {(g["adapter"], g["direction"]): g["counts"] for g in summary}
+    assert by["riva", "fr-en"]["missing_owner_assessments"] == 2
+    assert by["riva", "fr-en"]["missing_passages"] == 1
+    assert by["ninfer", "fr-en"]["missing_atomic_decisions"] == 1
+    assert by["riva", "zh-en"]["work_unrecorded"] == 1
+    base = {"authority_sha256": digest("fixture authority")}
+    riva = {**base, "work_id": "riva-2", "receipt_sha256": receipts["riva-2"]["receipt_sha256"]}
+    rec["assessments"] = [{**riva, "owner": "owner-2", "status": "adequate", "errors": []}]
+    rec["passages"] = [{**riva, "status": "material_error", "errors": ["omission"]}]
+    decision = {**base, "work_id": "ninfer-0", "receipt_sha256": receipts["ninfer-0"]["receipt_sha256"],
+                "option_assessment_sha256": digest("fixture independently assessed alternatives"),
+                "preference": "both_bad"}
+    rec["decisions"] = [decision]
+    summary = assessment_summary(p, digest(p), rec, receipts)
+    by = {(g["adapter"], g["direction"]): g["counts"] for g in summary}
+    assert by["riva", "fr-en"]["assessed_owners"] == 1
+    assert by["riva", "fr-en"]["missing_owner_assessments"] == 1
+    assert by["riva", "fr-en"]["passage_material_error"] == 1
+    assert by["ninfer", "fr-en"]["planned_owner_observations"] == 2
+    assert by["ninfer", "fr-en"]["planned_atomic_decisions"] == 1
+    assert by["ninfer", "fr-en"]["preference_incorrect"] == 1
+    assert by["ninfer", "fr-en"]["false_accept_both_bad"] == 1
+    rec["decisions"].append(decision)
+    with pytest.raises(ValueError, match="duplicate_or_invalid_decision"):
+        assessment_summary(p, digest(p), rec, receipts)
+
+
+def test_assessment_receipt_rebinding_rejected(plan):
+    p = natural_plan(plan)
+    row = p["work"][-1]
+    receipt = successful_receipt(p, row)
+    receipt["detail"]["option_mapping"] = dict(reversed(list(receipt["detail"]["option_mapping"].items())))
+    # Reversal of insertion order alone is not a different mapping.
+    receipt["detail"]["option_mapping"] = {"A": receipt["detail"]["option_mapping"]["B"],
+                                          "B": receipt["detail"]["option_mapping"]["A"]}
+    receipt["receipt_sha256"] = digest({k:v for k,v in receipt.items() if k != "receipt_sha256"})
+    with pytest.raises(ValueError, match="assessment_request_binding"):
+        assessment_summary(p, digest(p), assessment_records(p), {row["id"]: receipt})
+
+
+def test_assessment_repeat_not_independent_owner_count(plan):
+    p = natural_plan(plan)
+    repeat = {**p["work"][-1], "id": "ninfer-repeat", "repeat": 1}
+    p["work"].append(repeat)
+    result = assessment_summary(p, digest(p), assessment_records(p), {})
+    pair = next(g["counts"] for g in result if g["task"] == "pairwise")
+    assert pair["planned_atomic_decisions"] == 2
+    assert pair["distinct_planned_units"] == 1
+    assert pair["distinct_planned_owners"] == 2
+    assert pair["planned_owner_observations"] == 4
+
+
+def test_pairwise_option_order_not_second_opportunity(plan):
+    row = copy.deepcopy(plan["work"][-1])
+    row["id"] = "duplicate-reordered"
+    row["input"]["alternatives"].reverse()
+    plan["work"].append(row)
+    with pytest.raises(ValueError, match="duplicate_work"):
+        validate(plan)

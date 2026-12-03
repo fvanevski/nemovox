@@ -6,6 +6,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from contextlib import contextmanager
+from copy import deepcopy
+import inspect
+import subprocess
+import sys
 import fcntl
 import hashlib
 import json
@@ -30,6 +34,9 @@ METRICS = ("input_tokens", "output_tokens", "thinking_tokens", "cache_tokens",
            "wall_s", "load_s", "infer_s", "release_s", "peak_alloc_mib",
            "peak_resident_mib", "ttft_s", "jit_s", "draft_acceptance")
 TERMINAL = {"succeeded", "failed", "interrupted", "ineligible"}
+PHASE_SPLITS = {"development": {"authored", "exposed"},
+                "validation": {"validation"}, "holdout": {"holdout"}}
+ASSESSMENT_STATUS = {"adequate", "material_error", "unknown"}
 
 
 def require(ok, code):
@@ -124,8 +131,13 @@ def allocation(rows, owners):
 
 
 def validate(plan):
-    keys(plan, "schema code_sha purpose blind_seed selection_sha256 parents specimens adapters work")
+    require(isinstance(plan, dict), "invalid_plan")
+    evaluation = plan.get("purpose") == "evaluation"
+    keys(plan, "schema code_sha purpose blind_seed selection_sha256 parents specimens adapters work"
+         + (" phase policy_sha256 context_catalog" if evaluation else ""))
     require(plan["schema"] == SCHEMA and hexid(plan["code_sha"], 40), "plan_identity")
+    if evaluation:
+        require(plan["phase"] in PHASE_SPLITS and hexid(plan["policy_sha256"]), "evaluation_phase")
     require(plan["purpose"] in {"preflight", "evaluation"} and hexid(plan["blind_seed"])
             and hexid(plan["selection_sha256"]), "plan_policy")
     parents = unique(plan["parents"])
@@ -150,6 +162,8 @@ def validate(plan):
         require(spec["parent"] in parents and spec["direction"] in DIRECTIONS, "specimen_identity")
         require(spec["source_status"] in {"qualified", "unknown", "authored"}, "source_status")
         split = parents[spec["parent"]]["split"]
+        if evaluation:
+            require(split in PHASE_SPLITS[plan["phase"]], "specimen_phase_mismatch")
         require((spec["source_status"] == "authored") == (split == "authored"), "authored_split")
         require((hexid(spec["source_authority_sha256"]) if spec["source_status"] == "qualified"
                  else spec["source_authority_sha256"] is None), "source_authority")
@@ -161,6 +175,25 @@ def validate(plan):
             k = (spec["parent"], owner["id"])
             require(k not in owner_keys, "duplicate_owner")
             owner_keys.add(k)
+    # Target-bearing few-shot examples are independently admitted development
+    # material, never natural validation/holdout references. Other context
+    # types require their own prospective native contract, not this loophole.
+    catalog = {}
+    if evaluation:
+        catalog = unique(plan["context_catalog"])
+        seen_context = set()
+        target_source_hashes = {digest(o["source"]) for s in specimens.values() for o in s["owners"]}
+        for ex in catalog.values():
+            keys(ex, "id parent owner direction source_sha256 target_sha256 authority_sha256")
+            require(ex["parent"] in parents and parents[ex["parent"]]["split"] in
+                    PHASE_SPLITS["development"], "context_split_provenance")
+            require(ident(ex["owner"]) and ex["direction"] in DIRECTIONS and
+                    all(hexid(ex[k]) for k in ("source_sha256", "target_sha256", "authority_sha256")),
+                    "context_catalog_identity")
+            identity = (ex["parent"], ex["owner"])
+            require(identity not in seen_context and identity not in owner_keys
+                    and ex["source_sha256"] not in target_source_hashes, "context_reference_leakage")
+            seen_context.add(identity)
     adapters = unique(plan["adapters"])
     for adapter in adapters.values():
         keys(adapter, "id tasks identity settings")
@@ -205,12 +238,21 @@ def validate(plan):
                         "context_authority")
                 require(ex["id"] not in owners and ex["source"] not in
                         [o["source"] for o in spec["owners"]], "context_reference_leakage")
+                if evaluation:
+                    admitted = catalog.get(ex["id"])
+                    require(admitted is not None and admitted["direction"] == spec["direction"]
+                            and admitted["parent"] != spec["parent"]
+                            and admitted["source_sha256"] == digest(ex["source"])
+                            and admitted["target_sha256"] == digest(ex["target"])
+                            and admitted["authority_sha256"] == ex["authority_sha256"],
+                            "context_provenance_mismatch")
         elif task == "pairwise":
             keys(inp, "alternatives")
             alternatives = unique(inp["alternatives"])
             require(len(alternatives) == 2, "two_alternatives")
             for alt in alternatives.values():
                 keys(alt, "id allocation")
+                require(alt["id"] not in CHOICES, "reserved_option_id")
                 allocation(alt["allocation"], owners)
         elif task in {"scalar_qe", "edit"}:
             keys(inp, "hypothesis")
@@ -220,10 +262,96 @@ def validate(plan):
             require(text(inp["observation"]), "observation_required")
         else:
             keys(inp, "")
-        k = (row["specimen"], row["adapter"], task, row["repeat"], digest(inp))
+        # Alternative ordering is not a different opportunity; option
+        # counterbalancing is controlled only by the declared repeat.
+        normalized = ({"alternatives": sorted(inp["alternatives"], key=lambda x: x["id"])}
+                      if task == "pairwise" else inp)
+        k = (row["specimen"], row["adapter"], task, row["repeat"], digest(normalized))
         require(k not in seen, "duplicate_work")
         seen.add(k)
     return plan
+
+
+def configuration_sha256(plan):
+    """Frozen model/configuration/policy identity; no holdout source or labels."""
+    return digest({"code_sha": plan["code_sha"], "policy_sha256": plan["policy_sha256"],
+                   "blind_seed": plan["blind_seed"],
+                   "adapters": sorted(plan["adapters"], key=lambda a: a["id"])})
+
+
+def registry_sha256(plan):
+    return digest({"parents": sorted(plan["parents"], key=lambda p: p["id"]),
+                   "context_catalog": sorted(plan["context_catalog"], key=lambda e: e["id"])})
+
+
+def verify_admission(plan, expected, admission, approved_sha256):
+    """The digest is supplied by Central from a separate approved record.
+
+    A matching digest proves binding, not the reviewer's identity or actual
+    independence. The external authorization and private source/clearance
+    documents must be adjudicated before the digest is supplied to execution.
+    """
+    require(hexid(approved_sha256) and isinstance(admission, dict)
+            and digest(admission) == approved_sha256, "evaluation_admission_required")
+    keys(admission, "phase plan_sha256 selection_sha256 registry_sha256 configuration_sha256 "
+         "validation_plan_sha256 validation_review_sha256 validation_configuration_sha256 "
+         "validation_selection_sha256 validation_registry_sha256")
+    require(admission["phase"] == plan["phase"] and admission["plan_sha256"] == expected
+            and admission["selection_sha256"] == plan["selection_sha256"]
+            and admission["registry_sha256"] == registry_sha256(plan)
+            and admission["configuration_sha256"] == configuration_sha256(plan),
+            "evaluation_admission_mismatch")
+    prior = ("validation_plan_sha256", "validation_review_sha256",
+             "validation_configuration_sha256", "validation_selection_sha256",
+             "validation_registry_sha256")
+    if plan["phase"] == "holdout":
+        require(all(hexid(admission[k]) for k in prior)
+                and admission["validation_plan_sha256"] != expected
+                and admission["validation_configuration_sha256"] == admission["configuration_sha256"]
+                and admission["validation_selection_sha256"] == admission["selection_sha256"]
+                and admission["validation_registry_sha256"] == admission["registry_sha256"],
+                "holdout_validation_freeze_mismatch")
+    else:
+        require(all(admission[k] is None for k in prior), "unexpected_validation_release")
+
+
+def verify_git_source(root, expected, paths):
+    """Authenticate actual tracked bytes and exact checkout identity."""
+    root = Path(root).resolve(strict=True)
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(root), *args],
+                                       stderr=subprocess.DEVNULL, text=True).strip()
+    try:
+        require(Path(git("rev-parse", "--show-toplevel")).resolve() == root
+                and git("rev-parse", "HEAD") == expected, "execution_head_mismatch")
+        require(not git("status", "--porcelain=v1", "--untracked-files=no")
+                and not git("status", "--porcelain=v1", "--untracked-files=all", "--", "src", "scripts"),
+                "execution_source_dirty")
+        for path in paths:
+            path = Path(path).absolute()
+            require(path.resolve(strict=True) == path and path.is_file()
+                    and path.is_relative_to(root), "execution_source_path")
+            relative = path.relative_to(root).as_posix()
+            require(git("hash-object", "--no-filters", str(path)) ==
+                    git("rev-parse", "--verify", "HEAD:" + relative), "execution_source_blob")
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("execution_source_unverified") from exc
+
+
+def verify_execution_source(plan, adapters):
+    root = Path(__file__).resolve().parents[1]
+    paths = {Path(__file__).absolute()}
+    for adapter in adapters.values():
+        paths.add(Path(inspect.getfile(type(adapter))).absolute())
+        paths.add(Path(inspect.getfile(adapter.execute)).absolute())
+    # Include already imported project modules, catching wrong-worktree imports
+    # rather than trusting the path of the CLI alone.
+    for name, module in list(sys.modules.items()):
+        if name == "scripts" or name.startswith("scripts.") or name == "nvidia_transcribe" or name.startswith("nvidia_transcribe."):
+            location = getattr(module, "__file__", None)
+            if location:
+                paths.add(Path(location).absolute())
+    verify_git_source(root, plan["code_sha"], sorted(paths))
 
 
 def request_for(plan, row):
@@ -286,10 +414,12 @@ def validate_receipt(request, receipt):
 
 
 @contextmanager
-def journal(root, plan, expected):
+def journal(root, plan, expected, *, admission_sha256=None):
     root = private_root(root)
     validate(plan)
     require(hexid(expected) and digest(plan) == expected, "plan_digest_mismatch")
+    require((hexid(admission_sha256) if plan["purpose"] == "evaluation"
+             else admission_sha256 is None), "journal_admission_required")
     old_umask = os.umask(0o077)
     fd = None
     db = None
@@ -310,15 +440,24 @@ def journal(root, plan, expected):
         db.execute("PRAGMA synchronous=FULL")
         db.execute("CREATE TABLE IF NOT EXISTS meta (plan TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS work (id TEXT PRIMARY KEY, state TEXT NOT NULL, receipt TEXT)")
+        if plan["purpose"] == "evaluation":
+            db.execute("CREATE TABLE IF NOT EXISTS admission (sha256 TEXT NOT NULL)")
         with db:
             rows = db.execute("SELECT plan FROM meta").fetchall()
             if not rows:
                 require(db.execute("SELECT count(*) FROM work").fetchone()[0] == 0, "orphan_journal")
                 db.execute("INSERT INTO meta VALUES (?)", (expected,))
+                if plan["purpose"] == "evaluation":
+                    require(not db.execute("SELECT sha256 FROM admission").fetchall(),
+                            "orphan_admission")
+                    db.execute("INSERT INTO admission VALUES (?)", (admission_sha256,))
                 db.executemany("INSERT INTO work VALUES (?, 'pending', NULL)",
                                [(r["id"],) for r in plan["work"]])
             else:
                 require(rows == [(expected,)], "journal_plan_mismatch")
+            if plan["purpose"] == "evaluation":
+                require(db.execute("SELECT sha256 FROM admission").fetchall() == [(admission_sha256,)],
+                        "journal_admission_mismatch")
             actual = db.execute("SELECT id,state,receipt FROM work").fetchall()
             require({r[0] for r in actual} == {r["id"] for r in plan["work"]}, "journal_work_mismatch")
             for row_id, state, receipt in actual:
@@ -351,13 +490,19 @@ def finish(db, plan_sha, row_id, state, detail):
                (state, canonical(obj).decode(), row_id))
 
 
-def run(plan, expected, root, adapters):
+def run(plan, expected, root, adapters, *, admission=None, admission_sha256=None):
     """Adapter interface: identity/settings + execute([(id, request), ...]) -> receipts.
     One admitted batch per adapter; no retry of an attempted batch.
     """
     validate(plan)
+    require(hexid(expected) and digest(plan) == expected, "plan_digest_mismatch")
+    if plan["purpose"] == "evaluation":
+        verify_admission(plan, expected, admission, admission_sha256)
+        verify_execution_source(plan, adapters)
+    else:
+        require(admission is None and admission_sha256 is None, "unexpected_evaluation_admission")
     specs = {x["id"]: x for x in plan["specimens"]}
-    with journal(root, plan, expected) as db:
+    with journal(root, plan, expected, admission_sha256=admission_sha256) as db:
         pending = {r[0] for r in db.execute("SELECT id FROM work WHERE state='pending'")}
         for config in plan["adapters"]:
             rows = [r for r in plan["work"] if r["adapter"] == config["id"] and r["id"] in pending]
@@ -379,7 +524,7 @@ def run(plan, expected, root, adapters):
             requests = {row["id"]: request_for(plan, row) for row in eligible}
             t0 = time.monotonic()
             try:
-                receipts = adapter.execute([(rid, req) for rid, (req, _) in requests.items()])
+                receipts = adapter.execute([(rid, deepcopy(req)) for rid, (req, _) in requests.items()])
                 require(isinstance(receipts, dict) and set(receipts) == set(requests),
                         "batch_receipt_coverage")
             except Exception as exc:
@@ -460,6 +605,7 @@ def matched_cost(db, plan):
     for row in plan["work"]:
         request, _ = request_for(plan, row)
         key = (row["specimen"], row["task"], row["repeat"], digest(request))
+        require(row["adapter"] not in blocks[key], "duplicate_matched_opportunity")
         blocks[key][row["adapter"]] = states[row["id"]]
     groups = defaultdict(lambda: {"matched": 0, "both_succeeded": 0,
                                   "state_pairs": defaultdict(int), "deltas": defaultdict(list)})
@@ -488,49 +634,152 @@ def matched_cost(db, plan):
 
 
 def assessment_summary(plan, expected, records, terminal_receipts):
-    """Independent worksheet aggregation; never called by model adapters.
-    Each assessment binds exact terminal receipt and one owner. No scores from
-    authored/exposed material are pooled with natural splits.
+    """Separate atomic comparisons, passage assessments and owner coverage.
+
+    A missing terminal receipt is unrecorded, not assumed pending or failed.
+    Repetitions are observations, not additional independent owners/units.
     """
     validate(plan)
     require(digest(plan) == expected and plan["purpose"] == "evaluation", "assessment_plan")
-    keys(records, "plan_sha256 assessments")
+    keys(records, "plan_sha256 assessments passages decisions")
     require(records["plan_sha256"] == expected, "assessment_plan")
     rows = {x["id"]: x for x in plan["work"]}
     specs = {x["id"]: x for x in plan["specimens"]}
     parents = {x["id"]: x for x in plan["parents"]}
-    groups = defaultdict(lambda: defaultdict(int))
-    seen = set()
-    for item in records["assessments"]:
-        keys(item, "work_id owner receipt_sha256 authority_sha256 status errors preference")
-        rid = item["work_id"]
-        require(rid in rows and rid in terminal_receipts, "assessment_work")
-        receipt = terminal_receipts[rid]
-        require(receipt["state"] == "succeeded" and receipt["plan_sha256"] == expected
-                and receipt["id"] == rid and receipt["receipt_sha256"] == item["receipt_sha256"]
-                and receipt["receipt_sha256"] == digest({k:v for k,v in receipt.items()
-                                                         if k != "receipt_sha256"})
-                and hexid(item["authority_sha256"]), "assessment_receipt")
-        row = rows[rid]
+    configs = {x["id"]: x for x in plan["adapters"]}
+    require(isinstance(terminal_receipts, dict) and set(terminal_receipts) <= set(rows),
+            "assessment_receipt_coverage")
+    groups = defaultdict(lambda: {"counts": defaultdict(int), "owners": set(), "units": set()})
+    work_groups, successes = {}, {}
+    for rid, row in rows.items():
         spec = specs[row["specimen"]]
-        require(item["owner"] in [x["id"] for x in spec["owners"]], "assessment_owner")
-        key = (rid, item["owner"])
-        require(key not in seen, "duplicate_assessment")
-        seen.add(key)
-        require(item["status"] in {"adequate", "material_error", "unknown"}
-                and isinstance(item["errors"], list) and set(item["errors"]) <= ERRORS
-                and (bool(item["errors"]) == (item["status"] == "material_error")), "assessment_status")
-        group = groups[(row["adapter"], row["task"], spec["direction"], parents[spec["parent"]]["split"])]
-        group[item["status"]] += 1
-        pref = item["preference"]
+        key = (row["adapter"], row["task"], spec["direction"], parents[spec["parent"]]["split"])
+        group = groups[key]
+        work_groups[rid] = group["counts"]
+        counts = group["counts"]
+        owners = [o["id"] for o in spec["owners"]]
+        group["owners"].update((spec["parent"], owner) for owner in owners)
+        normalized = ({"alternatives": sorted(row["input"]["alternatives"], key=lambda a: a["id"])}
+                      if row["task"] == "pairwise" else row["input"])
+        group["units"].add((spec["id"], digest(normalized)))
+        counts["planned_work"] += 1
+        counts["planned_owner_observations"] += len(owners)
+        counts["planned_atomic_decisions" if row["task"] == "pairwise" else "planned_passages"] += 1
+        receipt = terminal_receipts.get(rid)
+        state = "unrecorded"
+        if receipt is not None:
+            keys(receipt, "id plan_sha256 state detail receipt_sha256")
+            state = receipt["state"]
+            require(state in TERMINAL and receipt["plan_sha256"] == expected and receipt["id"] == rid
+                    and receipt["receipt_sha256"] == digest({k: v for k, v in receipt.items()
+                                                             if k != "receipt_sha256"}),
+                    "assessment_receipt")
+        counts["work_" + state] += 1
+        counts["owner_observations_" + state] += len(owners)
+        if state != "succeeded":
+            continue
+        require(spec["source_status"] != "unknown", "assessment_unknown_source")
+        req, mapping = request_for(plan, row)
+        detail = receipt["detail"]
+        keys(detail, "adapter_sha256 request request_sha256 option_mapping receipt response_sha256")
+        require(detail["adapter_sha256"] == digest(configs[row["adapter"]])
+                and detail["request"] == req and detail["request_sha256"] == digest(req)
+                and detail["option_mapping"] == mapping, "assessment_request_binding")
+        validate_receipt(req, detail["receipt"])
+        require(detail["receipt"]["response_boundary"] != "mock"
+                and detail["response_sha256"] == digest(detail["receipt"]["response"]),
+                "assessment_response_binding")
+        successes[rid] = receipt
         if row["task"] == "pairwise":
-            mapping = receipt["detail"]["option_mapping"]
-            require(pref in set(mapping.values()) | (CHOICES - {"A", "B"}) | {None}, "preference_binding")
-            choice = receipt["detail"]["receipt"]["result"]["choice"]
-            actual = mapping.get(choice, choice)
-            group["preference_unknown" if pref is None else
-                  "preference_correct" if pref == actual else "preference_incorrect"] += 1
+            counts["eligible_atomic_decisions"] += 1
+            counts["missing_atomic_decisions"] += 1
+            choice = detail["receipt"]["result"]["choice"]
+            counts["observed_choice_" + (choice if choice not in {"A", "B"} else "option")] += 1
         else:
-            require(pref is None, "unexpected_preference")
-    return [{"adapter": k[0], "task": k[1], "direction": k[2], "split": k[3],
-             "counts": dict(v)} for k,v in sorted(groups.items())]
+            counts["eligible_owner_assessments"] += len(owners)
+            counts["missing_owner_assessments"] += len(owners)
+            counts["eligible_passages"] += 1
+            counts["missing_passages"] += 1
+
+    def bound(item):
+        rid = item["work_id"]
+        require(rid in successes and item["receipt_sha256"] == successes[rid]["receipt_sha256"]
+                and hexid(item["authority_sha256"]), "assessment_receipt")
+        return rid, rows[rid], work_groups[rid]
+
+    def status(item, counts, prefix):
+        require(item["status"] in ASSESSMENT_STATUS and isinstance(item["errors"], list)
+                and len(set(item["errors"])) == len(item["errors"]) and set(item["errors"]) <= ERRORS
+                and bool(item["errors"]) == (item["status"] == "material_error"), "assessment_status")
+        counts[prefix + "_" + item["status"]] += 1
+        for error in item["errors"]:
+            counts[prefix + "_error_" + error] += 1
+
+    seen_owners, seen_passages, seen_decisions = set(), set(), set()
+    for name in ("assessments", "passages", "decisions"):
+        require(isinstance(records[name], list), "assessment_rows")
+    for item in records["assessments"]:
+        keys(item, "work_id owner receipt_sha256 authority_sha256 status errors")
+        rid, row, counts = bound(item)
+        require(row["task"] != "pairwise" and item["owner"] in
+                [o["id"] for o in specs[row["specimen"]]["owners"]], "assessment_owner")
+        key = (rid, item["owner"])
+        require(key not in seen_owners, "duplicate_assessment")
+        seen_owners.add(key)
+        status(item, counts, "owner")
+        counts["assessed_owners"] += 1
+        counts["missing_owner_assessments"] -= 1
+    for item in records["passages"]:
+        keys(item, "work_id receipt_sha256 authority_sha256 status errors")
+        rid, row, counts = bound(item)
+        require(row["task"] != "pairwise" and rid not in seen_passages, "duplicate_or_invalid_passage")
+        seen_passages.add(rid)
+        status(item, counts, "passage")
+        counts["assessed_passages"] += 1
+        counts["missing_passages"] -= 1
+    for item in records["decisions"]:
+        keys(item, "work_id receipt_sha256 authority_sha256 option_assessment_sha256 preference")
+        rid, row, counts = bound(item)
+        require(row["task"] == "pairwise" and rid not in seen_decisions
+                and hexid(item["option_assessment_sha256"]), "duplicate_or_invalid_decision")
+        seen_decisions.add(rid)
+        detail = successes[rid]["detail"]
+        mapping = detail["option_mapping"]
+        pref = item["preference"]
+        require(pref in set(mapping.values()) | (CHOICES - {"A", "B"}) | {None},
+                "preference_binding")
+        choice = detail["receipt"]["result"]["choice"]
+        actual = mapping.get(choice, choice)
+        counts["assessed_atomic_decisions"] += 1
+        counts["missing_atomic_decisions"] -= 1
+        counts["preference_unknown" if pref is None else
+               "preference_correct" if pref == actual else "preference_incorrect"] += 1
+        if pref is not None:
+            category = "decisive" if pref in mapping.values() else pref
+            counts["expected_" + category] += 1
+            if pref == "both_bad" and actual in mapping.values():
+                counts["false_accept_both_bad"] += 1
+            if pref in mapping.values() and actual != pref:
+                counts["missed_decisive_preference"] += 1
+
+    # Explicit zero coverage and absence categories, including groups with no
+    # submitted assessments; never silently shrink the denominator.
+    common = ("assessed_owners", "eligible_owner_assessments", "missing_owner_assessments",
+              "owner_adequate", "owner_material_error", "owner_unknown",
+              "eligible_passages", "assessed_passages", "missing_passages",
+              "passage_adequate", "passage_material_error", "passage_unknown",
+              "eligible_atomic_decisions", "assessed_atomic_decisions", "missing_atomic_decisions",
+              "preference_correct", "preference_incorrect", "preference_unknown")
+    result = []
+    for k, g in sorted(groups.items()):
+        counts = g["counts"]
+        for field in common:
+            counts.setdefault(field, 0)
+        for state in TERMINAL | {"unrecorded"}:
+            counts.setdefault("work_" + state, 0)
+            counts.setdefault("owner_observations_" + state, 0)
+        counts["distinct_planned_owners"] = len(g["owners"])
+        counts["distinct_planned_units"] = len(g["units"])
+        result.append({"adapter": k[0], "task": k[1], "direction": k[2], "split": k[3],
+                       "counts": dict(counts)})
+    return result
