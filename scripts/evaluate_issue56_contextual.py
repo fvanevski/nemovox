@@ -84,7 +84,7 @@ def with_payload(req, data):
 
 def select_owner(req, key):
     """Single-owner diagnostic projection of existing keyed comparison.
-    
+
     Keep all source/primary/proposal rows and advisory fields; demote other
     decision blocks to individual context-only rows. No new ownership.
     This is not a replay of the full historical batch.
