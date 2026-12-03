@@ -387,8 +387,12 @@ def run(plan, expected, root, adapters):
                 with db:
                     for row in eligible:
                         finish(db, expected, row["id"], "failed",
-                               {"reason": type(exc).__name__, "batch_wall_s": time.monotonic()-t0})
-                continue
+                               {"reason": type(exc).__name__, "batch_wall_s": time.monotonic()-t0,
+                                "adapter_sha256": digest(config),
+                                "request_sha256": digest(requests[row["id"]][0])})
+                # A batch may have failed during lifecycle release. Do not
+                # admit another adapter until the operator verifies recovery.
+                break
             with db:
                 for rid, (req, mapping) in requests.items():
                     receipt = receipts[rid]
@@ -441,7 +445,46 @@ def summarize(db, plan):
                        "states": dict(group["states"]), "planned_owner_occurrences": group["owners"],
                        "metrics": measures})
     return {"plan_sha256": digest(plan), "purpose": plan["purpose"], "groups": result,
-            "semantic_outcomes": "NOT_ASSESSED"}
+            "matched_cost": matched_cost(db, plan), "semantic_outcomes": "NOT_ASSESSED"}
+
+
+def matched_cost(db, plan):
+    """Compare only identical frozen task inputs/repeats, never unmatched means."""
+    from itertools import combinations
+
+    specs = {s["id"]: s for s in plan["specimens"]}
+    parents = {p["id"]: p for p in plan["parents"]}
+    states = {rid: (state, json.loads(receipt) if receipt else None)
+              for rid, state, receipt in db.execute("SELECT id,state,receipt FROM work")}
+    blocks = defaultdict(dict)
+    for row in plan["work"]:
+        request, _ = request_for(plan, row)
+        key = (row["specimen"], row["task"], row["repeat"], digest(request))
+        blocks[key][row["adapter"]] = states[row["id"]]
+    groups = defaultdict(lambda: {"matched": 0, "both_succeeded": 0,
+                                  "state_pairs": defaultdict(int), "deltas": defaultdict(list)})
+    for (sid, task, repeat, _), block in blocks.items():
+        spec = specs[sid]
+        for left, right in combinations(sorted(block), 2):
+            group = groups[(left, right, task, spec["direction"], parents[spec["parent"]]["split"])]
+            ls, lr = block[left]
+            rs, rr = block[right]
+            group["matched"] += 1
+            group["state_pairs"][ls + "/" + rs] += 1
+            if ls != "succeeded" or rs != "succeeded":
+                continue
+            group["both_succeeded"] += 1
+            lm = lr["detail"]["receipt"]["metrics"]
+            rm = rr["detail"]["receipt"]["metrics"]
+            for name in METRICS:
+                if lm[name] is not None and rm[name] is not None:
+                    group["deltas"][name].append(rm[name] - lm[name])
+    return [{"left": k[0], "right": k[1], "task": k[2], "direction": k[3], "split": k[4],
+             "matched": g["matched"], "both_succeeded": g["both_succeeded"],
+             "state_pairs": dict(g["state_pairs"]),
+             "right_minus_left": {name: {"n": len(vals), "mean": sum(vals)/len(vals) if vals else None}
+                                  for name in METRICS for vals in [g["deltas"][name]]}}
+            for k,g in sorted(groups.items())]
 
 
 def assessment_summary(plan, expected, records, terminal_receipts):

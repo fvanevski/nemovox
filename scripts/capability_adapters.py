@@ -134,9 +134,9 @@ def binding(inventory, resources_path, binary, binary_sha, lifecycle):
          "activation_precision": None, "kv_precision": None, "context_capacity": 8192}
     q = {"resource_fingerprint": qwen.fingerprint(), "artifact": text_asset,
          "binary_sha256": binary_sha, "argv_sha256": digest(argv), "unit": service.unit,
-         "engine": "ninfer", "device": "cuda:0", "weight_precision": "nvfp4full",
-         "activation_precision": None, "kv_precision": "k8v4", "context_capacity": 262144,
-         "embedded_template": True}
+         "engine": "ninfer", "device": "cuda:0", "declared_weight_precision": "nvfp4full",
+         "activation_precision": None, "historical_kv_precision": "k8v4",
+         "historical_context_capacity": 262144, "embedded_template": True}
     return riva, qwen, r, q, binary, model
 
 
@@ -186,6 +186,8 @@ class RivaAdapter:
                            "response_boundary": "normalized",
                            "metrics": metrics(input_tokens=raw["input_tokens"], wall_s=raw.get("latency_s")),
                            "observed": {"gpu_before": before, "device": native["device_used"],
+                                        "native_request": items[len(output)],
+                                        "worker_sha256": file_sha(worker),
                                         "dtype": native["dtype"], "batch_wall_s": wall,
                                         "batch_load_s": native.get("load_s"),
                                         "batch_infer_s": native.get("infer_s"),
@@ -274,6 +276,7 @@ class NInferAdapter:
                     "observed": {"gpu_before": before, "startup_s": startup,
                                  "binary_sha256": self.identity["binary_sha256"],
                                  "argv_sha256": digest(argv), "invocation": current.get("InvocationID"),
+                                 "native_messages": messages, "response_schema": CHOICE_SCHEMA,
                                  "request_sha256": digest(messages), "schema_sha256": digest(CHOICE_SCHEMA),
                                  "kernel_route": None, "offload": None}}
             release_start = time.monotonic()

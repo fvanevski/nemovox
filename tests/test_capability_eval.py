@@ -84,6 +84,8 @@ def test_missing_receipt_and_wrong_identity(plan, root):
     fake["riva"].execute = lambda batch: {}
     result = run(plan, digest(plan), root, fake)
     assert sum(g["states"].get("failed", 0) for g in result["groups"]) == 3
+    assert sum(g["states"].get("pending", 0) for g in result["groups"]) == 1
+    assert not fake["ninfer"].calls
 
 
 def test_frozen_digest_and_journal_mismatch(plan, root):
@@ -188,3 +190,89 @@ def test_journal_tamper_missing_receipt(plan, root):
 def test_assessment_no_preflight_scoring(plan):
     with pytest.raises(ValueError, match="assessment_plan"):
         assessment_summary(plan, digest(plan), {"plan_sha256": digest(plan), "assessments": []}, {})
+
+
+def test_matched_cost_only_same_request(plan, root):
+    twin = copy.deepcopy(plan["adapters"][0])
+    twin["id"] = "riva-twin"
+    plan["adapters"].append(twin)
+    row = {**plan["work"][0], "id": "twin-0", "adapter": "riva-twin"}
+    plan["work"].append(row)
+    summary = run(plan, digest(plan), root, adapters(plan))
+    pairs = summary["matched_cost"]
+    assert len(pairs) == 1
+    assert pairs[0]["matched"] == 1 and pairs[0]["both_succeeded"] == 1
+    assert pairs[0]["right_minus_left"]["wall_s"] == {"n": 1, "mean": 0}
+    assert pairs[0]["right_minus_left"]["output_tokens"] == {"n": 0, "mean": None}
+
+
+def test_scalar_unknown_not_zero():
+    from scripts.capability_eval import validate_result
+    req = {"task": "scalar_qe", "owners": [{"id": "x", "source": "a"}]}
+    validate_result(req, {"owners": ["x"], "score": None, "direction": "lower_better"})
+    with pytest.raises(ValueError, match="scalar_binding"):
+        validate_result(req, {"owners": ["x"], "score": float("nan"), "direction": "lower_better"})
+
+
+def test_mocked_riva_native_worker_batch(plan, monkeypatch):
+    import contextlib
+    from types import SimpleNamespace
+    import scripts.capability_adapters as module
+    cfg = plan["adapters"][0]
+    identity = {"artifact": {}, "runtime": {"test": True}, "worker_python_sha256": "a"*64}
+    res = SimpleNamespace(worker_python="/worker", name="riva", checkpoint_path="/model")
+    calls = []
+    monkeypatch.setattr(module, "verify_asset", lambda _: None)
+    monkeypatch.setattr(module, "worker_runtime", lambda _: identity["runtime"])
+    monkeypatch.setattr(module, "file_sha", lambda _: "a"*64)
+    monkeypatch.setattr(module, "gpu", lambda _: {"compute_capability": "12.0"})
+    @contextlib.contextmanager
+    def lease(**kwargs):
+        calls.append("enter")
+        try:
+            yield
+        finally:
+            calls.append("exit")
+    def worker(args, **kwargs):
+        payload = json.loads(kwargs["input"])
+        assert payload["device"] == "cuda:0" and payload["max_new_tokens"] == 128
+        assert kwargs["env"]["HF_HUB_OFFLINE"] == "1"
+        return SimpleNamespace(stdout=json.dumps({
+            "status": "ok", "device_used": "cuda:0", "dtype": "torch.bfloat16",
+            "results": [{"utterance_id": item["utterance_id"], "translated_text": "sample",
+                         "input_tokens": 12, "latency_s": 1,
+                         "context_example_ids": [e["id"] for e in item["context_examples"]]}
+                        for item in payload["items"]]}))
+    monkeypatch.setattr(module.subprocess, "run", worker)
+    batch = [(row["id"], request_for(plan, row)[0]) for row in plan["work"][:3]]
+    adapter = module.RivaAdapter(res, identity, cfg["settings"], SimpleNamespace(worker=lease))
+    results = adapter.execute(batch)
+    assert calls == ["enter", "exit"] and list(results) == [rid for rid, _ in batch]
+    assert results["riva-1"]["observed"]["native_request"]["context_examples"]
+    assert results["riva-2"]["result"]["owners"] == ["owner-2", "owner-3"]
+    assert results["riva-0"]["metrics"]["output_tokens"] is None
+    def wrong_device(args, **kwargs):
+        reply = worker(args, **kwargs)
+        native = json.loads(reply.stdout)
+        native["device_used"] = "cpu"
+        return SimpleNamespace(stdout=json.dumps(native))
+    monkeypatch.setattr(module.subprocess, "run", wrong_device)
+    with pytest.raises(ValueError, match="riva_actual_runtime"):
+        adapter.execute(batch)
+
+
+def test_ninfer_busy_service_never_acquired(plan, monkeypatch):
+    import scripts.capability_adapters as module
+    from types import SimpleNamespace
+    cfg = plan["adapters"][1]
+    identity = {"artifact": {}, "unit": "unit", "binary_sha256": "a"*64,
+                "argv_sha256": digest(["binary", "model"])}
+    monkeypatch.setattr(module, "verify_asset", lambda _: None)
+    monkeypatch.setattr(module, "file_sha", lambda _: "a"*64)
+    monkeypatch.setattr(module, "unit_argv", lambda _: ["binary", "model"])
+    monkeypatch.setattr(module, "_owned", lambda *_: True)
+    monkeypatch.setattr(module, "_unit", lambda _: {"ActiveState": "active"})
+    lifecycle = SimpleNamespace(endpoint=lambda _: pytest.fail("acquired busy service"))
+    adapter = module.NInferAdapter(SimpleNamespace(), identity, cfg["settings"], lifecycle, "binary", "model")
+    with pytest.raises(ValueError, match="busy_or_unowned_service"):
+        adapter.execute([])
