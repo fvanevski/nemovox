@@ -219,10 +219,10 @@ def stage_projection(root):
             "admitted","owned_workload_started","unknown_seen")}
     return out
 
-def reason_summary(plan,root):
+def reason_summary(plan,root,*,basalt_root=None):
     items=plan["requests"];by_model={};arms={}
     for m in ("ninfer","basalt"):
-        d=root/m
+        d=basalt_root if m=="basalt" and basalt_root is not None else root/m
         rows=load_rows(d,items,individual_attempts=True);by_model[m]=rows
         stage=read_private(d/"stage.json") if (d/"stage.json").exists() else None
         if (d/"attempt.json").exists():

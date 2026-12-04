@@ -1,0 +1,28 @@
+{
+  "schema": "nemovox-issue59-c8-basalt-continuation/v1",
+  "prior_head": "8d3e9ed536674941f461d08f423468e05d5dff9e",
+  "prior_release_sha256": "f1524b9ea2ad9f0c303349eb379cf93f2242c7dae379812960f2c114c1913420",
+  "prior_contract_sha256": "6e2351613781596ae5f42e4436cfe616c92f4360a609197184e6527703b02ce5",
+  "prior_archive_sha256": "7f9cc3e8e3801fc0120f24762ae0362bcd1cade777d1ce9150d5289f78324a56",
+  "prior_summary_sha256": "eca363be641ace91f8dd7e0427f52700590559cbd3e1fc517943ec5e7218075b",
+  "plan_sha256": "42a4a2a8a285b85545b3973344bddcf32def65656385b4480ae9937ab9da5d44",
+  "receipt_sets": {
+    "ninfer": "2ccddf563363766656eca6d66d49cb868cbef9184987e17f1397e283312c5b68",
+    "metricx": "a0a1269dce71132d8717f39b127552a5eb48fdec209f8cab0afca62148a470db",
+    "riva": "b150dea53218f83a9839d0fcadabbf3fdeaafbcfc1d69938789ca7efe5a80973"
+  },
+  "config": {
+    "path": "docs/capability-evaluation/ISSUE_59_C8_BASALT_TEXT_CONFIG.json",
+    "bytes": 868,
+    "sha256": "fb2a01abe73611608cf5e9f94509759104f462501a0fd1cc46081df44abbbf0c",
+    "observed_live_sha256": "fb0442929e67a2b450aa09c1ee03c755aee97f43f68e34957592ef477f354b4d",
+    "live_path": "/workspace/basalt/basalt_config.qwen4-baseline.json",
+    "recovery": "Exact original bytes recovered from operator-supplied live config by replacing dynamic with off and removing video-max-tokens line; SHA256 matches original admitted config. Use private absolute config path, no live config write."
+  },
+  "work": {
+    "probe": 4,
+    "authored": 36,
+    "natural": 36
+  },
+  "scope": "Basalt only; reuse exact C8 plan order, settings, prompt, schema, probes and natural gate; all completed arms read-only; no new data, no natural validation/holdout, no production promotion. One optional explicitly justified startup-only retry if zero request attempts and proven owned release/restoration, retained first evidence."
+}
