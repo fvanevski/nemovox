@@ -141,8 +141,9 @@ def binding(inventory, resources_path, binary, binary_sha, lifecycle):
 
 
 class RivaAdapter:
-    def __init__(self, resource, identity, settings, lifecycle):
+    def __init__(self, resource, identity, settings, lifecycle, *, process_runner=None):
         self.resource, self.identity, self.settings, self.lifecycle = resource, identity, settings, lifecycle
+        self.process_runner = process_runner or subprocess.run
 
     def execute(self, batch):
         require(self.settings == {"max_new_tokens": 128}, "riva_settings")
@@ -164,7 +165,7 @@ class RivaAdapter:
         t0 = time.monotonic()
         with self.lifecycle.worker(resource_name=self.resource.name, min_free_vram_mb=12000):
             before = gpu(12000)
-            proc = subprocess.run([self.resource.worker_python, str(worker)],
+            proc = self.process_runner([self.resource.worker_python, str(worker)],
                 input=json.dumps({"model_path": self.resource.checkpoint_path, "device": "cuda:0",
                                   "max_new_tokens": 128, "items": items}, ensure_ascii=False),
                 text=True, capture_output=True, env=env, timeout=300, check=True)

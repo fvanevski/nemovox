@@ -128,7 +128,7 @@ def bootstrap_child(inp,out):
     if payload.get("diagnostic")=="c6-nightly":
         from scripts.capability_c6_runtime import nightly_child
         return nightly_child(payload,out)
-    require(payload["profile"].startswith(("c5-","c6-")),"bootstrap_profile")
+    require(payload["profile"].startswith(("c5-","c6-","c7-")),"bootstrap_profile")
     from scripts.capability_c4_runtime import profile
     p=profile(payload["profile"])
     require(p["backend"]=="docker" and payload["image"]["id"]==p["image_id"],"bootstrap_image")

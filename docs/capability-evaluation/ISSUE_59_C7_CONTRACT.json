@@ -1,0 +1,108 @@
+{
+  "schema": "nemovox-issue59-c7/v1",
+  "prior_head": "1b13e61c7b3286445f69c185bfa6fcb37ede6d4c",
+  "prior_archive_sha256": "4d346335faf7a1701d95106444096b4455f35952d244701c40bed7bbecf586b6",
+  "registry_sha256": "265aaa8d760da7b6df184ac119474010fa9b5199fbedaa2e0a0733430394a0b5",
+  "mapping_sha256": "89755ddba49ba3efbef79a54269d83be6a1e43741309803531386bc3499e7180",
+  "profiles": [
+    {
+      "id": "c7-hy-latest-graph",
+      "model": "hy-mt3-fp8",
+      "backend": "docker",
+      "image": "vllm/vllm-openai:latest",
+      "rope_fix": true,
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      },
+      "image_id": "sha256:0372147e2b3daa1baa5c6aa9b90ae5de2f926e25742650f91fa24dbca9cc645a",
+      "repo_digest": "vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1"
+    },
+    {
+      "id": "c7-plamo-bounded-graph",
+      "model": "plamo-nvfp4",
+      "backend": "host",
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      }
+    }
+  ],
+  "natural_profiles": [
+    {
+      "id": "c7-hy-native-dev",
+      "model": "hy-mt3-fp8",
+      "backend": "host",
+      "rope_fix": true,
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "id": "c7-plamo-native-dev",
+      "model": "plamo-nvfp4",
+      "backend": "host",
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.65,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false
+      }
+    }
+  ],
+  "policy": {
+    "id": "issue59-c7-provisional-mslt-development-v1",
+    "scope": "provisional segment-record development ONLY, not #58 validation/holdout or independent conversation qualification; exact C6 registry and archives, Dev only, up to 40 records per direction per model; no conversation identity inferred",
+    "selection": "complete associated T2/T3 records, strict UTF-16 LE, nonempty equal nonblank line counts, source <=320 characters, reference <=512, reject annotation tags/control characters, retain complete record joined with spaces; deterministic dedup normalized source and audio CRC/size metadata within direction; source-length terciles 14/13/13, deterministic fill from other strata if needed, no replacement after output",
+    "models": "exact C1 Riva BF16 control, accepted C4 native Hy FP8 graph with private exact-preimage overlay, accepted C4 PLaMo default NVFP4 fresh cache, same direct 128 token budget; optional C6 latest image and bounded PLaMo original authored 24 each only after primary workload, no nightly",
+    "gpu": "operator authorizes narrow protected KWin instance corroboration if direct executable readlink EACCES/EPERM, exact same UID/start identity, status capability bit cap_sys_nice only, argv0/name/root-owned non-writable file and getcap corroboration; not direct executable proof; <=1024 MiB, no unknown competing compute, >=24000 MiB, no privilege changes; pre-journal and under lease live check",
+    "assessment": "reference token multiset F1 and character 1..6-gram multiset F1 mean, descriptive only, report successful and all-model matched denominators, blinded owner-private packets, no reviewer substitution, no threshold/selector/production authority",
+    "limits": "no corpus/model/image downloads, test text/audio, natural content/derived translations external export, acquisition, new package, service change, production edits, PR, live replay, natural validation or holdout; no Qwen/MetricX on provisional natural until separate candidate assessment"
+  }
+}

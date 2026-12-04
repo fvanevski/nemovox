@@ -18,7 +18,7 @@ from scripts.capability_acquisition import contract, admitted_metadata, verify_t
 from scripts.capability_adapters import gpu, metrics, file_sha
 from scripts.capability_specialist_contracts import metricx_result
 from scripts.capability_specialist_campaign import make_plan as c3_plan, completion_contract, owned_process, export, FIXTURE
-from scripts.capability_c4_runtime import runtime_identity
+from scripts.capability_c4_runtime import runtime_identity, host_overlay
 from scripts.capability_c5_runtime import (ROOT, bootstrap_image, admitted_bootstrap,
     short_ipc, worker_env, owned_container)
 from scripts.capability_c6_runtime import CONTRACT, c6_contract, DesktopSampler, inspect_nightly
@@ -66,11 +66,12 @@ def verify_release(release,expected,fixture,c,code):
     return out
 
 class C6Adapter:
-    def __init__(self,cfg,artifacts,root,allow_plamo):
+    def __init__(self,cfg,artifacts,root,allow_plamo,*,sampler_factory=DesktopSampler):
         self.identity,self.settings=cfg["identity"],cfg["settings"]
         self.p=self.identity["profile"]
         self.artifacts,self.root,self.allow_plamo=artifacts,root,allow_plamo
         self.lifecycle=ModelLifecycle()
+        self.sampler_factory=sampler_factory
 
     def execute(self,batch):
         p=self.p
@@ -98,6 +99,11 @@ class C6Adapter:
         env=worker_env(root,ipc if host else "/tmp")
         boot=None
         image=None
+        overlay=None
+        if host and p.get("rope_fix"):
+            dest,overlay=host_overlay(root)
+            if dest:
+                env["PYTHONPATH"]=str(dest)+":"+env["PYTHONPATH"]
         if not host:
             boot=admitted_bootstrap(p,self.root)
             image=boot["image"]
@@ -110,13 +116,13 @@ class C6Adapter:
                  "tokenizer_path":self.artifacts["metricx-tokenizer"]["destination"],
                  "publisher_code_approved":self.allow_plamo,"packages":packages,
                  "preflight_path":str(root/"preflight.json"),
-                 "runtime_binding":{"image":image,"bootstrap":boot},
+                 "runtime_binding":{"image":image,"bootstrap":boot,"overlay":overlay},
                  "generation_marker":str(root/"generation-started.json"),
                  "items":[{"id":rid,"request":req} for rid,req in batch]}
         write_private(root/"input.json",payload)
         worker_sha=file_sha(ROOT/"scripts/capability_specialist_worker.py")
         # Bind actual host runtime or immutable image ID before execution.
-        binding={"profile":p["id"],"image":image,"bootstrap":boot,"short_ipc_path":str(ipc) if ipc else "/tmp",
+        binding={"profile":p["id"],"image":image,"bootstrap":boot,"overlay":overlay,"short_ipc_path":str(ipc) if ipc else "/tmp",
                  "host_runtime":runtime_identity(packages) if host else None,
                  "worker_sha256":worker_sha}
         write_private(root/"runtime-binding.json",binding)
@@ -125,7 +131,7 @@ class C6Adapter:
         restored=False
         with self.lifecycle.worker(resource_name="issue59-"+p["id"],min_free_vram_mb=24000):
             before=gpu(24000)
-            sampler=DesktopSampler(root/"gpu-samples.json")
+            sampler=self.sampler_factory(root/"gpu-samples.json")
             failure=None
             try:
                 with sampler:
@@ -184,6 +190,9 @@ class C6Adapter:
                     "rope_proof_required")
             require(proof["base_sha256"]==native["runtime_identity"]["vllm_base_sha256"]
                     and proof["utils_sha256"]==native["runtime_identity"]["vllm_utils_sha256"],"rope_source_binding")
+            if overlay:
+                require(proof["base_sha256"]==overlay["base_sha256"]
+                        and proof["utils_sha256"]==overlay["utils_sha256"],"overlay_source_binding")
         require([r["id"] for r in native["rows"]]==[rid for rid,_ in batch],"result_binding")
         outputs={}
         for (rid,req),row in zip(batch,native["rows"],strict=True):

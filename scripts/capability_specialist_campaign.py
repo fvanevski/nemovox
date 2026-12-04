@@ -95,10 +95,14 @@ def exact_plan(arm,release_path,release_sha):
     return verify_release(release,release_sha,json.loads(FIXTURE.read_text()),
                           completion_contract(),code)[arm]
 
-def owned_process(args,env,log,timeout=1200,*,on_start=None):
+def owned_process(args,env,log,timeout=1200,*,on_start=None,stdin_path=None,stderr_path=None):
     # Dedicated process group, no manual systemd or external process control.
-    with log.open("xb") as f:
-        proc=subprocess.Popen(args,env=env,stdout=f,stderr=subprocess.STDOUT,
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        f=stack.enter_context(log.open("xb"))
+        stdin=stack.enter_context(stdin_path.open("rb")) if stdin_path else None
+        stderr=stack.enter_context(stderr_path.open("xb")) if stderr_path else subprocess.STDOUT
+        proc=subprocess.Popen(args,env=env,stdin=stdin,stdout=f,stderr=stderr,
                               cwd=ROOT,start_new_session=True)
         try:
             if on_start is not None:
