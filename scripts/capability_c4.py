@@ -113,6 +113,7 @@ class C4Adapter:
                  "model_path":self.artifacts[arm]["destination"],
                  "tokenizer_path":self.artifacts["metricx-tokenizer"]["destination"],
                  "publisher_code_approved":self.allow_plamo,"packages":packages,
+                 "preflight_path":str(root/"preflight.json"),
                  "runtime_binding":{"image":image,"overlay":overlay,"cache":cache},
                  "items":[{"id":rid,"request":req} for rid,req in batch]}
         write_private(root/"input.json",payload)
@@ -136,6 +137,10 @@ class C4Adapter:
             require(after["free_mib"]>=before["free_mib"]-512,"specialist_gpu_release_unverified")
         wall=time.monotonic()-t
         native=read_private(root/"output.json")
+        preflight=read_private(root/"preflight.json")
+        require(preflight["input_sha256"]==digest(payload)
+                and preflight["submitted_settings"]==self.settings
+                and preflight["runtime_identity"]==native["runtime_identity"],"worker_preflight_binding")
         require(file_sha(ROOT/"scripts/capability_specialist_worker.py")==worker_sha
                 and native["input_sha256"]==digest(payload) and native["device"]=="cuda:0"
                 and native["compute_capability"]=="12.0" and native["submitted_settings"]==self.settings,
@@ -146,9 +151,11 @@ class C4Adapter:
             require(native["runtime"]==expected
                     and native["runtime_identity"]["python_sha256"]==binding["host_runtime"]["python_sha256"],
                     "host_runtime_receipt")
+        if qe:
+            require(native["tokenizer_proof"]==preflight["tokenizer_proof"],"metricx_preflight_binding")
         if p.get("rope_fix"):
             proof=native["rope_proof"]
-            require(proof["tiny_hunyuan_frequency_and_output_equal"] is True and proof["overflow_guard"] is True,
+            require(proof==preflight["rope_proof"] and proof["tiny_hunyuan_frequency_and_output_equal"] is True and proof["overflow_guard"] is True,
                     "rope_proof_required")
             if overlay:
                 require(proof["base_sha256"]==overlay["base_sha256"] and proof["utils_sha256"]==overlay["utils_sha256"],
@@ -174,15 +181,42 @@ class C4Adapter:
                           "observed":observed}
         return outputs
 
-def fallback_allowed(root):
-    # Require every graph arm's explicit disposition in the private campaign
-    # root. Success in any graph arm excludes compile-only fallback.
+def fallback_allowed(root,plans):
+    import sqlite3
+    from scripts.capability_eval import private_file
+    # Resource restoration is attested by the host; check actual journal
+    # identity and absence of succeeded/running rows, not just summary prose.
     for name in ("hy-host-graph","hy-latest-graph","hy-nightly-graph"):
-        record=read_private(root/name/"disposition.json")
+        armroot=root/name
+        record=read_private(armroot/"disposition.json")
         require(record["profile"]==name and record["state"] in {"failed","blocked","duplicate_image"}
                 and record["resource_restored"] is True,"fallback_not_eligible")
+        path=armroot/"journal.sqlite"
+        if path.exists() or path.is_symlink():
+            plan,approval=plans[name]
+            with sqlite3.connect(private_file(path).as_uri()+"?mode=ro",uri=True) as db:
+                require(db.execute("SELECT plan FROM meta").fetchall()==[(digest(plan),)]
+                        and db.execute("SELECT sha256 FROM admission").fetchall()==[(digest(approval),)],
+                        "fallback_journal_identity")
+                rows=db.execute("SELECT id,state FROM work").fetchall()
+            require({rid for rid,_ in rows}=={w["id"] for w in plan["work"]}
+                    and all(state in {"failed","pending","interrupted","ineligible"} for _,state in rows),
+                    "fallback_graph_attempt_succeeded_or_running")
     record=read_private(root/"hy-host-graph"/"disposition.json")
     require(record.get("host_rope_fix_established") is True,"fallback_rope_fix_unverified")
+    proofs=[]
+    for f in (root/"hy-host-graph").glob("worker-*/preflight.json"):
+        proof=read_private(f)
+        payload=read_private(f.parent/"input.json")
+        require(proof["input_sha256"]==digest(payload)
+                and payload["profile"]=="hy-host-graph"
+                and proof["submitted_settings"]==profile("hy-host-graph")["settings"],
+                "fallback_preflight_binding")
+        q=proof["rope_proof"]
+        require(q["tiny_hunyuan_frequency_and_output_equal"] is True and q["overflow_guard"] is True,
+                "fallback_rope_fix_unverified")
+        proofs.append(q)
+    require(len(proofs)==1,"fallback_rope_fix_unverified")
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -223,7 +257,7 @@ def main():
         return 0
     require(args.live and args.metadata and args.output is None,"live_admission")
     if args.arm=="hy-host-compile":
-        fallback_allowed(root.parent)
+        fallback_allowed(root.parent,plans)
     artifacts=admitted_metadata(args.metadata)
     adapter=C4Adapter(plan["adapters"][0],artifacts,root,args.images,args.allow_plamo_publisher_code)
     summary=run(plan,ps,root,{args.arm:adapter},admission=approval,admission_sha256=ads)

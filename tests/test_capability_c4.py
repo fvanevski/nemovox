@@ -81,3 +81,19 @@ def test_container_scope(tmp_path):
     assert "--pull=never" in args and "--network=none" in args and "--read-only" in args
     assert "--privileged" not in args and "--ipc=host" not in args and "-p" not in args
     assert "PATH=/host" not in args and "sha256:"+"a"*64 in args
+
+
+def test_corpus_catalog_does_not_extract(tmp_path):
+    import zipfile
+    from scripts.capability_c4_corpus import catalog
+    p=tmp_path/"fixture.zip"
+    with zipfile.ZipFile(p,"w") as z:
+        z.writestr("dev/sample.wav",b"not audio")
+        z.writestr("test/reference.txt",b"not a reference")
+    result=catalog(p,"1.0")
+    assert result["contents_opened"] is False and result["extensions"]=={".wav":1,".txt":1}
+    assert "dev/sample.wav" not in json.dumps(result)
+    with zipfile.ZipFile(p,"w") as z:
+        z.writestr("../escape",b"x")
+    with pytest.raises(ValueError,match="corpus_member_identity"):
+        catalog(p,"1.0")

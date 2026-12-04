@@ -68,6 +68,12 @@ def translation(payload, torch):
         from scripts.capability_c4_runtime import profile, prove_rope
         p=profile(payload["profile"])
         rope=prove_rope(path,engine_kwargs["max_model_len"]) if p.get("rope_fix") else None
+        from scripts.capability_c4_runtime import runtime_identity
+        # A graph-initialization failure must still leave actual pre-inference
+        # source/runtime proof in the owned private worker directory.
+        write_private(Path(payload["preflight_path"]),
+                      {"input_sha256":digest(payload),"runtime_identity":runtime_identity(payload["packages"]),
+                       "rope_proof":rope,"submitted_settings":payload["settings"]})
     else:
         rope=None
     config=json.loads((Path(path)/"config.json").read_text())
@@ -161,6 +167,11 @@ def qe(payload, torch):
     sp=spm.SentencePieceProcessor(model_file=str(Path(payload["tokenizer_path"])/"spiece.model"))
     entries=[metricx_request(x["request"]) for x in payload["items"]]
     token_proof=verify_metricx_tokenizer(tokenizer,sp,entries)
+    if "profile" in payload:
+        from scripts.capability_c4_runtime import runtime_identity
+        write_private(Path(payload["preflight_path"]),
+                      {"input_sha256":digest(payload),"runtime_identity":runtime_identity(payload["packages"]),
+                       "tokenizer_proof":token_proof,"submitted_settings":payload["settings"]})
     model,info=MT5ForConditionalGeneration.from_pretrained(
         path,local_files_only=True,use_safetensors=False,weights_only=True,
         trust_remote_code=False,dtype=torch.bfloat16,output_loading_info=True)

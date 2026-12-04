@@ -47,16 +47,6 @@ def patch_sources(base,utils):
     u=utils.decode()
     b=replace_once(b,"    can_enable_torch_compile,\n","    can_enable_torch_compile,\n    disable_noop_dynamic_rope,\n")
     b=replace_once(b,"        self.pipeline_parallel()\n","        self.pipeline_parallel()\n        disable_noop_dynamic_rope(self.model.get_decoder(), vllm_config)\n")
-    old='''def can_enable_torch_compile(vllm_config: "VllmConfig") -> bool:
-    """Callable to be passed to @support_torch_compile's enable_if argument.
-
-    Defaults to True but is disabled in the following situations:
-
-    - The model uses dynamic rope scaling.
-    """
-    text_config = vllm_config.model_config.hf_config.get_text_config()
-    # Dynamic rope scaling is not compatible with torch.compile
-    return all(rp["rope_type"] != "dynamic" for rp in iter_rope_parameters(text_config))'''
     # Use exact preimage digest plus function boundary; docstring backticks
     # differ from the displayed excerpt. Replace only this final function.
     marker='def can_enable_torch_compile(vllm_config: "VllmConfig") -> bool:'
@@ -193,7 +183,7 @@ def snapshot_images(path):
     for tag in IMAGE_TAGS:
         try:
             rows[tag]=image_record(tag)
-        except (subprocess.SubprocessError,ValueError,KeyError):
+        except (OSError,subprocess.SubprocessError,ValueError,KeyError):
             rows[tag]={"tag":tag,"unavailable":True}
     write_private(path,{"schema":"nemovox-c4-local-images/v1","images":rows})
 
@@ -203,6 +193,9 @@ def pinned_image(path,tag):
             "image_snapshot")
     record=snap["images"][tag]
     require(not record.get("unavailable") and record["tag"]==tag,"local_image_unavailable")
+    if tag==IMAGE_TAGS[1]:
+        stable=snap["images"][IMAGE_TAGS[0]]
+        require(stable.get("id")!=record["id"],"duplicate_local_image")
     # No retag/pull; same ID currently reachable from the admitted tag.
     require(image_record(tag)==record,"image_snapshot_drift")
     return record
@@ -256,6 +249,8 @@ def owned_container(record,root,assets,env,log,timeout=1200):
 
 def seed_plamo_cache(home,driver):
     require(driver=="620.73.04","cache_driver_drift")
+    require(file_sha(sys.executable)=="93a93f4c8af5ae6f127fb0310f923d5fab89eb7257a0b801eec2e44b3f199840",
+            "cache_interpreter_drift")
     p=C2_CACHE
     require(p.resolve()==p and p.is_file() and not p.is_symlink(),"c2_cache_missing")
     st=p.stat()
