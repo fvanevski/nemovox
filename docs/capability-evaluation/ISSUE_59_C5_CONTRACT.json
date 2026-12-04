@@ -1,0 +1,93 @@
+{
+  "schema": "nemovox-issue59-c5/v1",
+  "prior_head": "f4b078ac3a3f1729424de65026e7ba98a5059981",
+  "prior_archive_sha256": "d83f37ba71f3aa5b12691b8d9395fc80e047da9276a16016aa69067ec0eb037d",
+  "profiles": [
+    {
+      "id": "c5-hy-latest-graph",
+      "model": "hy-mt3-fp8",
+      "backend": "docker",
+      "image": "vllm/vllm-openai:latest",
+      "rope_fix": true,
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      },
+      "image_id": "sha256:0372147e2b3daa1baa5c6aa9b90ae5de2f926e25742650f91fa24dbca9cc645a",
+      "repo_digest": "vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1"
+    },
+    {
+      "id": "c5-hy-nightly-graph",
+      "model": "hy-mt3-fp8",
+      "backend": "docker",
+      "image": "vllm/vllm-openai:nightly",
+      "rope_fix": true,
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      },
+      "image_id": "sha256:5e9fa0c61d2da6ee3490e797d3fae12bf00f2ea47c1ab33effa05742d82739ab",
+      "repo_digest": "vllm/vllm-openai@sha256:4d062f862c8e905f99e5a0927d2833d042982e39e0ae2287b50e2500d0532cca"
+    },
+    {
+      "id": "c5-plamo-bounded-graph",
+      "model": "plamo-nvfp4",
+      "backend": "host",
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      }
+    }
+  ],
+  "policy": {
+    "id": "issue59-c5-runtime-closeout-v1",
+    "scope": "24 original C1 requests per profile; operational continuity only; no new independent semantic specimens",
+    "hy": "same existing FP8 artifact and C4 host graph settings; two C4-attested immutable official images; CPU bootstrap exact interpreter and source; upstream helper or exact-preimage private backport only; numerical proof before LLM allocation",
+    "plamo": "one cold bounded graph profile; same C2/C4 artifact and input; 0.45 memory target, 2048 batched tokens, capture sizes 1/2/4; no incompatible cache seed or repeat cold baseline",
+    "telemetry": "one-second device and compute-process sampling integrated under cooperative lease; actual PID ownership where demonstrable; preserve raw private samples; unknown explicit",
+    "recovery": "at most two CPU bootstrap attempts per image before inference journal; no live replay, no unknown-inference retry; short owned IPC path independent of durable cache/evidence",
+    "limits": "no new model or image acquisition, installs, production changes, natural inference or holdout; separately operator-authorized MSLT intake only"
+  }
+}

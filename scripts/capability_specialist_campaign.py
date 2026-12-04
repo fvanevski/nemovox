@@ -95,12 +95,14 @@ def exact_plan(arm,release_path,release_sha):
     return verify_release(release,release_sha,json.loads(FIXTURE.read_text()),
                           completion_contract(),code)[arm]
 
-def owned_process(args,env,log,timeout=1200):
+def owned_process(args,env,log,timeout=1200,*,on_start=None):
     # Dedicated process group, no manual systemd or external process control.
     with log.open("xb") as f:
         proc=subprocess.Popen(args,env=env,stdout=f,stderr=subprocess.STDOUT,
                               cwd=ROOT,start_new_session=True)
         try:
+            if on_start is not None:
+                on_start(proc.pid)
             rc=proc.wait(timeout=timeout)
             require(rc==0,"specialist_worker_exit")
         finally:

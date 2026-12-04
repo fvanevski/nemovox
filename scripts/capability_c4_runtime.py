@@ -30,6 +30,9 @@ def c4_contract():
     return json.loads(CONTRACT.read_text(encoding="utf-8"))
 
 def profile(name):
+    if name.startswith("c5-"):
+        from scripts.capability_c5_runtime import c5_contract
+        return next(p for p in c5_contract()["profiles"] if p["id"]==name)
     return next(p for p in c4_contract()["profiles"] if p["id"]==name)
 
 def git_blob(data):
