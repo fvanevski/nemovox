@@ -28,7 +28,7 @@ def test_native_no_tool_or_fallback():
     assert native_answer("codex","gpt-6.2",raw(events))[0]=="{}"
     bad=deepcopy(events);bad[2]["item"]["type"]="command_execution"
     with pytest.raises(ValueError):native_answer("codex","gpt-6.2",raw(bad))
-    agy=[{"event":"init","conversation_id":"t","init":{"model":"gemini-4-neon-medium"}},
+    agy=[{"event":"init","conversation_id":"t","init":{"model":"gemini-4-neon-medium","permission_mode":"request-review"}},
          {"event":"result","result":{"conversation_id":"t","status":"SUCCESS","num_turns":1,"response":"{}"}}]
     assert native_answer("agy","gemini-4-neon-medium",raw(agy))[0]=="{}"
     with pytest.raises(ValueError):native_answer("agy","other",raw(agy))
@@ -71,3 +71,11 @@ def test_missing_not_zero_accuracy():
     g=project({},{"x":{"record_id":"x","batch":"fr-priority"}},{"requests":[]},{},{})
     assert g["fr"]["all"]["source"]=={"missing":1}
     assert g["fr"]["all"]["common_reasoning"]=={}
+
+
+def test_unsafe_native_permission_rejected():
+    from scripts.capability_c9_ai import native_answer
+    events=[{"event":"init","conversation_id":"x","init":{"model":"gemini-4-neon-medium","permission_mode":"always-proceed"}},
+            {"event":"result","result":{"conversation_id":"x","status":"SUCCESS","num_turns":1,"response":"{}"}}]
+    with pytest.raises(ValueError,match="agy_permission_mode"):
+        native_answer("agy","gemini-4-neon-medium","\n".join(json.dumps(x) for x in events))

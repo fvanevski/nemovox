@@ -153,6 +153,8 @@ def native_answer(route,model,stdout):
     init=[e for e in events if e.get("event")=="init"];done=[e for e in events if e.get("event")=="result"]
     require(len(init)==len(done)==1 and events[0]==init[0] and events[-1]==done[0],"agy_terminal")
     require(init[0]["init"].get("model")==model,"agy_model_binding")
+    require(init[0]["init"].get("permission_mode") in {"request-review","strict"},
+            "agy_permission_mode")
     for e in events[1:-1]:
         step=e.get("step_update",{})
         require(e.get("event")=="step_update" and step.get("step_type") in {"user_input","agent_response","checkpoint"}
@@ -191,7 +193,8 @@ def command(identity,prompt_text):
     if identity["route"]=="codex":
         return [exe,"exec","--json","--sandbox","read-only","--skip-git-repo-check","-m",m,
                 "-c",'model_reasoning_effort="medium"',"-"],prompt_text
-    return [exe,"--model",m,"--input-format","stream-json","--output-format","stream-json"], \
+    return [exe,"--model",m,"--effort","medium","--mode","default","--sandbox",
+            "--input-format","stream-json","--output-format","stream-json"], \
         json.dumps({"event":"user","message":{"content":prompt_text}},ensure_ascii=False)+"\n"
 
 def result_record(req,identity,attempt,raw,elapsed,rc):
@@ -228,6 +231,8 @@ def run_batch(d,req,identity,authority_sha):
         if isinstance(raw,bytes):raw=raw.decode(errors="replace")
         if isinstance(err,bytes):err=err.decode(errors="replace")
         rc=124
+    except OSError as exc:
+        raw="";err=type(exc).__name__;rc=125
     exclusive_bytes(d/"native.stdout",raw.encode());exclusive_bytes(d/"native.stderr",err.encode())
     write_private(d/"receipt.json",result_record(req,identity,attempt,raw,time.monotonic()-t,rc))
 
@@ -238,10 +243,18 @@ def load_phase(root,judge,phase,work):
     for name,req in work.items():
         b=d/name
         if not b.exists():states["not_attempted"]+=len(req["items"]);continue
+        if not (b/"attempt.json").exists():
+            states["pre_attempt_incomplete"]+=len(req["items"]);continue
         att=read_private(b/"attempt.json")
         require(identity is not None and att["request_sha256"]==digest(req)
                 and att["prompt_sha256"]==sha(prompt(req).encode())
                 and att["identity_sha256"]==digest(identity),"attempt_identity")
+        if phase=="authored":
+            require(att["authority_sha256"] is None,"authored_authority_boundary")
+        else:
+            authority=root/judge/"authority-private.json"
+            require(att["authority_sha256"]==authorize_natural(authority,identity,contract()),
+                    "processing_authority_drift")
         if not (b/"receipt.json").exists():states["attempted_no_receipt"]+=len(req["items"]);continue
         r=read_private(b/"receipt.json")
         raw=private_file(b/"native.stdout").read_text()
@@ -422,12 +435,18 @@ def main():
     if a.action=="run":
         require(a.execute and a.judge and a.phase and a.model and a.output is None,"execution_arguments")
         j,ph=a.judge,a.phase
+        if ph in {"authored","natural"}:
+            require(not (root/"disputes-private.json").exists(),"primary_frozen")
         identity=bind_route(c,j,a.model);ip=root/j/"identity.json"
         if ip.exists():require(read_private(ip)==identity,"assessor_identity_drift")
         else:write_private(ip,identity)
         auth=None;selected=None
         if ph!="authored":
             auth=authorize_natural(a.authority,identity,c)
+            ap=root/j/"authority-private.json"
+            if ap.exists():require(digest(read_private(ap))==auth,"processing_authority_changed")
+            else:write_private(ap,read_private(a.authority))
+            require(digest(read_private(ap))==auth,"processing_authority_snapshot")
             # Every natural and dispute batch must be admitted for this
             # language by the original public authored diagnostic.
             aw,ak=batch_plan(packets,mapping,j,"authored")
@@ -439,6 +458,9 @@ def main():
                                  "primary_sha256":digest(n)},"dispute_freeze_drift")
                 selected=set(sealed["ids"])
         w,k=batch_plan(packets,mapping,j,ph,selected)
+        # Validate retained attempt/receipt continuity before any further
+        # native work. A terminal or uncertain batch is never resubmitted.
+        _,_,_,_=load_phase(root,j,ph,w)
         for name,req in w.items():
             if ph!="authored" and not gate[req["items"][0]["direction"].split("-")[0]]["gate"]:continue
             d=root/j/ph/name
@@ -446,6 +468,9 @@ def main():
             run_batch(d,req,identity,auth)
             r=read_private(d/"receipt.json")
             if r["state"]=="transport_failed":return 2
+            # A native trace with tool use, unknown events or model/permission
+            # mismatch invalidates execution independence; stop the route.
+            if r["native_metadata"] is None:return 2
         return 0
     require(not a.execute and a.output is not None,"report_only")
     reports,n=primary(root,packets,mapping,plan,c)
