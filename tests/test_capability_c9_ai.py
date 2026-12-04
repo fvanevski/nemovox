@@ -79,3 +79,11 @@ def test_unsafe_native_permission_rejected():
             {"event":"result","result":{"conversation_id":"x","status":"SUCCESS","num_turns":1,"response":"{}"}}]
     with pytest.raises(ValueError,match="agy_permission_mode"):
         native_answer("agy","gemini-4-neon-medium","\n".join(json.dumps(x) for x in events))
+
+
+def test_operator_supersession_is_not_evidence_transfer():
+    a=contract()["allocation"]
+    assert a["reasoning_challenger"]["model"]=="neroued/Qwen4-35B-A3B-NInfer"
+    assert a["reasoning_challenger"]["status"]=="OPERATOR_SELECTED_NOT_QUALIFIED"
+    assert a["retired_reasoning"]["status"]=="SUPERSEDED_HISTORICAL_ONLY"
+    assert a["qualification"]=="NOT_ESTABLISHED"

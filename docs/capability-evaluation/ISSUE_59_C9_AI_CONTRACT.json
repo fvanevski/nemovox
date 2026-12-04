@@ -25,6 +25,26 @@
     "consensus": "strict agreement on source and T1 disposition; candidate status agreement plus same material error category; disagreement remains contested; pair comparisons only if both relevant candidates and source disposition corroborated; report both individually and on common corroborated subset; no threshold, calibrated confidence, human ground truth or promotion",
     "disputes": "after both primary natural passes have been attempted or explicitly blocked, optional bounded fresh blind reassessment of up to 24 jointly assessed contested records, prioritize fixed disagreement set and digest ordering within direction; both original assessors with new permutations, no prior answers; report stability/reassessment separately, never overwrite primary or treat as third independent family",
     "access": "public authored only without separate MSLT processing authority; natural/dispute requires operator-provided exact cohort/route/model-specific documented processing basis, approved account/provider terms and privacy controls, no new paid service or acquisition; no transfer to unapproved agent context, logs, GitHub, external tools; no tool calls or resume; no unsupported transport fallback Native CLI tool trace is a detection check, not tool isolation; only run after actual configuration and context/permission eligibility is established. A failed trace boundary stops the affected route. Preserve private operator authority snapshot.",
-    "scope": "AI-only development assessment; no new candidate inference, no human attestation, no validation/holdout admission, no architecture promotion; preserve historical C9; Central final adjudication"
+    "scope": "AI-only development assessment; no new candidate inference, no human attestation, no validation/holdout admission, no architecture promotion; preserve historical C9; Central final adjudication Operator supersedes Basalt with Qwen4/NInfer; no Basalt launch, acquisition, tuning, integration or deletion. New Qwen4/NInfer is a distinct unqualified configuration; static identity capture only alongside the AI assessment, no live execution until exact asset/runtime and ownership contract independently admitted. Historical Basalt receipts may be evaluated but are not active allocation candidates."
+  },
+  "allocation": {
+    "schema": "nemovox-c9-ai-allocation/v1",
+    "translation_challenger": "plamo",
+    "translation_control": "riva",
+    "translation_alternate": "hy",
+    "reasoning_control": "Qwen3.8-27B incumbent NInfer",
+    "reasoning_challenger": {
+      "model": "neroued/Qwen4-35B-A3B-NInfer",
+      "launch_script": "/workspace/ninfer-qwen4/qwen4",
+      "status": "OPERATOR_SELECTED_NOT_QUALIFIED",
+      "host_discovery": "read_only_static_identity_only"
+    },
+    "retired_reasoning": {
+      "id": "basalt",
+      "status": "SUPERSEDED_HISTORICAL_ONLY",
+      "evidence": "retain accepted C8b receipts for historical comparison; never attribute results to new Qwen4/NInfer"
+    },
+    "qe": "metricx conditional",
+    "qualification": "NOT_ESTABLISHED"
   }
 }

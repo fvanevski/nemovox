@@ -489,6 +489,9 @@ def main():
         "corroborated":project(joined,mapping,plan,engines,qe),
         "jointly_assessed_records":len(joined),"contested_records":sum(disputed(n["a"][rid],n["b"][rid]) for rid in joined),
         "authority":"INDEPENDENT_AI_DEVELOPMENT_DIAGNOSTIC" if any(n.values()) else "NOT_ASSESSED",
+        "allocation":c["allocation"],
+        "reasoning_evidence_scope":{"ninfer":"historical_incumbent_Qwen3.8_control",
+            "basalt":"superseded_historical_only","ninfer_qwen4":"NOT_EVALUATED"},
         "human_ground_truth":False,"qualification":False,"validation":"NOT_ADMITTED","holdout":"NOT_ADMITTED",
         "production_promotion":"NOT_AUTHORIZED","dispute_reassessment":None}
     if (root/"disputes-private.json").exists():
