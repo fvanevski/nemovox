@@ -30,7 +30,7 @@ T1=("consistent","material_difference","unverifiable")
 STATUS=("adequate","material_error","uncertain")
 ERRORS=("polarity","agency","omission","unsupported_specificity","chronology","factual_detail",
         "idiom_pragmatics","other_material","translation_uncertain")
-ATTEST=("human_bilingual","independent_of_candidate_development","no_model_or_evaluator_identity",
+ATTEST=("human_bilingual","independent_of_candidate_development","no_item_level_model_identity",
         "no_prior_item_level_evaluator_results","no_ai_assistance","local_authorized_access")
 
 def contract():
@@ -167,6 +167,7 @@ def render(packet,js):
         '<label>Reviewer pseudonym (private)<input id="reviewer" maxlength="80" autocomplete="off"></label>'
         '<label>Language competence and relevant experience (private)<textarea id="competence" maxlength="1000"></textarea></label>'
         +attest+'</header>'+''.join(fields)+
+        '<label>Resume an earlier local draft for this same page <input type="file" id="resume" accept="application/json,.json"></label>'
         '<button id="download" type="button">Download completed judgments</button><p id="message" role="status"></p><script>'
         +js+'</script></body></html>')
 
@@ -178,13 +179,15 @@ def validate_review(doc,packet):
         require(isinstance(doc[k],str) and 0<len(doc[k].strip())<=limit,"reviewer_metadata")
     require(doc["attestations"]==dict.fromkeys(ATTEST,True)
             and all(type(v) is bool for v in doc["attestations"].values()),"human_independence_attestation")
-    expected={x["id"] for x in packet["items"]}
+    expected={x["id"]:x for x in packet["items"]}
     require(isinstance(doc["rows"],list) and 0<len(doc["rows"])<=len(expected),"review_rows")
     seen=set()
     for r in doc["rows"]:
         keys(r,"id source_status t1_status source_note candidates")
         require(r["id"] in expected and r["id"] not in seen,"review_row_identity");seen.add(r["id"])
         require(r["source_status"] in SOURCE and r["t1_status"] in T1,"source_assessment")
+        if not expected[r["id"]]["T1"]:
+            require(r["t1_status"]=="unverifiable","missing_t1_not_verified")
         require(isinstance(r["source_note"],str) and len(r["source_note"])<=2000,"source_note")
         if r["t1_status"]=="material_difference":
             require(r["source_status"]=="unassessable","source_cleanup_conflict")
@@ -213,12 +216,15 @@ def truth(source,ratings):
 def score_decision(counts,expected,actual,ratings):
     counts["reviewed_pairs"]+=1
     counts["human_"+expected]+=1
+    if expected in MODELS[1:]:
+        counts["human_decisive"]+=1
     if actual is None:
-        counts["missing"]+=1;return
+        counts["missing"]+=1
+        if expected in MODELS[1:]:counts["missing_decisive"]+=1
+        return
     counts["valid"]+=1
     counts["agreement"]+=int(actual==expected)
     if expected in MODELS[1:]:
-        counts["human_decisive"]+=1
         counts["correct_decisive"]+=int(actual==expected)
         counts["missed_decisive"]+=int(actual!=expected)
     if actual in MODELS[1:]:
@@ -246,11 +252,14 @@ def aggregate(packets,mapping,docs,plan,engines,qe):
                 and (subset=="all" or m["batch"]==lang+"-"+subset)]
             source=Counter();t1=Counter();models={m:Counter() for m in MODELS}
             errors={m:Counter() for m in MODELS};comparisons={m:Counter() for m in MODELS[1:]}
-            pairs={m:Counter() for m in ("ninfer","basalt","metricx")}
-            common=Counter()
+            planned_pairs=sum(rid in pair_by_id for rid in ids)
+            pairs={m:Counter({"planned_pairs":planned_pairs}) for m in ("ninfer","basalt","metricx")}
+            common=Counter({"planned_pairs":planned_pairs})
             for rid in ids:
                 if rid not in human:
-                    source["not_reviewed"]+=1;continue
+                    source["not_reviewed"]+=1
+                    for m in MODELS:models[m]["not_reviewed"]+=1
+                    continue
                 status,fidelity,rating,error=human[rid];source[status]+=1;t1[fidelity]+=1
                 for m in MODELS:
                     v=rating.get(m,"not_assessed");models[m][v]+=1
@@ -311,31 +320,38 @@ def main():
     p.add_argument("--operator-confirmed-human-review",action="store_true")
     a=p.parse_args()
     root=private_root(a.root);c=contract()
+    output_path=Path(a.output).absolute()
+    private_root(output_path.parent)
     for k in ("prior_c8","prior_dev","prior_basalt"):
         prior=private_root(getattr(a,k))
-        require(root!=prior and not root.is_relative_to(prior) and not prior.is_relative_to(root),"separate_review_root")
+        require(root!=prior and not root.is_relative_to(prior) and not prior.is_relative_to(root)
+                and not output_path.is_relative_to(prior),"separate_review_root")
     code=subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()
     verify_git_source(ROOT,code,[Path(__file__).absolute(),CONTRACT,UI])
     verify_execution_source({"code_sha":code},{})
     verify_release(read_private(a.release),a.release_sha,code,c)
     cohort,rows,plan,engines,qe=authenticate(a,c)
     packets,mapping=build_packets(cohort,rows,plan,code,a.release_sha)
+    js=UI.read_text(encoding="utf-8")
+    require("</script" not in js.lower(),"review_script_boundary")
+    rendered={k:render(v,js).encode("utf-8") for k,v in packets.items()}
     commitment={"schema":"nemovox-c9-review-commitment/v1","code_sha":code,"release_sha256":a.release_sha,
         "prior_plan_sha256":digest(plan),"packet_sha256":{k:digest(v) for k,v in packets.items()},
+        "page_sha256":{k:sha(v) for k,v in rendered.items()},
         "mapping_sha256":digest(mapping),"batch_counts":{k:len(v["items"]) for k,v in packets.items()}}
     if a.action=="prepare":
         require(a.judgments_dir is None and a.seal_dir is None and not a.operator_confirmed_human_review,"prepare_only")
         pages=root/"reviewer-pages";pages.mkdir(mode=0o700)
-        js=UI.read_text(encoding="utf-8")
-        require("</script" not in js.lower(),"review_script_boundary")
-        for k,v in packets.items():
-            exclusive_bytes(pages/(k+".html"),render(v,js).encode("utf-8"))
+        for k,v in rendered.items():
+            exclusive_bytes(pages/(k+".html"),v)
         write_private(root/"review-key-private.json",mapping)
         write_private(root/"commitment.json",commitment)
         write_private(a.output,commitment)
         return 0
     require(read_private(root/"commitment.json")==commitment
             and read_private(root/"review-key-private.json")==mapping,"review_commitment_drift")
+    require(all(private_file(root/"reviewer-pages"/(k+".html")).read_bytes()==v
+                for k,v in rendered.items()),"review_page_drift")
     docs={}
     if a.judgments_dir is not None:
         require(a.operator_confirmed_human_review and a.seal_dir is not None,"operator_review_confirmation_required")
@@ -345,8 +361,10 @@ def main():
             if path.exists():docs[k]=validate_review(read_private(path),packet)
         require(docs,"no_human_judgments")
         seal=private_root(a.seal_dir)
-        require(seal!=root and not any(seal.is_relative_to(getattr(a,k).resolve()) for k in ("prior_c8","prior_dev","prior_basalt")),
-                "separate_seal_directory")
+        require(seal!=root and not seal.is_relative_to(root) and not root.is_relative_to(seal)
+                and not any(seal.is_relative_to(getattr(a,k).resolve()) or getattr(a,k).resolve().is_relative_to(seal)
+                            for k in ("prior_c8","prior_dev","prior_basalt"))
+                and output_path.parent==seal,"separate_seal_directory")
         # Freeze exact review snapshot before joining evaluator outcomes.
         write_private(seal/"judgments-private.json",docs)
         docs=read_private(seal/"judgments-private.json")

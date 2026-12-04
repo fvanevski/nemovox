@@ -42,3 +42,42 @@ document.getElementById("download").addEventListener("click", () => {
     msg.textContent = "Downloaded " + rows.length + " completed private judgments. Keep locally; ask operator to seal before unblinding.";
   } catch (e) { msg.textContent = e.message; }
 });
+
+document.getElementById("resume").addEventListener("change", async (event) => {
+  try {
+    const file = event.target.files[0];
+    if (!file || file.size > 1024 * 1024) throw new Error("Choose a local draft under 1 MiB.");
+    const d = JSON.parse(await file.text());
+    if (d.schema !== "nemovox-c9-human-review/v1" || d.batch !== document.body.dataset.batch ||
+        d.packet_sha256 !== document.body.dataset.packet || !Array.isArray(d.rows))
+      throw new Error("Draft belongs to a different review packet.");
+    const records = new Map([...document.querySelectorAll("article")].map(el => [el.dataset.id, el]));
+    const seen = new Set();
+    for (const row of d.rows) {
+      if (!records.has(row.id) || seen.has(row.id)) throw new Error("Draft contains invalid record identities.");
+      seen.add(row.id);
+    }
+    document.getElementById("reviewer").value = d.reviewer || "";
+    document.getElementById("competence").value = d.competence || "";
+    document.querySelectorAll(".attest").forEach(el => { el.checked = d.attestations?.[el.dataset.key] === true; });
+    for (const el of records.values()) {
+      el.querySelector(".done").checked = false;
+      for (const field of el.querySelectorAll("select,textarea")) field.value = "";
+    }
+    for (const row of d.rows) {
+      const el = records.get(row.id);
+      el.querySelector(".source").value = row.source_status;
+      el.querySelector(".t1").value = row.t1_status;
+      el.querySelector(".source-note").value = row.source_note;
+      for (const card of el.querySelectorAll(".candidate")) {
+        const r = row.candidates?.[card.dataset.label];
+        if (!r) continue;
+        card.querySelector(".status").value = r.status;
+        card.querySelector(".error").value = r.error || "";
+        card.querySelector(".note").value = r.note;
+      }
+      el.querySelector(".done").checked = true;
+    }
+    msg.textContent = "Restored local draft. Review and export again; final validation occurs at sealing.";
+  } catch (e) { msg.textContent = e.message; }
+});

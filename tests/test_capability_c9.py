@@ -61,7 +61,7 @@ def test_no_review_is_not_zero_accuracy():
     result=aggregate({"fr-priority":p},mapping,{},{"requests":[]},{}, {})
     assert result["reviewed"]==0 and result["review_authority"]=="NOT_ASSESSED"
     assert result["groups"]["fr"]["all"]["source"]=={"not_reviewed":1}
-    assert result["groups"]["fr"]["all"]["candidate_status"]==dict.fromkeys(MODELS,{})
+    assert result["groups"]["fr"]["all"]["candidate_status"]=={m:{"not_reviewed":1} for m in MODELS}
     assert result["qualification"] is False
 
 def test_exact_release():
@@ -70,3 +70,36 @@ def test_exact_release():
        "prior_plan_sha256":c["plan_sha256"]}
     verify_release(r,digest(r),code,c)
     with pytest.raises(ValueError):verify_release(r,"b"*64,code,c)
+
+
+def test_missing_t1_is_not_verified():
+    p,d=fixture()
+    p["items"][0]["T1"]=None
+    d["packet_sha256"]=digest(p)
+    with pytest.raises(ValueError,match="missing_t1_not_verified"):
+        validate_review(d,p)
+    d["rows"][0]["t1_status"]="unverifiable"
+    validate_review(d,p)
+
+def test_aggregate_matched_gains_and_harm_without_exporting_private_rationale():
+    import json
+    p,d=fixture()
+    mapping={"x":{"record_id":"original","batch":"fr-priority",
+                  "labels":{"A":"riva","B":MODELS[1],"C":MODELS[2]}}}
+    # Riva and Hy materially wrong, PLaMo adequate. Reasoners differ.
+    d["rows"][0]["candidates"]["B"]={"status":"material_error","error":"omission","note":"private rationale"}
+    item={"id":"pair","kind":"natural","request":{"owners":[{"id":"original"}]},
+          "mapping":{"A":MODELS[1],"B":MODELS[2]}}
+    choice=lambda v:{"state":"succeeded","receipt":{"result":{"choice":v}}}
+    score=lambda v:{"state":"succeeded","receipt":{"result":{"score":v}}}
+    result=aggregate({"fr-priority":p},mapping,{"fr-priority":d},{"requests":[item]},
+        {"ninfer":{"pair":choice("A")},"basalt":{"pair":choice("B")}},
+        {"pair-A":score(1),"pair-B":score(2)})
+    g=result["groups"]["fr"]["priority"]
+    assert g["paired_vs_riva"][MODELS[2]]["gain_vs_riva"]==1
+    assert g["paired_vs_riva"][MODELS[1]]["both_material_error"]==1
+    assert g["pair_diagnostics"]["ninfer"]["selected_known_material_error"]==1
+    assert g["pair_diagnostics"]["basalt"]["correct_decisive"]==1
+    assert g["pair_diagnostics"]["metricx"]["rank_wrong"]==1
+    assert g["common_reasoning"]["human_decisive"]==1
+    assert "private rationale" not in json.dumps(result) and "private-person" not in json.dumps(result)
