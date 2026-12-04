@@ -75,3 +75,13 @@ def test_health_and_partial_dispositions(tmp_path):
     assert reason_state(tmp_path,item,{},{"probe_gate_passed":False})=="skipped_probe_gate"
     write_private(tmp_path/(item["id"]+".attempt"),{"request_sha256":digest(item["request"])})
     assert reason_state(tmp_path,item,{},None)=="attempted_no_receipt"
+
+
+def test_exact_listener_ownership_and_loopback():
+    from scripts.capability_c8_runtime import verify_listeners
+    row='LISTEN 0 128 127.0.0.1:8001 0.0.0.0:* users:(("server",pid=123,fd=4))'
+    verify_listeners([row],8001,lambda pid:pid==123)
+    for rows,owned in [([],lambda p:True),([row.replace("127.0.0.1:","0.0.0.0:")],lambda p:True),
+                       ([row],lambda p:False),([row.split(" users:")[0]],lambda p:True)]:
+        with pytest.raises(ValueError):
+            verify_listeners(rows,8001,owned)

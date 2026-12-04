@@ -66,14 +66,16 @@ def listeners(port):
 def require_free(port):
     require(not listeners(port),"endpoint_already_bound")
 
-def require_listener(port,group):
-    rows=listeners(port)
+def verify_listeners(rows,port,owned):
     require(len(rows)>=1,"endpoint_listener_missing")
     for row in rows:
         cols=row.split()
         require(len(cols)>=5 and cols[3]==f"127.0.0.1:{port}","endpoint_not_loopback")
         pids=[int(x) for x in re.findall(r"\bpid=(\d+)",row)]
-        require(pids and all(owner_matches(pid,("group",group)) for pid in pids),"endpoint_listener_not_owned")
+        require(pids and all(owned(pid) for pid in pids),"endpoint_listener_not_owned")
+
+def require_listener(port,group):
+    verify_listeners(listeners(port),port,lambda pid:owner_matches(pid,("group",group)))
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*a,**kw):
@@ -370,6 +372,10 @@ class ObservedLifecycle(ModelLifecycle):
 
 @contextmanager
 def ninfer_session(c,inventory,resources,root,baseline,cfg):
+    # Process-local no-proxy policy: never send private natural input or
+    # health requests for a loopback-only service through an inherited proxy.
+    os.environ["NO_PROXY"]="127.0.0.1,localhost,::1"
+    os.environ["no_proxy"]=os.environ["NO_PROXY"]
     rr,qr,ri,qi,binary,model=binding(inventory,resources,c["binary"],c["sha256"],ModelLifecycle())
     require(qr.endpoint=="http://127.0.0.1:8001/v1" and qr.model==c["model"],"ninfer_endpoint_drift")
     # Reuse exact accepted C1 identity and settings. No configuration
@@ -382,12 +388,14 @@ def ninfer_session(c,inventory,resources,root,baseline,cfg):
     t=time.monotonic()
     with lifecycle.endpoint(qr):
         current=lifecycle.sampler.attach()
+        verify_listeners(listeners(8001),8001,lambda pid:in_service_cgroup(pid,lifecycle.sampler.group))
         startup=time.monotonic()-t
         write_private(root/"ready.json",{"startup_s":startup,"binary_sha256":qi["binary_sha256"],
                  "argv_sha256":qi["argv_sha256"],"invocation":current["InvocationID"],"model":qr.model})
         client=NInferMessagesTextClient(base_url=qr.endpoint,model=qr.model,api_key=qr.credential(),timeout_s=180)
         def complete(req):
             require(lifecycle.sampler.attach()["InvocationID"]==current["InvocationID"],"ninfer_invocation_changed")
+            verify_listeners(listeners(8001),8001,lambda pid:in_service_cgroup(pid,lifecycle.sampler.group))
             m=messages(req);s=c["settings"];start=time.monotonic()
             native=client.complete(messages=m,max_tokens=s["max_tokens"],temperature=s["temperature"],
                 thinking_budget=s["thinking_budget"],reasoning_effort=s["effort"],
