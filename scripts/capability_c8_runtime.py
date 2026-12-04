@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import signal
-import socket
+import threading
 import subprocess
 import time
 import urllib.request
@@ -89,7 +89,10 @@ def local_http(port,path,body=None,timeout=120):
         require(r.status==200,"http_status")
         raw=r.read(8*2**20+1)
         require(len(raw)<=8*2**20,"endpoint_response_bound")
-        return json.loads(raw.decode("utf-8"))
+        decoded=raw.decode("utf-8")
+        if path=="/health" and decoded.strip().lower() in {"ok","ready","healthy"}:
+            return decoded.strip()
+        return json.loads(decoded)
 
 def basalt_payload(req,c):
     s=c["settings"]
@@ -118,13 +121,24 @@ def basalt_receipt(req,body,native,elapsed):
                         "settings_submitted":{"max_tokens":body["max_tokens"],"temperature":body["temperature"],
                         "reasoning_effort":body["reasoning_effort"],"reasoning_budget_tokens":body["reasoning_budget_tokens"]}}}
 
+def stat_identity(p):
+    st=Path(p).stat()
+    return [st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns]
+
+def verify_basalt_files(ident):
+    require(all(Path(x["path"]).resolve(strict=True)==Path(x["path"])
+                and stat_identity(x["path"])==x["stat_identity"] for x in ident["files"]),
+            "basalt_asset_changed_after_hash")
+
 def check_basalt(c):
     # Exact previously authenticated deployment; no shell script sourcing,
     # configuration changes, builds, downloads or service precommand.
+    records=[]
     for path,size,sha in c["files"]:
-        p=Path(path)
-        require(p.resolve(strict=True)==p and p.is_file() and (size is None or p.stat().st_size==size)
-                and file_sha(p)==sha,"basalt_asset_drift")
+        p=Path(path);before=stat_identity(p)
+        require(p.resolve(strict=True)==p and p.is_file() and (size is None or before[2]==size)
+                and file_sha(p)==sha and stat_identity(p)==before,"basalt_asset_drift")
+        records.append({"path":path,"bytes":before[2],"sha256":sha,"stat_identity":before})
     def git(*args):
         return capture(["git","-C",c["cwd"],*args])
     require(git("rev-parse","HEAD")==c["source_head"] and
@@ -132,8 +146,7 @@ def check_basalt(c):
     for fix in c["fixes"]:
         subprocess.run(["git","-C",c["cwd"],"merge-base","--is-ancestor",fix,c["source_head"]],
                        check=True,timeout=30)
-    return {"source_head":c["source_head"],"files":[{"path":a,"bytes":Path(a).stat().st_size,"sha256":s}
-                        for a,_,s in c["files"]],"argv_sha256":digest(c["argv"]),
+    return {"source_head":c["source_head"],"files":records,"argv_sha256":digest(c["argv"]),
             "static_fix_ancestry":True,"config_unchanged":True}
 
 def group_alive(group):
@@ -157,19 +170,78 @@ def release_group(proc):
             time.sleep(.2)
     require(not group_alive(proc.pid),"basalt_group_not_released")
 
+def health_ready(health):
+    # Positive health evidence only, and no explicit loading/not-ready flag.
+    if isinstance(health,str):
+        return health.strip().lower() in {"ok","ready","healthy"}
+    if not isinstance(health,dict):
+        return False
+    if any(health.get(k) is True for k in ("loading","model_loading","is_loading")) or health.get("ready") is False:
+        return False
+    return health.get("ready") is True or str(health.get("status","")).lower() in {"ok","ready","healthy","running"}
+
+def host_sample(owner):
+    # Process-group RSS/IO snapshot; shared pages may be counted more than
+    # once. Kernel read_bytes is not a direct SSD latency or throughput claim.
+    available=None
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                available=int(line.split()[1])/1024;break
+    except (OSError,ValueError):
+        pass
+    rss=[];reads=[];pids=[];missing=0
+    if owner is not None:
+        for p in Path("/proc").iterdir():
+            if not p.name.isdigit() or not owner_matches(int(p.name),owner):
+                continue
+            pids.append(int(p.name))
+            try:
+                status=dict(line.split(":",1) for line in (p/"status").read_text().splitlines() if ":" in line)
+                rss.append(int(status["VmRSS"].split()[0])/1024)
+                io=dict(line.split(":",1) for line in (p/"io").read_text().splitlines() if ":" in line)
+                reads.append(int(io["read_bytes"]))
+            except (OSError,ValueError,KeyError,IndexError):
+                missing+=1
+    return {"mem_available_mib":available,"group_process_count":len(pids),
+            "rss_sum_mib":sum(rss) if pids and len(rss)==len(pids) else None,
+            "read_bytes_sum_snapshot":sum(reads) if pids and len(reads)==len(pids) else None,
+            "missing_process_samples":missing}
+
+class BasaltSampler(C7Sampler):
+    def _sample(self,initial=False):
+        row=super()._sample(initial)
+        row["host"]=host_sample(self.owner)
+        return row
+
+    def _finish(self,reason):
+        super()._finish(reason)
+        samples=[r["host"] for r in self.rows if "host" in r]
+        def extrema(key,fn):
+            values=[x[key] for x in samples if x[key] is not None]
+            return fn(values) if values else None
+        write_private(self.path.parent/"host-telemetry.json",{
+            "sample_count":len(samples),"minimum_system_mem_available_mib":extrema("mem_available_mib",min),
+            "peak_group_rss_sum_mib":extrema("rss_sum_mib",max),
+            "peak_group_read_bytes_sum_snapshot":extrema("read_bytes_sum_snapshot",max),
+            "missing_process_samples":sum(x["missing_process_samples"] for x in samples),
+            "rss_may_double_count_shared_pages":True,
+            "read_bytes_is_sampled_cumulative_lower_bound_not_ssd_throughput":True})
+
 @contextmanager
-def basalt_session(c,root,baseline):
-    ident=check_basalt(c)
+def basalt_session(c,root,baseline,ident):
+    verify_basalt_files(ident)
     write_private(root/"deployment.json",ident)
     lifecycle=ModelLifecycle()
     with lifecycle.worker(resource_name="issue59-c8-basalt",min_free_vram_mb=27000):
         gpu(27000);require_free(c["port"])
-        sampler=C7Sampler(root/"gpu-samples.json",expected=baseline)
+        sampler=BasaltSampler(root/"gpu-samples.json",expected=baseline)
         with sampler:
             env=worker_env(root,short_ipc())
             # Workdir must remain the tested Basalt checkout so its relative
             # config and default expert profile resolve exactly.
             with (root/"server-private.log").open("xb") as log:
+                verify_basalt_files(ident)
                 t=time.monotonic()
                 proc=subprocess.Popen(c["argv"],cwd=c["cwd"],env=env,stdin=subprocess.DEVNULL,
                     stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
@@ -183,10 +255,8 @@ def basalt_session(c,root,baseline):
                             try:
                                 health=local_http(c["port"],"/health",timeout=3)
                                 models=local_http(c["port"],"/v1/models",timeout=3)
-                                if (isinstance(health,dict) and health.get("loading") is not True
-                                    and health.get("status") not in {"loading","starting","not_ready"}
-                                    and health.get("ready") is not False
-                                    and any(x.get("id")==c["model"] for x in models.get("data",[]))):
+                                if (health_ready(health) and isinstance(models,dict)
+                                    and any(isinstance(x,dict) and x.get("id")==c["model"] for x in models.get("data",[]))):
                                     break
                             except (OSError,urllib.error.URLError,ValueError):
                                 pass
@@ -213,6 +283,7 @@ def basalt_session(c,root,baseline):
                     require_free(c["port"])
                     write_private(root/"release.json",{"owned_group":proc.pid,"released":True,
                                   "port_free":True,"release_s":time.monotonic()-start})
+                    verify_basalt_files(ident)
 
 def service_cgroup(pid):
     lines=Path(f"/proc/{pid}/cgroup").read_text().splitlines()
@@ -231,6 +302,7 @@ class UnitSampler(C7Sampler):
     def __init__(self,path,baseline,resource,identity,binary,model):
         self.resource,self.identity,self.binary,self.model=resource,identity,binary,model
         self.invocation=None;self.group=None
+        self.identity_lock=threading.Lock()
         super().__init__(path,expected=baseline,sample_fn=self.sample_unit)
 
     def attach(self):
@@ -241,8 +313,9 @@ class UnitSampler(C7Sampler):
         argv=[os.fsdecode(x) for x in Path(f"/proc/{pid}/cmdline").read_bytes().rstrip(b"\0").split(b"\0")]
         require(self.model in argv and digest(argv)==self.identity["argv_sha256"],"ninfer_running_argv")
         group=service_cgroup(pid)
-        require(self.invocation in {None,u["InvocationID"]} and self.group in {None,group},"ninfer_invocation_changed")
-        self.invocation=u["InvocationID"];self.group=group;self.started=True
+        with self.identity_lock:
+            require(self.invocation in {None,u["InvocationID"]} and self.group in {None,group},"ninfer_invocation_changed")
+            self.invocation=u["InvocationID"];self.group=group;self.started=True
         return u
 
     def sample_unit(self,_):
@@ -261,8 +334,18 @@ class UnitSampler(C7Sampler):
     def _cleanup_evidence(self):
         try:
             u=_unit(self.identity["unit"])
-            return (_owned(u,self.resource) and u.get("ActiveState")=="inactive"
-                    and u.get("MainPID")=="0" and not listeners(8001))
+            if not (_owned(u,self.resource) and u.get("ActiveState")=="inactive"
+                    and u.get("MainPID")=="0" and not listeners(8001)):
+                return False
+            # Check the observed cgroup for residual owned members, including
+            # descendants. Missing cgroup after unit stop is normal.
+            if self.group:
+                cg=Path("/sys/fs/cgroup")/self.group.lstrip("/")
+                if cg.exists():
+                    for f in [cg/"cgroup.procs",*cg.glob("**/cgroup.procs")]:
+                        if f.read_text().strip():
+                            return False
+            return True
         except (OSError,ValueError,subprocess.SubprocessError):
             return False
 
@@ -324,4 +407,5 @@ def ninfer_session(c,inventory,resources,root,baseline,cfg):
                             "settings_submitted":s,"invocation":current["InvocationID"]}}
         yield complete
     write_private(root/"release.json",{"released":True,"port_free":not listeners(8001),
-                 "resource_restored":lifecycle.sampler.summary["resource_restored"]})
+                 "resource_restored":lifecycle.sampler.summary["resource_restored"],
+                 "invocation":lifecycle.sampler.invocation})

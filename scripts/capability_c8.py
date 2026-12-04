@@ -17,11 +17,12 @@ from scripts.capability_acquisition import admitted_metadata
 from scripts.capability_c8_runtime import (ROOT, CONTRACT, c8_contract, basalt_session, ninfer_session,
     check_basalt, require_free)
 from scripts.capability_c8_evidence import (retained,reason_plan,qe_requests,store_row,control_cfg,
-    translation_summary,reason_summary)
+    translation_summary,reason_summary,authored,probe_rows)
 
 def release_check(release,expected,code,c):
-    keys(release,"schema code_sha contract_sha256")
-    require(release=={"schema":"nemovox-issue59-c8-release/v1","code_sha":code,"contract_sha256":digest(c)}
+    keys(release,"schema code_sha contract_sha256 authored_requests_sha256 probe_requests_sha256")
+    require(release=={"schema":"nemovox-issue59-c8-release/v1","code_sha":code,"contract_sha256":digest(c),
+                     "authored_requests_sha256":digest(authored()),"probe_requests_sha256":digest(probe_rows())}
             and digest(release)==expected,"c8_release_binding")
 
 def inventory_inputs(a,c):
@@ -109,6 +110,9 @@ def main():
     verify_git_source(ROOT,code,[Path(__file__).absolute(),CONTRACT,ROOT/"scripts/capability_c8_runtime.py",
         ROOT/"scripts/capability_c8_evidence.py",ROOT/"scripts/capability_specialist_worker.py",
         ROOT/"docs/capability-evaluation/ISSUE_59_AUTHORED.json"])
+    fixture_blob=subprocess.check_output(["git","-C",str(ROOT),"rev-parse",
+        "HEAD:docs/capability-evaluation/ISSUE_59_AUTHORED.json"],text=True).strip()
+    require(fixture_blob==c["authored_fixture_blob"],"authored_fixture_drift")
     release_check(read_private(a.release),a.release_sha,code,c)
     cohort,rows=retained(prior,c)
     if a.action=="prepare":
@@ -128,10 +132,11 @@ def main():
     require(not (d/"attempt.json").exists() and shutil.disk_usage(root).free>=22*2**30,"attempt_or_storage")
     if a.arm in {"riva","ninfer"}:
         inv=inventory_inputs(a,c)
+    basalt_identity=None
     if a.arm=="basalt":
-        # Hash and inspect deployment before marking an attempt. Repeat
-        # identity at actual launch, with no implicit asset substitution.
-        check_basalt(c["basalt"])
+        # Full model hash once; retain file identities for immediate
+        # pre-launch and post-run stat checks, avoiding a redundant 45GB read.
+        basalt_identity=check_basalt(c["basalt"])
     if a.arm in {"ninfer","basalt"}:require_free(8001)
     _,baseline=preflight(d)
     if a.arm=="riva":
@@ -145,7 +150,7 @@ def main():
         require(a.metadata,"metadata_required")
         return run_qe(root,plan,c,a,sampler_factory(baseline))
     verify_execution_source(plan,{})
-    session=(basalt_session(c["basalt"],d,baseline) if a.arm=="basalt"
+    session=(basalt_session(c["basalt"],d,baseline,basalt_identity) if a.arm=="basalt"
              else ninfer_session(c["ninfer"],inv,a.resources,d,baseline,control_cfg("ninfer")))
     return run_reasoning(a.arm,root,plan,session)
 

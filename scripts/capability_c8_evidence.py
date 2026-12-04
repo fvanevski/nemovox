@@ -9,7 +9,7 @@ from scripts.capability_c7 import (native_config, read_result, provisional_plan,
     operational_projection, MODELS)
 from scripts.capability_c7_runtime import c7_contract
 from scripts.capability_c7_corpus import normalized, reference_metrics
-from scripts.capability_development import FIXTURE
+from scripts.capability_development import FIXTURE, plan_from_fixture
 
 def fixture():
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
@@ -36,7 +36,7 @@ def retained(prior,c):
     return cohort,out
 
 def authored():
-    f=fixture();plan=f["plan"]
+    f=fixture();plan=plan_from_fixture(f,"0"*40)
     rows=[w for w in plan["work"] if w["adapter"]=="ninfer" and w["task"]=="pairwise" and w["repeat"]==0]
     require(len(rows)==18,"authored_coverage")
     result=[]
@@ -170,13 +170,16 @@ def store_row(root,item,receipt):
     write_private(root/(item["id"]+".json"),row)
     return row
 
-def load_rows(root,items):
+def load_rows(root,items,*,individual_attempts=False):
     result={}
     for item in items:
         path=root/(item["id"]+".json")
         if not path.exists():continue
         row=read_private(path)
         require(row==receipt_row(item,row["receipt"]),"diagnostic_receipt_binding")
+        if individual_attempts:
+            require(read_private(root/(item["id"]+".attempt"))=={"request_sha256":digest(item["request"])},
+                    "diagnostic_attempt_binding")
         result[item["id"]]=row
     return result
 
@@ -185,32 +188,72 @@ def decision(item,row):
     v=row["receipt"]["result"]["choice"]
     return item.get("mapping",{}).get(v,v)
 
+def reason_state(root,item,row,stage):
+    if row:
+        return row["state"]
+    if (root/(item["id"]+".attempt")).exists():
+        require(read_private(root/(item["id"]+".attempt"))=={"request_sha256":digest(item["request"])},
+                "diagnostic_attempt_binding")
+        return "attempted_no_receipt"
+    if item["kind"]=="natural" and stage and not stage["probe_gate_passed"]:
+        return "skipped_probe_gate"
+    return "not_attempted"
+
+def stage_projection(root):
+    out={}
+    for name in ("ready","release","host-telemetry"):
+        path=root/(name+".json")
+        if path.exists():
+            # These files are generated exclusively by the admitted runtime
+            # and contain bounded non-content fields only.
+            out[name]=read_private(path)
+    gpu_path=root/"gpu-samples.json"
+    if gpu_path.exists():
+        summary=read_private(gpu_path)["summary"]
+        out["gpu_summary"]={k:summary.get(k) for k in (
+            "sample_count","sample_errors","target_interval_s","elapsed_s",
+            "device_peak_used_mib","owned_sampled_single_process_peak_mib",
+            "owned_sampled_sum_peak_mib","unattributed_compute_pids",
+            "baseline_preserved","owned_compute_released","owned_cleanup_proved",
+            "capacity_restored","unknown_compute_present","resource_restored",
+            "admitted","owned_workload_started","unknown_seen")}
+    return out
+
 def reason_summary(plan,root):
     items=plan["requests"];by_model={};arms={}
     for m in ("ninfer","basalt"):
         d=root/m
-        rows=load_rows(d,items);by_model[m]=rows
+        rows=load_rows(d,items,individual_attempts=True);by_model[m]=rows
+        stage=read_private(d/"stage.json") if (d/"stage.json").exists() else None
+        if (d/"attempt.json").exists():
+            require(read_private(d/"attempt.json")=={"plan_sha256":digest(plan),"arm":m},"diagnostic_plan_binding")
         authored_rows=[];natural_counts={l:Counter() for l in ("fr","ja","zh")}
+        states=Counter()
         probes=[]
         for i in items:
-            row=rows.get(i["id"],{});state=row.get("state","not_returned")
+            row=rows.get(i["id"],{});state=reason_state(d,i,row,stage)
+            states[state]+=1
             choice=decision(i,row)
             if i["kind"]=="natural":
                 lang=i["request"]["direction"].split("-")[0]
                 natural_counts[lang][choice if choice is not None else state]+=1
             else:
                 record={k:i[k] for k in ("id","kind")}|{"state":state,"request_sha256":digest(i["request"]),
-                     "receipt_sha256":row.get("receipt_sha256"),"choice":choice}
+                     "receipt_sha256":row.get("receipt_sha256"),"choice":choice,
+                     "metrics":row["receipt"]["metrics"] if row.get("state")=="succeeded" else None}
                 if i["kind"]=="probe":
                     record["expected"]=i["expected"];record["passed"]=choice==i["expected"];probes.append(record)
                 else:
                     record.update(specimen=i["specimen"],repeat=i["repeat"]);authored_rows.append(record)
-        arms[m]={"states":dict(Counter(rows.get(i["id"],{}).get("state","not_returned") for i in items)),
+        arms[m]={"states":dict(states),"receipt_set_sha256":digest(rows),
                  "probes":probes,"authored":authored_rows,
                  "natural_by_language":{l:dict(v) for l,v in natural_counts.items()},
                  "operational":operational_projection(list(rows.values())),
-                 "lifecycle":read_private(d/"stage.json") if (d/"stage.json").exists() else None}
-    qitems=qe_requests(plan);qr=load_rows(root/"metricx",qitems)
+                 "lifecycle":stage,"runtime_projection":stage_projection(d)}
+    qitems=qe_requests(plan);qd=root/"metricx";qr=load_rows(qd,qitems)
+    if (qd/"attempt.json").exists():
+        require(read_private(qd/"attempt.json")=={"plan_sha256":digest(plan),"work":len(qitems)},"qe_plan_binding")
+    qmissing="batch_attempt_no_receipt" if (qd/"attempt.json").exists() else "not_attempted"
     agreements={l:Counter() for l in ("fr","ja","zh")}
     qe_counts={l:Counter() for l in ("fr","ja","zh")}
     for i in items:
@@ -235,6 +278,7 @@ def reason_summary(plan,root):
                     qe_counts[l][m+("_agree" if v==pref else "_disagree")]+=1
     return {"plan_sha256":digest(plan),"qualification":False,"natural_assessment":"NOT_ASSESSED",
             "coverage":plan["coverage"],"arms":arms,"natural_evaluator_agreement":{l:dict(v) for l,v in agreements.items()},
-            "metricx":{"states":dict(Counter(qr.get(i["id"],{}).get("state","not_returned") for i in qitems)),
+            "metricx":{"states":dict(Counter(qr.get(i["id"],{}).get("state",qmissing) for i in qitems)),
+                      "receipt_set_sha256":digest(qr),
                       "pair_aggregates":{l:dict(v) for l,v in qe_counts.items()},"operational":operational_projection(list(qr.values())),
                       "stage":read_private(root/"metricx"/"stage.json") if (root/"metricx"/"stage.json").exists() else None}}

@@ -57,6 +57,21 @@ def test_private_selection_is_candidate_only():
 
 def test_release_binds_code_and_policy():
     c=c8_contract();code="a"*40
-    r={"schema":"nemovox-issue59-c8-release/v1","code_sha":code,"contract_sha256":digest(c)}
+    r={"schema":"nemovox-issue59-c8-release/v1","code_sha":code,"contract_sha256":digest(c),
+       "authored_requests_sha256":digest(authored()),"probe_requests_sha256":digest(probe_rows())}
     release_check(r,digest(r),code,c)
     with pytest.raises(ValueError,match="c8_release_binding"):release_check(r,"b"*64,code,c)
+
+
+def test_health_and_partial_dispositions(tmp_path):
+    from scripts.capability_c8_runtime import health_ready
+    from scripts.capability_c8_evidence import reason_state
+    from scripts.capability_eval import write_private
+    assert health_ready("OK") and health_ready({"status":"ok","loading":False})
+    assert not health_ready({"status":"loading"}) and not health_ready({"status":"ok","model_loading":True})
+    assert not health_ready({}) and not health_ready({"status":"ok","ready":False})
+    item={**probe_rows()[0],"kind":"natural"}
+    assert reason_state(tmp_path,item,{},None)=="not_attempted"
+    assert reason_state(tmp_path,item,{},{"probe_gate_passed":False})=="skipped_probe_gate"
+    write_private(tmp_path/(item["id"]+".attempt"),{"request_sha256":digest(item["request"])})
+    assert reason_state(tmp_path,item,{},None)=="attempted_no_receipt"
