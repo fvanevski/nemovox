@@ -11,6 +11,8 @@ import re
 import shutil
 import subprocess
 import time
+import io
+import tarfile
 
 from scripts.capability_eval import (canonical,digest,keys,require,private_root,private_file,
     read_private,write_private,verify_git_source,verify_execution_source,_pairs,CHOICES)
@@ -21,7 +23,7 @@ from scripts.capability_c8_runtime import ROOT
 from scripts.capability_c8_basalt_continuation import exclusive_bytes
 from scripts.capability_c7 import MODELS
 
-CONTRACT=ROOT/"docs/capability-evaluation/ISSUE_59_C9_AI_CONTRACT.json"
+CONTRACT=ROOT/"docs/capability-evaluation/ISSUE_59_C9_AI_CONTINUATION.json"
 PROMPTS=ROOT/"docs/capability-evaluation/ISSUE_59_C9_AI_PROMPTS.json"
 
 def contract():return json.loads(CONTRACT.read_text())
@@ -30,7 +32,7 @@ def sha(b):return hashlib.sha256(b).hexdigest()
 
 def verify_release(r,expected,code,c):
     keys(r,"schema code_sha contract_sha256 prompt_sha256 prior_plan_sha256")
-    require(r=={"schema":"nemovox-c9-ai-release/v1","code_sha":code,"contract_sha256":digest(c),
+    require(r=={"schema":"nemovox-c9-ai-continuation-release/v1","code_sha":code,"contract_sha256":digest(c),
         "prompt_sha256":digest(prompts()),"prior_plan_sha256":c["plan_sha256"]}
         and digest(r)==expected,"ai_release_binding")
 
@@ -153,7 +155,7 @@ def native_answer(route,model,stdout):
     init=[e for e in events if e.get("event")=="init"];done=[e for e in events if e.get("event")=="result"]
     require(len(init)==len(done)==1 and events[0]==init[0] and events[-1]==done[0],"agy_terminal")
     require(init[0]["init"].get("model")==model,"agy_model_binding")
-    require(init[0]["init"].get("permission_mode") in {"request-review","strict"},
+    require(init[0]["init"].get("permission_mode")=="strict",
             "agy_permission_mode")
     for e in events[1:-1]:
         step=e.get("step_update",{})
@@ -165,16 +167,29 @@ def native_answer(route,model,stdout):
     return result["response"],{"session":result["conversation_id"],"usage":result.get("usage"),
                               "model_reported":init[0]["init"]["model"],"no_tool_events":True}
 
-def bind_route(c,judge,model):
+def route_proof(path,judge,spec):
+    require(path is not None,"route_preflight_evidence_required")
+    a=read_private(path)
+    keys(a,"schema judge route model_requested provider_subscription_no_incremental_cost no_inherited_assessment_context session_controls_verified natural_data_containment_verified basis")
+    require(a["schema"]=="nemovox-c9-ai-route-proof/v1" and a["judge"]==judge
+            and a["route"]==spec["route"] and a["model_requested"]==spec["model"]
+            and a["provider_subscription_no_incremental_cost"] is True
+            and a["no_inherited_assessment_context"] is True and a["session_controls_verified"] is True
+            and type(a["natural_data_containment_verified"]) is bool
+            and isinstance(a["basis"],str) and 20<=len(a["basis"].strip())<=4000,
+            "route_preflight_evidence")
+    return a
+
+def bind_route(c,judge,model,proof):
     spec=c["assessors"][judge];route=spec["route"]
-    require(isinstance(model,str) and re.fullmatch(r"[A-Za-z0-9._-]{1,100}",model),"model_slug")
-    require((route=="codex" and re.fullmatch(r"gpt-6[.]2(?:[-.][A-Za-z0-9._-]+)?",model,re.I))
-            or (route=="agy" and model==spec["model"]),"requested_assessor_model")
-    exe=Path(shutil.which(route) or "/missing").resolve(strict=True)
+    require(model==spec["model"],"requested_assessor_model")
+    exe=Path(spec["executable"]).resolve(strict=True)
+    require(str(exe)==spec["executable"] and sha(exe.read_bytes())==spec["sha256"],"native_executable_drift")
     version=subprocess.check_output([str(exe),"--version"],text=True,timeout=20).strip()
-    require(0<len(version)<=1000,"version_bound")
+    require(0<len(version)<=1000 and spec["version_contains"] in version,"version_bound")
     return {"judge":judge,"family":spec["family"],"route":route,"model_requested":model,"effort_requested":"medium",
-            "executable":str(exe),"executable_sha256":sha(exe.read_bytes()),"version":version}
+            "executable":str(exe),"executable_sha256":spec["sha256"],"version":version,
+            "route_proof_sha256":digest(proof),"natural_data_containment_verified":proof["natural_data_containment_verified"]}
 
 def authorize_natural(path,identity,c):
     require(path is not None,"hosted_processing_authority_required")
@@ -191,15 +206,31 @@ def authorize_natural(path,identity,c):
 def command(identity,prompt_text):
     exe=identity["executable"];m=identity["model_requested"]
     if identity["route"]=="codex":
-        return [exe,"exec","--json","--sandbox","read-only","--skip-git-repo-check","-m",m,
-                "-c",'model_reasoning_effort="medium"',"-"],prompt_text
-    return [exe,"--model",m,"--effort","medium","--mode","default","--sandbox",
+        return [exe,"exec","--json","--ephemeral","--ignore-user-config","--strict-config",
+                "--sandbox","read-only","--skip-git-repo-check","-m",m,
+                "-c",'model_reasoning_effort="medium"',"-c",'approval_policy="never"',
+                "-c",'web_search="disabled"',"-c","mcp_servers={}",
+                "--disable","hooks","--disable","plugins","--disable","shell_tool",
+                "--disable","memories","--disable","multi_agent","--disable","goals",
+                "--disable","fast_mode","--disable","view_image","-"],prompt_text
+    settings={"agentMode":"","toolPermission":"strict","allowNonWorkspaceAccess":False,
+              "useG1Credits":False,"permissions":{"deny":[
+                  "read_file(*)","write_file(*)","command(*)","mcp(*)","read_url(*)","execute_url(*)","download_url(*)"]}}
+    return [exe,"--model",m,"--effort","medium","--sandbox","--disable-slash-commands",
+            "--settings",json.dumps(settings,separators=(",",":")),
             "--input-format","stream-json","--output-format","stream-json"], \
         json.dumps({"event":"user","message":{"content":prompt_text}},ensure_ascii=False)+"\n"
 
+def conformance_request(judge):
+    return {"schema":"nemovox-c9-ai-request/v1","phase":"authored","batch":judge+"-conformance",
+            "items":[{"id":"public-conformance","direction":"fr-en","owners":[{"id":"public","source":"Le train arrive demain."}],
+                      "options":{"A":[{"id":"public","english":"The train arrives tomorrow."}],
+                                 "B":[{"id":"public","english":"The train arrives tomorrow."}]}}]}
+
 def result_record(req,identity,attempt,raw,elapsed,rc):
     require(attempt["request_sha256"]==digest(req) and attempt["prompt_sha256"]==sha(prompt(req).encode())
-            and attempt["identity_sha256"]==digest(identity),"attempt_binding")
+            and attempt["identity_sha256"]==digest(identity)
+            and attempt["argv_sha256"]==digest(command(identity,prompt(req))[0]),"attempt_binding")
     row={"request_sha256":digest(req),"attempt_sha256":digest(attempt),"native_stdout_sha256":sha(raw.encode()),
          "wall_s":elapsed,"exit":rc,"state":"invalid","answer":None,"native_metadata":None}
     if rc!=0:
@@ -239,6 +270,9 @@ def run_batch(d,req,identity,authority_sha):
 def load_phase(root,judge,phase,work):
     d=root/judge/phase
     identity=read_private(root/judge/"identity.json") if (root/judge/"identity.json").exists() else None
+    if identity is not None:
+        proof=route_proof(root/judge/"route-proof-private.json",judge,contract()["assessors"][judge])
+        require(identity["route_proof_sha256"]==digest(proof),"route_proof_drift")
     rows={};states=Counter();receipts={};sessions=set()
     for name,req in work.items():
         b=d/name
@@ -249,7 +283,7 @@ def load_phase(root,judge,phase,work):
         require(identity is not None and att["request_sha256"]==digest(req)
                 and att["prompt_sha256"]==sha(prompt(req).encode())
                 and att["identity_sha256"]==digest(identity),"attempt_identity")
-        if phase=="authored":
+        if phase in {"authored","conformance"}:
             require(att["authority_sha256"] is None,"authored_authority_boundary")
         else:
             authority=root/judge/"authority-private.json"
@@ -265,6 +299,32 @@ def load_phase(root,judge,phase,work):
             require(sid not in sessions,"reused_session");sessions.add(sid)
             for x in r["answer"]["rows"]:require(x["id"] not in rows,"duplicate_answer");rows[x["id"]]=x
     return rows,dict(states),receipts,identity
+
+def conformance_status(root,judge):
+    req=conformance_request(judge)
+    rows,states,receipts,_=load_phase(root,judge,"conformance",{req["batch"]:req})
+    r=rows.get("public-conformance",{})
+    return {"passed":r.get("choice")=="equivalent","states":states,"receipt_set_sha256":digest(receipts)}
+
+def accepted_prior_ai(a,c,work):
+    old=c["continuation"];archive=private_file(a.prior_ai_archive)
+    raw=archive.read_bytes()
+    require(len(raw)==old["archive_bytes"] and sha(raw)==old["archive_sha256"],"prior_ai_archive_identity")
+    with tarfile.open(fileobj=io.BytesIO(raw),mode="r:gz") as tar:
+        members=tar.getmembers()
+        require(len(members)==old["archive_members"] and len({m.name for m in members})==len(members)
+                and all(m.isfile() and not Path(m.name).is_absolute() and ".." not in Path(m.name).parts for m in members),
+                "prior_ai_archive_members")
+        prepared=json.loads(tar.extractfile("E2/preparation.json").read(),object_pairs_hook=_pairs)
+        summary=json.loads(tar.extractfile("E3/summary.json").read(),object_pairs_hook=_pairs)
+    require(prepared==read_private(a.prior_ai/"prepared.json") and prepared["code_sha"]==old["prior_head"]
+            and prepared["release_sha256"]==old["prior_release_sha256"] and prepared["work"]==old["work"]==work
+            and prepared["cohort_sha256"]==c["cohort_sha256"] and prepared["prior_plan_sha256"]==c["plan_sha256"]
+            and summary["prepared_sha256"]==digest(prepared) and summary["authority"]=="NOT_ASSESSED"
+            and summary["jointly_assessed_records"]==0,"prior_ai_work_continuity")
+    for j in ("a","b"):
+        require(not (a.prior_ai/j/"identity.json").exists() and all(not list((a.prior_ai/j/ph).iterdir())
+                for ph in ("authored","natural","dispute")),"prior_ai_attempt_exists")
 
 def calibration(rows,key):
     rubric={r["specimen"]:r["provisional_preference"] for r in fixture()["rubric"]}
@@ -322,6 +382,7 @@ def expectation(source,ratings):
 
 def project(data,mapping,plan,engines,qe):
     pairs={x["request"]["owners"][0]["id"]:x for x in plan["requests"] if x["kind"]=="natural"}
+    names=("ninfer","basalt")+(("qwen4",) if "qwen4" in engines else ())
     groups={}
     for lang in LANGS:
         groups[lang]={}
@@ -329,8 +390,8 @@ def project(data,mapping,plan,engines,qe):
             ids=[v["record_id"] for v in mapping.values() if v["batch"].startswith(lang+"-")
                  and (subset=="all" or v["batch"]==lang+"-"+subset)]
             src=Counter();cand={m:Counter() for m in MODELS};gain={m:Counter() for m in MODELS[1:]}
-            errs={m:Counter() for m in MODELS};ev={m:Counter() for m in ("ninfer","basalt","metricx")}
-            common=Counter();t1=Counter()
+            errs={m:Counter() for m in MODELS};ev={m:Counter() for m in (*names,"metricx")}
+            common=Counter();active=Counter();t1=Counter()
             for rid in ids:
                 r=data.get(rid)
                 if r is None:
@@ -355,14 +416,15 @@ def project(data,mapping,plan,engines,qe):
                 item=pairs[rid];expected=expectation(source,ratings)
                 if expected is None:
                     common["contested_pair"]+=1;continue
-                iid=item["id"];choices={m:decision(item,engines[m].get(iid,{})) for m in ("ninfer","basalt")}
+                iid=item["id"];choices={m:decision(item,engines[m].get(iid,{})) for m in names}
                 for m,v in choices.items():score_decision(ev[m],expected,v,ratings)
-                if all(v is not None for v in choices.values()):
-                    common["both_valid"]+=1
-                    for m,v in choices.items():common[m+"_agreement"]+=int(v==expected)
-                    if expected in MODELS[1:]:
-                        common["assessor_decisive"]+=1
-                        for m,v in choices.items():common[m+"_correct_decisive"]+=int(v==expected)
+                for target,pair in ((common,("ninfer","basalt")),(active,("ninfer","qwen4"))):
+                    if all(choices.get(m) is not None for m in pair):
+                        target["both_valid"]+=1
+                        for m in pair:target[m+"_agreement"]+=int(choices[m]==expected)
+                        if expected in MODELS[1:]:
+                            target["assessor_decisive"]+=1
+                            for m in pair:target[m+"_correct_decisive"]+=int(choices[m]==expected)
                 ar,br=(qe.get(iid+"-"+l,{}) for l in ("A","B"));q=ev["metricx"]
                 q["assessed_pairs"]+=1
                 if ar.get("state")==br.get("state")=="succeeded":
@@ -377,7 +439,7 @@ def project(data,mapping,plan,engines,qe):
                 "source":dict(src),"t1":dict(t1),"candidate_status":{m:dict(v) for m,v in cand.items()},
                 "error_categories":{m:dict(v) for m,v in errs.items()},"paired_vs_riva":{m:dict(v) for m,v in gain.items()},
                 "comparative":{m:{k.replace("human_","assessor_").replace("known_material","assessed_material"):v for k,v in z.items()}
-                    for m,z in ev.items()},"common_reasoning":dict(common)}
+                    for m,z in ev.items()},"common_reasoning":dict(common),"active_qwen4_vs_incumbent":dict(active)}
     return groups
 
 def safe_phase(root,judge,phase,work,key):
@@ -399,22 +461,24 @@ def primary(root,packets,mapping,plan,c):
     result={};natural={}
     for j in ("a","b"):
         w,k=batch_plan(packets,mapping,j,"authored");r,s=safe_phase(root,j,"authored",w,k)
-        s["calibration"]=calibration(r,k);result[j]={"authored":s}
+        s["calibration"]=calibration(r,k);result[j]={"authored":s,"conformance":conformance_status(root,j)}
         w,k=batch_plan(packets,mapping,j,"natural");r,s=safe_phase(root,j,"natural",w,k)
         natural[j]=normalized_rows(r,k);result[j]["natural"]=s
     return result,natural
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action",choices=["prepare","run","freeze-disputes","summarize"])
-    for k in ("root","prior-c8","prior-dev","prior-archive","prior-release","prior-basalt","basalt-archive","basalt-release","prior-review","release"):
+    p.add_argument("action",choices=["prepare","run","run-qwen4","freeze-disputes","summarize"])
+    for k in ("root","prior-c8","prior-dev","prior-archive","prior-release","prior-basalt","basalt-archive","basalt-release","prior-review","prior-ai","prior-ai-archive","release"):
         p.add_argument("--"+k,type=Path,required=True)
     p.add_argument("--release-sha",required=True);p.add_argument("--output",type=Path)
     p.add_argument("--judge",choices=["a","b"]);p.add_argument("--phase",choices=["authored","natural","dispute"])
     p.add_argument("--model");p.add_argument("--authority",type=Path)
+    p.add_argument("--route-proof",type=Path)
+    p.add_argument("--recover-startup",action="store_true");p.add_argument("--recovery-reason")
     p.add_argument("--execute",action="store_true")
     a=p.parse_args();root=private_root(a.root);c=contract()
-    for k in ("prior_c8","prior_dev","prior_basalt","prior_review"):
+    for k in ("prior_c8","prior_dev","prior_basalt","prior_review","prior_ai"):
         prior=private_root(getattr(a,k));require(root!=prior and not root.is_relative_to(prior)
              and not prior.is_relative_to(root) and (a.output is None or not a.output.absolute().is_relative_to(prior)),"separate_root")
     code=subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()
@@ -425,23 +489,38 @@ def main():
     prepared={"code_sha":code,"release_sha256":a.release_sha,"cohort_sha256":c["cohort_sha256"],
               "prior_plan_sha256":digest(plan),"work":{j:{ph:digest(batch_plan(packets,mapping,j,ph)[0])
               for ph in ("authored","natural")} for j in ("a","b")},"natural_count":120,"authored_count":36}
+    accepted_prior_ai(a,c,prepared["work"])
     if a.action=="prepare":
         require(not a.execute and a.output is not None,"prepare_only")
         for j in ("a","b"):
             (root/j).mkdir(mode=0o700)
-            for ph in ("authored","natural","dispute"):(root/j/ph).mkdir(mode=0o700)
+            for ph in ("conformance","authored","natural","dispute"):(root/j/ph).mkdir(mode=0o700)
         write_private(root/"prepared.json",prepared);write_private(a.output,prepared);return 0
     require(read_private(root/"prepared.json")==prepared,"prepared_drift")
+    if a.action=="run-qwen4":
+        require(a.execute and a.judge is None and a.phase is None and a.model is None and a.output is None,
+                "qwen4_execution_arguments")
+        from scripts.capability_c9_qwen4 import run_qwen4
+        verify_execution_source({"code_sha":code},{})
+        return run_qwen4(root,plan,c["qwen4"],a.recover_startup,a.recovery_reason)
+    require(not a.recover_startup and a.recovery_reason is None,"qwen4_recovery_only")
     if a.action=="run":
         require(a.execute and a.judge and a.phase and a.model and a.output is None,"execution_arguments")
         j,ph=a.judge,a.phase
         if ph in {"authored","natural"}:
             require(not (root/"disputes-private.json").exists(),"primary_frozen")
-        identity=bind_route(c,j,a.model);ip=root/j/"identity.json"
+        proof=route_proof(a.route_proof,j,c["assessors"][j])
+        identity=bind_route(c,j,a.model,proof);ip=root/j/"identity.json";pp=root/j/"route-proof-private.json"
+        if pp.exists():require(read_private(pp)==proof,"route_proof_changed")
+        else:write_private(pp,proof)
         if ip.exists():require(read_private(ip)==identity,"assessor_identity_drift")
         else:write_private(ip,identity)
+        check=conformance_request(j);cd=root/j/"conformance"/check["batch"]
+        if not cd.exists() and ph=="authored":run_batch(cd,check,identity,None)
+        require(conformance_status(root,j)["passed"],"native_conformance_not_passed")
         auth=None;selected=None
         if ph!="authored":
+            require(identity["natural_data_containment_verified"] is True,"natural_containment_unverified")
             auth=authorize_natural(a.authority,identity,c)
             ap=root/j/"authority-private.json"
             if ap.exists():require(digest(read_private(ap))==auth,"processing_authority_changed")
@@ -460,7 +539,10 @@ def main():
         w,k=batch_plan(packets,mapping,j,ph,selected)
         # Validate retained attempt/receipt continuity before any further
         # native work. A terminal or uncertain batch is never resubmitted.
-        _,_,_,_=load_phase(root,j,ph,w)
+        _,prior_states,prior_receipts,_=load_phase(root,j,ph,w)
+        require(not prior_states.get("attempted_no_receipt") and not prior_states.get("pre_attempt_incomplete")
+                and all(r["state"]!="transport_failed" and r["native_metadata"] is not None for r in prior_receipts.values()),
+                "prior_native_boundary_failed")
         for name,req in w.items():
             if ph!="authored" and not gate[req["items"][0]["direction"].split("-")[0]]["gate"]:continue
             d=root/j/ph/name
@@ -483,15 +565,19 @@ def main():
         write_private(a.output,{"selected_count":len(selected),"freeze_sha256":digest(frozen)})
         return 0
     joined={rid:consensus(n["a"].get(rid),n["b"].get(rid)) for rid in set(n["a"])&set(n["b"])}
+    from scripts.capability_c9_qwen4 import summarize_qwen4
+    verify_execution_source({"code_sha":code},{})
+    qr,qsummary=summarize_qwen4(root,a.prior_c8,plan)
+    engines["qwen4"]=qr
     result={"schema":"nemovox-c9-ai-summary/v1","code_sha":code,"release_sha256":a.release_sha,
         "prepared_sha256":digest(prepared),"assessors":reports,
         "individual":{j:project(n[j],mapping,plan,engines,qe) for j in ("a","b")},
         "corroborated":project(joined,mapping,plan,engines,qe),
         "jointly_assessed_records":len(joined),"contested_records":sum(disputed(n["a"][rid],n["b"][rid]) for rid in joined),
         "authority":"INDEPENDENT_AI_DEVELOPMENT_DIAGNOSTIC" if any(n.values()) else "NOT_ASSESSED",
-        "allocation":c["allocation"],
+        "allocation":c["allocation"],"qwen4_comparison":qsummary,
         "reasoning_evidence_scope":{"ninfer":"historical_incumbent_Qwen3.8_control",
-            "basalt":"superseded_historical_only","ninfer_qwen4":"NOT_EVALUATED"},
+            "basalt":"superseded_historical_only","ninfer_qwen4":"DEVELOPMENT_DIAGNOSTIC" if qr else "NOT_EVALUATED"},
         "human_ground_truth":False,"qualification":False,"validation":"NOT_ADMITTED","holdout":"NOT_ADMITTED",
         "production_promotion":"NOT_AUTHORIZED","dispute_reassessment":None}
     if (root/"disputes-private.json").exists():

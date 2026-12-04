@@ -1,0 +1,161 @@
+{
+  "schema": "nemovox-c9-ai-continuation/v1",
+  "prior_head": "a0ecb13674262745cad8eef549ba3e10dbb4154d",
+  "prior_release_sha256": "8a06264ec1c90e1fe74050368f3bb07a8987711d07f66265cfe06a9def9fe7ed",
+  "prior_archive_sha256": "41f5bc01651fa1790963907a65d7090d38afa1168249ee0b3bebd4b5c7359e22",
+  "prior_commitment_sha256": "0d9eaf72921c9b3df1e9a62e0edc0ed66e8d43687b89f046df1c1611895c01f6",
+  "plan_sha256": "42a4a2a8a285b85545b3973344bddcf32def65656385b4480ae9937ab9da5d44",
+  "cohort_sha256": "2bd39b66fceb895838ba3333efaa9eff4ffaff3374ff5ca3cf56ff7cbd9e45bf",
+  "assessors": {
+    "a": {
+      "family": "OpenAI GPT-6.2",
+      "route": "codex",
+      "effort": "medium",
+      "model": "gpt-6.2-sol",
+      "executable": "/opt/filip/.codex/packages/standalone/releases/0.174.0-x86_64-unknown-linux-musl/bin/codex",
+      "sha256": "3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+      "version_contains": "0.174.0"
+    },
+    "b": {
+      "family": "Google Gemini 4 Neon",
+      "route": "agy",
+      "model": "gemini-4-neon-medium",
+      "effort": "medium",
+      "executable": "/home/filip/.local/bin/agy",
+      "sha256": "4ac9bb6eb4814e0e9ecaa24b0b053214274cf17913e0395b288ed787f7fb29b9",
+      "version_contains": "1.5.24"
+    }
+  },
+  "policy": {
+    "authored": "36 presentations per assessor, each language/order separately batched; provisional rubric concealed; language admission >=5/6 decisive and >=1/2 both_bad, complete 12 valid choices, equivalence/ambiguity/order limitations reported; no tuning or replay",
+    "natural": "exact retained 120 records; 36 priority first then 84 remaining; max 8 records per fresh one-turn request; independently permuted labels and opaque IDs; source/T1 fidelity and T2-relative adequacy; preserve ambiguity if translation assessable, no reference or evaluator labels; private rationales",
+    "consensus": "strict agreement on source and T1 disposition; candidate status agreement plus same material error category; disagreement remains contested; pair comparisons only if both relevant candidates and source disposition corroborated; report both individually and on common corroborated subset; no threshold, calibrated confidence, human ground truth or promotion",
+    "disputes": "after both primary natural passes have been attempted or explicitly blocked, optional bounded fresh blind reassessment of up to 24 jointly assessed contested records, prioritize fixed disagreement set and digest ordering within direction; both original assessors with new permutations, no prior answers; report stability/reassessment separately, never overwrite primary or treat as third independent family",
+    "access": "Public authored only unless exact corpus/provider processing authority is separately supplied. Fresh native sessions, no inherited assessment context or successful tool use. Disable unnecessary tools and retrieval with session-specific controls; zero advertised tools not required for public. Restricted natural/dispute requires independently verified actual prevention of unauthorized tool-mediated data access/transmission, not just post-hoc trace. No new paid service, account automation outside provider terms, permission bypass, new credentials, config changes to ordinary harness, or natural text in orchestration context. Native trace failure stops route. Exact executable binding and one harmless conformance request per route; no terminal or uncertain replay.",
+    "scope": "C9-AI continuation; original C9 and C9-AI evidence read-only. Same frozen public and natural workload and prompts. Independently run exact Qwen4/NInfer local 76-request comparison to retained Qwen3.8/NInfer; no Basalt replay, no translation or QE replay, no new acquisition, no general optimization, no natural validation/holdout or production promotion. Keep Basalt historical; no inference evidence transfer. Central owns final allocation."
+  },
+  "allocation": {
+    "schema": "nemovox-c9-ai-allocation/v1",
+    "translation_challenger": "plamo",
+    "translation_control": "riva",
+    "translation_alternate": "hy",
+    "reasoning_control": "Qwen3.8-27B incumbent NInfer",
+    "reasoning_challenger": {
+      "model": "neroued/Qwen4-35B-A3B-NInfer",
+      "launch_script": "/workspace/ninfer-qwen4/qwen4",
+      "status": "OPERATOR_SELECTED_NOT_QUALIFIED",
+      "host_discovery": "authenticated C9-AI static identity; this release authorizes bounded local matched evaluation only"
+    },
+    "retired_reasoning": {
+      "id": "basalt",
+      "status": "SUPERSEDED_HISTORICAL_ONLY",
+      "evidence": "retain accepted C8b receipts for historical comparison; never attribute results to new Qwen4/NInfer"
+    },
+    "qe": "metricx conditional",
+    "qualification": "NOT_ESTABLISHED"
+  },
+  "continuation": {
+    "prior_head": "5f86ef5485d768bc386c8ff584f9855036a2103e",
+    "prior_release_sha256": "5188909ea74bbe6e49707ae8fc66cc7d12ee2eddadeb442d46097e4651d300c0",
+    "archive_sha256": "f8e42588e2da94c38eb24af8ba7fbcb88a4cc86d6762d7e4810ecd61337dfd53",
+    "archive_bytes": 16462,
+    "archive_members": 29,
+    "work": {
+      "a": {
+        "authored": "a56ededb19c8ca6aaea0119ef8fc631ef14c628088710db90f48ebef0f589e93",
+        "natural": "0fc7cdbd0f06292cb185597cd705e81de2620a40a5a7f4dd110304483b4739e7"
+      },
+      "b": {
+        "authored": "896545b625308a423f1ca0ffaf9d53a9efa35c3f05536c1017c9608335dd53ca",
+        "natural": "c22da6159d5796a35ac36272352782b6bf746ae8cbb47fbefc42a86de05cf8ce"
+      }
+    }
+  },
+  "qwen4": {
+    "model": "neroued/Qwen4-35B-A3B-NInfer",
+    "revision": "3a539c79fa8f857a902679e66037bf52d1510ec4",
+    "source_head": "85ccbb835176a20a7c5ac894fdfedcbaa759d763",
+    "binary_source_binding": "UNVERIFIED",
+    "cwd": "/workspace/ninfer-qwen4",
+    "files": {
+      "launcher": {
+        "path": "/workspace/ninfer-qwen4/qwen4",
+        "bytes": 232,
+        "sha256": "a9ce4acf63b7a3bf163d15e115dd12af4175f51aceb45dfbfcb59cd82d662981"
+      },
+      "config": {
+        "path": "/workspace/ninfer-qwen4/qwen4-n2-vl.toml",
+        "bytes": 787,
+        "sha256": "4f2af7e6234b329669f5b1d0038cc866b1eecaf8d61c0b199d2989969744e5e3"
+      },
+      "engine": {
+        "path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
+        "bytes": 23444744,
+        "sha256": "b47ad318f38dccd3b411c0ec6c986eb27050e22d4bf07731cd31f571a639fd93"
+      },
+      "checkpoint": {
+        "path": "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer",
+        "bytes": 33775378948,
+        "sha256": "276476aa1e1d7a26f556829d0b35adf4d68392205587baa36b2ed34b43a71acb"
+      }
+    },
+    "config": {
+      "context_cache": {
+        "checkpoint_interval": 16384,
+        "host_capacity": "0B",
+        "prefix_reuse": true
+      },
+      "engine": {
+        "context_capacity": "auto",
+        "cuda_graph": true,
+        "device": 0,
+        "kv_dtype": "int8",
+        "linear_state_dtype": "fp32",
+        "max_concurrency": 1,
+        "max_context": 262144,
+        "memory_headroom": "3GiB",
+        "ple_placement": "disk",
+        "prefill_chunk": 2048
+      },
+      "generation": {
+        "max_tokens": 32768,
+        "preserve_thinking": "model",
+        "thinking": "model",
+        "thinking_budget": 16384
+      },
+      "logging": {
+        "level": "info",
+        "request_jsonl": "/workspace/ninfer-qwen4/qwen4-n2-requests.jsonl",
+        "stats_interval": "5s"
+      },
+      "model": {
+        "path": "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer",
+        "vision": true
+      },
+      "server": {
+        "host": "127.0.0.1",
+        "model_id": "chat",
+        "port": 8001
+      },
+      "speculative": {
+        "backend": "mtp",
+        "draft_tokens": 2,
+        "length_policy": "adaptive",
+        "proposal_head": "optimized"
+      }
+    },
+    "settings": {
+      "max_tokens": 1536,
+      "thinking_budget": 1024,
+      "effort": "low",
+      "temperature": 0
+    },
+    "min_free_mib": 27000,
+    "work": {
+      "probe": 4,
+      "authored": 36,
+      "natural": 36
+    },
+    "lifecycle": "unique transient systemd user service, exact executable/argv/invocation/cgroup, control-group stop, no launch wrapper, private request log path only config derivative; no ordinary service mutation"
+  }
+}

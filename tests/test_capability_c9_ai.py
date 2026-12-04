@@ -28,7 +28,7 @@ def test_native_no_tool_or_fallback():
     assert native_answer("codex","gpt-6.2",raw(events))[0]=="{}"
     bad=deepcopy(events);bad[2]["item"]["type"]="command_execution"
     with pytest.raises(ValueError):native_answer("codex","gpt-6.2",raw(bad))
-    agy=[{"event":"init","conversation_id":"t","init":{"model":"gemini-4-neon-medium","permission_mode":"request-review"}},
+    agy=[{"event":"init","conversation_id":"t","init":{"model":"gemini-4-neon-medium","permission_mode":"strict"}},
          {"event":"result","result":{"conversation_id":"t","status":"SUCCESS","num_turns":1,"response":"{}"}}]
     assert native_answer("agy","gemini-4-neon-medium",raw(agy))[0]=="{}"
     with pytest.raises(ValueError):native_answer("agy","other",raw(agy))
@@ -87,3 +87,17 @@ def test_operator_supersession_is_not_evidence_transfer():
     assert a["reasoning_challenger"]["status"]=="OPERATOR_SELECTED_NOT_QUALIFIED"
     assert a["retired_reasoning"]["status"]=="SUPERSEDED_HISTORICAL_ONLY"
     assert a["qualification"]=="NOT_ESTABLISHED"
+
+
+def test_native_command_isolated_and_no_prompt_argv():
+    for i in ({"executable":"/bin/codex","route":"codex","model_requested":"gpt-6.2-sol"},
+              {"executable":"/bin/agy","route":"agy","model_requested":"gemini-4-neon-medium"}):
+        argv,stdin=command(i,"only supplied data")
+        assert "only supplied data" in stdin and not any("only supplied data" in x for x in argv)
+        assert not any("dangerously" in x or x=="--ignore-rules" for x in argv)
+        if i["route"]=="codex":
+            assert "--ephemeral" in argv and "--ignore-user-config" in argv and "shell_tool" in argv
+        else:
+            settings=json.loads(argv[argv.index("--settings")+1])
+            assert settings["toolPermission"]=="strict" and "mcp(*)" in settings["permissions"]["deny"]
+            assert settings["useG1Credits"] is False

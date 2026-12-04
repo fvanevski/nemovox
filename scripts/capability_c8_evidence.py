@@ -219,10 +219,11 @@ def stage_projection(root):
             "admitted","owned_workload_started","unknown_seen")}
     return out
 
-def reason_summary(plan,root,*,basalt_root=None):
+def reason_summary(plan,root,*,basalt_root=None,challenger="basalt",challenger_root=None):
+    require(challenger in {"basalt","qwen4"} and (challenger=="basalt" or basalt_root is None),"challenger_scope")
     items=plan["requests"];by_model={};arms={}
-    for m in ("ninfer","basalt"):
-        d=basalt_root if m=="basalt" and basalt_root is not None else root/m
+    for m in ("ninfer",challenger):
+        d=(challenger_root or basalt_root or root/m) if m==challenger else root/m
         rows=load_rows(d,items,individual_attempts=True);by_model[m]=rows
         stage=read_private(d/"stage.json") if (d/"stage.json").exists() else None
         if (d/"attempt.json").exists():
@@ -259,7 +260,7 @@ def reason_summary(plan,root,*,basalt_root=None):
     for i in items:
         if i["kind"]!="natural":continue
         l=i["request"]["direction"].split("-")[0];rid=i["id"]
-        a,b=(decision(i,by_model[m].get(rid,{})) for m in ("ninfer","basalt"))
+        a,b=(decision(i,by_model[m].get(rid,{})) for m in ("ninfer",challenger))
         agreements[l]["planned"]+=1
         if a is not None and b is not None:
             agreements[l]["both_valid"]+=1
@@ -272,7 +273,7 @@ def reason_summary(plan,root,*,basalt_root=None):
             pref=i["mapping"]["A" if sa<sb else "B"] if sa!=sb else "tie"
             qe_counts[l]["both_scored"]+=1
             qe_counts[l]["rank_"+pref]+=1
-            for m,v in (("ninfer",a),("basalt",b)):
+            for m,v in (("ninfer",a),(challenger,b)):
                 if v in MODELS[1:] and pref!="tie":
                     qe_counts[l][m+"_comparable"]+=1
                     qe_counts[l][m+("_agree" if v==pref else "_disagree")]+=1
