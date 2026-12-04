@@ -67,3 +67,22 @@ def test_parent_commitment_is_not_specimen_or_qualification():
     s=roster_summary(r,policy())
     assert s["qualification"] is False and s["specimen_commitment"]=="NOT_ESTABLISHED"
     assert s["hosted_processing"]=="NOT_AUTHORIZED"
+
+
+def test_timing_overlap_not_one_to_one():
+    from scripts.capability_c10 import temporal_overlap_counts
+    a=[{"start_ms":100,"end_ms":900},{"start_ms":200,"end_ms":300},{"start_ms":1000,"end_ms":1200}]
+    b=[{"start_ms":250,"end_ms":400},{"start_ms":800,"end_ms":950}]
+    assert temporal_overlap_counts(a,b)=={"source_cues_with_temporal_overlap":2,"english_cues_with_temporal_overlap":2}
+
+def test_provenance_observation_requires_exact_track_and_basis():
+    from scripts.capability_c10 import provenance_template,provenance_summary
+    r={"parents":[{"language":"fr","split":"validation","source_track":None,"english_track":{"index":3}}]}
+    d=provenance_template(r)
+    assert provenance_summary(r,d)["groups"]["fr"]["validation"]["english_track"]["unknown"]==1
+    bad=deepcopy(d);bad["rows"][0]["origin"]="professional_claim_documented"
+    with pytest.raises(ValueError):provenance_summary(r,bad)
+    bad["rows"][0]["basis"]="test fixture only: publisher documentation"
+    assert provenance_summary(r,bad)["qualification"] is False
+    bad["rows"][0]["track_sha256"]="0"*64
+    with pytest.raises(ValueError):provenance_summary(r,bad)

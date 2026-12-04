@@ -29,6 +29,8 @@ LINE=re.compile(r"^(\d{1,3}:[0-5]\d:[0-5]\d[,.]\d{3})\s+-->\s+(\d{1,3}:[0-5]\d:[
 def contract():return json.loads(CONTRACT.read_text())
 def norm(s):return unicodedata.normalize("NFKC",s).casefold().strip()
 def language(s):return LANG.get(norm(str(s or "")))
+def bad_label(s):
+    return bool(BAD.search(re.sub(r"[_./-]+"," ",str(s))))
 def sig(p):
     st=p.stat()
     require(stat.S_ISREG(st.st_mode),"not_regular_media")
@@ -132,7 +134,7 @@ def track_from(s,policy):
     return {"kind":"embedded","index":int(s["index"]),"codec":s.get("codec_name"),
         "language":lang,"title":title,"default":bool(disp.get("default")),
         "forced":bool(disp.get("forced")),"sdh":bool(disp.get("hearing_impaired")) or bool(re.search(r"\b(sdh|hi)\b",title,re.I)),
-        "excluded":bool(disp.get("forced") or disp.get("comment") or BAD.search(title)),
+        "excluded":bool(disp.get("forced") or disp.get("comment") or bad_label(title)),
         "text":s.get("codec_name") in policy["text_codecs"],"provenance":"UNKNOWN"}
 
 def sidecars(p,policy):
@@ -148,7 +150,7 @@ def sidecars(p,policy):
             flags=" ".join(suffix[1:])
             result.append({"kind":"sidecar","path":str(q),"codec":q.suffix.lower(),"language":lang,
                 "title":flags,"default":False,"forced":"forced" in norm(flags).split(),"sdh":bool(re.search(r"\b(sdh|hi)\b",flags,re.I)),
-                "excluded":bool(BAD.search(flags)),"text":True,"provenance":"UNKNOWN","stat":sig(q)})
+                "excluded":bad_label(flags),"text":True,"provenance":"UNKNOWN","stat":sig(q)})
     return result
 
 def choose_track(tracks,lang):
@@ -210,15 +212,21 @@ def inventory(cfg,roots,policy,ffprobe,budget):
 def recording_alias(r):
     return (r["series_name"],r["season"],r["episode"])
 
-def select_candidates(rows,policy):
+def rank_candidate(r,policy):
+    return (r["tier"]!="dual_text",r["identity_basis"]!="plex_metadata_operator_export",
+            digest([policy["seed"],r["record"],r["path"]]))
+
+def deduplicate(rows,policy):
     # Deduplicate both Plex identities and filesystem aliases before selection.
     unique=[];seen=set();aliases=set();inodes=set()
-    rank=lambda r:(r["tier"]!="dual_text",r["identity_basis"]!="plex_metadata_operator_export",
-                   digest([policy["seed"],r["record"],r["path"]]))
-    for r in sorted(rows,key=rank):
+    for r in sorted(rows,key=lambda r:rank_candidate(r,policy)):
         alias=recording_alias(r);ino=tuple(r["stat"][:2])
         if r["record"] in seen or alias in aliases or ino in inodes:continue
         seen.add(r["record"]);aliases.add(alias);inodes.add(ino);unique.append(r)
+    return unique
+
+def select_candidates(rows,policy):
+    unique=deduplicate(rows,policy)
     chosen=[];n=policy["target_per_split"]
     for l in policy["languages"]:
         pool=[r for r in unique if r["language"]==l]
@@ -231,7 +239,7 @@ def select_candidates(rows,policy):
                 own={r["series_name"] for r in splits[split]}
                 # Dual text is primary for MT isolation. Within that tier
                 # prefer separate series and diversity within the split.
-                r=min(pool,key=lambda r:(r["tier"]!="dual_text",r["series_name"] in cross,r["series_name"] in own,rank(r)))
+                r=min(pool,key=lambda r:(r["tier"]!="dual_text",r["series_name"] in cross,r["series_name"] in own,rank_candidate(r,policy)))
                 pool.remove(r);splits[split].append(r)
         for split,rs in splits.items():
             chosen.extend((split,r) for r in rs)
@@ -247,11 +255,26 @@ def windows(duration,policy):
 def freeze(inv,cfg,roots,policy):
     require(inv["input_sha256"]==digest(cfg) and inv["policy_sha256"]==digest(policy),"inventory_binding")
     chosen=select_candidates(inv["candidates"],policy);parents=[];skipped=Counter();media=set();sidecars_seen=set()
-    for split,r in chosen:
+    reserved={r["path"] for _,r in chosen}
+    reserve=[r for r in deduplicate(inv["candidates"],policy) if r["path"] not in reserved]
+    queue=list(chosen);replacements=0
+    def replace_before_seal(split,r):
+        nonlocal replacements
+        pool=[x for x in reserve if x["language"]==r["language"]]
+        if not pool or replacements>=policy["max_prefreeze_replacements"]:return
+        cross={x["series_name"] for x in parents if x["split"]!=split and x["language"]==r["language"]}
+        cross.update(x["series_name"] for s,x in queue if s!=split and x["language"]==r["language"])
+        own={x["series_name"] for x in parents if x["split"]==split and x["language"]==r["language"]}
+        own.update(x["series_name"] for s,x in queue if s==split and x["language"]==r["language"])
+        v=min(pool,key=lambda x:(x["tier"]!="dual_text",x["series_name"] in cross,x["series_name"] in own,rank_candidate(x,policy)))
+        reserve.remove(v);queue.append((split,v));replacements+=1
+    while queue:
+        split,r=queue.pop(0)
         try:
             p=resolve_file(r["path"],roots);verify_sig(p,r["stat"]);m=sha_file(p)
             require(m["stat"]==r["stat"],"media_drift")
-            if m["sha256"] in media:skipped["duplicate_media_bytes"]+=1;continue
+            if m["sha256"] in media:
+                skipped["duplicate_media_bytes"]+=1;replace_before_seal(split,r);continue
             tracks={}
             for role in ("source_track","english_track"):
                 t=r[role]
@@ -271,8 +294,11 @@ def freeze(inv,cfg,roots,policy):
             media.add(m["sha256"])
             sidecars_seen.update(t["asset"]["sha256"] for t in tracks.values() if t and t["kind"]=="sidecar")
             parents.append(parent)
-        except (OSError,ValueError,KeyError):skipped["selected_parent_unavailable_or_conflicting"]+=1
+        except (OSError,ValueError,KeyError):
+            skipped["selected_parent_unavailable_or_conflicting"]+=1
+            replace_before_seal(split,r)
     # No replacement after commitment; all failures and missing strata remain visible.
+    skipped["prefreeze_replacements"]=replacements
     return {"schema":"nemovox-c10-parent-window-roster/v1","inventory_sha256":digest(inv),
         "policy_sha256":digest(policy),"parents":parents,"selection_failures":dict(skipped),
         "exposure_coverage":inv["exposure_coverage"],"specimen_commitment":"NOT_ESTABLISHED",
@@ -331,6 +357,51 @@ def project_windows(cues,ws):
     return [{"window":w,"core":[i for i,c in enumerate(cues) if overlap(c,w)],
         "context":[i for i,c in enumerate(cues) if overlap(c,w,w["context_ms"])]} for w in ws]
 
+def temporal_overlap_counts(a,b):
+    """Count cues overlapping at least one cue in the other track, not alignments."""
+    def covered(left,right):
+        j=0;furthest=-1;n=0
+        for cue in sorted(left,key=lambda x:x["start_ms"]):
+            # A long previous cue can still overlap the current cue. Use a
+            # bounded forward scan of start times and maximum end seen.
+            while j<len(right) and right[j]["start_ms"]<cue["start_ms"]:
+                furthest=max(furthest,right[j]["end_ms"]);j+=1
+            n+=int(furthest>cue["start_ms"] or
+                   (j<len(right) and right[j]["start_ms"]<cue["end_ms"] and right[j]["end_ms"]>cue["start_ms"]))
+        return n
+    a=sorted(a,key=lambda x:x["start_ms"]);b=sorted(b,key=lambda x:x["start_ms"])
+    return {"source_cues_with_temporal_overlap":covered(a,b),"english_cues_with_temporal_overlap":covered(b,a)}
+
+def provenance_template(roster):
+    return {"schema":"nemovox-c10-provenance-observations/v1","roster_sha256":digest(roster),
+        "rows":[{"parent":digest(p),"role":role,"track_sha256":digest(p[role]),"origin":"unknown","basis":None}
+                for p in roster["parents"] for role in ("source_track","english_track") if p[role] is not None]}
+
+def provenance_summary(roster,doc):
+    keys(doc,"schema roster_sha256 rows")
+    expected=provenance_template(roster)
+    require(doc["schema"]==expected["schema"] and doc["roster_sha256"]==expected["roster_sha256"]
+            and isinstance(doc["rows"],list),"provenance_roster_binding")
+    lookup={(x["parent"],x["role"]):x for x in expected["rows"]}
+    parents={digest(p):p for p in roster["parents"]};seen=set();groups={}
+    for x in doc["rows"]:
+        keys(x,"parent role track_sha256 origin basis")
+        k=(x["parent"],x["role"])
+        require(k in lookup and k not in seen and x["track_sha256"]==lookup[k]["track_sha256"],"provenance_track_binding")
+        require(x["origin"] in {"unknown","professional_claim_documented","fan_claim_documented","dub_or_ineligible_documented"},"provenance_origin")
+        if x["origin"]=="unknown":require(x["basis"] is None,"unknown_provenance_basis")
+        else:require(isinstance(x["basis"],str) and 20<=len(x["basis"].strip())<=4000,"provenance_basis_required")
+        seen.add(k)
+    # Missing observations explicitly remain unknown, never inferred official.
+    rows={(x["parent"],x["role"]):x for x in doc["rows"]}
+    for k,v in lookup.items():
+        p=parents[k[0]]
+        counts=groups.setdefault(p["language"],{}).setdefault(p["split"],{}).setdefault(k[1],Counter())
+        counts[rows.get(k,v)["origin"]]+=1
+    return {"roster_sha256":digest(roster),"provenance_observations_sha256":digest(doc),"groups":groups,
+            "authority":"DOCUMENTED_ORIGIN_CLAIMS_NOT_AUTHENTICATED_SEMANTIC_TRUTH",
+            "qualification":False,"hosted_processing":"NOT_AUTHORIZED"}
+
 def validation_extract(roster,roots,ffmpeg,root):
     require(roster["schema"]=="nemovox-c10-parent-window-roster/v1","roster_schema")
     d=root/"validation-private";d.mkdir(mode=0o700)
@@ -355,6 +426,7 @@ def validation_extract(roster,roots,ffmpeg,root):
                 neither_windows=sum(not a["core"] and not b["core"] for a,b in zip(s,e,strict=True)),
                 source_cross_boundary_cues=sum(c["start_ms"]<w["start_ms"] or c["end_ms"]>w["end_ms"]
                     for w in p["windows"] for c in src if overlap(c,w)),
+                **temporal_overlap_counts(src,en),
                 source_outside_media=sum(c["end_ms"]>p["duration_ms"]+1000 for c in src),
                 english_outside_media=sum(c["end_ms"]>p["duration_ms"]+1000 for c in en),
                 private_source_sha256=digest(source),private_reference_sha256=digest(reference))
@@ -377,13 +449,13 @@ def validation_extract(roster,roots,ffmpeg,root):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action",choices=["inventory","freeze","extract-validation"])
+    p.add_argument("action",choices=["inventory","freeze","extract-validation","summarize-provenance"])
     for k in ("root","inputs","release","prior-archive","output"):
         p.add_argument("--"+k,type=Path,required=True)
     p.add_argument("--release-sha",required=True)
     p.add_argument("--ffprobe",default="/usr/bin/ffprobe");p.add_argument("--ffmpeg",default="/usr/bin/ffmpeg")
     p.add_argument("--probe-budget",type=int)
-    p.add_argument("--roster-sha")
+    p.add_argument("--roster-sha");p.add_argument("--provenance",type=Path)
     p.add_argument("--confirm-local-reference-processing",action="store_true")
     a=p.parse_args();c=contract();policy=c["policy"];root=private_root(a.root)
     code=subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()
@@ -413,17 +485,24 @@ def main():
         roster=freeze(inv,cfg,roots,policy)
         roster.update(code_sha=code,release_sha256=a.release_sha)
         write_private(root/"roster-private.json",roster)
+        write_private(root/"provenance-template-private.json",provenance_template(roster))
         write_private(a.output,roster_summary(roster,policy))
     else:
-        require(a.confirm_local_reference_processing and hexid(a.roster_sha),"local_reference_processing_admission")
+        require(hexid(a.roster_sha),"roster_commitment_required")
         inv=read_private(root/"inventory-private.json");roster=read_private(root/"roster-private.json")
         require(digest(roster)==a.roster_sha and roster["inventory_sha256"]==digest(inv)
                 and inv["input_sha256"]==digest(cfg) and roster["code_sha"]==code
                 and roster["release_sha256"]==a.release_sha,"roster_drift")
-        exe=Path(a.ffmpeg).resolve(strict=True);require(exe.is_file(),"ffmpeg")
-        report=validation_extract(roster,roots,str(exe),root)
-        report["ffmpeg_sha256"]=sha_file(exe)["sha256"]
-        write_private(a.output,report)
+        if a.action=="summarize-provenance":
+            require(not a.confirm_local_reference_processing,"provenance_only")
+            doc=read_private(a.provenance or root/"provenance-template-private.json")
+            write_private(a.output,provenance_summary(roster,doc))
+        else:
+            require(a.confirm_local_reference_processing and a.provenance is None,"local_reference_processing_admission")
+            exe=Path(a.ffmpeg).resolve(strict=True);require(exe.is_file(),"ffmpeg")
+            report=validation_extract(roster,roots,str(exe),root)
+            report["ffmpeg_sha256"]=sha_file(exe)["sha256"]
+            write_private(a.output,report)
     return 0
 
 if __name__=="__main__":

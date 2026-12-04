@@ -19,7 +19,7 @@
     "max_files": 30000,
     "max_probe": 1800,
     "default_probe": 360,
-    "minimum_duration_ms": 600000,
+    "minimum_duration_ms": 660000,
     "maximum_duration_ms": 10800000,
     "formats": [
       ".mkv",
@@ -47,7 +47,9 @@
     ],
     "scope": "metadata-only inventory; prospective recording/window roster; validation text feasibility only; no audio/video decode, OCR, holdout subtitle extraction, inference, external content transfer or production change",
     "authority": "episode metadata and filenames are provisional identity evidence; operator-supported provenance/exposure/rights separate; no full qualification admission; parent/window commitments are not specimen commitments under #58",
-    "selection": "deterministic metadata-only rank; prioritize dual text tracks; balance languages/splits, prefer disjoint series; exclude known exposed parents/files/series; full selected media hash and sidecar hashes before roster; duplicates and failures returned; do not substitute after seal",
-    "assessment": "official references are independent professional witnesses, not ground truth; no reference passed to generation; local-only pending lawful processing; hosted separately admitted"
+    "selection": "deterministic metadata-only rank; prioritize dual text tracks; balance languages/splits, prefer disjoint series; exclude known exposed parents/files/series; full selected media hash and sidecar hashes before roster; duplicates and failures returned; do not substitute after seal; bounded reserve substitution before seal only, no content-based selection",
+    "assessment": "official references are independent professional witnesses, not ground truth; no reference passed to generation; local-only pending lawful processing; hosted separately admitted",
+    "max_prefreeze_replacements": 12,
+    "provenance": "optional private documented track-origin observations bound to roster; unknown remains unknown; track label/release naming alone is not professional reference authentication"
   }
 }
