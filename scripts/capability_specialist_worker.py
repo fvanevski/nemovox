@@ -96,6 +96,7 @@ def qe(payload, torch):
             "metricx_state_dict_mismatch")
     require(model.config.decoder_start_token_id==0 and model.config.vocab_size>250089,
             "metricx_decoder_identity")
+    # Do not use auto device_map; explicit single device and dtype.
     model=model.to(device="cuda:0",dtype=torch.bfloat16).eval()
     require(all(p.device.type=="cuda" and p.device.index==0 and p.dtype==torch.bfloat16
                 for p in model.parameters()),"metricx_actual_device_dtype")

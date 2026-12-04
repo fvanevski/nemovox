@@ -84,3 +84,53 @@ def test_metricx_no_truncation_or_missing_eos():
             return {"input_ids":[3,4]}
     with pytest.raises(ValueError,match="metricx_input_length_or_eos"):
         qe_token_ids(Bad(),native)
+
+
+def test_partial_stage_authentication_and_no_replace(tmp_path):
+    from scripts.capability_acquisition import staged_files, rename_new
+    root=tmp_path/"partial"
+    root.mkdir(mode=0o700)
+    data=b"abc"
+    row={"path":"file","size_bytes":len(data),"lfs_sha256":hashlib.sha256(data).hexdigest(),
+         "git_blob_sha1":None}
+    a={"files":[row]}
+    assert staged_files(root,a)==set()
+    (root/"file").write_bytes(data)
+    assert staged_files(root,a)=={"file"}
+    (root/"file").write_bytes(b"abd")
+    with pytest.raises(ValueError,match="lfs_content_mismatch"):
+        staged_files(root,a)
+    (root/"file").write_bytes(data)
+    target=tmp_path/"target"
+    target.mkdir()
+    with pytest.raises(FileExistsError):
+        rename_new(root,target)
+    assert root.is_dir() and target.is_dir()
+    target.rmdir()
+    rename_new(root,target)
+    assert not root.exists() and (target/"file").read_bytes()==data
+
+
+def test_export_fails_closed_on_missing_terminal_receipt(tmp_path,fixture):
+    import sqlite3
+    from scripts.capability_specialist_campaign import export
+    p=make_plan(fixture,contract(),"a"*40,"hy-mt3-fp8")
+    a=admission_for(p)
+    tmp_path.chmod(0o700)
+    path=tmp_path/"journal.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE meta(plan TEXT)")
+        db.execute("INSERT INTO meta VALUES (?)",(digest(p),))
+        db.execute("CREATE TABLE admission(sha256 TEXT)")
+        db.execute("INSERT INTO admission VALUES (?)",(digest(a),))
+        db.execute("CREATE TABLE work(id TEXT,state TEXT,receipt TEXT)")
+        db.executemany("INSERT INTO work VALUES (?, 'pending',NULL)",[(w["id"],) for w in p["work"]])
+    path.chmod(0o600)
+    result=export(tmp_path,p,digest(a))
+    assert len(result["work"])==24
+    with pytest.raises(ValueError,match="export_identity"):
+        export(tmp_path,p,"b"*64)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE work SET state='succeeded' WHERE id=?",(p["work"][0]["id"],))
+    with pytest.raises(ValueError,match="export_state"):
+        export(tmp_path,p,digest(a))

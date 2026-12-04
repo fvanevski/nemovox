@@ -7,7 +7,8 @@ import json
 import os
 from pathlib import Path
 import shutil
-import tempfile
+import stat
+import ctypes
 from scripts.capability_eval import digest, hexid, require, read_private, write_private, private_file
 from scripts.capability_adapters import file_sha
 
@@ -52,7 +53,8 @@ def safe_name(name):
         part not in {"",".","..",BOOKKEEPING} and "\\" not in part for part in name.split("/"))
 
 def verify_file(path, row):
-    require(path.is_file() and not path.is_symlink() and path.stat().st_size == row["size_bytes"],
+    require(path.is_file() and not path.is_symlink() and path.stat().st_nlink==1
+            and path.stat().st_size == row["size_bytes"],
             "file_size_or_type")
     sha = row["lfs_sha256"]
     if sha is not None:
@@ -88,6 +90,38 @@ def reserve(path, additional):
     require(shutil.disk_usage(path).free >= c["minimum_free_bytes"] + c["staging_reserve_bytes"] + additional,
             "workspace_reserve")
 
+def rename_new(source, target):
+    """Linux no-replace promotion; never replace even an empty directory."""
+    libc=ctypes.CDLL(None,use_errno=True)
+    renameat2=getattr(libc,"renameat2",None)
+    require(renameat2 is not None,"no_replace_rename_unavailable")
+    renameat2.argtypes=[ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint]
+    renameat2.restype=ctypes.c_int
+    if renameat2(-100,os.fsencode(source),-100,os.fsencode(target),1):
+        error=ctypes.get_errno()
+        raise OSError(error,os.strerror(error))
+
+def staged_files(stage, artifact):
+    st=stage.lstat()
+    require(stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid()
+            and not st.st_mode & 0o077 and stage.resolve()==stage,"partial_stage_identity")
+    expected={f["path"]:f for f in artifact["files"]}
+    complete=set()
+    for f in stage.rglob("*"):
+        rel=f.relative_to(stage).as_posix()
+        require(not f.is_symlink(),"partial_stage_symlink")
+        if rel.split("/")[0]==BOOKKEEPING:
+            continue
+        if f.is_dir():
+            require(any(n.startswith(rel+"/") for n in expected),"unexpected_stage_directory")
+            continue
+        require(f.is_file() and rel in expected,"unexpected_stage_file")
+        # A completed final-name member must authenticate. The HF client keeps
+        # interrupted transfer bytes in its own bookkeeping directory.
+        verify_file(f,expected[rel])
+        complete.add(rel)
+    return complete
+
 def acquire(artifact, *, download, permit):
     require(permit, "explicit_acquisition_required")
     target=Path(artifact["destination"])
@@ -101,13 +135,18 @@ def acquire(artifact, *, download, permit):
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         if target.exists() or target.is_symlink():
             return {**verify_tree(target,artifact),"reused":True}
-        reserve(target.parent,artifact["selected_bytes"])
-        stage=Path(tempfile.mkdtemp(prefix=".nemovox-c2-"+artifact["revision"]+"-",dir=target.parent))
-        # Preserve partial stage on failure; never touch existing targets.
-        # Small metadata/license/code first, no code execution.
+        stage=target.parent / (".nemovox-c2-"+artifact["revision"]+".partial")
+        if not stage.exists() and not stage.is_symlink():
+            reserve(target.parent,artifact["selected_bytes"])
+            stage.mkdir(mode=0o700)
+        complete=staged_files(stage,artifact)
+        # Resume only this exact content-verified stage. No deletion or
+        # replacement of mismatched members.
         files=sorted(artifact["files"],key=lambda f:(f["size_bytes"]>32*1024*1024,f["path"]))
-        remaining=artifact["selected_bytes"]
+        remaining=sum(f["size_bytes"] for f in files if f["path"] not in complete)
         for row in files:
+            if row["path"] in complete:
+                continue
             reserve(target.parent,remaining)
             result=Path(download(repo_id=artifact["repo"],revision=artifact["revision"],
                                  filename=row["path"],local_dir=str(stage),token=False))
@@ -122,7 +161,7 @@ def acquire(artifact, *, download, permit):
             shutil.rmtree(cache)
         verify_tree(stage,artifact)
         require(not target.exists() and not target.is_symlink(), "target_appeared")
-        stage.rename(target)
+        rename_new(stage,target)
         return {**verify_tree(target,artifact),"reused":False}
     finally:
         os.close(fd)

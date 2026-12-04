@@ -113,6 +113,8 @@ class SpecialistAdapter:
 
     def execute(self,batch):
         require(sys.executable==self.identity["python"],"specialist_interpreter")
+        python_sha=file_sha(sys.executable)
+        worker_sha=file_sha(ROOT/"scripts/capability_specialist_worker.py")
         expected=self.identity["runtime"]
         require({k:md.version(k) for k in expected}==expected,"specialist_runtime_drift")
         for item in self.identity["manifests"]:
@@ -151,7 +153,11 @@ class SpecialistAdapter:
                           env,root/"worker.log")
             after=gpu(0)
             require(after["free_mib"]>=before["free_mib"]-512,"specialist_gpu_release_unverified")
+        batch_wall_s=time.monotonic()-t
         native=read_private(root/"output.json")
+        require(file_sha(sys.executable)==python_sha
+                and file_sha(ROOT/"scripts/capability_specialist_worker.py")==worker_sha,
+                "worker_source_or_interpreter_drift")
         require(native["input_sha256"]==digest(payload) and native["runtime"]==expected
                 and native["device"]=="cuda:0" and native["compute_capability"]=="12.0",
                 "specialist_worker_binding")
@@ -167,10 +173,10 @@ class SpecialistAdapter:
                         if row["finish_reason"]=="stop" and "<|plamo:" not in row["text"]
                         else {})
             observed={k:v for k,v in native.items() if k!="rows"}
-            observed.update(batch_wall_s=time.monotonic()-t,gpu_before=before,gpu_after=after,
+            observed.update(batch_wall_s=batch_wall_s,gpu_before=before,gpu_after=after,
                 manifest_identity_sha256=digest(self.identity["manifests"]),
-                worker_sha256=file_sha(ROOT/"scripts/capability_specialist_worker.py"),
-                python_sha256=file_sha(sys.executable),
+                worker_sha256=worker_sha,
+                python_sha256=python_sha,
                 native_request_sha256=digest(row["native_request"]),
                 prompt_ids_sha256=row["prompt_ids_sha256"])
             outputs[rid]={"result":result,"response":{"row":row,"batch_sha256":digest(native)},
