@@ -1,0 +1,53 @@
+{
+  "schema": "nemovox-issue59-c10/v1",
+  "prior_head": "946dc80b5fa44a4dbfdeffc9590f3c3f8dbbd95d",
+  "prior_archive": {
+    "sha256": "0f0296123cf7588f3160a4f318bf7bf1394713269b9a8029571e1c7f8872bbd6",
+    "bytes": 31438
+  },
+  "policy": {
+    "languages": [
+      "ja",
+      "zh",
+      "fr"
+    ],
+    "target_per_split": 3,
+    "windows_per_parent": 10,
+    "window_ms": 40000,
+    "context_ms": 8000,
+    "seed": "nemovox-59-c10-metadata-selection-v1",
+    "max_files": 30000,
+    "max_probe": 1800,
+    "default_probe": 360,
+    "minimum_duration_ms": 600000,
+    "maximum_duration_ms": 10800000,
+    "formats": [
+      ".mkv",
+      ".mp4",
+      ".m4v",
+      ".avi",
+      ".mov",
+      ".ts",
+      ".m2ts",
+      ".webm"
+    ],
+    "text_codecs": [
+      "subrip",
+      "ass",
+      "ssa",
+      "webvtt",
+      "mov_text",
+      "text"
+    ],
+    "sidecar_formats": [
+      ".srt",
+      ".ass",
+      ".ssa",
+      ".vtt"
+    ],
+    "scope": "metadata-only inventory; prospective recording/window roster; validation text feasibility only; no audio/video decode, OCR, holdout subtitle extraction, inference, external content transfer or production change",
+    "authority": "episode metadata and filenames are provisional identity evidence; operator-supported provenance/exposure/rights separate; no full qualification admission; parent/window commitments are not specimen commitments under #58",
+    "selection": "deterministic metadata-only rank; prioritize dual text tracks; balance languages/splits, prefer disjoint series; exclude known exposed parents/files/series; full selected media hash and sidecar hashes before roster; duplicates and failures returned; do not substitute after seal",
+    "assessment": "official references are independent professional witnesses, not ground truth; no reference passed to generation; local-only pending lawful processing; hosted separately admitted"
+  }
+}

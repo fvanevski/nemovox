@@ -1,0 +1,69 @@
+from pathlib import Path
+from copy import deepcopy
+import pytest
+from scripts.capability_eval import digest
+from scripts.capability_c10 import (contract, windows, select_candidates, parse_srt, project_windows,
+    classify, extract, recording_alias, roster_summary, track_from, sidecars)
+
+def policy():return contract()["policy"]
+
+def candidate(series,episode,lang="ja",tier="dual_text",record=None):
+    return {"series":"name:"+series,"series_name":series,"record":record or series+str(episode),
+        "season":1,"episode":episode,"language":lang,"tier":tier,
+        "identity_basis":"filename_provisional","path":"/fake/"+series+str(episode),
+        "stat":[1,episode+100*ord(series[0]),100,1,1]}
+
+def test_prospective_selection_balanced_and_deduplicated():
+    p=policy();rows=[candidate(chr(97+i),i+1) for i in range(8)]
+    dup=deepcopy(rows[0]);dup.update(record="different-plex-guid",path="/fake/duplicate",stat=[2,4,100,1,1])
+    chosen=select_candidates(rows+[dup],p)
+    assert chosen==select_candidates(list(reversed(rows+[dup])),p)
+    assert len(chosen)==6
+    assert len({recording_alias(r) for _,r in chosen})==6
+    a={r["series_name"] for s,r in chosen if s=="validation"}
+    b={r["series_name"] for s,r in chosen if s=="holdout"}
+    assert not a&b
+
+def test_windows_metadata_only_nonoverlap():
+    w=windows(1200000,policy())
+    assert len(w)==10 and all(x["end_ms"]-x["start_ms"]==40000 for x in w)
+    assert all(a["end_ms"]+16000<=b["start_ms"] for a,b in zip(w,w[1:]))
+    with pytest.raises(ValueError):windows(60000,policy())
+
+def test_track_exclusions_and_language_uncertainty():
+    p=policy()
+    def stream(i,typ,lang,codec,title=""):
+        return {"index":i,"codec_type":typ,"codec_name":codec,"tags":{"language":lang,"title":title},"disposition":{}}
+    row={"original_language":None,"hint":"ja"}
+    streams=[stream(0,"audio","jpn","aac"),stream(1,"subtitle","eng","subrip","Signs & Songs"),
+             stream(2,"subtitle","eng","subrip"),stream(3,"subtitle","jpn","ass")]
+    result,err=classify(row,streams,1200000,p,[])
+    assert err is None and result["english_track"]["index"]==2 and result["tier"]=="dual_text"
+    assert result["english_track"]["provenance"]=="UNKNOWN"
+    result,err=classify(row,streams+[stream(4,"audio","fra","aac")],1200000,p,[])
+    assert result is None and err=="original_language_unresolved"
+    result,err=classify(row,streams[:2],1200000,p,[])
+    assert result is None and err=="no_eligible_english_text"
+
+def test_sidecar_exact_basename_and_forced(tmp_path):
+    p=tmp_path/"Episode.mkv";p.touch()
+    for n in ("Episode.en.srt","Episode.ja.ass","Episode.en.forced.srt","Episode2.en.srt","Episode.srt"):
+        (tmp_path/n).touch()
+    tracks=sidecars(p,policy())
+    assert len(tracks)==3 and sum(t["excluded"] for t in tracks)==1
+
+def test_srt_overlap_preserves_many_to_many():
+    cues=parse_srt(b"1\n00:00:01,000 --> 00:00:03,000\nA\n\n2\n00:00:02,000 --> 00:00:05,000\nB\n")
+    w=[{"start_ms":2500,"end_ms":3500,"context_ms":8000}]
+    assert project_windows(cues,w)[0]["core"]==[0,1]
+    with pytest.raises(ValueError):parse_srt(b"not a subtitle")
+
+def test_holdout_extraction_is_rejected_before_io():
+    with pytest.raises(ValueError,match="holdout_extraction_forbidden"):
+        extract({"split":"holdout"},None,[],"missing")
+
+def test_parent_commitment_is_not_specimen_or_qualification():
+    r={"parents":[],"selection_failures":{},"exposure_coverage":"unknown"}
+    s=roster_summary(r,policy())
+    assert s["qualification"] is False and s["specimen_commitment"]=="NOT_ESTABLISHED"
+    assert s["hosted_processing"]=="NOT_AUTHORIZED"
