@@ -1,0 +1,140 @@
+{
+  "schema": "nemovox-issue59-c8/v1",
+  "prior_head": "61c19ddec33ba90c2bb21ebe3953c4c7b2115746",
+  "prior_release_sha256": "9069959ad245691419eaba84c79bbdff8ab0487ff31c8c212a558410dfb7ccbd",
+  "prior_archive_sha256": "ec2fd4beda29cf1794cf50d17610fc176e00cfc0ba48186b64b0ab3cb2412aae",
+  "cohort_sha256": "2bd39b66fceb895838ba3333efaa9eff4ffaff3374ff5ca3cf56ff7cbd9e45bf",
+  "prior_receipts": {
+    "c7-hy-native-dev": "db19a7bb2e360de51ea0ad96097166933f695901ad5d17c35c15cc6b33664df7",
+    "c7-plamo-native-dev": "2b826e2e1fcc37f2718866cb875d52659e668a686f753c1c4b4715d76ec2c45c"
+  },
+  "inventory_sha256": "73de5104c45813990fcb7efb1a074eaea22dbf7813a810ba8631437cff805eb2",
+  "resource_sha256": "71a7f7def9adecfbc65ff6306308e20a82a1f0d27a52b2d07560bbc76a03a2b8",
+  "authored_fixture_blob": "f97bb4601b790be1d0cbb8dd72d86b40a6afa48e",
+  "basalt": {
+    "cwd": "/workspace/basalt",
+    "files": [
+      [
+        "/workspace/basalt/run",
+        null,
+        "b5e2c5c8dbb93370f82443f7083cd6fe5938384faf00107521a51ce4f6248a3a"
+      ],
+      [
+        "/workspace/basalt/bin/basalt",
+        224279568,
+        "2e489c658478e7d4ab3e04b2b6e2cad304c7c60a1bffbb12a67dd9c4a7287811"
+      ],
+      [
+        "/workspace/basalt/basalt_config.qwen4-baseline.json",
+        null,
+        "fb2a01abe73611608cf5e9f94509759104f462501a0fd1cc46081df44abbbf0c"
+      ],
+      [
+        "/workspace/models/kaushikvira-Qwen4-35B-A3B-nvfp4-basalt/Qwen4-35B-A3B-NVFP4.basalt",
+        45371275429,
+        "48b940416767872aa20e604afdbbb42eab41c8ad4381d96a36045d8ebc98410a"
+      ],
+      [
+        "/workspace/basalt/data/profiles/qwen4exp-40x256.prof",
+        null,
+        "ac2ea85465dc54f66cd829cc1d9bbfb322978048c5c14a6d506136bb38c5a40b"
+      ],
+      [
+        "/workspace/basalt/serve/models/qwen4_encoding.py",
+        null,
+        "1cc82959e0f284f64bb30d79c61e8e6ee8b774ca167c41aa419cd8826dc3ab25"
+      ]
+    ],
+    "source_head": "4dbca9ceb6e9578f4a7b2d20bc2d9c5a25036694",
+    "fixes": [
+      "b26f3a34bf338c90c0c524edb4dd1913ee46ed45",
+      "8f2bb38dd90a7b54abc652deaf2902bef7b7eac5"
+    ],
+    "argv": [
+      "/workspace/basalt/bin/basalt",
+      "serve",
+      "--config",
+      "basalt_config.qwen4-baseline.json",
+      "--ple-io",
+      "direct",
+      "--ple-row-cache",
+      "1048576",
+      "--ple-inflight",
+      "256"
+    ],
+    "port": 8001,
+    "model": "chat",
+    "model_revision": "82f9c4ad6810cf1fea32dc97f7853e3412e8e187",
+    "settings": {
+      "max_tokens": 1536,
+      "thinking_budget": 1024,
+      "effort": "low",
+      "temperature": 0
+    }
+  },
+  "ninfer": {
+    "binary": "/workspace/ninfer/build/rtx5090-release/apps/ninfer-serve",
+    "sha256": "3ab032ff5881091634f234f2400ed95708410d06484ebf67984693f63ad2b4ce",
+    "port": 8001,
+    "model": "chat",
+    "settings": {
+      "max_tokens": 1536,
+      "thinking_budget": 1024,
+      "effort": "low",
+      "temperature": 0
+    }
+  },
+  "metricx": {
+    "id": "c8-metricx-dev",
+    "tasks": [
+      "scalar_qe"
+    ],
+    "identity": {
+      "manifests": [
+        {
+          "id": "metricx-bf16",
+          "sha": "ba3f3822f1edc0517f8322751becadaba07484c935a59a54bd434670e397a49d",
+          "bytes": 2459353928
+        },
+        {
+          "id": "metricx-tokenizer",
+          "sha": "9a5cd38fff6b05a36c9b96ed4beaf8290457b928bdbf577403964ac5a638c9c4",
+          "bytes": 4313758
+        }
+      ],
+      "runtime": {
+        "torch": "2.13.0",
+        "transformers": "5.18.0",
+        "sentencepiece": "0.2.1",
+        "protobuf": "6.33.6"
+      },
+      "python": "/workspace/nvidia-transcribe/.venv/bin/python",
+      "device": "cuda:0",
+      "profile": {
+        "id": "c8-metricx-dev",
+        "model": "metricx-bf16",
+        "backend": "host",
+        "settings": {
+          "batch_size": 4,
+          "max_input_length": 1536,
+          "dtype": "bfloat16",
+          "score_token_id": 250089
+        }
+      }
+    },
+    "settings": {
+      "batch_size": 4,
+      "max_input_length": 1536,
+      "dtype": "bfloat16",
+      "score_token_id": 250089
+    }
+  },
+  "policy": {
+    "scope": "C8 scoped development diagnostics only: complete 120 previously unattempted Riva translations on exact C7 cohort; no repeat of Hy/PLaMo; one acquisition each NInfer and Basalt; no natural validation, holdout or production authority",
+    "reasoning": "4 synthetic mixed-length choice witnesses then 18 C1 comparisons in both orders (36 per model), then same private 12 per direction maximum natural pairs only if 4 probes pass; exact 1024 reasoning budget and 1536 total cap requested with temperature 0; same prompt, schema, no retry, actual protocol and usage differences explicit",
+    "selection": "fixed C7 Hy/PLaMo outputs; exclude equal NFKC/casefold/whitespace normalized outputs; per direction select 8 highest character n-gram disagreement and 4 digest-ranked remaining; up to 36; no T3 reference in selection or evaluator request; Riva completion independent; freeze before reasoning outputs",
+    "metricx": "same 2 alternatives per selected private pair, original C4 native BF16/tokenizer contract, no authored replay, lower score descriptive only, no thresholds or quality labels",
+    "resources": "existing approved desktop corroboration C7; >=27000 MiB for reasoning, >=24000 for other workers; exclusive shared lease and loopback 8001 ownership; existing NInfer managed unit only, Basalt exact foreground engine invocation without service precommand; no service configuration changes, unrelated eviction, downloads, installs, engine updates, PR or natural data export",
+    "assessment": "authored rubric provisional only, public-authored choices/metrics export; natural behavior choices/score agreement aggregate only, independent bilingual judgment still required; private source/option packets frozen before evaluator results; no per-record natural scores/text/IDs outside host"
+  }
+}

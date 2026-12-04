@@ -194,6 +194,8 @@ def qe(payload, torch):
     ids=[qe_token_ids(tokenizer,x) for x in entries]
     rows=[]
     started=time.monotonic()
+    if payload.get("profile","").startswith("c8-"):
+        write_private(Path(payload["generation_marker"]),{"input_sha256":digest(payload),"submitted":len(ids)})
     with torch.inference_mode():
         for offset in range(0,len(ids),4):
             chunk=ids[offset:offset+4]
