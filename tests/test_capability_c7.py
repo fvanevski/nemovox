@@ -71,3 +71,18 @@ def test_provisional_attempt_is_not_replayed(tmp_path):
     assert result["work"][0]["state"]=="not_returned"
     with pytest.raises(ValueError,match="provisional_attempt_exists"):
         execute_provisional(plan,Fail(),tmp_path)
+
+
+def test_operational_projection_reports_missing_and_never_sums_batch(tmp_path):
+    from scripts.capability_c7 import operational_projection
+    rows=[{"state":"succeeded","receipt":{"metrics":{"input_tokens":n,"output_tokens":None},
+           "observed":{"batch_load_s":8.0,"batch_wall_s":12.0,"native_request":{"private":"do not export"}}}}
+          for n in (10,20)]
+    rows.append({"state":"not_returned","receipt":None})
+    result=operational_projection(rows)
+    assert result["receipt_count"]==2
+    assert result["per_request_metrics"]["input_tokens"]["total"]==30
+    assert result["per_request_metrics"]["output_tokens"]["total"] is None
+    assert result["per_request_metrics"]["output_tokens"]["missing"]==2
+    assert result["batch_metrics"]["batch_load_s"]=={"value":8.0,"reported":2,"consistent":True}
+    assert "do not export" not in json.dumps(result)

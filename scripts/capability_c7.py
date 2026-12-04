@@ -10,6 +10,7 @@ from collections import Counter
 from copy import deepcopy
 import json
 import os
+import math
 from pathlib import Path
 import shutil
 import subprocess
@@ -17,7 +18,7 @@ import sys
 import tempfile
 import time
 from scripts.capability_eval import (digest,require,keys,hexid,private_root,private_file,
-    read_private,write_private,verify_git_source,validate_receipt,verify_execution_source,run)
+    read_private,write_private,verify_git_source,validate_receipt,verify_execution_source,run,METRICS)
 from scripts.capability_development import (PinnedControl,admission_for,INVENTORY_SHA,RESOURCE_SHA)
 from scripts.capability_adapters import (RivaAdapter,asset_identity,worker_runtime,file_sha,
     load_model_resources,gpu)
@@ -158,6 +159,48 @@ def average(rows):
                if any(v[k] is not None for v in rows) else None)
             for k in ("token_multiset_f1","character_ngram_multiset_f1")}
 
+def numeric_summary(values,*,total=False):
+    valid=sorted(x for x in values if type(x) in (int,float) and math.isfinite(x) and x>=0)
+    n=len(valid)
+    result={"reported":n,"missing":len(values)-n,"mean":sum(valid)/n if n else None,
+            "p50":valid[(n-1)//2] if n else None,
+            "p95":valid[math.ceil(.95*n)-1] if n else None,"max":valid[-1] if n else None}
+    if total:
+        result["total"]=sum(valid) if n else None
+    return result
+
+def operational_projection(rows):
+    receipts=[r["receipt"] for r in rows if r["state"]=="succeeded"]
+    stats={k:numeric_summary([x["metrics"].get(k) for x in receipts],
+                            total=k in {"input_tokens","output_tokens","cache_tokens","thinking_tokens"})
+           for k in METRICS}
+    # Batch-level values repeat across per-item receipts. Report one observed
+    # value only if all reported values agree; never sum repeated batch costs.
+    batch={}
+    for k in ("batch_load_s","batch_infer_s","batch_wall_s","batch_peak_alloc_mib",
+              "peak_alloc_mib","configured_cpu_offload_gb"):
+        values=[x["observed"].get(k) for x in receipts]
+        present=[v for v in values if type(v) in (int,float) and math.isfinite(v) and v>=0]
+        batch[k]={"value":present[0] if present and all(v==present[0] for v in present) else None,
+                  "reported":len(present),"consistent":bool(present) and len(set(present))==1}
+    # Only known, fixed non-content fields, never raw observations, paths,
+    # native request/response bodies, or per-item scores.
+    runtime={}
+    for k in ("worker_sha256","device","dtype","compute_capability","torch_cuda",
+              "quantization_config_sha256","kernel_route","offload"):
+        values=[x["observed"].get(k) for x in receipts]
+        if k in {"kernel_route","offload"}:
+            # Existing workers report these unknown; actual native kernel
+            # evidence belongs to screened engine diagnostics.
+            runtime[k]=None
+        elif values and all(v==values[0] for v in values) and (
+                isinstance(values[0],str) or values[0] is None):
+            runtime[k]=values[0]
+        else:
+            runtime[k]=None
+    return {"receipt_count":len(receipts),"per_request_metrics":stats,
+            "batch_metrics":batch,"runtime":runtime}
+
 def summarize(root,cohort,c,code,release_sha):
     cfgs={"riva":next(a for a in json.loads(FIXTURE.read_text())["plan"]["adapters"] if a["id"]=="riva")}
     cfgs.update({name:native_config(name,c) for name in MODELS[1:]})
@@ -171,7 +214,8 @@ def summarize(root,cohort,c,code,release_sha):
         summary[name]={"state":state,"plan_sha256":digest(provisional_plan(cohort,cfg,code,release_sha)),
                        "receipt_set_sha256":digest(res) if res else None,
                        "batch_failure_kind":res["batch_failure_kind"] if res else None,
-                       "wall_s":res["wall_s"] if res else None}
+                       "wall_s":res["wall_s"] if res else None,
+                       "operational":operational_projection(list(rows.values()))}
     groups={}
     for lang in COUNTS:
         records=[r for r in cohort["records"] if r["direction"]==lang+"-en"]
@@ -183,7 +227,8 @@ def summarize(root,cohort,c,code,release_sha):
             def scores(items):
                 return [reference_metrics(results[m][r["id"]]["receipt"]["result"]["text"],r["reference"]) for r in items]
             g["models"][m]={"states":dict(states),"successful_metrics":average(scores(success)),
-                            "common_subset_metrics":average(scores(matched))}
+                            "common_subset_metrics":average(scores(matched)),
+                            "operational":operational_projection([results[m][r["id"]] for r in success])}
         groups[lang]=g
         for r in records:
             opts=[m for m in MODELS if results[m].get(r["id"],{}).get("state")=="succeeded"]

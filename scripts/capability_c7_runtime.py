@@ -101,11 +101,19 @@ def preflight(root):
     # admission under the actual worker lease with the same baseline identity.
     attempt=Path(tempfile.mkdtemp(prefix="admission-",dir=root))
     s=C7Sampler(attempt/"gpu-samples.json")
-    with ModelLifecycle().worker(resource_name="issue59-c7-admission",min_free_vram_mb=24000):
-        gpu(24000)
-        with s:
-            pass
-    require(s.summary["admitted"] and s.summary["resource_restored"],"preflight_not_admitted")
+    try:
+        with ModelLifecycle().worker(resource_name="issue59-c7-admission",min_free_vram_mb=24000):
+            gpu(24000)
+            with s:
+                pass
+        require(s.summary["admitted"] and s.summary["resource_restored"],"preflight_not_admitted")
+    except Exception as exc:
+        write_private(attempt/"preflight.json",{"admitted":False,"failure_kind":type(exc).__name__,
+                      "sampler_record_present":(attempt/"gpu-samples.json").exists(),
+                      "owned_workload_started":False})
+        raise
+    write_private(attempt/"preflight.json",{"admitted":True,"owned_workload_started":False,
+                  "sampler_record_present":True})
     return attempt,s.baseline
 
 def sampler_factory(expected):
