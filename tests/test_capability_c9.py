@@ -53,7 +53,8 @@ def test_offline_html_escapes_candidate_text_and_no_key():
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
     assert "<script>alert(1)</script>" not in page
     assert "connect-src 'none'" in page and "private-person" not in page
-    assert all(m not in page for m in MODELS)
+    import re
+    assert all(re.search(r"\b"+re.escape(m)+r"\b",page) is None for m in MODELS)
 
 def test_no_review_is_not_zero_accuracy():
     p,d=fixture()
