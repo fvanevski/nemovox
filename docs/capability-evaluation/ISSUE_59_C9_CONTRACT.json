@@ -1,0 +1,20 @@
+{
+  "schema": "nemovox-issue59-c9-review/v1",
+  "prior_head": "4e18e2c402f47423a8b70c267040ceb478a4a6b0",
+  "prior_release_sha256": "f33a369eb8ffeae0a6cc1d6d648891ec4c4c26dd177a8004ae5f496333ecc9c6",
+  "prior_archive_sha256": "5c55d179808018ec2356fdbc857ed0476d80dc95e192972bbab3604f8aeb49c5",
+  "prior_archive_bytes": 26443,
+  "prior_archive_members": 41,
+  "prior_summary_path": "E3-comparison/summary.json",
+  "prior_summary_sha256": "cc11427526a2ec46cab9a3da006fe588bc46ecaac8ffa7991867de145f9c8709",
+  "basalt_receipt_set_sha256": "22871a974a4d72030f2e042c12c13394fe390b2267af0275b2efaad94364931c",
+  "cohort_sha256": "2bd39b66fceb895838ba3333efaa9eff4ffaff3374ff5ca3cf56ff7cbd9e45bf",
+  "plan_sha256": "42a4a2a8a285b85545b3973344bddcf32def65656385b4480ae9937ab9da5d44",
+  "policy": {
+    "scope": "read-only C7/C8/C8b development evidence; zero new inference; private offline human review; 120 distinct records, all three candidates; 36 frozen specialist disagreement records first, remaining 84 second; one independent human per direction/batch where available; no forced review or invented availability",
+    "blinding": "new deterministic opaque record IDs and per-record option permutation; no reference, model names, evaluator results, score, request digest or original record IDs in reviewer pages; priority stratum hidden on individual records; operator permits access only consistent with corpus terms; no external service or AI reviewer",
+    "rubric": "T2-relative text assessment; source assessable/underdetermined/unassessable; T1 consistency separate; material semantic error vs adequate or uncertain; no penalizing legitimate concise subtitle paraphrase; private error category and rationale; pair ground categories derived conservatively from individually frozen human adequacy ratings, not stylistic preference; no autonomous acceptance",
+    "analysis": "record and candidate denominators, matched adequate/material comparisons vs Riva, pairwise harmful choice and missed decisive counts, human-derived semantic equivalence/both-bad/ambiguity/abstention, MetricX ranking only on decisive subset, common denominators, priority and entire reviewed subsets separate; no confidence calibration, significance or inference from missing review",
+    "authority": "operator-confirmed human review attestation (not cryptographic identity or independent proof); independent assessment of development text only, no audio/source authority, no conversation independence, no validation/holdout or promotion; Central owns architecture decision; if no eligible reviewer, prepare packets and bounded nonpromotion evidence, do not delay or fake review; no issue closure or acceptance waiver"
+  }
+}
