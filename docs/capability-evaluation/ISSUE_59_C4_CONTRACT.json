@@ -1,0 +1,137 @@
+{
+  "schema": "nemovox-issue59-c4/v1",
+  "prior_head": "b637794a2dcbff2b37d1dd5cf5012a2020740cc3",
+  "prior_archive_sha256": "73d9b1b8d6d39abb24de5de6ae59dabc0e70c394589f89d69239ea48b4002998",
+  "profiles": [
+    {
+      "id": "metricx-bf16",
+      "model": "metricx-bf16",
+      "backend": "host",
+      "settings": {
+        "batch_size": 4,
+        "max_input_length": 1536,
+        "dtype": "bfloat16",
+        "score_token_id": 250089
+      }
+    },
+    {
+      "id": "hy-host-graph",
+      "model": "hy-mt3-fp8",
+      "backend": "host",
+      "rope_fix": true,
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "id": "hy-latest-graph",
+      "model": "hy-mt3-fp8",
+      "backend": "docker",
+      "image": "vllm/vllm-openai:latest",
+      "rope_fix": true,
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "id": "hy-nightly-graph",
+      "model": "hy-mt3-fp8",
+      "backend": "docker",
+      "image": "vllm/vllm-openai:nightly",
+      "rope_fix": true,
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "id": "plamo-default-cache",
+      "model": "plamo-nvfp4",
+      "backend": "host",
+      "cache": "c2-autotune-json",
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.65,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false
+      }
+    },
+    {
+      "id": "hy-host-compile",
+      "model": "hy-mt3-fp8",
+      "backend": "host",
+      "rope_fix": true,
+      "conditional": "only if no graph profile completed and host RoPE fix was established; not if resource restoration unknown",
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "NONE"
+        }
+      }
+    }
+  ],
+  "policy": {
+    "id": "issue59-c4-runtime-and-qe-v1",
+    "scope": "authored only; same 36 scalar hypotheses and 24 generation requests per admitted profile",
+    "metricx": "correct fixed regression index and pinned SentencePiece representation; no score change or threshold",
+    "hy": "upstream no-op dynamic RoPE fix or installed official image with equivalent helper, compiled bounded graph settings; compare native and locally present image IDs, no pulls",
+    "plamo": "same C2 default launch, exact retained autotune JSON only; no executable cache reuse; no cold baseline replay if seed unavailable",
+    "conditional": "one compile-only host profile only after no graph success and proven safe upstream correction; never replay terminal work",
+    "identity": "external exact policy release; host actual packages and source hashes; local tag snapshot pinned image IDs, actual container runtime recorded before inference; no claim Central preauthenticated image bytes",
+    "limits": "no acquisitions, installs, production changes, natural inference or holdout; compare operational repeats, not independent semantic samples"
+  }
+}
