@@ -156,6 +156,7 @@
       "authored": 36,
       "natural": 36
     },
-    "lifecycle": "unique transient systemd user service, exact executable/argv/invocation/cgroup, control-group stop, no launch wrapper, private request log path only config derivative; no ordinary service mutation"
+    "lifecycle": "unique transient systemd user service, exact executable/argv/invocation/cgroup, control-group stop, no launch wrapper, private request log path only config derivative; no ordinary service mutation; 18000s emergency service lifetime cap, memory and I/O accounting enabled",
+    "runtime_max_s": 18000
   }
 }

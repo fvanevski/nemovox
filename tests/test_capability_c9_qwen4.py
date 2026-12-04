@@ -40,3 +40,14 @@ def test_cgroup_membership_not_process_group(monkeypatch,tmp_path):
     child=g/"child";child.mkdir();(child/"cgroup.procs").write_text("2\n")
     monkeypatch.setattr(q,"cg_path",lambda _:g)
     assert q.members("/test.service")==[1,2]
+
+
+def test_transient_launch_has_bounded_lifetime_and_complete_cgroup_accounting(tmp_path):
+    from scripts.capability_c9_qwen4 import OwnedUnit
+    c=contract()["qwen4"];config=tmp_path/"evaluation.toml"
+    u=OwnedUnit(tmp_path,c,config);argv=u.launch_argv(tmp_path/"private.log")
+    assert "--property=KillMode=control-group" in argv
+    assert "--property=RuntimeMaxSec=18000s" in argv
+    assert "--property=MemoryAccounting=yes" in argv and "--property=IOAccounting=yes" in argv
+    assert argv[-3:]==[c["files"]["engine"]["path"],"--config",str(config)]
+    assert c["files"]["launcher"]["path"] not in argv

@@ -123,14 +123,18 @@ class OwnedUnit:
                     "qwen4_native_argv_or_cgroup")
             self.group=group;self.invocation=inv
             return u
+    def launch_argv(self,log):
+        return ["systemd-run","--user","--unit="+self.unit,"--description="+self.description,
+              "--property=Type=exec","--property=KillMode=control-group","--property=Restart=no",
+              "--property=TimeoutStopSec=30s","--property=UMask=0077",
+              "--property=RuntimeMaxSec="+str(self.c["runtime_max_s"])+"s",
+              "--property=MemoryAccounting=yes","--property=IOAccounting=yes",
+              "--property=StandardOutput=append:"+str(log),"--property=StandardError=inherit",
+              "--working-directory="+self.c["cwd"],"--",*self.argv]
     def start(self):
         require(unit_state(self.unit)["LoadState"]=="not-found","unit_name_collision")
         log=self.d/"server-private.log";exclusive_bytes(log,b"")
-        argv=["systemd-run","--user","--unit="+self.unit,"--description="+self.description,
-              "--property=Type=exec","--property=KillMode=control-group","--property=Restart=no",
-              "--property=TimeoutStopSec=30s","--property=UMask=0077",
-              "--property=StandardOutput=append:"+str(log),"--property=StandardError=inherit",
-              "--working-directory="+self.c["cwd"],"--",*self.argv]
+        argv=self.launch_argv(log)
         write_private(self.d/"unit-admission.json",{"unit":self.unit,"argv_sha256":digest(self.argv),
                       "launcher_argv_sha256":digest(argv),"containment":"transient_user_service"})
         self.submitted=True
@@ -142,6 +146,10 @@ class OwnedUnit:
         if u["LoadState"]!="not-found":
             self.owned(u)
             require(u["ActiveState"] in {"inactive","failed"} and int(u["MainPID"])==0,"unit_still_active")
+            if u.get("ControlGroup"):
+                require(u["ControlGroup"].endswith("/"+self.unit)
+                        and self.group in {None,u["ControlGroup"]},"cleanup_cgroup_drift")
+                self.group=u["ControlGroup"]
         return not members(self.group) and not listeners(8001)
     def release(self):
         t=time.monotonic()
@@ -246,8 +254,10 @@ def session(c,d,baseline,ident,config):
         with sampler:
             t=time.monotonic()
             try:
-                sampler.started=True
-                unit.start()
+                try:
+                    unit.start()
+                finally:
+                    sampler.started=unit.submitted
                 deadline=t+900
                 while time.monotonic()<deadline:
                     u=unit_state(unit.unit)
