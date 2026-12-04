@@ -1,0 +1,62 @@
+{
+  "schema": "nemovox-issue59-c2/v1",
+  "prior_head": "2057123f6ff8719bff8cf4710dab6393fa430e67",
+  "prior_archive_sha256": "1001aa3eec9dc9176be1000bc9ebcbcfd9104c518369a8a28d21eb22140b4047",
+  "metadata_file_sha256": "491873e8dd3c639119b8761fdf801b55f57ab3fd6dce5b1e944755ea78003cca",
+  "control_results_sha256": "d5256347659e820bdc428bdb06471e3922acf6f78f768048d9069ab505f7cc0d",
+  "selected_bytes": 16579962615,
+  "minimum_free_bytes": 21474836480,
+  "staging_reserve_bytes": 2147483648,
+  "artifacts": [
+    {
+      "id": "hy-mt3-fp8",
+      "sha": "3331da48c87a923ce1a640e6c1f41f82cfa9a80e0f3c87ca77bba23726388eb3",
+      "bytes": 8046432989
+    },
+    {
+      "id": "plamo-nvfp4",
+      "sha": "80e0e38d3dec87de199b2419c0bc9c516484ce4d2583bac3141dd8f56c74b670",
+      "bytes": 6069861940
+    },
+    {
+      "id": "metricx-bf16",
+      "sha": "ba3f3822f1edc0517f8322751becadaba07484c935a59a54bd434670e397a49d",
+      "bytes": 2459353928
+    },
+    {
+      "id": "metricx-tokenizer",
+      "sha": "9a5cd38fff6b05a36c9b96ed4beaf8290457b928bdbf577403964ac5a638c9c4",
+      "bytes": 4313758
+    }
+  ],
+  "runtime": {
+    "python": "/workspace/nvidia-transcribe/.venv/bin/python",
+    "common": {
+      "torch": "2.13.0",
+      "transformers": "5.18.0"
+    },
+    "translation": {
+      "vllm": "0.32.0",
+      "compressed-tensors": "0.17.0",
+      "flashinfer-python": "0.7.0.post1"
+    },
+    "qe": {
+      "sentencepiece": "0.2.1",
+      "protobuf": "6.33.6"
+    }
+  },
+  "arms": [
+    "hy-mt3-fp8",
+    "plamo-nvfp4",
+    "metricx-bf16"
+  ],
+  "policy": {
+    "id": "issue59-c2-authored-v1",
+    "scope": "same C1 authored specimens only; no natural qualification",
+    "translation": "18 direct + 6 demonstration-context per MT; native templates distinct; greedy 128 output tokens",
+    "qe": "36 separately scored frozen options, lower better, no threshold or categorical authority; no reference",
+    "repeat": "no new control runs; no failed replay; separate arm journals; compare to C1 outputs",
+    "selection": "all C1 generation requests and both alternatives of every primary pairwise request; no outcome-directed selection",
+    "qualification": "Central assesses independently; no promotion; unknown telemetry remains unknown"
+  }
+}

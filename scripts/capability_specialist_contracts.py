@@ -34,7 +34,7 @@ def hy_mt3_request(req, model):
 def plamo_request(req, model):
     require(req["task"] in {"direct","contextual"}, "translation_only")
     source = source_text(req)
-    lang = req["direction"].split("-")[0]
+    lang = {"zh-en":"zh-hans","ja-en":"ja","fr-en":"fr"}[req["direction"]]
     tag, msg, key, val = "<|plamo:tag|>", "<|plamo:msg|>", "<|plamo:key|>", "<|plamo:val|>"
     def safe(text):
         require(isinstance(text,str) and text.strip() and "<|plamo:" not in text, "pfml3_control_token")

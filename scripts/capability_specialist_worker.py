@@ -1,0 +1,157 @@
+"""Isolated single-GPU specialist worker; authored requests only.
+
+MetricX: one decoder start token, logit 250089, clipped to [0,25],
+as google-research/metricx fc4978eb064670f7cc33e93ea4f52d38396b8ae6.
+Uses standard MT5 module state layout and logits, never text generation.
+"""
+from __future__ import annotations
+import argparse
+import importlib.metadata as md
+import json
+from pathlib import Path
+import sys
+import time
+from scripts.capability_eval import require, read_private, write_private, digest
+from scripts.capability_specialist_contracts import hy_mt3_request, plamo_request, metricx_request
+
+def translation_payload(req, arm, tokenizer):
+    if arm=="hy-mt3-fp8":
+        native=hy_mt3_request(req,arm)
+        ids=tokenizer.apply_chat_template(native["messages"],add_generation_prompt=True,
+                                          tokenize=True,return_dict=False)
+        stop=[]
+    else:
+        native=plamo_request(req,arm)
+        ids=tokenizer.encode(native["prompt"],add_special_tokens=True)
+        stop=native["stop"]
+    require(isinstance(ids,list) and ids and all(type(x) is int for x in ids)
+            and len(ids)+128<=2048,"translation_context_overflow")
+    return native,ids,stop
+
+def translation(payload, torch):
+    from vllm import LLM, SamplingParams
+    arm=payload["arm"]
+    path=payload["model_path"]
+    # An explicit opt-in to only pinned reviewed publisher files; no external
+    # repository loading, persistent server, emulation or CPU offload.
+    trust=arm=="plamo-nvfp4"
+    require(not trust or payload["publisher_code_approved"] is True,"plamo_code_not_approved")
+    config=json.loads((Path(path)/"config.json").read_text())
+    quant=config.get("quantization_config")
+    require(isinstance(quant,dict) and quant.get("quant_method")=="compressed-tensors",
+            "quantization_contract")
+    from vllm.model_executor.models import ModelRegistry
+    arch=config.get("architectures")
+    require(isinstance(arch,list) and any(a in ModelRegistry.get_supported_archs() for a in arch),
+            "native_architecture_unsupported")
+    started=time.monotonic()
+    llm=LLM(model=path,tokenizer=path,trust_remote_code=trust,tensor_parallel_size=1,
+            max_model_len=2048,max_num_seqs=4,gpu_memory_utilization=0.65,
+            cpu_offload_gb=0,quantization="compressed-tensors",dtype="bfloat16",
+            generation_config="vllm")
+    load_s=time.monotonic()-started
+    tokenizer=llm.get_tokenizer()
+    entries=[translation_payload(item["request"],arm,tokenizer) for item in payload["items"]]
+    prompts=[{"prompt_token_ids":ids} for _,ids,_ in entries]
+    params=[SamplingParams(temperature=0,max_tokens=128,n=1,stop=stop or None,
+                           skip_special_tokens=True,include_stop_str_in_output=False)
+            for _,_,stop in entries]
+    t=time.monotonic()
+    out=llm.generate(prompts,params,use_tqdm=False)
+    wall=time.monotonic()-t
+    require(len(out)==len(entries),"translation_result_coverage")
+    rows=[]
+    for item,(native,ids,_),output in zip(payload["items"],entries,out,strict=True):
+        require(list(output.prompt_token_ids)==ids and len(output.outputs)==1,"native_prompt_binding")
+        completion=output.outputs[0]
+        rows.append({"id":item["id"],"native_request":native,"prompt_ids_sha256":digest(ids),
+                     "input_tokens":len(ids),"output_tokens":len(completion.token_ids),
+                     "text":completion.text,"finish_reason":completion.finish_reason,
+                     "stop_reason":completion.stop_reason,"native_request_id":output.request_id,
+                     "cache_tokens":getattr(output,"num_cached_tokens",None)})
+    return {"rows":rows,"batch_load_s":load_s,"batch_infer_s":wall,
+            "architecture":arch,"quantization_config_sha256":digest(quant),
+            "configured_cpu_offload_gb":0,"kernel_route":None,"offload":None,
+            "peak_alloc_mib":None,"device":"cuda:0","compute_capability":"12.0"}
+
+def qe_token_ids(tokenizer, native):
+    ids=tokenizer(native["input"],add_special_tokens=True,truncation=False)["input_ids"]
+    require(isinstance(ids,list) and 1<len(ids)<=native["max_input_length"]
+            and ids[-1]==tokenizer.eos_token_id,"metricx_input_length_or_eos")
+    return ids[:-1]
+
+def qe(payload, torch):
+    from transformers import AutoTokenizer, MT5ForConditionalGeneration
+    path=payload["model_path"]
+    config=json.loads((Path(path)/"config.json").read_text())
+    require(config.get("model_type")=="mt5" and not config.get("auto_map"),"metricx_config")
+    started=time.monotonic()
+    tokenizer=AutoTokenizer.from_pretrained(payload["tokenizer_path"],local_files_only=True,
+                                            trust_remote_code=False)
+    require(tokenizer.convert_tokens_to_ids("<extra_id_10>")==250089,"metricx_regression_token")
+    model,info=MT5ForConditionalGeneration.from_pretrained(
+        path,local_files_only=True,use_safetensors=False,weights_only=True,
+        trust_remote_code=False,dtype=torch.bfloat16,output_loading_info=True)
+    require(not any(info.get(k) for k in ("missing_keys","unexpected_keys","mismatched_keys","error_msgs")),
+            "metricx_state_dict_mismatch")
+    require(model.config.decoder_start_token_id==0 and model.config.vocab_size>250089,
+            "metricx_decoder_identity")
+    model=model.to(device="cuda:0",dtype=torch.bfloat16).eval()
+    require(all(p.device.type=="cuda" and p.device.index==0 and p.dtype==torch.bfloat16
+                for p in model.parameters()),"metricx_actual_device_dtype")
+    torch.cuda.synchronize()
+    load=time.monotonic()-started
+    torch.cuda.reset_peak_memory_stats()
+    entries=[metricx_request(x["request"]) for x in payload["items"]]
+    ids=[qe_token_ids(tokenizer,x) for x in entries]
+    rows=[]
+    started=time.monotonic()
+    with torch.inference_mode():
+        for offset in range(0,len(ids),4):
+            chunk=ids[offset:offset+4]
+            width=max(map(len,chunk))
+            x=torch.tensor([r+[tokenizer.pad_token_id]*(width-len(r)) for r in chunk],
+                           device="cuda:0",dtype=torch.long)
+            mask=torch.tensor([[1]*len(r)+[0]*(width-len(r)) for r in chunk],
+                              device="cuda:0",dtype=torch.long)
+            decoder=torch.zeros((len(chunk),1),dtype=torch.long,device="cuda:0")
+            # Upstream uses a single dummy decoder step and the vocabulary
+            # projection; MT5 forward includes tied-embedding rescaling.
+            output=model(input_ids=x,attention_mask=mask,decoder_input_ids=decoder,
+                         use_cache=False,return_dict=True).logits
+            require(tuple(output.shape)==(len(chunk),1,model.config.vocab_size),
+                    "metricx_logits_shape")
+            raw=output[:,0,250089].float()
+            require(bool(torch.isfinite(raw).all().item()),"metricx_nonfinite")
+            scores=raw.clamp(0,25).cpu().tolist()
+            raw_scores=raw.cpu().tolist()
+            for j,(value,raw_value) in enumerate(zip(scores,raw_scores,strict=True)):
+                i=offset+j
+                rows.append({"id":payload["items"][i]["id"],"native_request":entries[i],
+                             "prompt_ids_sha256":digest(ids[i]),"input_tokens":len(ids[i]),
+                             "raw_score":raw_value,"score":value})
+    torch.cuda.synchronize()
+    return {"rows":rows,"batch_load_s":load,"batch_infer_s":time.monotonic()-started,
+            "peak_alloc_mib":torch.cuda.max_memory_allocated()/2**20,
+            "model_class":type(model).__name__,"score_token_id":250089,"dtype":"bfloat16",
+            "device":"cuda:0","compute_capability":"12.0","kernel_route":None,"offload":False}
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input",type=Path,required=True)
+    parser.add_argument("--output",type=Path,required=True)
+    args=parser.parse_args()
+    payload=read_private(args.input)
+    require(payload["arm"] in {"hy-mt3-fp8","plamo-nvfp4","metricx-bf16"},"worker_arm")
+    import torch
+    require(torch.cuda.is_available() and torch.cuda.device_count()==1
+            and torch.cuda.get_device_capability(0)==(12,0),"actual_sm120")
+    result=qe(payload,torch) if payload["arm"]=="metricx-bf16" else translation(payload,torch)
+    result["runtime"]={k:md.version(k) for k in payload["packages"]}
+    result["torch_cuda"]=torch.version.cuda
+    result["input_sha256"]=digest(payload)
+    write_private(args.output,result)
+    return 0
+
+if __name__=="__main__":
+    raise SystemExit(main())
