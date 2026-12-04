@@ -94,11 +94,11 @@ def owned_container(record,root,assets,env,*,bootstrap=False,interpreter=None,re
         cid=subprocess.check_output(container_args(record,root,assets,env,name,bootstrap=bootstrap,
                        interpreter=interpreter,readonly_extra=readonly_extra),text=True,timeout=60).strip()
         require(re.fullmatch(r"[a-f0-9]{64}",cid),"container_id")
+        if on_start:
+            on_start(cid)
         info=json.loads(docker_output("container","inspect",cid))[0]
         require(info["Id"]==cid and info["Image"]==record["id"]
                 and info["Config"]["Labels"][LABEL]==name,"container_binding")
-        if on_start:
-            on_start(cid)
         with (root/"worker.log").open("xb") as f:
             rc=subprocess.run(["docker","start","-a",cid],stdout=f,stderr=subprocess.STDOUT,
                               timeout=180 if bootstrap else 1200).returncode

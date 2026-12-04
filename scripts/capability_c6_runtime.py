@@ -153,6 +153,8 @@ class DesktopSampler:
         if self.thread is not None and self.thread.is_alive():
             result["resource_restored"]=False
         self.summary=summarize_samples(self.rows,self.errors)
+        self.summary["unattributed_compute_pids"]=sorted({a["pid"] for r in self.rows for a in r["compute_apps"]
+                                                          if a["classification"]=="unknown"})
         self.summary.update(result,admitted=self.admitted,admission_or_exit_reason=reason,
                             owned_workload_started=self.started,owned_cleanup_proved=self.cleanup_proved,
                             protected_baseline=list(self.baseline.values()),

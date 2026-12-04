@@ -33,9 +33,16 @@ def authenticated(root,version):
 
 def doc_member(i):
     n=PurePosixPath(i.filename)
-    return (not i.is_dir() and n.suffix.lower() in {".txt",".pdf",".md"}
-            and bool(re.search(r"readme|license|licence|documentation|description|corpus",n.stem,re.I))
-            and i.file_size<=DOC_LIMIT)
+    # Auxiliary documentation only; do not treat arbitrary natural .txt
+    # members or split-specific files as documentation.
+    if i.is_dir() or any(re.search(r"(?:^|[^a-z])(dev|test)(?:[^a-z]|$)",p,re.I) for p in n.parts):
+        return False
+    if len(n.parts)>3 or n.suffix.lower() not in {".txt",".pdf",".md"}:
+        return False
+    stem=n.stem.lower()
+    named=bool(re.match(r"^(readme|license|licence|documentation|description)(?:$|[._ -])",stem))
+    paper=n.suffix.lower()==".pdf" and "corpus" in stem
+    return (named or paper) and i.file_size<=DOC_LIMIT
 
 def structure(z):
     counts=Counter()
@@ -87,16 +94,21 @@ def mapping_contract(m,version,docs):
     require(m["version"]==version and m["authority_sha256"] in docs
             and isinstance(m["authority_note"],str) and 0<len(m["authority_note"])<=2000,
             "mapping_document_authority")
-    require(m["pair_scope"]=="publisher_global_within_release","pair_scope_unestablished")
+    require(m["pair_scope"] in {"publisher_global_within_release","unverified"},"mapping_pair_scope")
     require(isinstance(m["t0_regex"],str) and len(m["t0_regex"])<=600,"mapping_regex_bound")
     pattern=re.compile(m["t0_regex"])
-    require(set(pattern.groupindex)=={"stem","lang","split","session","pair","speaker","turn"},
+    groups=set(pattern.groupindex)
+    require({"stem","lang","split"}<=groups<={"stem","lang","split","session","pair","speaker","turn"},
             "mapping_identity_groups")
+    if m["pair_scope"]=="publisher_global_within_release":
+        require(groups=={"stem","lang","split","session","pair","speaker","turn"},
+                "mapping_full_identity_required")
     require(set(m["suffixes"])=={"T1","T2","T3"} and all(
         isinstance(v,str) and len(v)<=80 and "/" not in v and "\\" not in v and ".." not in v
         and v.startswith(".") for v in m["suffixes"].values()),"mapping_suffixes")
-    require(set(m["split_values"].values())=={"dev","test"}
-            and set(m["language_values"].values())==LANGS[version],"mapping_scope")
+    require(bool(m["split_values"]) and set(m["split_values"].values())<={"dev","test"}
+            and bool(m["language_values"]) and set(m["language_values"].values())<=LANGS[version],
+            "mapping_scope")
     return pattern
 
 def registry(z,m,version,docs):
@@ -112,12 +124,17 @@ def registry(z,m,version,docs):
             gaps["unmapped_wav"]+=1
             continue
         g=match.groupdict()
-        if not all(g.values()) or g["lang"] not in m["language_values"] or g["split"] not in m["split_values"]:
+        if not all(g.get(k) for k in ("stem","lang","split")) or g["lang"] not in m["language_values"] or g["split"] not in m["split_values"]:
             gaps["unmapped_identity"]+=1
             continue
+        require(n.startswith(g["stem"]+".") and g["stem"] not in {"","."},"mapping_stem_binding")
         lang=m["language_values"][g["lang"]]
         split=m["split_values"][g["split"]]
-        require(g["turn"].isascii() and g["turn"].isdigit(),"turn_order_unverified")
+        turn=g.get("turn")
+        numeric=turn is not None and turn.isascii() and turn.isdigit()
+        full=(m["pair_scope"]=="publisher_global_within_release" and numeric
+              and all(g.get(k) for k in ("session","pair","speaker")))
+        if not full:gaps["identity_incomplete"]+=1
         associated={}
         for layer,suffix in m["suffixes"].items():
             # Only these two fixed substitutions; no format expressions.
@@ -128,12 +145,14 @@ def registry(z,m,version,docs):
                 gaps["missing_or_oversize_"+layer]+=1
             else:
                 associated[layer]=path
-        if len(associated)!=3:continue
-        key=(g["session"],g["speaker"],int(g["turn"]))
-        require(key not in keys_seen,"duplicate_session_turn")
-        keys_seen.add(key)
+        if full:
+            key=(g["session"],g["speaker"],int(turn))
+            require(key not in keys_seen,"duplicate_session_turn")
+            keys_seen.add(key)
         rows.append({"version":version,"language":lang,"split":split,
-                     "session":g["session"],"pair":g["pair"],"speaker":g["speaker"],"turn":int(g["turn"]),
+                     "session":g.get("session"),"pair":g.get("pair"),"speaker":g.get("speaker"),
+                     "turn":int(turn) if numeric else None,"identity_documented":full,
+                     "complete_layers":len(associated)==3,
                      "audio":n,"audio_crc":z.getinfo(n).CRC,"audio_bytes":z.getinfo(n).file_size,
                      "layers":associated})
     return rows,dict(gaps)
@@ -143,8 +162,9 @@ def audit_registry(rows):
     identities=defaultdict(set)
     audios=defaultdict(set)
     for r in rows:
-        for kind in ("session","pair","speaker"):
-            identities[(r["version"],kind,r[kind])].add(r["split"])
+        if r["identity_documented"]:
+            for kind in ("session","pair","speaker"):
+                identities[(r["version"],kind,r[kind])].add(r["split"])
         audios[(r["audio_crc"],r["audio_bytes"])].add(r["split"])
     return {"cross_split_identity_conflicts":sum(len(s)>1 for s in identities.values()),
             "cross_split_audio_crc_size_candidates":sum(len(s)>1 for s in audios.values()),
@@ -160,7 +180,8 @@ def select(rows):
         for split in ("dev","test"):
             by=defaultdict(list)
             for r in rows:
-                if r["language"]==lang and r["split"]==split:
+                if (r["language"]==lang and r["split"]==split
+                        and r["identity_documented"] and r["complete_layers"]):
                     by[(r["version"],r["pair"],r["session"])].append(r)
             chosen=[]
             pairs=set()
@@ -237,6 +258,8 @@ def main():
     write_private(root/"development-review-private.json",packets)
     write_private(a.output,{"schema":"nemovox-mslt-c6-registry-summary/v1","registry_sha256":digest(rows),
                             "roster_sha256":digest(roster),"mapping_sha256":digest(mappings),"gaps":gaps,
+                            "registry_records":len(rows),"complete_layer_records":sum(r["complete_layers"] for r in rows),
+                            "documented_identity_records":sum(r["identity_documented"] for r in rows),
                             "audit":audit,"groups":[{k:v for k,v in x.items() if k!="chunks"}|
                             {"chunk_count":len(x["chunks"])} for x in roster],
                             "development_review_records":len(packets),"test_content_read":False,

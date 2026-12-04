@@ -70,7 +70,8 @@ def test_roster_is_metadata_only_and_pair_disjoint():
             for turn in range(10):
                 rows.append({"version":"1.0","language":"fr","split":split,
                     "session":split+str(i),"pair":split+str(i),"speaker":split+str(i),
-                    "turn":turn,"audio_crc":len(rows),"audio_bytes":100,"layers":{}})
+                    "turn":turn,"audio_crc":len(rows),"audio_bytes":100,"layers":{},
+                    "identity_documented":True,"complete_layers":True})
     assert audit_registry(rows)["cross_split_identity_conflicts"]==0
     r=select(rows)
     assert r==select(list(reversed(rows)))
@@ -82,3 +83,26 @@ def test_roster_is_metadata_only_and_pair_disjoint():
     assert decode_layer("test".encode("utf-16-le"))=="test"
     rows[-1]["pair"]=rows[0]["pair"]
     assert audit_registry(rows)["cross_split_identity_conflicts"]==1
+
+
+def test_partial_registry_retains_incomplete_records_and_never_selects(tmp_path):
+    import zipfile
+    from scripts.capability_c6_corpus import registry, doc_member
+    p=tmp_path/"fixture.zip"
+    with zipfile.ZipFile(p,"w") as z:
+        z.writestr("dev/FR/a.T0.FR.wav",b"fake audio")
+        z.writestr("dev/FR/a.T1.FR.snt",b"not opened")
+        z.writestr("dev/FR/a.T2.FR.snt",b"not opened")
+        z.writestr("test/FR/corpus.txt",b"not opened")
+        z.writestr("README.txt",b"format")
+    m={"version":"1.0","authority_sha256":"a"*64,"authority_note":"fixture",
+       "t0_regex":r"(?P<stem>(?P<split>dev|test)/(?P<lang>FR)/[^.]+)\.T0\.FR\.wav",
+       "suffixes":{"T1":".T1.{lang}.snt","T2":".T2.{lang}.snt","T3":".T3.{target}.snt"},
+       "split_values":{"dev":"dev","test":"test"},"language_values":{"FR":"fr"},"pair_scope":"unverified"}
+    with zipfile.ZipFile(p) as z:
+        assert not doc_member(z.getinfo("test/FR/corpus.txt"))
+        assert doc_member(z.getinfo("README.txt"))
+        rows,gaps=registry(z,m,"1.0",{"a"*64})
+    assert len(rows)==1 and not rows[0]["identity_documented"] and not rows[0]["complete_layers"]
+    assert gaps["missing_or_oversize_T3"]==1
+    assert all(not x["chunks"] for x in select(rows))
