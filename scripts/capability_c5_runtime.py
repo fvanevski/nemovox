@@ -125,7 +125,10 @@ def owned_container(record,root,assets,env,*,bootstrap=False,interpreter=None,re
 
 def bootstrap_child(inp,out):
     payload=read_private(inp)
-    require(payload["profile"].startswith("c5-"),"bootstrap_profile")
+    if payload.get("diagnostic")=="c6-nightly":
+        from scripts.capability_c6_runtime import nightly_child
+        return nightly_child(payload,out)
+    require(payload["profile"].startswith(("c5-","c6-")),"bootstrap_profile")
     from scripts.capability_c4_runtime import profile
     p=profile(payload["profile"])
     require(p["backend"]=="docker" and payload["image"]["id"]==p["image_id"],"bootstrap_image")

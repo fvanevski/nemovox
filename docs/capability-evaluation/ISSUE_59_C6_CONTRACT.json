@@ -1,0 +1,94 @@
+{
+  "schema": "nemovox-issue59-c6/v1",
+  "prior_head": "3c1285e22fc063dceaf9c10db6b69fb1df1b21fd",
+  "prior_archive_sha256": "1a95ab734f1a9c759a506f5257cf301c4059d14ad5d3e6f7ae5d5a1cb5d3d1b0",
+  "profiles": [
+    {
+      "id": "c6-hy-latest-graph",
+      "model": "hy-mt3-fp8",
+      "backend": "docker",
+      "image": "vllm/vllm-openai:latest",
+      "rope_fix": true,
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      },
+      "image_id": "sha256:0372147e2b3daa1baa5c6aa9b90ae5de2f926e25742650f91fa24dbca9cc645a",
+      "repo_digest": "vllm/vllm-openai@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1"
+    },
+    {
+      "id": "c6-plamo-bounded-graph",
+      "model": "plamo-nvfp4",
+      "backend": "host",
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048,
+        "compilation_config": {
+          "cudagraph_mode": "FULL_AND_PIECEWISE",
+          "cudagraph_capture_sizes": [
+            1,
+            2,
+            4
+          ]
+        }
+      }
+    }
+  ],
+  "nightly_diagnostic": {
+    "id": "c5-hy-nightly-graph",
+    "model": "hy-mt3-fp8",
+    "backend": "docker",
+    "image": "vllm/vllm-openai:nightly",
+    "rope_fix": true,
+    "settings": {
+      "temperature": 0,
+      "max_tokens": 128,
+      "max_model_len": 2048,
+      "max_num_seqs": 4,
+      "gpu_memory_utilization": 0.45,
+      "cpu_offload_gb": 0,
+      "enforce_eager": false,
+      "max_num_batched_tokens": 2048,
+      "compilation_config": {
+        "cudagraph_mode": "FULL_AND_PIECEWISE",
+        "cudagraph_capture_sizes": [
+          1,
+          2,
+          4
+        ]
+      }
+    },
+    "image_id": "sha256:5e9fa0c61d2da6ee3490e797d3fae12bf00f2ea47c1ab33effa05742d82739ab",
+    "repo_digest": "vllm/vllm-openai@sha256:4d062f862c8e905f99e5a0927d2833d042982e39e0ae2287b50e2500d0532cca"
+  },
+  "policy": {
+    "id": "issue59-c6-runtime-and-corpus-preparation-v1",
+    "scope": "48 original authored requests only; prior runtime controls retained; no new independent semantic specimens",
+    "gpu": "same-UID exact /usr/bin/kwin_wayland protected baseline with stable PID/start/executable identity; <=1024 MiB reported per protected process, no unknown compute at entry, >=24000 MiB free, no eviction; exact owned cleanup and separate admission/restoration",
+    "hy": "exact C5 latest immutable image and unchanged graph settings; CPU bootstrap reauthenticated, runtime and numerical proof before LLM allocation",
+    "plamo": "same C5 bounded graph configuration, fresh cache, exact previously approved publisher code",
+    "nightly": "read-only CPU source diagnostic only; no patch or live admission",
+    "corpus": "authenticated already acquired MSLT ZIPs, publisher documentation, declarative source/session mapping, private candidate-independent development roster and sealed test metadata; no natural model inference, no holdout text or audio access or export",
+    "limits": "no model/image acquisition, downloads, installs, service changes, production mutation, PR, live replay or natural qualification claim"
+  }
+}

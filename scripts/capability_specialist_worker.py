@@ -67,7 +67,7 @@ def translation(payload, torch):
     if "profile" in payload:
         from scripts.capability_c4_runtime import profile, prove_rope
         p=profile(payload["profile"])
-        if p["id"].startswith("c5-") and p["backend"]=="docker":
+        if p["id"].startswith(("c5-","c6-")) and p["backend"]=="docker":
             from scripts.capability_c5_runtime import verify_bootstrap_runtime
             verify_bootstrap_runtime(payload)
         rope=prove_rope(path,engine_kwargs["max_model_len"]) if p.get("rope_fix") else None
@@ -98,7 +98,7 @@ def translation(payload, torch):
                            skip_special_tokens=True,include_stop_str_in_output=False)
             for _,_,stop in entries]
     t=time.monotonic()
-    if payload.get("profile","").startswith("c5-"):
+    if payload.get("profile","").startswith(("c5-","c6-")):
         write_private(Path(payload["generation_marker"]),{"input_sha256":digest(payload),"submitted":len(prompts)})
     out=llm.generate(prompts,params,use_tqdm=False)
     wall=time.monotonic()-t
