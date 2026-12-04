@@ -1,0 +1,22 @@
+{
+  "schema": "nemovox-issue59-c3/v1",
+  "prior_head": "94db29edc989e18a975113379dd15a6cb50a2864",
+  "prior_archive_sha256": "ca9716dab29cfdf4220f24150a0ba8089e5454155c9d873aa220397b717194a4",
+  "prior_hy_disposition": "failed during engine initialization before generate; preserve old terminal journal",
+  "prior_metricx_disposition": "not admitted; no inference",
+  "prior_plamo_disposition": "24 succeeded cold default; semantic evidence retained",
+  "arms": [
+    "metricx-bf16",
+    "hy-mt3-fp8",
+    "plamo-nvfp4"
+  ],
+  "policy": {
+    "id": "issue59-c3-completion-v1",
+    "scope": "authored only; exact C1/C2 inputs",
+    "hy": "one explicit eager configuration to remove demonstrated capture failure; new journal, no replay of old journal",
+    "metricx": "36 previously unexecuted scalar requests; unchanged BF16 regression and safe loading",
+    "plamo": "one cold eager 24-item matched operational observation; compare end-to-end startup and batch to C2 cold default; no independent semantic sample",
+    "selection": "all prior direct/contextual requests and both options of each primary comparator; no new cases or outcome-driven tuning",
+    "limits": "no acquisition, installs, external service changes, natural inference, threshold fitting, or promotion; separate arms; unknown telemetry explicit"
+  }
+}

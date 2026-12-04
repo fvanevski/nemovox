@@ -28,14 +28,30 @@ def translation_payload(req, arm, tokenizer):
             and len(ids)+128<=2048,"translation_context_overflow")
     return native,ids,stop
 
+def translation_engine_kwargs(payload):
+    """Bind the causal intervention to the admitted settings; no hidden fallback."""
+    s=payload["settings"]
+    require(s=={"temperature":0,"max_tokens":128,"max_model_len":2048,
+               "max_num_seqs":4,"gpu_memory_utilization":0.65,"cpu_offload_gb":0,
+               "enforce_eager":True},"translation_settings")
+    arm=payload["arm"]
+    require(arm in {"hy-mt3-fp8","plamo-nvfp4"},"translation_arm")
+    trust=arm=="plamo-nvfp4"
+    require(not trust or payload["publisher_code_approved"] is True,"plamo_code_not_approved")
+    path=payload["model_path"]
+    return {"model":path,"tokenizer":path,"trust_remote_code":trust,
+            "tensor_parallel_size":1,"max_model_len":s["max_model_len"],
+            "max_num_seqs":s["max_num_seqs"],"gpu_memory_utilization":s["gpu_memory_utilization"],
+            "cpu_offload_gb":s["cpu_offload_gb"],"quantization":"compressed-tensors",
+            "dtype":"bfloat16","generation_config":"vllm","enforce_eager":s["enforce_eager"]}
+
 def translation(payload, torch):
     from vllm import LLM, SamplingParams
     arm=payload["arm"]
     path=payload["model_path"]
     # An explicit opt-in to only pinned reviewed publisher files; no external
     # repository loading, persistent server, emulation or CPU offload.
-    trust=arm=="plamo-nvfp4"
-    require(not trust or payload["publisher_code_approved"] is True,"plamo_code_not_approved")
+    engine_kwargs=translation_engine_kwargs(payload)
     config=json.loads((Path(path)/"config.json").read_text())
     quant=config.get("quantization_config")
     require(isinstance(quant,dict) and quant.get("quant_method")=="compressed-tensors",
@@ -45,15 +61,13 @@ def translation(payload, torch):
     require(isinstance(arch,list) and any(a in ModelRegistry.get_supported_archs() for a in arch),
             "native_architecture_unsupported")
     started=time.monotonic()
-    llm=LLM(model=path,tokenizer=path,trust_remote_code=trust,tensor_parallel_size=1,
-            max_model_len=2048,max_num_seqs=4,gpu_memory_utilization=0.65,
-            cpu_offload_gb=0,quantization="compressed-tensors",dtype="bfloat16",
-            generation_config="vllm")
+    llm=LLM(**engine_kwargs)
     load_s=time.monotonic()-started
     tokenizer=llm.get_tokenizer()
     entries=[translation_payload(item["request"],arm,tokenizer) for item in payload["items"]]
     prompts=[{"prompt_token_ids":ids} for _,ids,_ in entries]
-    params=[SamplingParams(temperature=0,max_tokens=128,n=1,stop=stop or None,
+    params=[SamplingParams(temperature=payload["settings"]["temperature"],
+                           max_tokens=payload["settings"]["max_tokens"],n=1,stop=stop or None,
                            skip_special_tokens=True,include_stop_str_in_output=False)
             for _,_,stop in entries]
     t=time.monotonic()
@@ -71,7 +85,9 @@ def translation(payload, torch):
                      "cache_tokens":getattr(output,"num_cached_tokens",None)})
     return {"rows":rows,"batch_load_s":load_s,"batch_infer_s":wall,
             "architecture":arch,"quantization_config_sha256":digest(quant),
-            "configured_cpu_offload_gb":0,"kernel_route":None,"offload":None,
+            "configured_cpu_offload_gb":engine_kwargs["cpu_offload_gb"],
+            "submitted_engine_kwargs":{k:v for k,v in engine_kwargs.items() if k not in {"model","tokenizer"}},
+            "kernel_route":None,"offload":None,
             "peak_alloc_mib":None,"device":"cuda:0","compute_capability":"12.0"}
 
 def qe_token_ids(tokenizer, native):
@@ -81,6 +97,9 @@ def qe_token_ids(tokenizer, native):
     return ids[:-1]
 
 def qe(payload, torch):
+    require(payload["settings"]=={"batch_size":4,"max_input_length":1536,
+                                  "dtype":"bfloat16","score_token_id":250089},
+            "metricx_settings")
     from transformers import AutoTokenizer, MT5ForConditionalGeneration
     path=payload["model_path"]
     config=json.loads((Path(path)/"config.json").read_text())
@@ -148,6 +167,7 @@ def main():
     require(torch.cuda.is_available() and torch.cuda.device_count()==1
             and torch.cuda.get_device_capability(0)==(12,0),"actual_sm120")
     result=qe(payload,torch) if payload["arm"]=="metricx-bf16" else translation(payload,torch)
+    result["submitted_settings"]=payload["settings"]
     result["runtime"]={k:md.version(k) for k in payload["packages"]}
     result["torch_cuda"]=torch.version.cuda
     result["input_sha256"]=digest(payload)
