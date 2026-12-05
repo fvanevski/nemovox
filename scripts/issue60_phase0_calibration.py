@@ -311,12 +311,12 @@ def freeze(args, v24):
             "glossary_digest": gl.digest(), "cases": cases, "repeat_requests": repeats}
 
 
-def wire_body(case, cell, *, controls=None):
+def wire_body(case, cell, *, controls=None, cap=CAP):
     effort, budget = CELLS[cell] if controls is None else controls
     messages = case["messages"]
     check(len(messages) == 2 and messages[0]["role"] == "system" and messages[1]["role"] == "user"
           and all(isinstance(m["content"], str) for m in messages), "exact_text_messages")
-    return {"model": "chat", "max_tokens": CAP, "temperature": 0.,
+    return {"model": "chat", "max_tokens": cap, "temperature": 0.,
             "messages": messages[1:], "system": messages[0]["content"],
             "thinking": {"type": "enabled", "budget_tokens": budget},
             "output_config": {"effort": effort, "format": {
@@ -341,7 +341,7 @@ def projection(case, response, v24, glossary):
     return result
 
 
-def native_receipt(log, response_id, cell, context_limit, *, controls=None):
+def native_receipt(log, response_id, cell, context_limit, *, controls=None, cap=CAP):
     """Bind native request_done by actual response identity, never by ordinal.
 
     Field contract inspected in NInfer 8c115d9 src/serve/request_log.cpp.
@@ -378,7 +378,7 @@ def native_receipt(log, response_id, cell, context_limit, *, controls=None):
     effort, budget = CELLS[cell] if controls is None else controls
     if (req.get("requested_reasoning_effort") != effort or
             req.get("thinking_budget") != budget or
-            req.get("requested_output_tokens") != CAP or result["thinking_budget"] != budget):
+            req.get("requested_output_tokens") != cap or result["thinking_budget"] != budget):
         return {"status": "UNVERIFIED", "reason": "native_controls_mismatch",
                 "event_sha256": digest(event)}
     applied = result["thinking_control_applied"]
@@ -389,7 +389,7 @@ def native_receipt(log, response_id, cell, context_limit, *, controls=None):
             or (not applied and injected != 0)):
         return {"status": "UNVERIFIED", "reason": "native_thinking_accounting",
                 "event_sha256": digest(event)}
-    check(result["prompt_tokens"] + CAP <= context_limit, "native_context_headroom")
+    check(result["prompt_tokens"] + cap <= context_limit, "native_context_headroom")
     return {"status": "VERIFIED", "event_sha256": digest(event),
             "response_id": response_id, "forced_close": applied,
             "model_thinking_tokens": model_count, "injected_tokens": injected,
@@ -403,9 +403,9 @@ def native_receipt(log, response_id, cell, context_limit, *, controls=None):
 
 
 def run_one(client, case, cell, directory, v24, glossary, context_limit, native_roots,
-            *, controls=None, projector=None):
+            *, controls=None, projector=None, cap=CAP):
     directory.mkdir(mode=0o700)
-    body = wire_body(case, cell, controls=controls)
+    body = wire_body(case, cell, controls=controls, cap=cap)
     write(directory / "attempt.json", {"request": case["id"], "cell": cell,
           "expected_body_sha256": digest(body), "production_admission": False})
     native_send = httpx.Client.send
@@ -437,7 +437,7 @@ def run_one(client, case, cell, directory, v24, glossary, context_limit, native_
     effort, budget = CELLS[cell] if controls is None else controls
     try:
         with patch.object(httpx.Client, "send", observe):
-            response = client.complete(messages=deepcopy(case["messages"]), max_tokens=CAP,
+            response = client.complete(messages=deepcopy(case["messages"]), max_tokens=cap,
                 temperature=0., response_format={"type": "json_schema", "schema": case["schema"]},
                 thinking_budget=budget, reasoning_effort=effort, strict_reasoning_effort=True,
                 stop_on_whitespace_loop=True)
@@ -452,11 +452,11 @@ def run_one(client, case, cell, directory, v24, glossary, context_limit, native_
                           ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
         result["reported_input_with_cache"] = total_input if "input_tokens" in usage else None
         if result["reported_input_with_cache"] is not None:
-            check(total_input + CAP <= context_limit, "reported_context_headroom")
+            check(total_input + cap <= context_limit, "reported_context_headroom")
         result["native_usage"] = usage
         check(len(native_roots) == 1, "unique_owned_native_log_root")
         result["native"] = native_receipt(native_roots[0] / "requests-private.jsonl",
-            diag["completion_attempts"][0].get("response_id"), cell, context_limit, controls=controls)
+            diag["completion_attempts"][0].get("response_id"), cell, context_limit, controls=controls, cap=cap)
         result["decisions"] = (projector or projection)(case, response, v24, glossary)
         result["valid"] = True
     except (ValueError, TypeError, KeyError, IndexError, httpx.HTTPError) as exc:
@@ -464,6 +464,7 @@ def run_one(client, case, cell, directory, v24, glossary, context_limit, native_
         # disqualifies this cell; other predeclared cells remain informative.
         # A lifecycle failure or wire invariant is not swallowed.
         result["failure_type"] = type(exc).__name__
+        result["failure_detail_private"] = str(exc)[:500]
         check(client._guard is not None, "owned_session_not_acquired")
         client._guard()
     finally:

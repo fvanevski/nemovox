@@ -76,4 +76,3 @@ def test_effective_dflash_not_config_only(tmp_path):
     path.write_text(json.dumps(event)+"\n")
     with pytest.raises(p.InvariantError,match="effective_dflash2_startup"):
         s.effective_dflash(path,262144)
-
