@@ -179,3 +179,15 @@ def test_effective_graph_settings_discriminate_cache_namespace(tmp_path, monkeyp
                                  settings=execution_settings("hy_mt3_worker", "NONE"))
     assert base["namespace"] == full["namespace"]
     assert full["namespace"] != none["namespace"]
+
+
+def test_copied_overlay_cannot_adopt_unverified_bytecode(tmp_path):
+    package = tmp_path / "vllm"
+    package.mkdir()
+    (package / "module.py").write_text("pass", encoding="utf-8")
+    cache_dir = package / "__pycache__"
+    cache_dir.mkdir()
+    (cache_dir / "module.pyc").write_bytes(b"unchecked-bytecode")
+    assert set(cache.package_inventory(package)) == {"module.py"}
+    with pytest.raises(ValueError, match="overlay_unverified_code"):
+        cache.package_inventory(package, copied=True)

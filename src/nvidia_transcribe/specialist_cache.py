@@ -48,7 +48,12 @@ def package_inventory(package, *, copied=False):
     def walk_error(exc):
         raise exc
     for current, directories, files in os.walk(package, onerror=walk_error):
-        directories[:] = sorted(d for d in directories if d not in {"__pycache__", ".git"})
+        # The installed source tree may contain bytecode or VCS metadata,
+        # but the stable executable copy must not acquire unverified bytecode.
+        excluded = {"__pycache__", ".git"}
+        require(not copied or not excluded.intersection(directories + files),
+                "specialist_overlay_unverified_code")
+        directories[:] = sorted(d for d in directories if d not in excluded)
         for directory in directories:
             require(not (Path(current) / directory).is_symlink(), "specialist_overlay_directory_link")
         for name in sorted(files):
