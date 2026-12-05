@@ -25,8 +25,10 @@ compiler environment, relevant installed vLLM source and worker/backport code.
 Native library cache keys still apply. An identity change selects another
 namespace, not a destructive cache purge. The compiler cache does not change
 generation settings or replace normal model and lease admission. Downloaded
-assets, HF_HOME, HOME, XDG_CACHE_HOME, requests, responses, logs and temporary
-files remain in job scratch. The installed FlashInfer cubin/AOT provider is not
+assets, HF_HOME, HOME, XDG_CACHE_HOME, requests, responses, job logs and temporary
+files remain in job scratch. FlashInfer 0.7.0.post1 also writes its native JIT
+compiler diagnostic log inside the persistent workspace; this is not a request log.
+The installed FlashInfer cubin/AOT provider is not
 overridden. These caches can contain executable code: use owner-only private
 NemoVox namespaces with trusted ancestors and never import unknown caches,
 share writable namespaces across users, or auto-delete other model caches.

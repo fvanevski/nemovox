@@ -59,3 +59,26 @@ def test_refuses_group_writable_private_namespace(tmp_path):
     with pytest.raises(ValueError, match="private_directory"):
         cache.prepare_cache(root, "hy_mt3_worker", identity(), tmp_path / "job")
     assert path.stat().st_mode & 0o777 == 0o770
+
+
+def test_configure_cache_sets_only_selected_cache_environment(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import os
+
+    monkeypatch.setattr(cache, "CACHE_ROOT", tmp_path / "cache")
+    monkeypatch.setattr(cache, "runtime_identity", lambda adapter, versions: identity())
+    # Avoid modifying the interpreter's real module table, including torch
+    # imports by unrelated tests in the full CPU suite.
+    monkeypatch.setattr(cache, "sys", SimpleNamespace(modules={}))
+    preserved = {"HOME": "/private/job/home", "HF_HOME": "/private/job/hf",
+                 "XDG_CACHE_HOME": "/private/job/cache", "TMPDIR": "/private/job"}
+    for k, v in preserved.items():
+        monkeypatch.setenv(k, v)
+    for k in (*cache.CACHE_DIRS, "VLLM_ASSETS_CACHE"):
+        monkeypatch.setenv(k, "/unused")
+    receipt = cache.configure_cache("hy_mt3_worker", {}, tmp_path / "job")
+    assert all(os.environ[k] == v for k, v in preserved.items())
+    assert all(os.environ[k] == v for k, v in receipt["configured_environment"].items())
+    monkeypatch.setattr(cache, "sys", SimpleNamespace(modules={"vllm": object()}))
+    with pytest.raises(ValueError, match="engine_imported_before_configuration"):
+        cache.configure_cache("hy_mt3_worker", {}, tmp_path / "job")
