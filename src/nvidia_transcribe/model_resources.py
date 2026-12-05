@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlsplit
 
+from nvidia_transcribe.selected_models import MT, QWEN4, WORKER_PYTHON, DEFAULT_METADATA, selected_identity
+
 
 class ResourceConfigError(ValueError):
     """Invalid, absent, or incompatible model-resource configuration."""
@@ -32,8 +34,11 @@ ROLE_ADAPTERS: dict[str, frozenset[str]] = {
     "translation_review": frozenset({"openai_chat"}),
     "visual_inspection": frozenset({"openai_chat"}),
     "riva_translation": frozenset({"riva_worker"}),
+    "primary_translation": frozenset({"hy_mt3_worker"}),
+    "fallback_translation": frozenset({"plamo_worker"}),
+    "specialist_review": frozenset({"ninfer_qwen4"}),
 }
-RESOURCE_FIELDS = frozenset({"adapter", "model", "endpoint", "checkpoint_path", "worker_python", "device", "api_key_env"})
+RESOURCE_FIELDS = frozenset({"adapter", "model", "endpoint", "checkpoint_path", "worker_python", "device", "api_key_env", "manifest_path"})
 # A field that the selected adapter ignores must be rejected rather than silently
 # suggesting it controls inference (particularly device and credential settings).
 _ADAPTER_FIELDS = {
@@ -44,8 +49,15 @@ _ADAPTER_FIELDS = {
     "moss_events": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
     "openai_chat": frozenset({"adapter", "endpoint", "model", "api_key_env"}),
     "riva_worker": frozenset({"adapter", "checkpoint_path", "worker_python", "device"}),
+    **{a: frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device", "manifest_path"}) for a in MT},
+    "ninfer_qwen4": frozenset({"adapter", "endpoint", "model"}),
 }
 _RESOURCE_DEFAULTS: dict[str, dict[str, str]] = {
+    **{name: {"adapter": adapter, "model": MT[adapter]["repo"],
+              "checkpoint_path": MT[adapter]["destination"], "worker_python": WORKER_PYTHON,
+              "device": "cuda:0", "manifest_path": DEFAULT_METADATA}
+       for name, adapter in (("hy_mt3_local", "hy_mt3_worker"), ("plamo_local", "plamo_worker"))},
+    "qwen4_local": {"adapter": "ninfer_qwen4", "endpoint": "http://127.0.0.1:8001/v1", "model": "chat"},
     "moss_local": {
         "adapter": "moss_events",
         "model": "OpenMOSS-Team/MOSS-Transcribe-Diarize",
@@ -71,6 +83,9 @@ _ROLE_DEFAULTS = {
     "text_translation": "text_local",
     "translation_review": "text_local",
     "riva_translation": "riva_local",
+    "primary_translation": "hy_mt3_local",
+    "fallback_translation": "plamo_local",
+    "specialist_review": "qwen4_local",
 }
 _ID = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 _ENV = re.compile(r"^[A-Z_][A-Z0-9_]*$")
@@ -86,11 +101,14 @@ class ModelResource:
     worker_python: str | None = None
     device: str | None = None
     api_key_env: str | None = None
+    manifest_path: str | None = None
 
     def fingerprint(self) -> str:
         """Stable cache discriminator; never includes credential values."""
         fields = (self.adapter, self.model, self.endpoint, self.checkpoint_path,
                   self.worker_python, self.device, self.api_key_env)
+        if self.adapter in MT or self.adapter == "ninfer_qwen4":
+            fields += (self.manifest_path, selected_identity(self.adapter))
         return hashlib.sha256(json.dumps(fields, separators=(",", ":")).encode()).hexdigest()
 
     def credential(self, environ: Mapping[str, str] | None = None) -> str | None:
@@ -131,6 +149,14 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
             raise ResourceConfigError(f"Resource {name!r} has invalid endpoint port") from exc
     if adapter == "openai_chat" and not (endpoint and spec.get("model")):
         raise ResourceConfigError(f"Resource {name!r} requires endpoint and served model")
+    if adapter in MT:
+        admitted=MT[adapter]
+        if not (spec.get("model")==admitted["repo"] and spec.get("checkpoint_path")==admitted["destination"]
+                and spec.get("worker_python")==WORKER_PYTHON and spec.get("device")=="cuda:0"
+                and Path(spec.get("manifest_path","")).is_absolute()):
+            raise ResourceConfigError("Specialist MT requires the admitted model, revision path, interpreter, CUDA device and local manifest")
+    if adapter == "ninfer_qwen4" and (endpoint!="http://127.0.0.1:8001/v1" or spec.get("model")!="chat"):
+        raise ResourceConfigError("Qwen4 requires the exact owned loopback endpoint and served identity")
     if adapter == "riva_worker" and not (spec.get("checkpoint_path") and spec.get("worker_python")):
         raise ResourceConfigError(f"Resource {name!r} requires checkpoint_path and worker_python")
     if adapter == "moss_events" and not (spec.get("model") and spec.get("checkpoint_path")
@@ -185,11 +211,13 @@ class ModelResources:
             }
             resource = _validate_resource(resource.name, {**fields, **updates})
         if require_local_paths:
-            for attr in ("checkpoint_path", "worker_python"):
+            for attr in ("checkpoint_path", "worker_python", "manifest_path"):
                 location = getattr(resource, attr)
                 if location and not Path(location).exists():
                     raise ResourceConfigError(
                         f"Resource {name!r} {attr} is unavailable (configure an installed local path)")
+            if resource.adapter == "ninfer_qwen4" and not all(Path(f["path"]).is_file() for f in QWEN4["files"].values()):
+                raise ResourceConfigError("Selected Qwen4 local assets unavailable")
         return resource
 
     def public_bindings(self) -> dict[str, dict[str, str]]:

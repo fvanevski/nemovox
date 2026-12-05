@@ -25,6 +25,7 @@ from nvidia_transcribe.refinement import (
 from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
 from nvidia_transcribe.translation import (
     TranslationConfig,
+    DEDICATED_TRANSLATION_BACKENDS,
     is_english_source_to_english,
     translate_utterances,
 )
@@ -131,14 +132,17 @@ def generate_subtitles(
     cfg = config or SubtitlePipelineConfig()
     out_dir = Path(output_dir)
     translated_path = out_dir / "translated.contract.json"
+    pending_path = out_dir / "translation.incomplete.json"
+    if cfg.re_render_only and pending_path.exists():
+        raise ValueError("Offline re-render blocked by incomplete current translation attempt")
     if cfg.re_render_only and not translated_path.is_file():
         raise FileNotFoundError(f"Offline re-render requires an existing translated contract: {translated_path}")
     if cfg.review_evidence not in ("auto", "off"):
         raise ValueError("Unsupported adaptive review evidence policy")
     if cfg.source_quality not in ("auto", "on", "off"):
         raise ValueError("Unsupported source quality mode")
-    if cfg.translation_review.profile != "off" and cfg.translation.backend != "riva":
-        raise ValueError("Contextual English post-edit requires dedicated Riva primary translation")
+    if cfg.translation_review.profile != "off" and cfg.translation.backend not in DEDICATED_TRANSLATION_BACKENDS:
+        raise ValueError("Contextual English post-edit requires dedicated primary translation")
     asr_resource = (lifecycle_resources or {}).get("asr")
     retained_contract = None
     if recording_contract_path is not None and not cfg.re_render_only:
@@ -180,13 +184,16 @@ def generate_subtitles(
                     or quality.get("source_language") != retained_contract.get("source_language")):
                 raise ValueError("Retained canonical source quality identity mismatch")
             retained_canonical = True
-    if (cfg.translation_review.profile != "off" and (native_source or retained_canonical)
+    if (cfg.translation_review.profile != "off" and (native_source or retained_canonical or cfg.translation.backend=="specialist")
             and lifecycle is not None and lifecycle_resources and "translation_review" in lifecycle_resources):
         cfg = replace(cfg, translation_review=replace(cfg.translation_review,
             wire_protocol="ninfer_messages", thinking_budget=2048, reasoning_effort="xhigh",
             max_tokens=max(cfg.translation_review.max_tokens,QUALITY_COMPLETION_TOKENS),
             timeout_s=max(cfg.translation_review.timeout_s,QUALITY_TIMEOUT_S)))
     out_dir.mkdir(parents=True, exist_ok=True)
+    if not cfg.re_render_only and cfg.translation.backend=="specialist":
+        (out_dir/"subtitles.metadata.json").unlink(missing_ok=True)
+        _atomic_write(pending_path,json.dumps({"schema":"translation-incomplete/v1","backend":"specialist"}))
     gl = glossary if isinstance(glossary, GlossaryConfig) else load_glossary(glossary)
 
     def _log(msg: str) -> None:
@@ -359,14 +366,14 @@ def generate_subtitles(
         # Nomination sees source-bound uncertainty before requesting any
         # alternative. No extra Riva requests for review-off or English bypass.
         translation_input = refined_utts
-        if native_source and cfg.translation.backend == "riva":
+        if native_source and cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS:
             from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
             translation_input = bind_review_uncertainty(refined_utts, contract.get("source_quality"))
         primary_config = replace(cfg.translation, connected_hypotheses=(
-            native_source and cfg.translation.backend == "riva"
+            native_source and cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS
             and cfg.translation_review.profile != "off"
             and cfg.translation_review.wire_protocol == "ninfer_messages"))
-        with _text_stage("text_translation") as stage_client:
+        with (nullcontext(None) if cfg.translation.backend=="specialist" else _text_stage("text_translation")) as stage_client:
             translated_utts, trans_summary = translate_utterances(
                 translation_input,
                 source_language=src_lang,
@@ -376,6 +383,7 @@ def generate_subtitles(
                 lifecycle=lifecycle,
                 riva_resource_name=(lifecycle_resources["riva_translation"].name
                                     if lifecycle_resources and "riva_translation" in lifecycle_resources else "riva_local"),
+                **({"specialist_resources":lifecycle_resources} if cfg.translation.backend=="specialist" else {}),
                 checkpoint_path=out_dir / "translation.checkpoint.json",
                 resume=cfg.resume_translation,
             )
@@ -385,7 +393,7 @@ def generate_subtitles(
         translation_errors = trans_summary.get("errors") or []
         translation_skipped = (
             cfg.translation.backend == "none" or
-            (cfg.translation.backend == "riva" and
+            (cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS and
              is_english_source_to_english(src_lang, cfg.target_language))
         )
         _event("translation",
@@ -395,7 +403,7 @@ def generate_subtitles(
                 "fallback source text retained") if translation_errors else
                str(trans_summary.get("status", "")))
         # Retain the first-stage MT independently of all text-model edits.
-        if (cfg.translation.backend == "riva"
+        if (cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS
                 and is_english_source_to_english(src_lang, cfg.target_language)):
             # Already-English speech must not enter a text-based source correction.
             for u in translated_utts:
@@ -405,12 +413,13 @@ def generate_subtitles(
                 "reviewed": 0, "changed": 0,
             }
             _event("review", "skipped", "Same-language translation bypass")
-        elif cfg.translation.backend == "riva":
+        elif cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS:
             if cfg.translation_review.profile != "off":
                 _event("review", "running")
             _log(f"Stage 3b/4: Contextual English post-edit (profile={cfg.translation_review.profile})")
             from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
             translated_utts=bind_review_uncertainty(translated_utts,contract.get("source_quality"))
+            selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
             with _text_stage("translation_review") as stage_client:
                 evidence_provider = None
                 if (native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
@@ -439,6 +448,8 @@ def generate_subtitles(
                 if merged!=presentation_observations:
                     presentation_observations=merged
                     _atomic_write(observations_path,json.dumps(merged,ensure_ascii=False,indent=2))
+            if cfg.translation.backend=="specialist":
+                review_summary["owned_selected_stages"]=getattr(lifecycle,"selected_stages",[])[selected_stage_offset:]
             validate_deferred_review(translated_utts,review_summary,trans_summary)
             _event("review",
                    "skipped" if review_summary.get("status") == "disabled" else
@@ -446,7 +457,7 @@ def generate_subtitles(
                    str(review_summary.get("status", "")))
         else:
             review_summary = {"status": "not_applicable_legacy_translation"}
-            _event("review", "skipped", "Not a dedicated Riva review path")
+            _event("review", "skipped", "Not a dedicated translation review path")
         translated_contract = {
             **refined_contract,
             "target_language": cfg.target_language,
@@ -461,6 +472,7 @@ def generate_subtitles(
             # the failed contract, even if the new failure repeats its bytes.
             (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
         _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
+        pending_path.unlink(missing_ok=True)
         if review_failed:
             if review_summary.get("resource_blocked_reason"):
                 raise ResourceLifecycleError(

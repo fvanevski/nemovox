@@ -105,12 +105,16 @@ class NInferMessagesTextClient:
     def __init__(
         self, *, base_url: str, model: str, api_key: str | None = None,
         timeout_s: float = 180.0, reasoning_effort: str | None = None,
+        owned_local_model: bool = False,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key
         self.timeout_s = timeout_s
         self.reasoning_effort = reasoning_effort
+        self.owned_local_model = owned_local_model
+        if owned_local_model and (self.base_url!="http://127.0.0.1:8001/v1" or model!="chat"):
+            raise ValueError("Owned Qwen4 Messages endpoint mismatch")
 
     def complete(
         self, *, messages: list[dict[str, Any]], max_tokens: int = 2048,
@@ -183,7 +187,8 @@ class NInferMessagesTextClient:
 
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         attempts = []
-        with httpx.Client(headers=headers, timeout=self.timeout_s) as client:
+        with httpx.Client(headers=headers, timeout=self.timeout_s,
+                          **({"trust_env":False,"follow_redirects":False} if self.owned_local_model else {})) as client:
             limits = [max_tokens] if retry_max_tokens is None else [max_tokens,retry_max_tokens]
             for limit in limits:
                 body["max_tokens"] = limit
@@ -194,6 +199,8 @@ class NInferMessagesTextClient:
                 answer = resp.json()
                 if not isinstance(answer,dict) or answer.get("type")!="message":
                     raise ValueError("Expected an Anthropic Messages response object")
+                if self.owned_local_model and answer.get("model")!=self.model:
+                    raise ValueError("Owned Qwen4 response model mismatch")
                 attempts.append({"max_tokens":limit,"stop_reason":answer.get("stop_reason"),
                     "response_id":answer.get("id"),"usage":answer.get("usage"),
                     "response_sha256":hashlib.sha256(

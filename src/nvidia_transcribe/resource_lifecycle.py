@@ -183,6 +183,7 @@ class ModelLifecycle:
                  lock_path: str | Path | None = None) -> None:
         self.config_path = config_path
         self._services: dict[str, OwnedService] | None = None
+        self.selected_stages: list[dict] = []
         default = Path.home() / ".local/state/nemovox/model-lifecycle.lock"
         self.lock_path = Path(lock_path or os.environ.get("NEMOVOX_LIFECYCLE_LOCK", default)).expanduser()
 
@@ -196,6 +197,11 @@ class ModelLifecycle:
 
     def inspect(self, resource: ModelResource) -> dict[str, str | bool]:
         """Read-only status for Studio; never starts/stops or loads any model."""
+        if resource.adapter == "ninfer_qwen4":
+            from nvidia_transcribe.selected_models import QWEN4
+            installed=all(Path(f["path"]).is_file() for f in QWEN4["files"].values())
+            return {"state": "startable_local_worker" if installed else "worker_unavailable",
+                    "ready": False, "managed": True, "startable": installed}
         if resource.adapter == "moss_events":
             installed = (Path(resource.checkpoint_path or "").is_dir()
                          and Path(resource.checkpoint_path or "", "config.json").is_file()
@@ -355,7 +361,13 @@ class ModelLifecycle:
             raise
 
     @contextmanager
-    def endpoint(self, resource: ModelResource) -> Iterator[None]:
+    def endpoint(self, resource: ModelResource) -> Iterator:
+        if resource.adapter == "ninfer_qwen4":
+            from nvidia_transcribe.specialist_runtime import qwen4_session
+            with self._lock():
+                with qwen4_session(resource,self) as guard:
+                    yield guard
+            return
         if resource.adapter != "openai_chat":
             raise ResourceLifecycleError("unsupported_lifecycle_adapter", resource.adapter)
         with self._lock():
@@ -467,11 +479,14 @@ class _DeferredTextClient:
         self.wire_protocol = wire_protocol
         self._scope = None
         self._client = None
+        self._guard = None
+        if resource.adapter=="ninfer_qwen4" and wire_protocol!="ninfer_messages":
+            raise ValueError("Selected Qwen4 requires native Messages")
 
     def complete(self, **kwargs):
         if self._scope is None:
             scope = self.manager.endpoint(self.resource)
-            scope.__enter__()
+            self._guard = scope.__enter__()
             self._scope = scope
             if self.wire_protocol == "ninfer_messages":
                 from nvidia_transcribe.ninfer_messages_client import NInferMessagesTextClient
@@ -484,12 +499,17 @@ class _DeferredTextClient:
                 model=self.resource.model or "",
                 api_key=self.resource.credential(),
                 timeout_s=self.timeout_s, reasoning_effort=self.reasoning_effort,
+                **({"owned_local_model": True} if self.resource.adapter=="ninfer_qwen4" else {}),
             )
-        return self._client.complete(**kwargs)
+        if self._guard is not None:self._guard()
+        response=self._client.complete(**kwargs)
+        if self._guard is not None:self._guard()
+        return response
 
     def close(self) -> None:
         if self._scope is not None:
             scope, self._scope = self._scope, None
+            self._guard = None
             scope.__exit__(None, None, None)
 
 

@@ -18,7 +18,8 @@ from typing import Any
 from nvidia_transcribe.refinement import GlossaryConfig, OpenAIChatTextClient
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle
 
-VALID_TRANSLATION_BACKENDS = ("openai_chat", "riva", "none")
+VALID_TRANSLATION_BACKENDS = ("specialist", "openai_chat", "riva", "none")
+DEDICATED_TRANSLATION_BACKENDS = frozenset({"specialist", "riva"})
 VALID_TRANSLATION_STYLES = ("natural", "literal", "expressive")
 
 DEFAULT_RIVA_MODEL_PATH = Path("/workspace/models/Riva-Translate-4B-Instruct-v2")
@@ -457,6 +458,7 @@ def translate_utterances(
     text_client: Any = None,
     lifecycle: ModelLifecycle | None = None,
     riva_resource_name: str = "riva_local",
+    specialist_resources: Any = None,
     checkpoint_path: str | Path | None = None,
     resume: bool = True,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -482,6 +484,11 @@ def translate_utterances(
         return out_utts, {"backend": "none", "style": cfg.style, "total_utterances": len(out_utts)}
 
     gl = glossary or GlossaryConfig()
+    if cfg.backend == "specialist":
+        from nvidia_transcribe.specialist_translation import translate_specialist
+        return translate_specialist(out_utts, source_language=source_language, config=cfg,
+            glossary=gl, resources=specialist_resources, lifecycle=lifecycle,
+            checkpoint_path=checkpoint_path, resume=resume)
     trans_cfg_sig = {
         "prompt_version": _TRANSLATION_PROMPT_VERSION,
         "occurrence_regrouping_contract": "bound-occurrence/v3",

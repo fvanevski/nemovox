@@ -136,6 +136,7 @@ def _entry(u: dict[str, Any], i: int) -> dict[str, Any]:
         # text that this stage is permitted to change.
         "source_text": str(u.get("source_text") or ""),
         "machine_translation": str(u.get("machine_translated_text") or ""),
+        **({"mt_receipt_sha256":u["mt_receipt_sha256"]} if "mt_receipt_sha256" in u else {}),
         "source_quality_status": u.get("source_quality_status"),
         "source_caption_evidence": u.get("source_caption_evidence"),
         "source_semantic_resolution": u.get("source_semantic_resolution"),

@@ -14,7 +14,7 @@ from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecyc
 from nvidia_transcribe.refinement import RefinementConfig
 from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
 from nvidia_transcribe.subtitles import SubtitleConfig
-from nvidia_transcribe.translation import TranslationConfig, is_english_source_to_english
+from nvidia_transcribe.translation import TranslationConfig, is_english_source_to_english, DEDICATED_TRANSLATION_BACKENDS
 from nvidia_transcribe.translation_review import TranslationReviewConfig
 
 
@@ -46,12 +46,12 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--refinement", default="off",
                     choices=["off", "conservative", "balanced", "expressive"],
                     help="Source-language text correction is OFF by default. Non-off profiles are explicit legacy opt-ins.")
-    gs.add_argument("--translator", default="riva", choices=["openai_chat", "riva", "none"],
-                    help="OpenAI chat text model, Riva worker, or none.")
+    gs.add_argument("--translator", default="specialist", choices=["specialist", "openai_chat", "riva", "none"],
+                    help="Selected specialist MT (Hy-MT3 with conditional PLaMo); explicit Riva control/legacy language path, chat or none.")
     gs.add_argument("--style", default="natural", choices=["natural", "literal", "expressive"])
     gs.add_argument("--translation-review", default=None,
                     choices=["off", "conservative", "balanced", "expressive"],
-                    help="Contextual English post-edit; defaults to balanced with Riva, otherwise off.")
+                    help="Contextual English post-edit; defaults to balanced with dedicated MT, otherwise off.")
     gs.add_argument("--glossary", default=None, help="Path to character/term glossary (.yaml/.json) or comma-separated terms.")
     gs.add_argument("--formats", default="srt,ass", help="Comma-separated subtitle formats (default: srt,ass).")
     gs.add_argument("--episode-stem", default=None, help="Override subtitle output filename stem.")
@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"status": "ERROR", "error": str(exc)}), file=sys.stderr)
             return 1
     if args.command == "generate-subtitles" and args.translation_review is None:
-        args.translation_review = "balanced" if args.translator == "riva" else "off"
+        args.translation_review = "balanced" if args.translator in DEDICATED_TRANSLATION_BACKENDS else "off"
 
     try:
         registry = load_model_resources(args.model_resources)
@@ -164,10 +164,21 @@ def main(argv: list[str] | None = None) -> int:
         text_overrides = {"endpoint": args.text_url, "model": args.text_model}
         refinement_resource = registry.resolve("source_refinement", resource_name=args.refinement_resource, **text_overrides)
         translation_resource = registry.resolve("text_translation", resource_name=args.translation_resource, **text_overrides)
-        review_resource = registry.resolve("translation_review", resource_name=args.translation_review_resource, **text_overrides)
-        visual_resource = registry.resolve("visual_inspection", resource_name=args.visual_inspection_resource, **text_overrides)
-        if args.visual_inspection_resource is None and registry.visual_inherits_review:
-            visual_resource = review_resource
+        specialist_resources={}
+        if args.translator=="specialist":
+            if not args.re_render and not same_language and args.translation_review!="off" and (
+                    args.text_url is not None or args.text_model is not None or args.translation_review_resource is not None
+                    or args.visual_inspection_resource is not None):
+                raise ResourceConfigError("Selected specialist review requires its exact Qwen4 resource; generic text overrides are not admitted")
+            for role in ("primary_translation","fallback_translation"):
+                specialist_resources[role]=registry.resolve(role,require_local_paths=not args.re_render and not same_language)
+            review_resource=registry.resolve("specialist_review")
+            visual_resource=review_resource
+        else:
+            review_resource = registry.resolve("translation_review", resource_name=args.translation_review_resource, **text_overrides)
+            visual_resource = registry.resolve("visual_inspection", resource_name=args.visual_inspection_resource, **text_overrides)
+            if args.visual_inspection_resource is None and registry.visual_inherits_review:
+                visual_resource = review_resource
         activity_resource = registry.resolve("speech_activity") if "speech_activity" in registry.roles else None
         recovery_resources = {role: registry.resolve(role) for role in
                               ("source_overlap", "source_challenger", "source_voice") if role in registry.roles}
@@ -175,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
             args.translator == "riva" and not args.re_render and not same_language))
         refinement_key = refinement_resource.credential() if args.refinement != "off" and not args.re_render else None
         translation_key = translation_resource.credential() if args.translator == "openai_chat" and not args.re_render else None
-        review_key = (review_resource.credential() if args.translation_review != "off" and args.translator == "riva"
+        review_key = (review_resource.credential() if args.translation_review != "off" and args.translator in DEDICATED_TRANSLATION_BACKENDS
                       and not args.re_render and not same_language else None)
     except ResourceConfigError as exc:
         print(json.dumps({"status": "CONFIG_ERROR", "error": str(exc)}), file=sys.stderr)
@@ -187,9 +198,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.command == "generate-subtitles":
-        if args.translation_review != "off" and args.translator != "riva":
+        if args.translation_review != "off" and args.translator not in DEDICATED_TRANSLATION_BACKENDS:
             print(json.dumps({"status": "CONFIG_ERROR",
-                              "error": "English translation review requires --translator riva"}), file=sys.stderr)
+                              "error": "English translation review requires a dedicated translator"}), file=sys.stderr)
             return 2
         formats = tuple(x.strip().lower() for x in str(args.formats).split(",") if x.strip())
         ref_cfg = RefinementConfig(
@@ -206,7 +217,8 @@ def main(argv: list[str] | None = None) -> int:
             target_language=args.target_language,
             base_url=translation_resource.endpoint,
             model=translation_resource.model,
-            resource_fingerprint=(riva_resource if args.translator == "riva" else translation_resource).fingerprint(),
+            resource_fingerprint=(specialist_resources["primary_translation"] if args.translator=="specialist" else
+                                  riva_resource if args.translator=="riva" else translation_resource).fingerprint(),
             api_key=translation_key,
             riva_model_path=riva_resource.checkpoint_path,
             riva_python=riva_resource.worker_python,
@@ -270,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
                     "visual_inspection": visual_resource,
                     **({"speech_activity": activity_resource} if activity_resource else {}),
                     **recovery_resources,
+                    **specialist_resources,
                 },
             )
         except (FileExistsError, FileNotFoundError, MediaInspectionError, ValueError, RuntimeError) as exc:
