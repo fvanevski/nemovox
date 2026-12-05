@@ -9,9 +9,10 @@ import sys
 import time
 
 from nvidia_transcribe.selected_models import (MT, PACKAGES, WORKER_PYTHON, admit_mt, assert_unchanged,
-    digest, file_sha, private_read, require, selected_identity)
+    digest, file_sha, private_read, require)
 from nvidia_transcribe.specialist_prompts import tokenized
-from nvidia_transcribe.specialist_cache import configure_cache
+from nvidia_transcribe.specialist_cache import configure_cache, CACHE_ROOT, installed_vllm, prepare_stable_overlay
+from nvidia_transcribe.specialist_profiles import execution_settings, execution_identity
 
 def write_private(path,doc):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
@@ -20,21 +21,23 @@ def write_private(path,doc):
         f.flush();os.fsync(f.fileno())
 
 def run(payload,root):
-    adapter=payload["adapter"];spec=MT[adapter];s=spec["settings"]
+    adapter=payload["adapter"];spec=MT[adapter]
+    profile=payload.get("diagnostic_graph_mode")
+    s=execution_settings(adapter,profile)
     require(sys.executable==WORKER_PYTHON and payload["worker_python"]==WORKER_PYTHON,
             "selected_worker_interpreter")
-    require(payload["identity"]==selected_identity(adapter)
+    require(payload["identity"]==execution_identity(adapter,profile)
             and payload["settings"]==s,"selected_worker_settings")
     versions={k:md.version(k) for k in PACKAGES}
     require(versions==PACKAGES,"selected_worker_packages")
     identity=admit_mt(adapter,payload["checkpoint_path"],payload["metadata_path"])
-    cache_receipt=configure_cache(adapter,versions,root)
+    cache_receipt=configure_cache(adapter,versions,root,settings=s)
     # Use the exact previously tested private backport when needed; do not
     # modify installed packages or silently select eager execution.
     overlay=None;rope=None
     if spec["rope_fix"]:
-        from nvidia_transcribe.specialist_rope import host_overlay, prove_rope
-        dest,overlay=host_overlay(root)
+        from nvidia_transcribe.specialist_rope import prove_rope
+        dest,overlay=prepare_stable_overlay(CACHE_ROOT,installed_vllm(),cache_receipt["vllm_package_sha256"])
         if dest:
             sys.path.insert(0,str(dest))
             os.environ["PYTHONPATH"]=str(dest)+os.pathsep+os.environ["PYTHONPATH"]
@@ -60,6 +63,12 @@ def run(payload,root):
             tensor_parallel_size=1,quantization="compressed-tensors",dtype="bfloat16",
             generation_config="vllm",**settings)
     load_s=time.monotonic()-started
+    compilation=llm.llm_engine.vllm_config.compilation_config
+    effective_graph={"mode":compilation.cudagraph_mode.name,
+                     "capture_sizes":list(compilation.cudagraph_capture_sizes or [])}
+    if profile is not None:
+        require(effective_graph["mode"]==profile and effective_graph["capture_sizes"]==s["compilation_config"]["cudagraph_capture_sizes"],
+                "selected_diagnostic_effective_graph")
     tokenizer=llm.get_tokenizer()
     rows={};entries=[]
     items=payload["items"]
@@ -97,7 +106,8 @@ def run(payload,root):
             "device":"cuda:0","compute_capability":"12.0","torch_cuda":torch.version.cuda,
             "worker_sha256":file_sha(__file__),"python_sha256":file_sha(sys.executable),
             "quantization_sha256":digest(quant),"architecture":arch,"rope_proof":rope,"overlay":overlay,
-            "compiler_cache":cache_receipt,
+            "compiler_cache":cache_receipt,"effective_graph":effective_graph,
+            "diagnostic_graph_mode":profile,
             "batch_load_s":load_s,"batch_infer_s":infer_s,
             "rows":[rows[x["id"]] for x in items]}
 

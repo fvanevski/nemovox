@@ -21,6 +21,7 @@ from nvidia_transcribe.selected_models import (MT,QWEN4,PACKAGES,MIN_MT_FREE_MIB
 from nvidia_transcribe.owned_model_unit import OwnedUnit,listeners
 from nvidia_transcribe.selected_gpu import SampledGPU
 from nvidia_transcribe._specialist_mt_worker import write_private
+from nvidia_transcribe.specialist_profiles import execution_settings, execution_identity
 
 ROOT=Path(__file__).resolve().parents[2]
 _QWEN_VERIFIED={}
@@ -58,14 +59,23 @@ def _worker_argv(resource,root):
             resource.worker_python,"-B","-m","nvidia_transcribe._specialist_mt_worker",
             "--input",str(root/"input.json"),"--output",str(root/"output.json")]
 
-def run_mt(resource,items,lifecycle):
+def run_mt(resource,items,lifecycle,*,diagnostic_graph_mode=None,diagnostic_dir=None):
     if not items:raise ValueError("empty_selected_batch")
     if lifecycle is None:raise ValueError("selected_translation_requires_managed_lifecycle")
     spec=MT[resource.adapter]
+    settings=execution_settings(resource.adapter,diagnostic_graph_mode)
+    require((diagnostic_dir is None)==(diagnostic_graph_mode is None),"selected_diagnostic_directory")
+    if diagnostic_dir is not None:
+        diagnostic_dir=Path(diagnostic_dir)
+        st=diagnostic_dir.lstat()
+        require(diagnostic_dir.is_absolute() and diagnostic_dir.resolve()==diagnostic_dir
+                and diagnostic_dir.is_dir() and st.st_uid==os.getuid() and not st.st_mode & 0o077,
+                "selected_private_diagnostic_directory")
     root=scratch("mt")
-    payload={"adapter":resource.adapter,"identity":selected_identity(resource.adapter),
+    payload={"adapter":resource.adapter,"identity":execution_identity(resource.adapter,diagnostic_graph_mode),
              "checkpoint_path":resource.checkpoint_path,"metadata_path":resource.manifest_path,
-             "worker_python":resource.worker_python,"settings":spec["settings"],"items":items}
+             "worker_python":resource.worker_python,"settings":settings,"items":items}
+    if diagnostic_graph_mode is not None:payload["diagnostic_graph_mode"]=diagnostic_graph_mode
     write_private(root/"input.json",payload)
     t=time.monotonic()
     try:
@@ -82,7 +92,8 @@ def run_mt(resource,items,lifecycle):
                 lifecycle_receipt=_cleanup(unit,sampler,root)
         doc=private_read(root/"output.json")
         require(doc["schema"]=="specialist-worker/v1" and doc["input_sha256"]==digest(payload)
-                and doc["identity"]==payload["identity"] and doc["settings"]==spec["settings"]
+                and doc["identity"]==payload["identity"] and doc["settings"]==settings
+                and doc["diagnostic_graph_mode"]==diagnostic_graph_mode
                 and doc["packages"]==PACKAGES and doc["device"]=="cuda:0"
                 and doc["compute_capability"]=="12.0" and doc["torch_cuda"]=="13.0"
                 and doc["python_sha256"]==file_sha(resource.worker_python)
@@ -100,6 +111,14 @@ def run_mt(resource,items,lifecycle):
         from nvidia_transcribe.specialist_translation import validate_native_row
         for item,row in zip(items,rows,strict=True):validate_native_row(resource.adapter,item,row)
         batch["row_sha256_by_id"]={row["id"]:digest(row) for row in rows}
+        if diagnostic_dir is not None:
+            expected={"mode":diagnostic_graph_mode,"capture_sizes":settings["compilation_config"]["cudagraph_capture_sizes"]}
+            require(doc["effective_graph"]==expected,"selected_diagnostic_graph_receipt")
+            # Successful normal jobs still delete job logs. Only the explicit
+            # public synthetic comparison retains an owner-private native log.
+            fd=os.open(diagnostic_dir/"worker-private.log",os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+            with os.fdopen(fd,"wb") as target, (root/"worker-private.log").open("rb") as source:
+                shutil.copyfileobj(source,target)
     except Exception as exc:
         # Keep private diagnostics only on failure, with no text in exception.
         # A native/process-level failure is never passed off as per-unit invalid MT.
