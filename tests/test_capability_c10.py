@@ -86,3 +86,27 @@ def test_provenance_observation_requires_exact_track_and_basis():
     assert provenance_summary(r,bad)["qualification"] is False
     bad["rows"][0]["track_sha256"]="0"*64
     with pytest.raises(ValueError):provenance_summary(r,bad)
+
+
+def test_input_discovery_disabled_on_both_paths():
+    from scripts.capability_c10 import probe_argv,extract_argv,SUBTITLE_DECODERS
+    probe=probe_argv("/bin/ffprobe","/private/movie.mkv")
+    assert probe.count("-nofind_stream_info")==1
+    assert not {"-find_stream_info","-show_frames","-show_packets","-count_frames","-analyze_frames"}&set(probe)
+    assert probe[-1]=="/private/movie.mkv"
+    args=extract_argv("/bin/ffmpeg","/private/movie.mkv","0:2")
+    assert args.count("-nofind_stream_info")==1
+    assert all(args.index(opt)<args.index("-i") for opt in ("-nofind_stream_info","-vn","-an","-dn","-codec_whitelist"))
+    assert args[args.index("-codec_whitelist")+1]==SUBTITLE_DECODERS
+    assert "srt" in SUBTITLE_DECODERS.split(",")
+    assert not {"h264","hevc","aac","pcm_s16le"}&set(SUBTITLE_DECODERS.split(","))
+    assert args[args.index("-map")+1]=="0:2"
+    with pytest.raises(ValueError):extract_argv("/bin/ffmpeg","/private/movie.mkv","0")
+
+def test_header_duration_fallback_no_analysis():
+    from scripts.capability_c10 import media_duration
+    assert media_duration({"format":{"duration":"100.5"},"streams":[]})==(100500,"container_duration")
+    assert media_duration({"format":{},"streams":[{"codec_type":"video","duration":"120"},
+        {"codec_type":"audio","duration":"119.5"},{"codec_type":"subtitle","duration":"999"}]})==(120000,"av_stream_duration")
+    with pytest.raises(ValueError,match="duration_unavailable_without_stream_discovery"):
+        media_duration({"format":{"duration":"N/A"},"streams":[{"codec_type":"audio","duration":"nan"}]})

@@ -25,6 +25,38 @@ EP=re.compile(r"(?i)(?:^|[ ._\-])s(\d{1,3})e(\d{1,4})(?!\d|[ ._\-]*e\d|-\d)")
 SEASON=re.compile(r"(?i)^season\s+\d+$")
 TIME=re.compile(r"^(\d{1,3}):([0-5]\d):([0-5]\d)[,.](\d{3})$")
 LINE=re.compile(r"^(\d{1,3}:[0-5]\d:[0-5]\d[,.]\d{3})\s+-->\s+(\d{1,3}:[0-5]\d:[0-5]\d[,.]\d{3})(?:\s.*)?$")
+SUBTITLE_DECODERS="srt,subrip,ass,ssa,webvtt,mov_text,text"
+PROBE_FIELDS=("format=duration:stream=index,codec_type,codec_name,duration:"
+              "stream_tags=language,title:stream_disposition=default,forced,hearing_impaired,comment")
+
+def probe_argv(exe,p,level="error"):
+    # ffprobe may initialize decoder contexts even without reading frames.
+    # No frame/packet analysis or avformat_find_stream_info is requested.
+    return [str(exe),"-v",level,"-nofind_stream_info","-protocol_whitelist","file,pipe",
+            "-show_entries",PROBE_FIELDS,"-of","json",str(p)]
+
+def extract_argv(exe,p,mapping,level="error"):
+    require(re.fullmatch(r"0:(?:[0-9]+|s:0)",mapping) is not None,"subtitle_mapping")
+    # Input options, before -i. Do not rely on an output-only map to suppress
+    # the earlier stream discovery pass. Restrict decoder implementations
+    # separately from the selected text subtitle stream.
+    return [str(exe),"-nostdin","-v",level,"-nofind_stream_info",
+            "-codec_whitelist",SUBTITLE_DECODERS,"-vn","-an","-dn",
+            "-protocol_whitelist","file,pipe","-i",str(p),"-map",mapping,
+            "-c:s","srt","-f","srt","pipe:1"]
+
+def media_duration(d):
+    def positive(v):
+        try:
+            n=float(v)
+            return n if math.isfinite(n) and n>0 else None
+        except (ValueError,TypeError):return None
+    raw=positive(d.get("format",{}).get("duration"))
+    if raw is not None:return round(raw*1000),"container_duration"
+    vals=[positive(x.get("duration")) for x in d.get("streams",[]) if x.get("codec_type") in {"audio","video"}]
+    vals=[v for v in vals if v is not None]
+    require(bool(vals),"duration_unavailable_without_stream_discovery")
+    return round(max(vals)*1000),"av_stream_duration"
 
 def contract():return json.loads(CONTRACT.read_text())
 def norm(s):return unicodedata.normalize("NFKC",s).casefold().strip()
@@ -179,12 +211,13 @@ def classify(row,streams,duration,policy,external):
 
 def probe(row,policy,ffprobe):
     p=Path(row["path"]);verify_sig(p,row["stat"])
-    d=cmd_json([ffprobe,"-v","error","-protocol_whitelist","file,pipe","-show_entries",
-        "format=duration:stream=index,codec_type,codec_name:stream_tags=language,title:stream_disposition=default,forced,hearing_impaired,comment",
-        "-of","json",str(p)],30)
-    raw=float(d["format"]["duration"]);require(math.isfinite(raw) and raw>0,"duration_invalid")
-    result=classify(row,d.get("streams",[]),round(raw*1000),policy,sidecars(p,policy))
-    verify_sig(p,row["stat"]);return result
+    d=cmd_json(probe_argv(ffprobe,p),30)
+    try:duration,basis=media_duration(d)
+    except ValueError:
+        verify_sig(p,row["stat"]);return None,"duration_unavailable_without_stream_discovery"
+    result,reason=classify(row,d.get("streams",[]),duration,policy,sidecars(p,policy))
+    if result is not None:result["duration_basis"]=basis
+    verify_sig(p,row["stat"]);return result,reason
 
 def inventory(cfg,roots,policy,ffprobe,budget):
     rows,counts,complete=scan(cfg,roots,policy);c=Counter(counts)
@@ -202,7 +235,9 @@ def inventory(cfg,roots,policy,ffprobe,budget):
         c["probe_attempted"]+=1
         try:
             v,reason=probe(r,policy,ffprobe)
-            if v:candidates.append(v);c["eligible_"+v["language"]+"_"+v["tier"]]+=1
+            if v:
+                candidates.append(v);c["eligible_"+v["language"]+"_"+v["tier"]]+=1
+                c["eligible_duration_"+v["duration_basis"]]+=1
             else:c[reason]+=1
         except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):c["probe_failed"]+=1
     return {"schema":"nemovox-c10-inventory/v1","input_sha256":digest(cfg),"policy_sha256":digest(policy),
@@ -287,7 +322,7 @@ def freeze(inv,cfg,roots,policy):
                 else:tracks[role]={**t,"asset":{"sha256":m["sha256"],"stream_index":t["index"]}}
             ws=windows(r["duration_ms"],policy)
             parent={k:r[k] for k in ("path","series","series_name","record","season","episode","identity_basis",
-                    "language","original_language_status","metadata_basis","duration_ms","audio","tier")}
+                    "language","original_language_status","metadata_basis","duration_ms","duration_basis","audio","tier")}
             parent.update(split=split,media=m,recording_identity_sha256=digest(["provisional_recording",r["record"]]),
                 windows=ws,**tracks,exposure_clearance="NOT_ESTABLISHED",
                 reference_provenance="UNKNOWN",hosted_processing="NOT_AUTHORIZED")
@@ -344,8 +379,8 @@ def extract(parent,track,roots,ffmpeg):
     else:
         source=resolve_file(track["path"],roots);mapping="0:s:0";identity=track["asset"]["stat"]
     verify_sig(source,identity)
-    r=subprocess.run([ffmpeg,"-nostdin","-v","error","-protocol_whitelist","file,pipe","-i",str(source),
-        "-map",mapping,"-c:s","srt","-f","srt","pipe:1"],capture_output=True,timeout=180,check=False)
+    require(track["text"] and not track["excluded"],"ineligible_subtitle_track")
+    r=subprocess.run(extract_argv(ffmpeg,source,mapping),capture_output=True,timeout=180,check=False)
     require(r.returncode==0,"subtitle_extract_failed")
     verify_sig(source,identity);verify_sig(p,parent["media"]["stat"])
     return parse_srt(r.stdout)
@@ -447,10 +482,71 @@ def validation_extract(roster,roots,ffmpeg,root):
         "totals":totals,"holdout_extraction_attempted":False,"timing_overlap_is_not_semantic_alignment":True,
         "source_authority":"NOT_ESTABLISHED","qualification":False}
 
+def tool_identity(a,c):
+    identities={}
+    for k in ("ffprobe","ffmpeg"):
+        spec=c["continuation"]["media_tools"][k];exe=Path(getattr(a,k)).resolve(strict=True)
+        require(str(exe)==spec["path"],"native_media_tool_path:"+k)
+        actual=sha_file(exe)
+        require(actual["sha256"]==spec["sha256"],"native_media_tool_hash:"+k)
+        version=subprocess.check_output([str(exe),"-version"],text=True,timeout=15).splitlines()[0]
+        require("g"+c["continuation"]["source_revision"][:10] in version,"native_media_tool_version:"+k)
+        identities[k]={"path":str(exe),"sha256":actual["sha256"],"version":version}
+    libs={}
+    for name,expected in c["continuation"]["libraries"].items():
+        q=Path(name).resolve(strict=True);actual=sha_file(q)
+        require(actual["sha256"]==expected,"media_library_hash")
+        libs[name]={"resolved":str(q),"sha256":actual["sha256"]}
+    return {"executables":identities,"libraries":libs}
+
+def preflight_tools(root,tools,code,release_sha):
+    """Public synthetic conformance only; never accepts a library path."""
+    d=root/"synthetic-tool-preflight";d.mkdir(mode=0o700)
+    probe=tools["executables"]["ffprobe"]["path"];ffmpeg=tools["executables"]["ffmpeg"]["path"]
+    side=d/"synthetic.en.srt"
+    fd=os.open(side,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"wb") as f:f.write(b"1\n00:00:00,000 --> 00:00:01,000\nSynthetic only\n")
+    def run(argv,name,expected=True):
+        r=subprocess.run(argv,capture_output=True,timeout=60,check=False)
+        # Only synthetic commands and logs are stored. No library data.
+        write_private(d/(name+".json"),{"argv":argv,"exit":r.returncode,
+            "stdout":r.stdout.decode("utf-8",errors="replace"),"stderr":r.stderr.decode("utf-8",errors="replace")})
+        require((r.returncode==0)==expected,"synthetic_command_disposition:"+name)
+        return r
+    def assert_no_discovery(r):
+        require(b"Before avformat_find_stream_info" not in r.stderr and b"After avformat_find_stream_info" not in r.stderr,
+                "synthetic_stream_discovery_observed")
+    results={}
+    for ext,ac,sc in (("mkv","pcm_s16le","srt"),("mp4","aac","mov_text")):
+        media=d/("synthetic."+ext)
+        run([ffmpeg,"-nostdin","-v","error","-f","lavfi","-i","color=size=64x64:duration=2:rate=5",
+             "-f","lavfi","-i","anullsrc=r=8000:cl=mono","-i",str(side),"-t","2",
+             "-map","0:v","-map","1:a","-map","2:s","-c:v","mpeg4","-c:a",ac,"-c:s",sc,
+             "-metadata:s:a:0","language=jpn","-metadata:s:s:0","language=eng",str(media)],"create-"+ext)
+        pr=run(probe_argv(probe,media,"debug"),"probe-"+ext);assert_no_discovery(pr)
+        doc=json.loads(pr.stdout,object_pairs_hook=_pairs);dur,basis=media_duration(doc)
+        streams=doc["streams"]
+        require(1900<=dur<=2200 and [x["codec_type"] for x in streams]==["video","audio","subtitle"]
+                and language(streams[1].get("tags",{}).get("language"))=="ja"
+                and language(streams[2].get("tags",{}).get("language"))=="en","synthetic_metadata")
+        idx=streams[2]["index"]
+        ex=run(extract_argv(ffmpeg,media,"0:"+str(idx),"debug"),"extract-"+ext);assert_no_discovery(ex)
+        require([x["text"] for x in parse_srt(ex.stdout)]==["Synthetic only"],"synthetic_subtitle")
+        for i in (0,1):
+            neg=run(extract_argv(ffmpeg,media,"0:"+str(streams[i]["index"]),"debug"),f"reject-{ext}-{i}",False)
+            assert_no_discovery(neg)
+        results[ext]={"duration_ms":dur,"duration_basis":basis,"subtitle_exact":True,"av_maps_rejected":True}
+    ex=run(extract_argv(ffmpeg,side,"0:s:0","debug"),"extract-sidecar");assert_no_discovery(ex)
+    require([x["text"] for x in parse_srt(ex.stdout)]==["Synthetic only"],"synthetic_sidecar")
+    return {"schema":"nemovox-c10-media-preflight/v1","code_sha":code,"release_sha256":release_sha,
+        "tools":tools,"results":results,"sidecar_exact":True,"synthetic_only":True,
+        "no_stream_discovery_markers_observed":True,"passed":True,
+        "limitation":"synthetic behavior and exact command guards; local source-path inspection required, not proof of absence of all decoder initialization"}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action",choices=["inventory","freeze","extract-validation","summarize-provenance"])
-    for k in ("root","inputs","release","prior-archive","output"):
+    p.add_argument("action",choices=["preflight","inventory","freeze","extract-validation","summarize-provenance"])
+    for k in ("root","inputs","release","prior-archive","prior-c10-archive","output"):
         p.add_argument("--"+k,type=Path,required=True)
     p.add_argument("--release-sha",required=True)
     p.add_argument("--ffprobe",default="/usr/bin/ffprobe");p.add_argument("--ffmpeg",default="/usr/bin/ffmpeg")
@@ -465,23 +561,38 @@ def main():
         "prior_head":c["prior_head"]} and digest(rel)==a.release_sha,"release_binding")
     prior=private_file(a.prior_archive);raw=prior.read_bytes()
     require(len(raw)==c["prior_archive"]["bytes"] and hashlib.sha256(raw).hexdigest()==c["prior_archive"]["sha256"],"prior_archive_binding")
+    prior10=private_file(a.prior_c10_archive);raw10=prior10.read_bytes()
+    require(len(raw10)==c["continuation"]["archive"]["bytes"]
+            and hashlib.sha256(raw10).hexdigest()==c["continuation"]["archive"]["sha256"],"prior_c10_archive_binding")
     cfg,roots=config(a.inputs,c)
     require(not any(root.is_relative_to(r) or r.is_relative_to(root) for r in roots),"scratch_media_separation")
     out=Path(a.output).absolute();private_root(out.parent)
     require(not any(out.is_relative_to(r) for r in roots),"output_media_separation")
+    tools=tool_identity(a,c)
+    proof=root/"media-preflight.json"
+    if a.action=="preflight":
+        require(a.roster_sha is None and not a.confirm_local_reference_processing and a.provenance is None,"preflight_only")
+        report=preflight_tools(root,tools,code,a.release_sha)
+        write_private(proof,report);write_private(a.output,report);return 0
+    report=read_private(proof)
+    require(report["schema"]=="nemovox-c10-media-preflight/v1" and report["code_sha"]==code
+            and report["release_sha256"]==a.release_sha and report["tools"]==tools
+            and report["passed"] is True,"native_media_preflight_required")
     if a.action=="inventory":
         require(a.roster_sha is None and not a.confirm_local_reference_processing,"inventory_only")
         budget=a.probe_budget if a.probe_budget is not None else policy["default_probe"]
         require(1<=budget<=policy["max_probe"],"probe_budget")
         exe=Path(a.ffprobe).resolve(strict=True);require(exe.is_file(),"ffprobe")
         inv=inventory(cfg,roots,policy,str(exe),budget)
-        inv.update(code_sha=code,release_sha256=a.release_sha,ffprobe_sha256=sha_file(exe)["sha256"],probe_budget=budget)
+        inv.update(code_sha=code,release_sha256=a.release_sha,ffprobe_sha256=tools["executables"]["ffprobe"]["sha256"],
+                   media_preflight_sha256=digest(report),probe_budget=budget)
         write_private(root/"inventory-private.json",inv)
         write_private(a.output,{k:v for k,v in inv.items() if k!="candidates"}|{"inventory_sha256":digest(inv)})
     elif a.action=="freeze":
         require(a.roster_sha is None and not a.confirm_local_reference_processing,"freeze_only")
         inv=read_private(root/"inventory-private.json")
-        require(inv["code_sha"]==code and inv["release_sha256"]==a.release_sha,"inventory_release")
+        require(inv["code_sha"]==code and inv["release_sha256"]==a.release_sha
+                and inv["media_preflight_sha256"]==digest(report),"inventory_release")
         roster=freeze(inv,cfg,roots,policy)
         roster.update(code_sha=code,release_sha256=a.release_sha)
         write_private(root/"roster-private.json",roster)
@@ -491,7 +602,7 @@ def main():
         require(hexid(a.roster_sha),"roster_commitment_required")
         inv=read_private(root/"inventory-private.json");roster=read_private(root/"roster-private.json")
         require(digest(roster)==a.roster_sha and roster["inventory_sha256"]==digest(inv)
-                and inv["input_sha256"]==digest(cfg) and roster["code_sha"]==code
+                and inv["input_sha256"]==digest(cfg) and inv["media_preflight_sha256"]==digest(report) and roster["code_sha"]==code
                 and roster["release_sha256"]==a.release_sha,"roster_drift")
         if a.action=="summarize-provenance":
             require(not a.confirm_local_reference_processing,"provenance_only")
