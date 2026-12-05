@@ -3,8 +3,8 @@
 
 Exact v24 proposal requests and frozen comparison pairs; factorial reasoning
 envelopes and optional authenticated adjacent native-source context. Candidate
-banks are reused verbatim across comparator profiles. No new source acquisition,
-supplementary evidence execution, grading by the evaluated model, or cache admission.
+banks are reused verbatim across comparator profiles. Optional separately acquired adjacent native source only; no supplementary
+evidence execution, grading by the evaluated model, or cache admission.
 """
 from __future__ import annotations
 
@@ -54,52 +54,71 @@ def payload(case):
 
 
 def adjacent_manifest(path):
-    """Local operator-private manifest of already retained parent-source contracts.
+    """Local operator-private manifest of retained or bounded adjacent source contracts.
 
     Parent/clip lineage is independently verified by the host before freeze.
     This validates content digests and geometry, not acoustic truth or lineage
-    merely from user-supplied digest strings. Never search for or create media.
+    merely from supplied digest strings. The runner never searches for or creates media.
     """
     if path is None:
         return {}, None
     manifest = p.read(path)
     p.check(manifest["schema"] == "issue60-adjacent-context/v1", "adjacent_manifest_schema")
     result = {}
+    from nvidia_transcribe.moss_recording import validate_moss_contract
+    seen_languages=set()
     for item in manifest["recordings"]:
         lang = item["language"]
-        p.check(lang in LANGUAGES and lang not in result, "unique_adjacent_language")
-        source = Path(item["source_contract"])
+        p.check(lang in LANGUAGES and lang not in seen_languages, "unique_adjacent_language")
+        seen_languages.add(lang)
         evidence = Path(item["binding_evidence"])
-        p.check(source.is_file() and not source.is_symlink() and
-                p.sha_file(source) == item["source_contract_sha256"], "adjacent_source_digest")
         p.check(evidence.is_file() and not evidence.is_symlink() and
                 p.sha_file(evidence) == item["binding_evidence_sha256"], "parent_clip_binding_evidence")
         p.check(item["parent_clip_binding"] == "verified_host_retained_lineage", "parent_clip_binding")
-        doc = p.read(source)
-        p.check(doc["source_language"] == lang and isinstance(doc["utterances"], list), "adjacent_language")
         start, end = item["clip_start_s"], item["clip_end_s"]
         p.check(all(type(x) in (int, float) and math.isfinite(x) for x in (start, end))
                 and 0 <= start < end, "adjacent_clip_geometry")
-        before, after = [], []
-        for i, row in enumerate(doc["utterances"]):
-            a, b = row["source_start"], row["source_end"]
-            p.check(all(type(x) in (int, float) and math.isfinite(x) for x in (a,b))
-                    and 0 <= a < b, "adjacent_source_geometry")
-            if start-120 <= a and b <= start:
-                dst = before
-            elif end <= a and b <= end+120:
-                dst = after
-            else:
-                continue
-            text = row["source_text"]
-            p.check(isinstance(text, str) and text.strip(), "adjacent_native_source")
-            # Unknown cross-recording speaker mapping must not invent identity.
-            dst.append([f"adjacent-{lang}-{i}", None, a-start, b-start, text, None])
+        before, after, identities = [], [], []
+        skipped_untimed=0
+        sources=item["sources"]
+        p.check(isinstance(sources,list) and 1<=len(sources)<=2,"bounded_adjacent_sources")
+        used=set()
+        for k,segment in enumerate(sources):
+            source = Path(segment["source_contract"])
+            p.check(source.is_file() and not source.is_symlink() and
+                    p.sha_file(source) == segment["source_contract_sha256"], "adjacent_source_digest")
+            doc = p.read(source)
+            media=segment.get("media_path")
+            validate_moss_contract(doc,media_path=media,source_language=lang)
+            p.check(doc["source_language"] == lang,"adjacent_language")
+            offset=segment["parent_offset_s"]
+            p.check(type(offset) in (int,float) and math.isfinite(offset) and offset>=0,
+                    "adjacent_parent_offset")
+            identities.append({"source_sha256":segment["source_contract_sha256"],
+                "media_sha256":doc["source"]["content_sha256"],"parent_offset_s":offset})
+            for i, row in enumerate(doc["utterances"]):
+                a, b = row["source_start"], row["source_end"]
+                if a is None and b is None:
+                    skipped_untimed+=1
+                    continue
+                a,b=a+offset,b+offset
+                if start-120 <= a and b <= start:
+                    dst = before
+                elif end <= a and b <= end+120:
+                    dst = after
+                else:
+                    continue
+                text = row["source_text"]
+                p.check(isinstance(text, str) and text.strip(), "adjacent_native_source")
+                identity=(a,b,text)
+                p.check(identity not in used,"duplicate_adjacent_source")
+                used.add(identity)
+                dst.append([f"adjacent-{lang}-{k}-{i}", None, a-start, b-start, text, None])
         before.sort(key=lambda row: (row[2], row[3], row[0]))
         after.sort(key=lambda row: (row[2], row[3], row[0]))
         if before or after:
             result[lang] = {"before":before, "after":after, "clip_duration_s":end-start,
-                            "source_sha256":item["source_contract_sha256"],
+                            "sources":identities,"untimed_excluded":skipped_untimed,
                             "binding_sha256":item["binding_evidence_sha256"]}
     return result, p.sha_file(path)
 
