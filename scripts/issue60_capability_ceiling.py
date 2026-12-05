@@ -326,6 +326,10 @@ class Campaign:
         tag=f"{stage}-{context}-{level}"
         folder=self.out/f"call-{self.count:03d}"
         self.count+=1
+        intent={"stage":stage,"context":context,"level":level,"bank":bank,"repeat":repeat,
+                "escalated":escalated,"request":case["id"],"session":self.session,
+                "call_dir":folder.name,"controls":controls,"cap":cap}
+        p.write(self.out/f"{folder.name}-intent.json",intent)
         projector={"proposal":s.proposal_projection,"frozen":p.projection,"integrated":selection}[stage]
         result=p.run_one(self.client,case,tag,folder,self.v24,self.glossary,
                          self.args.context_limit,self.native_roots,controls=controls,
@@ -337,12 +341,12 @@ class Campaign:
         native=result.get("native",{})
         if native.get("status")=="VERIFIED":
             p.check((native.get("speculative") or {}).get("backend")=="dflash2","actual_dflash2")
-        row={"stage":stage,"context":context,"level":level,"bank":bank,"repeat":repeat,
-             "escalated":escalated,"request":case["id"],"session":self.session,
-             "call_dir":folder.name,"controls":controls,"cap":cap,"result":result}
+        row={**intent,"result":result}
         self.receipts.append(row)
-        p.write(folder/"capability-index.json",{k:v for k,v in row.items() if k!="result"})
-        # Capture each completed attempt before any additional inference.
+        p.write(folder/"capability-index.json",intent)
+        # No further calls after an unknown transport outcome. Owned
+        # cleanup remains authoritative, not merely a healthy listener.
+        p.check(not result.get("transport_uncertain"),"unknown_inflight_request")
         return row
 
     def run_profile(self,stage,case,context,level,bank=None,repeat=False):
@@ -356,74 +360,102 @@ class Campaign:
 
 
 def assessment(out,frozen,banks,integrated,frozen_results,repeats):
-    """Blind new proposal options and separate profile/selection mapping.
+    """Blind alternatives; compare C0 and C1 under a shared evidence view.
 
-    C1 context and C0 context are separate evidentiary views. The actual
-    primary is explicitly identified; no historical labels, reasons, model
-    parameters or selected choices in assessor view.
+    Original C0 judgments remain sealed. When C1 is exercised, every C0
+    and C1 generated option also appears under the same expanded source
+    view. Frozen comparison pairs use their own evidence (including
+    previously observed supplementary evidence) rather than silently
+    merging their context with the initial proposal snapshot.
     """
     options={}
     mapping=[]
-    def admit(case,context,unit,text,identity,role):
+    original_cases={case["id"]:case for case in frozen["proposals"]}
+
+    def clean_source_row(row):
+        return {k:v for k,v in row.items() if k in (
+            "utterance_id","speaker","start","end","source_text","source_quality_status",
+            "source_caption_evidence","source_semantic_resolution","accepted_source_context",
+            "unresolved_source_evidence","native_dialogue")}
+
+    def admit(case,evidence_context,execution_context,track,unit,text,identity,role):
         uid=unit["id"] if "id" in unit else unit["label"]["id"]
-        key=(context,uid)
+        key=(track,evidence_context,uid)
         source=unit["row"]
         data=payload(case)
         if key not in options:
-            # Use actual immutable source and admitted dialogue, not model
-            # reasons or candidate-derived interpretation as source evidence.
             rc=deepcopy(data["recording_context"])
             if "provisional_english" in rc["columns"]:
                 col=rc["columns"].index("provisional_english")
                 for row in rc["dialogue"]:
                     row[col]=None
-            options[key]={"id":uid,"context_id":context,"language":case["language"],
-                          "source":source["source_text"],"primary":source["machine_translated_text"],
-                          "context":{"recording_context":rc,"context_before":data.get("context_before"),
-                            "context_after":data.get("context_after"),
-                            "advisory_scene_observations":data.get("advisory_scene_observations",[]),
-                            "caption_context":data.get("caption_context")},
-                          "target_evidence":unit["row"],"_options":{}}
-            # Retain source evidence only, not historical selected English,
-            # reasoning, grades, evidence requests or final-review receipts.
-            keep=("source_text","source_start","source_end","speaker_id","global_speaker_id",
-                  "source_quality_status","source_caption_evidence","source_semantic_resolution",
-                  "source_context","source_uncertainty")
-            options[key]["target_evidence"]={k:source[k] for k in keep if k in source}
+            if track=="generated":
+                target=next(t for t in data["target_utterances"] if t["utterance_id"]==unit["owner"])
+            else:
+                _,rows,_=review_execution.comparison_ownership(data,case["schema"])
+                target=next(t for t in rows if t["utterance_id"]==unit["owner"])
+            context={"recording_context":rc,
+                "context_before":[clean_source_row(t) for t in data.get("context_before",[])],
+                "context_after":[clean_source_row(t) for t in data.get("context_after",[])],
+                "advisory_scene_observations":data.get("advisory_scene_observations",[]),
+                "caption_context":data.get("caption_context")}
+            if track=="frozen":
+                # Observed facts remain fallible evidence. Never substitute
+                # the previous comparator's judgment or proposal citations.
+                context["supplementary_observations"]=[
+                    {k:v for k,v in obs.items() if k not in
+                     ("reason","question","provider","model_receipt","reasoning")}
+                    for obs in data.get("supplementary_observations",[])]
+                context["available_caption_literals"]=[
+                    {"id":item["id"],"alternatives":[
+                        {k:v for k,v in cap.items() if k!="cited_by_proposal"}
+                        for cap in item["alternatives"]]}
+                    for item in data.get("caption_alternatives",[])]
+            options[key]={"track":track,"id":uid,"evidence_context":evidence_context,
+                          "language":case["language"],"source":source["source_text"],
+                          "primary":source["machine_translated_text"],
+                          "target_evidence":clean_source_row(target),"context":context,"_options":{}}
         view=options[key]
-        view["_options"].setdefault(text,[]).append({"identity":identity,"role":role})
-    for bank in banks:
-        case,context,level,row=bank
-        result=row["result"]
-        by_id={x["id"]:x for x in result.get("decisions",[])}
-        for unit in case["units"]:
-            uid=unit["id"]
-            admit(case,context,unit,unit["row"]["machine_translated_text"],row["call_dir"],"primary")
-            if uid in by_id:
-                admit(case,context,unit,by_id[uid]["entry"]["corrected_text"].strip(),
-                      row["call_dir"],"proposal")
-            else:
-                mapping.append({"context_id":context,"id":uid,"identity":row["call_dir"],
-                                "role":"proposal","status":"missing_or_invalid"})
-    for case,context,row in repeats:
-        if row["stage"]!="proposal":
-            continue
+        view["_options"].setdefault(text,[]).append(
+            {"identity":identity,"role":role,"execution_context":execution_context})
+
+    def generated(case,context,row,repeat=False):
+        original=original_cases[case["id"]]
+        expanded,exercised=expand(original,frozen["adjacent"])
+        views=[("C0",original)]
+        if exercised:
+            views.append(("C1",expanded))
         by_id={x["id"]:x for x in row["result"].get("decisions",[])}
-        for unit in case["units"]:
-            if unit["id"] in by_id:
-                admit(case,context,unit,by_id[unit["id"]]["entry"]["corrected_text"].strip(),
-                      row["call_dir"],"proposal_repeat")
-            else:
-                mapping.append({"context_id":context,"id":unit["id"],"identity":row["call_dir"],
-                                "role":"proposal_repeat","status":"missing_or_invalid"})
-    # C1 can legitimately change prior U labels; re-assess frozen pairs on
-    # expanded evidence. Keep original C0 sealed labels unchanged.
+        role="proposal_repeat" if repeat else "proposal"
+        for evidence_context,evidence_case in views:
+            for unit in case["units"]:
+                uid=unit["id"]
+                admit(evidence_case,evidence_context,context,"generated",unit,
+                      unit["row"]["machine_translated_text"],row["call_dir"],"primary")
+                if uid in by_id:
+                    admit(evidence_case,evidence_context,context,"generated",unit,
+                          by_id[uid]["entry"]["corrected_text"].strip(),row["call_dir"],role)
+                else:
+                    mapping.append({"track":"generated","evidence_context":evidence_context,
+                                    "execution_context":context,"id":uid,"identity":row["call_dir"],
+                                    "role":role,"status":"missing_or_invalid"})
+
+    for case,context,level,row in banks:
+        generated(case,context,row)
+    for case,context,row in repeats:
+        if row["stage"]=="proposal":
+            generated(case,context,row,True)
+    # Historical C0 pair labels already sealed. Reassess the same frozen
+    # alternatives on richer evidence if C1 is available, independently
+    # of selection and with their actual retained supplemental context.
     for case,context,row in frozen_results:
         if context!="C1":
             continue
         for unit in case["units"]:
-            admit(case,context,unit,unit["row"]["machine_translated_text"],row["call_dir"],"frozen_primary")
-            admit(case,context,unit,unit["proposal"].strip(),row["call_dir"],"frozen_proposal")
+            admit(case,"C1","C1","frozen",unit,unit["row"]["machine_translated_text"],
+                  row["call_dir"],"frozen_primary")
+            admit(case,"C1","C1","frozen",unit,unit["proposal"].strip(),
+                  row["call_dir"],"frozen_proposal")
     rng=random.Random(SEED+1)
     views=[]
     for key,view in sorted(options.items()):
@@ -433,18 +465,17 @@ def assessment(out,frozen,banks,integrated,frozen_results,repeats):
         for i,(text,links) in enumerate(entries):
             option=f"O{i+1:02d}"
             view["alternatives"].append({"option":option,"english":text})
-            mapping.extend({"context_id":key[0],"id":key[1],"option":option,
+            mapping.extend({"track":key[0],"evidence_context":key[1],"id":key[2],"option":option,
                 "sha256":p.sha_text(text),"status":"present",**link} for link in links)
         views.append(view)
     path=out/"capability-assessment-private.json"
     p.write(path,{"schema":"issue60-capability-assessment/v1","rows":views,
-                 "limitations":"Previously exposed development cases; context-specific view; no new acoustic verification."})
+                 "limitations":"Previously exposed development cases; shared C1 view for C0/C1 outputs; no new acoustic verification."})
     p.write(out/"capability-mapping-local-only.json",{
         "assessment_sha256":p.sha_file(path),"mapping":mapping,
         "integrated_selections":[{"context_id":c,"bank":b,"level":lev,
             "request":req,"disposition":disp,"decisions":r}
             for c,b,lev,req,disp,r in integrated]})
-
 
 def run(args,frozen,v24):
     out=args.output_dir
@@ -474,6 +505,8 @@ def run(args,frozen,v24):
                     rng.shuffle(levels)
                     work.append((actual,ctx,levels))
             rng.shuffle(work)
+            p.write(out/f"{stage}-schedule.json",[
+                {"request":case["id"],"context":ctx,"levels":levels} for case,ctx,levels in work])
             for actual,ctx,levels in work:
                 for level in levels:
                     row=campaign.run_profile(stage,actual,ctx,level)
@@ -502,9 +535,15 @@ def run(args,frozen,v24):
                 work.append((comp,ctx,bank_id))
         p.write(out/"generated-comparison-plan-private.json",work)
         rng.shuffle(work)
+        scheduled=[]
         for comp,ctx,bank_id in work:
             levels=["L","H"]
             rng.shuffle(levels)
+            scheduled.append((comp,ctx,bank_id,levels))
+        p.write(out/"integrated-schedule.json",[
+            {"request":comp["id"],"context":ctx,"bank":bank_id,"levels":levels}
+            for comp,ctx,bank_id,levels in scheduled])
+        for comp,ctx,bank_id,levels in scheduled:
             for level in levels:
                 row=campaign.run_profile("integrated",comp,ctx,level,bank_id)
                 result=row["result"]

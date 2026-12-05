@@ -465,6 +465,7 @@ def run_one(client, case, cell, directory, v24, glossary, context_limit, native_
         # A lifecycle failure or wire invariant is not swallowed.
         result["failure_type"] = type(exc).__name__
         result["failure_detail_private"] = str(exc)[:500]
+        result["transport_uncertain"] = isinstance(exc, httpx.TransportError)
         check(client._guard is not None, "owned_session_not_acquired")
         client._guard()
     finally:
