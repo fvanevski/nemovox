@@ -211,4 +211,3 @@ def configure_cache(adapter, versions, job_root, *, settings=None):
     os.environ.update(env)
     return {**receipt, "configured_environment": env,
             "vllm_package_sha256": identity.get("vllm_package_sha256")}
-
