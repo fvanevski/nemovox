@@ -32,7 +32,7 @@
     "seed": "nemovox-59-c11-v1",
     "translation": "source cue preserving greedy chunks, no target-driven sampling, no invented cue allocation; full-window concatenate successful chunks only; chunk boundaries not linguistic truth",
     "reasoning": "same fixed Riva/PLaMo alternatives, source-only deterministic selection of differing complete windows, at most four per parent; both orders in both context conditions; source context preceding/following only, no English reference; preserve control unless two context orders select PLaMo; illustrative delivery policy not production authority",
-    "metrics": "reference token/character ngram multiset F1 (existing C7), common subset, paired wins/losses/ties, parent macro/range, provisional overlap only; no semantic accuracy, statistical significance, promotion or calibrated confidence",
+    "metrics": "reference token/character ngram multiset F1 (existing C7), common subset, paired wins/losses/ties, parent macro/range, provisional overlap only; no semantic accuracy, statistical significance, promotion or calibrated confidence; require actual positive clipped core temporal overlap, report union durations independently; character-script diagnostics are not audio language ID",
     "language": "subtitle-based translation direction is provisional; zh remains Chinese-tagged, not verified Mandarin; source fidelity, semantic correspondence, provenance and exposure unestablished; no broad ASR or source-language verification campaign",
     "holdout": "retain C10 parent/window commitment only; no holdout specimen materialization or execution in this release; distinct external admission and operator decision before any future access"
   }

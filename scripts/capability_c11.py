@@ -2,8 +2,6 @@
 from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
-from copy import deepcopy
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -235,20 +233,49 @@ def reason_plan(source,mt,c):
             "translation_receipt_sets":{m:digest(mt[m]) for m in TRANSLATORS},
             "coverage":dict(coverage),"requests":requests,"qualification":False}
 
+def temporal_coverage(src,ref,window):
+    """Clip intervals to the fixed core. No semantic alignment or cue pairing."""
+    lo,hi=window["start_ms"],window["end_ms"]
+    def merge(cues):
+        out=[]
+        for a,b in sorted((max(lo,c["start_ms"]),min(hi,c["end_ms"])) for c in cues):
+            if b<=a:continue
+            if out and a<=out[-1][1]:out[-1][1]=max(out[-1][1],b)
+            else:out.append([a,b])
+        return out
+    a,b=merge(src),merge(ref)
+    return {"source_ms":sum(y-x for x,y in a),"reference_ms":sum(y-x for x,y in b),
+            "overlap_ms":sum(max(0,min(y,v)-max(x,u)) for x,y in a for u,v in b)}
+
+def script_projection(cues):
+    # Script evidence is not language identification of speech. In particular
+    # Han characters cannot distinguish Mandarin from other Sinitic varieties.
+    value="".join(cue_text(c) for c in cues)
+    return {"kana_chars":sum("\u3040"<=x<="\u30ff" for x in value),
+            "han_chars":sum("\u3400"<=x<="\u9fff" for x in value),
+            "latin_ascii_letters":sum(("a"<=x<="z" or "A"<=x<="Z") for x in value)}
+
 def reference_windows(prior,parents,source):
-    refs={};stats=Counter()
+    refs={};stats=Counter();temporal=defaultdict(Counter)
     for parent,record in parents:
+        src=track_object(prior,parent,record,"source")
         ref=track_object(prior,parent,record,"reference")
+        lang=parent["language"];stats.update({lang+"_source_"+k:v for k,v in script_projection(src["cues"]).items()})
         for k,w in enumerate(ref["windows"]):
             tag=digest(["c11",parent["recording_identity_sha256"],k]);indices=w["core"]
+            a=[src["cues"][i] for i in src["windows"][k]["core"]];b=[ref["cues"][i] for i in indices]
+            coverage=temporal_coverage(a,b,w["window"])
+            temporal[lang].update(coverage)
             if not indices:state="no_reference_cues"
-            elif any(ref["cues"][i]["end_ms"]>parent["duration_ms"]+1000 for i in indices):state="reference_outside_media"
+            elif not a:state="no_source_cues"
+            elif any(x["end_ms"]>parent["duration_ms"]+1000 for x in b):state="reference_outside_media"
+            elif not coverage["overlap_ms"]:state="no_temporal_overlap"
             else:
                 t=join_cues(ref["cues"],indices);state="provisional_temporal_reference" if t.strip() else "empty_reference"
                 if state=="provisional_temporal_reference":refs[tag]=t
-            stats[parent["language"]+"_"+state]+=1
-        stats[parent["language"]+"_whole_track_outside_media"]+=sum(x["end_ms"]>parent["duration_ms"]+1000 for x in ref["cues"])
-    return refs,dict(stats)
+            stats[lang+"_"+state]+=1
+        stats[lang+"_whole_track_outside_media"]+=sum(x["end_ms"]>parent["duration_ms"]+1000 for x in ref["cues"])
+    return refs,dict(stats),{k:dict(v) for k,v in temporal.items()}
 
 def paired(scores_a,scores_b):
     result={}
@@ -260,7 +287,7 @@ def paired(scores_a,scores_b):
     return result
 
 def summary(root,prior,parents,source,mt,docs,rplan,c):
-    refs,refstats=reference_windows(prior,parents,source)
+    refs,refstats,temporal=reference_windows(prior,parents,source)
     rows={};stages={}
     if rplan:
         for model in REASONERS:
@@ -320,7 +347,8 @@ def summary(root,prior,parents,source,mt,docs,rplan,c):
                     "delivery_vs_control_proxy":paired(scores0,scores2)}
         groups[lang]=g
     return {"schema":"nemovox-c11-summary/v1","source_plan_sha256":digest(source),
-            "reference_availability":refstats,"reason_plan_sha256":digest(rplan) if rplan else None,
+            "reference_availability":refstats,"core_temporal_coverage_ms":temporal,
+            "reason_plan_sha256":digest(rplan) if rplan else None,
             "reason_coverage":rplan["coverage"] if rplan else {},"groups":groups,"reasoner_stages":stages,
             "translation_stages":{m:{"receipt_set_sha256":digest(docs[m]) if docs[m] else None,
                   "states":dict(Counter(r["state"] for r in mt[m].values())),"wall_s":docs[m]["wall_s"] if docs[m] else None,
@@ -386,10 +414,16 @@ def main():
         require(not a.live and a.arm is None and a.output is not None,"summary_only")
         # Seal before opening reference content. No further candidate inference
         # on this scratch after a summary attempt, even if scoring fails.
-        if not (root/"summary-sealed.json").exists():
-            write_private(root/"summary-sealed.json",{"source_plan_sha256":digest(source),
-                "reason_plan_sha256":digest(plan) if plan else None,
-                "mt_receipt_sets":{m:digest(mt[m]) for m in TRANSLATORS}})
+        reason_sets={}
+        if plan is not None:
+            for m in REASONERS:
+                d=root/"ninfer" if m=="ninfer" else arm_root(root,plan)
+                reason_sets[m]=digest(load_rows(d,plan["requests"],individual_attempts=True))
+        sealed={"source_plan_sha256":digest(source),"reason_plan_sha256":digest(plan) if plan else None,
+                "mt_receipt_sets":{m:digest(mt[m]) for m in TRANSLATORS},"reason_receipt_sets":reason_sets}
+        marker=root/"summary-sealed.json"
+        if marker.exists():require(read_private(marker)==sealed,"sealed_scoring_inputs_drift")
+        else:write_private(marker,sealed)
         write_private(a.output,summary(root,prior,parents,source,mt,docs,plan,c))
         return 0
     require(a.live and a.arm in REASONERS and a.output is None and plan is not None

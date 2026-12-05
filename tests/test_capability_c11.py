@@ -47,3 +47,31 @@ def test_cgroup_memory_survives_missing_io(monkeypatch,tmp_path):
     monkeypatch.setattr(q,"cg_path",lambda _:tmp_path)
     assert q.cgroup_stats("/synthetic.service")=={"memory_current_bytes":123,"memory_peak_bytes":456,
             "io_read_bytes":None,"members":1}
+
+
+def test_source_preparation_never_reads_reference(tmp_path):
+    from scripts.capability_c11 import source_plan
+    from scripts.capability_c10 import project_windows
+    from scripts.capability_eval import digest,write_private
+    tmp_path.chmod(0o700)
+    parent={"split":"validation","recording_identity_sha256":"a"*64,"language":"ja","duration_ms":100000,
+            "windows":[{"start_ms":10000,"end_ms":50000,"context_ms":8000}]}
+    cues=[{"start_ms":5000,"end_ms":7000,"text":"前"},{"start_ms":11000,"end_ms":14000,"text":"こんにちは"},
+          {"start_ms":51000,"end_ms":53000,"text":"後"}]
+    src={"cues":cues,"windows":project_windows(cues,parent["windows"])}
+    d=tmp_path/"validation-private";d.mkdir(mode=0o700)
+    folder=d/digest(parent)[:24];folder.mkdir(mode=0o700)
+    write_private(folder/"source-private.json",src)
+    # No English file at all. Source preparation is independent of its bytes.
+    c=deepcopy(contract());c["policy"]["windows"]=1
+    plan=source_plan(tmp_path,[(parent,{"private_source_sha256":digest(src)})],c,"0"*40,"0"*64)
+    assert plan["requests"][0]["request"]["owners"][0]["source"]=="こんにちは"
+    assert plan["windows"][0]["source_context"]=={"before":"前","after":"後"}
+    assert not (folder/"reference-private.json").exists()
+
+def test_temporal_overlap_union_is_clipped_and_not_double_counted():
+    from scripts.capability_c11 import temporal_coverage
+    a=[{"start_ms":0,"end_ms":30},{"start_ms":20,"end_ms":50}]
+    b=[{"start_ms":40,"end_ms":70},{"start_ms":60,"end_ms":100}]
+    assert temporal_coverage(a,b,{"start_ms":10,"end_ms":80})=={"source_ms":40,"reference_ms":40,"overlap_ms":10}
+    assert temporal_coverage(a,b,{"start_ms":0,"end_ms":40})["overlap_ms"]==0
