@@ -1,0 +1,202 @@
+"""Production selected specialist and Qwen4 runtime acquisition.
+
+Actual generation is performed in isolated local worker units; no hidden
+endpoint substitution or inference-engine fallback. The lease spans cleanup.
+"""
+from __future__ import annotations
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import tempfile
+import time
+import tomllib
+import urllib.request
+import urllib.error
+
+from nvidia_transcribe.selected_models import (MT,QWEN4,PACKAGES,MIN_MT_FREE_MIB,
+    file_sha,stat_identity,assert_unchanged,selected_identity,private_read,digest,require)
+from nvidia_transcribe.owned_model_unit import OwnedUnit,listeners
+from nvidia_transcribe.selected_gpu import SampledGPU
+from nvidia_transcribe._specialist_mt_worker import write_private
+
+ROOT=Path(__file__).resolve().parents[2]
+_QWEN_VERIFIED={}
+
+def scratch(kind):
+    path=Path(tempfile.mkdtemp(prefix="nv"+kind+"-",dir="/workspace"))
+    require(path.resolve()==path and len(os.fsencode(path))<=32 and not path.stat().st_mode & 0o077,
+            "selected_private_scratch")
+    require(shutil.disk_usage(path).free>=22*2**30,"selected_workspace_reserve")
+    return path
+
+def _cleanup(unit,sampler,root,*,port=None):
+    # A failed ownership or release proof is a resource blocker, not a
+    # translation-generation failure eligible for fallback.
+    from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+    try:
+        sampler.finish_sampling()
+        unit.release(port=port)
+        receipt=sampler.finish()
+        return receipt
+    except Exception as exc:
+        raise ResourceLifecycleError("selected_release_unverified",type(exc).__name__) from exc
+
+def _worker_argv(resource,root):
+    home=root/"home";home.mkdir(mode=0o700)
+    env={k:os.environ[k] for k in ("PATH","LANG","LC_ALL","LD_LIBRARY_PATH","CUDA_HOME") if k in os.environ}
+    env.update(HOME=str(home),HF_HOME=str(home/"hf"),HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1",
+        PYTHONDONTWRITEBYTECODE="1",PYTHONPATH=str(ROOT/"src"),CUDA_VISIBLE_DEVICES="0",
+        VLLM_NO_USAGE_STATS="1",DO_NOT_TRACK="1",TOKENIZERS_PARALLELISM="false",
+        XDG_CACHE_HOME=str(home/"cache"),TMPDIR=str(root))
+    return ["/usr/bin/env","-i",*[k+"="+v for k,v in sorted(env.items())],
+            resource.worker_python,"-B","-m","nvidia_transcribe._specialist_mt_worker",
+            "--input",str(root/"input.json"),"--output",str(root/"output.json")]
+
+def run_mt(resource,items,lifecycle):
+    if not items:raise ValueError("empty_selected_batch")
+    if lifecycle is None:raise ValueError("selected_translation_requires_managed_lifecycle")
+    spec=MT[resource.adapter]
+    root=scratch("mt")
+    payload={"adapter":resource.adapter,"identity":selected_identity(resource.adapter),
+             "checkpoint_path":resource.checkpoint_path,"metadata_path":resource.manifest_path,
+             "worker_python":resource.worker_python,"settings":spec["settings"],"items":items}
+    write_private(root/"input.json",payload)
+    unit=OwnedUnit(root,"hy" if resource.adapter=="hy_mt3_worker" else "plamo",_worker_argv(resource,root),ROOT)
+    t=time.monotonic()
+    try:
+        with lifecycle.worker(resource_name=resource.name,min_free_vram_mb=MIN_MT_FREE_MIB):
+            sampler=SampledGPU(MIN_MT_FREE_MIB)
+            try:
+                unit.start()
+                sampler.start(unit)
+                unit.wait_worker()
+                sampler.check()
+            finally:
+                lifecycle_receipt=_cleanup(unit,sampler,root)
+        doc=private_read(root/"output.json")
+        require(doc["schema"]=="specialist-worker/v1" and doc["input_sha256"]==digest(payload)
+                and doc["identity"]==payload["identity"] and doc["settings"]==spec["settings"]
+                and doc["packages"]==PACKAGES and doc["device"]=="cuda:0"
+                and doc["compute_capability"]=="12.0" and doc["torch_cuda"]=="13.0"
+                and doc["python_sha256"]==file_sha(resource.worker_python)
+                and doc["worker_sha256"]==file_sha(ROOT/"src/nvidia_transcribe/_specialist_mt_worker.py"),
+                "selected_worker_receipt_binding")
+        if spec["rope_fix"]:
+            proof=doc["rope_proof"];overlay=doc["overlay"]
+            require(proof["tiny_hunyuan_frequency_and_output_equal"] is True and proof["overflow_guard"] is True
+                    and proof["base_sha256"]==overlay["base_sha256"] and proof["utils_sha256"]==overlay["utils_sha256"],
+                    "selected_rope_receipt")
+        batch={k:v for k,v in doc.items() if k!="rows"}
+        batch.update(lifecycle_receipt,wall_s=time.monotonic()-t)
+        rows=doc["rows"]
+        require([row["id"] for row in rows]==[i["id"] for i in items],"selected_worker_row_order")
+    except Exception as exc:
+        # Keep private diagnostics only on failure, with no text in exception.
+        # A native/process-level failure is never passed off as per-unit invalid MT.
+        from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+        if isinstance(exc,ResourceLifecycleError):raise
+        raise RuntimeError(f"Selected MT worker failed ({type(exc).__name__}); private diagnostics: {root}") from exc
+    shutil.rmtree(root)
+    return rows,batch
+
+def verify_qwen_assets():
+    identities={}
+    for name,v in QWEN4["files"].items():
+        p=Path(v["path"]);before=stat_identity(p)
+        require(before[2]==v["bytes"],"qwen4_selected_size:"+name)
+        key=str(p)
+        if _QWEN_VERIFIED.get(key)!=before:
+            require(file_sha(p)==v["sha256"] and stat_identity(p)==before,"qwen4_selected_hash:"+name)
+            _QWEN_VERIFIED[key]=before
+        identities[key]=before
+    return identities
+
+def private_qwen_config(root,identities):
+    original=Path(QWEN4["files"]["config"]["path"])
+    text=original.read_text(encoding="utf-8")
+    require(tomllib.loads(text)==QWEN4["config"],"qwen4_selected_config")
+    old=QWEN4["config"]["logging"]["request_jsonl"]
+    log=str(root/"requests-private.jsonl")
+    pattern=r'(?m)^([ \t]*request_jsonl[ \t]*=[ \t]*)"'+re.escape(old)+r'"([ \t]*)$'
+    new,n=re.subn(pattern,lambda m:m[1]+json.dumps(log)+m[2],text)
+    expected=json.loads(json.dumps(QWEN4["config"]));expected["logging"]["request_jsonl"]=log
+    require(n==1 and tomllib.loads(new)==expected,"qwen4_private_log_derivative")
+    assert_unchanged(identities)
+    path=root/"selected.toml"
+    fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"w",encoding="utf-8") as f:f.write(new);f.flush();os.fsync(f.fileno())
+    return path
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        raise ValueError("selected_endpoint_redirect")
+
+def _health():
+    op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    def get(path):
+        with op.open("http://127.0.0.1:8001"+path,timeout=3) as r:
+            require(r.status==200,"selected_endpoint_http")
+            raw=r.read(250001)
+            require(len(raw)<=250000,"selected_endpoint_response_size")
+        try:return json.loads(raw)
+        except ValueError:return raw.decode("utf-8").strip()
+    h=get("/health")
+    healthy=(isinstance(h,str) and h.lower() in {"ok","ready","healthy"}) or (
+        isinstance(h,dict) and h.get("ready") is not False
+        and not any(h.get(k) is True for k in ("loading","model_loading","is_loading"))
+        and (h.get("ready") is True or str(h.get("status","")).lower() in {"ok","ready","healthy","running"}))
+    if not healthy:return False
+    m=get("/v1/models")
+    return isinstance(m,dict) and [row.get("id") for row in m.get("data",[]) if isinstance(row,dict)]==["chat"]
+
+@contextmanager
+def qwen4_session(resource,lifecycle):
+    from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+    require(resource.adapter=="ninfer_qwen4" and resource.model=="chat"
+            and resource.endpoint=="http://127.0.0.1:8001/v1","selected_qwen4_resource")
+    root=scratch("q4");identities=verify_qwen_assets();cfg=private_qwen_config(root,identities)
+    exe=QWEN4["files"]["engine"]["path"]
+    unit=OwnedUnit(root,"qwen4",[exe,"--config",str(cfg)],QWEN4["cwd"],runtime_max_s=QWEN4["runtime_max_s"])
+    before=time.monotonic()
+    # The caller holds the cooperative lifecycle lock through this context.
+    require(not listeners(8001),"selected_qwen4_port_already_bound")
+    sampler=SampledGPU(QWEN4["min_free_mib"])
+    ok=False;requests_started=False
+    try:
+        try:
+            assert_unchanged(identities);unit.start();sampler.start(unit)
+            deadline=time.monotonic()+300
+            while time.monotonic()<deadline:
+                u=unit.state();sampler.check()
+                require(u["ActiveState"] in {"active","activating"} and u["SubState"]!="exited","selected_qwen4_start_failed")
+                if listeners(8001):
+                    unit.assert_listener(8001,exe)
+                    try:
+                        if _health():break
+                    except (OSError,urllib.error.URLError):pass
+                time.sleep(.5)
+            else:raise ValueError("selected_qwen4_start_timeout")
+            startup_s=time.monotonic()-before
+            def guard():
+                sampler.check();assert_unchanged(identities)
+                unit.assert_listener(8001,exe)
+            guard();requests_started=True
+            yield guard
+            ok=True
+        finally:
+            receipt=_cleanup(unit,sampler,root,port=8001)
+            assert_unchanged(identities)
+            receipt.update(identity=selected_identity(resource.adapter),model=QWEN4["model"],
+                revision=QWEN4["revision"],binary_source_binding=QWEN4["binary_source_binding"],
+                startup_s=locals().get("startup_s"),wall_s=time.monotonic()-before,
+                ready=requests_started,stage_completed=ok)
+            lifecycle.selected_stages.append(receipt)
+    except ResourceLifecycleError:raise
+    except Exception as exc:
+        if requests_started:raise
+        raise ResourceLifecycleError("selected_qwen4_start_failed",type(exc).__name__) from exc
+    finally:
+        if ok:shutil.rmtree(root)
