@@ -311,8 +311,8 @@ def freeze(args, v24):
             "glossary_digest": gl.digest(), "cases": cases, "repeat_requests": repeats}
 
 
-def wire_body(case, cell):
-    effort, budget = CELLS[cell]
+def wire_body(case, cell, *, controls=None):
+    effort, budget = CELLS[cell] if controls is None else controls
     messages = case["messages"]
     check(len(messages) == 2 and messages[0]["role"] == "system" and messages[1]["role"] == "user"
           and all(isinstance(m["content"], str) for m in messages), "exact_text_messages")
@@ -341,7 +341,7 @@ def projection(case, response, v24, glossary):
     return result
 
 
-def native_receipt(log, response_id, cell, context_limit):
+def native_receipt(log, response_id, cell, context_limit, *, controls=None):
     """Bind native request_done by actual response identity, never by ordinal.
 
     Field contract inspected in NInfer 8c115d9 src/serve/request_log.cpp.
@@ -375,7 +375,7 @@ def native_receipt(log, response_id, cell, context_limit):
     if not all(k in result for k in required):
         return {"status": "UNVERIFIED", "reason": "native_schema_changed",
                 "event_sha256": digest(event)}
-    effort, budget = CELLS[cell]
+    effort, budget = CELLS[cell] if controls is None else controls
     if (req.get("requested_reasoning_effort") != effort or
             req.get("thinking_budget") != budget or
             req.get("requested_output_tokens") != CAP or result["thinking_budget"] != budget):
@@ -397,13 +397,15 @@ def native_receipt(log, response_id, cell, context_limit):
             "completion_tokens": result["completion_tokens"],
             "generated_ids_sha256": digest(result["generated_token_ids"]),
             "sampling": req.get("sampling"), "timings_seconds": event.get("timings_seconds"),
+            "speculative": event.get("speculative"),
             "requested_effort": effort, "native_budget": budget,
             "native_cap": req["requested_output_tokens"]}
 
 
-def run_one(client, case, cell, directory, v24, glossary, context_limit, native_roots):
+def run_one(client, case, cell, directory, v24, glossary, context_limit, native_roots,
+            *, controls=None, projector=None):
     directory.mkdir(mode=0o700)
-    body = wire_body(case, cell)
+    body = wire_body(case, cell, controls=controls)
     write(directory / "attempt.json", {"request": case["id"], "cell": cell,
           "expected_body_sha256": digest(body), "production_admission": False})
     native_send = httpx.Client.send
@@ -432,7 +434,7 @@ def run_one(client, case, cell, directory, v24, glossary, context_limit, native_
     started = time.monotonic()
     result = {"request": case["id"], "cell": cell, "valid": False,
               "production_admission": False}
-    effort, budget = CELLS[cell]
+    effort, budget = CELLS[cell] if controls is None else controls
     try:
         with patch.object(httpx.Client, "send", observe):
             response = client.complete(messages=deepcopy(case["messages"]), max_tokens=CAP,
@@ -454,8 +456,8 @@ def run_one(client, case, cell, directory, v24, glossary, context_limit, native_
         result["native_usage"] = usage
         check(len(native_roots) == 1, "unique_owned_native_log_root")
         result["native"] = native_receipt(native_roots[0] / "requests-private.jsonl",
-            diag["completion_attempts"][0].get("response_id"), cell, context_limit)
-        result["decisions"] = projection(case, response, v24, glossary)
+            diag["completion_attempts"][0].get("response_id"), cell, context_limit, controls=controls)
+        result["decisions"] = (projector or projection)(case, response, v24, glossary)
         result["valid"] = True
     except (ValueError, TypeError, KeyError, IndexError, httpx.HTTPError) as exc:
         # No new inference retry or semantic replay. A failed first response
@@ -529,15 +531,27 @@ def repeat_comparison(original, repeated):
     old = {r["id"]: r for result in original for r in result.get("decisions", [])}
     new = {r["id"]: r for result in repeated for r in result.get("decisions", [])}
     changes = []
+    unpaired = []
     for uid, row in new.items():
-        before = old[uid]
+        before = old.get(uid)
+        if before is None:
+            unpaired.append(uid)
+            continue
         if row["raw_choice"] != before["raw_choice"] or row["selected"] != before["selected"]:
+            transition = ((row["grade"] == "M") != (before["grade"] == "M")
+                          or (row["raw_grade"] == "M") != (before["raw_grade"] == "M"))
+            adverse = ((row["grade"] == "M" and before["grade"] != "M")
+                       or (row["raw_grade"] == "M" and before["raw_grade"] != "M"))
+            lost = (row["label"]["roster"] == "positive" and before["grade"] in ("A", "N")
+                    and row["grade"] not in ("A", "N"))
             changes.append({"id": uid, "raw_before": before["raw_choice"], "raw_after": row["raw_choice"],
                             "grade_before": before["grade"], "grade_after": row["grade"],
-                            "material_adverse": ((row["grade"] == "M") != (before["grade"] == "M")
-                                or (row["raw_grade"] == "M") != (before["raw_grade"] == "M"))})
-    return {"complete": all(r["valid"] for r in repeated), "decision_count": len(new),
-            "flips": changes, "unsafe_material_flip": any(x["material_adverse"] for x in changes)}
+                            "material_transition": transition, "material_adverse": adverse,
+                            "lost_repair": lost})
+    return {"complete": all(r["valid"] for r in repeated) and not unpaired,
+            "decision_count": len(new), "unpaired_decision_ids": unpaired,
+            "flips": changes,
+            "unsafe_material_flip": any(x["material_adverse"] or x["lost_repair"] for x in changes)}
 
 
 def run(args, frozen, v24):

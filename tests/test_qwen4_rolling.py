@@ -24,6 +24,11 @@ vision = true
 host = "127.0.0.1"
 port = 8001
 model_id = "chat"
+[speculative]
+backend = "dflash2"
+draft_tokens = 7
+proposal_head = "full"
+length_policy = "adaptive"
 [logging]
 request_jsonl = "/tmp/original.jsonl" # keep other settings
 level = "info"
@@ -121,4 +126,20 @@ def test_config_model_alias_cannot_retarget_within_session(tmp_path):
     with pytest.raises(ValueError,match="changed_during_execution"):
         old.check()
     with pytest.raises(ValueError,match="checkpoint_binding"):
+        Qwen4Snapshot.observe(resource)
+
+
+def test_dflash2_policy_and_rolling_compatible_draft_update(tmp_path):
+    resource, binary, checkpoint, config = installation(tmp_path)
+    initial = Qwen4Snapshot.observe(resource)
+    assert initial.receipt()["requested_speculative"] == {
+        "backend":"dflash2", "draft_tokens":7, "proposal_head":"full", "length_policy":"adaptive"}
+    config.write_text(config.read_text().replace("draft_tokens = 7", "draft_tokens = 5"))
+    with pytest.raises(ValueError,match="changed_during_execution"):
+        initial.check()
+    updated = Qwen4Snapshot.observe(resource)
+    assert updated.identity != initial.identity
+    assert updated.receipt()["requested_speculative"]["draft_tokens"] == 5
+    config.write_text(config.read_text().replace('backend = "dflash2"', 'backend = "mtp"'))
+    with pytest.raises(ValueError, match="dflash2_required"):
         Qwen4Snapshot.observe(resource)

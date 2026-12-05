@@ -107,7 +107,19 @@ current-run receipts, not mutable self-generated frame facts from a previous run
 Update the locally installed compatible Qwen4/NInfer engine and artifact between
 jobs without a repository change. The configured resource selects absolute local
 engine, TOML, working-directory and checkpoint locations. The example defaults
-preserve the existing installation. The TOML's model path must resolve to the
+select qwen4-d7-vl.toml and DFlash2 speculative decoding (operator supplied
+configs/qwen4-d7-vl.example.toml: draft_tokens=7, proposal_head=full,
+length_policy=adaptive). The selected Qwen4 role requires DFlash2 with a
+positive integer draft length; compatible operator-managed tuning remains
+rolling between jobs. The attached example retains native generation defaults,
+not experimental per-request reasoning controls. Existing explicit private
+resource overrides must point to the compatible DFlash2 config; do not silently
+fall back to MTP. Requested config is not evidence of active decoding: host
+qualification must inspect actual native effective settings and speculation
+counters. The operator reported artifact revision
+007cddbfff128ee6eeddeb516f978b521c8dcb74; this is historical operator evidence,
+not an immutable artifact pin or independently established LFS identity.
+The TOML's model path must resolve to the
 configured checkpoint, device must remain 0, vision must be enabled and the
 owned loopback server identity remains 127.0.0.1:8001/chat. Normal native engine
 configuration and model compatibility are still required. Compatible changes

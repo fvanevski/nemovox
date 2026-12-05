@@ -85,7 +85,8 @@ _SPEC = json.loads(r'''{
     "identity_policy": "operator_managed_rolling/v1",
     "cwd": "/workspace/ninfer-qwen4",
     "engine_path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
-    "runtime_config_path": "/workspace/ninfer-qwen4/qwen4-n2-vl.toml",
+    "runtime_config_path": "/workspace/ninfer-qwen4/qwen4-d7-vl.toml",
+    "speculative_backend": "dflash2",
     "checkpoint_path": "/workspace/models/neroued/Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer",
     "min_free_mib": 27000,
     "runtime_max_s": 18000

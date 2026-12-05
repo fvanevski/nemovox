@@ -106,3 +106,22 @@ def test_native_telemetry_join_is_not_positional(tmp_path):
     with pytest.raises(p.InvariantError, match="native_context_headroom"):
         p.native_receipt(path, "id2", "K4", 12000)
 
+
+def test_valid_repeat_remains_unpaired_after_invalid_first_response():
+    first = [{"valid": False}]
+    repeated = results()[:1]
+    receipt = p.repeat_comparison(first, repeated)
+    assert not receipt["complete"]
+    assert receipt["decision_count"] == len(repeated[0]["decisions"])
+    assert receipt["unpaired_decision_ids"] == [row["id"] for row in repeated[0]["decisions"]]
+    assert receipt["flips"] == []
+
+
+def test_material_improvement_not_adverse():
+    first = results()
+    first[0]["decisions"][0].update(grade="M",raw_grade="M",selected="original",raw_choice="original")
+    repeated = results()[:1]
+    receipt = p.repeat_comparison(first,repeated)
+    assert receipt["flips"][0]["material_transition"]
+    assert not receipt["flips"][0]["material_adverse"]
+    assert not receipt["unsafe_material_flip"]

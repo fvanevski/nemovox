@@ -76,6 +76,12 @@ def validate_config(text, checkpoint):
             and str(Path(path).resolve(strict=True)) == checkpoint.path,
             "qwen4_config_checkpoint_binding")
     require(model.get("vision") is True, "qwen4_config_vision_required")
+    speculative = config.get("speculative", {})
+    require(isinstance(speculative, dict)
+            and speculative.get("backend") == QWEN4["speculative_backend"]
+            and type(speculative.get("draft_tokens")) is int
+            and speculative["draft_tokens"] > 0,
+            "qwen4_config_dflash2_required")
     logging = config.get("logging", {})
     require(isinstance(logging, dict)
             and ("request_jsonl" not in logging or isinstance(logging["request_jsonl"], str)),
@@ -167,5 +173,6 @@ class Qwen4Snapshot:
                 "files": {name: {"bytes": obj.stat[2], "sha256": obj.sha256}
                           for name, obj in (("engine", self.engine), ("config", self.config),
                                             ("checkpoint", self.checkpoint))},
+                "requested_speculative": tomllib.loads(self.config_text)["speculative"],
                 "publisher_revision_binding": "UNVERIFIED_OPERATOR_MANAGED",
                 "binary_source_binding": "UNVERIFIED"}
