@@ -24,6 +24,9 @@ def translation_payload(req, arm, tokenizer, max_tokens=128):
         native=plamo_request(req,arm)
         ids=tokenizer.encode(native["prompt"],add_special_tokens=True)
         stop=native["stop"]
+    # Bind the recorded request to the actual SamplingParams budget, not the
+    # historical template default. Token IDs and stop strings stay unchanged.
+    native={**native,"max_tokens":max_tokens}
     require(isinstance(ids,list) and ids and all(type(x) is int for x in ids)
             and len(ids)+max_tokens<=2048,"translation_context_overflow")
     return native,ids,stop

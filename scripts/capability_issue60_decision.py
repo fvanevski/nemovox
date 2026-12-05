@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from copy import deepcopy
-import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -145,7 +144,10 @@ def cap_projection(plan,old,new):
             if row["receipt"] is None:continue
             after=row["receipt"]["response"]["row"]
             require(before["prompt_ids_sha256"]==after["prompt_ids_sha256"]
-                    and before["native_request"]==after["native_request"],"cap_prompt_drift")
+                    and before["native_request"]["max_tokens"]==128
+                    and after["native_request"]=={**before["native_request"],"max_tokens":plan["adapter"]["settings"]["max_tokens"]},
+                    "cap_prompt_drift")
+            require(row["receipt"]["observed"]["submitted_settings"]==plan["adapter"]["settings"],"cap_settings_receipt")
             counts["same_native_prompt"]+=1
             require(after["output_tokens"]<=plan["adapter"]["settings"]["max_tokens"],"cap_output_bound")
             counts["finish_"+str(after["finish_reason"]) if after["finish_reason"] in ("stop","length") else "finish_other"]+=1
