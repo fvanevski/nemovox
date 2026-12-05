@@ -78,6 +78,7 @@ def batch_receipt(adapter,batch):
 
 def receipt(adapter,item,row,batch):
     validate_native_row(adapter,item,row)
+    require(batch["row_sha256_by_id"].get(row["id"])==digest(row),"specialist_batch_row_binding")
     body={"schema":RECEIPT_SCHEMA,"adapter":adapter,"native":deepcopy(row),"runtime":batch_receipt(adapter,batch)}
     return {**body,"sha256":digest(body)}
 
@@ -179,6 +180,9 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
             for attempt in entry["attempts"]:
                 key=attempt["runtime"]["batch_sha256"]
                 require(key in batch_records and digest(batch_records[key])==key,"specialist_cached_batch_receipt")
+                require(batch_receipt(attempt["adapter"],batch_records[key])==attempt["runtime"]
+                        and batch_records[key]["row_sha256_by_id"].get(attempt["native"]["id"])==digest(attempt["native"]),
+                        "specialist_cached_batch_row_binding")
             entries[item["id"]]=entry
     cache_hits=len(entries);batches=[];started=time.monotonic()
 
@@ -238,6 +242,7 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
     if joints:connected_units.groups(out)
     result={"backend":"specialist","lang_pair":lang,"primary":primary.fingerprint(),"fallback":fallback.fingerprint(),
         "configuration_sha256":signature,"total_utterances":len(out),"cache_hits":cache_hits,
+        "source_order":[connected_units.uid(u) for u in out],
         "primary_failures":sum(i["required"] for i in failed_primary),
         "fallback_occurrences":sum(results[uid]["adapter"]=="plamo_worker" for uid,i in items.items() if i["required"]),
         "connected_candidate_count":sum(results[cid] is not None for cid in joints),
@@ -248,7 +253,7 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
     validate_translated_rows(out,result)
     return out,result
 
-def validate_translated_rows(rows,summary):
+def validate_translated_rows(rows,summary,*,allow_viewing_overlay=False):
     """Offline validation of actual MT receipt lineage; no local assets needed."""
     if summary.get("backend")!="specialist" or summary.get("status")=="bypassed_same_language":return
     batch_records=summary["retained_batch_receipts"]
@@ -257,9 +262,26 @@ def validate_translated_rows(rows,summary):
     def check_batches(entry):
         for attempt in entry["attempts"]:
             rt=attempt["runtime"];batch=batch_records.get(rt["batch_sha256"])
-            require(batch is not None and batch_receipt(attempt["adapter"],batch)==rt,"specialist_retained_batch_binding")
+            require(batch is not None and batch_receipt(attempt["adapter"],batch)==rt
+                    and batch["row_sha256_by_id"].get(attempt["native"]["id"])==digest(attempt["native"]),
+                    "specialist_retained_batch_binding")
     lang=summary["lang_pair"]
     require(lang in {x+"-en" for x in LANGUAGES},"specialist_retained_direction")
+    order=summary["source_order"]
+    by_id={connected_units.uid(row):row for row in rows}
+    require(len(by_id)==len(rows)==len(order) and set(by_id)==set(order),"specialist_retained_order_membership")
+    if allow_viewing_overlay:
+        historical=[]
+        for uid in order:
+            row=dict(by_id[uid])
+            if (row.get("timestamp_provenance") or {}).get("timing_source")=="viewing_validation_overlay":
+                interval=row.get("pre_overlay_mt_interval")
+                require(isinstance(interval,list) and len(interval)==2,"specialist_pre_overlay_interval")
+                row["source_start"],row["source_end"]=interval
+            historical.append(row)
+        rows=historical
+    else:
+        require(list(by_id)==order,"specialist_retained_order")
     seen=set()
     for row in rows:
         uid=connected_units.uid(row)
@@ -269,11 +291,6 @@ def validate_translated_rows(rows,summary):
                 and req["owners"]==[{"id":uid,"source":native_source(row)}]
                 and req["task"] in {"direct","contextual"},"specialist_retained_request")
         binding=source_binding(row)
-        # Explicit viewing overlays may alter only geometry/English; retain the
-        # original observation-bound MT receipt rather than rewriting history.
-        if row.get("timestamp_provenance",{}).get("timing_source")=="viewing_validation_overlay":
-            original={**row,"source_start":row.get("raw_source_start"),"source_end":row.get("raw_source_end")}
-            binding=source_binding(original)
         selected=validate_entry({"id":uid,"request":req,"binding":binding},entry)
         check_batches(entry)
         require(selected is not None and row["machine_translated_text"]==selected["native"]["text"],

@@ -105,7 +105,7 @@ class NInferMessagesTextClient:
     def __init__(
         self, *, base_url: str, model: str, api_key: str | None = None,
         timeout_s: float = 180.0, reasoning_effort: str | None = None,
-        owned_local_model: bool = False,
+        owned_local_model: bool = False, owner_guard=None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -113,6 +113,9 @@ class NInferMessagesTextClient:
         self.timeout_s = timeout_s
         self.reasoning_effort = reasoning_effort
         self.owned_local_model = owned_local_model
+        self.owner_guard=owner_guard
+        if owned_local_model and not callable(owner_guard):
+            raise ValueError("Owned Qwen4 requires a live ownership guard")
         if owned_local_model and (self.base_url!="http://127.0.0.1:8001/v1" or model!="chat"):
             raise ValueError("Owned Qwen4 Messages endpoint mismatch")
 
@@ -192,7 +195,9 @@ class NInferMessagesTextClient:
             limits = [max_tokens] if retry_max_tokens is None else [max_tokens,retry_max_tokens]
             for limit in limits:
                 body["max_tokens"] = limit
+                if self.owner_guard is not None:self.owner_guard()
                 resp = client.post(f"{self.base_url}/messages", json=body)
+                if self.owner_guard is not None:self.owner_guard()
                 # No fallback for transport, admission or unsupported
                 # schema/effort. Retry only explicit native output exhaustion.
                 resp.raise_for_status()

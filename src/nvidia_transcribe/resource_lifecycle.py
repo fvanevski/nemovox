@@ -507,7 +507,7 @@ class _DeferredTextClient:
                 model=self.resource.model or "",
                 api_key=self.resource.credential(),
                 timeout_s=self.timeout_s, reasoning_effort=self.reasoning_effort,
-                **({"owned_local_model": True} if self.resource.adapter=="ninfer_qwen4" else {}),
+                **({"owned_local_model": True,"owner_guard":self._guard} if self.resource.adapter=="ninfer_qwen4" else {}),
             )
         if self._guard is not None:self._guard()
         response=self._client.complete(**kwargs)

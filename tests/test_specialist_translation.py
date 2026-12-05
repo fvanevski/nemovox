@@ -47,8 +47,9 @@ def fake_worker(monkeypatch, failures=(), fallback_fails=False):
     def run(resource,items,lifecycle):
         a=resource.adapter
         calls.append((a,[i["id"] for i in items]))
-        return [native_row(a,i,"length" if (a=="hy_mt3_worker" and i["id"] in failures)
-                           or (a=="plamo_worker" and fallback_fails) else "succeeded") for i in items],batch(a)
+        rows=[native_row(a,i,"length" if (a=="hy_mt3_worker" and i["id"] in failures)
+                         or (a=="plamo_worker" and fallback_fails) else "succeeded") for i in items]
+        return rows,{**batch(a),"row_sha256_by_id":{r["id"]:st.digest(r) for r in rows}}
     monkeypatch.setattr(st,"run_mt",run)
     return calls
 

@@ -127,6 +127,9 @@ def _uid(u: dict[str, Any], i: int) -> str:
 
 
 def _entry(u: dict[str, Any], i: int) -> dict[str, Any]:
+    hypothesis=u.get("translation_unit_candidate")
+    if isinstance(hypothesis,dict):
+        hypothesis={k:v for k,v in hypothesis.items() if k!="mt_receipt"}
     return {
         "utterance_id": _uid(u, i),
         "speaker": u.get("speaker_id") or u.get("global_speaker_id"),
@@ -142,7 +145,7 @@ def _entry(u: dict[str, Any], i: int) -> dict[str, Any]:
         "source_semantic_resolution": u.get("source_semantic_resolution"),
         "accepted_source_context": current_row_context(u),
         "unresolved_source_evidence": current_uncertainty(u),
-        **({"native_dialogue": True, "connected_hypothesis": u.get("translation_unit_candidate")}
+        **({"native_dialogue": True, "connected_hypothesis": hypothesis}
            if connected_units.native(u) else {}),
     }
 

@@ -99,6 +99,7 @@ def run_mt(resource,items,lifecycle):
         require([row["id"] for row in rows]==[i["id"] for i in items],"selected_worker_row_order")
         from nvidia_transcribe.specialist_translation import validate_native_row
         for item,row in zip(items,rows,strict=True):validate_native_row(resource.adapter,item,row)
+        batch["row_sha256_by_id"]={row["id"]:digest(row) for row in rows}
     except Exception as exc:
         # Keep private diagnostics only on failure, with no text in exception.
         # A native/process-level failure is never passed off as per-unit invalid MT.

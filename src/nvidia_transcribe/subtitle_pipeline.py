@@ -265,7 +265,8 @@ def generate_subtitles(
         translated_contract = json.loads(retained_contract_bytes)
         validate_interpretation(translated_contract)
         from nvidia_transcribe.specialist_translation import validate_translated_rows
-        validate_translated_rows(translated_contract['utterances'],translated_contract.get('translation') or {})
+        validate_translated_rows(translated_contract['utterances'],translated_contract.get('translation') or {},
+                                 allow_viewing_overlay=(translated_contract.get('validation_overlay') or {}).get('status')=='applied')
         ref_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         trans_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         review_summary: dict[str, Any] = {"status": "reused_translated_contract"}
@@ -518,7 +519,7 @@ def generate_subtitles(
         connected_units.validate_selected_units(overlaid_utts,
             require_complete=(translated_contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA)
         from nvidia_transcribe.specialist_translation import validate_translated_rows
-        validate_translated_rows(overlaid_utts,translated_contract.get("translation") or {})
+        validate_translated_rows(overlaid_utts,translated_contract.get("translation") or {},allow_viewing_overlay=True)
         _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
         _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "raw_source_text", "source_text"))
         _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "refined_text", "source_text"))
