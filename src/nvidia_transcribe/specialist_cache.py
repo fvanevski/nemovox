@@ -45,7 +45,9 @@ def package_inventory(package, *, copied=False):
     package = Path(package)
     require(package.is_dir() and not package.is_symlink(), "specialist_overlay_package")
     rows = {}
-    for current, directories, files in os.walk(package):
+    def walk_error(exc):
+        raise exc
+    for current, directories, files in os.walk(package, onerror=walk_error):
         directories[:] = sorted(d for d in directories if d not in {"__pycache__", ".git"})
         for directory in directories:
             require(not (Path(current) / directory).is_symlink(), "specialist_overlay_directory_link")
