@@ -1,3 +1,5 @@
+> **SUPERSEDED FOR EXECUTION — DESIGN ONLY.** The operator requested controlled hypothesis-driven prompt/context/reasoning evaluation before further live qualification or production semantic changes. Do not execute the E1–E5 campaign below. Preserve it as the earlier proposed qualification procedure. The current governing design-only handoff is [ISSUE_60_REVIEW_EVALUATION_DESIGN.md](ISSUE_60_REVIEW_EVALUATION_DESIGN.md). The staged v25 composite remains experimental, not approved. No production source change or inference is authorized by this superseding pass.
+
 # Issue #60 — one consolidated contextual-review remediation and rolling runtime qualification
 
 Operator approved option 1: Qwen4 review authority, no production Qwen3.8
