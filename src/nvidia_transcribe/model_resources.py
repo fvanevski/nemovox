@@ -38,7 +38,7 @@ ROLE_ADAPTERS: dict[str, frozenset[str]] = {
     "fallback_translation": frozenset({"plamo_worker"}),
     "specialist_review": frozenset({"ninfer_qwen4"}),
 }
-RESOURCE_FIELDS = frozenset({"adapter", "model", "endpoint", "checkpoint_path", "worker_python", "device", "api_key_env", "manifest_path"})
+RESOURCE_FIELDS = frozenset({"adapter", "model", "endpoint", "checkpoint_path", "worker_python", "device", "api_key_env", "manifest_path", "engine_path", "runtime_config_path", "runtime_cwd"})
 # A field that the selected adapter ignores must be rejected rather than silently
 # suggesting it controls inference (particularly device and credential settings).
 _ADAPTER_FIELDS = {
@@ -50,7 +50,7 @@ _ADAPTER_FIELDS = {
     "openai_chat": frozenset({"adapter", "endpoint", "model", "api_key_env"}),
     "riva_worker": frozenset({"adapter", "checkpoint_path", "worker_python", "device"}),
     **{a: frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device", "manifest_path"}) for a in MT},
-    "ninfer_qwen4": frozenset({"adapter", "endpoint", "model"}),
+    "ninfer_qwen4": frozenset({"adapter", "endpoint", "model", "checkpoint_path", "engine_path", "runtime_config_path", "runtime_cwd"}),
 }
 _RESOURCE_DEFAULTS: dict[str, dict[str, str]] = {
     **{name: {"adapter": adapter, "model": MT[adapter]["repo"],
@@ -102,13 +102,18 @@ class ModelResource:
     device: str | None = None
     api_key_env: str | None = None
     manifest_path: str | None = None
+    engine_path: str | None = None
+    runtime_config_path: str | None = None
+    runtime_cwd: str | None = None
 
     def fingerprint(self) -> str:
-        """Stable cache discriminator; never includes credential values."""
+        """Configured binding identity; rolling Qwen4 execution has a separate content identity."""
         fields = (self.adapter, self.model, self.endpoint, self.checkpoint_path,
                   self.worker_python, self.device, self.api_key_env)
         if self.adapter in MT or self.adapter == "ninfer_qwen4":
             fields += (self.manifest_path, selected_identity(self.adapter))
+        if self.adapter == "ninfer_qwen4":
+            fields += (self.engine_path, self.runtime_config_path, self.runtime_cwd)
         return hashlib.sha256(json.dumps(fields, separators=(",", ":")).encode()).hexdigest()
 
     def credential(self, environ: Mapping[str, str] | None = None) -> str | None:
@@ -155,8 +160,19 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
                 and spec.get("worker_python")==WORKER_PYTHON and spec.get("device")=="cuda:0"
                 and Path(spec.get("manifest_path","")).is_absolute()):
             raise ResourceConfigError("Specialist MT requires the admitted model, revision path, interpreter, CUDA device and local manifest")
-    if adapter == "ninfer_qwen4" and (endpoint!="http://127.0.0.1:8001/v1" or spec.get("model")!="chat"):
-        raise ResourceConfigError("Qwen4 requires the exact owned loopback endpoint and served identity")
+    if adapter == "ninfer_qwen4":
+        if endpoint!="http://127.0.0.1:8001/v1" or spec.get("model")!="chat":
+            raise ResourceConfigError("Qwen4 requires the exact owned loopback endpoint and served identity")
+        # A host may advance either artifact or relocate the installed engine
+        # without a source commit. The actual bytes are admitted at execution.
+        spec = dict(spec)
+        for key, default in (("engine_path", QWEN4["engine_path"]),
+                             ("runtime_config_path", QWEN4["runtime_config_path"]),
+                             ("runtime_cwd", QWEN4["cwd"]),
+                             ("checkpoint_path", QWEN4["checkpoint_path"])):
+            spec.setdefault(key, default)
+            if not Path(spec[key]).is_absolute():
+                raise ResourceConfigError("Qwen4 requires absolute local installation paths")
     if adapter == "riva_worker" and not (spec.get("checkpoint_path") and spec.get("worker_python")):
         raise ResourceConfigError(f"Resource {name!r} requires checkpoint_path and worker_python")
     if adapter == "moss_events" and not (spec.get("model") and spec.get("checkpoint_path")
@@ -216,8 +232,10 @@ class ModelResources:
                 if location and not Path(location).exists():
                     raise ResourceConfigError(
                         f"Resource {name!r} {attr} is unavailable (configure an installed local path)")
-            if resource.adapter == "ninfer_qwen4" and not all(Path(f["path"]).is_file() for f in QWEN4["files"].values()):
-                raise ResourceConfigError("Selected Qwen4 local assets unavailable")
+            if resource.adapter == "ninfer_qwen4":
+                from nvidia_transcribe.qwen4_runtime import available
+                if not available(resource):
+                    raise ResourceConfigError("Selected Qwen4 local assets unavailable")
         return resource
 
     def public_bindings(self) -> dict[str, dict[str, str]]:

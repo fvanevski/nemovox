@@ -158,36 +158,20 @@ def test_owned_unit_rejects_changed_invocation_and_external_listener(tmp_path,mo
         owned.verify_listeners(["LISTEN 0 12 127.0.0.1:8001 0.0.0.0:* users:((\"x\",pid=99,fd=1))"],8001,lambda p:False)
 
 
-def test_qwen4_revision_and_binary_are_review_cache_identity(monkeypatch):
-    from nvidia_transcribe import selected_models
+def test_qwen4_binding_does_not_require_installed_assets_or_pin_revision(tmp_path):
     registry = load_model_resources(environ={})
     review = registry.resolve("specialist_review")
     primary = registry.resolve("primary_translation")
-    review_before, mt_before = review.fingerprint(), primary.fingerprint()
-    monkeypatch.setitem(selected_models.QWEN4, "revision", "0" * 40)
-    assert review.fingerprint() != review_before
-    assert primary.fingerprint() == mt_before
-    revision_changed = review.fingerprint()
-    replacement = deepcopy(selected_models.QWEN4["files"])
-    replacement["engine"]["sha256"] = "0" * 64
-    monkeypatch.setitem(selected_models.QWEN4, "files", replacement)
-    assert review.fingerprint() != revision_changed
-
-
-def test_qwen4_resource_pin_rejects_same_size_changed_checkpoint(tmp_path, monkeypatch):
-    from nvidia_transcribe import specialist_runtime as runtime
-    from nvidia_transcribe.selected_models import file_sha
-    checkpoint = tmp_path / "checkpoint.ninfer"
-    checkpoint.write_bytes(b"initial")
-    monkeypatch.setattr(runtime, "QWEN4", {"files": {"checkpoint": {
-        "path": str(checkpoint), "bytes": 7, "sha256": file_sha(checkpoint),
-    }}})
-    monkeypatch.setattr(runtime, "_QWEN_VERIFIED", {})
-    assert str(checkpoint) in runtime.verify_qwen_assets()
-    # Replace with another inode of exactly the same length, so the stat
-    # cache must not bypass fresh content authentication.
-    replacement = tmp_path / "replacement"
-    replacement.write_bytes(b"changed")
-    replacement.replace(checkpoint)
-    with pytest.raises(ValueError, match="qwen4_selected_hash:checkpoint"):
-        runtime.verify_qwen_assets()
+    config = tmp_path / "resources.json"
+    config.write_text(json.dumps({"version":1,"resources":{"qwen4_local":{
+        "engine_path":str(tmp_path/"ninfer-serve"),
+        "runtime_config_path":str(tmp_path/"qwen4.toml"),
+        "runtime_cwd":str(tmp_path),
+        "checkpoint_path":str(tmp_path/"qwen4.ninfer")}}}))
+    changed = load_model_resources(config,environ={})
+    assert review.fingerprint() != changed.resolve("specialist_review").fingerprint()
+    assert primary.fingerprint() == changed.resolve("primary_translation").fingerprint()
+    # Config resolution and offline work do not hash or require live Qwen4.
+    assert changed.public_bindings()["specialist_review"]["adapter"] == "ninfer_qwen4"
+    with pytest.raises(ResourceConfigError,match="unavailable"):
+        changed.resolve("specialist_review",require_local_paths=True)

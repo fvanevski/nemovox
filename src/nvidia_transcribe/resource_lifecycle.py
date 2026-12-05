@@ -201,8 +201,8 @@ class ModelLifecycle:
     def inspect(self, resource: ModelResource) -> dict[str, str | bool]:
         """Read-only status for Studio; never starts/stops or loads any model."""
         if resource.adapter == "ninfer_qwen4":
-            from nvidia_transcribe.selected_models import QWEN4
-            installed=all(Path(f["path"]).is_file() for f in QWEN4["files"].values())
+            from nvidia_transcribe.qwen4_runtime import available
+            installed=available(resource)
             return {"state": "startable_local_worker" if installed else "worker_unavailable",
                     "ready": False, "managed": True, "startable": installed}
         if resource.adapter == "moss_events":
@@ -369,11 +369,13 @@ class ModelLifecycle:
             raise
 
     @contextmanager
-    def endpoint(self, resource: ModelResource) -> Iterator:
+    def endpoint(self, resource: ModelResource, *, qwen_snapshot=None) -> Iterator:
         if resource.adapter == "ninfer_qwen4":
             from nvidia_transcribe.specialist_runtime import qwen4_session
+            from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
             with self._lock():
-                with qwen4_session(resource,self) as guard:
+                snapshot=qwen_snapshot or Qwen4Snapshot.observe(resource)
+                with qwen4_session(resource,self,snapshot) as guard:
                     yield guard
             return
         if resource.adapter != "openai_chat":
@@ -488,12 +490,32 @@ class _DeferredTextClient:
         self._scope = None
         self._client = None
         self._guard = None
-        if resource.adapter=="ninfer_qwen4" and wire_protocol!="ninfer_messages":
-            raise ValueError("Selected Qwen4 requires native Messages")
+        self.qwen_snapshot = None
+        if resource.adapter=="ninfer_qwen4":
+            if wire_protocol!="ninfer_messages":
+                raise ValueError("Selected Qwen4 requires native Messages")
+            from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
+            self.qwen_snapshot = Qwen4Snapshot.observe(resource)
+
+    @property
+    def execution_fingerprint(self):
+        return self.qwen_snapshot.identity if self.qwen_snapshot is not None else self.resource.fingerprint()
+
+    @property
+    def execution_receipt(self):
+        return self.qwen_snapshot.receipt() if self.qwen_snapshot is not None else None
+
+    def check_execution_identity(self):
+        if self.qwen_snapshot is not None:
+            try:
+                self.qwen_snapshot.check()
+            except (OSError,ValueError) as exc:
+                raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
 
     def complete(self, **kwargs):
         if self._scope is None:
-            scope = self.manager.endpoint(self.resource)
+            self.check_execution_identity()
+            scope = self.manager.endpoint(self.resource, **({"qwen_snapshot":self.qwen_snapshot} if self.qwen_snapshot is not None else {}))
             self._guard = scope.__enter__()
             self._scope = scope
             if self.wire_protocol == "ninfer_messages":
@@ -534,3 +556,4 @@ def managed_text_client(manager: ModelLifecycle, resource: ModelResource, *,
         yield client
     finally:
         client.close()
+        client.check_execution_identity()

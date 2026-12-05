@@ -108,11 +108,16 @@ class ReviewEvidenceProvider:
                               and self.media_sha and self.duration)
         if self.available and compute_file_sha256(self.path) != self.media_sha:
             raise ValueError("Adaptive review media identity mismatch")
+        visual_identity = visual_resource.fingerprint() if visual_resource else None
+        if (visual_resource is not None and review_resource is not None
+                and visual_identity == review_resource.fingerprint()
+                and getattr(review_client, "execution_receipt", None) is not None):
+            visual_identity = review_client.execution_fingerprint
         self.identity = {"policy": _POLICY, "media_sha256": self.media_sha,
                          "available": self.available, "enabled": enabled,
                          "selected_audio_stream":source.get("selected_audio_stream"),
                          "source_language":contract.get("source_language"),"duration_s":self.duration,
-                         "visual_resource": visual_resource.fingerprint() if visual_resource else None,
+                         "visual_resource": visual_identity,
                          "acoustic_resource": acoustic_resource.fingerprint() if acoustic_resource else None,
                          "max_frames": max_frames, "visual_thinking_budget": visual_thinking_budget}
         interpretation = contract.get("source_interpretation") or {}

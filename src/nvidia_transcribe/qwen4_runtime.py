@@ -1,0 +1,168 @@
+"""Operator-managed rolling Qwen4 installation; exact per-job content identity.
+
+The configured local installation is the authority for *which* Qwen4 to run.
+Hashing proves observed bytes, not publisher authenticity or build provenance.
+No installation, download, endpoint adoption or implicit model substitution.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import re
+import tomllib
+
+from nvidia_transcribe.selected_models import QWEN4, digest, file_sha, require, stat_identity
+
+
+def locations(resource):
+    return {
+        "engine": resource.engine_path or QWEN4["engine_path"],
+        "config": resource.runtime_config_path or QWEN4["runtime_config_path"],
+        "checkpoint": resource.checkpoint_path or QWEN4["checkpoint_path"],
+    }
+
+
+def available(resource):
+    """Cheap read-only Studio/registry readiness; not actual admission."""
+    try:
+        return (all(Path(p).is_file() for p in locations(resource).values())
+                and Path(resource.runtime_cwd or QWEN4["cwd"]).is_dir()
+                and os.access(locations(resource)["engine"], os.X_OK))
+    except (OSError, ValueError):
+        return False
+
+
+@dataclass(frozen=True)
+class ObservedFile:
+    locator: str
+    path: str
+    stat: tuple
+    sha256: str
+
+    @classmethod
+    def observe(cls, locator):
+        link = Path(locator)
+        require(link.is_absolute(), "qwen4_absolute_asset")
+        path = link.resolve(strict=True)
+        before = tuple(stat_identity(path))
+        require(before[2] > 0, "qwen4_empty_asset")
+        value = cls(str(link), str(path), before, file_sha(path))
+        value.check()
+        return value
+
+    def check(self):
+        require(str(Path(self.locator).resolve(strict=True)) == self.path
+                and tuple(stat_identity(self.path)) == self.stat,
+                "qwen4_installation_changed_during_execution")
+
+    def public_identity(self):
+        return {"path": self.path, "bytes": self.stat[2], "sha256": self.sha256}
+
+
+def validate_config(text, checkpoint):
+    config = tomllib.loads(text)
+    server = config.get("server", {})
+    engine = config.get("engine", {})
+    model = config.get("model", {})
+    require(server.get("host") == "127.0.0.1"
+            and type(server.get("port")) is int and server["port"] == 8001
+            and server.get("model_id") == "chat", "qwen4_config_owned_endpoint")
+    require(type(engine.get("device")) is int and engine["device"] == 0,
+            "qwen4_config_device")
+    path = model.get("path")
+    require(isinstance(path, str) and Path(path).is_absolute()
+            and str(Path(path).resolve(strict=True)) == checkpoint.path,
+            "qwen4_config_checkpoint_binding")
+    require(model.get("vision") is True, "qwen4_config_vision_required")
+    logging = config.get("logging", {})
+    require(isinstance(logging, dict)
+            and ("request_jsonl" not in logging or isinstance(logging["request_jsonl"], str)),
+            "qwen4_config_request_log")
+    return config
+
+
+def private_config_text(text, checkpoint, request_log):
+    """Preserve operator TOML except the explicitly private request log.
+
+    The native parser remains the settings authority. Reparse and compare
+    the complete TOML value so comments/quoting cannot alter other settings.
+    """
+    config = validate_config(text, checkpoint)
+    expected = tomllib.loads(text)
+    expected.setdefault("logging", {})["request_jsonl"] = str(request_log)
+    # Match the dedicated [logging] table, not a similarly named key in
+    # another table. Insert the key when it has not yet been configured.
+    section = re.search(r"(?m)^\s*\[logging\][ \t]*(?:#[^\n]*)?$", text)
+    value = "request_jsonl = " + json.dumps(str(request_log))
+    if section:
+        end = re.search(r"(?m)^[ \t]*\[", text[section.end():])
+        stop = section.end() + end.start() if end else len(text)
+        body = text[section.end():stop]
+        if "request_jsonl" in config.get("logging", {}):
+            body, count = re.subn(r"(?m)^[ \t]*request_jsonl[ \t]*=[^\n]*$",
+                                  lambda _: value, body)
+            require(count == 1, "qwen4_private_log_derivative")
+        else:
+            body = "\n" + value + "\n" + body
+        new = text[:section.end()] + body + text[stop:]
+    else:
+        require("logging" not in config, "qwen4_private_log_table")
+        new = text.rstrip() + "\n\n[logging]\n" + value + "\n"
+    require(tomllib.loads(new) == expected, "qwen4_private_log_derivative")
+    return new
+
+
+@dataclass(frozen=True)
+class Qwen4Snapshot:
+    binding: str
+    cwd_locator: str
+    cwd: str
+    engine: ObservedFile
+    config: ObservedFile
+    checkpoint: ObservedFile
+    config_text: str
+
+    @classmethod
+    def observe(cls, resource):
+        require(resource.adapter == "ninfer_qwen4" and resource.model == "chat"
+                and resource.endpoint == "http://127.0.0.1:8001/v1",
+                "selected_qwen4_resource")
+        loc = locations(resource)
+        cwd_locator = resource.runtime_cwd or QWEN4["cwd"]
+        cwd = Path(cwd_locator).resolve(strict=True)
+        require(Path(cwd_locator).is_absolute() and cwd.is_dir(), "qwen4_runtime_cwd")
+        engine = ObservedFile.observe(loc["engine"])
+        require(os.access(engine.path, os.X_OK), "qwen4_engine_executable")
+        config = ObservedFile.observe(loc["config"])
+        checkpoint = ObservedFile.observe(loc["checkpoint"])
+        text = Path(config.path).read_text(encoding="utf-8")
+        validate_config(text, checkpoint)
+        result = cls(resource.fingerprint(), cwd_locator, str(cwd),
+                     engine, config, checkpoint, text)
+        result.check()
+        return result
+
+    def check(self):
+        require(str(Path(self.cwd_locator).resolve(strict=True)) == self.cwd,
+                "qwen4_installation_changed_during_execution")
+        for file in (self.engine, self.config, self.checkpoint):
+            file.check()
+
+    @property
+    def identity(self):
+        return digest({"policy": QWEN4["identity_policy"], "binding": self.binding,
+                       "cwd": self.cwd, "engine": self.engine.public_identity(),
+                       "config": self.config.public_identity(),
+                       "checkpoint": self.checkpoint.public_identity()})
+
+    def receipt(self):
+        # Actual local bytes, no private configuration or publisher claim.
+        return {"policy": QWEN4["identity_policy"], "identity": self.identity,
+                "model_family": QWEN4["model"], "binding": self.binding,
+                "files": {name: {"bytes": obj.stat[2], "sha256": obj.sha256}
+                          for name, obj in (("engine", self.engine), ("config", self.config),
+                                            ("checkpoint", self.checkpoint))},
+                "publisher_revision_binding": "UNVERIFIED_OPERATOR_MANAGED",
+                "binary_source_binding": "UNVERIFIED"}

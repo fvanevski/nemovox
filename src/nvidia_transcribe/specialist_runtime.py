@@ -8,23 +8,20 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import tempfile
 import time
-import tomllib
 import urllib.request
 import urllib.error
 
 from nvidia_transcribe.selected_models import (MT,QWEN4,PACKAGES,MIN_MT_FREE_MIB,
-    file_sha,stat_identity,assert_unchanged,selected_identity,private_read,digest,require)
+    file_sha,private_read,digest,require)
 from nvidia_transcribe.owned_model_unit import OwnedUnit,listeners
 from nvidia_transcribe.selected_gpu import SampledGPU
 from nvidia_transcribe._specialist_mt_worker import write_private
 from nvidia_transcribe.specialist_profiles import execution_settings, execution_identity
 
 ROOT=Path(__file__).resolve().parents[2]
-_QWEN_VERIFIED={}
 
 def scratch(kind):
     path=Path(tempfile.mkdtemp(prefix="nv"+kind+"-",dir="/workspace"))
@@ -128,29 +125,10 @@ def run_mt(resource,items,lifecycle,*,diagnostic_graph_mode=None,diagnostic_dir=
     shutil.rmtree(root)
     return rows,batch
 
-def verify_qwen_assets():
-    identities={}
-    for name,v in QWEN4["files"].items():
-        p=Path(v["path"]);before=stat_identity(p)
-        require(before[2]==v["bytes"],"qwen4_selected_size:"+name)
-        key=str(p)
-        if _QWEN_VERIFIED.get(key)!=before:
-            require(file_sha(p)==v["sha256"] and stat_identity(p)==before,"qwen4_selected_hash:"+name)
-            _QWEN_VERIFIED[key]=before
-        identities[key]=before
-    return identities
-
-def private_qwen_config(root,identities):
-    original=Path(QWEN4["files"]["config"]["path"])
-    text=original.read_text(encoding="utf-8")
-    require(tomllib.loads(text)==QWEN4["config"],"qwen4_selected_config")
-    old=QWEN4["config"]["logging"]["request_jsonl"]
-    log=str(root/"requests-private.jsonl")
-    pattern=r'(?m)^([ \t]*request_jsonl[ \t]*=[ \t]*)"'+re.escape(old)+r'"([ \t]*)$'
-    new,n=re.subn(pattern,lambda m:m[1]+json.dumps(log)+m[2],text)
-    expected=json.loads(json.dumps(QWEN4["config"]));expected["logging"]["request_jsonl"]=log
-    require(n==1 and tomllib.loads(new)==expected,"qwen4_private_log_derivative")
-    assert_unchanged(identities)
+def private_qwen_config(root,snapshot):
+    from nvidia_transcribe.qwen4_runtime import private_config_text
+    new=private_config_text(snapshot.config_text,snapshot.checkpoint,root/"requests-private.jsonl")
+    snapshot.check()
     path=root/"selected.toml"
     fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,"w",encoding="utf-8") as f:f.write(new);f.flush();os.fsync(f.fileno())
@@ -179,22 +157,24 @@ def _health():
     return isinstance(m,dict) and [row.get("id") for row in m.get("data",[]) if isinstance(row,dict)]==["chat"]
 
 @contextmanager
-def qwen4_session(resource,lifecycle):
+def qwen4_session(resource,lifecycle,snapshot):
     from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
     require(resource.adapter=="ninfer_qwen4" and resource.model=="chat"
             and resource.endpoint=="http://127.0.0.1:8001/v1","selected_qwen4_resource")
-    root=scratch("q4");identities=verify_qwen_assets();cfg=private_qwen_config(root,identities)
-    exe=QWEN4["files"]["engine"]["path"]
+    require(snapshot.binding==resource.fingerprint(),"selected_qwen4_snapshot_binding")
+    snapshot.check()
+    root=scratch("q4");cfg=private_qwen_config(root,snapshot)
+    exe=snapshot.engine.path
     before=time.monotonic()
     # The caller holds the cooperative lifecycle lock through this context.
     require(not listeners(8001),"selected_qwen4_port_already_bound")
     sampler=SampledGPU(QWEN4["min_free_mib"])
-    unit=OwnedUnit(root,"qwen4",[exe,"--config",str(cfg)],QWEN4["cwd"],runtime_max_s=QWEN4["runtime_max_s"],
+    unit=OwnedUnit(root,"qwen4",[exe,"--config",str(cfg)],snapshot.cwd,runtime_max_s=QWEN4["runtime_max_s"],
                    journal=lifecycle.selected_journal,baseline=sampler.before)
     ok=False;requests_started=False
     try:
         try:
-            assert_unchanged(identities);unit.start();sampler.start(unit)
+            snapshot.check();unit.start();sampler.start(unit)
             deadline=time.monotonic()+300
             while time.monotonic()<deadline:
                 u=unit.state();sampler.check()
@@ -208,16 +188,23 @@ def qwen4_session(resource,lifecycle):
             else:raise ValueError("selected_qwen4_start_timeout")
             startup_s=time.monotonic()-before
             def guard():
-                sampler.check();assert_unchanged(identities)
+                sampler.check()
+                try:
+                    snapshot.check()
+                except (OSError,ValueError) as exc:
+                    raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
                 unit.assert_listener(8001,exe)
             guard();requests_started=True
             yield guard
             ok=True
         finally:
             receipt=_cleanup(unit,sampler,root,port=8001)
-            assert_unchanged(identities)
-            receipt.update(identity=selected_identity(resource.adapter),model=QWEN4["model"],
-                revision=QWEN4["revision"],binary_source_binding=QWEN4["binary_source_binding"],
+            try:
+                snapshot.check()
+            except (OSError,ValueError) as exc:
+                raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
+            receipt.update(identity=snapshot.identity,model=QWEN4["model"],
+                runtime=snapshot.receipt(),
                 startup_s=locals().get("startup_s"),wall_s=time.monotonic()-before,
                 ready=requests_started,stage_completed=ok)
             lifecycle.selected_stages.append(receipt)

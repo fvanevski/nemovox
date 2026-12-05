@@ -82,79 +82,11 @@ _SPEC = json.loads(r'''{
   },
   "qwen4": {
     "model": "neroued/Qwen4-35B-A3B-NInfer",
-    "revision": "9d2d7d030a6266a15daec5eb447374420c244a95",
-    "source_head": "7475be956c7e6e59875a955f49117318944a9d96",
-    "revision_binding": "HOST_VERIFIED_EXACT_REVISION_LFS_CONTENT_MATCH",
-    "admission_evidence_sha256": "365825b7905664a759c4c7a4827c0a7e4b2685a3afcafbc245192bc6d04dedc9",
-    "binary_source_binding": "UNVERIFIED",
+    "identity_policy": "operator_managed_rolling/v1",
     "cwd": "/workspace/ninfer-qwen4",
-    "files": {
-      "launcher": {
-        "path": "/workspace/ninfer-qwen4/qwen4",
-        "bytes": 232,
-        "sha256": "a9ce4acf63b7a3bf163d15e115dd12af4175f51aceb45dfbfcb59cd82d662981"
-      },
-      "config": {
-        "path": "/workspace/ninfer-qwen4/qwen4-n2-vl.toml",
-        "bytes": 787,
-        "sha256": "4f2af7e6234b329669f5b1d0038cc866b1eecaf8d61c0b199d2989969744e5e3"
-      },
-      "engine": {
-        "path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
-        "bytes": 23614624,
-        "sha256": "54f198db605ec314b4777a54de351baeda9f606d10ce94b0b242329b939ddb10"
-      },
-      "checkpoint": {
-        "path": "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer",
-        "bytes": 34205682944,
-        "sha256": "e9a56be3a40a0976a3cb1a6fe9d9bffcd8da44afcf72d96daeed51f5e1854d85"
-      }
-    },
-    "config": {
-      "context_cache": {
-        "checkpoint_interval": 16384,
-        "host_capacity": "0B",
-        "prefix_reuse": true
-      },
-      "engine": {
-        "context_capacity": "auto",
-        "cuda_graph": true,
-        "device": 0,
-        "kv_dtype": "int8",
-        "linear_state_dtype": "fp32",
-        "max_concurrency": 1,
-        "max_context": 262144,
-        "memory_headroom": "3GiB",
-        "ple_placement": "disk",
-        "prefill_chunk": 2048
-      },
-      "generation": {
-        "max_tokens": 32768,
-        "preserve_thinking": "model",
-        "thinking": "model",
-        "thinking_budget": 16384
-      },
-      "logging": {
-        "level": "info",
-        "request_jsonl": "/workspace/ninfer-qwen4/qwen4-n2-requests.jsonl",
-        "stats_interval": "5s"
-      },
-      "model": {
-        "path": "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer",
-        "vision": true
-      },
-      "server": {
-        "host": "127.0.0.1",
-        "model_id": "chat",
-        "port": 8001
-      },
-      "speculative": {
-        "backend": "mtp",
-        "draft_tokens": 2,
-        "length_policy": "adaptive",
-        "proposal_head": "optimized"
-      }
-    },
+    "engine_path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
+    "runtime_config_path": "/workspace/ninfer-qwen4/qwen4-n2-vl.toml",
+    "checkpoint_path": "/workspace/models/neroued/Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer",
     "min_free_mib": 27000,
     "runtime_max_s": 18000
   }

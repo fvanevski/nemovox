@@ -38,7 +38,11 @@
     "qwen4_local": {
       "adapter": "ninfer_qwen4",
       "endpoint": "http://127.0.0.1:8001/v1",
-      "model": "chat"
+      "model": "chat",
+      "engine_path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
+      "runtime_config_path": "/workspace/ninfer-qwen4/qwen4-n2-vl.toml",
+      "runtime_cwd": "/workspace/ninfer-qwen4",
+      "checkpoint_path": "/workspace/models/neroued/Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer"
     }
   },
   "roles": {
