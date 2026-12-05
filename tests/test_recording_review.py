@@ -2263,7 +2263,7 @@ def test_meaning_authority_applies_to_actual_native_requests_and_selection(tmp_p
     from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
     # Synthetic cases, not the previously scored ordinary recordings.
     rows = [
-        row(0, "Il pleut des cordes.", "It rains ropes."),
+        row(0, "倾盆大雨。", "Rain pours from a basin."),
         row(1, "你们等着受罚吧。", "You'll face punishment."),
     ]
     prompts = []
@@ -2282,8 +2282,9 @@ def test_meaning_authority_applies_to_actual_native_requests_and_selection(tmp_p
     client=Inspect(propose,compare)
     out,report=run(rows,client,checkpoint_path=tmp_path/"review.json")
     assert SOURCE_FIRST in prompts[0] and COMPARISON in prompts[1]
-    assert all(t["machine_translation"] if "machine_translation" in t else True
-               for t in client.calls[1]["ordered_passage"][0]["constituents"])
+    actual = {r["utterance_id"]: r["machine_translation"]
+              for block in owned_blocks(client.calls[1]) for r in block["constituents"]}
+    assert actual == {r["id"]: r["machine_translated_text"] for r in rows}
     assert [r["translated_text"] for r in out] == ["It's pouring.", "You'll face punishment."]
     for old,new in zip(rows,out,strict=True):
         assert old["source_text"]==new["source_text"]

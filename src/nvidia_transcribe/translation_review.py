@@ -1541,7 +1541,7 @@ def review_translated_utterances(
                              "meaning or fluency problem without introducing any new mistranslation, "
                              "ungrammatical question, changed polarity, unsupported detail or worse "
                              "readability anywhere in the cue. Check idioms against the source context. "
-                             "If both are deficient or evidence is inconclusive, choose original. "
+                             "If both are deficient, prefer the better supported actual rendering; if tied, choose original. "
                              "Unresolved_source_evidence is not resolved by a plausible name or location. "
                              "Do not accept a guessed entity merely because it fits a possible setting. "
                              "Judge the exact candidate string, not an imagined repaired paraphrase. "
@@ -1549,7 +1549,7 @@ def review_translated_utterances(
                              "joined source and primary. Explicitly reject malformed English even if each cue looks plausible: "
                              "duplicated objects, literal idiom fragments, redundant complements or dangling prepositions. "
                              "A passage proposal must be coherent as actually concatenated, not just better than broken primary MT. "
-                             "If uncertain about an idiom's meaning, choose original. "
+                             "If an idiom remains uncertain, choose the rendering that least misrepresents it. "
                              "Do not invent a third translation. Return one decision per supplied row AND passage ID."},
                             {"role": "user", "content": json.dumps({
                                 **({"recording_context": global_context, "advisory_discourse_terms": terms,
@@ -1965,6 +1965,7 @@ def review_translated_utterances(
                    "completed_with_deferred_evidence" if supplementary_proposal_errors else "completed"),
         "profile": cfg.profile, "style": cfg.style,
         "resource_fingerprint": cfg.resource_fingerprint,
+        **({"observed_review_runtime": observed_runtime} if observed_runtime is not None else {}),
         "reviewed": reviewed_count, "changed": changed_count,
         "rejected_polarity": rejected_polarity,
         "comparative_calls": comparative_calls, "comparative_rejections": comparative_rejections,

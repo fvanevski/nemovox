@@ -75,3 +75,18 @@ References (selected vLLM 0.32.0):
 - https://docs.vllm.ai/en/v0.32.0/design/cuda_graphs/
 - https://docs.vllm.ai/en/v0.32.0/api/vllm/compilation/decorators/
 - https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/environment-variables.html
+
+### Rolling Qwen4 execution
+
+The configured local installation can advance between jobs without a repository
+pin update. Before active review the managed client captures a single content
+snapshot and uses it for all review and same-resource visual calls, including
+after release/reacquisition for acoustic evidence. Review progress and visual
+provider identities include the actual snapshot. Verify asset and locator
+continuity at acquisition, request boundaries and release, including cache-only
+continuation. Preserve the same owned endpoint, exclusive lease, bounded native
+Messages protocol and positive release proof. A version update is not permission
+to switch a live process, bypass identity checks, substitute a different model
+family or adopt an external endpoint. A new compatible operator installation is
+admitted on the next job; actual runtime qualification remains required for
+promotion. See CONFIGURATION.md and ISSUE_60_REVIEW_REMEDIATION_HANDOFF.md.

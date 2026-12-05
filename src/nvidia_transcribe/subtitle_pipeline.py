@@ -435,10 +435,6 @@ def generate_subtitles(
             translated_utts=bind_review_uncertainty(translated_utts,contract.get("source_quality"))
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
             with _text_stage("translation_review") as stage_client:
-                review_config=cfg.translation_review
-                observed_runtime=getattr(stage_client,"execution_receipt",None)
-                if observed_runtime is not None:
-                    review_config=replace(review_config,resource_fingerprint=stage_client.execution_fingerprint)
                 evidence_provider = None
                 if (native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
                         and cfg.translation_review.max_evidence_requests_per_batch > 0
@@ -453,14 +449,12 @@ def generate_subtitles(
                         max_frames=cfg.visual_max_frames, visual_thinking_budget=cfg.visual_thinking_budget,
                         presentation_observations=load_presentation(contract.get("source") or {},acquire=True))
                 translated_utts, review_summary = review_translated_utterances(
-                    translated_utts, source_language=src_lang, config=review_config,
+                    translated_utts, source_language=src_lang, config=cfg.translation_review,
                     glossary=gl, text_client=stage_client,
                     checkpoint_path=out_dir / "translation-review.checkpoint.json",
                     resume=cfg.resume_translation_review,
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
                 )
-            if observed_runtime is not None:
-                review_summary["observed_review_runtime"]=observed_runtime
             if presentation_observations is not None and evidence_provider is not None:
                 merged=merge_frame_observations(presentation_observations,
                     review_summary.get("supplementary_evidence",[]),contract.get("source") or {})
