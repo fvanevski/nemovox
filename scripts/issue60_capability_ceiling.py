@@ -39,12 +39,14 @@ REPEAT_WITNESSES = {"proposal": "occ-2bf5e8e0283b", "frozen": "occ-425093d00b0d"
 COLS = ["id", "speaker", "start", "end", "source", "provisional_english"]
 
 
-def profile(stage, level, escalated=False):
+def profile(stage, level, escalated=False, *, high_budget=HIGH_BUDGET):
     p.check(stage in ("proposal", "frozen", "integrated") and level in ("L", "H"), "profile")
+    p.check(high_budget in (65536,HIGH_BUDGET),"admitted_high_budget")
+    cap=high_budget+16384
     if level == "L":
         p.check(not escalated, "low_not_escalated")
-        return ("low", 2048 if stage == "proposal" else 1024), COMMON_CAP
-    return (("xhigh", ESC_BUDGET), ESC_CAP) if escalated else (("xhigh", HIGH_BUDGET), COMMON_CAP)
+        return ("low", 2048 if stage == "proposal" else 1024), cap
+    return (("xhigh", ESC_BUDGET), ESC_CAP) if escalated else (("xhigh", high_budget), cap)
 
 
 def payload(case):
@@ -158,7 +160,7 @@ def freeze(args, v24):
             "comparison":comparison,"proposals":proposals,"source_entries":full,
             "comparator_system":next(iter(systems)),"adjacent":adjacent,
             "adjacent_manifest_sha256":adjacent_sha,"changes":changed,"seed":SEED,
-            "common_cap":COMMON_CAP,"high_budget":HIGH_BUDGET,"escalation_cap":ESC_CAP,
+            "common_cap":args.high_budget+16384,"high_budget":args.high_budget,"escalation_cap":ESC_CAP,
             "escalation_budget":ESC_BUDGET}
 
 
@@ -251,6 +253,14 @@ def needs_escalation(result):
         ("output_limit","max_tokens","length"))
 
 
+def capacity_bound(case, controls, cap, overhead):
+    # Conservative transport byte bound, only admitted after the host
+    # authenticates the actual tokenizer/template and overhead. Includes
+    # full user/system/schema strings, not just the context projection.
+    body=p.wire_body(case,"capability",controls=controls,cap=cap)
+    return len(json.dumps(body,ensure_ascii=False,separators=(",",":")).encode("utf-8"))+overhead
+
+
 class Campaign:
     def __init__(self,args,out,v24,glossary):
         self.args,self.out,self.v24,self.glossary=args,out,v24,glossary
@@ -317,19 +327,31 @@ class Campaign:
             raise
 
     def call(self,stage,case,context,level,bank=None,repeat=False,escalated=False):
-        controls,cap=profile(stage,level,escalated)
+        controls,cap=profile(stage,level,escalated,high_budget=self.args.high_budget)
+        bound=capacity_bound(case,controls,cap,self.args.input_overhead_bound)
         # Rotate only between known-complete attempts, retaining the same
         # observed installation. Leave enough owned unit lifetime for a
         # long request; not a latency or semantic acceptance criterion.
-        if self.client is None or time.monotonic()-self.started + self.args.timeout_s+600 >= QWEN4["runtime_max_s"]:
+        admitted=bound+cap<=self.args.context_limit
+        if admitted and (self.client is None or time.monotonic()-self.started + self.args.timeout_s+600 >= QWEN4["runtime_max_s"]):
             self.open()
         tag=f"{stage}-{context}-{level}"
         folder=self.out/f"call-{self.count:03d}"
         self.count+=1
         intent={"stage":stage,"context":context,"level":level,"bank":bank,"repeat":repeat,
                 "escalated":escalated,"request":case["id"],"session":self.session,
-                "call_dir":folder.name,"controls":controls,"cap":cap}
+                "call_dir":folder.name,"controls":controls,"cap":cap,
+                "input_token_upper_bound":bound,"capacity_admitted":admitted}
         p.write(self.out/f"{folder.name}-intent.json",intent)
+        if not admitted:
+            folder.mkdir(mode=0o700)
+            result={"request":case["id"],"cell":tag,"valid":False,
+                    "capacity_blocked":True,"elapsed_s":0.,"production_admission":False}
+            p.write(folder/"result-private.json",result)
+            row={**intent,"result":result}
+            self.receipts.append(row)
+            p.write(folder/"capability-index.json",intent)
+            return row
         projector={"proposal":s.proposal_projection,"frozen":p.projection,"integrated":selection}[stage]
         result=p.run_one(self.client,case,tag,folder,self.v24,self.glossary,
                          self.args.context_limit,self.native_roots,controls=controls,
@@ -341,6 +363,7 @@ class Campaign:
         native=result.get("native",{})
         if native.get("status")=="VERIFIED":
             p.check((native.get("speculative") or {}).get("backend")=="dflash2","actual_dflash2")
+            p.check(native["prompt_tokens"]<=bound,"admitted_prompt_bound")
         row={**intent,"result":result}
         self.receipts.append(row)
         p.write(folder/"capability-index.json",intent)
@@ -481,7 +504,8 @@ def run(args,frozen,v24):
     out=args.output_dir
     out.mkdir(mode=0o700,exist_ok=False)
     p.write(out/"execution-plan.json",{"freeze_sha256":args.freeze_sha256,"head":args.expected_head,
-                                       "common_cap":COMMON_CAP,"escalation_cap":ESC_CAP,
+                                       "common_cap":args.high_budget+16384,"escalation_cap":ESC_CAP,
+                                       "input_overhead_bound":args.input_overhead_bound,
                                        "production_admission":False})
     campaign=Campaign(args,out,v24,load_glossary(args.glossary))
     rng=random.Random(SEED)
@@ -577,7 +601,8 @@ def run(args,frozen,v24):
             # rerun merely to fill a handback. All successful banks retained.
             assessment(out,frozen,banks,integrated,frozen_results,repeats)
     p.authenticate_source(args.expected_head)
-    print(json.dumps({"actual_calls":campaign.count,"bank_count":len(banks),
+    print(json.dumps({"actual_calls":sum(x["capacity_admitted"] for x in campaign.receipts),
+                      "attempt_dispositions":campaign.count,"bank_count":len(banks),
                       "integrated_dispositions":len(integrated),"production_admission":False,
                       "context_languages":sorted(frozen["adjacent"])}))
 
@@ -595,6 +620,8 @@ def main():
     parser.add_argument("--lifecycle",type=Path)
     parser.add_argument("--context-limit",type=int)
     parser.add_argument("--timeout-s",type=float,default=7200.)
+    parser.add_argument("--high-budget",type=int,choices=(65536,HIGH_BUDGET),default=HIGH_BUDGET)
+    parser.add_argument("--input-overhead-bound",type=int,default=8192)
     args=parser.parse_args()
     os.umask(0o077)
     p.authenticate_source(args.expected_head)
@@ -610,7 +637,9 @@ def main():
         return
     p.check(all((args.frozen,args.freeze_sha256,args.resources,args.lifecycle,args.context_limit)),
             "required_run_inputs")
-    p.check(args.context_limit>=262144 and 600<=args.timeout_s<=QWEN4["runtime_max_s"]-1200,
+    p.check(args.context_limit>args.high_budget+16384 and args.context_limit<=262144
+            and 0<=args.input_overhead_bound<=32768
+            and 600<=args.timeout_s<=QWEN4["runtime_max_s"]-1200,
             "capability_context_and_owned_timeout")
     p.check(p.sha_file(args.frozen)==args.freeze_sha256 and
             p.read(args.frozen)==json.loads(json.dumps(doc,ensure_ascii=False)),"exact_capability_freeze")

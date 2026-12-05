@@ -74,3 +74,21 @@ def test_generated_bank_exact_owner_and_no_grade_in_messages():
     same["decisions"][0]["entry"].update(corrected_text=primary,changed=False)
     same["decisions"][0]["proposal_sha256"]=p.sha_text(primary)
     assert c.make_integrated(case,same,comp["messages"][0]["content"],{uid:target},v24)[0] is None
+
+
+def test_fallback_profile_retains_common_cap_and_no_hidden_low_cap():
+    low,cap=c.profile("proposal","L",high_budget=65536)
+    high,high_cap=c.profile("proposal","H",high_budget=65536)
+    assert low==("low",2048) and high==("xhigh",65536)
+    assert cap==high_cap==81920
+    assert c.profile("proposal","H",True,high_budget=65536)==(("xhigh",196608),212992)
+
+
+def test_context_bound_includes_full_wire_not_only_source_rows():
+    case={"messages":[{"role":"system","content":"instruction"},
+          {"role":"user","content":"日本語"}],"schema":{"type":"object","properties":{"a":{"type":"string"}}}}
+    controls,cap=c.profile("frozen","H")
+    body=p.wire_body(case,"capability",controls=controls,cap=cap)
+    assert c.capacity_bound(case,controls,cap,8192)==len(
+        json.dumps(body,ensure_ascii=False,separators=(",",":")).encode("utf-8"))+8192
+
