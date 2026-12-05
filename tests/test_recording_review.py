@@ -2295,3 +2295,25 @@ def test_meaning_authority_applies_to_actual_native_requests_and_selection(tmp_p
     replay=Inspect(lambda t,p:pytest.fail("unexpected regeneration"))
     again,summary=run(rows,replay,checkpoint_path=tmp_path/"review.json")
     assert again==out and summary["api_calls"]==0
+
+
+def test_observed_rolling_identity_binds_review_progress(tmp_path):
+    rows = [row(0, "杯子。", "Cup.")]
+    path = tmp_path/"review.json"
+    class Observed(Model):
+        def __init__(self, identity, propose):
+            super().__init__(propose)
+            self.execution_fingerprint = identity
+            self.execution_receipt = {"identity":identity}
+    one = Observed("runtime-a", lambda t,p:{"corrected_text":"The cup."})
+    first, summary = run(rows,one,checkpoint_path=path)
+    assert summary["resource_fingerprint"]=="runtime-a"
+    assert summary["observed_review_runtime"]=={"identity":"runtime-a"}
+    again = Observed("runtime-a", lambda t,p:pytest.fail("same observed runtime reran review"))
+    same, summary = run(rows,again,checkpoint_path=path)
+    assert same==first and not again.calls and summary["cache_hits"]==1
+    newer = Observed("runtime-b", lambda t,p:{"corrected_text":"A cup."})
+    new, summary = run(rows,newer,checkpoint_path=path)
+    assert len(newer.calls)==2 and summary["cache_hits"]==0
+    assert summary["resource_fingerprint"]=="runtime-b"
+    assert new[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
