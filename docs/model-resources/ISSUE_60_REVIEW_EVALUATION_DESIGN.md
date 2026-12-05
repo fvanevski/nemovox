@@ -21,7 +21,8 @@ review_execution.py 80bc2618bc775b924cf57c5a8e8b30cb59c2e5d3;
 review_uncertainty.py a1e7ef9de35039b65851170c8d3253261a0b2fd5;
 ninfer_messages_client.py eb5dc1de27d7f451e0bf2b0b3f5e75fe8cece0d3.
 
-B0 = actual v24 semantic request construction and unchanged v24 decision
+B0 = actual v24 semantic request construction, historical requested reasoning settings
+and unchanged v24 decision
 contract, evaluated on the same currently installed Qwen4 engine/artifact/config
 as every experimental arm. The historical runtime is NOT required; historical
 results are diagnostic, not a concurrent matched control. Central will author
@@ -34,6 +35,12 @@ All candidate outputs must bind actual source, immutable primary MT, exact
 alternatives, model bytes, config, wire request, schema, decision owner and
 selection mapping. Keep actual local runtime identity fixed within a matched
 campaign. Compatible operator updates between campaigns remain authorized.
+Bcal = v24 semantics with the comparator and, if supported by Phase 0 evidence,
+proposal operating points calibrated prospectively below. Do not call Bcal B0.
+Retain B0 on the same runtime as the historical-setting anchor. All subsequent
+A/B single-factor experiments compare against Bcal; final confirmation reports
+both Bcal-relative and B0-relative results. No production default is selected
+by calibration alone.
 
 ## 1. Baseline audit and failure taxonomy
 
@@ -106,6 +113,76 @@ Exact source facts:
   also uses polarity/uncertainty/passage/atomic checks. Preserve all these
   deterministic gates; observe each stage separately.
 
+### 1.1 Mandatory effort, budget and context-capacity audit
+
+Priority: high-severity suspected confounder; causal status UNVERIFIED.
+The comparator requests xhigh/1024 even on recovery, whereas proposal
+ordinarily requests xhigh/2048. The source proves requested settings,
+not that the model is consistently truncated or that the budget caused
+a particular error. The hosted Qwen4-Max API couples effort and budgets;
+do not import its cloud budget thresholds as requirements for local
+35B-A3B. The open-weight model documents low/high/xhigh, with high default.
+NInfer upstream documents independent template effort and a model-origin
+thinking cap: when the cap is reached while thinking remains open, it
+inserts Qwen early-close guidance and a closing marker and proceeds to
+answer generation. A natural close or total output/context stop can take
+precedence. Injected tokens consume completion capacity and may appear
+in reasoning text/usage. Verify these details against the actual historical
+build where evidence survives and current operator-installed build; do not
+substitute current upstream docs for historical runtime observations.
+
+References inspected 2026-12-05:
+- https://docs.qwencloud.com/api-reference/chat/openai-chat
+- https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8/blob/main/README.md
+- https://github.com/Neroued/ninfer/blob/master/docs/serving.md
+- https://github.com/Neroued/ninfer/blob/master/docs/cli.md
+
+Before any model calls, the local design-only handback MUST address:
+1. For each retained proposal, supplemental proposal, comparison and
+   recovery call/attempt, recover exact request and effective effort,
+   thinking limit, total output limit, prompt length, actual context
+   capacity, completion count, reasoning count, visible answer count
+   where separately available, stop reason, retry, schema validity and
+   decision owners. Report historical vs current runtime identity
+   separately. ReviewProgress.request stores choices/diagnostics but not
+   full top-level usage; recover from authenticated native logs/responses.
+   Missing usage is missing, not zero. Do not treat retokenized decoded
+   text as exact accepted model-origin token count; label estimates.
+2. Classify natural close, confirmed forced thinking close, near-budget
+   proxy (>=95% of requested cap, only where comparable usage exists),
+   output-cap exhaustion, context-cap exhaustion, whitespace stop,
+   other/unknown. Use native forced-close marker/event or accepted
+   model-origin count plus exact suffix behavior for confirmed hits;
+   don't conflate inserted tokens, total reported reasoning and native
+   model-origin tokens. A normal end_turn does not exclude forced close.
+3. Stratify call-level budget hits by sealed TP/FP/FN/acceptable/U
+   decision outcomes, counting unique calls and owner mapping, retaining
+   mixed-outcome calls as mixed (separate decision-linked view with
+   clustering caveat). Separate first/recovery calls; show denominators,
+   missingness and language/context complexity. Correlation motivates
+   calibration, not direct causal proof.
+4. Inspect final ~50–100 reasoning tokens when genuine retained traces
+   and tokenizer evidence exist, excluding any known injected suffix.
+   Record bounded classifications: completed comparison, unfinished
+   hypothesis, no observed evaluation of alternative, abrupt syntax,
+   apparent rationalization, indeterminate. Tail text is fallible model
+   output; absence of a narrated check does not prove no check occurred.
+   Preserve raw traces privately, return aggregate classifications and
+   request commitments only. No fabricated or reconstructed reasoning.
+5. Trace weak proposal vs comparator selection vs downstream veto with
+   actual alternate text and sealed source-first labels; distinguish
+   absent correct proposal, bad choice, forced-close association,
+   malformed answer and post-model rollback. Do not equate long
+   reasoning with overthinking or short reasoning with underthinking.
+6. Audit actual native lowering: Messages thinking.budget_tokens and
+   output_config.effort, template rendering and supported effort values,
+   token accounting, control suffix, context occupancy, server cap,
+   completion retry and actual sampling. Inspect current source/build
+   read-only; sent fields alone do not establish template behavior.
+   Document that temperature zero is an existing controlled setting,
+   not proof of determinism or optimal Qwen4 sampling. Do not change
+   sampling during this calibration.
+
 ## 2. Prioritized falsifiable hypotheses
 
 The following ten candidates constitute the catalog, not ten obligatory live
@@ -114,7 +191,11 @@ but cannot rewrite its semantic criteria. Each factor is compared to B0
 with all other inputs, exact candidate text (comparator track), owner
 geometry, context (except changed field), evidence, schema, native runtime,
 decoding (except named parameter), and mapping held constant.
-Common prospective screen/confirmation criteria G below apply to every
+For A/B and any remaining stage-level experiment use Bcal after Phase 0;
+references to B0 in exact textual deltas mean the frozen v24 semantic
+request, not its superseded calibrated reasoning settings. H-C1 and H-C2
+are moved into mandatory/conditional Phase 0; do not repeat their tests
+as late-stage screening. Common prospective screen/confirmation criteria G below apply to every
 hypothesis. A variant with any hard-gate failure is killed, regardless of
 the predicted benefit. Inadequate applicable cases = NOT_ASSESSED.
 
@@ -288,44 +369,51 @@ the predicted benefit. Inadequate applicable cases = NOT_ASSESSED.
 - Risk / Side Effect: repeated global primary context and semantic labels
   remain anchors; no claim that stable local order proves absence of bias.
 
-### H-C1: Comparator thinking-budget ablation
-- ID & Name: H-C1, bounded comparator deliberation (priority 3).
-- Target Failure Mode: FP1/FN2 rationalization or under-reasoning.
-- Isolated Change (Independent Variable): comparator thinking_budget 1024
-  (B0) versus 4096 only, retaining xhigh, temperature 0, identical output
-  cap, schema, messages and retry policy. Require >=256 answer-token
-  headroom and actual native support. No 512 setting; current client does
-  not admit positive budgets below 1024. Disabled thinking changes native
-  mode and effort together; not the primary single-factor test.
-- Causal Mechanism: compare low versus high deliberation; if extra thinking
-  rationalizes unsupported meanings, higher budget worsens FP without TP.
-- Predicted Effect: either more supported disambiguation or more FP/cost;
-  directional hypothesis is higher budget increases FP on underdetermined
-  pairs without proportional resolution gain.
-- Success & Kill Criteria: G; prefer 1024 unless 4096 yields >=10 pp
-  confirmation resolution gain and no lost repair; record actual reasoning
-  tokens and wall time. If budgets not honored/distinguishable, mark
-  NOT_EXERCISED. Kill high budget for new harm or no material gain.
-- Risk / Side Effect: cap exhaustion reduces answer space; no change to
-  output cap to disguise the effect.
+### H-C1: Comparator effort and budget calibration (Phase 0 prerequisite)
+- ID & Name: H-C1, effort steering vs bounded deliberation (priority 0).
+- Target Failure Mode: FP1/FN2; incomplete reasoning, speculative elaboration,
+  answer exhaustion and missed repairs.
+- Isolated Change (Independent Variable): use the connected matched grid
+  in Phase 0 below. Every causal contrast changes only effort OR thinking
+  cap; compound cells are operational comparisons, not single-factor
+  estimates. Keep v24 messages, exact alternatives, context, schema,
+  effective total cap, sampling and recovery policy fixed.
+- Causal Mechanism: lower effort may reduce pressure to exhaust the cap;
+  higher budget may allow a genuinely incomplete comparison to finish,
+  or enable additional unsupported rationalization.
+- Predicted Effect: less harmful forced closure and better supported
+  selection at an appropriate operating point; either direction can fail.
+- Success & Kill Criteria: mandatory Phase 0 gate below and G. Demonstrate
+  native parameter effect, complete answer, no material regression or
+  lost supported repair; distinguish forced closure from answer exhaustion.
+  Kill harmful cells; inconclusive if mechanism or comparison cannot be
+  verified. No promotion merely because a budget-hit rate fell.
+- Risk / Side Effect: excessive conservatism, under-analysis or high cost;
+  longer traces do not establish better reasoning.
 
-### H-C2: Proposal thinking-budget ablation
-- ID & Name: H-C2, reduced proposal deliberation (priority 6).
+### H-C2: Proposal deliberation calibration (Phase 0 conditional follow-on)
+- ID & Name: H-C2, proposal budget and evidence-triggered effort control
+  (priority 0 after comparator calibration).
 - Target Failure Mode: FP1 unsupported alternative invention; FN1 risk.
-- Isolated Change (Independent Variable): proposal thinking_budget 2048
-  (B0) versus 1024 only, same xhigh, temperature, completion cap, schema,
-  context and all comparator settings. Hold supplementary proposal and
-  vision reasoning budgets fixed. Require actual native usage evidence.
-- Causal Mechanism: reduce speculative expansion during alternative
-  generation while retaining bounded reasoning.
-- Predicted Effect: fewer unsupported proposals and lower cost, possibly
-  fewer legitimate contextual alternatives.
-- Success & Kill Criteria: G; confirmation >=15% lower observed proposal
-  reasoning tokens or stage latency, no loss of correct alternative
-  coverage or final repairs; or fewer material incorrect proposals with
-  no loss of repair. Kill if FN rises or hard failure. Missing usage is
-  UNVERIFIED, not evidence of a lower actual budget.
-- Risk / Side Effect: under-deliberation on longer/multi-speaker passages.
+- Isolated Change (Independent Variable): compare historical proposal
+  xhigh/2048 with xhigh/1024, and low/2048 only if trace indicates effort
+  steering is relevant; one factor per contrast. If historical proposer
+  instead demonstrably exhausts 2048 and loses correct alternatives,
+  predeclare xhigh/4096 rather than lower-budget comparison. At most two
+  alternative cells. Freeze selected comparator, source, context, schema,
+  total cap, evidence and sampling; supplementary and vision settings fixed.
+- Causal Mechanism: reduce speculation or relieve insufficient proposal
+  headroom as indicated by retained evidence.
+- Predicted Effect: more useful alternatives or fewer unsupported ones,
+  without loss of final repair.
+- Success & Kill Criteria: G and Phase 0; preserve correct alternative
+  coverage/final repairs, reduce harmful proposals or materially improve
+  correct alternative coverage or >=15% observed stage cost. Missing
+  telemetry is UNVERIFIED. If no evidence-supported proposal lever,
+  retain historical setting as Bcal proposal operating point and record
+  limitation; do not infer comparator/proposer parity is optimal.
+- Risk / Side Effect: fewer legitimate complex alternatives or greater
+  generation cost. Do not tune both stages simultaneously.
 
 ## 3. Campaign protocol (prospective; not authorized to execute now)
 
@@ -420,23 +508,120 @@ Metrics (unit-level, exact paired denominators and per-language/stratum):
    Character rate is diagnostic, not a newly invented absolute delivery gate.
 
 Execution sequence after Central approval:
-P0. Root-cause traces and request receipt integrity, no model work now.
-Freeze exact v24 baseline messages, actual settings, source, contexts and
-alternatives. Obtain compatible new-runtime B0 on frozen requests only in
-later authorized execution. Reuse existing exact-v24 serialization where
-possible. Compare first actual request and response before making any claim.
+
+### P0 — mandatory reasoning operating-envelope calibration
+
+P0a now: read-only root-cause trace and request-integrity audit per 1.1.
+Freeze exact v24 semantic messages, actual settings, source, contexts,
+alternatives, ownership, independent labels and runtime identity. No
+inference now; Central authors/releases isolated experiment adapter later.
+
+P0b later: first check output/context headroom. Inspect historical actual
+per-call total output cap, native configured maximum, tokenizer/template,
+context allocation, schema answer demand and early-close suffix. Budget
+is not an input context limit. Effective capacity is bounded by request,
+native generation limit and available context after rendered prompt.
+Use one common total completion cap across all calibration cells
+sufficient for largest tested thinking cap (4096), exact closing suffix
+and measured/justified structured-answer reserve for the largest request.
+The client minimum 256 answer tokens is a validation floor, not proof of
+adequacy. If historical max_tokens is inadequate, first replay historical
+B0 vs cap-only-adjusted B0 on the same requests, holding effort/budget
+fixed; call the latter B0-cap and record this independent intervention.
+Require actual supported capacity and answer completion, not arbitrary
+context widening. No automatic retry-cap increase in one arm, batch
+geometry change, silently dropped rows or engine config tuning. Keep
+native recovery behavior identical and report each actual attempt. If
+context cannot admit a case with common capacity, record that case as
+blocked and obtain Central experimental geometry adjudication rather
+than silently truncate. B0 remains the historical-setting anchor.
+
+P0c: comparator calibration on a predeclared nested subset of the screen:
+per language 2 independently labeled resolvable decisions, 2 clean
+controls, 1 underdetermined (15 units total; 6/6/3). Include actual
+budget-hit/near-hit and natural-close, dense/short context, proposal
+correct/primary correct, relevant atomic blocks as inventory permits.
+Selection of historical failure witnesses is development only. Match
+exact alternatives, context, owner/schema, guard mapping and actual
+runtime. Minimum evidence-bearing strata required; report unavailable
+strata, not inflated denominators. Fixed temperature/sampling throughout.
+
+Six-cell connected grid (90 decision exposures before repeats; actual
+request count depends on preserved batch/atomic geometry):
+ID        effort  thinking cap   purpose
+K0        xhigh   1024           baseline (B0 or explicit B0-cap)
+K1        low     1024           effort only vs K0
+K2        high    1024           effort only vs K0
+K3        xhigh   2048           budget only vs K0
+K4        high    2048           budget only vs K2; effort only vs K3
+K5        xhigh   4096           budget only vs K3/K0
+
+K4 vs K0 is compound and cannot identify a single cause. No uncapped
+call: 4096 is a bounded probe, not proof of unconstrained natural trace
+length. A low/4096 additional factorial cell is NOT authorized by default.
+Only if evidence demonstrates remaining material ambiguity in the
+effort/budget interaction or unresolved saturation may Central approve
+one bounded follow-up; no open-ended grid. Counterbalance cell and request
+order with fixed ordering seed; preserve exact candidate identity.
+Repeat K0 and at most one prospective finalist on a predeclared six-unit
+balanced subset (two per language, clean and resolvable), paired with
+same-orientation repeat as order control. Report first and repeat; no
+majority-vote selection or selective semantic retries.
+
+Mandatory Phase 0 gate before A/B:
+- Verify actual native support and effective lowering of tested settings;
+  exact wire diff and effective context/completion/answer capacity.
+  Capture complete native usage, accepted thinking counts/forced closure
+  evidence where exposed, raw stop/finish, answer length, schema and
+  decision mapping. If exact mechanism telemetry unavailable, mark
+  attribution UNVERIFIED; do not select on near-cap proxy alone.
+- Apply G: no new material harm, no lost supported material repair,
+  no terminal schema/ownership failure, zero clean degradation in this
+  six-clean slice; no material adverse flip on repeats. Retain all results.
+  A small screen is only operating-envelope screening, not semantic
+  acceptance; apply subsequent 30/75-unit confirmation and holdout gates.
+- Prefer configurations with fewer demonstrated forced closures and
+  no answer starvation, then supported repairs and cost. A practical
+  screening target is <=10% confirmed forced-close calls where countable,
+  or explicit evidence from a higher-budget matched probe that residual
+  forced closes do not change material decisions adversely. Do not treat
+  a harmless native forced close as a structural failure. A continuing
+  high near-cap/forced-close rate with unresolved semantic sensitivity
+  is CALIBRATION_INCONCLUSIVE, not a green baseline. If cap-only fix
+  resolves answer starvation, isolate that effect from reasoning changes.
+- A higher budget that improves paired decisions and reduces regressions
+  supports truncation sensitivity (not proof of pure truncation); a
+  higher budget worsening clean decisions supports over-deliberation
+  susceptibility, not proof of a particular internal cognitive mechanism.
+  Evidence may support both on different strata.
+- Freeze one evidence-supported comparator point, including actual total
+  cap and context/reserve contract. If baseline already meets envelope,
+  keep it. Conditional H-C2 proposal-only calibration follows without
+  changing selected comparator. No assumption that equal budgets imply
+  equal complexity. If no safe interpretable point, pause A/B execution
+  and return evidence for Central decision, not an automatic prompt fix.
+- Bcal records selected settings for both stages and unchanged v24
+  semantics. Subsequent A/B experiments must preserve Bcal and measure
+  actual input occupancy, forced-close and answer-starvation rates. If a
+  prompt/context treatment materially increases truncation, label result
+  budget-mediated/confounded; do not change budget within that arm.
+  Central may select a single prospectively matched capacity confirmation
+  if necessary, not rescue failed variants post hoc. Retain B0 as anchor
+  through confirmation and final selection.
+
+### P1–P5 — subsequent gated semantic experiments
 P1. Comparator-only replay with fixed proposals and frozen admitted
 evidence/ledger snapshots; no new visual/acoustic calls or primary MT.
-Run B0 and mandatory order swap first, then A1/A2/B2/C1, and A3/B3 only
+Run Bcal and mandatory order swap first, then A1/A2/B2, and A3/B3 only
 where trace/inventory provides applicable mechanism. Reuse a single
 owned Qwen4 session where feasible. Randomize/counterbalance arm order
 and case order with predeclared deterministic seed for ordering (not
-unsupported engine seed); do not alter temperature. Repeat B0 and
+unsupported engine seed); do not alter temperature. Repeat Bcal and
 order-swap on a predeclared 12-unit balanced subset; compare instability
 against same-orientation repeat. For finalists repeat identical requests
 on that subset. No majority-vote cherry picking; first run primary,
 repeat sensitivity reported; material unsafe flips disqualify.
-P2. Proposal-only A4/B1/C2 with fixed comparator policy; freeze source
+P2. Proposal-only A4/B1 with calibrated fixed comparator policy; freeze source
 context, original evidence and primary MT, no new acquisition. If proposal
 differs, downstream comparison is a mediated outcome, not an isolated
 comparator effect. Count proposals identical to primary (no comparison)
@@ -445,10 +630,10 @@ supplement observations only with exact ownership and matching question;
 otherwise record that acquisition-dependent paths were not exercised.
 P3. At most two highest-value single-factor survivors for 75-unit
 development confirmation; at most one prospectively specified combination
-of demonstrated compatible changes, plus matched B0. No search of a
+of demonstrated compatible changes, plus matched Bcal and B0. No search of a
 Cartesian product, no unbounded tuning, no new model selection.
 P4. Freeze winning configuration before opening newly sealed holdout.
-One B0 vs winner run; no tuning on holdout, no reopening earlier reserved
+One frozen winner vs Bcal and B0 run (deduplicate identical profiles); no tuning on holdout, no reopening earlier reserved
 holdout. Nonpromotion if no candidate clears G. Preference for smallest,
 least expensive supported change when semantic performance equivalent.
 P5. Central decides production implementation; no local production prompt
@@ -501,6 +686,10 @@ Host evidence needed before live design release:
   denominators and connectivity; no previously reserved holdout access.
   Determine independent labeling feasibility and missing source evidence.
   Labeling decisions must be independent of evaluated model and variant.
+- Mandatory Section 1.1 audit and Phase 0 feasibility: exact historical
+  cap/effort/usage/stop/tail/owner trace, native effective capacity and
+  current template support, estimated six-cell request count and repeat
+  cost, independent labeled strata, actual telemetry gaps. No live calls.
 - Report unknowns explicitly; no assumption that over-deliberation,
   context bleed, or a particular veto caused an observed failure.
 
@@ -529,6 +718,7 @@ Deliver one screened engineering/design archive, mode 0600, safe regular
 members, complete manifest and SHA256SUMS: exact refs, local artifact
 identity and trace provenance, failure taxonomy including TP/FP/FN/U/S,
 per-failure upstream-stage disposition, actual request/config controls,
+mandatory Section 1.1 reasoning audit and Phase 0 calibration feasibility,
 existing evidence/fixture inventory and coverage matrix, any proposed
 prioritization or feasibility refinements to H-A1..H-C2 (retain exact
 seven-field schema, no bundled factors), campaign cost estimate in
