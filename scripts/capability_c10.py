@@ -81,8 +81,20 @@ def sha_file(p):
     return {"sha256":h.hexdigest(),"stat":before}
 def verify_sig(p,s):
     require(sig(p)==s,"asset_stat_drift")
+def committed_input(path,c):
+    # Bind the preserved projection prospectively to the authenticated blocked
+    # continuation handback, before resolving any library paths.
+    expected=c["continuation"]["input_projection"]
+    raw=private_file(path).read_bytes()
+    require(len(raw)==expected["bytes"] and hashlib.sha256(raw).hexdigest()==expected["raw_sha256"],
+            "preserved_input_raw_identity")
+    x=json.loads(raw.decode("utf-8"),object_pairs_hook=_pairs,
+                 parse_constant=lambda _:require(False,"nonfinite_json"))
+    require(digest(x)==expected["canonical_sha256"],"preserved_input_canonical_identity")
+    return x
+
 def config(path,c):
-    x=read_private(path)
+    x=committed_input(path,c)
     keys(x,"schema roots plex_metadata exposure")
     require(x["schema"]=="nemovox-c10-input/v1" and isinstance(x["roots"],list) and 0<len(x["roots"])<=24,"input_roots")
     roots=[]

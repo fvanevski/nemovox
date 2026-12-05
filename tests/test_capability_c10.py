@@ -110,3 +110,25 @@ def test_header_duration_fallback_no_analysis():
         {"codec_type":"audio","duration":"119.5"},{"codec_type":"subtitle","duration":"999"}]})==(120000,"av_stream_duration")
     with pytest.raises(ValueError,match="duration_unavailable_without_stream_discovery"):
         media_duration({"format":{"duration":"N/A"},"streams":[{"codec_type":"audio","duration":"nan"}]})
+
+
+def test_preserved_input_binding_before_path_resolution(tmp_path):
+    import hashlib
+    import json
+    from scripts.capability_c10 import committed_input
+    from scripts.capability_eval import canonical
+    tmp_path.chmod(0o700)
+    p=tmp_path/"inputs.json"
+    data={"roots":[],"fixture":"public synthetic input"}
+    raw=canonical(data)
+    p.write_bytes(raw);p.chmod(0o600)
+    h=hashlib.sha256(raw).hexdigest()
+    c={"continuation":{"input_projection":{"bytes":len(raw),"raw_sha256":h,"canonical_sha256":digest(data)}}}
+    assert committed_input(p,c)==data
+    p.write_bytes(raw+b"\n")
+    with pytest.raises(ValueError,match="preserved_input_raw_identity"):
+        committed_input(p,c)
+    p.write_bytes(raw)
+    c["continuation"]["input_projection"]["canonical_sha256"]="0"*64
+    with pytest.raises(ValueError,match="preserved_input_canonical_identity"):
+        committed_input(p,c)

@@ -63,18 +63,52 @@
     "media_tools": {
       "ffprobe": {
         "path": "/opt/ffmpeg-custom/bin/ffprobe",
-        "sha256": "71361a5053da8a724f95d5deae113f5979c838a5a00c499ddea2eb3275ae124a"
+        "sha256": "f9c4125fe6de309cc525521d04cebfd6d5b47edca0fc7544a0ccf9ed629017f4"
       },
       "ffmpeg": {
         "path": "/opt/ffmpeg-custom/bin/ffmpeg",
-        "sha256": "260a661ba0ff5a08431af85f55654bfb9a36a2df69c13c391a4fcd4304d4172a"
+        "sha256": "6118646022257ecc1149758e4af1407308699f42545797d8412c1a5a5740a3fa"
       }
     },
-    "source_revision": "21c81303cb7c6c407dac1a8c03991ab273f1fe13",
+    "source_revision": "c707d0ca3164d6abd6dca3df97304d6feef0faf4",
     "libraries": {
-      "/opt/ffmpeg-custom/lib/libavformat.so.63": "e72209b031b393355db5a928c99c07a36213e2f56e2a6924a61a72538e06e759",
-      "/opt/ffmpeg-custom/lib/libavcodec.so.63": "0c5236da4c47053e579890cb5e775a0462b61c798beabe9bcab8f373ba80f946"
+      "/opt/ffmpeg-custom/lib/libavformat.so.63": "740184b846cc6009e0ff979cb77a28f625d8b12f521860d4ae31a5d51f16c780",
+      "/opt/ffmpeg-custom/lib/libavcodec.so.63": "d0c11b38a6390ba233c2b954304e4347794bc193e36b90454fe9d8735203156d"
     },
-    "policy": "reuse preserved private input projection; no media probes attempted in C10 initial; exact synthetic preflight required before library use; no audio/video frame decoding, demux/header parsing and decoder context initialization distinct from frame decode; no unrestricted discovery fallback; source path inspected locally, binary hash is binding not cryptographic source-build proof"
+    "policy": "reuse preserved private input projection; no media probes attempted in C10 initial; exact synthetic preflight required before library use; no audio/video frame decoding, demux/header parsing and decoder context initialization distinct from frame decode; no unrestricted discovery fallback; source path inspected locally, binary hash is binding not cryptographic source-build proof",
+    "toolchain_rebind": {
+      "prior_head": "cffe1aafbdcd4e7fd0595b1cb24b458b8d7b854b",
+      "prior_release_sha256": "a6bda0f1a124136f7bd0f4590467777e26090a9e672f4d9df894cacc275d8ff8",
+      "prior_source_revision": "21c81303cb7c6c407dac1a8c03991ab273f1fe13",
+      "prior_media_tools": {
+        "ffprobe": {
+          "path": "/opt/ffmpeg-custom/bin/ffprobe",
+          "sha256": "71361a5053da8a724f95d5deae113f5979c838a5a00c499ddea2eb3275ae124a"
+        },
+        "ffmpeg": {
+          "path": "/opt/ffmpeg-custom/bin/ffmpeg",
+          "sha256": "260a661ba0ff5a08431af85f55654bfb9a36a2df69c13c391a4fcd4304d4172a"
+        }
+      },
+      "prior_libraries": {
+        "/opt/ffmpeg-custom/lib/libavformat.so.63": "e72209b031b393355db5a928c99c07a36213e2f56e2a6924a61a72538e06e759",
+        "/opt/ffmpeg-custom/lib/libavcodec.so.63": "0c5236da4c47053e579890cb5e775a0462b61c798beabe9bcab8f373ba80f946"
+      },
+      "handback": {
+        "bytes": 8260,
+        "sha256": "91fa6f173bc5e8e52a9454a5e7109c51b4424bf921f1c1fabd0d7ff12889184b",
+        "members": 16,
+        "checksums": 15
+      },
+      "synthetic_commands_submitted": 0,
+      "library_commands_submitted": 0,
+      "source_admission": "new revision requires local source-path verification and native synthetic conformance before library use; no claimed binary-source cryptographic linkage"
+    },
+    "input_projection": {
+      "bytes": 3911201,
+      "raw_sha256": "24d59165e48b92c201996947e52da709d6e6f02f25734c23d94b6fd3c76bd48b",
+      "canonical_sha256": "24d59165e48b92c201996947e52da709d6e6f02f25734c23d94b6fd3c76bd48b",
+      "basis": "accepted blocked C10 continuation intake; initial C10 historical digest NOT_AVAILABLE"
+    }
   }
 }
