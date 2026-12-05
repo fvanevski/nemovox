@@ -341,7 +341,67 @@ def projection(case, response, v24, glossary):
     return result
 
 
-def run_one(client, case, cell, directory, v24, glossary, context_limit):
+def native_receipt(log, response_id, cell, context_limit):
+    """Bind native request_done by actual response identity, never by ordinal.
+
+    Field contract inspected in NInfer 8c115d9 src/serve/request_log.cpp.
+    Compatible rolling builds may expose a different schema; absent fields
+    remain UNVERIFIED rather than inferred from near-budget usage.
+    """
+    if not response_id:
+        return {"status": "UNVERIFIED", "reason": "missing_response_id"}
+    matches = []
+    for _ in range(6):
+        if log.is_file():
+            matches = []
+            for line in log.read_text(encoding="utf-8").splitlines():
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue  # A concurrently appended partial final line.
+                if (item.get("event") == "request_done" and
+                        item.get("request", {}).get("response_id") == response_id):
+                    matches.append(item)
+        if matches:
+            break
+        time.sleep(.2)
+    if len(matches) != 1:
+        return {"status": "UNVERIFIED", "reason": "native_response_join_not_unique"}
+    event = matches[0]
+    req, result = event.get("request", {}), event.get("result", {})
+    required = ("prompt_tokens", "completion_tokens", "thinking_budget",
+                "model_thinking_tokens", "thinking_control_tokens",
+                "thinking_control_applied", "finish_reason", "generated_token_ids")
+    if not all(k in result for k in required):
+        return {"status": "UNVERIFIED", "reason": "native_schema_changed",
+                "event_sha256": digest(event)}
+    effort, budget = CELLS[cell]
+    if (req.get("requested_reasoning_effort") != effort or
+            req.get("thinking_budget") != budget or
+            req.get("requested_output_tokens") != CAP or result["thinking_budget"] != budget):
+        return {"status": "UNVERIFIED", "reason": "native_controls_mismatch",
+                "event_sha256": digest(event)}
+    applied = result["thinking_control_applied"]
+    model_count, injected = result["model_thinking_tokens"], result["thinking_control_tokens"]
+    if (type(applied) is not bool or type(model_count) is not int or type(injected) is not int
+            or not 0 <= model_count <= budget or injected < 0
+            or (applied and (model_count != budget or injected <= 0))
+            or (not applied and injected != 0)):
+        return {"status": "UNVERIFIED", "reason": "native_thinking_accounting",
+                "event_sha256": digest(event)}
+    check(result["prompt_tokens"] + CAP <= context_limit, "native_context_headroom")
+    return {"status": "VERIFIED", "event_sha256": digest(event),
+            "response_id": response_id, "forced_close": applied,
+            "model_thinking_tokens": model_count, "injected_tokens": injected,
+            "native_finish": result["finish_reason"], "prompt_tokens": result["prompt_tokens"],
+            "completion_tokens": result["completion_tokens"],
+            "generated_ids_sha256": digest(result["generated_token_ids"]),
+            "sampling": req.get("sampling"), "timings_seconds": event.get("timings_seconds"),
+            "requested_effort": effort, "native_budget": budget,
+            "native_cap": req["requested_output_tokens"]}
+
+
+def run_one(client, case, cell, directory, v24, glossary, context_limit, native_roots):
     directory.mkdir(mode=0o700)
     body = wire_body(case, cell)
     write(directory / "attempt.json", {"request": case["id"], "cell": cell,
@@ -392,6 +452,9 @@ def run_one(client, case, cell, directory, v24, glossary, context_limit):
         if result["reported_input_with_cache"] is not None:
             check(total_input + CAP <= context_limit, "reported_context_headroom")
         result["native_usage"] = usage
+        check(len(native_roots) == 1, "unique_owned_native_log_root")
+        result["native"] = native_receipt(native_roots[0] / "requests-private.jsonl",
+            diag["completion_attempts"][0].get("response_id"), cell, context_limit)
         result["decisions"] = projection(case, response, v24, glossary)
         result["valid"] = True
     except (ValueError, TypeError, KeyError, IndexError, httpx.HTTPError) as exc:
@@ -438,7 +501,12 @@ def score(results, baseline=None):
     complete = len(results) == 9 and all(r["valid"] for r in results) and len(by_id) == len(rows) == 47
     # Incomplete B0 blocks a definitive calibrated baseline; retain results.
     comparable = baseline is None or (len(old) == 47 and all(r["valid"] for r in baseline))
+    native = [r.get("native", {}) for r in results]
+    native_count = sum(n.get("status") == "VERIFIED" for n in native)
+    forced = sum(n.get("status") == "VERIFIED" and n["forced_close"] for n in native)
     return {"complete": complete, "baseline_comparable": comparable, "positive_repairs": positives,
+            "native_verified_calls": native_count, "native_forced_calls": forced,
+            "native_capacity_stops": sum(n.get("native_finish") in ("output_limit", "context_capacity") for n in native),
             "material_regressions": bad, "raw_material_choices": raw_bad, "lost_repairs": lost,
             "clean_denominator": clean, "clean_degradations": minor,
             "roster_clean_degradations": roster_clean_bad,
@@ -448,11 +516,12 @@ def score(results, baseline=None):
 
 
 def provisional_repeat_cell(scores):
-    # Semantic eligibility first. Native closure is adjudicated later from
-    # raw native logs, not guessed from reported reasoning token counts.
+    # Semantic eligibility first. Use confirmed native events where present;
+    # final envelope adjudication also checks suffix/accounting and repeats.
     candidates = [k for k, s in scores.items() if k != "K0" and s["eligible"]]
     return min(candidates, key=lambda k: (-scores[k]["positive_repairs"],
         len(scores[k]["raw_material_choices"]), len(scores[k]["clean_degradations"]),
+        -scores[k]["native_verified_calls"], scores[k]["native_forced_calls"],
         scores[k]["elapsed_s"], k), default=None)
 
 
@@ -472,7 +541,7 @@ def repeat_comparison(original, repeated):
 
 
 def run(args, frozen, v24):
-    check(args.context_limit >= CAP and args.context_limit <= 2**31, "admitted_context_limit")
+    check(args.context_limit > CAP and args.context_limit <= 2**31, "admitted_context_limit")
     registry = load_model_resources(args.resources)
     resource = registry.resolve("specialist_review", require_local_paths=True)
     check(resource.adapter == "ninfer_qwen4", "selected_rolling_resource")
@@ -484,6 +553,13 @@ def run(args, frozen, v24):
           "source": args.expected_head, "context_limit": args.context_limit, "cells": CELLS,
           "order_seed": ORDER_SEED, "production_admission": False})
     native_cleanup = specialist_runtime._cleanup
+    native_scratch = specialist_runtime.scratch
+    native_roots = []
+    def observe_scratch(kind):
+        root = native_scratch(kind)
+        if kind == "q4":
+            native_roots.append(root)
+        return root
     # Preserve native telemetry after the actual owned cleanup succeeds and
     # before qwen4_session discards the private scratch. No guard replacement.
     def retain(unit, sampler, root, *, port=None):
@@ -501,7 +577,7 @@ def run(args, frozen, v24):
     repeats = {}
     runtime = None
     try:
-        with patch.object(specialist_runtime, "_cleanup", retain):
+        with patch.object(specialist_runtime, "_cleanup", retain), patch.object(specialist_runtime, "scratch", observe_scratch):
             with managed_text_client(lifecycle, resource, timeout_s=600.,
                                      wire_protocol="ninfer_messages") as client:
                 runtime = client.execution_receipt
@@ -518,7 +594,7 @@ def run(args, frozen, v24):
                 write(out / "schedule.json", [{"request": c["id"], "cell": k} for c,k in schedule])
                 for i, (case, cell) in enumerate(schedule):
                     results[cell].append(run_one(client, case, cell, out / f"first-{i:02d}",
-                                                 v24, gl, args.context_limit))
+                                                 v24, gl, args.context_limit, native_roots))
                 scores = {k: score(v, results["K0"]) for k,v in results.items()}
                 finalist = provisional_repeat_cell(scores)
                 write(out / "first-scores.json", {"scores": scores, "repeat_finalist": finalist,
@@ -527,7 +603,7 @@ def run(args, frozen, v24):
                 rng.shuffle(repeated)
                 for k in ["K0"] + ([finalist] if finalist else []):
                     repeats[k] = [run_one(client, c, k, out / f"repeat-{k}-{i}",
-                                          v24, gl, args.context_limit)
+                                          v24, gl, args.context_limit, native_roots)
                                   for i,c in enumerate(repeated)]
                 write(out / "repeat-scores.json", {k: repeat_comparison(results[k], v)
                       for k,v in repeats.items()})

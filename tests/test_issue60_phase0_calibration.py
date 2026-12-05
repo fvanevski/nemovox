@@ -84,3 +84,25 @@ def test_duplicate_and_wrong_comparison_choice_rejected():
     ):
         with pytest.raises(ValueError):
             p.review_execution.keyed_decisions({"choices":[{"finish_reason":"stop","message":{"content":value}}]}, aliases)
+
+
+def test_native_telemetry_join_is_not_positional(tmp_path):
+    path = tmp_path / "native.jsonl"
+    event = {"event": "request_done",
+             "request": {"response_id": "id2", "requested_reasoning_effort": "high",
+                         "thinking_budget": 2048, "requested_output_tokens": 8192,
+                         "sampling": {"temperature": 0.0}},
+             "result": {"prompt_tokens": 10000, "completion_tokens": 2300,
+                        "thinking_budget": 2048, "model_thinking_tokens": 2048,
+                        "thinking_control_tokens": 23, "thinking_control_applied": True,
+                        "finish_reason": "stop_token", "generated_token_ids": [1, 2, 3]}}
+    other = deepcopy(event)
+    other["request"]["response_id"] = "id1"
+    path.write_text(json.dumps(other) + "\n" + json.dumps(event) + "\n")
+    receipt = p.native_receipt(path, "id2", "K4", 262144)
+    assert receipt["status"] == "VERIFIED" and receipt["forced_close"]
+    assert receipt["injected_tokens"] == 23
+    assert p.native_receipt(path, "id2", "K3", 262144)["status"] == "UNVERIFIED"
+    with pytest.raises(p.InvariantError, match="native_context_headroom"):
+        p.native_receipt(path, "id2", "K4", 12000)
+
