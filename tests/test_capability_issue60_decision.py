@@ -36,14 +36,79 @@ def test_frozen_selection_exact_failures_and_controls():
     r["0"]["receipt"]["response"]["row"]["finish_reason"]="stop"
     with pytest.raises(ValueError):select_cap(s,r,c)
 
-def test_cap_projection_rejects_prompt_drift():
-    s,r=data();c=contract();items=select_cap(s,r,c)
+def cap_projection_fixture():
+    source,baseline=data()
+    c=contract()
+    items=select_cap(source,baseline,c)
     plan={"requests":items,"adapter":cap_config(c)}
-    new={i["id"]:deepcopy(r[i["id"]]) for i in items}
-    for r in new.values():
-        r["receipt"]["response"]["row"]["native_request"]["max_tokens"]=256
-    new["0"]["receipt"]["response"]["row"]["prompt_ids_sha256"]="different"
-    with pytest.raises(ValueError,match="cap_prompt_drift"):cap_projection(plan,r,new)
+    new={i["id"]:deepcopy(baseline[i["id"]]) for i in items}
+    for item in items:
+        receipt=new[item["id"]]["receipt"]
+        native=receipt["response"]["row"]
+        native["native_request"]["max_tokens"]=256
+        native["finish_reason"]="stop"
+        if item["kind"]=="length_failure":
+            native["output_tokens"]=150
+        receipt["observed"]={"submitted_settings":deepcopy(plan["adapter"]["settings"])}
+        receipt["metrics"]={"output_tokens":native["output_tokens"]}
+        receipt["result"]={"owners":[o["id"] for o in item["request"]["owners"]],"text":native["text"]}
+        new[item["id"]]["state"]="succeeded"
+    return plan,baseline,new
+
+def test_cap_projection_accepts_matched_complete_receipts():
+    plan,baseline,new=cap_projection_fixture()
+    result=cap_projection(plan,baseline,new)
+    assert result["groups"]=={
+        "length_failure":{"planned":4,"succeeded":4,"same_native_prompt":4,"finish_stop":4,"valid_output":4},
+        "control":{"planned":4,"succeeded":4,"same_native_prompt":4,"finish_stop":4,"valid_output":4,"unchanged_text":4},
+    }
+    assert result["semantic_assessment"]=="NOT_ASSESSED"
+    assert result["qualification"] is False
+    assert baseline["0"]["receipt"]["response"]["row"]["native_request"]["max_tokens"]==128
+    assert baseline["0"]["receipt"]["response"]["row"]["finish_reason"]=="length"
+
+@pytest.mark.parametrize("change,error",[
+    ("prompt_ids","cap_prompt_drift"),
+    ("native_request","cap_prompt_drift"),
+    ("native_budget","cap_prompt_drift"),
+    ("submitted_settings","cap_settings_receipt"),
+    ("output_bound","cap_output_bound"),
+])
+def test_cap_projection_rejects_prompt_drift(change,error):
+    plan,baseline,new=cap_projection_fixture()
+    receipt=new["0"]["receipt"]
+    native=receipt["response"]["row"]
+    if change=="prompt_ids":
+        native["prompt_ids_sha256"]="different"
+    elif change=="native_request":
+        native["native_request"]["direction"]="ja-en"
+    elif change=="native_budget":
+        native["native_request"]["max_tokens"]=128
+    elif change=="submitted_settings":
+        receipt["observed"]["submitted_settings"]["temperature"]=0.5
+    elif change=="output_bound":
+        native["output_tokens"]=257
+    with pytest.raises(ValueError,match=error):
+        cap_projection(plan,baseline,new)
+
+def test_cap_projection_keeps_length_failure_and_control_change_visible():
+    plan,baseline,new=cap_projection_fixture()
+    row=new["0"]
+    row["state"]="invalid_receipt"
+    row["receipt"]["response"]["row"]["finish_reason"]="length"
+    row["receipt"]["response"]["row"]["output_tokens"]=256
+    row["receipt"]["metrics"]["output_tokens"]=256
+    row["receipt"]["result"]={}
+    control=next(i for i in plan["requests"] if i["kind"]=="control")
+    receipt=new[control["id"]]["receipt"]
+    receipt["response"]["row"]["text"]="different"
+    receipt["result"]["text"]="different"
+    result=cap_projection(plan,baseline,new)
+    assert result["groups"]["length_failure"]["invalid_receipt"]==1
+    assert result["groups"]["length_failure"]["finish_length"]==1
+    assert result["groups"]["length_failure"]["valid_output"]==3
+    assert result["groups"]["control"]["changed_text"]==1
+    assert result["groups"]["control"]["unchanged_text"]==3
 
 def test_context_budget_is_actual_output_cap(monkeypatch):
     import scripts.capability_specialist_worker as worker
