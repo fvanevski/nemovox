@@ -75,3 +75,10 @@ def test_temporal_overlap_union_is_clipped_and_not_double_counted():
     b=[{"start_ms":40,"end_ms":70},{"start_ms":60,"end_ms":100}]
     assert temporal_coverage(a,b,{"start_ms":10,"end_ms":80})=={"source_ms":40,"reference_ms":40,"overlap_ms":10}
     assert temporal_coverage(a,b,{"start_ms":0,"end_ms":40})["overlap_ms"]==0
+
+
+def test_parent_range_missing_values():
+    from scripts.capability_c11 import parent_range
+    assert parent_range([{"token_multiset_f1":.1,"character_ngram_multiset_f1":None},
+                         {"token_multiset_f1":.3,"character_ngram_multiset_f1":None}])=={
+        "token_multiset_f1":{"min":.1,"max":.3},"character_ngram_multiset_f1":{"min":None,"max":None}}

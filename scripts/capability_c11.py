@@ -286,6 +286,10 @@ def paired(scores_a,scores_b):
                    "equal":sum(abs(d)<=1e-12 for d in ds)}
     return result
 
+def parent_range(scores):
+    return {k:{"min":min(v),"max":max(v)} if (v:=[r[k] for r in scores if r[k] is not None]) else
+            {"min":None,"max":None} for k in METRIC_NAMES}
+
 def summary(root,prior,parents,source,mt,docs,rplan,c):
     refs,refstats,temporal=reference_windows(prior,parents,source)
     rows={};stages={}
@@ -314,8 +318,11 @@ def summary(root,prior,parents,source,mt,docs,rplan,c):
             for parent in {w["parent"] for w in common}:
                 ix=[i for i,w in enumerate(common) if w["parent"]==parent]
                 pm.append(average([scores[m][i] for i in ix]))
+            available=[w for w in eligible if w["id"] in refs]
             g["models"][m]={"complete_windows":len(eligible),"common_reference_overlap":average(scores[m]),
-                "parent_macro_overlap":average(pm),"parents_scored":len(pm)}
+                "own_reference_scored_windows":len(available),
+                "own_reference_overlap":average([reference_metrics(window_output(w,mt[m]),refs[w["id"]]) for w in available]),
+                "parent_macro_overlap":average(pm),"parent_overlap_range":parent_range(pm),"parents_scored":len(pm)}
         if rplan:
             picked={i["window_id"] for i in rplan["requests"] if i["kind"]=="natural" and i["request"]["direction"]==lang+"-en"}
             g["reason_windows"]=len(picked);g["reasoners"]={}
@@ -345,13 +352,23 @@ def summary(root,prior,parents,source,mt,docs,rplan,c):
                 g["reasoners"][model]={"decisions":dict(counts),"reference_scored_windows":len(scores0),
                     "control_overlap":average(scores0),"challenger_overlap":average(scores1),"illustrative_delivery_overlap":average(scores2),
                     "delivery_vs_control_proxy":paired(scores0,scores2)}
+            agree=Counter()
+            for i in rplan["requests"]:
+                if i["kind"]!="natural" or i["request"]["direction"]!=lang+"-en":continue
+                a,b=(decision(i,rows[m].get(i["id"],{})) for m in REASONERS)
+                if a is not None and b is not None:
+                    agree[i["mode"]+"_both_valid"]+=1
+                    agree[i["mode"]+"_agree"]+=int(a==b)
+            g["matched_reasoner_agreement"]=dict(agree)
         groups[lang]=g
     return {"schema":"nemovox-c11-summary/v1","source_plan_sha256":digest(source),
             "reference_availability":refstats,"core_temporal_coverage_ms":temporal,
             "reason_plan_sha256":digest(rplan) if rplan else None,
             "reason_coverage":rplan["coverage"] if rplan else {},"groups":groups,"reasoner_stages":stages,
             "translation_stages":{m:{"receipt_set_sha256":digest(docs[m]) if docs[m] else None,
-                  "states":dict(Counter(r["state"] for r in mt[m].values())),"wall_s":docs[m]["wall_s"] if docs[m] else None,
+                  "states":dict(Counter(mt[m].get(i["id"],{}).get("state",
+                      "attempted_unknown" if (root/m/"attempt.json").exists() else "not_attempted") for i in source["requests"])),
+                  "wall_s":docs[m]["wall_s"] if docs[m] else None,
                   "failure_kind":docs[m]["batch_failure_kind"] if docs[m] else None,
                   "operational":operational_projection(list(mt[m].values()))} for m in TRANSLATORS},
             "semantic_assessment":"NOT_ASSESSED","source_fidelity":"UNESTABLISHED",
