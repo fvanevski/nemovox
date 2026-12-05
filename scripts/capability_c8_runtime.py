@@ -33,7 +33,12 @@ def c8_contract():
     return json.loads(CONTRACT.read_text(encoding="utf-8"))
 
 def messages(req):
-    return [{"role":"system","content":SYSTEM},{"role":"user","content":canonical(req).decode()}]
+    instruction=SYSTEM
+    if "source_context" in req:
+        require(isinstance(req["source_context"],dict) and set(req["source_context"])=={"before","after"}
+                and all(isinstance(v,str) for v in req["source_context"].values()),"source_context_shape")
+        instruction+=" The source_context before/after fields provide surrounding source dialogue only. Translate only the target owners when judging the alternatives; do not demand translation of the context."
+    return [{"role":"system","content":instruction},{"role":"user","content":canonical(req).decode()}]
 
 def choice_result(req,content):
     if not isinstance(content,str):

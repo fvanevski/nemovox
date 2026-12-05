@@ -171,14 +171,18 @@ class OwnedUnit:
 def cgroup_stats(group):
     if not group:return None
     p=cg_path(group)
+    def number(name):
+        try:return int((p/name).read_text())
+        except (OSError,ValueError):return None
     try:
-        mem=int((p/"memory.current").read_text())
-        peak=int((p/"memory.peak").read_text()) if (p/"memory.peak").exists() else None
         io=(p/"io.stat").read_text().splitlines()
         vals=[int(k.split("=")[1]) for l in io for k in l.split()[1:] if k.startswith("rbytes=")]
-        return {"memory_current_bytes":mem,"memory_peak_bytes":peak,"io_read_bytes":sum(vals) if vals else None,
-                "members":len(members(group))}
-    except (OSError,ValueError,IndexError):return None
+        read=sum(vals) if vals else None
+    except (OSError,ValueError,IndexError):read=None
+    try:n=len(members(group))
+    except (OSError,ValueError):n=None
+    return {"memory_current_bytes":number("memory.current"),"memory_peak_bytes":number("memory.peak"),
+            "io_read_bytes":read,"members":n}
 
 class QwenSampler(C7Sampler):
     def __init__(self,path,baseline,unit):
@@ -201,7 +205,10 @@ class QwenSampler(C7Sampler):
         def peak(key):
             return max((v[key] for v in values if v[key] is not None),default=None)
         write_private(self.path.parent/"host-telemetry.json",{"cgroup_samples":len(values),
-            "total_samples":len(self.rows),"sampled_memory_current_peak_bytes":peak("memory_current_bytes"),
+            "total_samples":len(self.rows),
+            "metric_sample_counts":{k:sum(v[k] is not None for v in values) for k in
+                ("memory_current_bytes","memory_peak_bytes","io_read_bytes","members")},
+            "sampled_memory_current_peak_bytes":peak("memory_current_bytes"),
             "kernel_cgroup_memory_peak_observed_bytes":peak("memory_peak_bytes"),
             "sampled_cgroup_read_bytes_peak":peak("io_read_bytes"),"sampled_member_count_peak":peak("members"),
             "memory_is_cgroup_charge_not_rss":True,"io_is_cgroup_accounting_not_physical_ssd_latency":True})

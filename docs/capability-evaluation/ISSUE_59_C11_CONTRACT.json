@@ -1,0 +1,39 @@
+{
+  "schema": "nemovox-issue59-c11/v1",
+  "prior_head": "c3422b536f2cf4e3c661fe599986b8225ab1cd2c",
+  "c10": {
+    "archive_bytes": 11772,
+    "archive_sha256": "a366bb0b97ef8b0dff4c37bb12cfb99b6840cea44d24b204f88be245a87e8e03",
+    "inventory_sha256": "45bd881c940dcabb7a86e9d4d01dc6e34da16b6d968ee212f4047b472c5bc1b4",
+    "roster_sha256": "2944bf10e4ca46de63df7a692a7650227ba08eb22a7aa6d0d5faf0f864eb8e59",
+    "validation_sha256": "cc6d2d1b3807b999e4e121250be5a6708f1babac60c06d2da1b16910840d606d",
+    "holdout_sha256": "266c4d8691f298f05c822505b78599ad37fbf7a8d5181157ae9b7712d607c493",
+    "extraction_sha256": "1d6299a00703ef502f85f89ae09f54ac593dfdadadbec2d1bed457864f77b3f9"
+  },
+  "controls": {
+    "inventory_sha256": "73de5104c45813990fcb7efb1a074eaea22dbf7813a810ba8631437cff805eb2",
+    "resources_sha256": "71a7f7def9adecfbc65ff6306308e20a82a1f0d27a52b2d07560bbc76a03a2b8",
+    "metadata_sha256": "491873e8dd3c639119b8761fdf801b55f57ab3fd6dce5b1e944755ea78003cca"
+  },
+  "policy": {
+    "scope": "validation-designated private reference diagnostic only, not #58 evaluation admission; exact specimen commitments and independent semantic/recording/exposure clearance absent; no holdout semantic access or hosted assessment, no new models or ASR; local processing authority required",
+    "languages": [
+      "ja",
+      "zh",
+      "fr"
+    ],
+    "parents": 9,
+    "windows": 90,
+    "max_chunk_chars": 300,
+    "max_chunks_per_window": 6,
+    "max_translation_requests": 540,
+    "max_context_chars": 600,
+    "reason_pairs_per_parent": 4,
+    "seed": "nemovox-59-c11-v1",
+    "translation": "source cue preserving greedy chunks, no target-driven sampling, no invented cue allocation; full-window concatenate successful chunks only; chunk boundaries not linguistic truth",
+    "reasoning": "same fixed Riva/PLaMo alternatives, source-only deterministic selection of differing complete windows, at most four per parent; both orders in both context conditions; source context preceding/following only, no English reference; preserve control unless two context orders select PLaMo; illustrative delivery policy not production authority",
+    "metrics": "reference token/character ngram multiset F1 (existing C7), common subset, paired wins/losses/ties, parent macro/range, provisional overlap only; no semantic accuracy, statistical significance, promotion or calibrated confidence",
+    "language": "subtitle-based translation direction is provisional; zh remains Chinese-tagged, not verified Mandarin; source fidelity, semantic correspondence, provenance and exposure unestablished; no broad ASR or source-language verification campaign",
+    "holdout": "retain C10 parent/window commitment only; no holdout specimen materialization or execution in this release; distinct external admission and operator decision before any future access"
+  }
+}
