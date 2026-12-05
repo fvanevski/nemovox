@@ -132,12 +132,11 @@ otherwise imply automatic mechanism rejection.
 ## Workspace Boundaries
 - This repository (normally `/workspace/nvidia-transcribe`, but isolated worktrees are supported) is the Nemovox development workspace. Recording recognition uses the local MOSS native-event worker, configured by role.
 - **Do not modify `/workspace/pyannote`** or install dependencies into `/workspace/pyannote/.venv`. Treat `/workspace/pyannote` and its outputs as read-only reference material.
-- **Do not modify, move, rename, or redownload** the local checkpoint at `/workspace/models/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-NVFP4`.
 
 ## Local GPU & Runtime Boundaries
 - Host GPU: single NVIDIA RTX 5090 (32 GB VRAM, Blackwell sm_120).
 - Do not stop, restart, or unload external GPU services automatically. Check `nvidia-smi` before GPU runs.
-- Use the repository's dedicated interpreter for orchestration and isolated worker interpreters for MOSS, Riva and optional CPU acoustic assessment. Admit the exact model assets, code, runtime and device; never download implicitly or substitute CPU for CUDA.
+- Use the repository's dedicated interpreter for orchestration and isolated workers for MOSS, selected specialist MT, explicit legacy Riva and optional CPU acoustic assessment. Admit the exact model assets, code, runtime and device; never download implicitly or substitute CPU for CUDA.
 - MOSS performs a recording-level request; explicit spoken language is required. Do not invent lexical timestamps or speaker identities. No automatic smaller-window retry.
 
 ## Provenance & Evaluation Rules
@@ -157,3 +156,7 @@ otherwise imply automatic mechanism rejection.
 ## Native dialogue and source assessment
 
 MOSS is the normal recording backend. Assess event coverage, including both recording boundaries, without equating uncovered time with omitted speech. Optional CPU speech activity is investigative evidence, not a correction or speaker authority. Preserve coherent native events; acquire additional acoustic evidence only when justified by material uncertainty. Configured source recovery retains immutable native observations and separately admits conservative interpreted occurrences before translation. See docs/source-reconstruction/SOURCE_RECOVERY.md; separation remains experimental until independently qualified.
+
+### Selected translation architecture
+
+The default CLI/Studio candidate uses Hy-MT3 FP8 for French, Japanese and Chinese to English, with one batched PLaMo NVFP4 fallback only for objectively failed required generation. Qwen4/NInfer owns contextual review through native Messages; preserve source, occurrence, speaker, timing and modality authority. The exact selected assets and execution settings are in `selected_models.py`. Keep legacy Riva and review controls available explicitly until fresh integrated acceptance and separate deployment authorization. No automatic legacy substitution, speculative confidence routing, model acquisition or indefinite tuning. Preserve actual MT receipts and their batch bindings on continuation and offline rerender. Independent material semantic assessment remains a release gate.

@@ -3,7 +3,9 @@
 Use `configs/model-resources.example.json` as the template for an ignored local JSON file (select via `NEMOVOX_MODEL_RESOURCES` or CLI `--model-resources`). Default local paths require actual provisioning. Registry roles bind named resources; inspect actual checkpoint, runtime and device before inference.
 
 - `asr`: `moss_events`, model identifier, checkpoint_path, worker_python, device cuda:0. No endpoint or CTC overrides. Select a configured worker using --asr-resource.
-- `riva_translation`: `riva_worker`, local checkpoint_path, worker_python, device cuda:0.
+- `primary_translation`: `hy_mt3_worker`; `fallback_translation`: `plamo_worker`; both require their exact model/revision directory, worker interpreter, `cuda:0`, and the authenticated private `manifest_path`.
+- `specialist_review`: `ninfer_qwen4` with exact loopback endpoint `http://127.0.0.1:8001/v1` and served identity `chat`.
+- `riva_translation` (explicit legacy/control): `riva_worker`, local checkpoint_path, worker_python, device cuda:0.
 - `source_refinement`, `text_translation`, `translation_review`: named `openai_chat` endpoint/model resources; optional api_key_env. Source refinement is only an explicit imported-contract operation, not native recognition.
 - Optional `speech_activity`: `firered_aed`, model identifier, local checkpoint_path, worker_python, explicit cpu. No default binding.
 - Optional `source_overlap`: `pyannote_powerset`, local segmentation checkpoint file and explicit CPU worker.
@@ -95,3 +97,7 @@ and status, without invented coordinates or literal subtitle text. A positive/co
 frame defeats a contradictory interval absence for rendering. No new source timing or speaker
 authority is implied. Review context uses immutable sampled/interval inputs and actual
 current-run receipts, not mutable self-generated frame facts from a previous run.
+
+## Selected route admission
+
+`src/nvidia_transcribe/selected_models.py` pins the admitted revisions, artifact manifest digests, installed package versions, settings, Qwen4 binary/config/checkpoint file identities and the diagnostic evidence head. Reuse the exact retained C7/C8 `candidate_metadata.json` (SHA-256 `491873e8dd3c639119b8761fdf801b55f57ab3fd6dce5b1e944755ea78003cca`) as a private 0600 `specialist-admission.local.json`; set both specialist resources to its actual path. No new model download, metadata regeneration, package install or installed vLLM modification is needed. The private exact-preimage Hy graph compatibility overlay is admitted only with its numerical/overflow proof. PLaMo uses the selected 256-token cap; it is invoked once only for collected objectively failed generation, never after an ownership or process failure. If a required occurrence remains incomplete, preserve receipts and fail the job. Successful primary text is never replaced by fallback. Fresh translation explicitly discards previous attempts; normal continuation reuses exact accepted receipts. The selected Qwen4 role rejects text URL/model/review/visual overrides on required active review. Explicit legacy routes retain the older bindings and resource options. Qwen4 binary-to-source provenance remains unverified; actual binary and configuration bytes are pinned. Release requires integrated semantic and operational qualification, not merely local file presence.

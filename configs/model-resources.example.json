@@ -18,6 +18,27 @@
       "checkpoint_path": "/workspace/models/MOSS-Transcribe-Diarize",
       "worker_python": "/workspace/nvidia-transcribe/.venv-moss/bin/python",
       "device": "cuda:0"
+    },
+    "hy_mt3_local": {
+      "adapter": "hy_mt3_worker",
+      "model": "tencent/Hy-MT3-7B-FP8",
+      "checkpoint_path": "/workspace/models/tencent/Hy-MT3-7B-FP8/890a023b5ab94a5be510892d68ea2de81865fffd",
+      "worker_python": "/workspace/nvidia-transcribe/.venv/bin/python",
+      "device": "cuda:0",
+      "manifest_path": "/workspace/nvidia-transcribe/configs/specialist-admission.local.json"
+    },
+    "plamo_local": {
+      "adapter": "plamo_worker",
+      "model": "pfnet/plamo-3-translate-8b-NVFP4",
+      "checkpoint_path": "/workspace/models/pfnet/plamo-3-translate-8b-NVFP4/ed1f11e7d18e99df250edf95efbb1b69a35fdec0",
+      "worker_python": "/workspace/nvidia-transcribe/.venv/bin/python",
+      "device": "cuda:0",
+      "manifest_path": "/workspace/nvidia-transcribe/configs/specialist-admission.local.json"
+    },
+    "qwen4_local": {
+      "adapter": "ninfer_qwen4",
+      "endpoint": "http://127.0.0.1:8001/v1",
+      "model": "chat"
     }
   },
   "roles": {
@@ -25,6 +46,9 @@
     "source_refinement": "text_local",
     "text_translation": "text_local",
     "translation_review": "text_local",
-    "riva_translation": "riva_local"
+    "riva_translation": "riva_local",
+    "primary_translation": "hy_mt3_local",
+    "fallback_translation": "plamo_local",
+    "specialist_review": "qwen4_local"
   }
 }

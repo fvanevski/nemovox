@@ -200,7 +200,7 @@ def test_interrupted_job_persistence_and_contract_media(tmp_path: Path, monkeypa
             assert c.get("/api/jobs/" + ("c" * 32)).json()["state"] == "complete"
             assert len(c.get("/api/jobs").json()) == 3
 
-            r1 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_ok)}, "task": "subtitles"})
+            r1 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_ok)}, "task": "subtitles", "options": {"translator": "openai_chat"}})
             assert r1.status_code == 202
             j1 = r1.json()["id"]
             assert c.get(f"/api/jobs/{j1}/media").status_code == 200
@@ -211,7 +211,7 @@ def test_interrupted_job_persistence_and_contract_media(tmp_path: Path, monkeypa
             art_names = {x["name"] for x in c.get(f"/api/jobs/{j1}/artifacts").json()}
             assert {"transcript.txt", "recording.contract.json"}.issubset(art_names)
 
-            r2 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_bad)}, "task": "subtitles"})
+            r2 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_bad)}, "task": "subtitles", "options": {"translator": "openai_chat"}})
             assert r2.status_code == 202
             assert c.get(f"/api/jobs/{r2.json()['id']}/media").status_code == 404
     finally:
@@ -829,3 +829,24 @@ def test_new_media_requires_explicit_language(client):
     rejected = c.post("/api/jobs", json={"source": source, "task": "transcription"})
     assert rejected.status_code == 422
     assert "language" in rejected.json()["detail"].lower()
+
+def test_selected_studio_admission_and_language_boundary(client, monkeypatch):
+    c, media, _, _ = client
+    calls = []
+    from nvidia_transcribe.model_resources import load_model_resources
+    registry = load_model_resources(environ={})
+    class Registry:
+        def resolve(self, role, **kwargs):
+            calls.append((role, kwargs))
+            return registry.resolve(role)
+    monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: Registry())
+    src={"kind":"path","value":str(media/"sample.webm")}
+    assert c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ja"}}).status_code==202
+    assert [role for role, _ in calls]==["primary_translation","fallback_translation","specialist_review"]
+    assert all(kw=={"require_local_paths":True} for _,kw in calls)
+    calls.clear()
+    unsupported=c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ko"}})
+    assert unsupported.status_code==422
+    assert calls==[]
+    assert c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ko","translator":"riva"}}).status_code==202
+    assert calls==[("riva_translation",{"require_local_paths":True})]
