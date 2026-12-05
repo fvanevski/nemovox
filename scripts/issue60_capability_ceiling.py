@@ -165,10 +165,18 @@ def freeze(args, v24):
     p.check(len(systems) == 1, "v24_common_comparator_prompt")
     full = {lang: {} for lang in LANGUAGES}
     for case in proposals:
-        for u,t in zip(case["units"],case["targets"],strict=True):
-            p.check(u["owner"] == t["utterance_id"] and u["owner"] not in full[case["language"]],
-                    "all_source_entries")
-            full[case["language"]][u["owner"]] = t
+        retained=payload(case)["target_utterances"]
+        targets=[]
+        for u,t in zip(case["units"],retained,strict=True):
+            p.check(u["owner"] == t["utterance_id"] and u["owner"] not in full[case["language"]]
+                    and t["source_text"]==u["row"]["source_text"],"all_source_entries")
+            # v24 strips only machine_translation in source-only proposal
+            # rows. Restore it from authenticated immutable primary MT,
+            # not any post-review source/evidence metadata in final rows.
+            target={**t,"machine_translation":u["row"]["machine_translated_text"]}
+            full[case["language"]][u["owner"]]=target
+            targets.append(target)
+        case["targets"]=targets
     changed = {}
     for stage, cases in (("proposal", proposals),("frozen",comparison["cases"])):
         for case in cases:
@@ -181,6 +189,15 @@ def freeze(args, v24):
             "adjacent_manifest_sha256":adjacent_sha,"changes":changed,"seed":SEED,
             "common_cap":args.high_budget+16384,"high_budget":args.high_budget,"escalation_cap":ESC_CAP,
             "escalation_budget":ESC_BUDGET}
+
+
+def restore_primary(rows, all_source_entries):
+    restored=[]
+    for row in rows:
+        entry=all_source_entries[row["utterance_id"]]
+        p.check(row["source_text"]==entry["source_text"],"neighbor_source_binding")
+        restored.append({**row,"machine_translation":entry["machine_translation"]})
+    return restored
 
 
 def make_integrated(case, result, system, all_source_entries, v24):
@@ -214,6 +231,8 @@ def make_integrated(case, result, system, all_source_entries, v24):
         "recording_context","advisory_discourse_terms","advisory_scene_observations",
         "caption_context","context_before","context_after","operator_translation_examples",
         "glossary_characters","glossary_terms","series_notes")}
+    comp["context_before"]=restore_primary(comp["context_before"],all_source_entries)
+    comp["context_after"]=restore_primary(comp["context_after"],all_source_entries)
     comp.update(source_language=case["language"],
         comparisons=[{"utterance_id":uid,
                       "source_and_original":next(t for t in targets if t["utterance_id"]==uid),

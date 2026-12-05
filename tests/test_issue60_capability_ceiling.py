@@ -92,3 +92,10 @@ def test_context_bound_includes_full_wire_not_only_source_rows():
     assert c.capacity_bound(case,controls,cap,8192)==len(
         json.dumps(body,ensure_ascii=False,separators=(",",":")).encode("utf-8"))+8192
 
+def test_restore_primary_preserves_retained_neighbor_evidence():
+    original={"utterance_id":"a","source_text":"source","accepted_source_context":{"original":True}}
+    final={"utterance_id":"a","source_text":"source","machine_translation":"primary",
+           "accepted_source_context":{"later":True}}
+    restored=c.restore_primary([original],{"a":final})
+    assert restored==[{**original,"machine_translation":"primary"}]
+    assert "machine_translation" not in original
