@@ -61,3 +61,19 @@ def test_order_probe_cannot_be_selected_as_finalist():
     assert s.finalist(scores) is None
     scores["A1"]["eligible"]=True
     assert s.finalist(scores)=="A1"
+
+
+def test_effective_dflash_not_config_only(tmp_path):
+    import pytest
+    path=tmp_path/"native.jsonl"
+    event={"event":"server_start","engine":{"speculative_backend":"dflash2",
+          "speculative_length_policy":"adaptive","speculative_draft_window":7,
+          "proposal_head":"full","device":0,"vision":True,"max_concurrency":1,
+          "max_context":262144}}
+    path.write_text(json.dumps(event)+"\n")
+    assert s.effective_dflash(path,262144)["engine"]["speculative_backend"]=="dflash2"
+    event["engine"]["speculative_backend"]="mtp"
+    path.write_text(json.dumps(event)+"\n")
+    with pytest.raises(p.InvariantError,match="effective_dflash2_startup"):
+        s.effective_dflash(path,262144)
+

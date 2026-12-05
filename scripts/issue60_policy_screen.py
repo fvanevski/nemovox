@@ -71,6 +71,8 @@ def strings(value):
 def trim_context(payload):
     """Subtract only distant uncited global rows. Keep all detailed evidence."""
     rc = payload["recording_context"]
+    if rc["coverage"] != "complete":
+        return 0  # Do not mistake a bounded projection for full source ordinals.
     ids = [row[rc["columns"].index("id")] for row in rc["dialogue"]]
     p.check(len(ids) == len(set(ids)), "unique_recording_ids")
     blocks = payload["ordered_passage"]
@@ -200,7 +202,8 @@ def proposal_cases(args, v24):
                 p.check(diag["reasoning_effort_sent"]=="xhigh" and diag["thinking_budget_sent"]==2048
                         and diag["completion_attempts"][0]["max_tokens"]==8192,"historic_proposer_controls")
                 payload=json.loads(request["messages"][-1]["content"])
-                p.check(payload["source_language"]==lang,"proposal_language")
+                p.check(request["messages"][0]["content"].startswith(
+                    f"Interpret and translate {lang} dialogue into en."),"proposal_language")
                 targets=[]
                 units=[]
                 for target in payload["target_utterances"]:
@@ -237,7 +240,8 @@ def proposal_cases(args, v24):
 
 
 def proposal_projection(case, response, v24, glossary):
-    p.check((response.get("choices") or [{}])[0].get("finish_reason")=="stop","incomplete_proposal")
+    if (response.get("choices") or [{}])[0].get("finish_reason")!="stop":
+        raise ValueError("incomplete_proposal")
     entries=v24._native_proposals(response,case["targets"],require_advisory=True,
         allow_evidence=case["allow_evidence"],reference_ids=case["reference_ids"],allow_visual=case["allow_visual"])
     # No nomination is executed or admitted as factual evidence.
@@ -327,6 +331,27 @@ def proposal_assessment(out, frozen, results):
     p.write(out/"proposal-mapping-local-only.json",{"assessment_sha256":p.sha_file(path),"mapping":mapping})
 
 
+def effective_dflash(log, context_limit):
+    """Verify native startup, not just the operator's requested TOML."""
+    starts=[]
+    for line in log.read_text(encoding="utf-8").splitlines():
+        try:
+            event=json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("event")=="server_start":
+            starts.append(event)
+    p.check(len(starts)==1,"unique_native_startup")
+    engine=starts[0]["engine"]
+    expected={"speculative_backend":"dflash2","speculative_length_policy":"adaptive",
+              "speculative_draft_window":7,"proposal_head":"full","device":0,
+              "vision":True,"max_concurrency":1}
+    p.check(all(engine.get(k)==v for k,v in expected.items()),"effective_dflash2_startup")
+    p.check(context_limit<=engine["max_context"],"native_context_limit")
+    return {"event_sha256":digest(starts[0]),"engine":{k:engine[k] for k in expected},
+            "max_context":engine["max_context"]}
+
+
 def run(args,frozen,v24):
     registry=load_model_resources(args.resources)
     resource=registry.resolve("specialist_review",require_local_paths=True)
@@ -341,6 +366,7 @@ def run(args,frozen,v24):
     native_cleanup=specialist_runtime._cleanup
     native_scratch=specialist_runtime.scratch
     native_roots=[]
+    startup=None
     def observe_scratch(kind):
         root=native_scratch(kind)
         if kind=="q4":
@@ -360,6 +386,19 @@ def run(args,frozen,v24):
     repeats={}
     runtime=None
     rng=random.Random(ORDER_SEED)
+    def acquire_one(client,case,k,directory,controls,projector=None):
+        nonlocal startup
+        result=p.run_one(client,case,k,directory,v24,glossary,args.context_limit,
+                        native_roots,controls=controls,projector=projector)
+        p.check(len(native_roots)==1,"unique_owned_session")
+        if startup is None:
+            startup=effective_dflash(native_roots[0]/"requests-private.jsonl",args.context_limit)
+            p.write(out/"effective-runtime.json",startup)
+        native=result.get("native",{})
+        if native.get("status")=="VERIFIED":
+            spec=native.get("speculative")
+            p.check(isinstance(spec,dict) and spec.get("backend")=="dflash2","actual_dflash2_request")
+        return result
     try:
         with patch.object(specialist_runtime,"_cleanup",retain),patch.object(specialist_runtime,"scratch",observe_scratch):
             with managed_text_client(lifecycle,resource,timeout_s=600.,wire_protocol="ninfer_messages") as client:
@@ -389,13 +428,17 @@ def run(args,frozen,v24):
                         continue
                     p.check(digest(transformed["messages"])==frozen["variants"][f'{k}:{case["id"]}']["message_sha256"],
                             "frozen_comparator_treatment")
-                    results[k].append(p.run_one(client,transformed,k,out/f"compare-{i:02d}",
-                        v24,glossary,args.context_limit,native_roots,controls=COMPARATOR[k]))
+                    results[k].append(acquire_one(client,transformed,k,out/f"compare-{i:02d}",COMPARATOR[k]))
                 scores={}
                 for k,runs in results.items():
                     score=p.score(runs,results["K1"])
                     actual=[r for r in runs if not r.get("reused_unchanged")]
                     score["changed_requests"]=len(actual)
+                    score["unchanged_reused_requests"]=len(runs)-len(actual)
+                    score["actual_native_forced_calls"]=sum(
+                        r.get("native",{}).get("forced_close") is True for r in actual)
+                    score["actual_native_verified_calls"]=sum(
+                        r.get("native",{}).get("status")=="VERIFIED" for r in actual)
                     score["native_complete"]=all(r.get("native",{}).get("status")=="VERIFIED" for r in actual)
                     score["matched_k0"]=p.score(runs,results["K0"])
                     score["eligible"]=bool(score["eligible"] and score["matched_k0"]["eligible"] and
@@ -411,8 +454,7 @@ def run(args,frozen,v24):
                         transformed,exercised=comparator_case(case,k)
                         # Repeat the full predeclared request even if B2 is a
                         # no-op: explicitly same-orientation noise control.
-                        repeats[k].append(p.run_one(client,transformed,k,out/f"repeat-{k}-{i}",
-                            v24,glossary,args.context_limit,native_roots,controls=COMPARATOR[k]))
+                        repeats[k].append(acquire_one(client,transformed,k,out/f"repeat-{k}-{i}",COMPARATOR[k]))
                 p.write(out/"comparator-repeats.json",{k:p.repeat_comparison(results[k],runs)
                         for k,runs in repeats.items()})
                 p.write(out/"order-probe.json",p.repeat_comparison(results["K1"],results["B4"]))
@@ -427,10 +469,22 @@ def run(args,frozen,v24):
                     transformed=proposal_case(case,k)
                     p.check(digest(transformed["messages"])==frozen["variants"][f'{k}:{case["id"]}']["message_sha256"],
                             "frozen_proposal_treatment")
-                    generated[k].append(p.run_one(client,transformed,k,out/f"proposal-{i:02d}",
-                        v24,glossary,args.context_limit,native_roots,controls=PROPOSER[k],
-                        projector=proposal_projection))
+                    generated[k].append(acquire_one(client,transformed,k,out/f"proposal-{i:02d}",
+                        PROPOSER[k],projector=proposal_projection))
                 proposal_assessment(out,frozen,generated)
+                actual=[r for runs in [*results.values(),*repeats.values(),*generated.values()]
+                        for r in runs if not r.get("reused_unchanged")]
+                counts=[r["native"]["speculative"] for r in actual
+                        if r.get("native",{}).get("status")=="VERIFIED"]
+                p.write(out/"speculation-summary.json",{
+                    "verified_calls":len(counts),"actual_calls":len(actual),
+                    "rounds":sum(v.get("rounds",0) for v in counts),
+                    "proposed_tokens":sum(v.get("proposed_tokens",0) for v in counts),
+                    "accepted_tokens":sum(v.get("accepted_tokens",0) for v in counts),
+                    "committed_draft_tokens":sum(v.get("committed_draft_tokens",0) for v in counts),
+                    "fallback_steps":sum(v.get("fallback_steps",0) for v in counts),
+                    "bypass_steps":sum(v.get("bypass_steps",0) for v in counts),
+                    "active_speculation_observed":any(v.get("rounds",0)>0 for v in counts)})
     finally:
         p.write(out/"lifecycle.json",{"runtime":runtime,"selected_stages":lifecycle.selected_stages})
         p.write(out/"comparator-results-private.json",{"first":results,"repeats":repeats})
