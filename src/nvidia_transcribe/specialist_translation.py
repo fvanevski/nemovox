@@ -18,20 +18,21 @@ RECEIPT_SCHEMA="specialist-mt-receipt/v1"
 FAILED=frozenset({"length","invalid_text","context_overflow"})
 
 def direction(source,target):
-    s=(source or "").strip().lower().replace("_","-")
-    aliases={"french":"fr","japanese":"ja","mandarin":"zh","chinese":"zh","zh-cn":"zh","zh-hans":"zh"}
-    s=aliases.get(s,s)
+    from nvidia_transcribe.contract import normalize_language_code
+    s=normalize_language_code(source)
+    s={"zh-cn":"zh","zh-hans":"zh"}.get(s,s)
     require(target.strip().lower() in {"en","english"} and s in LANGUAGES,
             "Selected specialist MT is admitted only for French, Japanese and Chinese to English; choose an explicit supported legacy route for other directions")
     return s+"-en"
 
 def native_source(row):
-    return str(row.get("refined_text") or row.get("source_text") or "").strip()
+    return str(row.get("refined_text") or "").strip() or str(row.get("source_text") or "").strip()
 
 def source_binding(row):
     # No source/owner/timing changes from the MT adapter.
     return {**connected_units.observation(row),"mt_source":native_source(row),
             "source_unit_ids":row.get("source_unit_ids"),"occurrence_span_ids":row.get("occurrence_span_ids"),
+            "recognized_turn_ids":row.get("recognized_turn_ids"),
             "accepted_context":current_row_context(row)}
 
 def make_request(uid,text,lang,examples):
@@ -141,12 +142,13 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
         "fallback":fallback.fingerprint(),"language":lang,"glossary":glossary.digest(),
         "connected_hypotheses":config.connected_hypotheses})
     path=Path(checkpoint_path) if checkpoint_path else None
-    cache={}
+    cache={};batch_records={}
     if resume and path and path.is_file():
         doc=json.loads(path.read_text(encoding="utf-8"))
         if doc.get("schema")==SCHEMA and doc.get("signature")==signature:
             require(isinstance(doc.get("items"),dict),"specialist_checkpoint_shape")
             cache=dict(doc["items"])
+            batch_records=dict(doc.get("batches") or {})
     items={};joints={};examples_by_uid={}
     def add(uid,req,binding,required):
         require(uid not in items,"specialist_duplicate_request")
@@ -173,14 +175,18 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
     for item in items.values():
         if item["key"] in cache:
             entry=cache[item["key"]]
-            validate_entry(item,entry);entries[item["id"]]=entry
+            validate_entry(item,entry)
+            for attempt in entry["attempts"]:
+                key=attempt["runtime"]["batch_sha256"]
+                require(key in batch_records and digest(batch_records[key])==key,"specialist_cached_batch_receipt")
+            entries[item["id"]]=entry
     cache_hits=len(entries);batches=[];started=time.monotonic()
 
     def save():
         # Save after each complete owned batch. Failed/length receipts remain
         # evidence; no silent repeat of an attempted terminal fallback.
         for uid,entry in entries.items():cache[items[uid]["key"]]=entry
-        atomic_private(path,{"schema":SCHEMA,"signature":signature,"items":cache})
+        atomic_private(path,{"schema":SCHEMA,"signature":signature,"items":cache,"batches":batch_records})
 
     def execute(resource,selected):
         if not selected:return
@@ -195,6 +201,7 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
             entry={"request":item["request"],"binding":item["binding"],"attempts":attempts}
             validate_entry(item,entry);completed[item["id"]]=entry
         entries.update(completed)
+        batch_records[digest(batch)]=batch
         batches.append({"adapter":resource.adapter,"request_count":len(selected),
             "wall_s":batch["wall_s"],"batch_load_s":batch["batch_load_s"],"batch_infer_s":batch["batch_infer_s"],
             "sampled_owned_peak_mib":batch["sampled_owned_peak_mib"],"sample_count":batch["sample_count"],
@@ -235,13 +242,22 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
         "fallback_occurrences":sum(results[uid]["adapter"]=="plamo_worker" for uid,i in items.items() if i["required"]),
         "connected_candidate_count":sum(results[cid] is not None for cid in joints),
         "connected_candidates_unavailable":sum(results[cid] is None for cid in joints),
-        "batches":batches,"elapsed_s":time.monotonic()-started}
+        "batches":batches,"retained_batch_receipts":{key:batch_records[key] for key in sorted({
+            a["runtime"]["batch_sha256"] for entry in entries.values() for a in entry["attempts"]})},
+        "elapsed_s":time.monotonic()-started}
     validate_translated_rows(out,result)
     return out,result
 
 def validate_translated_rows(rows,summary):
     """Offline validation of actual MT receipt lineage; no local assets needed."""
     if summary.get("backend")!="specialist" or summary.get("status")=="bypassed_same_language":return
+    batch_records=summary["retained_batch_receipts"]
+    require(isinstance(batch_records,dict) and all(digest(batch)==key for key,batch in batch_records.items()),
+            "specialist_retained_batch_digest")
+    def check_batches(entry):
+        for attempt in entry["attempts"]:
+            rt=attempt["runtime"];batch=batch_records.get(rt["batch_sha256"])
+            require(batch is not None and batch_receipt(attempt["adapter"],batch)==rt,"specialist_retained_batch_binding")
     lang=summary["lang_pair"]
     require(lang in {x+"-en" for x in LANGUAGES},"specialist_retained_direction")
     seen=set()
@@ -252,7 +268,14 @@ def validate_translated_rows(rows,summary):
         require(row["mt_receipt_sha256"]==digest(entry) and req["direction"]==lang
                 and req["owners"]==[{"id":uid,"source":native_source(row)}]
                 and req["task"] in {"direct","contextual"},"specialist_retained_request")
-        selected=validate_entry({"id":uid,"request":req,"binding":source_binding(row)},entry)
+        binding=source_binding(row)
+        # Explicit viewing overlays may alter only geometry/English; retain the
+        # original observation-bound MT receipt rather than rewriting history.
+        if row.get("timestamp_provenance",{}).get("timing_source")=="viewing_validation_overlay":
+            original={**row,"source_start":row.get("raw_source_start"),"source_end":row.get("raw_source_end")}
+            binding=source_binding(original)
+        selected=validate_entry({"id":uid,"request":req,"binding":binding},entry)
+        check_batches(entry)
         require(selected is not None and row["machine_translated_text"]==selected["native"]["text"],
                 "specialist_retained_machine_translation")
     for indices in connected_units.groups(rows) if rows else []:
@@ -263,5 +286,6 @@ def validate_translated_rows(rows,summary):
         req=make_request(cid,candidate["joint_input"],lang,candidate["context_examples"])
         require(candidate["mt_receipt_sha256"]==digest(entry),"specialist_retained_joint_digest")
         selected=validate_entry({"id":cid,"request":req,"binding":binding},entry)
+        check_batches(entry)
         require(selected is not None and candidate["joint_mt"]==selected["native"]["text"]
                 and candidate["joint_input_tokens"]==selected["native"]["input_tokens"],"specialist_retained_joint_receipt")

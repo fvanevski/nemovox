@@ -44,6 +44,7 @@ def plamo_request(req, model):
 
 
 def native_request(adapter,req,model,cap):
+    require(adapter in ("hy_mt3_worker","plamo_worker"),"unsupported_specialist_adapter")
     native=(hy_mt3_request(req,model) if adapter=="hy_mt3_worker" else plamo_request(req,model))
     return {**native,"max_tokens":cap}
 

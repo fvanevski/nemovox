@@ -23,7 +23,6 @@ import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from pathlib import Path
 from typing import Iterator, Mapping
 
 from nvidia_transcribe.model_resources import ModelResource
@@ -188,6 +187,10 @@ class ModelLifecycle:
         self.lock_path = Path(lock_path or os.environ.get("NEMOVOX_LIFECYCLE_LOCK", default)).expanduser()
 
     @property
+    def selected_journal(self) -> Path:
+        return self.lock_path.with_name(self.lock_path.name+".selected.json")
+
+    @property
     def services(self) -> dict[str, OwnedService]:
         # Cached on first real acquisition/status inspection. Offline rerender
         # must not fail merely because a dormant service config is unavailable.
@@ -284,6 +287,11 @@ class ModelLifecycle:
 
                 signal.signal(signal.SIGTERM, _on_sigterm)
             try:
+                from nvidia_transcribe.owned_model_unit import recover_selected
+                try:
+                    recover_selected(self.selected_journal)
+                except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+                    raise ResourceLifecycleError("selected_orphan_recovery_unverified",type(exc).__name__) from exc
                 yield
             finally:
                 try:

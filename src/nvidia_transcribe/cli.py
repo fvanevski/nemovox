@@ -166,13 +166,16 @@ def main(argv: list[str] | None = None) -> int:
         translation_resource = registry.resolve("text_translation", resource_name=args.translation_resource, **text_overrides)
         specialist_resources={}
         if args.translator=="specialist":
+            if not args.re_render and not same_language and source_for_preflight is not None:
+                from nvidia_transcribe.specialist_translation import direction
+                direction(source_for_preflight,args.target_language)
             if not args.re_render and not same_language and args.translation_review!="off" and (
                     args.text_url is not None or args.text_model is not None or args.translation_review_resource is not None
                     or args.visual_inspection_resource is not None):
                 raise ResourceConfigError("Selected specialist review requires its exact Qwen4 resource; generic text overrides are not admitted")
             for role in ("primary_translation","fallback_translation"):
                 specialist_resources[role]=registry.resolve(role,require_local_paths=not args.re_render and not same_language)
-            review_resource=registry.resolve("specialist_review")
+            review_resource=registry.resolve("specialist_review", require_local_paths=not args.re_render and not same_language and args.translation_review!="off")
             visual_resource=review_resource
         else:
             review_resource = registry.resolve("translation_review", resource_name=args.translation_review_resource, **text_overrides)

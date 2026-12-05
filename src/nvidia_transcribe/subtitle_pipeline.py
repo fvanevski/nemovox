@@ -336,6 +336,15 @@ def generate_subtitles(
         else:
             _event("source_quality", "skipped", "Explicit skip or imported recording evidence")
         src_lang = contract.get("source_language") if native_source else cfg.source_language or contract.get("source_language")
+        if (cfg.translation.backend=="specialist" and cfg.translation_review.profile!="off"
+                and not is_english_source_to_english(src_lang,cfg.target_language)):
+            review_resource=(lifecycle_resources or {}).get("translation_review")
+            visual_resource=(lifecycle_resources or {}).get("visual_inspection",review_resource)
+            if (lifecycle is None or text_client is not None or review_resource is None
+                    or review_resource.adapter!="ninfer_qwen4" or visual_resource is None
+                    or visual_resource.fingerprint()!=review_resource.fingerprint()
+                    or cfg.translation_review.resource_fingerprint!=review_resource.fingerprint()):
+                raise ValueError("Selected specialist review requires the exact owned Qwen4 binding")
         raw_utterances = list(contract.get("utterances") or [])
 
         # The ordinary path preserves the ASR transcript unchanged. The
@@ -467,6 +476,9 @@ def generate_subtitles(
             "translation": trans_summary,
             "translation_review": review_summary,
         }
+        if cfg.translation.backend=="specialist":
+            from nvidia_transcribe.specialist_translation import validate_translated_rows
+            validate_translated_rows(translated_utts,trans_summary)
         review_failed = (cfg.translation_review.profile != "off"
                          and review_summary.get("status") == "completed_with_errors")
         if review_failed:
@@ -505,6 +517,8 @@ def generate_subtitles(
         overlaid_utts = translated_contract.get("utterances") or []
         connected_units.validate_selected_units(overlaid_utts,
             require_complete=(translated_contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA)
+        from nvidia_transcribe.specialist_translation import validate_translated_rows
+        validate_translated_rows(overlaid_utts,translated_contract.get("translation") or {})
         _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
         _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "raw_source_text", "source_text"))
         _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "refined_text", "source_text"))

@@ -5,6 +5,9 @@ occur within the caller's cooperative Nemovox lease.
 """
 from __future__ import annotations
 import os
+import json
+import stat
+import tempfile
 from pathlib import Path
 import re
 import shlex
@@ -85,13 +88,17 @@ def restored(before):
         time.sleep(.5)
 
 class OwnedUnit:
-    def __init__(self,root,kind,argv,cwd,*,runtime_max_s=18000):
+    def __init__(self,root,kind,argv,cwd,*,runtime_max_s=18000,journal=None,baseline=None):
         self.root=Path(root);self.argv=list(argv);self.cwd=str(cwd)
         require(kind in {"hy","plamo","qwen4"},"selected_unit_kind")
         self.unit=f"nemovox-{kind}-{uuid.uuid4().hex}.service"
         self.description="Nemovox owned "+self.unit
         self.group=None;self.invocation=None;self.submitted=False
         self.runtime_max_s=runtime_max_s
+        self.journal=Path(journal) if journal else None
+        self.baseline=baseline
+        self.owner_pid=os.getpid();self.owner_start=process_start(self.owner_pid)
+        self.boot_id=Path("/proc/sys/kernel/random/boot_id").read_text().strip()
 
     def owned(self,u):
         require(u.get("LoadState")=="loaded" and u.get("Transient")=="yes"
@@ -123,10 +130,13 @@ class OwnedUnit:
             "--property=RuntimeMaxSec="+str(self.runtime_max_s)+"s","--property=MemoryAccounting=yes",
             "--property=IOAccounting=yes","--property=StandardOutput=append:"+str(log),
             "--property=StandardError=inherit","--working-directory="+self.cwd,"--",*self.argv]
+        self.record(initial=True)
         self.submitted=True
         result=subprocess.run(argv,text=True,capture_output=True,timeout=45)
         require(result.returncode==0,"selected_unit_launch_failed")
         self.state()
+        require(self.group and self.invocation,"selected_unit_admission_identity")
+        self.record()
 
     def wait_worker(self,timeout=18000,guard=lambda:None):
         deadline=time.monotonic()+timeout
@@ -155,11 +165,72 @@ class OwnedUnit:
         u=unit_state(self.unit)
         if u["LoadState"]!="not-found":
             self.owned(u)
+            require(self.group and self.invocation,"selected_unit_release_identity")
+            if port is not None:
+                from nvidia_transcribe.resource_lifecycle import _external_clients
+                require(not _external_clients(port),"selected_external_clients")
             ctl("stop",self.unit,timeout=60)
             u=unit_state(self.unit)
             if u["LoadState"]!="not-found":
                 self.owned(u)
                 require(u["ActiveState"] in {"inactive","failed"} and int(u["MainPID"])==0,"selected_unit_still_active")
                 if u["ActiveState"]=="failed":ctl("reset-failed",self.unit)
+        require(self.group and self.invocation,"selected_unit_release_identity")
         require(not members(self.group),"selected_unit_members_remaining")
         if port is not None:require(not listeners(port),"selected_port_not_released")
+
+    def record(self,initial=False):
+        if self.journal is None:return
+        doc={"schema":"nemovox-selected-unit/v1","unit":self.unit,"description":self.description,
+             "argv":self.argv,"cwd":self.cwd,"group":self.group,"invocation":self.invocation,
+             "owner_pid":self.owner_pid,"owner_start":self.owner_start,"boot_id":self.boot_id,
+             "baseline":self.baseline}
+        if initial:
+            fd=os.open(self.journal,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+            with os.fdopen(fd,"w") as f:
+                json.dump(doc,f);f.flush();os.fsync(f.fileno())
+        else:
+            fd,name=tempfile.mkstemp(dir=self.journal.parent,prefix=".selected-")
+            try:
+                with os.fdopen(fd,"w") as f:
+                    json.dump(doc,f);f.flush();os.fsync(f.fileno())
+                os.replace(name,self.journal)
+            finally:
+                if os.path.exists(name):os.unlink(name)
+
+    def finalize(self):
+        if self.submitted and self.journal is not None:
+            self.journal.unlink()
+
+def process_start(pid):
+    try:return Path(f"/proc/{pid}/stat").read_text().rsplit(")",1)[1].split()[19]
+    except (FileNotFoundError,ProcessLookupError):return None
+
+def recover_selected(journal):
+    """Caller holds the same cooperative lease; never adopt arbitrary units."""
+    path=Path(journal)
+    try:st=path.lstat()
+    except FileNotFoundError:return False
+    require(stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077
+            and st.st_nlink==1,"selected_journal_permissions")
+    doc=json.loads(path.read_text())
+    require(doc["schema"]=="nemovox-selected-unit/v1" and
+            re.fullmatch(r"nemovox-(hy|plamo|qwen4)-[0-9a-f]{32}\.service",doc["unit"])
+            and doc["description"]=="Nemovox owned "+doc["unit"],"selected_journal_identity")
+    same_boot=doc["boot_id"]==Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    require(not same_boot or process_start(doc["owner_pid"])!=doc["owner_start"],"selected_owner_still_alive")
+    # No inference or filesystem deletion. Recover only the uniquely recorded
+    # unit with exact argv/marker/invocation/cgroup proof. An interrupted
+    # launch with no provable invocation remains a visible resource blocker.
+    u=object.__new__(OwnedUnit)
+    u.unit=doc["unit"];u.description=doc["description"];u.argv=doc["argv"];u.cwd=doc["cwd"]
+    u.group=doc["group"];u.invocation=doc["invocation"];u.submitted=True;u.journal=path
+    port=8001 if u.unit.startswith("nemovox-qwen4-") else None
+    u.release(port=port)
+    from nvidia_transcribe.selected_gpu import sample
+    baseline=doc["baseline"]
+    protected={int(pid):v for pid,v in baseline["protected"].items()} if same_boot else None
+    after=sample(None,protected)
+    require(not same_boot or after["free_mib"]>=baseline["free_mib"]-512,"selected_orphan_gpu_restoration")
+    u.finalize()
+    return True

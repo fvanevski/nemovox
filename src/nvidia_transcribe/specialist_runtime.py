@@ -42,6 +42,7 @@ def _cleanup(unit,sampler,root,*,port=None):
         finally:
             unit.release(port=port)
         receipt=sampler.finish()
+        unit.finalize()
         return receipt
     except Exception as exc:
         raise ResourceLifecycleError("selected_release_unverified",type(exc).__name__) from exc
@@ -66,11 +67,12 @@ def run_mt(resource,items,lifecycle):
              "checkpoint_path":resource.checkpoint_path,"metadata_path":resource.manifest_path,
              "worker_python":resource.worker_python,"settings":spec["settings"],"items":items}
     write_private(root/"input.json",payload)
-    unit=OwnedUnit(root,"hy" if resource.adapter=="hy_mt3_worker" else "plamo",_worker_argv(resource,root),ROOT)
     t=time.monotonic()
     try:
         with lifecycle.worker(resource_name=resource.name,min_free_vram_mb=MIN_MT_FREE_MIB):
             sampler=SampledGPU(MIN_MT_FREE_MIB)
+            unit=OwnedUnit(root,"hy" if resource.adapter=="hy_mt3_worker" else "plamo",
+                           _worker_argv(resource,root),ROOT,journal=lifecycle.selected_journal,baseline=sampler.before)
             try:
                 unit.start()
                 sampler.start(unit)
@@ -163,11 +165,12 @@ def qwen4_session(resource,lifecycle):
             and resource.endpoint=="http://127.0.0.1:8001/v1","selected_qwen4_resource")
     root=scratch("q4");identities=verify_qwen_assets();cfg=private_qwen_config(root,identities)
     exe=QWEN4["files"]["engine"]["path"]
-    unit=OwnedUnit(root,"qwen4",[exe,"--config",str(cfg)],QWEN4["cwd"],runtime_max_s=QWEN4["runtime_max_s"])
     before=time.monotonic()
     # The caller holds the cooperative lifecycle lock through this context.
     require(not listeners(8001),"selected_qwen4_port_already_bound")
     sampler=SampledGPU(QWEN4["min_free_mib"])
+    unit=OwnedUnit(root,"qwen4",[exe,"--config",str(cfg)],QWEN4["cwd"],runtime_max_s=QWEN4["runtime_max_s"],
+                   journal=lifecycle.selected_journal,baseline=sampler.before)
     ok=False;requests_started=False
     try:
         try:

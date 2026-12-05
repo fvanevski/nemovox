@@ -64,6 +64,7 @@ export interface ModelReadiness {
 export interface ManagedModelStatus {
   asr: ModelReadiness;
   translation_review: ModelReadiness;
+  specialist_review?: ModelReadiness;
   error?: string;
 }
 export interface TranslationBackendStatus {
