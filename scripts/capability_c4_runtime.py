@@ -30,6 +30,13 @@ def c4_contract():
     return json.loads(CONTRACT.read_text(encoding="utf-8"))
 
 def profile(name):
+    if name == "c7-plamo-decision-cap256":
+        from scripts.capability_c7_runtime import c7_contract
+        from copy import deepcopy
+        p=deepcopy(next(p for p in c7_contract()["natural_profiles"] if p["id"]=="c7-plamo-native-dev"))
+        p["id"]=name
+        p["settings"]["max_tokens"]=256
+        return p
     if name.startswith("c7-"):
         from scripts.capability_c7_runtime import c7_contract
         c=c7_contract()

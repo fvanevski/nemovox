@@ -14,7 +14,7 @@ import time
 from scripts.capability_eval import require, read_private, write_private, digest
 from scripts.capability_specialist_contracts import hy_mt3_request, plamo_request, metricx_request
 
-def translation_payload(req, arm, tokenizer):
+def translation_payload(req, arm, tokenizer, max_tokens=128):
     if arm=="hy-mt3-fp8":
         native=hy_mt3_request(req,arm)
         ids=tokenizer.apply_chat_template(native["messages"],add_generation_prompt=True,
@@ -25,7 +25,7 @@ def translation_payload(req, arm, tokenizer):
         ids=tokenizer.encode(native["prompt"],add_special_tokens=True)
         stop=native["stop"]
     require(isinstance(ids,list) and ids and all(type(x) is int for x in ids)
-            and len(ids)+128<=2048,"translation_context_overflow")
+            and len(ids)+max_tokens<=2048,"translation_context_overflow")
     return native,ids,stop
 
 def translation_engine_kwargs(payload):
@@ -91,7 +91,7 @@ def translation(payload, torch):
     llm=LLM(**engine_kwargs)
     load_s=time.monotonic()-started
     tokenizer=llm.get_tokenizer()
-    entries=[translation_payload(item["request"],arm,tokenizer) for item in payload["items"]]
+    entries=[translation_payload(item["request"],arm,tokenizer,payload["settings"]["max_tokens"]) for item in payload["items"]]
     prompts=[{"prompt_token_ids":ids} for _,ids,_ in entries]
     params=[SamplingParams(temperature=payload["settings"]["temperature"],
                            max_tokens=payload["settings"]["max_tokens"],n=1,stop=stop or None,

@@ -1,0 +1,16 @@
+{
+  "schema": "nemovox-issue60-decision/v1",
+  "prior_head": "92927793eb22f414c355387f4bb068f71853834e",
+  "main": "9a0c7e4c1fcb5b663af7d89379eec65a2cde52bc",
+  "issue58": "dba063cb9591e093145cd2b5dbb3c7411e71f9da",
+  "issue56": "97b4ce9920cb810893b829a297fa81f89ed5b328",
+  "c11_archive_sha256": "54a1cc0982c21f0fb8802614e373baae44c8b5993a4303f3a5992bb8c572beb2",
+  "c11_archive_bytes": 14739,
+  "c11_release_sha256": "42d19807691875b1e172ffdaf8e9935fa8ca4f32960411b6a9f06cf9615640e2",
+  "metadata_sha256": "491873e8dd3c639119b8761fdf801b55f57ab3fd6dce5b1e944755ea78003cca",
+  "cap_profile": "c7-plamo-decision-cap256",
+  "cap_tokens": 256,
+  "expected_length_failures": 4,
+  "max_controls": 4,
+  "policy": "Operator-selected Hy-MT3 primary candidate, PLaMo conditional fallback/competitor, Qwen4 intended reasoning successor. Decision completion only; no production change, formal validation or holdout, new acquisition, or broad benchmark. Existing C7/C8 and C11 receipts immutable; one distinct source-only cap intervention on exactly prior length failures plus deterministic same-language controls, no reference or semantic tuning. No natural content export. Independent semantic assessment only from actual authorized independent evidence; no self-assessment, no gate waiver."
+}
