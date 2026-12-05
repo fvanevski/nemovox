@@ -121,7 +121,7 @@ def atomic_private(path,doc):
 def _code_signature():
     root=Path(__file__).parent
     return {name:file_sha(root/name) for name in ("selected_models.py","specialist_prompts.py",
-        "specialist_rope.py","_specialist_mt_worker.py","owned_model_unit.py","selected_gpu.py",
+        "specialist_rope.py","specialist_cache.py","_specialist_mt_worker.py","owned_model_unit.py","selected_gpu.py",
         "specialist_runtime.py","specialist_translation.py")}
 
 def translate_specialist(rows,*,source_language,config,glossary,resources,lifecycle,checkpoint_path,resume):
