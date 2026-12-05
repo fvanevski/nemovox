@@ -88,8 +88,13 @@ def test_full_context_in_both_stages_and_mode_is_cache_bound(tmp_path):
     _, report = run(rows,client,target_utterance_ids=target,checkpoint_path=ckpt)
     assert report["status"] == "completed"
     assert len(client.calls) == 2
-    assert client.calls[0]["recording_context"] == client.calls[1]["recording_context"]
-    ctx = client.calls[0]["recording_context"]
+    proposal_context = client.calls[0]["recording_context"]
+    comparison_context = client.calls[1]["recording_context"]
+    assert proposal_context["target_primary_english_withheld"] is True
+    assert proposal_context["dialogue"][7][-1] is None
+    assert comparison_context["dialogue"][7][-1] == rows[7]["machine_translated_text"]
+    assert all(p == c for i, (p, c) in enumerate(zip(proposal_context["dialogue"], comparison_context["dialogue"], strict=True)) if i != 7)
+    ctx = proposal_context
     assert ctx["coverage"] == "complete" and ctx["included_occurrences"] == 15
     assert ctx["dialogue"][0][-2:] == ["明皇0。","Emperor 0."]
     assert ctx["dialogue"][-1][-2:] == ["明皇14。","Emperor 14."]
@@ -2025,7 +2030,8 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
                                         "mt_postedit_v20_source_uncertainty_nomination",
                                         "mt_postedit_v21_selective_source_nomination",
                                         "mt_postedit_v22_no_video_feasibility",
-                                        "mt_postedit_v23_direct_comparator_ownership"])
+                                        "mt_postedit_v23_direct_comparator_ownership",
+                                        "mt_postedit_v24_explicit_comparator_choice_binding"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]
@@ -2251,3 +2257,40 @@ def test_rehashed_comparator_receipt_cannot_rebind_current_decisions(tmp_path, d
     assert summary["status"] == "completed_with_errors" and not client.calls
     assert any("Native progress comparison" in e for e in summary["errors"])
     assert [r["translated_text"] for r in result] == [r["machine_translated_text"] for r in rows]
+
+
+def test_meaning_authority_applies_to_actual_native_requests_and_selection(tmp_path):
+    from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
+    # Synthetic cases, not the previously scored ordinary recordings.
+    rows = [
+        row(0, "Il pleut des cordes.", "It rains ropes."),
+        row(1, "你们等着受罚吧。", "You'll face punishment."),
+    ]
+    prompts = []
+    class Inspect(Model):
+        def complete(self, *, messages, **kwargs):
+            prompts.append(messages[0]["content"])
+            return super().complete(messages=messages, **kwargs)
+    def propose(t,p):
+        return {"corrected_text": "It's pouring." if t["utterance_id"] == rows[0]["id"]
+                else "You'll be executed."}
+    def compare(p,kw):
+        return reply({"decisions":{c["key"]:{
+            "choice":"proposal" if c["constituents"][0]["utterance_id"]==rows[0]["id"] else "original",
+            "reason":"Source supports the idiom or general punishment, not added execution."
+        } for c in owned_blocks(p)}})
+    client=Inspect(propose,compare)
+    out,report=run(rows,client,checkpoint_path=tmp_path/"review.json")
+    assert SOURCE_FIRST in prompts[0] and COMPARISON in prompts[1]
+    assert all(t["machine_translation"] if "machine_translation" in t else True
+               for t in client.calls[1]["ordered_passage"][0]["constituents"])
+    assert [r["translated_text"] for r in out] == ["It's pouring.", "You'll face punishment."]
+    for old,new in zip(rows,out,strict=True):
+        assert old["source_text"]==new["source_text"]
+        assert old["machine_translated_text"]==new["machine_translated_text"]
+        assert old["speaker_id"]==new["speaker_id"]
+        assert old["source_start"]==new["source_start"] and old["source_end"]==new["source_end"]
+    assert report["changed"]==1
+    replay=Inspect(lambda t,p:pytest.fail("unexpected regeneration"))
+    again,summary=run(rows,replay,checkpoint_path=tmp_path/"review.json")
+    assert again==out and summary["api_calls"]==0

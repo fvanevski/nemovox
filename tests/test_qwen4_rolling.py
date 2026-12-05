@@ -106,3 +106,19 @@ def test_review_cache_identity_changes_only_after_new_snapshot(tmp_path):
         client.check_execution_identity()
     replacement = _DeferredTextClient(object(),resource,wire_protocol="ninfer_messages")
     assert replacement.execution_fingerprint != old
+
+
+def test_config_model_alias_cannot_retarget_within_session(tmp_path):
+    resource,binary,checkpoint,config = installation(tmp_path)
+    alias = tmp_path/"configured-model.ninfer"
+    alias.symlink_to(checkpoint)
+    config.write_text(config.read_text().replace(str(checkpoint),str(alias)))
+    old = Qwen4Snapshot.observe(resource)
+    other = tmp_path/"other.ninfer"
+    other.write_bytes(b"other-model")
+    alias.unlink()
+    alias.symlink_to(other)
+    with pytest.raises(ValueError,match="changed_during_execution"):
+        old.check()
+    with pytest.raises(ValueError,match="checkpoint_binding"):
+        Qwen4Snapshot.observe(resource)

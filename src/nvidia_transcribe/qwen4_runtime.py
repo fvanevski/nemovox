@@ -123,6 +123,7 @@ class Qwen4Snapshot:
     config: ObservedFile
     checkpoint: ObservedFile
     config_text: str
+    model_locator: str
 
     @classmethod
     def observe(cls, resource):
@@ -138,9 +139,9 @@ class Qwen4Snapshot:
         config = ObservedFile.observe(loc["config"])
         checkpoint = ObservedFile.observe(loc["checkpoint"])
         text = Path(config.path).read_text(encoding="utf-8")
-        validate_config(text, checkpoint)
+        parsed = validate_config(text, checkpoint)
         result = cls(resource.fingerprint(), cwd_locator, str(cwd),
-                     engine, config, checkpoint, text)
+                     engine, config, checkpoint, text, parsed['model']['path'])
         result.check()
         return result
 
@@ -149,6 +150,8 @@ class Qwen4Snapshot:
                 "qwen4_installation_changed_during_execution")
         for file in (self.engine, self.config, self.checkpoint):
             file.check()
+        require(str(Path(self.model_locator).resolve(strict=True)) == self.checkpoint.path,
+                "qwen4_installation_changed_during_execution")
 
     @property
     def identity(self):
