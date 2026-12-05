@@ -67,6 +67,7 @@ export interface ManagedModelStatus {
   error?: string;
 }
 export interface TranslationBackendStatus {
+  specialist: {configured: boolean; device: string | null; detail: string};
   riva: {configured: boolean; device: string | null; detail: string};
 }
 export interface JobOptions {
@@ -74,7 +75,7 @@ export interface JobOptions {
   target_language: string;
   audio_stream: number;
   refinement: "off" | "conservative" | "balanced" | "expressive";
-  translator: "openai_chat" | "riva" | "none";
+  translator: "specialist" | "openai_chat" | "riva" | "none";
   translation_review: "off" | "conservative" | "balanced" | "expressive";
   style: "natural" | "literal" | "expressive";
   glossary: string | null;

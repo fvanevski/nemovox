@@ -812,7 +812,7 @@ def test_studio_reconciles_owned_units_after_abrupt_cli_exit(tmp_path, monkeypat
 def test_normal_api_defaults_match_cli_and_preserve_explicit_backend_choice():
     from nvidia_transcribe.studio_api import Options
     defaults=Options()
-    assert (defaults.translator,defaults.translation_review)==("riva","balanced")
+    assert (defaults.translator,defaults.translation_review)==("specialist","balanced")
     assert defaults.source_language == "auto"
     assert defaults.refinement == "off" and defaults.ass_layout == "auto"
     assert not {"chunk_policy","chunk_seconds","context_seconds","alignment_fallback","speaker_embeddings","asr_mode"}.intersection(defaults.model_dump())

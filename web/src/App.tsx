@@ -146,6 +146,9 @@ export default function App() {
   const selectedGlossary = glossaries.data?.find(g => g.path === options.glossary);
   const audioTracks = isLocalMedia ? audioInfo.data?.audio_streams : undefined;
   const englishOnly = isEnglishSourceToEnglish(options.source_language, options.target_language);
+  const dedicatedBackend = options.translator === "riva" || options.translator === "specialist";
+  const mtAvailability = dedicatedBackend ? translationBackends.data?.[options.translator as "riva" | "specialist"] : undefined;
+  const specialistLanguageInvalid = options.translator === "specialist" && !englishOnly && !["auto", "fr", "ja", "zh"].includes(options.source_language);
   const audioValid = !isLocalMedia || hasAudioIndex(audioTracks, options.audio_stream);
   useEffect(() => {
     if (isLocalMedia && audioTracks?.length) {
@@ -206,9 +209,13 @@ export default function App() {
     if (!selectedSource) {setError("Select a media file, upload a file, or enter a URL."); setStep("media"); return;}
     if (selectedSource.kind !== "contract" && options.source_language === "auto") {setError("Select the actual spoken language."); return;}
     if (!audioValid) {setError("Wait for audio inspection or select an available audio track."); return;}
-    if (task !== "transcription" && options.translator === "riva" && !englishOnly &&
-        translationBackends.data?.riva.configured !== true) {
-      setError(translationBackends.data?.riva.detail || "Dedicated Riva translation availability is not confirmed.");
+    if (task !== "transcription" && specialistLanguageInvalid) {
+      setError("Specialist translation supports French, Japanese and Chinese to English. Select the explicit Riva route for another language.");
+      return;
+    }
+    if (task !== "transcription" && dedicatedBackend && !englishOnly &&
+        mtAvailability?.configured !== true) {
+      setError(mtAvailability?.detail || "Dedicated translation availability is not confirmed.");
       return;
     }
     if (!outputFolder.trim()) {
@@ -485,7 +492,7 @@ export default function App() {
               <p className="font-semibold text-teal-200">On-demand model resources</p>
               <p>Nemovox acquires each required model when its processing stage begins; a stopped managed service is not an error.</p>
               <p>ASR: {selectedSource?.kind === "contract" ? "Not needed for this recording contract" : (managedResources.data?.asr.state ?? (managedResources.isError ? "Readiness unavailable" : "Checking…"))}</p>
-              {task !== "transcription" && <p>English review: {englishOnly || options.translation_review === "off" ? "Not required" : (managedResources.data?.translation_review.state ?? "Checking…")}</p>}
+              {task !== "transcription" && <p>English review: {englishOnly || options.translation_review === "off" ? "Not required" : ((options.translator === "specialist" ? managedResources.data?.specialist_review?.state : managedResources.data?.translation_review.state) ?? "Checking…")}</p>}
               {managedResources.data?.error && <p className="text-amber-300">Resource configuration needs attention: {managedResources.data.error}</p>}
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
@@ -505,15 +512,20 @@ export default function App() {
               </Field>}
               {task !== "transcription" && <>
                 <Field title="Primary translation engine">
+                  {!englishOnly && <Select value={options.translator} onChange={v => option("translator", v as JobOptions["translator"])}>
+                    <option value="specialist">Hy-MT3 + conditional PLaMo (default)</option>
+                    <option value="riva">Riva (explicit legacy/control route)</option>
+                  </Select>}
                   <div className="rounded-lg border border-[#335867] bg-[#122a32] p-3 text-sm">
-                    <strong className="text-teal-200">{englishOnly ? "English source · translation bypassed" : "Riva Translate · dedicated translation model"}</strong>
+                    <strong className="text-teal-200">{englishOnly ? "English source · translation bypassed" : options.translator === "specialist" ? "Hy-MT3 · conditional PLaMo" : "Riva Translate · explicit legacy/control route"}</strong>
                     <p className="mt-1 text-xs leading-5 muted">{englishOnly
-                      ? "Already-English source dialogue is preserved as subtitles. No Riva translation or text-model translation review is performed."
-                      : "Translates the original ASR transcript directly into English without text-model rewriting of the source. Context-aware review operates on the resulting English cues."}</p>
-                    {!englishOnly && <p className={"mt-2 text-xs " + (translationBackends.data?.riva.configured ? "text-teal-300" : "text-amber-300")}>
-                      {translationBackends.isPending ? "Checking local Riva files…"
-                        : translationBackends.isError ? "Unable to verify Riva configuration."
-                        : translationBackends.data?.riva.detail}
+                      ? "Already-English source dialogue is preserved as subtitles. No machine translation or text-model translation review is performed."
+                      : options.translator === "specialist" ? "Hy-MT3 translates source occurrences; PLaMo handles eligible generation failures only. Qwen4 reviews the retained English with context." : "Explicit Riva translation and legacy review, including languages outside the selected specialist scope."}</p>
+                    {specialistLanguageInvalid && <p className="mt-2 text-xs text-amber-300">Select Riva for spoken languages outside French, Japanese and Chinese.</p>}
+                    {!englishOnly && <p className={"mt-2 text-xs " + (mtAvailability?.configured ? "text-teal-300" : "text-amber-300")}>
+                      {translationBackends.isPending ? "Checking local translation files…"
+                        : translationBackends.isError ? "Unable to verify translation configuration."
+                        : mtAvailability?.detail}
                     </p>}
                   </div>
                 </Field>
@@ -522,8 +534,8 @@ export default function App() {
                   onChange={v => option("translation_review", v as JobOptions["translation_review"])}/></Field>
                 <Field title="Localization style"
                   hint={options.translation_review === "off"
-                    ? "Style takes effect during English translation review. Enable a review profile to apply it; Riva's direct translation does not use this control."
-                    : "Applies to the separate English post-edit stage, not the Riva translator."}>
+                    ? "Style takes effect during English translation review. Enable a review profile to apply it; The direct translation does not use this control."
+                    : "Applies to the separate English post-edit stage, not the primary translator."}>
                   <ExplainedSelect label="Localization style"
                     value={options.style} items={LOCALIZATION_STYLES}
                     onChange={v => option("style", v as JobOptions["style"])}/>
@@ -575,8 +587,9 @@ export default function App() {
             <button className="btn btn-primary" onClick={start}
               disabled={!ready || submit.isPending || !audioValid ||
                 (selectedSource?.kind !== "contract" && options.source_language === "auto") ||
-                (task !== "transcription" && options.translator === "riva" && !englishOnly &&
-                 translationBackends.data?.riva.configured !== true)}>
+                (task !== "transcription" && specialistLanguageInvalid) ||
+                (task !== "transcription" && dedicatedBackend && !englishOnly &&
+                 mtAvailability?.configured !== true)}>
               {submit.isPending ? <LoaderCircle className="animate-spin" size={16}/> : <Play size={16}/>}
               {submit.isPending ? "Creating job…" : "Start processing"}
             </button>
