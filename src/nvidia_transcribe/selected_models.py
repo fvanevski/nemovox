@@ -84,8 +84,8 @@ _SPEC = json.loads(r'''{
     "model": "neroued/Qwen4-35B-A3B-NInfer",
     "revision": "9d2d7d030a6266a15daec5eb447374420c244a95",
     "source_head": "7475be956c7e6e59875a955f49117318944a9d96",
-    "revision_binding": "OPERATOR_REPORTED_PENDING_PUBLISHER_FILE_VERIFICATION",
-    "admission_evidence_sha256": "7ca6037e8e8ed64cd902943783d9b73c77fab354babd4290211214053d081e80",
+    "revision_binding": "HOST_VERIFIED_EXACT_REVISION_LFS_CONTENT_MATCH",
+    "admission_evidence_sha256": "365825b7905664a759c4c7a4827c0a7e4b2685a3afcafbc245192bc6d04dedc9",
     "binary_source_binding": "UNVERIFIED",
     "cwd": "/workspace/ninfer-qwen4",
     "files": {
@@ -106,8 +106,8 @@ _SPEC = json.loads(r'''{
       },
       "checkpoint": {
         "path": "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer",
-        "bytes": 33775378948,
-        "sha256": "d099696fe05912e2b2b84a77f0e65f366e75c0879d91c25c3159b6a3f02d0e21"
+        "bytes": 34205682944,
+        "sha256": "e9a56be3a40a0976a3cb1a6fe9d9bffcd8da44afcf72d96daeed51f5e1854d85"
       }
     },
     "config": {
