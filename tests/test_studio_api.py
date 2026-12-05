@@ -96,6 +96,11 @@ def test_job_submission_and_preview(client):
 def test_artifact_links_url_encode_reserved_and_unicode_filenames(client, extension):
     """Export and ASS URLs must survive URL delimiters in original media stems."""
     c, media, _secret, settings = client
+    # The default specialist route now requires a known spoken language.
+    # Use an English contract to exercise the actual same-language bypass
+    # without acquiring translation resources; leave the default backend intact.
+    (media / "recording.contract.json").write_text(
+        json.dumps({"source_language": "en", "utterances": []}), encoding="utf-8")
     response = c.post("/api/jobs", json={
         "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
         "task": "subtitles",
@@ -850,3 +855,30 @@ def test_selected_studio_admission_and_language_boundary(client, monkeypatch):
     assert calls==[]
     assert c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ko","translator":"riva"}}).status_code==202
     assert calls==[("riva_translation",{"require_local_paths":True})]
+
+
+def test_default_specialist_contract_requires_known_language_and_resolves_bound_roles(client, monkeypatch):
+    """A missing contract language cannot silently select an MT direction."""
+    from nvidia_transcribe.model_resources import load_model_resources
+
+    c, media, _, _ = client
+    path = media / "recording.contract.json"
+    registry = load_model_resources(environ={})
+    calls = []
+
+    class Registry:
+        def resolve(self, role, **kwargs):
+            calls.append((role, kwargs))
+            return registry.resolve(role)
+
+    monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: Registry())
+    request = {"source": {"kind": "contract", "value": str(path)}, "task": "subtitles"}
+    invalid = c.post("/api/jobs", json=request)
+    assert invalid.status_code == 422
+    assert "admitted only" in invalid.json()["detail"]
+    assert calls == []
+
+    path.write_text(json.dumps({"source_language": "fr", "utterances": []}), encoding="utf-8")
+    assert c.post("/api/jobs", json=request).status_code == 202
+    assert calls == [(role, {"require_local_paths": True}) for role in
+                     ("primary_translation", "fallback_translation", "specialist_review")]

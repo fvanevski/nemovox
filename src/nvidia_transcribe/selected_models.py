@@ -82,8 +82,10 @@ _SPEC = json.loads(r'''{
   },
   "qwen4": {
     "model": "neroued/Qwen4-35B-A3B-NInfer",
-    "revision": "3a539c79fa8f857a902679e66037bf52d1510ec4",
-    "source_head": "85ccbb835176a20a7c5ac894fdfedcbaa759d763",
+    "revision": "9d2d7d030a6266a15daec5eb447374420c244a95",
+    "source_head": "7475be956c7e6e59875a955f49117318944a9d96",
+    "revision_binding": "OPERATOR_REPORTED_PENDING_PUBLISHER_FILE_VERIFICATION",
+    "admission_evidence_sha256": "7ca6037e8e8ed64cd902943783d9b73c77fab354babd4290211214053d081e80",
     "binary_source_binding": "UNVERIFIED",
     "cwd": "/workspace/ninfer-qwen4",
     "files": {
@@ -99,13 +101,13 @@ _SPEC = json.loads(r'''{
       },
       "engine": {
         "path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
-        "bytes": 23444744,
-        "sha256": "b47ad318f38dccd3b411c0ec6c986eb27050e22d4bf07731cd31f571a639fd93"
+        "bytes": 23614624,
+        "sha256": "54f198db605ec314b4777a54de351baeda9f606d10ce94b0b242329b939ddb10"
       },
       "checkpoint": {
         "path": "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer",
         "bytes": 33775378948,
-        "sha256": "276476aa1e1d7a26f556829d0b35adf4d68392205587baa36b2ed34b43a71acb"
+        "sha256": "d099696fe05912e2b2b84a77f0e65f366e75c0879d91c25c3159b6a3f02d0e21"
       }
     },
     "config": {

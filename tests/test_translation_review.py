@@ -119,7 +119,7 @@ def test_programmatic_postedit_rejects_legacy_primary_translator(tmp_path):
         translation=TranslationConfig(backend="openai_chat"),
         translation_review=TranslationReviewConfig(profile="balanced"),
     )
-    with pytest.raises(ValueError, match="requires dedicated Riva"):
+    with pytest.raises(ValueError, match="requires dedicated primary translation"):
         generate_subtitles(recording_contract_path=tmp_path / "not-needed",
                            output_dir=tmp_path / "new-output", config=config)
     assert not (tmp_path / "new-output").exists()

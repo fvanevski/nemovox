@@ -135,5 +135,3 @@ def prove_rope(model_path,max_len):
     return {"base_sha256":file_sha(base.__file__),"utils_sha256":file_sha(utils.__file__),
             "max_model_len":max_len,"max_position_embeddings":limit,
             "tiny_hunyuan_frequency_and_output_equal":True,"overflow_guard":True}
-
-
