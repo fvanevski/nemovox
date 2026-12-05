@@ -84,7 +84,7 @@ def run(payload,root):
             completion=response.outputs[0];text=completion.text;finish=completion.finish_reason
             require(isinstance(text,str) and finish in {"stop","length"} and len(completion.token_ids)<=s["max_tokens"],
                     "selected_native_output_shape")
-            state=("length" if finish=="length" else "invalid_text" if not text.strip() or "<|plamo:" in text else "succeeded")
+            state=("length" if finish=="length" else "invalid_text" if not text.strip() or "<|plamo:" in text or not completion.token_ids else "succeeded")
             rows[item["id"]]={**row,"state":state,"finish_reason":finish,"stop_reason":completion.stop_reason,
                 "text":text.strip(),"output_tokens":len(completion.token_ids),
                 "cache_tokens":getattr(response,"num_cached_tokens",None)}

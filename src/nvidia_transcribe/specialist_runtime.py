@@ -37,8 +37,10 @@ def _cleanup(unit,sampler,root,*,port=None):
     # translation-generation failure eligible for fallback.
     from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
     try:
-        sampler.finish_sampling()
-        unit.release(port=port)
+        try:
+            sampler.finish_sampling()
+        finally:
+            unit.release(port=port)
         receipt=sampler.finish()
         return receipt
     except Exception as exc:
@@ -72,7 +74,7 @@ def run_mt(resource,items,lifecycle):
             try:
                 unit.start()
                 sampler.start(unit)
-                unit.wait_worker()
+                unit.wait_worker(guard=sampler.check)
                 sampler.check()
             finally:
                 lifecycle_receipt=_cleanup(unit,sampler,root)
@@ -93,6 +95,8 @@ def run_mt(resource,items,lifecycle):
         batch.update(lifecycle_receipt,wall_s=time.monotonic()-t)
         rows=doc["rows"]
         require([row["id"] for row in rows]==[i["id"] for i in items],"selected_worker_row_order")
+        from nvidia_transcribe.specialist_translation import validate_native_row
+        for item,row in zip(items,rows,strict=True):validate_native_row(resource.adapter,item,row)
     except Exception as exc:
         # Keep private diagnostics only on failure, with no text in exception.
         # A native/process-level failure is never passed off as per-unit invalid MT.

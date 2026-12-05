@@ -264,6 +264,8 @@ def generate_subtitles(
         retained_contract_bytes = translated_path.read_bytes()
         translated_contract = json.loads(retained_contract_bytes)
         validate_interpretation(translated_contract)
+        from nvidia_transcribe.specialist_translation import validate_translated_rows
+        validate_translated_rows(translated_contract['utterances'],translated_contract.get('translation') or {})
         ref_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         trans_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         review_summary: dict[str, Any] = {"status": "reused_translated_contract"}

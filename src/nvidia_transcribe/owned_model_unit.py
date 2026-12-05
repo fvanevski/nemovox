@@ -128,9 +128,10 @@ class OwnedUnit:
         require(result.returncode==0,"selected_unit_launch_failed")
         self.state()
 
-    def wait_worker(self,timeout=18000):
+    def wait_worker(self,timeout=18000,guard=lambda:None):
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
+            guard()
             u=self.state()
             if u.get("ActiveState") in {"failed","inactive"}:
                 raise RuntimeError("selected_worker_failed")
