@@ -220,6 +220,8 @@ class NInferMessagesTextClient:
                 if self.owned_local_model and answer.get("model")!=self.model:
                     raise ValueError("Owned Qwen4 response model mismatch")
                 attempts.append({"max_tokens":limit,"stop_reason":answer.get("stop_reason"),
+                    "reasoning_effort_sent":sent_effort,"thinking_budget_sent":thinking_budget,
+                    "response_format_sent":response_format is not None,
                     "response_id":answer.get("id"),"usage":answer.get("usage"),
                     "response_sha256":hashlib.sha256(
                         json.dumps(answer,ensure_ascii=False,sort_keys=True).encode()).hexdigest()})

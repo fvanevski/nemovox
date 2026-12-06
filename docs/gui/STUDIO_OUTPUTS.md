@@ -41,7 +41,7 @@ source into the chosen job output folder once the download completes, even if
 subsequent ASR or translation fails. The internal original is always retained.
 It is not automatically exported when the checkbox is off.
 
-An export failure is reported separately from ASR, Riva translation, review
+An export failure is reported separately from ASR, specialist translation, review
 and rendering; success is never silently claimed for files that were not
 written. Failed exports leave all internally generated files accessible.
 

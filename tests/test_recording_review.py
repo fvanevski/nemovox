@@ -2347,16 +2347,25 @@ def test_observed_rolling_identity_binds_review_progress(tmp_path):
 
 @pytest.mark.parametrize("defect", ["proposal_advisory", "comparison_advisory", "missing_stage"])
 def test_interpretation_receipt_binds_actual_downstream_requests(tmp_path, defect):
-    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
     cfg = config(semantic_processing=SemanticProcessingConfig(
         interpretation="source", hypotheses=2, adjudication="source_supported",
         realization_use_interpretation=True, comparison_use_interpretation=True,
+        interpretation_inference=StageInference("low", 2048, 6144),
+        adjudication_inference=StageInference("medium", 1024, 4096),
+        proposal=StageInference("high", 3072, 8192),
+        comparison=StageInference("low", 1024, 4096),
     ))
     rows = [row(0, "一。", "One."), row(1, "二。", "Two.")]
     cp = tmp_path / "review.json"
 
     class InterpretingModel(Model):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.controls = []
+
         def complete(self, *, messages, **kwargs):
+            self.controls.append((kwargs["reasoning_effort"], kwargs["thinking_budget"], kwargs["max_tokens"]))
             payload = json.loads(messages[-1]["content"])
             if "owned_keys" not in payload:
                 return super().complete(messages=messages, **kwargs)
@@ -2378,6 +2387,8 @@ def test_interpretation_receipt_binds_actual_downstream_requests(tmp_path, defec
     selected, summary = run(rows, first, cfg=cfg, checkpoint_path=cp)
     assert summary["status"] == "completed", summary["errors"]
     assert summary["changed"] == 2 and len(first.calls) == 4
+    assert first.controls == [("low", 2048, 6144), ("medium", 1024, 4096),
+                              ("high", 3072, 8192), ("low", 1024, 4096)]
     assert "source_interpretation_advisory" in first.calls[2]
     assert "source_interpretation_advisory" in first.calls[3]
     replay = InterpretingModel(lambda t, p: pytest.fail("unexpected regeneration"))

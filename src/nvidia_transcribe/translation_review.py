@@ -1157,7 +1157,11 @@ def review_translated_utterances(
         signature.update(wire_protocol=cfg.wire_protocol, thinking_budget=cfg.thinking_budget,
                          semantic_processing=semantic.as_dict(),
                          effective_proposal=_proposal_controls(cfg).wire() | {"max_tokens": _proposal_controls(cfg).max_tokens},
-                         effective_comparison=_effective_comparison(cfg, retry=not native_review))
+                         effective_comparison=_effective_comparison(cfg, retry=not native_review),
+                         effective_interpretation=semantic.interpretation_controls().wire() | {"max_tokens": semantic.interpretation_controls().max_tokens}
+                             if semantic.interpretation == "source" else None,
+                         effective_adjudication=semantic.adjudication_controls().wire() | {"max_tokens": semantic.adjudication_controls().max_tokens}
+                             if semantic.adjudication == "source_supported" else None)
     if native_review:
         signature.update(recording_context_sha256=recording_context.identity,
                          selected_occurrences_sha256=digest(sorted(selected)),
@@ -2097,7 +2101,9 @@ def review_translated_utterances(
         "interpretation_receipts": interpretation_receipts,
         "interpretation_policy_rejections": interpretation_rejections,
         **({"effective_proposal": _proposal_controls(cfg).wire() | {"max_tokens": _proposal_controls(cfg).max_tokens},
-            "effective_comparison": _effective_comparison(cfg, retry=not native_review)}
+            "effective_comparison": _effective_comparison(cfg, retry=not native_review),
+            "effective_interpretation": signature.get("effective_interpretation"),
+            "effective_adjudication": signature.get("effective_adjudication")}
            if cfg.wire_protocol == "ninfer_messages" else {}),
         "batch_size":batch,
         "glossary_digest":gl.digest(),

@@ -381,7 +381,7 @@ def test_messages_preserves_native_input_token_usage(monkeypatch):
     assert attempt["usage"] == response["usage"]
 
 
-def test_selected_qwen4_lifecycle_requires_messages_and_owned_guard(monkeypatch):
+def test_selected_qwen4_lifecycle_requires_messages_and_owned_guard(tmp_path, monkeypatch):
     """The selected adapter must not acquire or use a generic chat endpoint."""
     import nvidia_transcribe.ninfer_messages_client as mod
     events = []
@@ -402,7 +402,9 @@ def test_selected_qwen4_lifecycle_requires_messages_and_owned_guard(monkeypatch)
 
     class Manager:
         @contextmanager
-        def endpoint(self, resource):
+        def endpoint(self, resource, *, qwen_snapshot):
+            assert qwen_snapshot.context_limit == 262144
+            assert qwen_snapshot.binding == resource.fingerprint()
             events.append("enter")
             try:
                 yield guard
@@ -410,8 +412,8 @@ def test_selected_qwen4_lifecycle_requires_messages_and_owned_guard(monkeypatch)
                 events.append("exit")
 
     monkeypatch.setattr(mod, "NInferMessagesTextClient", Fake)
-    resource = ModelResource(name="qwen4_local", adapter="ninfer_qwen4",
-                             endpoint="http://127.0.0.1:8001/v1", model="chat")
+    from test_qwen4_rolling import installation
+    resource, _, _, _ = installation(tmp_path)
     with pytest.raises(ValueError, match="requires native Messages"):
         with managed_text_client(Manager(), resource, wire_protocol="openai_chat"):
             pytest.fail("Selected Qwen4 cannot use generic chat")

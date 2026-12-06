@@ -4,7 +4,7 @@
 
 1. MOSS records native dialogue events with observed segment boundaries and anonymous speaker labels. Select actual spoken language for new media.
 2. Geometry assessment reports covered and uncovered intervals, untimed events and speaker-label distribution. Uncovered time is not proof of missing speech. Optional CPU acoustic activity is separately requested through CLI, not mandatory.
-3. Riva receives preserved source dialogue. Missing or invalid worker results fail visibly.
+3. Hy-MT3 receives preserved source dialogue; one bounded PLaMo batch recovers eligible failed generation. Missing or invalid required worker results fail visibly.
 4. Balanced contextual English review compares primary translations against source and nearby context, retaining original MT and consequential meaning. NInfer Messages enforces the bounded thinking contract.
 5. Render SRT/ASS with automatic measured ASS placement by default; no additional condensation pass.
 
@@ -39,11 +39,11 @@ the full relevant entries and notes. The glossary provides optional contextual h
 
 ## Host requirements and limits
 
-Configure MOSS and Riva local checkpoints and isolated worker interpreters as described in [model resources](../model-resources/CONFIGURATION.md). The default device is explicit cuda:0. A locally configured endpoint supports contextual English review. Studio readiness is not proof of load success or quality. No implicit downloads, unrelated service eviction or automatic device downgrade. See [lifecycle](../model-resources/LIFECYCLE.md).
+Configure MOSS and selected specialist local checkpoints and isolated worker interpreters as described in [model resources](../model-resources/CONFIGURATION.md). The default device is explicit cuda:0. The owned Qwen4 native Messages session supports contextual English review. Studio readiness is not proof of load success or quality. No implicit downloads, unrelated service eviction or automatic device downgrade. See [lifecycle](../model-resources/LIFECYCLE.md).
 
 ## English-to-English
 
-Explicit English media or imported English recordings bypass MT and English translation review, preserving source text, IDs, speakers and timing. No Riva worker is required for that route. Optional glossaries remain independently discoverable; malformed entries do not disable valid entries.
+Explicit English media or imported English recordings bypass MT and English translation review, preserving source text, IDs, speakers and timing. No MT or contextual review worker is required for that route. Optional glossaries remain independently discoverable; malformed entries do not disable valid entries.
 
 ## Automatic ASS presentation
 

@@ -1,12 +1,12 @@
 # Resource lifecycle
 
-MOSS and explicit legacy Riva are isolated local GPU workers, admitted under the cooperative model-stage lock and actual free-memory checks. They exit when the stage finishes. Never stop an unrelated service, silently downgrade device or implicitly download weights. The optional FireRed AED observation worker explicitly uses CPU.
+MOSS and selected specialist MT are isolated local GPU workers, admitted under the cooperative model-stage lock and actual free-memory checks. They exit when the stage finishes. Never stop an unrelated service, silently downgrade device or implicitly download weights. The optional FireRed AED observation worker explicitly uses CPU.
 
-Text inference may use a healthy unowned endpoint without modifying it, or acquire a verified Nemovox-owned service using the configured unit, model, endpoint and resource markers. Stop only the exact owned invocation when safe; never preempt live external clients or active cooperative leases. Startup/readiness, timeouts, signal handling and idle recovery remain subject to resource_lifecycle.py. The example lifecycle config now contains only the owned text-review unit.
+Text inference may use a healthy unowned endpoint without modifying it, or acquire a verified Nemovox-owned service using the configured unit, model, endpoint and resource markers. Stop only the exact owned invocation when safe; never preempt live external clients or active cooperative leases. Startup/readiness, timeouts, signal handling and idle recovery remain subject to resource_lifecycle.py. The example lifecycle config is empty. Explicit generic text services may be configured for supported generic roles; selected Qwen4 uses the owned transient session.
 
 NInfer Messages enforces the supported thinking contract independently of final response capacity; do not silently fall back to unbounded thinking. Offline rerender does not acquire inference resources. Studio status is read-only; an installed local worker is startable, not an already-running HTTP endpoint.
 
-Migration: prepare private resource/lifecycle config without retired ASR service mappings, verify in an isolated Studio instance, and leave live host services/checkpoints untouched until separately authorized deployment.
+Migration: prepare private successor resource/lifecycle config without retired model bindings or retired review unit mapping; verify isolated CLI/Studio and leave deployed services/checkpoints untouched until separately authorized deployment. See CONFIGURATION.md.
 
 ## Selected transient stages
 
@@ -58,17 +58,7 @@ source change receives a new key. The overlay's package size is measured and
 retained separately from compiler-cache growth. Do not manually rewrite native
 compiler hashes, force AOT loads or pickle arbitrary functions.
 
-The selected default Hy-MT3 inference settings are unchanged. The explicit
-`scripts/issue60_transient_mt.py` diagnostic supports only
-FULL_AND_PIECEWISE, FULL_DECODE_ONLY and NONE, with the same native request
-construction, model, cap, precision, device, ownership and cleanup. NONE
-disables graph capture without setting enforce_eager. The runner changes only
-the requested graph mode/capture sizes, records effective engine settings and
-retains a private native log for diagnosis. All diagnostic identities are distinct
-from production identities, even the control mode. Diagnostic outputs must
-never populate production translation checkpoints. Cache namespaces distinguish
-effective graph settings. The production default is changed only after Central
-adjudication of the matched results. See ISSUE_60_TRANSIENT_MT_HANDOFF.md.
+The selected default Hy-MT3 inference settings are unchanged. Earlier graph-mode diagnostics and their results are retained in the exact historical Git commits, not as runtime consumers or fixtures.
 
 References (selected vLLM 0.32.0):
 - https://docs.vllm.ai/en/v0.32.0/api/vllm/v1/worker/startup_plan/
@@ -89,4 +79,4 @@ Messages protocol and positive release proof. A version update is not permission
 to switch a live process, bypass identity checks, substitute a different model
 family or adopt an external endpoint. A new compatible operator installation is
 admitted on the next job; actual runtime qualification remains required for
-promotion. See CONFIGURATION.md and ISSUE_60_REVIEW_REMEDIATION_HANDOFF.md.
+promotion. See CONFIGURATION.md and SEMANTIC_CONTROLS.md. Declared context is bound to the observed TOML; the conservative text wire-size proxy and reported native usage are recorded for admission. Vision uses native token accounting, not base64 byte length as a token estimate.

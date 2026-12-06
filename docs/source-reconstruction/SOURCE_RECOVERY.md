@@ -4,7 +4,7 @@
 
 The primary MOSS recording request, raw native generation, native ASR checkpoint,
 and original occurrence inventory are unchanged. Source recovery precedes
-refinement, Riva, contextual review and rendering. With complete explicitly
+refinement, specialist MT, contextual review and rendering. With complete explicitly
 configured acoustic roles and original media, the ordinary CLI/Studio auto
 path uses bounded independent CPU activity, raw powerset overlap detection,
 native geometry and selected MOSS/Whisper segment evidence. Otherwise auto is
@@ -72,7 +72,7 @@ downstream artifacts, not new native recognition checkpoints. The renderer
 carries original native interval and effective interval separately. Raw source
 transcript preserves native rows. Changed occurrence geometry/wording/speakers
 changes the existing downstream connected-unit/context identities; unaffected
-Riva per-occurrence requests can reuse valid cache keys, while global review
+Specialist per-occurrence requests can reuse valid cache keys, while global review
 context changes invalidate dependent review decisions. Offline rerender checks
 the interpretation digest without accessing media or models. Viewing-validation
 overlays cannot rewrite an evidence-bound interpreted contract.
@@ -223,13 +223,13 @@ scheduler, cache or output-selection code. Evaluation-only target references
 remain private and separate after candidate freeze.
 
 Run the ordinary configured pipeline against both retained native contracts,
-each in a distinct private output directory (reuse compatible prior Riva cache
+each in a distinct private output directory (reuse compatible current specialist cache
 only by copying its exact bytes and recording input identity):
 
     PYTHONPATH=src:. "$PY" -m nvidia_transcribe.cli generate-subtitles "$MEDIA" \
       --recording-contract "$RECORDING" --output-dir "$OUT" \
       --model-resources "$PRIVATE_RESOURCES" --source-quality auto \
-      --source-language zh --target-language en --translator riva \
+      --source-language zh --target-language en --translator specialist \
       --translation-review off --formats srt,ass
 
 Use actual source audio selection recorded in the contract; no new source
@@ -249,14 +249,14 @@ subtitles. No universal recall or attribution claim.
 Require ordinary same-version continuation with unchanged selected source,
 native bytes, substantive translated output and rendered bytes; prove no new
 CPU model inference or MOSS inference by cache receipts/observed worker calls
-and zero new Riva requests when compatible. Decoder/identity checks are not
+and zero new specialist MT requests when compatible. Decoder/identity checks are not
 inference. Offline rerender without media must be byte-reproducible for fixed
 config with no acquisition. Exercise auto without new role bindings and audio-only
 or media-unavailable contract fallback using bounded controls.
 
 Perform one short ordinary configured candidate pipeline with review enabled,
 using a source-only actual Mandarin excerpt with an actual useful changed-source
-case if possible. Use the existing managed Riva + NInfer contextual review route
+case if possible. Use the existing managed specialist MT + Qwen4/NInfer contextual review route
 and candidate config, no live Studio restart. Verify complete selected English,
 connected allocation ownership, actual source/interpretation timing and speaker
 consumption, no stale review cache use, and both rendered exports. If feasible
