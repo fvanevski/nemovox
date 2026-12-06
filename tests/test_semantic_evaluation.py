@@ -82,8 +82,9 @@ def test_request_audit_preserves_real_request_and_omits_full_dialogue(tmp_path):
              "caption_alternatives":[{"id":"a","alternatives":[{"caption_id":"cap-a"}]}]}
     messages=[{"role":"system","content":"Compare meaning."},
               {"role":"user","content":json.dumps(payload)}]
+    from review_fakes import assessment
     response=[{"finish_reason":"stop","message":{"content":
-        '{"decisions":{"d01":{"choice":"proposal","reason":"Preserves condition."}}}'}}]
+        json.dumps({"decisions":{"d01":assessment("proposal", "Preserves condition.")}})}}]
     key=progress.request(record,"comparison",messages,{},{"choices":response})
     progress.entries(record,{"a":{"comparison_request_sha256":key}})
     audit=request_audit(cp,{"a"})

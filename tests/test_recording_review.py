@@ -569,9 +569,12 @@ def test_keyed_comparison_rejects_duplicate_and_unknown_keys():
     aliases,schema=keyed_schema(["passage:"+"a"*64,"event-00001"])
     assert schema["properties"]["decisions"]["required"]==["d01","d02"]
     assert not schema["properties"]["decisions"]["additionalProperties"]
-    for raw in ('{"decisions":{"d01":{"choice":"proposal","reason":"ok"},"d01":{"choice":"original","reason":"no"}}}',
-                '{"decisions":{"d01":{"choice":"proposal","reason":"ok"},"d03":{"choice":"original","reason":"no"}}}'):
-        with pytest.raises(ValueError):
+    good = json.dumps(assessment("proposal", "ok"))
+    for raw, error in (
+        ('{"decisions":{"d01":' + good + ',"d01":' + good + '}}', "duplicate_json_key"),
+        ('{"decisions":{"d01":' + good + ',"d03":' + good + '}}', "invalid_keyed_comparison_ids"),
+    ):
+        with pytest.raises(ValueError, match=error):
             keyed_decisions({"choices":[{"finish_reason":"stop","message":{"content":raw}}]},aliases)
     valid=keyed_decisions(reply({"decisions":{"d01":assessment("proposal","ok"),
         "d02":assessment("original","no")}}),aliases)
