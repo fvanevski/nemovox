@@ -9,8 +9,7 @@ from nvidia_transcribe import owned_model_unit as owned
 from nvidia_transcribe.model_resources import load_model_resources, ResourceConfigError
 from nvidia_transcribe.refinement import GlossaryConfig
 from nvidia_transcribe.translation import TranslationConfig, translate_utterances
-from nvidia_transcribe.selected_models import MT, PACKAGES, digest, selected_identity
-from nvidia_transcribe.specialist_prompts import native_request
+from nvidia_transcribe.selected_models import digest
 from nvidia_transcribe.cli import build_parser
 
 def row(i, text, *, speaker="S01"):
@@ -24,23 +23,7 @@ def resources():
     registry=load_model_resources(environ={})
     return {r:registry.resolve(r) for r in ("primary_translation","fallback_translation","translation_review")}
 
-def native_row(adapter,item,state):
-    spec=MT[adapter];cap=spec["settings"]["max_tokens"]
-    req=item["request"]
-    return {"id":item["id"],"request_sha256":digest(req),
-            "native_request_sha256":digest(native_request(adapter,req,spec["id"],cap)),
-            "prompt_ids_sha256":"1"*64,"input_tokens":11,
-            "output_tokens":cap if state=="length" else 4,"cache_tokens":0,
-            "finish_reason":"length" if state=="length" else "stop","stop_reason":None,
-            "text":"partial" if state=="length" else "" if state=="invalid_text" else f"{adapter} {item['id']}",
-            "state":state}
-
-def batch(adapter):
-    return {"identity":selected_identity(adapter),"settings":deepcopy(MT[adapter]["settings"]),
-            "packages":PACKAGES,"gpu_restored":True,"device":"cuda:0","compute_capability":"12.0",
-            "torch_cuda":"13.0","worker_sha256":"2"*64,"python_sha256":"3"*64,
-            "quantization_sha256":"4"*64,"wall_s":12.0,"batch_load_s":10.0,"batch_infer_s":1.0,
-            "sampled_owned_peak_mib":8000,"sample_count":12}
+from specialist_fakes import native_row, batch
 
 def fake_worker(monkeypatch, failures=(), fallback_fails=False):
     calls=[]
@@ -175,3 +158,68 @@ def test_qwen4_binding_does_not_require_installed_assets_or_pin_revision(tmp_pat
     assert changed.public_bindings()["translation_review"]["adapter"] == "ninfer_qwen4"
     with pytest.raises(ResourceConfigError,match="unavailable"):
         changed.resolve("translation_review",require_local_paths=True)
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_selected_mt_lease_spans_worker_and_cleanup(tmp_path, monkeypatch, failure):
+    """The actual selected runtime owns the worker and releases on failure."""
+    from contextlib import contextmanager
+    from nvidia_transcribe import specialist_runtime as runtime
+    from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+
+    events = []
+    root = tmp_path / "scratch"
+    root.mkdir(mode=0o700)
+    class Lifecycle:
+        selected_journal = None
+        @contextmanager
+        def worker(self, *, resource_name, min_free_vram_mb):
+            assert resource_name == "hy_mt3_local"
+            assert min_free_vram_mb == runtime.MIN_MT_FREE_MIB
+            events.append("lease_enter")
+            try:
+                yield
+            finally:
+                events.append("lease_exit")
+
+    class Sampler:
+        before = {}
+        def __init__(self, minimum): events.append("sampler")
+        def start(self, unit): events.append("sample_start")
+        def check(self): pass
+
+    class Unit:
+        def __init__(self, *args, **kwargs): events.append("unit")
+        def start(self): events.append("start")
+        def wait_worker(self, *, guard):
+            events.append("wait")
+            raise RuntimeError("worker failure" if failure else "synthetic terminal")
+    monkeypatch.setattr(runtime, "scratch", lambda kind: root)
+    monkeypatch.setattr(runtime, "SampledGPU", Sampler)
+    monkeypatch.setattr(runtime, "OwnedUnit", Unit)
+    monkeypatch.setattr(runtime, "_worker_argv", lambda *args: ["synthetic"])
+    monkeypatch.setattr(runtime, "_cleanup", lambda *args: events.append("release"))
+    resource = resources()["primary_translation"]
+    with pytest.raises(RuntimeError, match="Selected MT worker failed"):
+        runtime.run_mt(resource, [{"id": "u", "request": st.make_request("u", "Bonjour", "fr-en", [])}], Lifecycle())
+    assert events == ["lease_enter", "sampler", "unit", "start", "sample_start", "wait", "release", "lease_exit"]
+
+
+def test_selected_mt_rejected_lease_prevents_unit_creation(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from nvidia_transcribe import specialist_runtime as runtime
+    from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+    root = tmp_path / "scratch"
+    root.mkdir(mode=0o700)
+    class Lifecycle:
+        @contextmanager
+        def worker(self, **kwargs):
+            raise ResourceLifecycleError("resource_lease_timeout")
+            yield
+    monkeypatch.setattr(runtime, "scratch", lambda kind: root)
+    monkeypatch.setattr(runtime, "SampledGPU", lambda *args: pytest.fail("Sampler before admission"))
+    monkeypatch.setattr(runtime, "OwnedUnit", lambda *args, **kwargs: pytest.fail("Unit before admission"))
+    with pytest.raises(ResourceLifecycleError) as err:
+        runtime.run_mt(resources()["primary_translation"],
+            [{"id": "u", "request": st.make_request("u", "Bonjour", "fr-en", [])}], Lifecycle())
+    assert err.value.status == "resource_lease_timeout"

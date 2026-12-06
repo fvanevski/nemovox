@@ -563,7 +563,7 @@ def test_audio_stream_parser_uses_audio_only_indices(monkeypatch, tmp_path):
 
 
 
-def test_studio_rejects_legacy_text_translation_with_riva_only_review(client):
+def test_studio_rejects_generic_text_translation_with_specialist_only_review(client):
     c, media, _secret, _settings = client
     response = c.post("/api/jobs", json={
         "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
@@ -714,19 +714,19 @@ def test_yaml_glossary_dependency_is_declared_for_cli_and_studio():
     assert any(item.lower().replace("-", "").startswith("pyyaml") for item in requirements)
 
 
-def test_english_studio_subtitles_do_not_require_riva_checkpoint(client, monkeypatch):
-    """Same-language subtitles do not depend on an unused Riva resource."""
+def test_english_studio_subtitles_do_not_require_specialist_checkpoint(client, monkeypatch):
+    """Same-language subtitles do not depend on an unused specialist resource."""
     c, media, _secret, _settings = client
 
     def forbidden_resource_probe():
-        raise AssertionError("English-to-English job does not require Riva")
+        raise AssertionError("English-to-English job does not require specialist MT")
 
     monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", forbidden_resource_probe)
     result = c.post("/api/jobs", json={
         "source": {"kind": "path", "value": str(media / "sample.webm")},
         "task": "subtitles",
         "options": {"source_language": "en", "target_language": "en",
-                    "translator": "riva", "translation_review": "balanced"},
+                    "translator": "specialist", "translation_review": "balanced"},
     })
     assert result.status_code == 202, result.text
 
@@ -847,14 +847,14 @@ def test_selected_studio_admission_and_language_boundary(client, monkeypatch):
     monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: Registry())
     src={"kind":"path","value":str(media/"sample.webm")}
     assert c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ja"}}).status_code==202
-    assert [role for role, _ in calls]==["primary_translation","fallback_translation","specialist_review"]
+    assert [role for role, _ in calls]==["primary_translation","fallback_translation","translation_review"]
     assert all(kw=={"require_local_paths":True} for _,kw in calls)
     calls.clear()
     unsupported=c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ko"}})
     assert unsupported.status_code==422
     assert calls==[]
-    assert c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ko","translator":"riva"}}).status_code==202
-    assert calls==[("riva_translation",{"require_local_paths":True})]
+    assert c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ko","translator":"riva"}}).status_code==422
+    assert calls==[]
 
 
 def test_default_specialist_contract_requires_known_language_and_resolves_bound_roles(client, monkeypatch):
@@ -881,4 +881,4 @@ def test_default_specialist_contract_requires_known_language_and_resolves_bound_
     path.write_text(json.dumps({"source_language": "fr", "utterances": []}), encoding="utf-8")
     assert c.post("/api/jobs", json=request).status_code == 202
     assert calls == [(role, {"require_local_paths": True}) for role in
-                     ("primary_translation", "fallback_translation", "specialist_review")]
+                     ("primary_translation", "fallback_translation", "translation_review")]

@@ -40,8 +40,8 @@ class SubtitlePipelineConfig:
     target_language: str = "en"
     audio_stream_index: int = 0
     refinement: RefinementConfig = RefinementConfig(backend="off", profile="off")
-    translation: TranslationConfig = TranslationConfig()
-    translation_review: TranslationReviewConfig = TranslationReviewConfig()
+    translation: TranslationConfig = TranslationConfig(backend="specialist")
+    translation_review: TranslationReviewConfig | None = None
     subtitles: SubtitleConfig = SubtitleConfig()
     formats: tuple[str, ...] = ("srt", "ass")
     episode_stem: str | None = None
@@ -57,6 +57,11 @@ class SubtitlePipelineConfig:
     review_evidence: str = "auto"
     visual_max_frames: int = 6
     visual_thinking_budget: int = 1024
+
+    def __post_init__(self):
+        if self.translation_review is None:
+            object.__setattr__(self, "translation_review", TranslationReviewConfig(
+                profile="balanced" if self.translation.backend == "specialist" else "off"))
 
 
 def _atomic_write(path: Path, content: str) -> None:

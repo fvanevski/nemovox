@@ -6,7 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from nvidia_transcribe import connected_units as cu, translation
+from nvidia_transcribe import connected_units as cu
+from specialist_fakes import install_mt, resources, pipeline_bindings
 from nvidia_transcribe.refinement import GlossaryConfig
 from nvidia_transcribe.translation import TranslationConfig, translate_utterances
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
@@ -170,42 +171,26 @@ def test_candidate_is_indivisible_at_batch_and_selective_boundaries():
     assert out[0]["translation_unit"] == out[1]["translation_unit"]
 
 
-def fake_worker(monkeypatch, translations):
-    calls = []
-    def run(command, **kwargs):
-        request = json.loads(kwargs["input"])
-        calls.append(request)
-        results = [{"utterance_id": item["utterance_id"],
-                    "translated_text": (translations[item["utterance_id"]]
-                        if item["utterance_id"] in translations else "He said to go west."),
-                    "context_example_ids": [ex["id"] for ex in item["context_examples"]],
-                    "input_tokens": 20} for item in request["items"]]
-        return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps(
-            {"status": "ok", "device_used": request["device"], "results": results}))
-    monkeypatch.setattr(translation.subprocess, "run", run)
-    return calls
-
-
-def test_riva_requests_both_hypotheses_once_and_cache_is_bound(tmp_path, monkeypatch):
+def test_specialist_requests_both_hypotheses_once_and_cache_is_bound(tmp_path, monkeypatch):
     rows = [row(0, "他说", 1, 2), row(1, "向西走", 2.1, 3)]
-    calls = fake_worker(monkeypatch, {rows[0]["id"]: "He said.", rows[1]["id"]: "Go west."})
-    cfg = TranslationConfig(backend="riva", connected_hypotheses=True)
+    calls = install_mt(monkeypatch, {rows[0]["id"]: "He said.", rows[1]["id"]: "Go west."})
+    cfg = TranslationConfig(backend="specialist", connected_hypotheses=True)
     gl = GlossaryConfig(translation_examples=(("他说", "he said"), ("向西", "west")))
     ckpt = tmp_path / "mt.json"
     out, summary = translate_utterances(rows, source_language="zh", config=cfg,
-                                       glossary=gl, checkpoint_path=ckpt)
-    assert len(calls) == 1 and len(calls[0]["items"]) == 3
+                                       specialist_resources=resources(), lifecycle=object(), glossary=gl, checkpoint_path=ckpt)
+    assert len(calls) == 1 and len(calls[0]) == 3
     assert summary["connected_candidate_count"] == 1
-    assert len(calls[0]["items"][-1]["context_examples"]) == 2
+    assert len(calls[0][-1]["request"]["examples"]) == 2
     assert [r["machine_translated_text"] for r in out] == ["He said.", "Go west."]
     assert cu.groups(out) == [[0, 1]]
     again, summary = translate_utterances(rows, source_language="zh", config=cfg,
-                                         glossary=gl, checkpoint_path=ckpt)
+                                         specialist_resources=resources(), lifecycle=object(), glossary=gl, checkpoint_path=ckpt)
     assert len(calls) == 1 and summary["cache_hits"] == 3
     assert again[0]["translation_unit_candidate"] == out[0]["translation_unit_candidate"]
     separate, summary = translate_utterances(rows, source_language="zh",
-        config=replace(cfg, connected_hypotheses=False), glossary=gl, resume=False)
-    assert len(calls[-1]["items"]) == 2 and not summary["connected_candidate_count"]
+        config=replace(cfg, connected_hypotheses=False), specialist_resources=resources(), lifecycle=object(), glossary=gl, resume=False)
+    assert len(calls[-1]) == 2 and not summary["connected_candidate_count"]
     assert not any("translation_unit_candidate" in r for r in separate)
 
 
@@ -220,14 +205,13 @@ def test_native_pipeline_and_offline_render_use_exact_unit_lineage(tmp_path, mon
     raw = tmp_path / "recording.contract.json"
     raw.write_text(json.dumps(recording), encoding="utf-8")
     a, b = [r["id"] for r in recording["utterances"]]
-    calls = fake_worker(monkeypatch, {a: "He said.", b: "Go west."})
+    calls = install_mt(monkeypatch, {a: "He said.", b: "Go west."})
     client = Review({a: "He said to", b: "go west."})
-    cfg = SubtitlePipelineConfig(translation=TranslationConfig(backend="riva"),
+    cfg = SubtitlePipelineConfig(translation=TranslationConfig(backend="specialist"),
         translation_review=config(), source_quality="off")
     outdir = tmp_path / "job"
-    meta = generate_subtitles(recording_contract_path=raw, output_dir=outdir, config=cfg,
-                              text_client=client)
-    assert len(calls) == 1 and len(calls[0]["items"]) == 3
+    meta = generate_subtitles(recording_contract_path=raw, output_dir=outdir, **pipeline_bindings(monkeypatch, client, cfg))
+    assert len(calls) == 1 and len(calls[0]) == 3
     assert meta["translation_review"]["jointly_adjudicated_count"] == 1
     assert {c["occurrence_id"] for c in meta["cue_lineage"]} == {a, b}
     assert len({c["translation_unit_id"] for c in meta["cue_lineage"]}) == 1
