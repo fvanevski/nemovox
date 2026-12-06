@@ -809,8 +809,8 @@ def test_permanent_evidence_limitation_completes_and_reuses_receipt(
     assert receipt["review_execution"]["checkpoint_acquisition_reuses"]==0
 
 
-@pytest.mark.parametrize("failure",["acquisition_failed","batch_budget_exhausted"])
-def test_retryable_evidence_resolves_only_pending_unit(tmp_path,failure):
+def test_retryable_acquisition_failure_resolves_only_pending_unit(tmp_path):
+    failure="acquisition_failed"
     rows=[row(0,"甲。","A."),row(1,"乙。","B."),row(2,"丙。","C.")]
     a,b,c=[r["id"] for r in rows]
     class TransientProvider(Provider):
@@ -2457,3 +2457,97 @@ def test_failed_interpretation_response_is_counted_in_real_review(tmp_path):
         "interpretation", "interpretation_recovery"]
     assert report["interpretation_receipts"][0]["completed_requests"] == 2
     assert [row["translated_text"] for row in out] == ["One.", "Two."]
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_budget_limited_initial_allocation_uses_existing_comparator_and_replays(tmp_path, accept):
+    from nvidia_transcribe.subtitle_pipeline import validate_deferred_review
+    rows = [row(0, "甲。", "A."), row(1, "乙。", "B.")]
+    a, b = [r["id"] for r in rows]
+    def propose(t, p):
+        uid = t["utterance_id"]
+        return {"corrected_text": "Refined A." if "supplementary_observations" in p else
+                "Proposed " + uid, **({} if "supplementary_observations" in p else
+                {"evidence_request": evidence_request(uid)})}
+    def compare(p, kw):
+        assert any(x["status"] == "batch_budget_exhausted" and x["target_id"] == b
+                   for x in p["supplementary_observations"])
+        return reply({"decisions": {c["key"]: assessment(
+            "proposal" if accept or c["constituents"][0]["utterance_id"] == a else "original",
+            "Fixture source-grounded comparison") for c in owned_blocks(p)}})
+    cp = tmp_path / "progress.json"
+    cfg = config(max_evidence_requests_per_batch=1)
+    provider = Provider()
+    out, report = run(rows, Model(propose, compare), cfg=cfg, evidence_provider=provider,
+                      checkpoint_path=cp)
+    limit = {"policy": "compare_initial_under_budget_limit", "target_ids": [b],
+             "exhausted_ids": [b]}
+    assert report["status"] == "completed"
+    assert report["budget_limited_groups"] == [limit]
+    assert report["supplementary_evidence_unresolved_count"] == 1
+    assert report["supplementary_proposal_errors"] == []
+    assert [uid for uid, _ in provider.requests] == [a]
+    assert out[1]["translation_review_budget_limited"] == limit
+    assert out[1]["translation_review_evidence"]["status"] == "batch_budget_exhausted"
+    assert out[1]["translated_text"] == ("Proposed " + b if accept else "B.")
+    assert not out[1].get("translation_review_discourse_terms")
+    assert out[1]["source_text"] == rows[1]["source_text"]
+    validate_deferred_review(out, report, {})
+    replay = Model(lambda t, p: pytest.fail("Unexpected model request"))
+    provider2 = Provider()
+    again, receipt = run(rows, replay, cfg=cfg, evidence_provider=provider2,
+                         checkpoint_path=cp)
+    assert again == out and receipt["api_calls"] == 0 and receipt["cache_hits"] == 2
+    assert not provider2.requests
+    assert receipt["budget_limited_groups"] == [limit]
+    bad = deepcopy(out)
+    bad[1]["translation_review_evidence"]["status"] = "observed"
+    with pytest.raises(RuntimeError, match="budget-limited"):
+        validate_deferred_review(bad, report, {})
+    # Rehashed persisted metadata cannot omit the exact wire limitation.
+    doc = json.loads(cp.read_text())
+    wrapped, = doc["records"].values()
+    state = wrapped["record"]
+    ref = state["entries"][b]["comparison_request_sha256"]
+    record = state["requests"].pop(ref)
+    payload = json.loads(record["messages"][-1]["content"])
+    payload["supplementary_observations"] = [
+        ob for ob in payload["supplementary_observations"] if ob.get("target_id") != b]
+    record["messages"][-1]["content"] = json.dumps(payload)
+    new_ref = digest(record)
+    state["requests"][new_ref] = record
+    for item in state["entries"].values():
+        if item.get("comparison_request_sha256") == ref:
+            item["comparison_request_sha256"] = new_ref
+    wrapped["sha256"] = digest(state)
+    cp.write_text(json.dumps(doc))
+    replay = Model(lambda t, p: pytest.fail("Corrupted receipt cannot regenerate"))
+    _, invalid = run(rows, replay, cfg=cfg, evidence_provider=Provider(), checkpoint_path=cp)
+    assert invalid["status"] == "completed_with_errors"
+    assert not replay.calls
+    assert any("budget-limited comparison evidence mismatch" in err for err in invalid["errors"])
+
+
+def test_budget_limited_group_requires_all_nominations_unattempted_and_changed():
+    from nvidia_transcribe.translation_review import _budget_limited_group
+    a, b = "a", "b"
+    provider = Provider()
+    def item(uid):
+        nomination = evidence_request(uid)
+        return {"changed": True, "evidence_request": nomination,
+                "supplementary_observation": {"target_id": uid,
+                    "request": {k: nomination[k] for k in ("kind", "reference_id", "question", "focus")},
+                    "provider": provider.identity, "status": "batch_budget_exhausted"}}
+    entries = {a: item(a), b: item(b)}
+    assert _budget_limited_group([a,b], entries, provider)["exhausted_ids"] == [a,b]
+    for status in ("observed", "acquisition_failed", "reference_untimed"):
+        bad = deepcopy(entries)
+        bad[b]["supplementary_observation"]["status"] = status
+        assert _budget_limited_group([a,b], bad, provider) is None
+    bad = deepcopy(entries)
+    bad[b]["supplementary_observation"]["observations"] = [{"description": "invented"}]
+    assert _budget_limited_group([a,b], bad, provider) is None
+    bad = deepcopy(entries)
+    for entry in bad.values():
+        entry["changed"] = False
+    assert _budget_limited_group([a,b], bad, provider) is None

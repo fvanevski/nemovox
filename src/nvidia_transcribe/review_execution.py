@@ -382,6 +382,20 @@ def comparison_messages(messages, ids, *, recovery=False):
     if reconstructed != rows or actual_aliases != aliases:
         raise ValueError("Comparison passage order/content or owner changed")
     alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
+    if any(ob.get("status") == "batch_budget_exhausted"
+           for ob in data["supplementary_observations"]):
+        alternate[0]["content"] += (
+            " Evidence marked batch_budget_exhausted was NOT acquired. Its request/question "
+            "is a nomination, not an observation. For an owned allocation with this limitation, "
+            "assess the existing alternatives only against actual native dialogue and admitted "
+            "context/evidence. Separate supported core meaning from unresolved lexical details. "
+            "A correction can remove unsupported specificity while retaining supported "
+            "propositions; do not replace uncertainty with another guessed name, action, "
+            "referent or concrete claim, or discard a supported detail. Do not claim the "
+            "unavailable audio or image confirms any reading. If a proposal needs unavailable "
+            "evidence, mark its affected criterion uncertain; preserve supported meaning and "
+            "assess all regressions. Do not invent a third rendering."
+        )
     alternate[0]["content"]=alternate[0]["content"].replace(
         "Return one decision per supplied row AND passage ID.","").replace(
         "For each passage_checks ID","For each atomic comparison key").replace(

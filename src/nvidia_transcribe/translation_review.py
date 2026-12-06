@@ -38,7 +38,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
-_NATIVE_PROMPT_VERSION = "mt_postedit_native_shared_fidelity_findings_v1"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_budget_limited_review_v1"
 _MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v1"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
@@ -480,6 +480,37 @@ def _owned_groups(partitions,start,end):
     return [g for g in partitions if start<=g[0] and g[-1]<end]
 
 
+def _budget_limited_group(ids, entries, provider):
+    """Admit comparison eligibility, NOT a successful supplementary observation.
+
+    Only budget-skipped nominations in the entire allocation qualify. Actual
+    failures, mixed acquired/unacquired evidence, no-change allocations and
+    revised supplementary proposals stay on the existing paths.
+    """
+    if provider is None or not any(entries[uid].get("changed") for uid in ids):
+        return None
+    exhausted = []
+    for uid in ids:
+        item = entries[uid]
+        if any(k in item for k in ("supplement_request_sha256", "caption_evidence_ids",
+                                   "caption_observations_used", "initial_proposal")):
+            return None
+        observation = item.get("supplementary_observation")
+        if item["evidence_request"]["kind"] == "none":
+            if observation is not None:
+                return None
+            continue
+        expected = {"target_id": uid, "request": _evidence_request(item),
+                    "provider": provider.identity, "status": "batch_budget_exhausted"}
+        if observation != expected:
+            return None
+        exhausted.append(uid)
+    if not exhausted:
+        return None
+    return {"policy": "compare_initial_under_budget_limit",
+            "target_ids": list(ids), "exhausted_ids": exhausted}
+
+
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
                             partitions, start, progress, state, telemetry):
     """Persist acquisitions before refining; retry only incomplete atomic units."""
@@ -510,6 +541,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 count+=1
                 observation=provider.collect(uid,request)
                 telemetry["provider_requests"]+=1
+                if observation.get("status") == "batch_budget_exhausted":
+                    raise ProposalDecisionError("provider_cannot_assert_batch_budget")
             status = _check_acquisition_outcome(observation)
             item["supplementary_observation"]=observation
             receipts.append(observation)
@@ -518,7 +551,13 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             progress.entries(state,entries)
         observed=any(r["status"]=="observed" for r in receipts)
         error=None
-        if waiting:
+        limit = _budget_limited_group(ids, entries, provider) if waiting else None
+        if limit is not None:
+            # The initial allocation remains intact. Comparison and all
+            # selection guards still apply; no extra media/model acquisition.
+            for uid in ids:
+                entries[uid]["budget_limited_review"] = deepcopy(limit)
+        elif waiting:
             error="unresolved_evidence_acquisition"
         elif observed:
             alternate=[dict(m) for m in messages]
@@ -644,11 +683,18 @@ def _completed_unit(ids, entries, state):
 
 
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
-                               advisories, semantic):
+                               advisories, semantic, groups):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     ids=[t["utterance_id"] for t in targets]
     if set(entries)!=set(ids):
         raise ValueError("Native review progress occurrence mismatch")
+    for group in groups:
+        if any("budget_limited_review" in entries[uid] for uid in group):
+            expected = _budget_limited_group(group, entries, provider)
+            if (expected is None or any(entries[uid].get("budget_limited_review") != expected
+                    or entries[uid].get("supplement_done") is not True
+                    or entries[uid].get("supplement_error") for uid in group)):
+                raise ValueError("Native progress budget-limited allocation mismatch")
     receipts=[item["supplementary_observation"] for item in entries.values()
               if isinstance(item.get("supplementary_observation"),dict)]
     passages=_passage_checks(targets,entries)
@@ -707,7 +753,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         elif any(item.get(k)!=v for k,v in initial.items()):
             raise ValueError("Native progress initial allocation mismatch")
         if (item.get("supplement_done") and item["evidence_request"]["kind"]!="none"
-                and (not isinstance(obs,dict) or obs.get("status") not in _TERMINAL_EVIDENCE)):
+                and (not isinstance(obs,dict) or (obs.get("status") not in _TERMINAL_EVIDENCE
+                     and not item.get("budget_limited_review")))):
             raise ValueError("Native progress acquisition incomplete")
         if obs and obs.get("status")=="observed" and callable(getattr(provider,"restore",None)):
             provider.restore(obs)
@@ -736,6 +783,17 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             decision=decisions.get(owner)
             if decision is None or members_by_owner.get(owner) != members:
                 raise ValueError("Native progress decision ownership mismatch")
+            if item.get("budget_limited_review"):
+                # Authenticate the exact owner-scoped missing-observation
+                # projection. A rehashed altered payload cannot turn a skip
+                # into an observation or silently omit the limitation.
+                expected = [{k:v for k,v in entries[mid]["supplementary_observation"].items()
+                             if k not in ("model_receipt", "provider")}
+                            for mid in members if "supplementary_observation" in entries[mid]]
+                actual = [ob for ob in payload.get("supplementary_observations", [])
+                          if ob.get("target_id") in members]
+                if actual != expected:
+                    raise ValueError("Native progress budget-limited comparison evidence mismatch")
             # Source and primary MT are immutable even for context-only rows.
             # A pending contextual proposal may later be refined during resume.
             for row, target in zip(stored_rows, targets):
@@ -1142,6 +1200,7 @@ def review_translated_utterances(
     evidence_assessments = []
     discourse_receipts = []
     supplementary_proposal_errors = []
+    budget_limited_groups = []
     source_entries = {_uid(u, i): _entry(u, i) for i, u in enumerate(out)}
     reference_ids = frozenset(source_entries)
     signature = {
@@ -1487,7 +1546,9 @@ def review_translated_utterances(
                     entries=deepcopy(state["entries"])
                     _validate_progress_entries(entries, targets, state, evidence_provider,
                                                reference_ids=reference_ids,
-                                               advisories=advisories, semantic=semantic)
+                                               advisories=advisories, semantic=semantic,
+                                               groups=[[all_ids[i] for i in group]
+                                                       for group in _owned_groups(partitions,start,end)])
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
                               if _completed_unit([all_ids[i] for i in group],entries,state))
                     execution_telemetry["proposal_reuses"]+=len(ids)
@@ -1852,6 +1913,11 @@ def review_translated_utterances(
                 out[i]["translation_review_interpretation"] = deepcopy(advisories[uid])
             if native_review:
                 discourse_receipts.append({"target_id":uid, "nominated":item["discourse_terms"]})
+                if item.get("budget_limited_review"):
+                    limit = deepcopy(item["budget_limited_review"])
+                    out[i]["translation_review_budget_limited"] = limit
+                    if limit not in budget_limited_groups:
+                        budget_limited_groups.append(limit)
                 decision = {"target_id":uid, **item["evidence_request"]}
                 out[i]["translation_review_evidence_assessment"] = decision
                 evidence_assessments.append(decision)
@@ -1978,6 +2044,10 @@ def review_translated_utterances(
                 for i in group:
                     uid = all_ids[i]
                     item = entries[uid]
+                    # A budget-limited rendering may improve the subtitle,
+                    # but must not propagate its unverified interpretation.
+                    if item.get("budget_limited_review"):
+                        continue
                     accepted = supported_terms(item, source_entries[uid], source_entries)
                     for term in accepted:
                         if term not in discourse_ledger:
@@ -2098,7 +2168,8 @@ def review_translated_utterances(
             "discourse_assessments": discourse_receipts,
             "supplementary_evidence": evidence_receipts,
             "supplementary_evidence_unresolved_count": sum(x.get("status") != "observed" for x in evidence_receipts),
-            "supplementary_proposal_errors": supplementary_proposal_errors} if native_review else {}),
+            "supplementary_proposal_errors": supplementary_proposal_errors,
+            "budget_limited_groups": budget_limited_groups} if native_review else {}),
         "joined_passage_rejections": passage_rejections,
         "unresolved_source_rejections":uncertainty_rejections,
         "direction_grammar_rejections":direction_rejections,

@@ -94,7 +94,39 @@ def _format_utterance_transcript_lines(utterances: Sequence[dict[str, Any]], key
 
 
 def validate_deferred_review(rows, review, translation):
-    """A deferred stage may render only complete preserved primary allocations."""
+    """Verify deferred primary preservation and explicit limited review lineage."""
+    limits = review.get("budget_limited_groups", [])
+    by_id = {str(r.get("utterance_id") or r.get("id")): r for r in rows}
+    seen = set()
+    for limit in limits:
+        if (not isinstance(limit, dict) or set(limit) != {"policy", "target_ids", "exhausted_ids"}
+                or limit["policy"] != "compare_initial_under_budget_limit"
+                or not isinstance(limit["target_ids"], list) or not limit["target_ids"]
+                or not isinstance(limit["exhausted_ids"], list) or not limit["exhausted_ids"]
+                or len(set(limit["target_ids"])) != len(limit["target_ids"])
+                or len(set(limit["exhausted_ids"])) != len(limit["exhausted_ids"])
+                or not set(limit["exhausted_ids"]) <= set(limit["target_ids"])
+                or not set(limit["target_ids"]) <= set(by_id)
+                or seen.intersection(limit["target_ids"])):
+            raise RuntimeError("Invalid budget-limited review allocation")
+        for uid in limit["target_ids"]:
+            row = by_id[uid]
+            ob = row.get("translation_review_evidence")
+            if (row.get("translation_review_budget_limited") != limit
+                    or row.get("translation_review_discourse_terms")
+                    or row.get("translation_review_supplement_request_sha256")
+                    or row.get("translation_review_caption_interpretation")
+                    or (uid in limit["exhausted_ids"] and
+                        (not isinstance(ob, dict) or ob.get("target_id") != uid
+                         or ob.get("status") != "batch_budget_exhausted"))
+                    or (uid not in limit["exhausted_ids"] and ob is not None)
+                    or (row.get("translated_text") != row.get("machine_translated_text")
+                        and ((row.get("translation_comparative_review") or {}).get("choice") != "proposal"
+                             or row.get("translation_review_status") != "corrected"))):
+                raise RuntimeError("Invalid budget-limited review receipt")
+        seen.update(limit["target_ids"])
+    if seen != {uid for uid, row in by_id.items() if "translation_review_budget_limited" in row}:
+        raise RuntimeError("Missing budget-limited review allocation")
     if review.get("status") not in ("completed_with_deferred_comparisons","completed_with_deferred_evidence"):
         return
     comparison=set(review.get("deferred_comparison_ids") or [])
@@ -288,8 +320,11 @@ def generate_subtitles(
         trans_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         review_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         retained_review = translated_contract.get("translation_review") or {}
+        validate_deferred_review(translated_contract["utterances"],retained_review,translated_contract.get("translation") or {})
+        if retained_review.get("budget_limited_groups"):
+            review_summary["budget_limited_groups"] = retained_review["budget_limited_groups"]
+            review_summary["supplementary_evidence_unresolved_count"] = retained_review.get("supplementary_evidence_unresolved_count")
         if retained_review.get("status") in ("completed_with_deferred_comparisons","completed_with_deferred_evidence"):
-            validate_deferred_review(translated_contract["utterances"],retained_review,translated_contract.get("translation") or {})
             review_summary["retained_review_status"] = retained_review["status"]
             review_summary["deferred_comparison_ids"] = retained_review.get("deferred_comparison_ids",[])
             review_summary["supplementary_proposal_errors"] = retained_review.get("supplementary_proposal_errors",[])
