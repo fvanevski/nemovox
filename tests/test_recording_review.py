@@ -79,13 +79,15 @@ def run(rows, client, **kw):
 
 
 def test_full_context_in_both_stages_and_mode_is_cache_bound(tmp_path):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    cfg = config(semantic_processing=SemanticProcessingConfig(proposal_source_projection="mask_targets"))
     rows = [row(i, f"明皇{i}。", f"Emperor {i}.") for i in range(15)]
     ckpt = tmp_path/"review.json"
     def propose(t,p):
         return {"corrected_text":"Ming Emperor."}
     client = Model(propose)
     target = {rows[7]["id"]}
-    _, report = run(rows,client,target_utterance_ids=target,checkpoint_path=ckpt)
+    _, report = run(rows,client,cfg=cfg,target_utterance_ids=target,checkpoint_path=ckpt)
     assert report["status"] == "completed"
     assert len(client.calls) == 2
     proposal_context = client.calls[0]["recording_context"]
@@ -100,10 +102,10 @@ def test_full_context_in_both_stages_and_mode_is_cache_bound(tmp_path):
     assert ctx["dialogue"][-1][-2:] == ["明皇14。","Emperor 14."]
     assert "machine_translation" not in client.calls[0]["target_utterances"][0]
     replay = Model(propose)
-    _, summary = run(rows,replay,target_utterance_ids=target,checkpoint_path=ckpt)
+    _, summary = run(rows,replay,cfg=cfg,target_utterance_ids=target,checkpoint_path=ckpt)
     assert summary["cache_hits"] == 1 and not replay.calls
     english = Model(propose)
-    _, summary = run(rows,english,cfg=config(context_mode="english"),
+    _, summary = run(rows,english,cfg=config(context_mode="english", semantic_processing=cfg.semantic_processing),
         target_utterance_ids=target,checkpoint_path=ckpt)
     assert not summary["cache_hits"]
     assert "source" not in english.calls[0]["recording_context"]["columns"]
@@ -111,7 +113,7 @@ def test_full_context_in_both_stages_and_mode_is_cache_bound(tmp_path):
     changed = deepcopy(rows)
     changed[-1]["machine_translated_text"] = "Distant context changed."
     replay = Model(propose)
-    _, summary = run(changed,replay,target_utterance_ids=target,checkpoint_path=ckpt)
+    _, summary = run(changed,replay,cfg=cfg,target_utterance_ids=target,checkpoint_path=ckpt)
     assert summary["cache_hits"] == 0
 
 
@@ -2261,6 +2263,8 @@ def test_rehashed_comparator_receipt_cannot_rebind_current_decisions(tmp_path, d
 
 def test_meaning_authority_applies_to_actual_native_requests_and_selection(tmp_path):
     from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    cfg = config(semantic_processing=SemanticProcessingConfig(meaning_policy="meaning_contrast"))
     # Synthetic cases, not the previously scored ordinary recordings.
     rows = [
         row(0, "倾盆大雨。", "Rain pours from a basin."),
@@ -2280,7 +2284,7 @@ def test_meaning_authority_applies_to_actual_native_requests_and_selection(tmp_p
             "reason":"Source supports the idiom or general punishment, not added execution."
         } for c in owned_blocks(p)}})
     client=Inspect(propose,compare)
-    out,report=run(rows,client,checkpoint_path=tmp_path/"review.json")
+    out,report=run(rows,client,cfg=cfg,checkpoint_path=tmp_path/"review.json")
     assert SOURCE_FIRST in prompts[0] and COMPARISON in prompts[1]
     actual = {r["utterance_id"]: r["machine_translation"]
               for block in owned_blocks(client.calls[1]) for r in block["constituents"]}
@@ -2293,7 +2297,7 @@ def test_meaning_authority_applies_to_actual_native_requests_and_selection(tmp_p
         assert old["source_start"]==new["source_start"] and old["source_end"]==new["source_end"]
     assert report["changed"]==1
     replay=Inspect(lambda t,p:pytest.fail("unexpected regeneration"))
-    again,summary=run(rows,replay,checkpoint_path=tmp_path/"review.json")
+    again,summary=run(rows,replay,cfg=cfg,checkpoint_path=tmp_path/"review.json")
     assert again==out and summary["api_calls"]==0
 
 
