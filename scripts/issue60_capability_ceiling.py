@@ -364,7 +364,7 @@ class Campaign:
             self.close()
             raise
 
-    def call(self,stage,case,context,level,bank=None,repeat=False,escalated=False):
+    def call(self,stage,case,context,level,bank=None,repeat=False,escalated=False,*,projector=None):
         controls,cap=profile(stage,level,escalated,high_budget=self.args.high_budget)
         bound=capacity_bound(case,controls,cap,self.args.input_overhead_bound)
         # Rotate only between known-complete attempts, retaining the same
@@ -390,7 +390,7 @@ class Campaign:
             self.receipts.append(row)
             p.write(folder/"capability-index.json",intent)
             return row
-        projector={"proposal":s.proposal_projection,"frozen":p.projection,"integrated":selection}[stage]
+        projector=projector or {"proposal":s.proposal_projection,"frozen":p.projection,"integrated":selection}[stage]
         result=p.run_one(self.client,case,tag,folder,self.v24,self.glossary,
                          self.args.context_limit,self.native_roots,controls=controls,
                          projector=projector,cap=cap)
