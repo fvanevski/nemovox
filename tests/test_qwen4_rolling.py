@@ -143,3 +143,13 @@ def test_dflash2_policy_and_rolling_compatible_draft_update(tmp_path):
     config.write_text(config.read_text().replace('backend = "dflash2"', 'backend = "mtp"'))
     with pytest.raises(ValueError, match="dflash2_required"):
         Qwen4Snapshot.observe(resource)
+
+def test_readiness_requires_same_registered_and_toml_checkpoint(tmp_path):
+    resource, binary, checkpoint, config = installation(tmp_path)
+    other = tmp_path / "other.ninfer"
+    other.write_bytes(b"another")
+    config.write_text(config.read_text().replace(str(checkpoint), str(other)))
+    assert not available(resource)
+    with pytest.raises(ValueError, match="checkpoint_binding"):
+        Qwen4Snapshot.observe(resource)
+    assert available(replace(resource, checkpoint_path=str(other)))

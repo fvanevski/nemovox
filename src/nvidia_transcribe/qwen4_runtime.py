@@ -27,10 +27,17 @@ def locations(resource):
 def available(resource):
     """Cheap read-only Studio/registry readiness; not actual admission."""
     try:
-        return (all(Path(p).is_file() for p in locations(resource).values())
+        loc = locations(resource)
+        if not (all(Path(p).is_file() for p in loc.values())
                 and Path(resource.runtime_cwd or QWEN4["cwd"]).is_dir()
-                and os.access(locations(resource)["engine"], os.X_OK))
-    except (OSError, ValueError):
+                and os.access(loc["engine"], os.X_OK)):
+            return False
+        # Cheap presence is not loaded identity. Reuse the same TOML/path
+        # invariant as full admission, without hashing multi-GB checkpoints.
+        validate_config(Path(loc["config"]).read_text(encoding="utf-8"),
+                        Path(loc["checkpoint"]).resolve(strict=True))
+        return True
+    except (OSError, ValueError, TypeError, AttributeError):
         return False
 
 
@@ -73,7 +80,7 @@ def validate_config(text, checkpoint):
             "qwen4_config_device")
     path = model.get("path")
     require(isinstance(path, str) and Path(path).is_absolute()
-            and str(Path(path).resolve(strict=True)) == checkpoint.path,
+            and str(Path(path).resolve(strict=True)) == str(checkpoint.path if isinstance(checkpoint, ObservedFile) else checkpoint),
             "qwen4_config_checkpoint_binding")
     require(model.get("vision") is True, "qwen4_config_vision_required")
     speculative = config.get("speculative", {})
