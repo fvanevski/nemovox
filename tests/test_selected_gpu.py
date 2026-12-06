@@ -110,8 +110,9 @@ def test_cleanup_still_releases_owned_unit_on_telemetry_error():
     unit = SimpleNamespace(group="/owned",
                            release=lambda **kw: events.append(("release", kw)),
                            finalize=lambda: pytest.fail("Journal must be retained"))
-    with pytest.raises(ResourceLifecycleError, match="selected_release_unverified"):
+    with pytest.raises(ResourceLifecycleError) as exc:
         runtime._cleanup(unit, sampler, None, port=8001)
+    assert exc.value.status == "selected_release_unverified"
     assert events == ["stop_sampling", "capture", ("release", {"port": 8001})]
 
 
@@ -119,3 +120,50 @@ def test_invalid_device_telemetry_still_blocks(monkeypatch):
     monkeypatch.setattr(gpu, "capture", lambda argv: "100, 200, 0")
     with pytest.raises(ValueError, match="selected_gpu_telemetry"):
         gpu.SampledGPU(24000)
+
+
+@pytest.mark.parametrize("release_verified", [True, False])
+def test_orphan_release_uses_owned_evidence_not_global_baseline(tmp_path, monkeypatch, release_verified):
+    import json
+    from pathlib import Path
+    from nvidia_transcribe import owned_model_unit as units
+
+    unit_name = "nemovox-qwen4-" + "a"*32 + ".service"
+    group = "/user.slice/" + unit_name
+    journal = tmp_path / "selected.json"
+    journal.write_text(json.dumps({
+        "schema": "nemovox-selected-unit/v1", "unit": unit_name,
+        "description": "Nemovox owned " + unit_name, "argv": ["engine", "--config", "private"],
+        "cwd": "/workspace", "group": group, "invocation": "b"*32,
+        "owner_pid": 12345, "owner_start": "old",
+        "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+        "baseline": {"free_mib": 30000, "protected": {"99": {"historical": True}}},
+    }))
+    journal.chmod(0o600)
+    events = []
+    monkeypatch.setattr(units, "process_start", lambda pid: None)
+    def before(actual_group):
+        assert actual_group == group
+        events.append("sample")
+        return {"owned_pids": {11: "100"}}
+    monkeypatch.setattr(gpu, "sample", before)
+    def release(self, port=None):
+        assert self.unit == unit_name and self.group == group
+        assert self.invocation == "b"*32 and port == 8001
+        events.append("release")
+    monkeypatch.setattr(units.OwnedUnit, "release", release)
+    def verify(actual_group, observed):
+        assert actual_group == group and observed == {11: "100"}
+        events.append("verify")
+        if not release_verified:
+            raise ValueError("selected_owned_gpu_context_remaining")
+        return {"free_mib": 26000}
+    monkeypatch.setattr(gpu, "released_sample", verify)
+    if release_verified:
+        assert units.recover_selected(journal) is True
+        assert not journal.exists()
+    else:
+        with pytest.raises(ValueError, match="selected_owned_gpu_context_remaining"):
+            units.recover_selected(journal)
+        assert journal.exists()
+    assert events == ["sample", "release", "verify"]
