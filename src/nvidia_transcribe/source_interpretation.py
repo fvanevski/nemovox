@@ -129,6 +129,14 @@ def stage_messages(view, stage, hypotheses=None):
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))}]
 
 
+class MissingOwnedCitation(ValueError):
+    """A complete otherwise valid response omitted required owner support."""
+
+    def __init__(self, keys):
+        self.keys = tuple(keys)
+        super().__init__("Owned source citation missing: " + ", ".join(self.keys))
+
+
 def _parse(response, view, stage, hypotheses=None):
     choices = response.get("choices")
     _require(isinstance(choices, list) and len(choices) == 1
@@ -143,6 +151,7 @@ def _parse(response, view, stage, hypotheses=None):
     rows = {row["id"]: row for row in view["source_rows"]}
     fields = ({"core", "h1", "h2", "material_uncertainty", "incidental_uncertainty", "support"}
               if stage == "interpretation" else {"choice", "core", "reason", "support"})
+    missing = []
     for key, item in parsed[stage].items():
         _require(isinstance(item, dict) and set(item) == fields, "Invalid interpretation fields")
         for name in fields - {"support"}:
@@ -162,7 +171,8 @@ def _parse(response, view, stage, hypotheses=None):
             pair = (cite["source_id"], cite["quote"])
             _require(pair not in seen, "Duplicate source citation")
             seen.add(pair)
-        _require(keys[key] in {uid for uid, _ in seen}, "Owned source citation missing")
+        if keys[key] not in {uid for uid, _ in seen}:
+            missing.append(key)
         if stage == "interpretation":
             _require(bool(item["h1"].strip()), "Missing first reading")
             _require(not item["h2"].strip() or
@@ -175,60 +185,94 @@ def _parse(response, view, stage, hypotheses=None):
                      "Invalid adjudication")
             if item["choice"] != "unresolved":
                 _require(bool(hypotheses[key][item["choice"]].strip()), "Selected absent hypothesis")
+    if missing:
+        raise MissingOwnedCitation([key for key in keys if key in missing])
     return parsed[stage]
 
 
-def _execute(client, progress, state, view, stage, controls, hypotheses=None):
+def _execute(client, progress, state, view, stage, controls, hypotheses, executed):
     messages = stage_messages(view, stage, hypotheses)
     schema = stage_schema(view["owned_keys"], stage)
-    kwargs = {"max_tokens": controls.max_tokens, "temperature": 0.0,
-              "response_format": {"type": "json_schema", "schema": schema},
-              **controls.wire(), "stop_on_whitespace_loop": True}
-    binding = digest({"messages": messages, "schema": schema, "controls": kwargs})
     stages = state.setdefault("interpretation_stages", {})
-    prior = stages.get(stage)
-    if prior is not None:
-        _require(prior.get("binding") == binding, "Stale interpretation stage binding")
-        _require(prior.get("status") == "received", "Unresolved interpretation attempt; fresh run required")
-        ref = prior.get("request_sha256")
-        record = state["requests"].get(ref)
-        _require(isinstance(record, dict) and digest(record) == ref
-                 and record.get("stage") == stage and record.get("messages") == messages
-                 and record.get("schema") == schema and record.get("transport_error") is None,
-                 "Interpretation receipt mismatch")
-        result = _parse({"choices": record["response"]}, view, stage, hypotheses)
-        return result, ref, []
-    # Once a downstream request exists, missing interpretation provenance
-    # cannot be repaired by retrospectively generating a new advisory.
-    _require(state.get("entries") is None and not state.get("proposal_request_sha256"),
-             "Missing retained interpretation stage for existing proposal")
-    # Durably distinguish a crash/unknown outcome from an unattempted stage.
-    stages[stage] = {"binding": binding, "status": "pending"}
-    progress.save()
-    try:
-        response = client.complete(messages=messages, **kwargs)
-    except Exception as exc:
-        ref = progress.request(state, stage, messages, schema,
-                               {"transport_error": {"type": type(exc).__name__}})
-        stages[stage] = {"binding": binding, "status": "failed", "request_sha256": ref}
+    fresh = stage not in stages
+
+    def attempt(slot, label, wire_messages, *, recovery=False):
+        kwargs = {"max_tokens": controls.max_tokens, "temperature": 0.0,
+                  "response_format": {"type": "json_schema", "schema": schema},
+                  **controls.wire(include_retry=not recovery), "stop_on_whitespace_loop": True}
+        binding = digest({"messages": wire_messages, "schema": schema, "controls": kwargs})
+        if slot:
+            _require(slot.get("binding") == binding, "Stale interpretation stage binding")
+            _require(slot.get("status") == "received",
+                     "Unresolved interpretation attempt; fresh run required")
+            ref = slot.get("request_sha256")
+            record = state["requests"].get(ref)
+            _require(isinstance(record, dict) and digest(record) == ref
+                     and record.get("stage") == label and record.get("messages") == wire_messages
+                     and record.get("schema") == schema and record.get("transport_error") is None,
+                     "Interpretation receipt mismatch")
+            return {"choices": record["response"]}, ref
+        # A missing stage may never be manufactured to justify existing
+        # downstream proposals; an unknown/pending transport is not retried.
+        _require(state.get("entries") is None and not state.get("proposal_request_sha256"),
+                 "Missing retained interpretation stage for existing proposal")
+        slot.update(binding=binding, status="pending")
         progress.save()
-        raise
-    ref = progress.request(state, stage, messages, schema, response)
-    stages[stage] = {"binding": binding, "status": "received", "request_sha256": ref}
-    progress.save()
-    result = _parse(response, view, stage, hypotheses)
-    return result, ref, [(stage, response)]
+        try:
+            response = client.complete(messages=wire_messages, **kwargs)
+        except Exception as exc:
+            ref = progress.request(state, label, wire_messages, schema,
+                                   {"transport_error": {"type": type(exc).__name__}})
+            slot.update(status="failed", request_sha256=ref)
+            progress.save()
+            raise
+        # Count completed attempts even if validation or durable save fails.
+        executed.append((label, response))
+        ref = progress.request(state, label, wire_messages, schema, response)
+        slot.update(status="received", request_sha256=ref)
+        progress.save()
+        return response, ref
+
+    slot = stages.setdefault(stage, {})
+    # An empty slot in a retained record is not an unattempted fresh stage.
+    _require(fresh or bool(slot), "Missing retained interpretation stage")
+    response, ref = attempt(slot, stage, messages)
+    try:
+        result = _parse(response, view, stage, hypotheses)
+    except MissingOwnedCitation as exc:
+        # A single bounded whole-batch regeneration, only after a completed
+        # otherwise valid response. No copying/relabeling citations, no
+        # partial adoption, no additional completion expansion.
+        recovery_messages = deepcopy(messages)
+        recovery_messages[0]["content"] += (
+            " The preceding completed response omitted its required owned-source quotation "
+            "for these keys: " + ", ".join(exc.keys) + ". Reconstruct the full batch from "
+            "the original source and return every required key with a verbatim quotation "
+            "from its own source row as well as any relevant context. "
+            "Do not copy a neighboring citation or invent support."
+        )
+        if not fresh:
+            _require(isinstance(slot.get("recovery"), dict) and bool(slot["recovery"]),
+                     "Owned source citation missing; no retained recovery; fresh run required")
+        recovery_slot = slot.setdefault("recovery", {})
+        recovered, recovery_ref = attempt(recovery_slot, stage + "_recovery",
+                                          recovery_messages, recovery=True)
+        return _parse(recovered, view, stage, hypotheses), recovery_ref
+    _require("recovery" not in slot, "Unexpected retained interpretation recovery")
+    return result, ref
 
 
-def interpret_batch(client, progress, state, view, config):
-    hypotheses, href, executed = _execute(client, progress, state, view, "interpretation",
-                                           config.interpretation_controls())
+def interpret_batch(client, progress, state, view, config, *, executed=None):
+    # Caller owns this list so completed attempts survive a parse failure.
+    if executed is None:
+        executed = []
+    hypotheses, href = _execute(client, progress, state, view, "interpretation",
+                                config.interpretation_controls(), None, executed)
     decisions = None
     aref = None
     if config.adjudication == "source_supported":
-        decisions, aref, extra = _execute(client, progress, state, view, "adjudication",
-                                         config.adjudication_controls(), hypotheses)
-        executed.extend(extra)
+        decisions, aref = _execute(client, progress, state, view, "adjudication",
+                                   config.adjudication_controls(), hypotheses, executed)
     rows = {row["id"]: row for row in view["source_rows"]}
     result = {}
     for key, owner in view["owned_keys"].items():

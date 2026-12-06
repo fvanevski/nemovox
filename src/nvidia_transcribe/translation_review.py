@@ -1465,19 +1465,22 @@ def review_translated_utterances(
                                        source_language=source_language, hypotheses=semantic.hypotheses)
                     receipt = {"target_ids": ids, "source_view_sha256": digest(view)}
                     interpretation_receipts.append(receipt)
+                    executed = []
                     try:
-                        advisories, executed = interpret_batch(client, progress, state, view, semantic)
+                        advisories, _ = interpret_batch(client, progress, state, view, semantic,
+                                                        executed=executed)
                         receipt["status"] = "admitted_advisory"
                     except Exception:
                         receipt["status"] = "failed"
                         raise
                     finally:
                         receipt["stages"] = deepcopy(state.get("interpretation_stages", {}))
-                    for stage, reply in executed:
-                        attempts = reply.get("_client_request_diagnostics", {}).get("completion_attempts", [])
-                        native_attempts.extend({"stage": stage, **attempt} for attempt in attempts)
-                        calls += max(1, len(attempts))
-                        completion_retries += max(0, len(attempts) - 1)
+                        receipt["completed_requests"] = len(executed)
+                        for stage, reply in executed:
+                            attempts = reply.get("_client_request_diagnostics", {}).get("completion_attempts", [])
+                            native_attempts.extend({"stage": stage, **attempt} for attempt in attempts)
+                            calls += max(1, len(attempts))
+                            completion_retries += max(0, len(attempts) - 1)
                     if semantic.realization_use_interpretation:
                         messages = condition_messages(messages, advisories, ids)
                 if native_review and state["entries"] is not None:

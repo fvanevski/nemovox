@@ -2426,3 +2426,31 @@ def test_interpretation_receipt_binds_actual_downstream_requests(tmp_path, defec
     assert not client.calls
     assert any("interpretation" in error.lower() for error in report["errors"])
     assert [r["translated_text"] for r in result] == [r["machine_translated_text"] for r in rows]
+
+
+def test_failed_interpretation_response_is_counted_in_real_review(tmp_path):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    cfg = config(semantic_processing=SemanticProcessingConfig(interpretation="source"))
+    rows = [row(0, "一。", "One."), row(1, "二。", "Two.")]
+    class InvalidCitation(Model):
+        def complete(self, *, messages, **kwargs):
+            payload = json.loads(messages[-1]["content"])
+            self.calls.append(payload)
+            assert "owned_keys" in payload
+            data = {}
+            for key, uid in payload["owned_keys"].items():
+                # Valid context quotation but never the first owned row.
+                other = payload["source_rows"][-1]
+                data[key] = {"core": "core", "h1": "first", "h2": "",
+                             "material_uncertainty": "", "incidental_uncertainty": "",
+                             "support": [{"source_id": other["id"], "quote": other["source_text"]}]}
+            return {**reply({"interpretation": data}), "_client_request_diagnostics": {
+                "completion_attempts": [{"response_id": "synthetic-" + str(len(self.calls))}]}}
+    client = InvalidCitation(lambda t, p: pytest.fail("Invalid interpretation cannot authorize proposal"))
+    out, report = run(rows, client, cfg=cfg, checkpoint_path=tmp_path/"review.json")
+    assert report["status"] == "completed_with_errors"
+    assert report["api_calls"] == len(client.calls) == 2
+    assert [attempt["stage"] for attempt in report["native_attempts"]] == [
+        "interpretation", "interpretation_recovery"]
+    assert report["interpretation_receipts"][0]["completed_requests"] == 2
+    assert [row["translated_text"] for row in out] == ["One.", "Two."]

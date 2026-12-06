@@ -174,3 +174,89 @@ def test_missing_stage_is_not_reconstructed_after_existing_proposal(tmp_path):
     with pytest.raises(ValueError, match="Missing retained interpretation stage"):
         interpret_batch(client, progress, state, v, settings())
     assert not client.calls
+
+
+class MissingCitationClient(Client):
+    def __init__(self, *, always=False, stage="interpretation"):
+        super().__init__()
+        self.always = always
+        self.stage = stage
+        self.invalid_count = 0
+
+    def complete(self, **kw):
+        response = super().complete(**kw)
+        value = json.loads(response["choices"][0]["message"]["content"])
+        if self.stage in value and (self.always or not self.invalid_count):
+            item = value[self.stage][next(iter(value[self.stage]))]
+            item["support"] = [{"source_id": "a", "quote": "bonjour"}]
+            self.invalid_count += 1
+            response["choices"][0]["message"]["content"] = json.dumps(value)
+        return response
+
+
+@pytest.mark.parametrize("stage", ["interpretation", "adjudication"])
+def test_missing_owner_citation_has_one_bound_recovery_and_replay(tmp_path, stage):
+    path = tmp_path / "review.json"
+    v = view()
+    progress = ReviewProgress(path, False)
+    state = progress.admit({"view": v}, [], [])
+    client = MissingCitationClient(stage=stage)
+    cfg = settings()
+    advisory, attempts = interpret_batch(client, progress, state, v, cfg)
+    assert len(client.calls) == len(attempts) == 3
+    assert state["interpretation_stages"][stage]["recovery"]["status"] == "received"
+    record = state["interpretation_stages"][stage]
+    ref = record["recovery"]["request_sha256"]
+    assert ref != record["request_sha256"]
+    assert state["requests"][ref]["stage"] == stage + "_recovery"
+    field = "hypothesis_request_sha256" if stage == "interpretation" else "adjudication_request_sha256"
+    assert all(value[field] == ref for value in advisory.values())
+    initial_index = 0 if stage == "interpretation" else 1
+    first, recovery = client.calls[initial_index:initial_index+2]
+    assert first["messages"][1] == recovery["messages"][1]
+    assert first["response_format"] == recovery["response_format"]
+    assert first["max_tokens"] == recovery["max_tokens"]
+    assert "retry_max_tokens" not in recovery
+    replay_progress = ReviewProgress(path, True)
+    replay_state = replay_progress.admit({"view": v}, [], [])
+    replay = Client()
+    again, attempts = interpret_batch(replay, replay_progress, replay_state, v, cfg)
+    assert again == advisory and not replay.calls and not attempts
+
+
+def test_failed_citation_recovery_counts_both_attempts_and_never_repeats(tmp_path):
+    v = view()
+    progress = ReviewProgress(tmp_path / "review.json", False)
+    state = progress.admit({"view": v}, [], [])
+    client = MissingCitationClient(always=True)
+    attempts = []
+    with pytest.raises(ValueError, match="Owned source citation missing"):
+        interpret_batch(client, progress, state, v, settings(), executed=attempts)
+    assert [stage for stage, _ in attempts] == ["interpretation", "interpretation_recovery"]
+    assert len(state["requests"]) == len(client.calls) == 2
+    replay = Client()
+    with pytest.raises(ValueError, match="Owned source citation missing"):
+        interpret_batch(replay, progress, state, v, settings())
+    assert not replay.calls
+    del state["interpretation_stages"]["interpretation"]["recovery"]
+    with pytest.raises(ValueError, match="no retained recovery"):
+        interpret_batch(replay, progress, state, v, settings())
+    assert not replay.calls
+
+
+def test_missing_owner_and_invalid_foreign_citation_does_not_recover(tmp_path):
+    v = view()
+    progress = ReviewProgress(tmp_path / "review.json", False)
+    state = progress.admit({"view": v}, [], [])
+    class Both(MissingCitationClient):
+        def complete(self, **kw):
+            response = super().complete(**kw)
+            body = json.loads(response["choices"][0]["message"]["content"])
+            body["interpretation"]["i02"]["support"] = [{"source_id": "foreign", "quote": "x"}]
+            response["choices"][0]["message"]["content"] = json.dumps(body)
+            return response
+    client = Both()
+    attempts = []
+    with pytest.raises(ValueError, match="Invalid source citation"):
+        interpret_batch(client, progress, state, v, settings(), executed=attempts)
+    assert len(client.calls) == len(attempts) == 1
