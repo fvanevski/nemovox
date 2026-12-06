@@ -139,8 +139,11 @@ otherwise imply automatic mechanism rejection.
   deferred), scoped mechanism evidence (supported/promising/inconclusive/
   unsupported), and research direction (continue/defer/discontinue) separately.
   Lack of aggregate improvement in a tested configuration alone is not grounds
-  to discard a general mechanism. Keep accepted defaults until representative
-  semantic/cost qualification and separate authorization support change.
+  to discard a general mechanism. Distinguish the last accepted deployed
+  control from the operator-authorized target default allocation. Preserve
+  the deployed control until representative semantic/cost qualification and
+  separate activation authorization support change; do not revoke a selected
+  target allocation solely because subsequent optional treatments fail.
 - Opt-in features require explicit activation, documented supported
   applicability and dependencies, reversible configuration, bounded resources,
   independently assessed semantic risks and ordinary operational/integrity
@@ -192,4 +195,4 @@ MOSS is the normal recording backend. Assess event coverage, including both reco
 
 ### Selected translation architecture
 
-The default CLI/Studio candidate uses Hy-MT3 FP8 for French, Japanese and Chinese to English, with one batched PLaMo NVFP4 fallback only for objectively failed required generation. Qwen4/NInfer owns contextual review through native Messages; preserve source, occurrence, speaker, timing and modality authority. The selected MT assets and settings are in `selected_models.py`. Qwen4 is an operator-managed rolling installation: bind actual engine/config/checkpoint bytes per review execution, preserve ownership and capability requirements, invalidate incompatible review progress, and distinguish observed bytes from publisher/build provenance. Never pin a new engine build in repository source merely to admit a compatible operator update. Keep legacy Riva and review controls available explicitly until fresh integrated acceptance and separate deployment authorization. No automatic legacy substitution, speculative confidence routing, model acquisition or indefinite tuning. Preserve actual MT receipts and their batch bindings on continuation and offline rerender. Independent material semantic assessment remains a release gate.
+The operator-authorized target default CLI/Studio candidate uses Hy-MT3 FP8 for French, Japanese and Chinese to English, with one batched PLaMo NVFP4 fallback only for objectively failed required generation. Qwen4/NInfer owns contextual review through native Messages; preserve source, occurrence, speaker, timing and modality authority. The selected MT assets and settings are in `selected_models.py`. Qwen4 is an operator-managed rolling installation: bind actual engine/config/checkpoint bytes per review execution, preserve ownership and capability requirements, invalidate incompatible review progress, and distinguish observed bytes from publisher/build provenance. Never pin a new engine build in repository source merely to admit a compatible operator update. The last accepted deployed control uses legacy Riva/review; keep it explicitly available for matched controls and supported out-of-scope directions, not the target default for admitted specialist directions. Negative results for optional semantic/inference/context treatments do not revoke the selected model allocation. Fresh integrated acceptance and separate deployment authorization remain required. No automatic legacy substitution, speculative confidence routing, model acquisition or indefinite tuning. Preserve actual MT receipts and their batch bindings on continuation and offline rerender. Independent material semantic assessment remains a release gate.
