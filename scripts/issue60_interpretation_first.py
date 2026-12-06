@@ -13,7 +13,6 @@ from scripts import issue60_capability_ceiling as c
 from scripts import issue60_phase0_calibration as p
 from scripts import issue60_policy_screen as s
 from nvidia_transcribe import review_execution
-from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.refinement import load_glossary
 
 PRIOR = "f545f3986532e0781290bbb8f4c06b5caf239b0d"
@@ -247,6 +246,11 @@ def admitted(row):
             and row["result"].get("native", {}).get("status") == "VERIFIED")
 
 
+def json_value(value):
+    """Compare the durable JSON representation, including tuple-to-list encoding."""
+    return json.loads(json.dumps(value, ensure_ascii=False))
+
+
 def retained_plan(args, v24):
     """Rebuild the previous freeze, then bind the already unblinded option mapping."""
     root = args.prior_root
@@ -255,7 +259,7 @@ def retained_plan(args, v24):
     old_freeze = root / "freeze/capability-freeze-private.json"
     old = p.read(old_freeze)
     old_args.high_budget = old["high_budget"]
-    p.check(old["head"] == PRIOR and c.freeze(old_args, v24) == old,
+    p.check(old["head"] == PRIOR and json_value(c.freeze(old_args, v24)) == old,
             "reconstructed_capability_freeze")
     result_dir = root / "results"
     execution = p.read(result_dir / "execution-plan.json")
@@ -328,8 +332,12 @@ def retained_plan(args, v24):
                         "retained_frozen_pair")
         frozen.append({"case": normalize_frozen(actual), "context": context, "track": "frozen"})
     for spec in NOVEL:
-        frozen.append({"case": normalize_frozen(p.authored_case(v24, spec)),
-                       "context": "C0", "track": "novel"})
+        case = normalize_frozen(p.authored_case(v24, spec))
+        # The reused authored-case helper installs a positive-control label.
+        # New controls include negative/ambiguous cases; never inherit that grade.
+        for unit in case["units"]:
+            unit.pop("label", None)
+        frozen.append({"case": case, "context": "C0", "track": "novel"})
     return {"schema": "issue60-interpretation-first-plan/v1", "head": args.expected_head,
             "prior": PRIOR, "prior_freeze_sha256": p.sha_file(old_freeze),
             "prior_results_sha256": p.sha_file(result_dir / "capability-results-private.json"),
@@ -337,6 +345,12 @@ def retained_plan(args, v24):
             "high_budget": old["high_budget"], "frozen": frozen, "groups": groups,
             "source_entries": old["source_entries"], "comparator_system": old["comparator_system"],
             "assessment_sha256": ASSESSMENT_SHA, "mapping_sha256": MAPPING_SHA}
+
+
+def select(case, response, v24, glossary):
+    # Same glossary authority as the frozen Phase 0 projector.
+    return c.selection(case, response, v24,
+                       load_glossary(None) if case["kind"] == "authored" else glossary)
 
 
 def unchanged(units):
@@ -362,6 +376,36 @@ def preserve_unresolved(decisions, units, interpretations):
     return result
 
 
+def assessment_context(case):
+    """Independent assessment context, not a model input or admitted source fact."""
+    data = c.payload(case)
+    fields = ("utterance_id", "speaker", "start", "end", "source_text",
+              "source_quality_status", "source_caption_evidence",
+              "source_semantic_resolution", "accepted_source_context",
+              "unresolved_source_evidence", "native_dialogue")
+
+    def clean(row):
+        return {k: v for k, v in row.items() if k in fields}
+
+    targets = (data["target_utterances"] if case["kind"] == "proposal" else
+               review_execution.comparison_ownership(data, case["schema"])[1])
+    return {"target_rows": [clean(row) for row in targets],
+            "context_before": [clean(row) for row in data.get("context_before", [])],
+            "context_after": [clean(row) for row in data.get("context_after", [])],
+            "advisory_scene_observations": data.get("advisory_scene_observations", []),
+            "caption_context": data.get("caption_context"),
+            "supplementary_observations": [
+                {k: v for k, v in obs.items() if k not in
+                 ("reason", "question", "provider", "model_receipt", "reasoning")}
+                for obs in data.get("supplementary_observations", [])],
+            "available_caption_literals": [
+                {"id": item["id"], "alternatives": [
+                    {k: v for k, v in cap.items() if k != "cited_by_proposal"}
+                    for cap in item["alternatives"]]}
+                for item in data.get("caption_alternatives", [])],
+            "authority": "Fallible retained observations/advisories; not additional source truth."}
+
+
 class Experiment:
     def __init__(self, campaign, plan, out):
         self.campaign, self.plan, self.out = campaign, plan, out
@@ -380,7 +424,9 @@ class Experiment:
         if key not in self.views:
             self.views[key] = {"track": track, "context": context, "id": unit_id(unit),
                                "language": case["language"], "source": unit["row"]["source_text"],
-                               "source_view": source_only(case), "english": {}, "meaning": {}}
+                               "source_view": source_only(case),
+                               "retained_assessment_context": assessment_context(case),
+                               "english": {}, "meaning": {}}
         self.views[key][kind].setdefault(text, []).append({"role": role, "identity": identity})
 
     def interpret(self, case, track, context, level):
@@ -424,7 +470,7 @@ class Experiment:
                 continue
             request = comp if arm == "direct" else augmented(comp, interp, "compare")
             result[arm] = self.call(request, track + "-" + arm + "-" + context, level,
-                                    projector=c.selection)
+                                    projector=select)
         return result
 
     def frozen(self, item, level):
@@ -436,6 +482,9 @@ class Experiment:
 
     def generated(self, item, level, realize):
         case, ctx = item["case"], item["context"]
+        for unit in case["units"]:
+            self.add(case, "generated", ctx, unit, "english",
+                     unit["row"]["machine_translated_text"], "primary", "retained")
         interp, h, a = self.interpret(case, "generated", ctx, level)
         pair = (self.fixed_pair(item["comparison"], case, item["units"], "generated", ctx, level, interp)
                 if item["bank_valid"] else {"invalid_retained_bank": True})
@@ -470,7 +519,7 @@ class Experiment:
             else:
                 req = comp if arm == "direct" else augmented(comp, interp, "compare")
                 comparison = self.call(req, "realized-compare-" + arm + "-" + ctx, level,
-                                       projector=c.selection)
+                                       projector=select)
                 out["comparison"] = comparison
                 if not admitted(comparison):
                     out["disposition"] = "invalid_comparison"
@@ -585,7 +634,7 @@ def main():
     else:
         p.check(all((args.plan, args.plan_sha256, args.resources, args.lifecycle, args.context_limit)),
                 "required_interpretation_run_inputs")
-        p.check(p.sha_file(args.plan) == args.plan_sha256 and p.read(args.plan) == plan,
+        p.check(p.sha_file(args.plan) == args.plan_sha256 and p.read(args.plan) == json_value(plan),
                 "exact_interpretation_plan")
         run(args, plan, v24)
 

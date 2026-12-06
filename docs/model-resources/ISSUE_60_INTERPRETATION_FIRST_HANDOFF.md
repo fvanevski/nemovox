@@ -194,9 +194,11 @@ Separately give operator exact paths, bytes and hashes of:
 The assessment contains private source and opaque English/meaning options;
 only upload to Central privately. Keep mapping/results local until Central
 seals independent meaning and translation judgments, then supply requested
-private mapping for unblinding. Provide sufficient independent observation
-context for semantic grading where original supplementary evidence is relevant,
-from the prior private assessment separately without revealing option roles.
+private mapping for unblinding. The blinded packet includes separately projected retained assessment context
+(source rows, fallible source/advisory/supplemental observations and available
+caption literals without candidate citation flags). Verify projection completeness;
+provide any missing original independent observation context separately without
+revealing option roles.
 Do not alter historical sealed grades. Novel authored judgments assessed
 separately. No automatic Bcal/production qualification.
 Positive release of every acquired unit, lease available, port free, no

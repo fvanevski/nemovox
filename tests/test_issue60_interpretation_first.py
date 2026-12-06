@@ -95,3 +95,17 @@ def test_novel_control_geometry_and_source_isolation():
         source = i.source_only(case)
         assert len(source["owned_keys"]) == 1
         assert "grade" not in json.dumps(source)
+
+
+def test_durable_json_freeze_comparison():
+    assert i.json_value({"profiles": {"L": ("low", 2048)}}) == {
+        "profiles": {"L": ["low", 2048]}}
+
+
+def test_assessment_context_excludes_english_alternatives_and_candidate_citation_flags():
+    _, case = fixture()
+    evidence = i.assessment_context(case)
+    unit = case["units"][0]
+    assert all("machine_translation" not in row and "proposed_translation" not in row
+               for row in evidence["target_rows"])
+    assert any(row["utterance_id"] == unit["owner"] for row in evidence["target_rows"])
