@@ -1,6 +1,6 @@
 """Native connected translation hypotheses and exact selected allocations.
 
-A nomination is not a linguistic assertion. Joint Riva text is an alternative,
+A nomination is not a linguistic assertion. Joint specialist MT text is an alternative,
 never canonical source. No synthetic timing is generated here.
 """
 from __future__ import annotations
@@ -57,7 +57,7 @@ def _bound(row):
 
 
 def hypothesis_text(group):
-    # Flatten ONLY this competing Riva request, never the review source.
+    # Flatten ONLY this competing specialist MT request, never the review source.
     def cjk(ch):
         return "\u3400" <= ch <= "\u9fff" or "\u3040" <= ch <= "\u30ff"
     text = group[0]["source_text"].strip()

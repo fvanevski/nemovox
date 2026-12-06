@@ -22,7 +22,7 @@ def direction(source,target):
     s=normalize_language_code(source)
     s={"zh-cn":"zh","zh-hans":"zh"}.get(s,s)
     require(target.strip().lower() in {"en","english"} and s in LANGUAGES,
-            "Selected specialist MT is admitted only for French, Japanese and Chinese to English; choose an explicit supported legacy route for other directions")
+            "Selected specialist MT is admitted only for French, Japanese and Chinese to English; other directions are not admitted")
     return s+"-en"
 
 def native_source(row):

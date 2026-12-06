@@ -22,7 +22,7 @@ def row(i, text, *, speaker="S01"):
 
 def resources():
     registry=load_model_resources(environ={})
-    return {r:registry.resolve(r) for r in ("primary_translation","fallback_translation","specialist_review")}
+    return {r:registry.resolve(r) for r in ("primary_translation","fallback_translation","translation_review")}
 
 def native_row(adapter,item,state):
     spec=MT[adapter];cap=spec["settings"]["max_tokens"]
@@ -136,10 +136,10 @@ def test_registry_default_and_no_legacy_substitution(tmp_path):
     assert build_parser().parse_args(["generate-subtitles","--output-dir","out"]).translator=="specialist"
     assert reg.resolve("primary_translation").adapter=="hy_mt3_worker"
     assert reg.resolve("fallback_translation").adapter=="plamo_worker"
-    assert reg.resolve("specialist_review").adapter=="ninfer_qwen4"
+    assert reg.resolve("translation_review").adapter=="ninfer_qwen4"
     p=tmp_path/"bad.json";p.write_text(json.dumps({"version":1,"roles":{"primary_translation":"riva_local"}}))
     with pytest.raises(ResourceConfigError):load_model_resources(p,environ={})
-    with pytest.raises(ResourceConfigError):reg.resolve("specialist_review",endpoint="http://elsewhere/v1")
+    with pytest.raises(ResourceConfigError):reg.resolve("translation_review",endpoint="http://elsewhere/v1")
 
 def test_owned_unit_cannot_release_unknown_invocation(monkeypatch,tmp_path):
     unit=owned.OwnedUnit(tmp_path,"hy",["/bin/true"],tmp_path)
@@ -160,7 +160,7 @@ def test_owned_unit_rejects_changed_invocation_and_external_listener(tmp_path,mo
 
 def test_qwen4_binding_does_not_require_installed_assets_or_pin_revision(tmp_path):
     registry = load_model_resources(environ={})
-    review = registry.resolve("specialist_review")
+    review = registry.resolve("translation_review")
     primary = registry.resolve("primary_translation")
     config = tmp_path / "resources.json"
     config.write_text(json.dumps({"version":1,"resources":{"qwen4_local":{
@@ -169,9 +169,9 @@ def test_qwen4_binding_does_not_require_installed_assets_or_pin_revision(tmp_pat
         "runtime_cwd":str(tmp_path),
         "checkpoint_path":str(tmp_path/"qwen4.ninfer")}}}))
     changed = load_model_resources(config,environ={})
-    assert review.fingerprint() != changed.resolve("specialist_review").fingerprint()
+    assert review.fingerprint() != changed.resolve("translation_review").fingerprint()
     assert primary.fingerprint() == changed.resolve("primary_translation").fingerprint()
     # Config resolution and offline work do not hash or require live Qwen4.
-    assert changed.public_bindings()["specialist_review"]["adapter"] == "ninfer_qwen4"
+    assert changed.public_bindings()["translation_review"]["adapter"] == "ninfer_qwen4"
     with pytest.raises(ResourceConfigError,match="unavailable"):
-        changed.resolve("specialist_review",require_local_paths=True)
+        changed.resolve("translation_review",require_local_paths=True)

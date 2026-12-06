@@ -33,7 +33,7 @@ length_policy = "adaptive"
 request_jsonl = "/tmp/original.jsonl" # keep other settings
 level = "info"
 ''')
-    resource = replace(load_model_resources(environ={}).resolve("specialist_review"),
+    resource = replace(load_model_resources(environ={}).resolve("translation_review"),
                        engine_path=str(binary), checkpoint_path=str(checkpoint),
                        runtime_config_path=str(config), runtime_cwd=str(tmp_path))
     return resource, binary, checkpoint, config
