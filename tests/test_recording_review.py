@@ -217,15 +217,37 @@ def test_recovery_preserves_other_decisions_and_never_regenerates_proposals():
 
 
 def test_visual_role_inherits_or_is_explicit(tmp_path):
-    reg=load_model_resources(environ={})
-    assert reg.resolve("visual_inspection")==reg.resolve("translation_review")
-    path=tmp_path/"models.json"
-    path.write_text(json.dumps({"version":1,"resources":{"vision":{"adapter":"openai_chat",
-       "endpoint":"http://127.0.0.1:9999/v1","model":"vision"}},"roles":{"visual_inspection":"vision"}}))
-    reg=load_model_resources(path,environ={})
+    from nvidia_transcribe.model_resources import ResourceConfigError
+
+    reg = load_model_resources(environ={})
+    review = reg.resolve("translation_review")
+    assert reg.visual_inherits_review
+    assert reg.resolve("visual_inspection") == review
+    path = tmp_path / "models.json"
+    doc = {"version": 1, "resources": {"vision": {"adapter": "ninfer_qwen4",
+           "endpoint": review.endpoint, "model": review.model,
+           "engine_path": review.engine_path, "checkpoint_path": review.checkpoint_path,
+           "runtime_config_path": review.runtime_config_path, "runtime_cwd": review.runtime_cwd}},
+           "roles": {"visual_inspection": "vision"}}
+    path.write_text(json.dumps(doc))
+    reg = load_model_resources(path, environ={})
     assert not reg.visual_inherits_review
-    assert reg.resolve("visual_inspection").model=="vision"
-    assert reg.resolve("translation_review").model!="vision"
+    assert reg.resolve("visual_inspection").name == "vision"
+    assert reg.resolve("visual_inspection").fingerprint() == reg.resolve("translation_review").fingerprint()
+
+    # Same adapter is insufficient: a distinct checkpoint/runtime is a
+    # different binding. Admission must reject it before any acquisition.
+    doc["resources"]["vision"]["checkpoint_path"] = "/other/checkpoint.ninfer"
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ResourceConfigError, match="must share"):
+        load_model_resources(path, environ={})
+
+    # The retired generic review/vision adapter cannot return by role override.
+    doc["resources"]["vision"] = {"adapter": "openai_chat",
+        "endpoint": "http://127.0.0.1:9999/v1", "model": "vision"}
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ResourceConfigError, match="cannot use"):
+        load_model_resources(path, environ={})
 
 
 def test_provider_missing_media_and_invalid_reference():

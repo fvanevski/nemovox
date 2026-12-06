@@ -195,7 +195,7 @@ _ENGLISH_NEGATIVE = re.compile(
 def _unsupported_polarity_inversion(
     source: str, original: str, candidate: str, language: str | None,
 ) -> bool:
-    """Only veto loss of lexical negation corroborated by BOTH French and Riva.
+    """Only veto loss of lexical negation corroborated by BOTH French source and primary MT.
 
     This is deliberately conservative: changes retaining lexical negatives
     (e.g. 'not ... or' -> 'neither ... nor') remain allowed, as do
@@ -1817,7 +1817,7 @@ def review_translated_utterances(
                     progress.save()
                 if isinstance(exc, ResourceLifecycleError):
                     # Do not repeatedly attempt a blocked model acquisition on
-                    # subsequent batches. Still preserve all original Riva MT.
+                    # subsequent batches. Still preserve all original primary MT.
                     blocked_reason = exc.status
                 errors.append(f"batch[{start}:{end}]:{type(exc).__name__}:{exc}")
                 for i in range(start, end):

@@ -153,3 +153,15 @@ def test_readiness_requires_same_registered_and_toml_checkpoint(tmp_path):
     with pytest.raises(ValueError, match="checkpoint_binding"):
         Qwen4Snapshot.observe(resource)
     assert available(replace(resource, checkpoint_path=str(other)))
+
+def test_default_checkpoint_binding_matches_examples():
+    import json
+    from pathlib import Path
+    import tomllib
+
+    root = Path(__file__).resolve().parents[1]
+    example = json.loads((root / "configs/model-resources.example.json").read_text())
+    toml = tomllib.loads((root / "configs/qwen4-d7-vl.example.toml").read_text())
+    actual = load_model_resources(environ={}).resolve("translation_review")
+    assert actual.checkpoint_path == example["resources"]["qwen4_local"]["checkpoint_path"]
+    assert actual.checkpoint_path == toml["model"]["path"]

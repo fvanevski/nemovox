@@ -296,4 +296,8 @@ def load_model_resources(
         if role in {"speech_activity", "source_overlap", "source_challenger", "source_voice"} and role not in roles:
             continue
         registry.resolve(role)
+    # The selected review session also owns visual inference. A distinct
+    # configured identity cannot be silently replaced by the review binding.
+    if registry.resolve("visual_inspection").fingerprint() != registry.resolve("translation_review").fingerprint():
+        raise ResourceConfigError("Selected visual_inspection must share the translation_review Qwen4 binding")
     return registry

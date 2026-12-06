@@ -67,9 +67,9 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--translation-resource", default=None,
                     help="Named text resource for legacy general-text-model primary translation.")
     gs.add_argument("--translation-review-resource", default=None,
-                    help="Named OpenAI-compatible text resource for English post-edit.")
+                    help="Unsupported override for selected review; configure translation_review in the resource registry.")
     gs.add_argument("--visual-inspection-resource", default=None,
-                    help="Named Messages-capable vision resource; defaults to selected review resource.")
+                    help="Unsupported override for selected review; vision shares the configured Qwen4 review binding.")
     gs.add_argument("--semantic-config", default=None,
                     help="Versioned JSON semantic processing configuration; explicit optional native review controls.")
     gs.add_argument("--review-context", choices=["english", "bilingual"], default="bilingual",
@@ -185,10 +185,10 @@ def main(argv: list[str] | None = None) -> int:
             for role in ("primary_translation","fallback_translation"):
                 specialist_resources[role]=registry.resolve(role,require_local_paths=not args.re_render and not same_language)
             review_resource=registry.resolve("translation_review", require_local_paths=not args.re_render and not same_language and args.translation_review!="off")
-            visual_resource=review_resource
+            visual_resource = registry.resolve("visual_inspection")
         else:
             review_resource = registry.resolve("translation_review")
-            visual_resource = review_resource
+            visual_resource = registry.resolve("visual_inspection")
         activity_resource = registry.resolve("speech_activity") if "speech_activity" in registry.roles else None
         recovery_resources = {role: registry.resolve(role) for role in
                               ("source_overlap", "source_challenger", "source_voice") if role in registry.roles}
