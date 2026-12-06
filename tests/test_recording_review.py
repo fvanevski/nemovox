@@ -2343,3 +2343,73 @@ def test_observed_rolling_identity_binds_review_progress(tmp_path):
     assert len(newer.calls)==2 and summary["cache_hits"]==0
     assert summary["resource_fingerprint"]=="runtime-b"
     assert new[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+
+
+@pytest.mark.parametrize("defect", ["proposal_advisory", "comparison_advisory", "missing_stage"])
+def test_interpretation_receipt_binds_actual_downstream_requests(tmp_path, defect):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    cfg = config(semantic_processing=SemanticProcessingConfig(
+        interpretation="source", hypotheses=2, adjudication="source_supported",
+        realization_use_interpretation=True, comparison_use_interpretation=True,
+    ))
+    rows = [row(0, "一。", "One."), row(1, "二。", "Two.")]
+    cp = tmp_path / "review.json"
+
+    class InterpretingModel(Model):
+        def complete(self, *, messages, **kwargs):
+            payload = json.loads(messages[-1]["content"])
+            if "owned_keys" not in payload:
+                return super().complete(messages=messages, **kwargs)
+            self.calls.append(payload)
+            stage = "adjudication" if "hypotheses" in payload else "interpretation"
+            source = {item["id"]: item["source_text"] for item in payload["source_rows"]}
+            values = {}
+            for key, uid in payload["owned_keys"].items():
+                support = [{"source_id": uid, "quote": source[uid]}]
+                if stage == "interpretation":
+                    values[key] = {"core": "core " + uid, "h1": "first " + uid, "h2": "",
+                        "material_uncertainty": "", "incidental_uncertainty": "", "support": support}
+                else:
+                    values[key] = {"choice": "h1", "core": "core " + uid,
+                        "reason": "Source evidence.", "support": support}
+            return reply({stage: values})
+
+    first = InterpretingModel(lambda t, p: {"corrected_text": "Changed " + t["utterance_id"]})
+    selected, summary = run(rows, first, cfg=cfg, checkpoint_path=cp)
+    assert summary["status"] == "completed", summary["errors"]
+    assert summary["changed"] == 2 and len(first.calls) == 4
+    assert "source_interpretation_advisory" in first.calls[2]
+    assert "source_interpretation_advisory" in first.calls[3]
+    replay = InterpretingModel(lambda t, p: pytest.fail("unexpected regeneration"))
+    again, summary = run(rows, replay, cfg=cfg, checkpoint_path=cp)
+    assert again == selected and not replay.calls and summary["api_calls"] == 0
+
+    doc = json.loads(cp.read_text())
+    wrapped, = doc["records"].values()
+    state = wrapped["record"]
+    if defect == "missing_stage":
+        del state["interpretation_stages"]["interpretation"]
+    else:
+        stage = defect.removesuffix("_advisory")
+        ref, = [key for key, value in state["requests"].items() if value["stage"] == stage]
+        req = state["requests"].pop(ref)
+        payload = json.loads(req["messages"][-1]["content"])
+        owner = next(iter(payload["source_interpretation_advisory"]))
+        payload["source_interpretation_advisory"][owner]["core"] = "different retained advisory"
+        req["messages"][-1]["content"] = json.dumps(payload)
+        new_ref = digest(req)
+        state["requests"][new_ref] = req
+        if stage == "proposal":
+            state["proposal_request_sha256"] = new_ref
+        else:
+            for entry in state["entries"].values():
+                if entry.get("comparison_request_sha256") == ref:
+                    entry["comparison_request_sha256"] = new_ref
+    wrapped["sha256"] = digest(state)
+    cp.write_text(json.dumps(doc))
+    client = InterpretingModel(lambda t, p: pytest.fail("invalid receipt regenerated inference"))
+    result, report = run(rows, client, cfg=cfg, checkpoint_path=cp)
+    assert report["status"] == "completed_with_errors", report
+    assert not client.calls
+    assert any("interpretation" in error.lower() for error in report["errors"])
+    assert [r["translated_text"] for r in result] == [r["machine_translated_text"] for r in rows]

@@ -162,3 +162,15 @@ def test_optional_policy_preserves_whole_group():
         assert row["translated_text"] == row["machine_translated_text"]
         assert row["translation_review_interpretation_policy"]["target_ids"] == ["b", "c"]
         assert row["source_text"] == original[data.index(row)]["source_text"]
+
+
+def test_missing_stage_is_not_reconstructed_after_existing_proposal(tmp_path):
+    progress = ReviewProgress(tmp_path / "review.json", False)
+    v = view()
+    state = progress.admit({"view": v}, [], [])
+    state["proposal_request_sha256"] = "retained-proposal"
+    progress.save()
+    client = Client()
+    with pytest.raises(ValueError, match="Missing retained interpretation stage"):
+        interpret_batch(client, progress, state, v, settings())
+    assert not client.calls

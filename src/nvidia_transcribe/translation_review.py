@@ -28,7 +28,7 @@ from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
 from nvidia_transcribe.source_interpretation import (
     source_view, source_projection, interpret_batch, condition_messages,
-    restrict_advisory, preserve_group,
+    restrict_advisory, preserve_group, validate_advisory_payload,
 )
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
@@ -643,7 +643,8 @@ def _completed_unit(ids, entries, state):
     return True
 
 
-def _validate_progress_entries(entries, targets, state, provider, *, reference_ids):
+def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
+                               advisories, semantic):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     ids=[t["utterance_id"] for t in targets]
     if set(entries)!=set(ids):
@@ -681,6 +682,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
             raise ValueError("Native progress initial request missing")
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
+        validate_advisory_payload(initial_payload, advisories, ids,
+                                  enabled=semantic.realization_use_interpretation)
         initial=_native_proposals({"choices":initial_request["response"]},targets,
             initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
              reference_ids=reference_ids,allow_visual=allow_visual)[uid]
@@ -693,6 +696,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress supplementary request missing")
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
+            validate_advisory_payload(payload, advisories, sorted(owned),
+                                      enabled=semantic.realization_use_interpretation)
             revised=_native_proposals({"choices":request["response"]},
                 [x for x in targets if x["utterance_id"] in owned],
                 payload.get("response_keys"),supplemented=True)[uid]
@@ -714,6 +719,9 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
+            validate_advisory_payload(payload, advisories,
+                                      [uid for members in members_by_owner.values() for uid in members],
+                                      enabled=semantic.comparison_use_interpretation)
             actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
             if (any(expected_owners.get(owner) != members
                     for owner, members in members_by_owner.items())
@@ -1467,7 +1475,9 @@ def review_translated_utterances(
                         messages = condition_messages(messages, advisories, ids)
                 if native_review and state["entries"] is not None:
                     entries=deepcopy(state["entries"])
-                    _validate_progress_entries(entries,targets,state,evidence_provider,reference_ids=reference_ids)
+                    _validate_progress_entries(entries, targets, state, evidence_provider,
+                                               reference_ids=reference_ids,
+                                               advisories=advisories, semantic=semantic)
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
                               if _completed_unit([all_ids[i] for i in group],entries,state))
                     execution_telemetry["proposal_reuses"]+=len(ids)

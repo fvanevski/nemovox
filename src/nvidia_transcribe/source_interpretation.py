@@ -198,6 +198,10 @@ def _execute(client, progress, state, view, stage, controls, hypotheses=None):
                  "Interpretation receipt mismatch")
         result = _parse({"choices": record["response"]}, view, stage, hypotheses)
         return result, ref, []
+    # Once a downstream request exists, missing interpretation provenance
+    # cannot be repaired by retrospectively generating a new advisory.
+    _require(state.get("entries") is None and not state.get("proposal_request_sha256"),
+             "Missing retained interpretation stage for existing proposal")
     # Durably distinguish a crash/unknown outcome from an unattempted stage.
     stages[stage] = {"binding": binding, "status": "pending"}
     progress.save()
@@ -257,6 +261,23 @@ def condition_messages(messages, advisories, owners):
     result[-1]["content"] = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     result[0]["content"] += ADVISORY_NOTE
     return result
+
+
+def validate_advisory_payload(payload, advisories, owners, *, enabled):
+    """Reconstruct the exact owner-conditioned input, including absence.
+
+    The ledger digest alone cannot prove that a downstream request consumed
+    the admitted advisory or the correct subset of it.
+    """
+    if not enabled:
+        _require("source_interpretation_advisory" not in payload,
+                 "Unexpected retained interpretation advisory")
+        return
+    _require(len(owners) == len(set(owners)) and set(owners) <= set(advisories),
+             "Retained interpretation owner mismatch")
+    expected = {uid: advisories[uid] for uid in owners}
+    _require(payload.get("source_interpretation_advisory") == expected,
+             "Retained interpretation advisory mismatch")
 
 
 def restrict_advisory(payload, owners):
