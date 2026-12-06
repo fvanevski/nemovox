@@ -143,6 +143,11 @@ def generate_subtitles(
         raise ValueError("Unsupported source quality mode")
     if cfg.translation_review.profile != "off" and cfg.translation.backend not in DEDICATED_TRANSLATION_BACKENDS:
         raise ValueError("Contextual English post-edit requires dedicated primary translation")
+    if cfg.re_render_only and cfg.translation_review.semantic_processing.active:
+        raise ValueError("Offline rerender uses retained effective semantic configuration")
+    cfg.translation_review.semantic_processing.validate_route(
+        translator=cfg.translation.backend, review_profile=cfg.translation_review.profile,
+        context_mode=cfg.translation_review.context_mode)
     asr_resource = (lifecycle_resources or {}).get("asr")
     retained_contract = None
     if recording_contract_path is not None and not cfg.re_render_only:
@@ -184,6 +189,11 @@ def generate_subtitles(
                     or quality.get("source_language") != retained_contract.get("source_language")):
                 raise ValueError("Retained canonical source quality identity mismatch")
             retained_canonical = True
+    if cfg.translation_review.semantic_processing.active:
+        if not native_source and not retained_canonical:
+            raise ValueError("Configured semantic mechanisms require native source ownership")
+        if lifecycle is None or not lifecycle_resources or getattr(lifecycle_resources.get("translation_review"), "adapter", None) != "ninfer_qwen4":
+            raise ValueError("Configured semantic mechanisms require the owned Qwen4 binding")
     if (cfg.translation_review.profile != "off" and (native_source or retained_canonical or cfg.translation.backend=="specialist")
             and lifecycle is not None and lifecycle_resources and "translation_review" in lifecycle_resources):
         cfg = replace(cfg, translation_review=replace(cfg.translation_review,
@@ -339,6 +349,10 @@ def generate_subtitles(
         else:
             _event("source_quality", "skipped", "Explicit skip or imported recording evidence")
         src_lang = contract.get("source_language") if native_source else cfg.source_language or contract.get("source_language")
+        cfg.translation_review.semantic_processing.validate_route(
+            translator=cfg.translation.backend, review_profile=cfg.translation_review.profile,
+            context_mode=cfg.translation_review.context_mode,
+            same_language=is_english_source_to_english(src_lang,cfg.target_language))
         if (cfg.translation.backend=="specialist" and cfg.translation_review.profile!="off"
                 and not is_english_source_to_english(src_lang,cfg.target_language)):
             review_resource=(lifecycle_resources or {}).get("translation_review")

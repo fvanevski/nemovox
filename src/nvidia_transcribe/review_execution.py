@@ -8,7 +8,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
+import tempfile
+from nvidia_transcribe.source_interpretation import restrict_advisory
 
 import httpx
 
@@ -71,9 +74,18 @@ class ReviewProgress:
         self.path.parent.mkdir(parents=True,exist_ok=True)
         document={"schema":SCHEMA,"records":{k:{"record":v,"sha256":digest(v)}
                                                for k,v in self.records.items()}}
-        tmp=self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(document,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
-        tmp.replace(self.path)
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent,
+                                             prefix="." + self.path.name + ".", delete=False) as handle:
+                tmp = Path(handle.name)
+                json.dump(document, handle, ensure_ascii=False, separators=(",", ":"))
+                handle.flush()
+                os.fsync(handle.fileno())
+            tmp.replace(self.path)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
 
     def entries(self, record, entries):
         record["entries"]=deepcopy(entries)
@@ -248,6 +260,7 @@ def comparison_messages(messages, ids, *, recovery=False):
         raise ValueError("Missing or duplicate comparison ownership")
     del data["comparisons"]
     del data["passage_checks"]
+    restrict_advisory(data, owned)
     data["caption_interpretations"]=[x for x in data["caption_interpretations"] if x["id"] in owned]
     if "candidate_discourse_terms" in data:
         # Other decisions' relevant hypotheses remain context, never verdict

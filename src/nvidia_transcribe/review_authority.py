@@ -19,9 +19,9 @@ SOURCE_FIRST = (
     "of a particular punishment; an angry expression is evidence of affect, not "
     "of unspoken words or intent. Distinguish uncertainty in a source fragment "
     "from clear meaning elsewhere in the same cue. Use natural wording that does "
-    "not pretend to settle unresolved details. Target primary English is withheld "
-    "in the source-first recording projection; neighboring provisional English and "
-    "joint candidates are fallible hints, not source truth. In reason explain the "
+    "not pretend to settle unresolved details. Any provisional English or joint "
+    "candidate supplied by the configured projection is a fallible hint, not source "
+    "truth. In reason explain the "
     "decisive construction or context, and any material uncertainty, concisely."
 )
 
