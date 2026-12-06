@@ -91,6 +91,7 @@ export default function App() {
   const [browserDir, setBrowserDir] = useState<string | null>(null);
   const [task, setTask] = useState<TaskKind>("subtitles");
   const [options, setOptions] = useState<JobOptions>(INITIAL_OPTIONS);
+  const [semanticDraft, setSemanticDraft] = useState("");
   const [jobId, setJobId] = useState<string | null>(initialLocation.jobId);
   const [error, setError] = useState<string>("");
   const [advanced, setAdvanced] = useState(false);
@@ -221,9 +222,22 @@ export default function App() {
     if (!outputFolder.trim()) {
       setError("Select an output folder on the processing host."); setStep("media"); return;
     }
+    let semanticProcessing: Record<string, unknown> | null = null;
+    if (task !== "transcription" && semanticDraft.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(semanticDraft);
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+          throw new Error("Expected a JSON object.");
+        }
+        semanticProcessing = parsed as Record<string, unknown>;
+      } catch (exc) {
+        setError("Invalid semantic processing JSON: " + (exc as Error).message);
+        return;
+      }
+    }
     const req: JobRequest = {
       source: selectedSource, task,
-      options: {...options, formats: task === "subtitles" ? ["srt", "ass"] : ["srt"]},
+      options: {...options, semantic_processing: semanticProcessing, formats: task === "subtitles" ? ["srt", "ass"] : ["srt"]},
       export: {destination: outputFolder.trim(), artifacts: selectedArtifacts(task, exportSelection),
         save_remote_media: selectedSource.kind === "url" && saveRemoteMedia},
     };
@@ -532,6 +546,13 @@ export default function App() {
                 <Field title="English translation review"><ExplainedSelect label="English translation review"
                   value={options.translation_review} items={TRANSLATION_REVIEW}
                   onChange={v => option("translation_review", v as JobOptions["translation_review"])}/></Field>
+                <Field title="Advanced semantic processing" hint="Optional JSON controls for native Qwen4 review. Leave blank for the ordinary default. The server validates dependencies and effective settings.">
+                  <textarea aria-label="Semantic processing configuration" rows={6}
+                    className="w-full rounded-lg border border-[#344c5f] bg-[#12202d] p-3 font-mono text-xs"
+                    value={semanticDraft} onChange={e => setSemanticDraft(e.target.value)}
+                    placeholder={'{"interpretation":"source","hypotheses":2,"realization_use_interpretation":true}'}/>
+                  <p className="mt-2 text-xs muted">Controls include interpretation, adjudication, proposal and comparison conditioning, uncertainty policy, context bounds, and per-stage reasoning budgets. New stages are off by default.</p>
+                </Field>
                 <Field title="Localization style"
                   hint={options.translation_review === "off"
                     ? "Style takes effect during English translation review. Enable a review profile to apply it; The direct translation does not use this control."

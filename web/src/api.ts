@@ -78,6 +78,7 @@ export interface JobOptions {
   refinement: "off" | "conservative" | "balanced" | "expressive";
   translator: "specialist" | "openai_chat" | "riva" | "none";
   translation_review: "off" | "conservative" | "balanced" | "expressive";
+  semantic_processing?: Record<string, unknown> | null;
   style: "natural" | "literal" | "expressive";
   glossary: string | null;
   ass_layout: "auto" | "standard" | "raised_main";

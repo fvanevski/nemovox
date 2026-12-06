@@ -16,6 +16,7 @@ from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate
 from nvidia_transcribe.subtitles import SubtitleConfig
 from nvidia_transcribe.translation import TranslationConfig, is_english_source_to_english, DEDICATED_TRANSLATION_BACKENDS
 from nvidia_transcribe.translation_review import TranslationReviewConfig
+from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -69,6 +70,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Named OpenAI-compatible text resource for English post-edit.")
     gs.add_argument("--visual-inspection-resource", default=None,
                     help="Named Messages-capable vision resource; defaults to selected review resource.")
+    gs.add_argument("--semantic-config", default=None,
+                    help="Versioned JSON semantic processing configuration; explicit optional native review controls.")
     gs.add_argument("--review-context", choices=["english", "bilingual"], default="bilingual",
                     help="Complete recording English or bilingual dialogue; detailed target source in both modes.")
     gs.add_argument("--review-context-bytes", type=int, default=160000,
@@ -161,6 +164,12 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, ValueError, TypeError):
                 pass  # Pipeline admission owns invalid-input errors.
         same_language = is_english_source_to_english(source_for_preflight, args.target_language)
+        semantic = (SemanticProcessingConfig.from_file(args.semantic_config)
+                    if args.semantic_config else SemanticProcessingConfig())
+        if args.re_render and semantic.active:
+            raise ResourceConfigError("Offline rerender uses retained effective semantic configuration")
+        semantic.validate_route(translator=args.translator, review_profile=args.translation_review,
+                                context_mode=args.review_context, same_language=same_language)
         text_overrides = {"endpoint": args.text_url, "model": args.text_model}
         refinement_resource = registry.resolve("source_refinement", resource_name=args.refinement_resource, **text_overrides)
         translation_resource = registry.resolve("text_translation", resource_name=args.translation_resource, **text_overrides)
@@ -234,6 +243,7 @@ def main(argv: list[str] | None = None) -> int:
             resource_fingerprint=review_resource.fingerprint(), api_key=review_key,
             context_mode=args.review_context, context_max_bytes=args.review_context_bytes,
             max_evidence_requests_per_batch=args.review_evidence_per_batch,
+            semantic_processing=semantic,
         )
         sub_cfg = SubtitleConfig(
             max_chars=args.max_chars,

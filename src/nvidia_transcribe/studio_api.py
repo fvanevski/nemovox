@@ -42,6 +42,7 @@ from nvidia_transcribe.render_receipt import read_render_manifest, rendered_arti
 from nvidia_transcribe.studio_exports import (browse_destinations, export_roots,
                                              export_selected, validate_destination)
 from pydantic import BaseModel, Field, model_validator
+from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
 
 PROJECT = Path(__file__).resolve().parents[2]
 VIDEO_EXTENSIONS = {".webm", ".mp4", ".mkv", ".mov", ".avi", ".flv", ".m4v"}
@@ -168,6 +169,16 @@ class Options(BaseModel):
     refinement: Literal["off", "conservative", "balanced", "expressive"] = "off"
     translator: Literal["specialist", "openai_chat", "riva", "none"] = "specialist"
     translation_review: Literal["off", "conservative", "balanced", "expressive"] = "balanced"
+    semantic_processing: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def validate_semantic_processing(self):
+        if self.semantic_processing is not None:
+            semantic = SemanticProcessingConfig.from_mapping(self.semantic_processing)
+            semantic.validate_route(translator=self.translator, review_profile=self.translation_review,
+                                    same_language=is_english_source_to_english(self.source_language, self.target_language))
+            self.semantic_processing = semantic.as_dict()
+        return self
 
     @model_validator(mode="before")
     @classmethod
@@ -688,6 +699,11 @@ class JobRunner:
                     args.extend(["--source-language", opt.source_language])
                 if opt.glossary:
                     args.extend(["--glossary", opt.glossary])
+                if opt.semantic_processing is not None:
+                    semantic_path = root / "semantic-processing.json"
+                    _atomic_json(semantic_path, opt.semantic_processing)
+                    semantic_path.chmod(0o600)
+                    args.extend(["--semantic-config", str(semantic_path)])
                 self._command(job_id, args, "Generating English outputs", 55)
             if spec.export.destination and (spec.export.artifacts or spec.export.save_remote_media):
                 self._stage_event(job_id, "export", "running")

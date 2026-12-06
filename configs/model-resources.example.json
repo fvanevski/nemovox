@@ -42,7 +42,7 @@
       "engine_path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
       "runtime_config_path": "/workspace/ninfer-qwen4/qwen4-d7-vl.toml",
       "runtime_cwd": "/workspace/ninfer-qwen4",
-      "checkpoint_path": "/workspace/models/neroued/Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer"
+      "checkpoint_path": "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer"
     }
   },
   "roles": {
