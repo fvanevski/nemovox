@@ -172,7 +172,7 @@ def qwen4_session(resource,lifecycle,snapshot):
     sampler=SampledGPU(QWEN4["min_free_mib"])
     unit=OwnedUnit(root,"qwen4",[exe,"--config",str(cfg)],snapshot.cwd,runtime_max_s=QWEN4["runtime_max_s"],
                    journal=lifecycle.selected_journal,baseline=sampler.before)
-    ok=False;requests_started=False
+    ok=False;requests_started=False;release_verified=False
     try:
         try:
             snapshot.check();unit.start();sampler.start(unit)
@@ -209,9 +209,12 @@ def qwen4_session(resource,lifecycle,snapshot):
                 startup_s=locals().get("startup_s"),wall_s=time.monotonic()-before,
                 ready=requests_started,stage_completed=ok)
             lifecycle.selected_stages.append(receipt)
+            release_verified=True
     except ResourceLifecycleError:raise
     except Exception as exc:
         if requests_started:raise
         raise ResourceLifecycleError("selected_qwen4_start_failed",type(exc).__name__) from exc
     finally:
-        if ok:shutil.rmtree(root)
+        # Preserve private evidence and the config for an interrupted body
+        # or an unverified cleanup/identity transition.
+        if ok and release_verified:shutil.rmtree(root)

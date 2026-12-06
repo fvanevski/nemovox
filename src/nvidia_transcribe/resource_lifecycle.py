@@ -542,11 +542,13 @@ class _DeferredTextClient:
         if self._guard is not None:self._guard()
         return response
 
-    def close(self) -> None:
+    def close(self, exc_type=None, exc=None, traceback=None) -> None:
         if self._scope is not None:
             scope, self._scope = self._scope, None
             self._guard = None
-            scope.__exit__(None, None, None)
+            # Explicit mid-stage release is a normal exit. A failed/cancelled
+            # managed body must deliver its actual exception to the owned scope.
+            scope.__exit__(exc_type, exc, traceback)
 
 
 @contextmanager
@@ -558,8 +560,12 @@ def managed_text_client(manager: ModelLifecycle, resource: ModelResource, *,
     client = _DeferredTextClient(manager, resource, timeout_s=timeout_s,
                                  reasoning_effort=reasoning_effort,
                                  wire_protocol=wire_protocol)
+    exc_info = (None, None, None)
     try:
         yield client
+    except BaseException as exc:
+        exc_info = (type(exc), exc, exc.__traceback__)
+        raise
     finally:
-        client.close()
+        client.close(*exc_info)
         client.check_execution_identity()

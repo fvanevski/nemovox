@@ -80,3 +80,14 @@ to switch a live process, bypass identity checks, substitute a different model
 family or adopt an external endpoint. A new compatible operator installation is
 admitted on the next job; actual runtime qualification remains required for
 promotion. See CONFIGURATION.md and SEMANTIC_CONTROLS.md. Declared context is bound to the observed TOML; the conservative text wire-size proxy and reported native usage are recorded for admission. Vision uses native token accounting, not base64 byte length as a token estimate.
+
+
+An owned Qwen4 stage receipt distinguishes verified release from the managed
+caller's exit: `stage_completed` means the managed body returned normally
+(or explicitly released the endpoint before another resource stage). It is
+not the translation-review semantic result; that remains in the review
+summary. Exceptions and cancellation propagate into the owned session, with
+release still required and `stage_completed=false` when release is verified.
+Private scratch is removed only after a normal body exit and verified
+release/installation identity; retain it on interrupted execution or
+unverified cleanup for owner-local diagnosis. No request logs are exported.

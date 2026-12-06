@@ -176,3 +176,125 @@ def test_snapshot_declared_context_limit(tmp_path):
     config.write_text(config.read_text().replace("max_context = 262144", "max_context = true"))
     with pytest.raises(ValueError, match="context_limit"):
         Qwen4Snapshot.observe(resource)
+
+
+@pytest.mark.parametrize("outcome", [
+    "normal", "explicit_close", "request_failure", "body_failure", "cancelled", "release_failure",
+])
+def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
+        tmp_path, monkeypatch, outcome):
+    """Exercise deferred client -> owned Qwen4 scope with no GPU or HTTP."""
+    from contextlib import nullcontext
+    from nvidia_transcribe import ninfer_messages_client, resource_lifecycle, specialist_runtime
+
+    resource, _, _, _ = installation(tmp_path)
+    root = tmp_path / "owned-scratch"
+    root.mkdir(mode=0o700)
+    state = {"active": False}
+    events = []
+
+    class FakeUnit:
+        group = "/owned"
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            state["active"] = True
+            events.append("start")
+
+        def state(self):
+            return {"ActiveState": "active", "SubState": "running"}
+
+        def assert_listener(self, port, exe):
+            assert state["active"] and port == 8001
+
+        def release(self, port=None):
+            assert port == 8001
+            events.append("release")
+            if outcome == "release_failure":
+                raise ValueError("synthetic release failure")
+            state["active"] = False
+
+        def finalize(self):
+            events.append("finalize")
+
+    class FakeSampler:
+        before = {"free_mib": 30000}
+
+        def __init__(self, minimum):
+            assert minimum > 0
+
+        def start(self, unit):
+            pass
+
+        def check(self):
+            pass
+
+        def finish_sampling(self):
+            pass
+
+        def capture_release_boundary(self, group):
+            assert group == "/owned"
+
+        def finish(self, group):
+            assert group == "/owned" and not state["active"]
+            return {"gpu_restored": True}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            assert kwargs["owned_local_model"] is True
+
+        def complete(self, **kwargs):
+            (root / "requests-private.jsonl").write_text("synthetic request\n")
+            if outcome == "request_failure":
+                raise RuntimeError("synthetic request failure")
+            return {"choices": []}
+
+    monkeypatch.setattr(specialist_runtime, "scratch", lambda kind: root)
+    monkeypatch.setattr(specialist_runtime, "OwnedUnit", FakeUnit)
+    monkeypatch.setattr(specialist_runtime, "SampledGPU", FakeSampler)
+    monkeypatch.setattr(specialist_runtime, "listeners", lambda port: ["owned"] if state["active"] else [])
+    monkeypatch.setattr(specialist_runtime, "_health", lambda: True)
+    monkeypatch.setattr(ninfer_messages_client, "NInferMessagesTextClient", FakeClient)
+    manager = resource_lifecycle.ModelLifecycle(lock_path=tmp_path / "lease")
+    monkeypatch.setattr(manager, "_lock", lambda: nullcontext())
+
+    def run():
+        with resource_lifecycle.managed_text_client(
+                manager, resource, wire_protocol="ninfer_messages") as client:
+            assert client.complete(messages=[]) == {"choices": []}
+            if outcome == "body_failure":
+                raise RuntimeError("synthetic caller failure")
+            if outcome == "cancelled":
+                raise KeyboardInterrupt("synthetic cancellation")
+            if outcome == "explicit_close":
+                client.close()  # same normal release route used before acoustic evidence
+
+    if outcome in ("normal", "explicit_close"):
+        run()
+        assert not root.exists()
+        expected_completed = True
+    elif outcome == "release_failure":
+        with pytest.raises(resource_lifecycle.ResourceLifecycleError) as exc:
+            run()
+        assert exc.value.status == "selected_release_unverified"
+        assert manager.selected_stages == []
+        assert events == ["start", "release"]
+        assert (root / "selected.toml").is_file()
+        assert (root / "requests-private.jsonl").is_file()
+        return
+    else:
+        expected_exception = KeyboardInterrupt if outcome == "cancelled" else RuntimeError
+        with pytest.raises(expected_exception, match="synthetic"):
+            run()
+        assert (root / "selected.toml").is_file()
+        assert (root / "requests-private.jsonl").is_file()
+        expected_completed = False
+
+    assert events == ["start", "release", "finalize"]
+    assert not state["active"]
+    assert len(manager.selected_stages) == 1
+    receipt = manager.selected_stages[0]
+    assert receipt["gpu_restored"] is True and receipt["ready"] is True
+    assert receipt["stage_completed"] is expected_completed
