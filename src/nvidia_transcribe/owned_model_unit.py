@@ -226,11 +226,14 @@ def recover_selected(journal):
     u.unit=doc["unit"];u.description=doc["description"];u.argv=doc["argv"];u.cwd=doc["cwd"]
     u.group=doc["group"];u.invocation=doc["invocation"];u.submitted=True;u.journal=path
     port=8001 if u.unit.startswith("nemovox-qwen4-") else None
-    u.release(port=port)
-    from nvidia_transcribe.selected_gpu import sample
-    baseline=doc["baseline"]
-    protected={int(pid):v for pid,v in baseline["protected"].items()} if same_boot else None
-    after=sample(None,protected)
-    require(not same_boot or after["free_mib"]>=baseline["free_mib"]-512,"selected_orphan_gpu_restoration")
+    from nvidia_transcribe.selected_gpu import sample, released_sample
+    # Capture only positively associated GPU contexts before releasing the
+    # exact owned unit. Even if telemetry fails, perform the existing safe
+    # release; retain the journal unless release evidence succeeds.
+    try:
+        before = sample(u.group)
+    finally:
+        u.release(port=port)
+    released_sample(u.group, before["owned_pids"])
     u.finalize()
     return True

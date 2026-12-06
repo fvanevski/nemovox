@@ -37,9 +37,10 @@ def _cleanup(unit,sampler,root,*,port=None):
     try:
         try:
             sampler.finish_sampling()
+            sampler.capture_release_boundary(unit.group)
         finally:
             unit.release(port=port)
-        receipt=sampler.finish()
+        receipt=sampler.finish(unit.group)
         unit.finalize()
         return receipt
     except Exception as exc:

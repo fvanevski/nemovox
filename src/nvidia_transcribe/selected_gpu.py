@@ -1,117 +1,144 @@
-"""Selected single-GPU admission, preserving the verified desktop instance."""
+"""Capacity-based single-GPU admission and owned-allocation release evidence.
+
+Other workloads are observations, not ownership claims or admission denials.
+The caller's cooperative lease and exact transient-unit checks are mandatory.
+"""
 from __future__ import annotations
+
 import csv
-import errno
-import os
-from pathlib import Path
-import stat
-import subprocess
 import threading
 import time
-from nvidia_transcribe.owned_model_unit import capture,member
+
+from nvidia_transcribe.owned_model_unit import capture, member, members, process_start
 from nvidia_transcribe.selected_models import require
 
-DESKTOP_EXE="/usr/bin/kwin_wayland"
-DESKTOP_MAX_MIB=1024
-CAP_SYS_NICE=1<<23
 
-def corroborated(e):
-    """Corroboration only, explicitly not proof of the executing inode."""
-    return (e["readlink_errno"] in {errno.EACCES,errno.EPERM}
-            and e["proc_exe_uid"]==0 and e["uids"]==[e["caller_uid"]]*4
-            and e["name"]=="kwin_wayland" and e["argv0"]==DESKTOP_EXE
-            and e["cap_prm"]==CAP_SYS_NICE and e["cap_eff"]==CAP_SYS_NICE
-            and e["file_uid"]==0 and stat.S_ISREG(e["file_mode"])
-            and not e["file_mode"] & 0o022
-            and e["file_caps"] in {DESKTOP_EXE+" cap_sys_nice=ep",DESKTOP_EXE+" = cap_sys_nice+ep"})
-
-def process_identity(pid):
-    root=Path("/proc")/str(pid)
-    def start():
-        return int((root/"stat").read_text().rsplit(")",1)[1].split()[19])
-    first=start()
-    fields=dict(line.split(":",1) for line in (root/"status").read_text().splitlines() if ":" in line)
-    uids=[int(x) for x in fields["Uid"].split()]
-    ident={"pid":pid,"start_ticks":first,"uid":uids[0],"mode":"direct_executable",
-           "exe":None,"exe_verified":False}
+def _start(pid):
+    # Only used for previously observed owned PIDs, to distinguish reuse.
     try:
-        ident["exe"]=os.readlink(root/"exe")
-        ident["exe_verified"]=True
-    except PermissionError as exc:
-        path=Path(DESKTOP_EXE)
-        st=path.lstat()
-        # Only the one already demonstrated host case. No sudo, ptrace, file
-        # cap changes, fallback for arbitrary names, or inference from argv alone.
-        caps=subprocess.check_output(["getcap",DESKTOP_EXE],text=True,timeout=3).strip()
-        e={"readlink_errno":exc.errno,"proc_exe_uid":(root/"exe").lstat().st_uid,
-           "uids":uids,"caller_uid":os.getuid(),"name":fields["Name"].strip(),
-           "argv0":os.fsdecode((root/"cmdline").read_bytes().split(b"\0",1)[0]),
-           "cap_prm":int(fields["CapPrm"],16),"cap_eff":int(fields["CapEff"],16),
-           "file_uid":st.st_uid,"file_mode":st.st_mode,"file_caps":caps}
-        require(corroborated(e),"desktop_corroboration_failed")
-        ident.update(mode="operator_authorized_corroboration",evidence=e,
-                     candidate_file_identity=[st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns])
-    require(first==start(),"process_identity_race")
-    return ident
+        return process_start(pid)
+    except (OSError, ValueError, IndexError):
+        return None
 
 
-def sample(group=None,baseline=None):
-    query=lambda arg:capture(["nvidia-smi",arg,"--format=csv,noheader,nounits"])
-    device=list(csv.reader(query("--query-gpu=memory.used,memory.free,memory.total").splitlines()))
-    require(len(device)==1 and len(device[0])==3,"selected_single_gpu_sample")
-    used,free,total=[int(v.strip()) for v in device[0]]
-    protected={};owned=0;unknown=False
+def sample(group=None):
+    def query(arg):
+        return capture(["nvidia-smi", arg, "--format=csv,noheader,nounits"])
+
+    device = list(csv.reader(query("--query-gpu=memory.used,memory.free,memory.total").splitlines()))
+    require(len(device) == 1 and len(device[0]) == 3, "selected_single_gpu_sample")
+    used, free, total = [int(v.strip()) for v in device[0]]
+    require(total > 0 and 0 <= used <= total and 0 <= free <= total,
+            "selected_gpu_telemetry")
+    owned = external = unknown = count = 0
+    compute_pids = set()
+    owned_pids = {}
     for row in csv.reader(query("--query-compute-apps=pid,process_name,used_gpu_memory").splitlines()):
-        require(len(row)==3,"selected_compute_sample")
-        pid=int(row[0].strip());name=Path(row[1].strip()).name;val=row[2].strip()
-        if group and member(pid,group):
-            require(val.isdigit(),"selected_owned_gpu_memory_unknown")
-            owned+=int(val)
-            continue
-        try:ident=process_identity(pid)
-        except (OSError,ValueError,KeyError,IndexError,subprocess.SubprocessError):
-            ident=None
-        if (ident and ident["pid"]==pid and ident["uid"]==os.getuid()
-                and name=="kwin_wayland" and val.isdigit() and 0<=int(val)<=DESKTOP_MAX_MIB
-                and ((ident["mode"]=="direct_executable" and ident["exe_verified"] and ident["exe"]==DESKTOP_EXE)
-                     or (ident["mode"]=="operator_authorized_corroboration" and corroborated(ident["evidence"])))
-                and (baseline is None or baseline.get(pid)==ident)):
-            protected[pid]=ident
-        else:unknown=True
-    require(not unknown,"selected_unknown_compute")
-    if baseline is not None:require(protected==baseline,"selected_desktop_identity_changed")
-    return {"used_mib":used,"free_mib":free,"total_mib":total,"owned_mib":owned,"protected":protected}
+        require(len(row) == 3, "selected_compute_sample")
+        pid = int(row[0].strip())
+        require(pid > 0 and pid not in compute_pids, "selected_compute_pid")
+        compute_pids.add(pid)
+        value = row[2].strip()
+        if group and member(pid, group):
+            require(value.isdigit(), "selected_owned_gpu_memory_unknown")
+            owned += int(value)
+            owned_pids[pid] = _start(pid)
+        else:
+            count += 1
+            if value.isdigit():
+                external += int(value)
+            else:
+                # Device-wide free memory remains authoritative for capacity.
+                unknown += 1
+    return {"used_mib": used, "free_mib": free, "total_mib": total,
+            "owned_mib": owned, "nonowned_known_mib": external,
+            "nonowned_compute_count": count, "nonowned_memory_unknown_count": unknown,
+            "compute_pids": sorted(compute_pids), "owned_pids": owned_pids}
+
+
+def released_sample(group, observed_owned):
+    """Require group emptiness and disappearance of observed owned GPU contexts.
+
+    A reused numeric PID is not the original process. An unreadable identity
+    cannot establish reuse; wait for the stale driver entry to disappear.
+    Unrelated allocations and global free-memory drift do not veto release.
+    This is sampled process-level evidence, not exact allocator accounting.
+    """
+    deadline = time.monotonic() + 30
+    while True:
+        require(not members(group), "selected_unit_members_remaining")
+        after = sample(group)
+        remaining = []
+        for pid in after["compute_pids"]:
+            if pid not in observed_owned:
+                continue
+            old_start = observed_owned[pid]
+            new_start = _start(pid)
+            if old_start is None or new_start is None or old_start == new_start:
+                remaining.append(pid)
+        if not after["owned_pids"] and not remaining:
+            return after
+        require(time.monotonic() < deadline, "selected_owned_gpu_context_remaining")
+        time.sleep(.5)
+
 
 class SampledGPU:
     """Samples device and owned allocation, not an allocator peak guarantee."""
-    def __init__(self,min_free):
-        self.before=sample();require(self.before["free_mib"]>=min_free,"selected_gpu_capacity")
-        self.rows=[self.before];self.error=None;self.stop=threading.Event()
-        self.thread=None
-    def start(self,unit):
+
+    def __init__(self, min_free):
+        self.before = sample()
+        require(self.before["free_mib"] >= min_free, "selected_gpu_capacity")
+        self.minimum_free = min_free
+        self.rows = [self.before]
+        self.error = None
+        self.stop = threading.Event()
+        self.thread = None
+
+    def start(self, unit):
         def run():
             while not self.stop.is_set():
-                try:self.rows.append(sample(unit.group,self.before["protected"]))
+                try:
+                    self.rows.append(sample(unit.group))
                 except Exception as exc:
-                    self.error=type(exc).__name__;return
+                    self.error = type(exc).__name__
+                    return
                 self.stop.wait(1.0)
-        self.thread=threading.Thread(target=run,daemon=True);self.thread.start()
+        self.thread = threading.Thread(target=run, daemon=True)
+        self.thread.start()
+
     def check(self):
-        require(self.error is None,"selected_gpu_sample_or_competitor_failure")
+        require(self.error is None, "selected_gpu_sample_failure")
+
     def finish_sampling(self):
         self.stop.set()
-        if self.thread:self.thread.join(timeout=30)
-        require(self.thread is None or not self.thread.is_alive(),"selected_gpu_sampler_not_stopped")
-    def finish(self):
+        if self.thread:
+            self.thread.join(timeout=30)
+        require(self.thread is None or not self.thread.is_alive(), "selected_gpu_sampler_not_stopped")
+
+    def capture_release_boundary(self, group):
+        self.rows.append(sample(group))
+
+    def finish(self, group):
         self.finish_sampling()
-        deadline=time.monotonic()+30
-        while True:
-            after=sample(None,self.before["protected"])
-            if after["free_mib"]>=self.before["free_mib"]-512:break
-            require(time.monotonic()<deadline,"selected_gpu_restoration_unverified")
-            time.sleep(.5)
+        observed_owned = {}
+        for row in self.rows:
+            for pid, start in row["owned_pids"].items():
+                if pid not in observed_owned or start is not None:
+                    observed_owned[pid] = start
+        after = released_sample(group, observed_owned)
         self.check()
-        return {"gpu_restored":True,"before_free_mib":self.before["free_mib"],"after_free_mib":after["free_mib"],
-                "sampled_owned_peak_mib":max(x["owned_mib"] for x in self.rows),
-                "sampled_device_peak_mib":max(x["used_mib"] for x in self.rows),
-                "sample_count":len(self.rows),"sample_errors":0}
+        return {"gpu_restored": True,
+                "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+                "minimum_free_mib": self.minimum_free,
+                "before_free_mib": self.before["free_mib"],
+                "after_free_mib": after["free_mib"],
+                "device_free_delta_mib": after["free_mib"] - self.before["free_mib"],
+                "before_nonowned_known_mib": self.before["nonowned_known_mib"],
+                "after_nonowned_known_mib": after["nonowned_known_mib"],
+                "before_nonowned_compute_count": self.before["nonowned_compute_count"],
+                "after_nonowned_compute_count": after["nonowned_compute_count"],
+                "max_nonowned_memory_unknown_count": max(
+                    row["nonowned_memory_unknown_count"] for row in [*self.rows, after]),
+                "sampled_owned_peak_mib": max(row["owned_mib"] for row in self.rows),
+                "sampled_device_peak_mib": max(row["used_mib"] for row in self.rows),
+                "sample_count": len(self.rows), "sample_errors": 0}
