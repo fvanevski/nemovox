@@ -93,9 +93,51 @@ def _format_utterance_transcript_lines(utterances: Sequence[dict[str, Any]], key
     return "\n".join(lines) + ("\n" if lines else "")
 
 
-def validate_deferred_review(rows, review, translation):
+def _pre_overlay_review_rows(rows, review, translation):
+    """Reconstruct the admitted model selection, not the operator's edits.
+
+    The specialist MT validator separately verifies source/order/receipt
+    identity; selected-unit validation below checks the historical English
+    allocation. Neither projection changes the actual display rows.
+    """
+    from nvidia_transcribe import connected_units
+    order = translation.get("source_order")
+    by_id = {connected_units.uid(row): row for row in rows}
+    if (not isinstance(order, list) or len(by_id) != len(rows)
+            or len(order) != len(rows) or set(order) != set(by_id)):
+        raise RuntimeError("Invalid pre-overlay review order")
+    historical = []
+    for uid in order:
+        row = dict(by_id[uid])
+        if (row.get("timestamp_provenance") or {}).get("timing_source") == "viewing_validation_overlay":
+            interval = row.get("pre_overlay_mt_interval")
+            if not isinstance(interval, list) or len(interval) != 2:
+                raise RuntimeError("Missing pre-overlay review interval")
+            row["source_start"], row["source_end"] = interval
+        edited = row.get("overlay_text_edited") or row.get("overlay_suppressed")
+        if edited:
+            prior = row.get("pre_overlay_translated_text")
+            if not isinstance(prior, str) or not prior.strip():
+                raise RuntimeError("Missing pre-overlay review translation")
+            row["translated_text"] = prior
+        if "pre_overlay_translation_unit" in row:
+            if "translation_unit" in row:
+                raise RuntimeError("Conflicting pre-overlay review allocation")
+            row["translation_unit"] = row["pre_overlay_translation_unit"]
+        historical.append(row)
+    connected_units.validate_selected_units(historical,
+        require_complete=(bool(review.get("budget_limited_groups"))
+                          or review.get("translation_unit_schema") == connected_units.SCHEMA))
+    return historical
+
+
+def validate_deferred_review(rows, review, translation, *, allow_viewing_overlay=False):
     """Verify deferred primary preservation and explicit limited review lineage."""
     limits = review.get("budget_limited_groups", [])
+    if (allow_viewing_overlay and translation.get("backend") == "specialist"
+            and (limits or review.get("status") in
+                 ("completed_with_deferred_comparisons", "completed_with_deferred_evidence"))):
+        rows = _pre_overlay_review_rows(rows, review, translation)
     by_id = {str(r.get("utterance_id") or r.get("id")): r for r in rows}
     seen = set()
     if not isinstance(limits, list):
@@ -345,7 +387,9 @@ def generate_subtitles(
         trans_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         review_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         retained_review = translated_contract.get("translation_review") or {}
-        validate_deferred_review(translated_contract["utterances"],retained_review,translated_contract.get("translation") or {})
+        validate_deferred_review(translated_contract["utterances"],retained_review,
+            translated_contract.get("translation") or {},
+            allow_viewing_overlay=(translated_contract.get("validation_overlay") or {}).get("status")=="applied")
         if retained_review.get("budget_limited_groups"):
             review_summary["budget_limited_groups"] = retained_review["budget_limited_groups"]
             review_summary["supplementary_evidence_unresolved_count"] = retained_review.get("supplementary_evidence_unresolved_count")
@@ -602,6 +646,9 @@ def generate_subtitles(
             require_complete=(translated_contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA)
         from nvidia_transcribe.specialist_translation import validate_translated_rows
         validate_translated_rows(overlaid_utts,translated_contract.get("translation") or {},allow_viewing_overlay=True)
+        validate_deferred_review(overlaid_utts,translated_contract.get("translation_review") or {},
+            translated_contract.get("translation") or {},
+            allow_viewing_overlay=(translated_contract.get("validation_overlay") or {}).get("status")=="applied")
         _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
         _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "raw_source_text", "source_text"))
         _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "refined_text", "source_text"))

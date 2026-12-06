@@ -2615,3 +2615,82 @@ def test_budget_limited_review_cannot_bypass_canonical_uncertainty_veto(tmp_path
     assert out[1]["translation_comparative_review"]["choice"] == "proposal"
     assert out[1]["translation_review_status"] == "review_rejected_unresolved_source_preserved_machine_translation"
     assert out[1]["translated_text"] == "B."
+
+
+@pytest.mark.parametrize("accept", [True, False])
+@pytest.mark.parametrize("change", ["wording", "suppress", "reorder"])
+def test_budget_limited_specialist_overlay_roundtrip(tmp_path, monkeypatch, accept, change):
+    """Operator display authority does not rewrite historical model selection."""
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from specialist_fakes import install_mt, pipeline_bindings
+    recording = build_native_recording({"path":"clip.wav"}, "zh", {"model":"local"},
+        {"text":"[1][S01]好了。[2][10][S01]拿[11][11.1][S01]那个[12]",
+         "generated_tokens":120,"max_new_tokens":4096,"prompt_len":200,
+         "max_input_tokens":131072}, 30.0, "audio")
+    a,b,c = [row["id"] for row in recording["utterances"]]
+    raw = tmp_path/"recording.contract.json"
+    raw.write_text(json.dumps(recording), encoding="utf-8")
+    primary = {a:"Fine.",b:"Take",c:"that."}
+    proposed = {a:"Fine.",b:"Pick up",c:"the item."}
+    calls = install_mt(monkeypatch, primary)
+    provider = Provider()
+    monkeypatch.setattr("nvidia_transcribe.review_evidence.ReviewEvidenceProvider",
+                        lambda **kwargs: provider)
+    def propose(t,p):
+        uid=t["utterance_id"]
+        if "supplementary_observations" in p:
+            assert uid==a
+            return {"corrected_text":primary[uid]}
+        return {"corrected_text":proposed[uid],"evidence_request":evidence_request(uid)}
+    client=Model(propose,lambda p,kw: decisions(p,"proposal" if accept else "original"))
+    cfg=pipeline.SubtitlePipelineConfig(source_quality="off",
+        translation_review=config(max_evidence_requests_per_batch=1))
+    outdir=tmp_path/"job"
+    pipeline.generate_subtitles(recording_contract_path=raw,output_dir=outdir,
+        **pipeline_bindings(monkeypatch,client,cfg))
+    path=outdir/"translated.contract.json"
+    original=json.loads(path.read_bytes())
+    review=original["translation_review"]
+    assert review["budget_limited_groups"]==[{"policy":"compare_initial_under_budget_limit",
+        "target_ids":[b,c],"exhausted_ids":[b,c]}]
+    old={row["id"]:row for row in original["utterances"]}
+    assert old[b]["translated_text"]==(proposed[b] if accept else primary[b])
+    assert len(provider.requests)==1
+    override = ({"translated_text":"Operator wording."} if change=="wording" else
+                {"suppress":True} if change=="suppress" else
+                {"proposed_start_s":3,"proposed_end_s":4})
+    overlay=tmp_path/"overlay.json"
+    overlay.write_text(json.dumps({"entries":[{"id":c,**override}]}))
+    rerender=replace(cfg,re_render_only=True)
+    def forbidden(*args,**kwargs):
+        pytest.fail("offline overlay must not invoke translation or review")
+    monkeypatch.setattr(pipeline,"translate_utterances",forbidden)
+    monkeypatch.setattr(pipeline,"review_translated_utterances",forbidden)
+    pipeline.generate_subtitles(output_dir=outdir,
+        config=replace(rerender,validation_overlay_path=overlay))
+    retained=path.read_bytes()
+    applied=json.loads(retained)
+    after={row["id"]:row for row in applied["utterances"]}
+    assert after[c]["translation_review_budget_limited"]==old[c]["translation_review_budget_limited"]
+    assert after[c]["translation_review_evidence"]==old[c]["translation_review_evidence"]
+    assert after[c]["machine_translated_text"]==old[c]["machine_translated_text"]
+    assert applied["translation_review"]==review
+    if change=="wording":
+        assert after[c]["translated_text"]=="Operator wording."
+    elif change=="suppress":
+        assert after[c]["translated_text"]==""
+    else:
+        assert after[c]["source_start"]==3
+    files={fmt:(outdir/f"clip.en.{fmt}").read_bytes() for fmt in ("srt","ass")}
+    again=pipeline.generate_subtitles(output_dir=outdir,config=rerender)
+    assert path.read_bytes()==retained and len(calls)==1 and len(provider.requests)==1
+    assert again["translation_review"]["budget_limited_groups"]==review["budget_limited_groups"]
+    assert all((outdir/f"clip.en.{fmt}").read_bytes()==data for fmt,data in files.items())
+    bad=deepcopy(applied)
+    target=next(row for row in bad["utterances"] if row["id"]==c)
+    target["translation_review_evidence"]["status"]="observed"
+    path.write_text(json.dumps(bad),encoding="utf-8")
+    with pytest.raises((ValueError,RuntimeError),match="budget-limited"):
+        pipeline.generate_subtitles(output_dir=outdir,config=rerender)
+    assert all((outdir/f"clip.en.{fmt}").read_bytes()==data for fmt,data in files.items())
