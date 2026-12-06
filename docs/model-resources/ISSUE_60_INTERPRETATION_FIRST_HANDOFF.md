@@ -79,6 +79,71 @@ and private prior artifacts. No remote writes. If a real semantic defect is
 discovered, return exact reproduction; continue independently admissible
 unattempted work only if integrity and positive resource recovery are proven.
 
+
+## Corrective continuation (mapping pin only; after partial E1 handback)
+
+Central independently verified the 7950-byte partial archive
+SHA256 ecd3489f0b840224e61579b182747d6fa9bacc097b3afb3ad038059174ea1358.
+Original unblinding record and host-attested predecessor archive
+(165079 bytes, SHA256
+66c369984adfae3d18a5a81876e9ccd0507242f53046d08b669cc0179ef24a86)
+agree on the retained 697640-byte mapping:
+78b33743f38c5fadb8cf05fbeec0f0eecd694e35ae0f7a26a6f7d2cf68a03509.
+The earlier Central release pin was a transcription error. Only the
+runner constant and this document are corrected; retain the exact
+digest, assessment binding, 458-option and text-hash join gates.
+Do not regenerate or reserialize the private mapping.
+
+Prior execution head 9016f3b17c4c60f9291f43710bb0e1563f0d172a,
+tree f189b2f6ce0b8962461f5a06c691149621872ef4. E1 focused tests
+202 PASS; predecessor freeze and historical guard reproduction PASS.
+E1 stopped before the option join; E2 static identity passed, but fresh
+capacity/load admission NOT_ASSESSED; zero inference intents, wire calls,
+GPU acquisitions, source acquisitions, remote writes or local amendments.
+No completed live attempts to recover or repeat.
+
+Continue using the existing private scratch
+/workspace/nemovox-issue60-interpretation.Bdqw4aFj and clean detached
+candidate. Preserve the partial archive and all prior inputs. The executing
+harness was Codex; continue there if available, with its actual RTK hook
+and same task intent (OpenCode Build is the equivalent role if selected).
+Use the admitted RTK proxy native commands, with explicit tool workdir.
+First confirm the existing detached candidate is clean at the prior head.
+Fetch the exact authorized branch before checking the NEW target object
+or advancing the detached worktree:
+    rtk proxy git fetch --no-tags --no-recurse-submodules --refmap= origin refs/heads/issue/60
+    rtk proxy git rev-parse FETCH_HEAD
+Require FETCH_HEAD equals corrected target supplied in Central kickoff.
+Then prove target is a commit, its parent is the prior candidate and
+tree and complete corrective delta match Central readback. Verify old
+candidate remains clean and only the runner pin and this handoff differ.
+Advance that disposable detached candidate to the exact fetched commit
+using the authorized native checkout/switch form. No owner checkout
+movement or ref cleanup. Read back actual HEAD/tree and candidate imports.
+Preserve the earlier ordering deviation as provenance; do not repeat it.
+
+Re-run compile, diff check and the same 202-test focused suite (2.88s
+previous execution) from the new candidate. Reuse prior static host evidence
+only after cheap current identity/config/lease/readiness continuity readback.
+The earlier import correction for the read-only NInfer host helper used
+PYTHONPATH=src:.:/workspace/ninfer-qwen4; restrict that extension to the
+helper and verify import paths. Main experiment PYTHONPATH remains candidate
+src and root. Repeat expensive asset hashing only on unexplained identity
+change or where current native admission requires it. Do not repeat the
+historical experiment, adjacent-source acquisition or alternate mapping search.
+
+Re-run E1 freeze with identical private inputs and corrected exact head
+using the existing scratch; use a fresh absent output leaf if any previous
+failed freeze created its output. Verify mapping file size/hash and full
+assessment/option/bank binding; no bypass or mutation on mismatch.
+The original runner's complete freeze and run procedures remain controlling.
+After E1 passes, perform pending E2 capacity and actual loaded-runtime
+admission, E3 full original planned campaign, E4 restoration and screened
+handback without another intermediate release. All original hypotheses,
+roster, controls, maximum call count, local support scope and privacy gates
+are unchanged. Return prior partial receipt identity plus new exact-head
+evidence; do not claim the earlier 202 tests were executed at the new head.
+
 ## E1 — exact source, retained evidence, offline freeze
 
 Launch Build in /workspace/nvidia-transcribe; branch-first detached candidate,
@@ -114,7 +179,7 @@ path/hash discovery. Reauthenticate original retained native-source lineage;
 do not acquire new context. The prior sealed assessment SHA256
 2035cc0af4378bbaeb5144d96c458b98e34817e5f6261673148364c5cfc05bab
 and local-only mapping SHA256
-78b33743f38c5fadb8cf05fbeecf0f0ecd694e35ae0f7a26a6f7d2cf68a03509
+78b33743f38c5fadb8cf05fbeec0f0eecd694e35ae0f7a26a6f7d2cf68a03509
 are the authenticated join anchors; verify against prior private evidence.
 If mismatch, do not substitute hashes or regenerate previous data. Resolve
 a demonstrable transport/path mistake only; otherwise stop affected campaign

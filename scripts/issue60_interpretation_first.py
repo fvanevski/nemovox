@@ -17,7 +17,7 @@ from nvidia_transcribe.refinement import load_glossary
 
 PRIOR = "f545f3986532e0781290bbb8f4c06b5caf239b0d"
 ASSESSMENT_SHA = "2035cc0af4378bbaeb5144d96c458b98e34817e5f6261673148364c5cfc05bab"
-MAPPING_SHA = "78b33743f38c5fadb8cf05fbeecf0f0ecd694e35ae0f7a26a6f7d2cf68a03509"
+MAPPING_SHA = "78b33743f38c5fadb8cf05fbeec0f0eecd694e35ae0f7a26a6f7d2cf68a03509"
 SEED = 601205
 
 # Newly authored source-text controls. Neither natural-media holdout nor evidence
