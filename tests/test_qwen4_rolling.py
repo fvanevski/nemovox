@@ -17,6 +17,7 @@ def installation(tmp_path):
     config = tmp_path / "qwen4.toml"
     config.write_text(f'''[engine]
 device = 0
+max_context = 262144
 [model]
 path = "{checkpoint}"
 vision = true
@@ -165,3 +166,13 @@ def test_default_checkpoint_binding_matches_examples():
     actual = load_model_resources(environ={}).resolve("translation_review")
     assert actual.checkpoint_path == example["resources"]["qwen4_local"]["checkpoint_path"]
     assert actual.checkpoint_path == toml["model"]["path"]
+
+
+def test_snapshot_declared_context_limit(tmp_path):
+    resource, _, _, config = installation(tmp_path)
+    snapshot = Qwen4Snapshot.observe(resource)
+    assert snapshot.context_limit == 262144
+    assert snapshot.receipt()["declared_context_limit"] == 262144
+    config.write_text(config.read_text().replace("max_context = 262144", "max_context = true"))
+    with pytest.raises(ValueError, match="context_limit"):
+        Qwen4Snapshot.observe(resource)

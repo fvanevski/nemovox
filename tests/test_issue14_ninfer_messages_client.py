@@ -420,3 +420,34 @@ def test_selected_qwen4_lifecycle_requires_messages_and_owned_guard(monkeypatch)
         assert events == []
         client.complete(messages=_messages(), max_tokens=1792, thinking_budget=1024)
     assert events == ["enter", "init", "guard", "complete", "guard", "exit"]
+
+
+def test_selected_context_admission_and_native_usage(monkeypatch):
+    answer = _finished_response()
+    answer["usage"]["input_tokens"] = 1234
+    requests = _client_transport(monkeypatch, responses=[Reply(body=answer)])
+    client = NInferMessagesTextClient(base_url="http://127.0.0.1:8001/v1",
+        model="chat", owned_local_model=True, owner_guard=lambda: None, context_limit=16384)
+    with pytest.raises(ValueError, match="capacity admission"):
+        client.complete(messages=_messages(), max_tokens=16384,
+                        thinking_budget=1024, reasoning_effort="low")
+    assert requests == []
+    result = client.complete(messages=_messages(), max_tokens=2048,
+                             thinking_budget=1024, reasoning_effort="low")
+    attempt, = result["_client_request_diagnostics"]["completion_attempts"]
+    assert attempt["declared_context_limit"] == 16384
+    assert attempt["text_wire_proxy"] + attempt["max_tokens"] <= 16384
+    assert attempt["usage"]["input_tokens"] == 1234
+    assert requests[0][1]["output_config"]["effort"] == "low"
+
+
+def test_selected_context_rejects_native_envelope_violation(monkeypatch):
+    answer = _finished_response()
+    answer["usage"]["input_tokens"] = 15000
+    requests = _client_transport(monkeypatch, responses=[Reply(body=answer)])
+    client = NInferMessagesTextClient(base_url="http://127.0.0.1:8001/v1",
+        model="chat", context_limit=16384)
+    with pytest.raises(ValueError, match="Native usage violates"):
+        client.complete(messages=_messages(), max_tokens=2048,
+                        thinking_budget=1024, reasoning_effort="low")
+    assert len(requests) == 1

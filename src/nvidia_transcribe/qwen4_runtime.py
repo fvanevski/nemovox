@@ -78,6 +78,8 @@ def validate_config(text, checkpoint):
             and server.get("model_id") == "chat", "qwen4_config_owned_endpoint")
     require(type(engine.get("device")) is int and engine["device"] == 0,
             "qwen4_config_device")
+    require(type(engine.get("max_context")) is int and engine["max_context"] > 256,
+            "qwen4_config_context_limit")
     path = model.get("path")
     require(isinstance(path, str) and Path(path).is_absolute()
             and str(Path(path).resolve(strict=True)) == str(checkpoint.path if isinstance(checkpoint, ObservedFile) else checkpoint),
@@ -173,6 +175,10 @@ class Qwen4Snapshot:
                        "config": self.config.public_identity(),
                        "checkpoint": self.checkpoint.public_identity()})
 
+    @property
+    def context_limit(self):
+        return tomllib.loads(self.config_text)["engine"]["max_context"]
+
     def receipt(self):
         # Actual local bytes, no private configuration or publisher claim.
         return {"policy": QWEN4["identity_policy"], "identity": self.identity,
@@ -180,6 +186,7 @@ class Qwen4Snapshot:
                 "files": {name: {"bytes": obj.stat[2], "sha256": obj.sha256}
                           for name, obj in (("engine", self.engine), ("config", self.config),
                                             ("checkpoint", self.checkpoint))},
+                "declared_context_limit": self.context_limit,
                 "requested_speculative": tomllib.loads(self.config_text)["speculative"],
                 "publisher_revision_binding": "UNVERIFIED_OPERATOR_MANAGED",
                 "binary_source_binding": "UNVERIFIED"}

@@ -362,6 +362,9 @@ def generate_subtitles(
                 and not is_english_source_to_english(src_lang,cfg.target_language)):
             review_resource=(lifecycle_resources or {}).get("translation_review")
             visual_resource=(lifecycle_resources or {}).get("visual_inspection",review_resource)
+            if review_resource is not None and not cfg.translation_review.resource_fingerprint:
+                cfg = replace(cfg, translation_review=replace(cfg.translation_review,
+                    resource_fingerprint=review_resource.fingerprint()))
             if (lifecycle is None or text_client is not None or review_resource is None
                     or review_resource.adapter!="ninfer_qwen4" or visual_resource is None
                     or visual_resource.fingerprint()!=review_resource.fingerprint()

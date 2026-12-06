@@ -75,6 +75,8 @@ def _service_config(path: str | Path | None = None) -> dict[str, OwnedService]:
         if set(value) - {"unit", "startup_timeout_s", "stop_after_stage", "min_free_vram_mb"}:
             raise ResourceLifecycleError("invalid_lifecycle_config", f"Unsupported service fields for {name}")
         unit = value["unit"]
+        if unit == "nemovox-text-review.service":
+            raise ResourceLifecycleError("retired_review_service", "Remove the retired review unit mapping")
         timeout = value.get("startup_timeout_s", 240)
         release = value.get("stop_after_stage", True)
         min_free = value.get("min_free_vram_mb", 0)
@@ -511,6 +513,11 @@ class _DeferredTextClient:
                 raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
 
     def complete(self, **kwargs):
+        if self.qwen_snapshot is not None:
+            caps = [kwargs.get("max_tokens", 2048), kwargs.get("retry_max_tokens")]
+            if any(type(cap) is not int or cap >= self.qwen_snapshot.context_limit
+                   for cap in caps if cap is not None):
+                raise ValueError("Declared context capacity admission failed")
         if self._scope is None:
             self.check_execution_identity()
             scope = self.manager.endpoint(self.resource, **({"qwen_snapshot":self.qwen_snapshot} if self.qwen_snapshot is not None else {}))
@@ -527,7 +534,8 @@ class _DeferredTextClient:
                 model=self.resource.model or "",
                 api_key=self.resource.credential(),
                 timeout_s=self.timeout_s, reasoning_effort=self.reasoning_effort,
-                **({"owned_local_model": True,"owner_guard":self._guard} if self.resource.adapter=="ninfer_qwen4" else {}),
+                **({"owned_local_model": True,"owner_guard":self._guard,
+                    "context_limit":self.qwen_snapshot.context_limit} if self.resource.adapter=="ninfer_qwen4" else {}),
             )
         if self._guard is not None:self._guard()
         response=self._client.complete(**kwargs)

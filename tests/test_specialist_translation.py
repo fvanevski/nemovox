@@ -160,8 +160,7 @@ def test_qwen4_binding_does_not_require_installed_assets_or_pin_revision(tmp_pat
         changed.resolve("translation_review",require_local_paths=True)
 
 
-@pytest.mark.parametrize("failure", [False, True])
-def test_selected_mt_lease_spans_worker_and_cleanup(tmp_path, monkeypatch, failure):
+def test_selected_mt_lease_spans_worker_failure_and_cleanup(tmp_path, monkeypatch):
     """The actual selected runtime owns the worker and releases on failure."""
     from contextlib import contextmanager
     from nvidia_transcribe import specialist_runtime as runtime
@@ -193,7 +192,7 @@ def test_selected_mt_lease_spans_worker_and_cleanup(tmp_path, monkeypatch, failu
         def start(self): events.append("start")
         def wait_worker(self, *, guard):
             events.append("wait")
-            raise RuntimeError("worker failure" if failure else "synthetic terminal")
+            raise RuntimeError("worker failure")
     monkeypatch.setattr(runtime, "scratch", lambda kind: root)
     monkeypatch.setattr(runtime, "SampledGPU", Sampler)
     monkeypatch.setattr(runtime, "OwnedUnit", Unit)

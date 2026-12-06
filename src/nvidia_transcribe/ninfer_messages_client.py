@@ -106,6 +106,7 @@ class NInferMessagesTextClient:
         self, *, base_url: str, model: str, api_key: str | None = None,
         timeout_s: float = 180.0, reasoning_effort: str | None = None,
         owned_local_model: bool = False, owner_guard=None,
+        context_limit: int | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -114,6 +115,9 @@ class NInferMessagesTextClient:
         self.reasoning_effort = reasoning_effort
         self.owned_local_model = owned_local_model
         self.owner_guard=owner_guard
+        if context_limit is not None and (type(context_limit) is not int or context_limit <= 256):
+            raise ValueError("Invalid declared context limit")
+        self.context_limit = context_limit
         if owned_local_model and not callable(owner_guard):
             raise ValueError("Owned Qwen4 requires a live ownership guard")
         if owned_local_model and (self.base_url!="http://127.0.0.1:8001/v1" or model!="chat"):
@@ -195,6 +199,15 @@ class NInferMessagesTextClient:
             limits = [max_tokens] if retry_max_tokens is None else [max_tokens,retry_max_tokens]
             for limit in limits:
                 body["max_tokens"] = limit
+                # Conservative text transport-size proxy, not a tokenizer.
+                # Multimodal inputs require native token accounting: base64
+                # image size is not their model token count.
+                wire_proxy = len(json.dumps(body, ensure_ascii=False,
+                                            separators=(",", ":")).encode("utf-8")) + 8192
+                if self.context_limit is not None:
+                    if limit >= self.context_limit or (
+                            not input_images and wire_proxy + limit > self.context_limit):
+                        raise ValueError("Declared context capacity admission failed")
                 if self.owner_guard is not None:self.owner_guard()
                 resp = client.post(f"{self.base_url}/messages", json=body)
                 if self.owner_guard is not None:self.owner_guard()
@@ -210,6 +223,19 @@ class NInferMessagesTextClient:
                     "response_id":answer.get("id"),"usage":answer.get("usage"),
                     "response_sha256":hashlib.sha256(
                         json.dumps(answer,ensure_ascii=False,sort_keys=True).encode()).hexdigest()})
+                if self.context_limit is not None:
+                    attempt = attempts[-1]
+                    usage = answer.get("usage")
+                    prompt = usage.get("input_tokens") if isinstance(usage, dict) else None
+                    completion = usage.get("output_tokens") if isinstance(usage, dict) else None
+                    attempt.update(declared_context_limit=self.context_limit,
+                                   text_wire_proxy=None if input_images else wire_proxy)
+                    if (type(prompt) is not int or prompt < 0 or
+                            type(completion) is not int or completion < 0):
+                        raise ValueError("Native capacity usage missing or invalid")
+                    if answer.get("stop_reason") != "model_context_window_exceeded" and (
+                            prompt + limit > self.context_limit or completion > limit):
+                        raise ValueError("Native usage violates declared capacity envelope")
                 if answer.get("stop_reason") != "max_tokens":
                     break
                 # Some constrained outputs repeat JSON whitespace forever.
