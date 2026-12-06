@@ -33,7 +33,7 @@ from nvidia_transcribe.source_interpretation import (
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
-    retryable_review_transport, comparison_ownership)
+    retryable_review_transport, comparison_ownership, BUDGET_LIMIT_GUIDANCE)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
@@ -792,7 +792,12 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                             for mid in members if "supplementary_observation" in entries[mid]]
                 actual = [ob for ob in payload.get("supplementary_observations", [])
                           if ob.get("target_id") in members]
-                if actual != expected:
+                # The model may return proposal items in any order; compare
+                # the exact owner-bound observations, not response ordering.
+                if (len(actual) != len(expected)
+                        or {ob["target_id"]: ob for ob in actual} !=
+                           {ob["target_id"]: ob for ob in expected}
+                        or record["messages"][0]["content"].count(BUDGET_LIMIT_GUIDANCE) != 1):
                     raise ValueError("Native progress budget-limited comparison evidence mismatch")
             # Source and primary MT are immutable even for context-only rows.
             # A pending contextual proposal may later be refined during resume.
@@ -1726,7 +1731,8 @@ def review_translated_utterances(
                                          {**{k:v for k,v in term.items() if k not in ("accepted_target_id","status")},
                                           "status":"candidate_interpretation_not_selected"}
                                          for term in supported_terms(item,source_entries[uid],source_entries)]}
-                                         for uid,item in entries.items() if item.get("discourse_terms")],
+                                         for uid,item in entries.items() if item.get("discourse_terms")
+                                         and not item.get("budget_limited_review")],
                                      "supplementary_observations": [item["supplementary_observation"] for item in entries.values()
                                          if "supplementary_observation" in item],
                                      "caption_alternatives": _comparison_caption_alternatives(

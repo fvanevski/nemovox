@@ -40,6 +40,20 @@ FINDINGS_BINDING = (
     "Do not return a choice, preference, score, or a third rendering. "
     "Provide a concise reason describing the decisive contrast; the reason is not selection authority. "
 )
+BUDGET_LIMIT_GUIDANCE = (
+    " Evidence marked batch_budget_exhausted was NOT acquired. Its request/question "
+    "is a nomination, not an observation. For an owned allocation with this limitation, "
+    "assess the existing alternatives only against actual native dialogue and admitted "
+    "context/evidence. Separate supported core meaning from unresolved lexical details. "
+    "A correction can remove unsupported specificity while retaining supported "
+    "propositions; do not replace uncertainty with another guessed name, action, "
+    "referent or concrete claim, or discard a supported detail. Do not claim the "
+    "unavailable audio or image confirms any reading. If a proposal needs unavailable "
+    "evidence, mark its affected criterion uncertain; preserve supported meaning and "
+    "assess all regressions. Do not invent a third rendering."
+)
+
+
 FINDING_STATUSES = ("supported", "deficient", "uncertain")
 FINDING_DIMENSIONS = ("meaning", "readability")
 MAX_FINDINGS = 12
@@ -384,18 +398,7 @@ def comparison_messages(messages, ids, *, recovery=False):
     alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
     if any(ob.get("status") == "batch_budget_exhausted"
            for ob in data["supplementary_observations"]):
-        alternate[0]["content"] += (
-            " Evidence marked batch_budget_exhausted was NOT acquired. Its request/question "
-            "is a nomination, not an observation. For an owned allocation with this limitation, "
-            "assess the existing alternatives only against actual native dialogue and admitted "
-            "context/evidence. Separate supported core meaning from unresolved lexical details. "
-            "A correction can remove unsupported specificity while retaining supported "
-            "propositions; do not replace uncertainty with another guessed name, action, "
-            "referent or concrete claim, or discard a supported detail. Do not claim the "
-            "unavailable audio or image confirms any reading. If a proposal needs unavailable "
-            "evidence, mark its affected criterion uncertain; preserve supported meaning and "
-            "assess all regressions. Do not invent a third rendering."
-        )
+        alternate[0]["content"] += BUDGET_LIMIT_GUIDANCE
     alternate[0]["content"]=alternate[0]["content"].replace(
         "Return one decision per supplied row AND passage ID.","").replace(
         "For each passage_checks ID","For each atomic comparison key").replace(

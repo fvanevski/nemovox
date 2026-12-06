@@ -810,7 +810,6 @@ def test_permanent_evidence_limitation_completes_and_reuses_receipt(
 
 
 def test_retryable_acquisition_failure_resolves_only_pending_unit(tmp_path):
-    failure="acquisition_failed"
     rows=[row(0,"甲。","A."),row(1,"乙。","B."),row(2,"丙。","C.")]
     a,b,c=[r["id"] for r in rows]
     class TransientProvider(Provider):
@@ -826,13 +825,13 @@ def test_retryable_acquisition_failure_resolves_only_pending_unit(tmp_path):
         if uid in (a,b):
             return {"corrected_text":"Proposed "+uid,"evidence_request":evidence_request(uid)}
         return {"corrected_text":"Revised C."}
-    cfg=config(max_evidence_requests_per_batch=1 if failure=="batch_budget_exhausted" else 3)
+    cfg=config(max_evidence_requests_per_batch=3)
     cp=tmp_path/"progress.json"
-    first=Provider() if failure=="batch_budget_exhausted" else TransientProvider()
+    first=TransientProvider()
     old,report=run(rows,Model(propose),cfg=cfg,evidence_provider=first,checkpoint_path=cp)
     assert report["status"]=="completed_with_deferred_evidence"
     assert report["supplementary_proposal_errors"]==[{"target_id":b,"reason":"unresolved_evidence_acquisition"}]
-    assert old[1]["translation_review_evidence"]["status"]==failure
+    assert old[1]["translation_review_evidence"]["status"]=="acquisition_failed"
     assert old[1]["translated_text"]=="B."
     p2=Provider()
     second=Model(propose)
@@ -2551,3 +2550,68 @@ def test_budget_limited_group_requires_all_nominations_unattempted_and_changed()
     for entry in bad.values():
         entry["changed"] = False
     assert _budget_limited_group([a,b], bad, provider) is None
+
+
+@pytest.mark.parametrize("budget", [1, 2])
+def test_budget_limit_is_whole_connected_allocation_not_partial(tmp_path, budget):
+    from nvidia_transcribe.subtitle_pipeline import validate_deferred_review
+    rows = [row(0, "好了。", "Fine.", start=1, end=2),
+            row(1, "拿", "Take", start=10, end=11),
+            row(2, "那个", "that.", start=11.1, end=12)]
+    for group in connected_units.nominate(rows):
+        record = {**connected_units.request_record(group, []),
+                  "joint_mt": "Take that.", "joint_input_tokens": 8}
+        for member in group:
+            member["translation_unit_candidate"] = deepcopy(record)
+    assert connected_units.groups(rows) == [[0], [1,2]]
+    a,b,c = [r["id"] for r in rows]
+    replacements = {a:"Fine.", b:"Pick up", c:"the item."}
+    def propose(t,p):
+        uid = t["utterance_id"]
+        if "supplementary_observations" in p:
+            assert uid == a
+            return {"corrected_text": replacements[uid]}
+        return {"corrected_text": replacements[uid],
+                "evidence_request": evidence_request(uid)}
+    provider = Provider()
+    model = Model(propose)
+    cfg = config(max_evidence_requests_per_batch=budget)
+    cp = tmp_path/"review.json"
+    out,report = run(rows,model,cfg=cfg,evidence_provider=provider,checkpoint_path=cp)
+    assert len(provider.requests) == budget
+    if budget == 1:
+        assert report["status"] == "completed"
+        assert report["budget_limited_groups"] == [{"policy":"compare_initial_under_budget_limit",
+            "target_ids":[b,c],"exhausted_ids":[b,c]}]
+        assert [r["translated_text"] for r in out[1:]] == ["Pick up","the item."]
+        assert out[1]["translation_unit"] == out[2]["translation_unit"]
+        assert out[1]["translation_unit"]["selection"] == "jointly_adjudicated"
+        replay=Model(lambda t,p:pytest.fail("Unexpected proposal"))
+        replayed, receipt=run(rows,replay,cfg=cfg,evidence_provider=Provider(),checkpoint_path=cp)
+        assert replayed==out and receipt["api_calls"]==0
+    else:
+        assert report["status"] == "completed_with_deferred_evidence"
+        assert report["budget_limited_groups"] == []
+        assert {x["target_id"] for x in report["supplementary_proposal_errors"]} == {b,c}
+        assert [r["translated_text"] for r in out[1:]] == ["Take","that."]
+        assert not any("translation_comparative_review" in r for r in out[1:])
+    validate_deferred_review(out,report,{})
+
+
+def test_budget_limited_review_cannot_bypass_canonical_uncertainty_veto(tmp_path):
+    from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
+    rows = [row(0,"甲。","A."),row(1,"乙。","B.")]
+    rows[1]["source_quality_status"] = "unresolved_wording"
+    rows = bind_review_uncertainty(rows, {"schema":"nemovox-current-source-quality/v1"})
+    a,b = [r["id"] for r in rows]
+    def propose(t,p):
+        uid=t["utterance_id"]
+        return {"corrected_text":"A." if uid==a else "Different lexical meaning.",
+                **({} if "supplementary_observations" in p else
+                   {"evidence_request":evidence_request(uid)})}
+    out,report=run(rows,Model(propose),cfg=config(max_evidence_requests_per_batch=1),
+                   evidence_provider=Provider(),checkpoint_path=tmp_path/"review.json")
+    assert report["budget_limited_groups"][0]["exhausted_ids"] == [b]
+    assert out[1]["translation_comparative_review"]["choice"] == "proposal"
+    assert out[1]["translation_review_status"] == "review_rejected_unresolved_source_preserved_machine_translation"
+    assert out[1]["translated_text"] == "B."

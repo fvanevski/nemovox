@@ -98,6 +98,15 @@ def validate_deferred_review(rows, review, translation):
     limits = review.get("budget_limited_groups", [])
     by_id = {str(r.get("utterance_id") or r.get("id")): r for r in rows}
     seen = set()
+    if not isinstance(limits, list):
+        raise RuntimeError("Invalid budget-limited review summary")
+    if limits:
+        from nvidia_transcribe import connected_units
+        from nvidia_transcribe.review_execution import evaluate_findings
+        owned_groups = {tuple(connected_units.uid(rows[i]) for i in group)
+                        for group in connected_units.groups(rows)}
+    else:
+        owned_groups = set()
     for limit in limits:
         if (not isinstance(limit, dict) or set(limit) != {"policy", "target_ids", "exhausted_ids"}
                 or limit["policy"] != "compare_initial_under_budget_limit"
@@ -107,23 +116,39 @@ def validate_deferred_review(rows, review, translation):
                 or len(set(limit["exhausted_ids"])) != len(limit["exhausted_ids"])
                 or not set(limit["exhausted_ids"]) <= set(limit["target_ids"])
                 or not set(limit["target_ids"]) <= set(by_id)
+                or tuple(limit["target_ids"]) not in owned_groups
                 or seen.intersection(limit["target_ids"])):
             raise RuntimeError("Invalid budget-limited review allocation")
         for uid in limit["target_ids"]:
             row = by_id[uid]
             ob = row.get("translation_review_evidence")
+            nomination = row.get("translation_review_evidence_assessment") or {}
             if (row.get("translation_review_budget_limited") != limit
                     or row.get("translation_review_discourse_terms")
                     or row.get("translation_review_supplement_request_sha256")
                     or row.get("translation_review_caption_interpretation")
                     or (uid in limit["exhausted_ids"] and
-                        (not isinstance(ob, dict) or ob.get("target_id") != uid
+                        (not isinstance(ob, dict) or set(ob) != {"target_id", "request", "provider", "status"}
+                         or ob.get("target_id") != uid or nomination.get("target_id") != uid
+                         or nomination.get("kind") not in ("visual", "acoustic")
+                         or ob.get("request") != {k: nomination.get(k) for k in
+                                                  ("kind", "reference_id", "question", "focus")}
                          or ob.get("status") != "batch_budget_exhausted"))
-                    or (uid not in limit["exhausted_ids"] and ob is not None)
-                    or (row.get("translated_text") != row.get("machine_translated_text")
-                        and ((row.get("translation_comparative_review") or {}).get("choice") != "proposal"
-                             or row.get("translation_review_status") != "corrected"))):
+                    or (uid not in limit["exhausted_ids"] and
+                        (ob is not None or nomination.get("kind") != "none"))):
                 raise RuntimeError("Invalid budget-limited review receipt")
+            if row.get("translated_text") != row.get("machine_translated_text"):
+                comparison = row.get("translation_comparative_review") or {}
+                try:
+                    derived = evaluate_findings({k: comparison[k] for k in ("findings", "reason")})
+                except (KeyError, ValueError, TypeError) as exc:
+                    raise RuntimeError("Invalid budget-limited review findings") from exc
+                if (derived["choice"] != "proposal" or comparison.get("choice") != "proposal"
+                        or comparison.get("utterance_id") != uid
+                        or row.get("translation_review_status") != "corrected"
+                        or row.get("translated_text") != row.get("translation_reviewed_text")
+                        or not row.get("translation_review_comparison_request_sha256")):
+                    raise RuntimeError("Invalid budget-limited review selection")
         seen.update(limit["target_ids"])
     if seen != {uid for uid, row in by_id.items() if "translation_review_budget_limited" in row}:
         raise RuntimeError("Missing budget-limited review allocation")
