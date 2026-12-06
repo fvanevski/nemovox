@@ -7,6 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from review_fakes import assessment
+
 from nvidia_transcribe.recording_context import RecordingContext, supported_terms, digest
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.model_resources import load_model_resources
@@ -46,7 +48,7 @@ def ids(payload):
 
 
 def decisions(payload,choice="proposal"):
-    return reply({"decisions":{c["key"]:{"choice":choice,"reason":"specific source meaning"}
+    return reply({"decisions":{c["key"]:assessment(choice, "specific source meaning")
                                for c in owned_blocks(payload)}})
 
 
@@ -571,8 +573,8 @@ def test_keyed_comparison_rejects_duplicate_and_unknown_keys():
                 '{"decisions":{"d01":{"choice":"proposal","reason":"ok"},"d03":{"choice":"original","reason":"no"}}}'):
         with pytest.raises(ValueError):
             keyed_decisions({"choices":[{"finish_reason":"stop","message":{"content":raw}}]},aliases)
-    valid=keyed_decisions(reply({"decisions":{"d01":{"choice":"proposal","reason":"ok"},
-        "d02":{"choice":"original","reason":"no"}}}),aliases)
+    valid=keyed_decisions(reply({"decisions":{"d01":assessment("proposal","ok"),
+        "d02":assessment("original","no")}}),aliases)
     assert set(valid)==set(aliases.values())
 
 
@@ -2301,10 +2303,10 @@ def test_meaning_authority_applies_to_actual_native_requests_and_selection(tmp_p
         return {"corrected_text": "It's pouring." if t["utterance_id"] == rows[0]["id"]
                 else "You'll be executed."}
     def compare(p,kw):
-        return reply({"decisions":{c["key"]:{
-            "choice":"proposal" if c["constituents"][0]["utterance_id"]==rows[0]["id"] else "original",
-            "reason":"Source supports the idiom or general punishment, not added execution."
-        } for c in owned_blocks(p)}})
+        return reply({"decisions":{c["key"]:assessment(
+            "proposal" if c["constituents"][0]["utterance_id"]==rows[0]["id"] else "original",
+            "Source supports the idiom or general punishment, not added execution."
+        ) for c in owned_blocks(p)}})
     client=Inspect(propose,compare)
     out,report=run(rows,client,cfg=cfg,checkpoint_path=tmp_path/"review.json")
     assert SOURCE_FIRST in prompts[0] and COMPARISON in prompts[1]

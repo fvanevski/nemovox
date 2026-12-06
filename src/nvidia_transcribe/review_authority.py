@@ -42,8 +42,8 @@ COMPARISON = (
     "invented narrative or ignore supported meaning elsewhere. Do not select "
     "original just because a proposal is nonliteral; do not select proposal just "
     "because it is fluent, detailed or a plausible story. If neither is fully "
-    "adequate, choose the supported better rendering and identify the remaining "
-    "uncertainty; if truly tied, keep original. In the concise reason name the "
+    "adequate, distinguish shared shortcomings from a supported improvement or "
+    "new defect. Identify remaining uncertainty. In the concise reason name the "
     "decisive source/context evidence and the meaningful contrast between BOTH "
     "actual strings. Do not supply an imagined third rendering."
 )

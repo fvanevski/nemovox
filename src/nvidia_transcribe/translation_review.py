@@ -38,7 +38,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
 _PROMPT_VERSION = "mt_postedit_v14_resumable_scene_review"
-_NATIVE_PROMPT_VERSION = "mt_postedit_canonical_semantic_controls_v1"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_shared_fidelity_findings_v1"
 _MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v1"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
@@ -1714,10 +1714,10 @@ def review_translated_utterances(
                                 "context_only records from other decisions, are not selected interpretations. "
                                 "Preserve supported terminology for the same sense/referent while allowing "
                                 "legitimate variation and competing senses; never match another fallible "
-                                "translation merely for consistency. Choose proposal only when materially "
-                                "better supported or clearer without meaning loss or new material error. "
-                                "If both are imperfect choose the more faithful one when supported; if tied "
-                                "or inconclusive keep original. Judge exact strings, not an imagined rewrite. "
+                                "translation merely for consistency. Identify supported improvements and every "
+                                "new material error, meaning loss or readability defect separately for both "
+                                "exact alternatives. Even if both are imperfect, distinguish shared defects "
+                                "from newly introduced ones. Judge exact strings, not an imagined rewrite. "
                                 "Give a concise specific reason for each decision. Return only supplied verdict IDs."
                             )
                         elif semantic.meaning_policy == "meaning_contrast":

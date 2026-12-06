@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from review_fakes import assessment
+
 from nvidia_transcribe import connected_units as cu
 from specialist_fakes import install_mt, resources, pipeline_bindings
 from nvidia_transcribe.refinement import GlossaryConfig
@@ -61,9 +63,9 @@ class Review:
                 "discourse_terms": [], "evidence_request": {"kind":"none","reference_id":"","question":"","reason":"fixture text sufficient","focus":"none"}}
                 for t in payload["target_utterances"]]}
         else:
-            body = {"decisions": {c["key"]: {
-                "choice": "original" if (self.reject_joint if c["atomic"] else member_ids(c)[0] in self.reject) else "proposal",
-                "reason": "fixture complete allocation comparison" if c["atomic"] else "fixture comparison"}
+            body = {"decisions": {c["key"]: assessment(
+                "original" if (self.reject_joint if c["atomic"] else member_ids(c)[0] in self.reject) else "proposal",
+                "fixture complete allocation comparison" if c["atomic"] else "fixture comparison")
                 for c in owned_blocks(payload)}}
         return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(body)}}]}
 

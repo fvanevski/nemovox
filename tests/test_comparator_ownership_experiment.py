@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from review_fakes import assessment
+
 from nvidia_transcribe import review_execution as execution
 from nvidia_transcribe import translation_review as review
 
@@ -44,11 +46,14 @@ def test_direct_exact_order_and_context():
                     if k not in ("comparisons", "passage_checks", "complete_target_passage")}
     assert "decision records in ordered_passage" in projected[0]["content"]
     assert "complete_target_passage" not in projected[0]["content"]
-    assert projected[0]["content"].count(execution.CHOICE_BINDING) == 1
+    assert projected[0]["content"].count(execution.FINDINGS_BINDING) == 1
     for key in aliases:
-        assert schema["properties"]["decisions"]["properties"][key]["properties"]["choice"]["enum"] == ["original", "proposal"]
-    assert '"original" to select the machine_translation' in execution.CHOICE_BINDING
-    assert '"proposal" to select the proposed_translation' in execution.CHOICE_BINDING
+        properties = schema["properties"]["decisions"]["properties"][key]["properties"]
+        assert set(properties) == {"findings", "reason"}
+        finding = properties["findings"]["items"]["properties"]
+        assert finding["original"]["enum"] == finding["proposal"]["enum"] == list(execution.FINDING_STATUSES)
+    assert "original for machine_translation" in execution.FINDINGS_BINDING
+    assert "proposal for proposed_translation" in execution.FINDINGS_BINDING
 
 
 @pytest.mark.parametrize("defect", ["overlap", "unknown", "reverse", "noncontiguous", "duplicate", "missing",
@@ -113,7 +118,7 @@ def test_recovery_subset_preserves_atomic_order_and_read_only_context():
 def test_order_independence_and_semantic_gap():
     messages, _, ids = fixture()
     _, aliases, _ = execution.comparison_messages(messages, ids)
-    values = {k: {"choice": "proposal", "reason": "Adjacent target b is a distinct reaction."}
+    values = {k: assessment("proposal", "Adjacent target b is a distinct reaction.")
               for k in reversed(aliases)}
     actual = execution.keyed_decisions(reply(json.dumps({"decisions": values})), aliases)
     assert actual["a"]["reason"] == values["d01"]["reason"]
@@ -151,8 +156,8 @@ def test_actual_mapper_accepts_and_rejects_exact_owned_alternatives():
             payload = json.loads(kw["messages"][-1]["content"])
             aliases, rows, members = execution.comparison_ownership(payload, kw["response_format"]["schema"])
             assert rows == raw["complete_target_passage"]
-            values = {key: {"choice": "original" if owner == "b" else "proposal",
-                            "reason": "Reason for " + key}
+            values = {key: assessment("original" if owner == "b" else "proposal",
+                            "Reason for " + key)
                       for key, owner in reversed(list(aliases.items()))}
             return reply(json.dumps({"decisions": values}))
     counts = review._native_comparisons(Client(), messages, ids, ids[:2], passages, entries,
@@ -184,8 +189,8 @@ def test_controlled_discrimination_probe_uses_real_selection_resume_and_render(t
                                                    if holdout else {("médecin", "pharmacist"), ("serrurier", "locksmith")})
             assert "expected_material_choices" not in payload
             return reply(json.dumps({"decisions": {
-                key: {"choice": "proposal" if owner == ("event-00000" if holdout else "event-00002") else "original",
-                      "reason": "Fixture comparison choice"}
+                key: assessment("proposal" if owner == ("event-00000" if holdout else "event-00002") else "original",
+                      "Fixture comparison choice")
                 for key, owner in aliases.items()}}))
     client = Comparator()
     resource = SimpleNamespace(endpoint="http://127.0.0.1:1/v1", model="fixture",
@@ -202,13 +207,50 @@ def test_controlled_discrimination_probe_uses_real_selection_resume_and_render(t
     assert json.loads((out / "translated.contract.json").read_text())["source_language"] == expected_language
 
 
-def test_choice_binding_delta_is_exact_and_not_a_general_prompt_allowance():
-    from scripts.evaluate_comparator_ownership import assert_choice_binding_delta
-    messages, _, ids = fixture()
-    current, _, _ = execution.comparison_messages(messages, ids)
-    prior = [dict(m) for m in current]
-    prior[0]["content"] = prior[0]["content"].replace(execution.CHOICE_BINDING, "")
-    assert_choice_binding_delta(prior, current)
-    prior[-1]["content"] += " "
-    with pytest.raises(ValueError, match="beyond the explicit choice binding"):
-        assert_choice_binding_delta(prior, current)
+
+@pytest.mark.parametrize("original,proposal,expected", [
+    ("deficient", "supported", "proposal"), ("uncertain", "supported", "proposal"),
+    ("supported", "supported", "original"), ("deficient", "deficient", "original"),
+    ("uncertain", "uncertain", "original"), ("supported", "deficient", "original"),
+    ("supported", "uncertain", "original"), ("deficient", "uncertain", "original"),
+    ("uncertain", "deficient", "original"),
+])
+def test_structured_fidelity_selection(original, proposal, expected):
+    item = assessment("proposal", "Explanatory text is not an independent verdict.")
+    item["findings"][0].update(original=original, proposal=proposal)
+    assert execution.evaluate_findings(item)["choice"] == expected
+
+
+@pytest.mark.parametrize("other,expected", [
+    ("supported", "proposal"), ("deficient", "original"), ("uncertain", "original"),
+])
+def test_supported_repair_cannot_hide_new_defect(other, expected):
+    item = assessment("proposal", "One supported repair, another separate criterion.")
+    item["findings"].append({"dimension": "meaning", "criterion": "Different speaker agency",
+        "source_basis": "Adjacent dialogue establishes addressee.",
+        "original": "supported", "proposal": other})
+    assert execution.evaluate_findings(item)["choice"] == expected
+
+
+def test_shared_uncertainty_does_not_erase_supported_repair():
+    item = assessment("proposal", "Distinct unresolved detail.")
+    item["findings"].append({"dimension": "meaning", "criterion": "Unclear proper name",
+        "source_basis": "Name is not established.", "original": "uncertain", "proposal": "uncertain"})
+    assert execution.evaluate_findings(item)["choice"] == "proposal"
+
+
+@pytest.mark.parametrize("defect", ["legacy_choice", "duplicate_criterion", "empty", "invalid_status", "foreign_field"])
+def test_invalid_fidelity_findings_are_not_admitted(defect):
+    item = assessment("proposal", "Source evidence")
+    if defect == "legacy_choice":
+        item["choice"] = "original"
+    elif defect == "duplicate_criterion":
+        item["findings"].append(dict(item["findings"][0]))
+    elif defect == "empty":
+        item["findings"] = []
+    elif defect == "invalid_status":
+        item["findings"][0]["proposal"] = "preferred"
+    else:
+        item["findings"][0]["target_id"] = "foreign"
+    with pytest.raises(ValueError):
+        execution.evaluate_findings(item)

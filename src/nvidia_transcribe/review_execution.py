@@ -21,11 +21,71 @@ from nvidia_transcribe.semantic_context import text_digest
 
 SCHEMA = "native-review-progress/v5"
 
-# Bind wire labels to literal alternatives, not free-text reason semantics.
-CHOICE_BINDING = (
-    'Use exactly "original" to select the machine_translation (primary), or "proposal" '
-    'to select the proposed_translation. For atomic=true the choice applies to all constituents. '
+# Shared criterion assessments are the only native selection authority.
+# Natural-language explanations are diagnostic, not a second verdict.
+FINDINGS_BINDING = (
+    "For every decision assess both exact alternatives against the same source-supported "
+    "criteria, using original for machine_translation and proposal for proposed_translation. "
+    "Return findings with dimension (meaning or readability), a distinct criterion, specific "
+    "source_basis, and original and proposal statuses (supported, deficient, uncertain). "
+    "Supported means the exact rendering satisfies this criterion; deficient means a concrete "
+    "error, loss or readability defect; uncertain means evidence is insufficient to judge. "
+    "Include every consequential contrast, including any new defect introduced by the proposal. "
+    "Use separate criteria for distinct omissions, invented details, agency, polarity, scope, "
+    "or malformed joined English; do not hide different errors under one broad deficiency. "
+    "For atomic=true assess the complete allocation and constituent meaning. "
+    "Uncertain details do not erase clear supported meaning elsewhere. "
+    "The application selects proposal only for at least one supported improvement and no "
+    "assessed worsening or newly unresolved criterion; otherwise it preserves original. "
+    "Do not return a choice, preference, score, or a third rendering. "
+    "Provide a concise reason describing the decisive contrast; the reason is not selection authority. "
 )
+FINDING_STATUSES = ("supported", "deficient", "uncertain")
+FINDING_DIMENSIONS = ("meaning", "readability")
+MAX_FINDINGS = 12
+MAX_FINDING_TEXT = 1000
+
+
+def _finding_text(value):
+    return isinstance(value, str) and bool(value.strip()) and len(value) <= MAX_FINDING_TEXT
+
+
+def evaluate_findings(item):
+    """Derive a conservative dominance decision from shared, fallible assessments.
+
+    A proposal must improve at least one criterion to supported. Equal
+    deficiencies or uncertainties do not themselves veto a separate supported
+    improvement. Any changed criterion ending deficient or uncertain blocks.
+    This is decision consistency, not a deterministic linguistic oracle.
+    """
+    if not isinstance(item, dict) or set(item) != {"findings", "reason"} or not _finding_text(item["reason"]):
+        raise ValueError("invalid_keyed_comparison_value")
+    findings = item["findings"]
+    if not isinstance(findings, list) or not 1 <= len(findings) <= MAX_FINDINGS:
+        raise ValueError("invalid_keyed_comparison_findings")
+    seen = set()
+    improvements = 0
+    regressions = 0
+    for finding in findings:
+        if (not isinstance(finding, dict)
+                or set(finding) != {"dimension", "criterion", "source_basis", "original", "proposal"}
+                or finding["dimension"] not in FINDING_DIMENSIONS
+                or not _finding_text(finding["criterion"])
+                or not _finding_text(finding["source_basis"])
+                or finding["original"] not in FINDING_STATUSES
+                or finding["proposal"] not in FINDING_STATUSES):
+            raise ValueError("invalid_keyed_comparison_finding")
+        identity = " ".join(finding["criterion"].casefold().split())
+        if identity in seen:
+            raise ValueError("duplicate_keyed_comparison_criterion")
+        seen.add(identity)
+        if finding["original"] != finding["proposal"]:
+            if finding["proposal"] == "supported":
+                improvements += 1
+            else:
+                regressions += 1
+    return {"choice": "proposal" if improvements and not regressions else "original",
+            "reason": item["reason"], "findings": deepcopy(findings)}
 
 
 def retryable_review_transport(exc):
@@ -148,9 +208,17 @@ def keyed_schema(ids):
     if len(ids) != len(set(ids)) or not ids:
         raise ValueError("Duplicate or empty comparison identities")
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
-    value={"type":"object","properties":{"choice":{"type":"string","enum":["original","proposal"]},
-                                         "reason":{"type":"string"}},
-           "required":["choice","reason"],"additionalProperties":False}
+    finding = {"type": "object", "properties": {
+        "dimension": {"type": "string", "enum": list(FINDING_DIMENSIONS)},
+        "criterion": {"type": "string"}, "source_basis": {"type": "string"},
+        "original": {"type": "string", "enum": list(FINDING_STATUSES)},
+        "proposal": {"type": "string", "enum": list(FINDING_STATUSES)}},
+        "required": ["dimension", "criterion", "source_basis", "original", "proposal"],
+        "additionalProperties": False}
+    value = {"type": "object", "properties": {
+        "findings": {"type": "array", "items": finding, "minItems": 1, "maxItems": MAX_FINDINGS},
+        "reason": {"type": "string"}},
+        "required": ["findings", "reason"], "additionalProperties": False}
     schema={"type":"object","properties":{"decisions":{"type":"object",
                 "properties":{k:value for k in aliases},"required":list(aliases),
                 "additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
@@ -169,12 +237,8 @@ def keyed_decisions(reply, aliases):
         raise ValueError("invalid_keyed_comparison_ids")
     result={}
     for alias,item in values.items():
-        if (not isinstance(item,dict) or set(item)!={"choice","reason"}
-                or item["choice"] not in ("original","proposal")
-                or not isinstance(item["reason"],str) or not item["reason"].strip()):
-            raise ValueError("invalid_keyed_comparison_value")
         uid=aliases[alias]
-        result[uid]={"utterance_id":uid,**item}
+        result[uid]={"utterance_id":uid,**evaluate_findings(item)}
     return result
 
 
@@ -331,8 +395,8 @@ def comparison_messages(messages, ids, *, recovery=False):
         "primary and proposal rows; atomic=true means evaluate the entire allocation as one decision. "
         "Records marked context_only are read-only. "
         "Return decisions as an OBJECT with exactly the supplied short keys, not an array, no utterance_id "
-        "fields or canonical passage hashes. Each value contains choice and a concise specific reason. "
-        + CHOICE_BINDING
+        "fields or canonical passage hashes. Each value contains findings and a concise specific reason. "
+        + FINDINGS_BINDING
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
     return alternate,aliases,schema

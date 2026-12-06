@@ -38,4 +38,3 @@ def test_diagnostic_receipts_cannot_enter_normal_translation():
         execution_settings(adapter, "eager")
     with pytest.raises(ValueError, match="diagnostic_profile"):
         execution_settings("plamo_worker", "NONE")
-
