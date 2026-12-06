@@ -143,6 +143,11 @@ def test_actual_mapper_accepts_and_rejects_exact_owned_alternatives():
     state = {"requests": {}}
     class Client:
         def complete(self, **kw):
+            assert kw["max_tokens"] == 4096
+            assert kw["thinking_budget"] == 1024
+            assert kw["reasoning_effort"] == "xhigh"
+            assert kw["strict_reasoning_effort"] is True
+            assert "retry_max_tokens" not in kw
             payload = json.loads(kw["messages"][-1]["content"])
             aliases, rows, members = execution.comparison_ownership(payload, kw["response_format"]["schema"])
             assert rows == raw["complete_target_passage"]
@@ -151,7 +156,7 @@ def test_actual_mapper_accepts_and_rejects_exact_owned_alternatives():
                       for key, owner in reversed(list(aliases.items()))}
             return reply(json.dumps({"decisions": values}))
     counts = review._native_comparisons(Client(), messages, ids, ids[:2], passages, entries,
-                                        SimpleNamespace(max_tokens=4096),
+                                        review.TranslationReviewConfig(max_tokens=4096),
                                         execution.ReviewProgress(None, False), state, [], [])
     assert counts["comparative"] == 1 and len(state["requests"]) == 1
     ref = next(iter(state["requests"]))

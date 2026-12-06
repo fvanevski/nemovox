@@ -60,9 +60,9 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--overwrite-sidecar", action="store_true", help="Allow overwriting existing sidecar files.")
     gs.add_argument("--audio-stream", type=int, default=0)
     gs.add_argument("--text-url", default=None,
-                    help="Explicit endpoint override for all text roles.")
+                    help="Explicit endpoint override for generic text roles; not admitted with active specialist review.")
     gs.add_argument("--text-model", default=None,
-                    help="Explicit served-model override for all text roles.")
+                    help="Explicit served-model override for generic text roles; not admitted with active specialist review.")
     gs.add_argument("--refinement-resource", default=None, help="Named text resource for source refinement.")
     gs.add_argument("--translation-resource", default=None,
                     help="Named text resource for legacy general-text-model primary translation.")

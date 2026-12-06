@@ -1017,9 +1017,12 @@ def _compact_comparison(client, messages, ids, max_tokens, controls=None):
         "covering your decisions, then one exact ID=choice token for each requested "
         "row and passage ID. Do not emit the earlier nested decisions format. Avoid repeated whitespace.")
     controls = controls or StageInference("xhigh", 1024, max_tokens)
+    # This is already the bounded alternate response-geometry recovery.
+    # Preserve the configured effort/budget/cap, but never grant a second
+    # completion expansion after the initial comparison exhausted its path.
     reply = client.complete(messages=alternate, max_tokens=controls.max_tokens, temperature=0.0,
                             response_format={"type": "json_schema", "schema": schema},
-                            **controls.wire(), stop_on_whitespace_loop=True)
+                            **controls.wire(include_retry=False), stop_on_whitespace_loop=True)
     return reply, tokens
 
 

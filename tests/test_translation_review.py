@@ -560,7 +560,11 @@ def test_comparison_loop_uses_compact_response_same_evidence_and_caches_success(
     assert out[0]["translation_comparative_review"]["response_format"] == "compact_passage"
     assert client.calls[1]["messages"][1] == client.calls[2]["messages"][1]
     assert client.calls[1]["response_format"] != client.calls[2]["response_format"]
+    assert client.calls[1]["retry_max_tokens"] == 16384
     assert "retry_max_tokens" not in client.calls[2]
+    assert client.calls[2]["max_tokens"] == client.calls[1]["max_tokens"]
+    assert client.calls[2]["thinking_budget"] == client.calls[1]["thinking_budget"]
+    assert client.calls[2]["reasoning_effort"] == client.calls[1]["reasoning_effort"]
     assert report["comparison_recoveries"][0]["outcome"] == "complete"
     replay = _LoopReviewClient()
     again, stats = review_translated_utterances(_utts(), source_language="fr",
@@ -1300,3 +1304,23 @@ def test_timing_only_recovery_permits_supported_relative_duration_without_freezi
     stale=deepcopy(bound)
     stale["source_lineage"]["localized_wording_evidence"]["alternatives"][1]["source_unit_range"]=[len(ids)-2,len(ids)]
     assert uncertainty_veto(stale,row["translated_text"],good,GlossaryConfig())
+
+
+def test_compact_recovery_preserves_explicit_stage_controls_without_expanding_retry():
+    from nvidia_transcribe.semantic_processing import StageInference
+    from nvidia_transcribe.translation_review import _compact_comparison, _parse_compact_comparison
+
+    messages = [{"role": "system", "content": "Compare exact alternatives."},
+                {"role": "user", "content": json.dumps({"source": "Bonjour", "primary": "Hi",
+                                                        "proposal": "Hello"})}]
+    client = _LoopReviewClient({"reason": "Source supports the proposal.", "verdicts": ["u0=proposal"]})
+    controls = StageInference("medium", 2048, 6144, 12288)
+    response, tokens = _compact_comparison(client, messages, ["u0"], controls.max_tokens, controls)
+    call, = client.calls
+    assert call["max_tokens"] == 6144
+    assert call["reasoning_effort"] == "medium"
+    assert call["thinking_budget"] == 2048
+    assert call["strict_reasoning_effort"] is True
+    assert "retry_max_tokens" not in call
+    assert call["messages"][1] == messages[1]
+    assert _parse_compact_comparison(response, tokens, ["u0"])[0]["choice"] == "proposal"

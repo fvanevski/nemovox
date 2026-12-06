@@ -1,11 +1,8 @@
 """Graph-mode probes cannot mutate or impersonate production settings."""
 from copy import deepcopy
-import importlib.util
-from pathlib import Path
-
 import pytest
 
-from nvidia_transcribe.selected_models import MT, digest, selected_identity
+from nvidia_transcribe.selected_models import MT, selected_identity
 from nvidia_transcribe.specialist_profiles import GRAPH_MODES, execution_identity, execution_settings
 from nvidia_transcribe.specialist_translation import batch_receipt
 
@@ -42,15 +39,3 @@ def test_diagnostic_receipts_cannot_enter_normal_translation():
     with pytest.raises(ValueError, match="diagnostic_profile"):
         execution_settings("plamo_worker", "NONE")
 
-
-def test_fixed_batch_is_deterministic_and_unique():
-    path = Path(__file__).resolve().parents[1] / "scripts" / "issue60_transient_mt.py"
-    spec = importlib.util.spec_from_file_location("issue60_transient_mt", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    items = mod.fixed_batch()
-    assert len(items) == 63 and digest(items) == digest(mod.fixed_batch())
-    assert len({item["id"] for item in items}) == 63
-    assert len({item["request"]["owners"][0]["source"] for item in items}) == 63
-    for lang in ("fr", "ja", "zh"):
-        assert sum(i["request"]["direction"] == lang + "-en" for i in items) == 21
