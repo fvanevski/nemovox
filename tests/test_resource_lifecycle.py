@@ -475,3 +475,12 @@ def test_invalid_lease_wait_override_rejected(manager, override):
         with manager.worker(resource_name="whisper_local", lock_timeout_s=override):
             pytest.fail("Invalid override admitted")
     assert error.value.status == "invalid_lifecycle_lock_timeout"
+
+
+def test_retired_application_review_unit_is_not_admitted(tmp_path):
+    path = tmp_path / "lifecycle.json"
+    path.write_text(json.dumps({"version": 1, "services": {"text_local": {
+        "unit": "nemovox-text-review.service"}}}))
+    with pytest.raises(lifecycle.ResourceLifecycleError) as exc:
+        lifecycle._service_config(path)
+    assert exc.value.status == "retired_review_service"

@@ -349,3 +349,11 @@ def test_retired_translation_backend_is_rejected_before_inference(retired):
             source_language="fr", config=TranslationConfig(backend=retired),
             text_client=object(),
         )
+
+
+def test_public_pipeline_default_matches_specialist_cli():
+    cfg = SubtitlePipelineConfig()
+    assert cfg.translation.backend == "specialist"
+    assert cfg.translation_review.profile == "balanced"
+    assert not cfg.translation_review.semantic_processing.active
+    assert SubtitlePipelineConfig(translation=TranslationConfig(backend="none")).translation_review.profile == "off"
