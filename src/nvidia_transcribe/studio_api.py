@@ -167,7 +167,7 @@ class Options(BaseModel):
     target_language: str = Field(default="en", max_length=24)
     audio_stream: int = Field(default=0, ge=0, le=15)
     refinement: Literal["off", "conservative", "balanced", "expressive"] = "off"
-    translator: Literal["specialist", "openai_chat", "riva", "none"] = "specialist"
+    translator: Literal["specialist", "openai_chat", "none"] = "specialist"
     translation_review: Literal["off", "conservative", "balanced", "expressive"] = "balanced"
     semantic_processing: dict[str, Any] | None = None
 
@@ -186,7 +186,7 @@ class Options(BaseModel):
         if isinstance(values,dict) and values.get("condense_high_cps"):
             raise ValueError("Extra subtitle condensation has been removed")
         if isinstance(values,dict) and "translation_review" not in values:
-            return {**values,"translation_review":"balanced" if values.get("translator","specialist") in ("specialist","riva") else "off"}
+            return {**values,"translation_review":"balanced" if values.get("translator","specialist") == "specialist" else "off"}
         return values
     style: Literal["natural", "literal", "expressive"] = "natural"
     glossary: str | None = Field(default=None, max_length=512)
@@ -849,7 +849,6 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             return {
                 "asr": manager.inspect(resources.resolve("asr")),
                 "translation_review": manager.inspect(resources.resolve("translation_review")),
-                "specialist_review": manager.inspect(resources.resolve("specialist_review")),
             }
         except (ResourceConfigError, ResourceLifecycleError) as exc:
             return {"error": type(exc).__name__, "asr": {"state": "configuration_error", "ready": False, "startable": False},
@@ -859,8 +858,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
     def translation_backends() -> dict:
         # Static configuration availability, never a model load or GPU probe.
         out = {}
-        for backend, roles in (("specialist", ("primary_translation", "fallback_translation")),
-                               ("riva", ("riva_translation",))):
+        for backend, roles in (("specialist", ("primary_translation", "fallback_translation")),):
             try:
                 registry = load_model_resources()
                 resources = [registry.resolve(role, require_local_paths=True) for role in roles]
@@ -905,7 +903,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                      "For legacy source correction, explicitly use CLI --refinement.",
             )
         if (request.task != "transcription" and request.options.translation_review != "off"
-                and request.options.translator not in ("specialist", "riva")):
+                and request.options.translator != "specialist"):
             raise HTTPException(422, "English post-edit requires dedicated translation.")
         if request.options.glossary:
             glossary = Path(request.options.glossary).resolve()
@@ -957,7 +955,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             raise HTTPException(422, "SRT export requires translation or subtitles.")
         if request.source.kind != "contract" and normalize_language_code(request.options.source_language) is None:
             raise HTTPException(422, "Select the actual spoken language for recording recognition.")
-        if request.task != "transcription" and request.options.translator in ("specialist", "riva"):
+        if request.task != "transcription" and request.options.translator == "specialist":
             spoken = request.options.source_language
             if request.source.kind == "contract" and normalize_language_code(spoken) is None:
                 try:
@@ -967,15 +965,12 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             if not is_english_source_to_english(spoken, request.options.target_language):
                 try:
                     registry = load_model_resources()
-                    if request.options.translator == "specialist":
-                        from nvidia_transcribe.specialist_translation import direction
-                        direction(normalize_language_code(spoken) or spoken, request.options.target_language)
-                        for role in ("primary_translation", "fallback_translation"):
-                            registry.resolve(role, require_local_paths=True)
-                        if request.options.translation_review != "off":
-                            registry.resolve("specialist_review", require_local_paths=True)
-                    else:
-                        registry.resolve("riva_translation", require_local_paths=True)
+                    from nvidia_transcribe.specialist_translation import direction
+                    direction(normalize_language_code(spoken) or spoken, request.options.target_language)
+                    for role in ("primary_translation", "fallback_translation"):
+                        registry.resolve(role, require_local_paths=True)
+                    if request.options.translation_review != "off":
+                        registry.resolve("translation_review", require_local_paths=True)
                 except (ValueError, OSError) as exc:
                     raise HTTPException(422, f"Dedicated translation unavailable: {exc}") from exc
         return runner.submit(request, source)

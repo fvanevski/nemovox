@@ -47,8 +47,8 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--refinement", default="off",
                     choices=["off", "conservative", "balanced", "expressive"],
                     help="Source-language text correction is OFF by default. Non-off profiles are explicit legacy opt-ins.")
-    gs.add_argument("--translator", default="specialist", choices=["specialist", "openai_chat", "riva", "none"],
-                    help="Selected specialist MT (Hy-MT3 with conditional PLaMo); explicit Riva control/legacy language path, chat or none.")
+    gs.add_argument("--translator", default="specialist", choices=["specialist", "openai_chat", "none"],
+                    help="Selected specialist MT (Hy-MT3 with conditional PLaMo); explicit general text translation or source-preserving bypass.")
     gs.add_argument("--style", default="natural", choices=["natural", "literal", "expressive"])
     gs.add_argument("--translation-review", default=None,
                     choices=["off", "conservative", "balanced", "expressive"],
@@ -184,18 +184,14 @@ def main(argv: list[str] | None = None) -> int:
                 raise ResourceConfigError("Selected specialist review requires its exact Qwen4 resource; generic text overrides are not admitted")
             for role in ("primary_translation","fallback_translation"):
                 specialist_resources[role]=registry.resolve(role,require_local_paths=not args.re_render and not same_language)
-            review_resource=registry.resolve("specialist_review", require_local_paths=not args.re_render and not same_language and args.translation_review!="off")
+            review_resource=registry.resolve("translation_review", require_local_paths=not args.re_render and not same_language and args.translation_review!="off")
             visual_resource=review_resource
         else:
-            review_resource = registry.resolve("translation_review", resource_name=args.translation_review_resource, **text_overrides)
-            visual_resource = registry.resolve("visual_inspection", resource_name=args.visual_inspection_resource, **text_overrides)
-            if args.visual_inspection_resource is None and registry.visual_inherits_review:
-                visual_resource = review_resource
+            review_resource = registry.resolve("translation_review")
+            visual_resource = review_resource
         activity_resource = registry.resolve("speech_activity") if "speech_activity" in registry.roles else None
         recovery_resources = {role: registry.resolve(role) for role in
                               ("source_overlap", "source_challenger", "source_voice") if role in registry.roles}
-        riva_resource = registry.resolve("riva_translation", require_local_paths=(
-            args.translator == "riva" and not args.re_render and not same_language))
         refinement_key = refinement_resource.credential() if args.refinement != "off" and not args.re_render else None
         translation_key = translation_resource.credential() if args.translator == "openai_chat" and not args.re_render else None
         review_key = (review_resource.credential() if args.translation_review != "off" and args.translator in DEDICATED_TRANSLATION_BACKENDS
@@ -230,11 +226,8 @@ def main(argv: list[str] | None = None) -> int:
             base_url=translation_resource.endpoint,
             model=translation_resource.model,
             resource_fingerprint=(specialist_resources["primary_translation"] if args.translator=="specialist" else
-                                  riva_resource if args.translator=="riva" else translation_resource).fingerprint(),
+                                  translation_resource).fingerprint(),
             api_key=translation_key,
-            riva_model_path=riva_resource.checkpoint_path,
-            riva_python=riva_resource.worker_python,
-            riva_device=riva_resource.device or "cuda:0",
         )
         review_cfg = TranslationReviewConfig(
             profile=args.translation_review, style=args.style,
@@ -290,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
                 lifecycle=ModelLifecycle(),
                 lifecycle_resources={
                     "asr": asr_resource, "source_refinement": refinement_resource,
-                    "text_translation": translation_resource, "riva_translation": riva_resource,
+                    "text_translation": translation_resource,
                     "translation_review": review_resource,
                     "visual_inspection": visual_resource,
                     **({"speech_activity": activity_resource} if activity_resource else {}),

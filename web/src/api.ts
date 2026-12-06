@@ -64,19 +64,17 @@ export interface ModelReadiness {
 export interface ManagedModelStatus {
   asr: ModelReadiness;
   translation_review: ModelReadiness;
-  specialist_review?: ModelReadiness;
   error?: string;
 }
 export interface TranslationBackendStatus {
   specialist: {configured: boolean; device: string | null; detail: string};
-  riva: {configured: boolean; device: string | null; detail: string};
 }
 export interface JobOptions {
   source_language: string;
   target_language: string;
   audio_stream: number;
   refinement: "off" | "conservative" | "balanced" | "expressive";
-  translator: "specialist" | "openai_chat" | "riva" | "none";
+  translator: "specialist" | "openai_chat" | "none";
   translation_review: "off" | "conservative" | "balanced" | "expressive";
   semantic_processing?: Record<string, unknown> | null;
   style: "natural" | "literal" | "expressive";

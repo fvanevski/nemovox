@@ -31,12 +31,10 @@ ROLE_ADAPTERS: dict[str, frozenset[str]] = {
     "source_voice": frozenset({"wespeaker_embedding"}),
     "source_refinement": frozenset({"openai_chat"}),
     "text_translation": frozenset({"openai_chat"}),
-    "translation_review": frozenset({"openai_chat"}),
-    "visual_inspection": frozenset({"openai_chat"}),
-    "riva_translation": frozenset({"riva_worker"}),
+    "translation_review": frozenset({"ninfer_qwen4"}),
+    "visual_inspection": frozenset({"ninfer_qwen4"}),
     "primary_translation": frozenset({"hy_mt3_worker"}),
     "fallback_translation": frozenset({"plamo_worker"}),
-    "specialist_review": frozenset({"ninfer_qwen4"}),
 }
 RESOURCE_FIELDS = frozenset({"adapter", "model", "endpoint", "checkpoint_path", "worker_python", "device", "api_key_env", "manifest_path", "engine_path", "runtime_config_path", "runtime_cwd"})
 # A field that the selected adapter ignores must be rejected rather than silently
@@ -48,7 +46,6 @@ _ADAPTER_FIELDS = {
     "wespeaker_embedding": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
     "moss_events": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
     "openai_chat": frozenset({"adapter", "endpoint", "model", "api_key_env"}),
-    "riva_worker": frozenset({"adapter", "checkpoint_path", "worker_python", "device"}),
     **{a: frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device", "manifest_path"}) for a in MT},
     "ninfer_qwen4": frozenset({"adapter", "endpoint", "model", "checkpoint_path", "engine_path", "runtime_config_path", "runtime_cwd"}),
 }
@@ -70,22 +67,14 @@ _RESOURCE_DEFAULTS: dict[str, dict[str, str]] = {
         "endpoint": "http://127.0.0.1:8001/v1",
         "model": "chat",
     },
-    "riva_local": {
-        "adapter": "riva_worker",
-        "checkpoint_path": "/workspace/models/Riva-Translate-4B-Instruct-v2",
-        "worker_python": "/workspace/nvidia-transcribe/outputs/modular-eval/.venv/bin/python",
-        "device": "cuda:0",
-    },
 }
 _ROLE_DEFAULTS = {
     "asr": "moss_local",
     "source_refinement": "text_local",
     "text_translation": "text_local",
-    "translation_review": "text_local",
-    "riva_translation": "riva_local",
+    "translation_review": "qwen4_local",
     "primary_translation": "hy_mt3_local",
     "fallback_translation": "plamo_local",
-    "specialist_review": "qwen4_local",
 }
 _ID = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 _ENV = re.compile(r"^[A-Z_][A-Z0-9_]*$")
@@ -173,8 +162,6 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
             spec.setdefault(key, default)
             if not Path(spec[key]).is_absolute():
                 raise ResourceConfigError("Qwen4 requires absolute local installation paths")
-    if adapter == "riva_worker" and not (spec.get("checkpoint_path") and spec.get("worker_python")):
-        raise ResourceConfigError(f"Resource {name!r} requires checkpoint_path and worker_python")
     if adapter == "moss_events" and not (spec.get("model") and spec.get("checkpoint_path")
             and spec.get("worker_python") and spec.get("device") == "cuda:0"):
         raise ResourceConfigError("MOSS requires model, local checkpoint_path, worker_python and explicit cuda:0")
@@ -188,10 +175,6 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
     env_name = spec.get("api_key_env")
     if env_name and not _ENV.fullmatch(env_name):
         raise ResourceConfigError(f"Resource {name!r} api_key_env must name an environment variable")
-    if adapter == "riva_worker":
-        device = spec.get("device", "auto")
-        if device not in ("auto", "cpu") and not re.fullmatch(r"cuda:\d+", device):
-            raise ResourceConfigError("Riva worker device must be auto, cpu, or cuda:N")
     return ModelResource(name=name, **dict(spec))
 
 

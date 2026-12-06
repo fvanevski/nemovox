@@ -6,12 +6,6 @@
       "endpoint": "http://127.0.0.1:8001/v1",
       "model": "chat"
     },
-    "riva_local": {
-      "adapter": "riva_worker",
-      "checkpoint_path": "/workspace/models/Riva-Translate-4B-Instruct-v2",
-      "worker_python": "/workspace/nvidia-transcribe/outputs/modular-eval/.venv/bin/python",
-      "device": "cuda:0"
-    },
     "moss_local": {
       "adapter": "moss_events",
       "model": "OpenMOSS-Team/MOSS-Transcribe-Diarize",
@@ -49,10 +43,8 @@
     "asr": "moss_local",
     "source_refinement": "text_local",
     "text_translation": "text_local",
-    "translation_review": "text_local",
-    "riva_translation": "riva_local",
+    "translation_review": "qwen4_local",
     "primary_translation": "hy_mt3_local",
-    "fallback_translation": "plamo_local",
-    "specialist_review": "qwen4_local"
+    "fallback_translation": "plamo_local"
   }
 }

@@ -392,7 +392,7 @@ def generate_subtitles(
         _event("translation", "running")
         _log(f"Stage 3/4: Translation ({src_lang} -> {cfg.target_language}, backend={cfg.translation.backend}, style={cfg.translation.style})")
         # Nomination sees source-bound uncertainty before requesting any
-        # alternative. No extra Riva requests for review-off or English bypass.
+        # alternative. No extra joint requests for review-off or English bypass.
         translation_input = refined_utts
         if native_source and cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS:
             from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
@@ -409,8 +409,6 @@ def generate_subtitles(
                 glossary=gl,
                 text_client=stage_client,
                 lifecycle=lifecycle,
-                riva_resource_name=(lifecycle_resources["riva_translation"].name
-                                    if lifecycle_resources and "riva_translation" in lifecycle_resources else "riva_local"),
                 **({"specialist_resources":lifecycle_resources} if cfg.translation.backend=="specialist" else {}),
                 checkpoint_path=out_dir / "translation.checkpoint.json",
                 resume=cfg.resume_translation,

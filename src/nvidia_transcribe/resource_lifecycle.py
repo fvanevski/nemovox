@@ -42,9 +42,7 @@ class OwnedService:
     min_free_vram_mb: int = 0
 
 
-_DEFAULT_UNITS = {
-    "text_local": OwnedService("nemovox-text-review.service"),
-}
+_DEFAULT_UNITS: dict[str, OwnedService] = {}
 _UNIT_RE = re.compile(r"^nemovox-[a-zA-Z0-9_.@-]+\.service$")
 _RESOURCE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 
