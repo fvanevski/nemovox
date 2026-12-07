@@ -105,3 +105,21 @@ def test_execute_one_accepts_explicit_evaluator_without_changing_wire(tmp_path,m
     assert seen==[transport.wire_bytes(t["input"])] and result["state"]=="complete"
     assert (tmp_path/"attempt"/"response.http.json").read_bytes()==raw
     assert json.loads((tmp_path/"attempt"/"decision-receipt.json").read_text())["extended_findings"]==result["extended_findings"]
+
+
+def test_private_label_bytes_are_admitted_before_generation(tmp_path,monkeypatch):
+    from scripts.semantic_evidence import private_bundle
+    from hashlib import sha256
+    # This test exercises exact-file admission on a six-member bundle.
+    bundle=tmp_path/"six"
+    private_bundle(bundle,{f"fixture-{i}.json":{"i":i} for i in range(6)}, {})
+    identities={p.name:sha256(p.read_bytes()).hexdigest() for p in bundle.iterdir()}
+    label=tmp_path/"labels.json"
+    label.write_text('{"reference":"never a generation input"}')
+    label.chmod(0o600)
+    spec={"files":identities,"labels":sha256(label.read_bytes()).hexdigest()}
+    docs, labels=diagnostic.verified_documents(bundle,label,spec)
+    assert len(docs)==7 and labels["reference"]=="never a generation input"
+    label.write_text('{"reference":"changed"}')
+    with pytest.raises(ValueError,match="Frozen input digest mismatch"):
+        diagnostic.verified_documents(bundle,label,spec)

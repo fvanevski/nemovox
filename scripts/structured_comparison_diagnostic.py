@@ -25,7 +25,7 @@ CONTROLS = {"cap":8192,"thinking_budget":1024,"effort":"xhigh","temperature":0,"
 COHORT = {
     "ja": {
         "owners":12,
-        "media":"4295f49f315b",
+        "media":"4295f49f315b35524e6f51c4c88910b2d7b9a35255aee192ed1ae2209e50549b",
         "proposal":"94b06048a3e55aeb16cd59a817096100b849b77ecf8584e18dd79e326c7d2c42",
         "labels":"7d596edb628f8edb0a79453d73c7ea4406cc1ebe43b18f7d1794567557f55ffa",
         "files":{
@@ -40,7 +40,7 @@ COHORT = {
                 "D":"10afc3d2308b9b978df7d897fb14688114c2a8147b9e9a17e717bb36ed3461cc"}},
     "zh": {
         "owners":11,
-        "media":"c456b903ec22",
+        "media":"c456b903ec225ae3f4ea97abf0670f6758e71f058688829f329e14dda1a0b62d",
         "proposal":"6e3d49add94171538d4df5bbb4c20a77e2646d05ed71d60b074a22f68632512a",
         "labels":"0e519ba364a7c92a32bd8b50535cd53f749dcd36d3cd14a4c92cbb429c236822",
         "files":{
@@ -81,7 +81,7 @@ def admit_recording(bundle, label_path, language):
             or original["source_language"] != language or primary["source_language"] != language
             or inputs["media_sha256"] != original["source"]["content_sha256"]
             or inputs["media_sha256"] != primary["source"]["content_sha256"]
-            or not inputs["media_sha256"].startswith(spec["media"])
+            or inputs["media_sha256"] != spec["media"]
             or inputs["controls"] != CONTROLS or inputs["production_admission"] is not False
             or inputs["execution_authorized"] is not False
             or inputs["source_bound_proposal_request"] != spec["proposal"]):
