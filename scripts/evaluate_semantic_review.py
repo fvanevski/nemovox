@@ -697,6 +697,11 @@ def main(argv=None):
         assessment.add_argument("--"+name, required=True)
     bundle=sub.add_parser("verify-foundation", help="Verify a private evidence bundle byte inventory")
     bundle.add_argument("--bundle", required=True)
+    order=sub.add_parser("prepare-comparison-order", help="Authenticate retained comparison order and freeze matched diagnostic inputs without inference")
+    for name in ("contract", "contract-sha256", "checkpoint", "checkpoint-sha256",
+                 "source-root", "expected-commit", "output"):
+        order.add_argument("--"+name, required=True)
+    order.add_argument("--request-sha256", action="append", required=True)
     p=sub.add_parser("replay-supplement", help="Execute one alternate geometry for an authenticated historical exhaustion")
     for name in ("checkpoint", "checkpoint-sha256", "request-sha256", "contract",
                  "contract-sha256", "source-root", "expected-commit", "model-resources", "output"):
@@ -705,6 +710,9 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if args.command=="audit":
         return audit_public(args)
+    if args.command=="prepare-comparison-order":
+        from scripts.semantic_evidence import prepare_comparison_order_public
+        return prepare_comparison_order_public(args)
     if args.command=="replay-supplement":
         return replay_supplement(args)
     if args.command=="replay-comparisons":
