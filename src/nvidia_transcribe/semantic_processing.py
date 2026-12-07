@@ -56,6 +56,10 @@ class StageInference:
         _require((self.effort == "none" and self.thinking_budget == 0)
                  or (self.effort != "none" and self.thinking_budget >= 1024),
                  "Thinking disabled requires none/0; enabled requires >=1024 tokens")
+        if self.thinking_budget:
+            reserve = min(max(512, self.max_tokens // 4), self.max_tokens // 2)
+            _require(self.thinking_budget <= self.max_tokens - reserve - 16,
+                     "Thinking budget exceeds Basalt automatic answer reserve")
         if self.retry_max_tokens is not None:
             _integer(self.retry_max_tokens, self.max_tokens + 1, 32768, "retry_max_tokens")
 

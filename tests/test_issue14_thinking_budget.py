@@ -1,4 +1,4 @@
-"""Basalt-compatible, request-scoped thinking/output contract without a server."""
+"""Generic Chat Completions request-scoped reasoning contract without a server."""
 from __future__ import annotations
 
 import copy

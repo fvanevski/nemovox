@@ -177,3 +177,96 @@ def test_image_input_and_system_order_are_checked():
     for bad in ([{"role":"user","content":"q"},{"role":"system","content":"late"}],
                 [{"role":"user","content":[{"type":"image","source":{"type":"url","url":"https://example.invalid"}}]}]):
         with pytest.raises(ValueError):b.wire_body(bad,8192,2048,"xhigh",fmt,0.)
+
+def _png(rgb):
+    import struct
+    import zlib
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\0" + bytes(rgb)))
+            + chunk(b"IEND", b""))
+
+
+
+def test_image_order_digest_and_schema_are_preserved():
+    import hashlib
+    red,blue=_png((255,0,0)),_png((0,0,255))
+    parts=[{"type":"text","text":"Frame A"},b.image_content_block(red),
+           {"type":"text","text":"Frame B"},b.image_content_block(blue)]
+    msgs=[{"role":"system","content":"Inspect pixels"},{"role":"system","content":"Only evidence"},
+          {"role":"user","content":parts}]
+    prior=copy.deepcopy(msgs)
+    fmt={"type":"json_schema","schema":{"type":"object"}}
+    body,images=b.wire_body(msgs,8192,2048,"xhigh",fmt,0.)
+    assert body["system"]=="Inspect pixels\n\nOnly evidence"
+    assert body["messages"]==[msgs[2]] and msgs==prior
+    assert body["thinking"]=={"type":"enabled","budget_tokens":2048}
+    assert body["output_config"]["format"]==fmt
+    assert [x["sha256"] for x in images]==[hashlib.sha256(red).hexdigest(),hashlib.sha256(blue).hexdigest()]
+    assert [x["block_index"] for x in images]==[1,3]
+    assert "data" not in json.dumps(images)
+
+@pytest.mark.parametrize("role,content",[
+    ("user",[]),("system",[{"type":"text","text":"system block"}]),
+    ("assistant",[{"type":"text","text":"assistant block"}]),
+    ("user",[{"type":"image","source":{"type":"url","url":"https://example.invalid"}}]),
+    ("user",[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"!!!"}}]),
+    ("user",[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"YWJj"}}]),
+    ("user",[{"type":"text","text":123}]),("user",[{"type":"tool_use","name":"unknown"}])])
+def test_image_inputs_reject_unsupported_blocks(role,content):
+    fmt={"type":"json_schema","schema":{"type":"object"}}
+    with pytest.raises(ValueError):b.wire_body([{"role":role,"content":content}],512,0,"none",fmt,0.)
+
+def test_image_count_and_system_only_and_schema_admission(monkeypatch):
+    fmt={"type":"json_schema","schema":{"type":"object"}}
+    monkeypatch.setattr(b,"_MAX_IMAGES",1)
+    img=b.image_content_block(_png((1,2,3)))
+    with pytest.raises(ValueError,match="bounded media budget"):
+        b.wire_body([{"role":"user","content":[img,img]}],512,0,"none",fmt,0.)
+    with pytest.raises(ValueError):
+        b.wire_body([{"role":"system","content":"rules"}],512,0,"none",fmt,0.)
+    for bad in (None,{"type":"json_object"},{"type":"json_schema","schema":"not a schema"}):
+        with pytest.raises(ValueError):
+            b.wire_body([{"role":"user","content":"data"}],512,0,"none",bad,0.)
+
+@pytest.mark.parametrize("mode",["length_twice","whitespace","retry_capacity","disabled"])
+def test_bounded_retry_and_disabled_thinking(tmp_path,monkeypatch,mode):
+    class Guard:
+        root=tmp_path
+        session_id="session"
+        def __call__(self):pass
+        def mark_failed(self):raise AssertionError("unexpected failure")
+    ctx=24000 if mode=="retry_capacity" else 262144
+    client=b.BasaltMessagesTextClient(base_url=b.ENDPOINT,model="chat",owner_guard=Guard(),context_limit=ctx)
+    bodies=[]
+    def attempt(http,body):
+        bodies.append(body)
+        stop="end_turn" if mode=="disabled" else "max_tokens"
+        summary={"stop":stop,"prompt_tokens":100,"cached_tokens":0,"completion_tokens":20,"reported_thinking_tokens":None}
+        return summary,("x"+" "*1024 if mode=="whitespace" else "{}"),"",{"max_tokens":body["max_tokens"],"stop_reason":stop}
+    monkeypatch.setattr(client,"_attempt",attempt)
+    result=client.complete(messages=[{"role":"user","content":"data"}],max_tokens=8192,
+        retry_max_tokens=16384,thinking_budget=0 if mode=="disabled" else 2048,
+        reasoning_effort="none" if mode=="disabled" else "xhigh",
+        response_format={"type":"json_schema","schema":{"type":"object"}},stop_on_whitespace_loop=True)
+    assert len(bodies)==(2 if mode=="length_twice" else 1)
+    assert result["choices"][0]["finish_reason"]==("stop" if mode=="disabled" else "length")
+    if mode=="disabled":assert bodies[0]["thinking"]=={"type":"disabled"}
+    if mode in ("whitespace","retry_capacity"):
+        assert result["_client_request_diagnostics"]["completion_attempts"][-1]["retry_suppressed_reason"]==(
+            "runaway_output_whitespace" if mode=="whitespace" else "context_capacity")
+
+def test_selected_route_requires_owned_client(tmp_path):
+    from nvidia_transcribe.resource_lifecycle import _DeferredTextClient
+    from nvidia_transcribe.model_resources import load_model_resources
+    registry=load_model_resources(environ={})
+    with pytest.raises(ValueError,match="requires native Messages"):
+        _DeferredTextClient(object(),registry.resolve("translation_review"),wire_protocol="openai_chat")
+    with pytest.raises(ValueError,match="Unsupported managed"):
+        _DeferredTextClient(object(),registry.resolve("source_refinement"),wire_protocol="basalt_messages")
+    with pytest.raises(ValueError,match="dedicated owned"):
+        b.BasaltMessagesTextClient(base_url="http://127.0.0.1:8001/v1",model="chat",
+                                    owner_guard=lambda:None,context_limit=262144)
