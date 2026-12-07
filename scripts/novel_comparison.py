@@ -258,6 +258,8 @@ def validate_labels(cases, labels, case_sha):
             or any(not isinstance(v,str) or not v.strip() for v in assessor.values())):
         raise ValueError("Missing assessor provenance")
     expected = {c["case_id"] for c in cases["cases"]}
+    if len(expected)!=len(cases["cases"]) or not isinstance(labels.get("labels"),list):
+        raise ValueError("Duplicate case or invalid labels")
     seen = set()
     grades = ("adequate","material_defect","critical_defect","uncertain","unavailable")
     for item in labels["labels"]:
@@ -282,6 +284,17 @@ def validate_labels(cases, labels, case_sha):
             props.add(key)
     return {"labeled":len(seen), "unlabeled_case_ids":sorted(expected-seen),
             "scope":"structural_labels_not_independent_truth_certification"}
+
+
+def admit_native_source(contract, item):
+    # Do not import retired translation/review fields or other selected outputs
+    # as if they were the original recording contract.
+    if (any(k in contract for k in ("translation","translation_review","source_interpretation","validation_overlay"))
+            or any(any(k in row for k in ("machine_translated_text","translation_review_status","mt_receipt"))
+                   for row in contract["utterances"])
+            or contract["source"]["selected_audio_stream"] != item["audio_stream"]):
+        raise ValueError("Expected original native recording and exact audio stream")
+    validate_moss_contract(contract, media_path=item["media"], source_language=item["language"])
 
 
 def admit_plan(plan):
@@ -310,7 +323,7 @@ def admit_plan(plan):
             raise ValueError("Recording duration exceeds preparation bound")
         if item["recording_contract"]:
             contract = read_json(frozen(item["recording_contract"],item["recording_contract_sha256"]))
-            validate_moss_contract(contract, media_path=media, source_language=item["language"])
+            admit_native_source(contract, item)
             if not 1 <= len(contract["utterances"]) <= MAX_ROWS:
                 raise ValueError("Retained recording row count exceeds bound")
     return records
@@ -324,21 +337,23 @@ def prepare_one(item, registry, output):
     receipt = {"language":lang,"media_sha256":item["media_sha256"],"status":"incomplete",
                "comparison_posts":0,"proposal_attempts":[]}
     try:
+        if compute_file_sha256(Path(item["media"])) != item["media_sha256"]:
+            raise ValueError("Media changed since plan admission")
         if item["recording_contract"]:
             original = frozen(item["recording_contract"],item["recording_contract_sha256"])
             contract = read_json(original)
         else:
-            result = process_moss_media(item["media"],output_dir=output/"asr",resource=registry.resolve("asr"),
+            result = process_moss_media(item["media"],output_dir=output/"asr",resource=registry.resolve("asr",require_local_paths=True),
                        lifecycle=manager,source_language=lang,audio_stream_index=item["audio_stream"],resume=False)
             original = Path(result["contract_path"]).read_bytes()
             contract = read_json(original)
-        validate_moss_contract(contract,media_path=item["media"],source_language=lang)
+        admit_native_source(contract,item)
         if not 1 <= len(contract["utterances"]) <= MAX_ROWS:
             raise ValueError("Native row count exceeds bound")
         durable_write(output/"source.contract.json",original)
         rows = bind_review_uncertainty([{**row,"refined_text":row["source_text"]}
                        for row in contract["utterances"]],contract.get("source_quality"))
-        resources = {role:registry.resolve(role) for role in ("primary_translation","fallback_translation")}
+        resources = {role:registry.resolve(role,require_local_paths=True) for role in ("primary_translation","fallback_translation")}
         mt_cfg = TranslationConfig(backend="specialist",style="natural",target_language="en",
                   resource_fingerprint=resources["primary_translation"].fingerprint(),connected_hypotheses=True)
         rows, mt = translate_utterances(rows,source_language=lang,config=mt_cfg,glossary=gl,
@@ -346,7 +361,7 @@ def prepare_one(item, registry, output):
         validate_translated_rows(rows,mt)
         durable_write(output/"primary.contract.json",{**contract,"utterances":rows,"translation":mt})
         selected = first_complete_batch(rows)
-        resource = registry.resolve("translation_review")
+        resource = registry.resolve("translation_review",require_local_paths=True)
         sem = SemanticProcessingConfig(proposal=StageInference("xhigh",2048,CAP),
                                        comparison=StageInference("xhigh",1024,CAP))
         cfg = review.TranslationReviewConfig(profile="balanced",style="natural",base_url=resource.endpoint,
@@ -434,6 +449,10 @@ def prepare_public(args):
     if not args.model_resources:
         raise ValueError("Explicit registry required")
     registry = load_model_resources(args.model_resources)
+    for role in ("primary_translation","fallback_translation","translation_review"):
+        registry.resolve(role,require_local_paths=True)
+    if any(not r["recording_contract"] for r in records):
+        registry.resolve("asr",require_local_paths=True)
     completed = []
     # Each selected recording attempted once; do not replace a negative result.
     # Stop on hard error or ambiguous lifecycle boundary, not restart in new root.
@@ -450,3 +469,13 @@ def prepare_public(args):
         durable_write(output/"summary.json",{"execution":execution,"completed":completed,
                     "comparison_posts":0,"scored_execution_authorized":False})
     return 0 if all(x["status"]=="frozen" for x in completed) and len(completed)==3 else 1
+
+
+def labels_public(args):
+    case_bytes = frozen(args.cases,args.cases_sha256)
+    cases = read_json(case_bytes)
+    if cases.get("schema") != CASE_SCHEMA:
+        raise ValueError("Unknown assessment case schema")
+    labels = read_json(frozen(args.labels,args.labels_sha256))
+    print(json.dumps(validate_labels(cases,labels,args.cases_sha256)))
+    return 0

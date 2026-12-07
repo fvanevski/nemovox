@@ -702,6 +702,9 @@ def main(argv=None):
         novel.add_argument("--"+name, required=True)
     novel.add_argument("--model-resources")
     novel.add_argument("--prepare", action="store_true")
+    labels=sub.add_parser("validate-novel-labels", help="Validate frozen assessor label structure; no truth certification")
+    for name in ("cases","cases-sha256","labels","labels-sha256"):
+        labels.add_argument("--"+name, required=True)
     diagnostic=sub.add_parser("diagnose-comparison-order", help="Preflight or explicitly execute the frozen exposed A/B diagnostic")
     for name in ("fr-bundle","ja-bundle","source-root","expected-commit","output"):
         diagnostic.add_argument("--"+name, required=True)
@@ -721,6 +724,9 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if args.command=="audit":
         return audit_public(args)
+    if args.command=="validate-novel-labels":
+        from scripts.novel_comparison import labels_public
+        return labels_public(args)
     if args.command=="prepare-novel-comparison":
         if args.prepare and not args.model_resources:
             parser.error("--prepare requires --model-resources")

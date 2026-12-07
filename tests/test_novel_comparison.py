@@ -97,3 +97,48 @@ def test_label_binding_and_propositions_no_certification():
     labels["labels"][0]["propositions"]*=2
     with pytest.raises(ValueError,match="Duplicate proposition"):
         validate_labels(cases,labels,"frozen")
+
+
+def test_canonical_proposal_path_stops_before_comparison_and_preserves_progress(tmp_path):
+    from test_recording_review import row, Model, config
+    from nvidia_transcribe.translation_review import review_translated_utterances
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
+    from nvidia_transcribe.review_execution import ReviewProgress
+    from scripts.novel_comparison import frozen_cases, first_complete_batch
+
+    class NativeFake(Model):
+        def complete(self,**kw):
+            result=super().complete(**kw)
+            result["_client_request_diagnostics"]={"completion_attempts":[{"stop_reason":"end_turn"}]}
+            return result
+    rows=[row(0,"明天回来。","Come back today."),
+          row(1,"好吗？","All right?",speaker="S02")]
+    before=deepcopy(rows)
+    client=NativeFake(lambda target,p: {"corrected_text":"Come back tomorrow."
+                          if target["utterance_id"]==rows[0]["id"] else "All right?"})
+    capture=CaptureClient(client)
+    cfg=config(max_tokens=CAP,max_evidence_requests_per_batch=0,
+          semantic_processing=SemanticProcessingConfig(proposal=StageInference("xhigh",2048,CAP),
+              comparison=StageInference("xhigh",1024,CAP)))
+    selected=first_complete_batch(rows)
+    path=tmp_path/"proposal.json"
+    with pytest.raises(ComparisonPrepared):
+        review_translated_utterances(rows,source_language="zh",config=cfg,
+            text_client=capture,checkpoint_path=path,resume=False,target_utterance_ids=set(selected))
+    assert rows==before and len(client.calls)==1
+    progress=ReviewProgress(path,True)
+    record,=progress.records.values()
+    assert set(record["entries"])==set(selected)
+    assert all(r["stage"]=="proposal" for r in record["requests"].values())
+    arms,_=representation_arms(capture.captured["messages"],capture.captured["response_format"]["schema"])
+    cases,mapping=frozen_cases("zh","fixture",arms,rows,selected)
+    case,=cases["cases"]
+    assert set(case["A"]+case["B"])=={"Come back today.","Come back tomorrow."}
+    assert "findings" not in case and "reason" not in case
+    assert mapping[case["case_id"]]["members"]==[rows[0]["id"]]
+    forged=deepcopy(arms)
+    payload=json.loads(forged["A"]["messages"][-1]["content"])
+    payload["ordered_passage"][0]["constituents"][0]["start"]=99
+    forged["A"]["messages"][-1]["content"]=json.dumps(payload)
+    with pytest.raises(ValueError,match="speaker/timing mismatch"):
+        frozen_cases("zh","fixture",forged,rows,selected)
