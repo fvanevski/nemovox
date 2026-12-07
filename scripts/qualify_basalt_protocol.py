@@ -235,6 +235,7 @@ def classify(api, name, schema, expected, status, reply, cap):
     summary, answer = normalize(api, reply)
     require(summary["completion_tokens"] <= cap and summary["prompt_tokens"] +
             summary["completion_tokens"] + 8 <= CONTEXT,"native usage outside admitted capacity")
+    require(summary["prompt_tokens"] + cap + 8 <= CONTEXT, "requested cap does not fit context")
     if expected == "incomplete":
         require(summary["wire_truncated"],"native truncation not explicitly reported")
         return {**summary,"result":"EXPECTED_TRUNCATION"}
@@ -279,9 +280,11 @@ def shared_lease(path):
         require(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and
                 not st.st_mode & 0o077 and st.st_nlink == 1,"unsafe lifecycle lock")
         fcntl.flock(fd,fcntl.LOCK_EX | fcntl.LOCK_NB)
-        require(os.path.samestat(st,Path(path).stat()),"lifecycle lock replaced")
-        require(not os.path.lexists(str(path)+".selected.json"),"existing production selected journal")
-        yield
+        def check():
+            require(os.path.samestat(st,Path(path).stat()),"lifecycle lock replaced")
+            require(not os.path.lexists(str(path)+".selected.json"),"existing production selected journal")
+        check()
+        yield check
     finally:
         os.close(fd)
 
@@ -292,20 +295,60 @@ def request(client, root, key, method, route, body=None, guard=lambda:None):
     if body is not None:
         write(root/(key+".request.json"),body)
     start = time.monotonic()
-    with client.stream(method,route,json=body,headers={"x-client-request-id":request_id}) as res:
-        raw = bytearray()
-        for data in res.iter_bytes():
-            raw.extend(data)
-            require(len(raw) <= MAX_BODY,"response exceeds private probe bound")
-        status = res.status_code
-        head = {k:v for k,v in res.headers.items() if k.lower() in
-                ("content-type","x-request-id","retry-after")}
+    raw = bytearray()
+    status = None
+    head = {}
+    try:
+        with client.stream(method,route,json=body,headers={"x-client-request-id":request_id}) as res:
+            status = res.status_code
+            head = {k:v for k,v in res.headers.items() if k.lower() in
+                    ("content-type","x-request-id","retry-after")}
+            for data in res.iter_bytes():
+                require(len(raw)+len(data) <= MAX_BODY,"response exceeds private probe bound")
+                raw.extend(data)
+    except BaseException as exc:
+        write(root/(key+".partial-response"),bytes(raw))
+        write(root/(key+".transport-failure.json"),{
+            "status":status,"headers":head,"client_request_id":request_id,
+            "error_type":type(exc).__name__,"error":str(exc),
+            "partial_response_sha256":digest(raw),"wall_s":time.monotonic()-start,
+            "request_sha256":None if body is None else digest(canonical(body)+b"\n"),
+            "outcome":"UNKNOWN_NO_REPLAY"})
+        raise
     write(root/(key+".response"),bytes(raw))
     write(root/(key+".http.json"),{"status":status,"headers":head,"client_request_id":request_id,
           "response_sha256":digest(raw),"wall_s":time.monotonic()-start,
           "request_sha256":None if body is None else digest(canonical(body)+b"\n")})
     guard()
     return status,json.loads(raw,object_pairs_hook=unique)
+
+
+def stat_identity(path):
+    st = Path(path).stat()
+    return {"device":st.st_dev,"inode":st.st_ino,"bytes":st.st_size,
+            "mtime_ns":st.st_mtime_ns,"ctime_ns":st.st_ctime_ns,
+            "mode":stat.S_IMODE(st.st_mode),"uid":st.st_uid}
+
+
+def owned_snapshot(unit, root, port):
+    rows = []
+    for pid in members(unit.group):
+        proc = Path("/proc")/str(pid)
+        try:
+            if not member(pid,unit.group):continue
+            cmd = (proc/"cmdline").read_bytes()
+            exe = os.readlink(proc/"exe")
+            start = (proc/"stat").read_text().rsplit(")",1)[1].split()[19]
+            rows.append({"pid":pid,"start_ticks":start,"exe":exe,
+                         "argv_sha256":digest(cmd),"cwd":os.readlink(proc/"cwd")})
+        except FileNotFoundError:
+            # Transient child exit during a snapshot is not an identity claim.
+            continue
+    paths = []
+    for p in (root,root/"home",root/"home"/".cache",root/"evaluation.json",root/"worker-private.log"):
+        if p.exists():paths.append({"path":str(p),**stat_identity(p)})
+    return {"unit":unit.unit,"invocation":unit.invocation,"cgroup":unit.group,
+            "state":unit.state(),"processes":rows,"listeners":listeners(port),"private_paths":paths}
 
 
 def main():
@@ -330,6 +373,8 @@ def main():
     home=out/"home"; home.mkdir(mode=0o700)
     cache=home/".cache";cache.mkdir(mode=0o700)
     cfg=out/"evaluation.json";write(cfg,config_for(pack,args.port))
+    identities = {str(p):stat_identity(p) for p in (launcher,py,pack,cfg)}
+    write(out/"asset-stat-before.json",identities)
     env={"HOME":str(home),"XDG_CACHE_HOME":str(cache),"XDG_CONFIG_HOME":str(home/".config"),
          "XDG_STATE_HOME":str(home/".local/state"),"TMPDIR":str(out),
          "PATH":str(py.parent)+":/usr/local/bin:/usr/bin:/bin",
@@ -348,7 +393,7 @@ def main():
         raise KeyboardInterrupt("evaluation cancelled")
     signal.signal(signal.SIGTERM,cancel)
     rows=[]
-    with shared_lease(args.lock):
+    with shared_lease(args.lock) as lease_guard:
         require(not listeners(args.port),"evaluation port occupied")
         sampler=SampledGPU(27000)
         # A separate private journal prevents the production recovery path
@@ -360,6 +405,8 @@ def main():
             unit.start()
             sampler.start(unit)
             def guard():
+                lease_guard()
+                require(all(stat_identity(p)==v for p,v in identities.items()),"admitted asset identity drift")
                 state=unit.state()
                 require(state["ActiveState"] in ("active","activating"),"owned unit not active")
                 require(unit.group and unit.invocation,"owned identity missing")
@@ -374,15 +421,22 @@ def main():
                     if listeners(args.port):
                         guard()
                         try:
-                            status=client.get("/health",timeout=3).status_code
-                            if status==200:break
+                            res=client.get("/health",timeout=3)
+                            if res.status_code==200:
+                                health=res.json()
+                                require(health.get("service")=="basalt" and health.get("model")=="chat",
+                                        "unexpected serving identity")
+                                if health.get("loaded") is True and not health.get("loading"):
+                                    require(health.get("max_context")==CONTEXT and health.get("images") is True,
+                                            "loaded context or vision mismatch")
+                                    guard()
+                                    write(out/"ready-health.json",health)
+                                    break
                         except httpx.TransportError:
                             pass
                     time.sleep(1)
                 else:raise ValueError("Basalt readiness timeout")
-                write(out/"unit-ready.json",{"unit":unit.unit,"invocation":unit.invocation,
-                      "cgroup":unit.group,"state":unit.state(),"members":members(unit.group),
-                      "listeners":listeners(args.port)})
+                write(out/"unit-ready.json",owned_snapshot(unit,out,args.port))
                 for path in ("/props","/v1/models","/v1/status","/metrics"):
                     request(client,out,"initial-"+path.strip("/").replace("/","-"),"GET",path,guard=guard)
                 # Both wire routes are prospectively tested, never automatic fallback.
@@ -402,6 +456,9 @@ def main():
                         rows.append(row)
                         write(out/(key+".assessment.json"),row)
                         request(client,out,key+"-metrics","GET","/metrics",guard=guard)
+                        write(out/(key+".owned.json"),owned_snapshot(unit,out,args.port))
+                        if expected=="reject" and status==200:
+                            raise ValueError("context overflow was accepted; stop qualification")
                 write(out/"probe-summary.json",rows)
         finally:
             # Never erase the journal or raw failure evidence unless owned
@@ -416,6 +473,7 @@ def main():
             write(out/"release.json",{"unit":unit.unit,"invocation":unit.invocation,
                                       "group":unit.group,"state":unit_state(unit.unit),**receipt})
             unit.finalize()
+            write(out/"asset-stat-after.json",{p:stat_identity(p) for p in identities})
     # Result is a probe collection, NOT a qualification/pass decision.
     print(json.dumps({"status":"COLLECTED_FOR_CENTRAL","requests":len(rows),"output":str(out)}))
 

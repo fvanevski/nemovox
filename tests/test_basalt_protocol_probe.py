@@ -76,3 +76,12 @@ def test_context_failure_is_not_any_http_error():
                       {"error":"request exceeds context window"},262144)["result"]=="EXPECTED_CONTEXT_REJECTION"
     with pytest.raises(ValueError):
         p.classify("messages","context-overflow",{},"reject",400,{"error":"invalid field"},262144)
+
+
+def test_prompt_reserve_capacity_is_checked():
+    reply=messages_reply()
+    reply["usage"]["input_tokens"]=262130
+    reply["usage"]["cache_read_input_tokens"]=0
+    reply["usage"]["output_tokens"]=1
+    with pytest.raises(ValueError):
+        p.classify("messages","grammar",p.cases()[0][1],"complete",200,reply,8192)
