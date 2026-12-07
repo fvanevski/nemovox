@@ -1,0 +1,178 @@
+"""Foundation diagnostics: real canonical validators, no model calls."""
+from copy import deepcopy
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts.semantic_evidence import (assess, choice_screen, make_cases, mt_inventory,
+                                       private_bundle, render_inventory)
+from scripts.evaluate_semantic_review import replay_comparisons
+from test_semantic_evaluation import comparison_fixture
+from test_specialist_translation import fake_worker, row, translate
+from nvidia_transcribe import subtitles
+
+
+def test_policy_screen_does_not_promote_readability_repair():
+    findings = [
+        {"dimension": "meaning", "criterion": "polarity", "source_basis": "negation",
+         "original": "deficient", "proposal": "supported"},
+        {"dimension": "readability", "criterion": "fluency", "source_basis": "English",
+         "original": "supported", "proposal": "deficient"},
+    ]
+    decision = {"findings": findings, "reason": "Synthetic contrast.", "replayed_choice": "original"}
+    result = choice_screen(decision)
+    assert result["meaning_priority_screen"] == "repair_candidate"
+    assert not result["production_admission"]
+    findings.append({"dimension": "meaning", "criterion": "agency", "source_basis": "agent",
+                     "original": "supported", "proposal": "uncertain"})
+    assert choice_screen(decision)["meaning_priority_screen"] == "original"
+
+
+def test_frozen_assessment_mapping_and_missing_labels():
+    contract, checkpoint = comparison_fixture(True)
+    contract["source_language"] = "ja"
+    cases, mapping = make_cases(contract, replay_comparisons(contract, checkpoint))
+    case, = cases["cases"]
+    assert "findings" not in case and "selected" not in case and len(case["A"]) == 2
+    cid = case["case_id"]
+    labels = {"schema": "nemovox-private-assessment-labels/v1", "cases_sha256": "frozen",
+              "labels": [{"case_id": cid, "A": "adequate", "B": "material_defect",
+                          "source_assessment": "supported", "first_demonstrated_boundary": "primary_mt",
+                          "exposure": "development", "rationale": "Synthetic assessor label.",
+                          "competing_explanations": ["uncertain context"]}]}
+    result = assess(cases, mapping, labels, "frozen")
+    assert result["labeled"] == 1
+    assert result["results"][0]["grades"][mapping[cid]["A"]] == "adequate"
+    assert {x["policy"] for x in result["policy_effect_counts"]} == {"actual_selection", "strict_dominance", "meaning_priority_screen"}
+    assert assess(cases, mapping, {**labels, "labels": []}, "frozen")["unlabeled_case_ids"] == [cid]
+    with pytest.raises(ValueError, match="binding"):
+        assess(cases, mapping, labels, "different")
+    with pytest.raises(ValueError, match="duplicate"):
+        assess(cases, mapping, {**labels, "labels": labels["labels"] * 2}, "frozen")
+
+
+def test_failed_optional_connected_receipts_not_lost(tmp_path, monkeypatch):
+    from nvidia_transcribe.connected_units import request_record
+    a, b = row(1, "Je veux"), row(2, "partir.")
+    b["source_start"], b["source_end"] = 3.1, 4.0
+    cid = request_record([a, b], [])["candidate_id"]
+    fake_worker(monkeypatch, {cid})
+    path = tmp_path / "mt.json"
+    out, summary = translate([a, b], path, connected=True)
+    contract = {"utterances": out, "translation": summary}
+    checkpoint = json.loads(path.read_text())
+    report = mt_inventory(contract, checkpoint)
+    assert report["unavailable_connected_receipts_observed"]
+    failed, = [x for x in report["owners"] if x["kind"] == "connected"]
+    assert failed["id"] == cid and failed["terminal_state"] == "length"
+    assert not mt_inventory(contract, None)["unavailable_connected_receipts_observed"]
+    missing = deepcopy(checkpoint)
+    key = next(k for k, e in missing["items"].items() if e["request"]["owners"][0]["id"] == cid)
+    del missing["items"][key]
+    with pytest.raises(ValueError, match="failure accounting"):
+        mt_inventory(contract, missing)
+
+
+def test_physical_render_lineage_and_tampered_text(tmp_path):
+    contract = {"source": {"duration_s": 10}, "utterances": [
+        {"id": "a", "source_text": "Bonjour.", "translated_text": "Hello.",
+         "source_start": 1.0, "source_end": 3.0, "speaker_id": "S01"},
+    ]}
+    rendered = subtitles.render_subtitles(contract, output_dir=tmp_path, episode_stem="fixture",
+                                          config=subtitles.SubtitleConfig(ass_layout="standard"))
+    metadata = {"files": rendered["outputs"], "subtitles": rendered["stats"],
+                "cue_lineage": rendered["cue_lineage"], "srt_cue_lineage": rendered["srt_cue_lineage"]}
+    files = {k: Path(v).read_bytes() for k, v in rendered["outputs"].items()}
+    result = render_inventory(contract, metadata, files)
+    assert result["formats"]["srt"]["state"] == "physical_events_reconciled"
+    assert result["formats"]["ass"]["event_count"] == 1
+    forged = deepcopy(metadata)
+    forged["srt_cue_lineage"][0]["text"] = "Bye."
+    with pytest.raises(ValueError, match="selected-text conservation"):
+        render_inventory(contract, forged, {**files, "srt": files["srt"].replace(b"Hello.", b"Bye.")})
+    with pytest.raises(ValueError, match="Physical subtitle"):
+        render_inventory(contract, metadata, {**files, "srt": files["srt"].replace(b"Hello.", b"Bye.")})
+
+
+def test_private_manifest_and_exclusive_output(tmp_path):
+    output = tmp_path / "private"
+    manifest = private_bundle(output, {"projection.json": {"synthetic": True}}, {"original.srt": b"fixture"})
+    assert output.stat().st_mode & 0o777 == 0o700
+    for record in manifest["files"]:
+        path = output / record["path"]
+        assert path.stat().st_mode & 0o777 == 0o600
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == record["sha256"]
+    with pytest.raises(FileExistsError):
+        private_bundle(output, {}, {})
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    with pytest.raises(ValueError, match="outside a Git"):
+        private_bundle(repo / "private", {}, {})
+
+
+def test_foundation_export_from_real_native_contract_and_fake_transports(tmp_path, monkeypatch):
+    # Exercise the same source, MT, review, progress, selected-unit and render
+    # producers as ordinary use; only actual external inference is faked.
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe.translation_review import review_translated_utterances
+    from test_recording_review import Model, config
+    from scripts import semantic_evidence
+    from scripts.evaluate_semantic_review import main
+
+    source = build_native_recording(
+        {"path": "synthetic.wav", "content_sha256": "1"*64, "selected_audio_stream": 0, "duration_s": 10.0},
+        "fr", {"model": "fixture"},
+        {"text": "[2][S0]Bonjour.[5]", "generated_tokens": 100,
+         "max_new_tokens": 4096, "prompt_len": 200, "max_input_tokens": 131072},
+        10.0, "2"*64)
+    fake_worker(monkeypatch)
+    mt_path = tmp_path / "mt.json"
+    rows, translation = translate(source["utterances"], mt_path)
+    progress = tmp_path / "review.json"
+    client = Model(lambda target, payload: {"corrected_text": "Hello."})
+    reviewed, review = review_translated_utterances(rows, source_language="fr",
+        config=config(), text_client=client, checkpoint_path=progress)
+    assert review["status"] == "completed"
+    assert reviewed[0]["translated_text"] == "Hello."
+    contract = {**source, "utterances": reviewed, "translation": translation,
+                "translation_review": review, "target_language": "en"}
+    contract_path = tmp_path / "translated.json"
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+    rendered = subtitles.render_subtitles(contract, output_dir=tmp_path, episode_stem="native",
+                                          config=subtitles.SubtitleConfig(ass_layout="standard"))
+    metadata_path = tmp_path / "metadata.json"
+    metadata_path.write_text(json.dumps({"files": rendered["outputs"], "subtitles": rendered["stats"],
+                "cue_lineage": rendered["cue_lineage"], "srt_cue_lineage": rendered["srt_cue_lineage"]}),
+                encoding="utf-8")
+    # Execution identity has a separate admission test; this synthetic case
+    # deliberately does not manufacture a Git repository/commit.
+    monkeypatch.setattr(semantic_evidence, "admit_source", lambda root, sha: {"scope": "synthetic_fixture"})
+    output = tmp_path / "bundle"
+    argv = ["export-foundation", "--source-root", str(tmp_path), "--expected-commit", "1"*40,
+            "--output", str(output)]
+    for name, path in (("contract", contract_path), ("checkpoint", progress), ("mt-checkpoint", mt_path),
+                       ("metadata", metadata_path), ("srt", Path(rendered["outputs"]["srt"])),
+                       ("ass", Path(rendered["outputs"]["ass"]))):
+        argv += ["--"+name, str(path), "--"+name+"-sha256", hashlib.sha256(path.read_bytes()).hexdigest()]
+    calls = len(client.calls)
+    assert main(argv) == 0
+    assert len(client.calls) == calls
+    report = json.loads((output / "decision-evidence.json").read_text())
+    assert report["comparison"]["decision_count"] == 1
+    assert report["occurrences"][0]["observed"]["machine_translated_text"] == rows[0]["machine_translated_text"]
+    assert report["render"]["formats"]["srt"]["state"] == "physical_events_reconciled"
+    assert report["mt"]["state"] == "validated_with_checkpoint"
+    assert semantic_evidence.verify_bundle(output)["verified_members"] == 8
+    (output / "original.srt").write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="digest mismatch"):
+        semantic_evidence.verify_bundle(output)
+
+
+def test_export_source_admission_rejects_wrong_commit(tmp_path, monkeypatch):
+    from scripts import semantic_evidence
+    monkeypatch.setattr(semantic_evidence.subprocess, "check_output", lambda *a, **kw: "2"*40)
+    with pytest.raises(ValueError, match="Wrong foundation execution source"):
+        semantic_evidence.admit_source(tmp_path, "1"*40)

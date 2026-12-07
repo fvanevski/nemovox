@@ -115,7 +115,10 @@ export interface Preview { kind: "pending" | "subtitles" | "transcript"; cues: C
 export interface Artifact { name: string; path: string; url: string; }
 
 async function json<T>(route: string, init?: RequestInit): Promise<T> {
-  const res = await fetch("/api" + route, init);
+  const method = (init?.method ?? "GET").toUpperCase();
+  const headers = new Headers(init?.headers);
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) headers.set("X-Nemovox-Request", "1");
+  const res = await fetch("/api" + route, {...init, headers});
   if (!res.ok) {
     let message = "Request failed (" + res.status + ")";
     try {

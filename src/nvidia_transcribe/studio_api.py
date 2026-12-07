@@ -30,7 +30,10 @@ from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.datastructures import Headers, URL
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.formparsers import MultiPartException
 
 from nvidia_transcribe.media import MediaInspectionError, inspect_audio_streams
 from nvidia_transcribe.contract import normalize_language_code
@@ -50,6 +53,69 @@ AUDIO_EXTENSIONS = {".wav", ".flac", ".mp3", ".m4a", ".ogg", ".opus", ".aac"}
 MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
 JOB_ID = re.compile(r"^[a-f0-9]{32}$")
 MAX_UPLOAD_BYTES = 4 * 1024 ** 3
+MAX_UPLOAD_ENVELOPE_BYTES = MAX_UPLOAD_BYTES + 1024 ** 2  # bounded multipart overhead
+STUDIO_DEV_ORIGINS = ("http://127.0.0.1:5173", "http://localhost:5173")
+STUDIO_MUTATION_HEADER = "X-Nemovox-Request"
+
+
+class StudioRequestGuard:
+    """Reject browser-forgeable mutations before reading any request body.
+
+    The header is a CSRF admission control, not a secret or authentication.
+    A browser on another origin cannot send it without CORS permission.
+    Explicit Origin validation also rejects foreign requests bearing the header.
+    Native loopback clients may omit Origin but must send the header.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] not in {"GET", "HEAD", "OPTIONS"}:
+            headers = Headers(scope=scope)
+            origins = headers.getlist("origin")
+            url = URL(scope=scope)
+            same_origin = f"{url.scheme}://{url.netloc}"
+            allowed_origins = {same_origin, *STUDIO_DEV_ORIGINS}
+            if (headers.getlist(STUDIO_MUTATION_HEADER) != ["1"]
+                    or len(origins) > 1
+                    or (origins and origins[0] not in allowed_origins)):
+                response = JSONResponse(
+                    {"detail": "Studio request rejected by local mutation policy."},
+                    status_code=403,
+                )
+                await response(scope, receive, send)
+                return
+        if (scope["type"] == "http" and scope["method"] == "POST"
+                and scope["path"] == "/api/media/upload"):
+            lengths = Headers(scope=scope).getlist("content-length")
+            if not lengths:
+                await JSONResponse({"detail": "Upload requires Content-Length."}, status_code=411)(scope, receive, send)
+                return
+            if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdecimal():
+                await JSONResponse({"detail": "Invalid upload length."}, status_code=400)(scope, receive, send)
+                return
+            if len(lengths[0]) > 20 or int(lengths[0]) > MAX_UPLOAD_ENVELOPE_BYTES:
+                await JSONResponse({"detail": "Media upload envelope exceeds limit."}, status_code=413)(scope, receive, send)
+                return
+            declared = int(lengths[0])
+            upstream_receive = receive
+            consumed = 0
+
+            async def bounded_receive():
+                nonlocal consumed
+                message = await upstream_receive()
+                if message["type"] == "http.request":
+                    consumed += len(message.get("body", b""))
+                    if consumed > declared or consumed > MAX_UPLOAD_ENVELOPE_BYTES:
+                        # The multipart parser handles this exception and closes
+                        # its partially spooled files on parse failure.
+                        raise MultiPartException("Upload body exceeds declared envelope.")
+                    if not message.get("more_body", False) and consumed != declared:
+                        raise MultiPartException("Upload body length differs from declared envelope.")
+                return message
+            receive = bounded_receive
+        await self.app(scope, receive, send)
 
 
 def _atomic_json(path: Path, payload: dict) -> None:
@@ -86,7 +152,7 @@ def _remote_url(url: str) -> str:
     if host == "localhost" or host.endswith(".local") or host.endswith(".localhost"):
         raise ValueError("Local/private network URLs are not supported.")
     try:
-        addresses = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+        addresses = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
         if not addresses:
             raise ValueError("Could not resolve media host.")
         for entry in addresses:
@@ -756,10 +822,16 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
 
     app = FastAPI(title="Nemovox Studio", version="0.1.0", lifespan=lifespan)
     app.state.runner = runner
+    app.add_middleware(StudioRequestGuard)
     app.add_middleware(
-        CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
-        allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"],
+        CORSMiddleware, allow_origins=list(STUDIO_DEV_ORIGINS),
+        allow_credentials=False, allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", STUDIO_MUTATION_HEADER],
     )
+    # Middleware is applied in reverse registration order. Host admission must
+    # precede CORS (including preflights) and mutation admission.
+    app.add_middleware(TrustedHostMiddleware,
+                       allowed_hosts=["127.0.0.1", "localhost"], www_redirect=False)
 
     @app.get("/api/health")
     def health() -> dict:
