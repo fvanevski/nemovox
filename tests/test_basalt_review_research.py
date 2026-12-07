@@ -114,7 +114,7 @@ def test_four_arms_and_matrix():
 
 def test_release_cannot_be_satisfied_by_unadmitted_probe():
     plan={"source":{"commit":"a"*40},"runtime":{"basalt_identity":"identity"}}
-    admission={"source":plan["source"],"basalt_identity":"identity",
+    admission={"schema":"nemovox-basalt-targeted-admission/v1","source":plan["source"],"basalt_identity":"identity",
                "cache_hit_observed":True,"binding_budget_observed":True,
                "budget":{"failed":None,"posts":3}}
     release={"schema":"nemovox-basalt-screening-release/v1","plan_sha256":"p",
@@ -136,3 +136,15 @@ def test_inventory_rejects_duplicate_or_reference_contamination():
     recs[1]["media"]["sha256"]=recs[0]["media"]["sha256"]
     with pytest.raises(ValueError):ev.validate_records(recs)
     with pytest.raises(ValueError):ev.admit_record({"reference":"answer key"})
+
+
+def test_blind_identical_allocation_is_one_alternative():
+    from scripts.assess_basalt_screening import blind_unit
+    rec={"id":"fr1","language":"fr"}
+    row={"id":"a","source_text":"Le livre.","source_start":0.,"source_end":1.,"speaker_id":"s",
+         "timestamp_provenance":{"native_event_index":0}}
+    value=[{"id":"a","english":"The book."}]
+    packet,key=blind_unit(rec,"integrated",["a"],{"a":row},
+                          {"N0":value,"B0":value,"B1":None})
+    assert len(packet["alternatives"])==1 and key["owners"]["N0"]==key["owners"]["B0"]
+    assert key["owners"]["B1"] is None and "owners" not in packet

@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from contextlib import contextmanager
-from dataclasses import replace
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -32,7 +32,8 @@ from nvidia_transcribe.presentation import admit_observations
 from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.refinement import GlossaryConfig
-from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client, ResourceLifecycleError
+from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError
+from nvidia_transcribe.ninfer_messages_client import NInferMessagesTextClient
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
 from nvidia_transcribe.specialist_translation import validate_translated_rows
@@ -226,8 +227,8 @@ def resources_for(args):
     return review_resource,visual,acoustic,snapshot
 
 
-def runtime_binding(args,install):
-    res,visual,acoustic,snapshot=resources_for(args)
+def runtime_binding(args,install,resources=None):
+    res,visual,acoustic,snapshot=resources or resources_for(args)
     return {"basalt":install.receipt,"basalt_identity":install.identity,
             "ninfer":snapshot.receipt(),"ninfer_identity":snapshot.identity,
             "registry_sha256":probe.file_digest(args.model_resources),
@@ -271,6 +272,7 @@ def freeze(args):
     plan={"schema":PLAN_SCHEMA,"source":identity,"control":BASE,
           "runtime":runtime,"inventory":inventory,"owners":owners,"matrix":matrix(records),
           "limits":LIMITS,"arms":{arm:controls(arm).as_dict() for arm in ARMS}}
+    b.private_dir(Path(args.output).parent)
     probe.write(Path(args.output),plan)
     print(json.dumps({"plan":args.output,"sha256":probe.file_digest(args.output),
                       "recordings":len(records),"selected":sum(len(r["selected_ids"]) for r in records)}))
@@ -282,26 +284,41 @@ class AuditedNInfer:
     Only this sequential research process patches its own httpx send call.
     Never substitute a provider, suppress a failed attempt or replay unknown work.
     """
-    def __init__(self,client,output,budget):
-        self.client=client;self.output=Path(output);self.output.mkdir(mode=0o700)
-        self.budget=budget
+    def __init__(self,manager,resource,snapshot,output,budget):
+        self.manager=manager;self.resource=resource;self.snapshot=snapshot
+        self.output=Path(output);self.output.mkdir(mode=0o700)
+        self.budget=budget;self.client=None;self.scope=None;self.guard=None
 
     @property
-    def execution_receipt(self):return self.client.execution_receipt
+    def execution_receipt(self):return self.snapshot.receipt()
     @property
-    def execution_fingerprint(self):return self.client.execution_fingerprint
-    def close(self,*args):return self.client.close(*args)
+    def execution_fingerprint(self):return self.snapshot.identity
+    def close(self,*args):
+        if self.scope is not None:
+            scope,self.scope=self.scope,None
+            self.client=None;self.guard=None
+            scope.__exit__(*(args or (None,None,None)))
+        self.snapshot.check()
     def mark_review_failed(self):
         self.budget.poison(RuntimeError("canonical review marked failed"))
-        self.client.mark_review_failed()
+        if self.guard is not None:self.guard.mark_failed()
+
+    def _open(self):
+        self.budget.check();self.snapshot.check()
+        if self.scope is None:
+            scope=self.manager.endpoint(self.resource,qwen_snapshot=self.snapshot)
+            self.guard=scope.__enter__();self.scope=scope
+            self.client=NInferMessagesTextClient(base_url=self.resource.endpoint,model=self.resource.model,
+                api_key=self.resource.credential(),timeout_s=600.,reasoning_effort="xhigh",
+                owned_local_model=True,owner_guard=self.guard,context_limit=self.snapshot.context_limit)
+        self.guard()
 
     def complete(self,**kwargs):
-        self.budget.check()
+        self._open()
         native_send=httpx.Client.send
         def send(http,req,*args,**kw):
-            if str(req.url)!="http://127.0.0.1:8001/v1/messages":
-                return native_send(http,req,*args,**kw)
-            require(req.method=="POST","unexpected NInfer method")
+            require(str(req.url)=="http://127.0.0.1:8001/v1/messages" and req.method=="POST",
+                    "unexpected control transport route")
             raw=req.content;body=json.loads(raw,object_pairs_hook=probe.unique)
             self.budget.charge(body["max_tokens"])
             out=self.output/f"request-{self.budget.posts:04d}";out.mkdir(mode=0o700)
@@ -312,8 +329,13 @@ class AuditedNInfer:
             remaining=max(.1,self.budget.deadline-time.monotonic())
             req.extensions["timeout"]={k:min(remaining,v if v is not None else remaining)
                 for k,v in req.extensions.get("timeout",{"connect":600.,"read":600.,"write":600.,"pool":600.}).items()}
-            response=native_send(http,req,*args,**kw)
-            data=response.read()
+            try:
+                response=native_send(http,req,*args,**kw)
+                data=response.read()
+            except BaseException as exc:
+                probe.write(out/"transport-failure.json",{"outcome":"UNKNOWN_NO_REPLAY",
+                    "error":type(exc).__name__})
+                raise
             probe.write(out/"response.json",data)
             probe.write(out/"http.json",{"status":response.status_code,"wall_s":time.monotonic()-began,
                         "response_sha256":probe.digest(data)})
@@ -321,31 +343,29 @@ class AuditedNInfer:
                 raise ResourceLifecycleError("research_control_transport_failure",str(response.status_code))
             return response
         try:
+            before=self.budget.posts
             with patch.object(httpx.Client,"send",send):
                 result=self.client.complete(**kwargs)
+            self.guard()
+            require(self.budget.posts>before,"no physical control POST captured")
             self.budget.check()
             return result
         except BaseException as exc:
-            self.budget.poison(exc);self.client.mark_review_failed()
+            self.budget.poison(exc);self.mark_review_failed()
             if isinstance(exc,(KeyboardInterrupt,SystemExit,ResourceLifecycleError)):raise
             raise ResourceLifecycleError("research_control_attempt_unverified",type(exc).__name__) from exc
 
 
 @contextmanager
-def client_for(arm,install,manager,resource,output,budget):
-    if arm.startswith("N"):
-        with managed_text_client(manager,resource,timeout_s=600.,reasoning_effort="xhigh",
-                                 wire_protocol="ninfer_messages") as native:
-            require(native.execution_fingerprint==NINFER_ID,"NInfer execution drift")
-            yield AuditedNInfer(native,output,budget)
-    else:
-        client=b.BasaltClient(install,output,budget)
-        try:yield client
-        except BaseException as exc:
-            client.mark_review_failed()
-            client.close(type(exc),exc,exc.__traceback__)
-            raise
-        finally:client.close()
+def client_for(arm,install,manager,resource,snapshot,output,budget):
+    client=(AuditedNInfer(manager,resource,snapshot,output,budget) if arm.startswith("N")
+            else b.BasaltClient(install,output,budget))
+    try:yield client
+    except BaseException as exc:
+        budget.poison(exc);client.mark_review_failed()
+        client.close(type(exc),exc,exc.__traceback__)
+        raise
+    finally:client.close()
 
 
 def fixed_run(client,cfg,fixed,rows,out):
@@ -411,9 +431,15 @@ def verify_selection(original,result,selection,translation,report):
     return emitted
 
 
-def run_cell(args,install,record,arm,output,campaign_deadline):
-    contract,media,observations,fixed=admit_record(record)
-    res,visual,acoustic,snapshot=resources_for(args)
+def run_cell(args,install,record,arm,output,campaign_deadline,resources,prepared,runtime):
+    contract,media,observations,fixed=deepcopy(prepared)
+    res,visual,acoustic,snapshot=resources
+    install.check(source=True);snapshot.check()
+    require(probe.file_digest(args.model_resources)==runtime["registry_sha256"] and
+            probe.file_digest(args.lifecycle_config)==runtime["lifecycle_sha256"],"host config drift")
+    for name in ("contract","presentation","checkpoint"):
+        artifact(record[name])
+    # ReviewEvidenceProvider reauthenticates actual media before acquisition.
     manager=ModelLifecycle(config_path=args.lifecycle_config,lock_path=args.lock)
     budget=b.Budget(LIMITS["cell_posts"],LIMITS["cell_reserved_output_tokens"],
                     LIMITS["cell_seconds"],campaign_deadline=campaign_deadline)
@@ -430,12 +456,12 @@ def run_cell(args,install,record,arm,output,campaign_deadline):
           "semantic_controls":cfg.semantic_processing.as_dict()})
     try:
         t=time.monotonic()
-        with client_for(arm,install,manager,res,fixed_out/"wire",budget) as client:
+        with client_for(arm,install,manager,res,snapshot,fixed_out/"wire",budget) as client:
             status["fixed"]=fixed_run(client,cfg,fixed,rows,fixed_out)
         status["fixed_wall_s"]=time.monotonic()-t
         budget.check();stage_offset=len(manager.selected_stages)
         t=time.monotonic()
-        with client_for(arm,install,manager,res,live_out/"wire",budget) as client:
+        with client_for(arm,install,manager,res,snapshot,live_out/"wire",budget) as client:
             # Same production visual/acoustic provider; the resource object is
             # only the existing equal-role selector for same-client vision.
             # Candidate execution identity is supplied by BasaltClient.
@@ -513,7 +539,8 @@ def admit(args):
                 results[1]["native_history"]["reused"]>0,
             "binding_budget_observed":len(results)==3 and
                 results[2]["controls"]["effective_cap_basis"]=="native_clamp_log" and
-                results[2]["controls"]["budget_reached_tokens"] is not None})
+                results[2]["controls"]["budget_reached_tokens"]==
+                    results[2]["controls"]["effective_thinking_cap"]})
     print(json.dumps({"admission":str(root/"admission.json"),
                       "sha256":probe.file_digest(root/"admission.json")}))
 
@@ -529,7 +556,7 @@ def validate_release(plan,admission,release,plan_sha,admission_sha):
     require(release["criteria"]=={"quality_cost_ceiling_ratio":1.25,
                                   "efficiency_max_ratio":0.8,
                                   "hard_integrity_required":True},"prospective criteria changed")
-    require(admission["source"]==plan["source"] and admission["basalt_identity"]==plan["runtime"]["basalt_identity"]
+    require(admission.get("schema")=="nemovox-basalt-targeted-admission/v1" and admission["source"]==plan["source"] and admission["basalt_identity"]==plan["runtime"]["basalt_identity"]
             and admission["cache_hit_observed"] is True and admission["binding_budget_observed"] is True
             and admission["budget"]["failed"] is None and admission["budget"]["posts"]==3,
             "targeted admission not accepted")
@@ -546,22 +573,25 @@ def run(args):
     validate_release(plan,admission,release,args.plan_sha256,args.admission_sha256)
     records=plan["inventory"]["records"];validate_records(records)
     require(plan["matrix"]==matrix(records),"sealed matrix changed")
-    install=install_for(args)
-    require(runtime_binding(args,install)==plan["runtime"],"frozen serving identity drift")
+    admission_start=time.monotonic()
+    install=install_for(args);resources=resources_for(args)
+    require(runtime_binding(args,install,resources)==plan["runtime"],"frozen serving identity drift")
     by_id={r["id"]:r for r in records}
-    # Validate all originals before first scored inference; do not discover
-    # a missing case after partially observing arm results.
-    for record in records:admit_record(record)
+    # Validate all originals once before scored inference; reuse admitted
+    # bytes/snapshots, not asymmetric full model hashing in timed cells.
+    prepared={record["id"]:admit_record(record) for record in records}
+    admission_wall_s=time.monotonic()-admission_start
     root=new_root(args.output)
     probe.write(root/"release-binding.json",{"plan_sha256":args.plan_sha256,
         "admission_sha256":args.admission_sha256,"release_sha256":args.release_sha256,
-        "source":identity,"matrix":plan["matrix"]})
+        "source":identity,"matrix":plan["matrix"],"preflight_authentication_wall_s":admission_wall_s})
     results=[];start=time.monotonic();deadline=start+LIMITS["campaign_seconds"]
     try:
         for cell in plan["matrix"]:
             require(time.monotonic()<deadline,"campaign deadline")
             result=run_cell(args,install,by_id[cell["recording"]],cell["arm"],
-                root/(cell["recording"]+"-"+cell["arm"]),deadline)
+                root/(cell["recording"]+"-"+cell["arm"]),deadline,resources,
+                prepared[cell["recording"]],plan["runtime"])
             results.append(result)
     finally:
         probe.write(root/"campaign.json",{"completed_cells":results,"planned_cells":plan["matrix"],

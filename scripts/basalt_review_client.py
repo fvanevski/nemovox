@@ -88,7 +88,26 @@ class Install:
         reference=probe.config_for(pack,18081)
         require(probe.digest(probe.canonical(reference)+b"\n")==PHASE_A_CONFIG,
                 "Phase A configuration drift")
-        receipt={"schema":"nemovox-basalt-research-install/v1","source":SOURCE,"tree":TREE,
+        # Bind actual shipped/installed expert profiles rather than treating
+        # a binary digest as proof of ancillary inputs. No pack conversion.
+        profiles=root/"data/profiles"
+        require(profiles.is_dir(),"expert profile root unavailable")
+        for path in sorted(profiles.glob("*.prof")):
+            resolved=path.resolve(strict=True)
+            require(resolved.is_relative_to(root) and resolved.is_file(),"unsafe profile locator")
+            before=probe.stat_identity(resolved)
+            sha=probe.file_digest(resolved)
+            require(before==probe.stat_identity(resolved),"profile drift")
+            files["profile:"+path.name]={"locator":str(path),"path":str(resolved),"sha256":sha,"stat":before}
+        require(any(k.startswith("profile:qwen4") for k in files),"Qwen4 profile inventory")
+        packages=json.loads(subprocess.check_output([str(python),"-I","-c",
+            "import importlib.metadata as m,json; print(json.dumps({d.metadata['Name']:d.version for d in m.distributions()},sort_keys=True))"],
+            text=True,timeout=30))
+        expected_packages={"Jinja2":"3.1.6","MarkupSafe":"3.0.3","numpy":"2.5.3","pillow":"12.3.0",
+                           "psutil":"7.2.2","regex":"2026.9.10","safetensors":"0.8.0","PyYAML":"6.0.3"}
+        lower={k.lower():v for k,v in packages.items()}
+        require(all(lower.get(k.lower())==v for k,v in expected_packages.items()),"Basalt dependency drift")
+        receipt={"schema":"nemovox-basalt-research-install/v1","packages":packages,,"source":SOURCE,"tree":TREE,
                  "files":{n:{"sha256":v["sha256"],"bytes":v["stat"]["bytes"]}
                           for n,v in files.items()},"config":cfg,
                  "python":str(python),"root":str(root),"lock":str(lock),
@@ -107,6 +126,13 @@ class Install:
             require(git(self.root,"rev-parse","HEAD")==SOURCE and
                     not git(self.root,"status","--porcelain","--untracked-files=no"),
                     "Basalt source drift")
+            require({p.name for p in (self.root/"data/profiles").glob("*.prof")}==
+                    {k.split(":",1)[1] for k in self.files if k.startswith("profile:")},
+                    "expert profile inventory drift")
+            packages=json.loads(subprocess.check_output([str(self.python),"-I","-c",
+                "import importlib.metadata as m,json; print(json.dumps({d.metadata['Name']:d.version for d in m.distributions()},sort_keys=True))"],
+                text=True,timeout=30))
+            require(packages==self.receipt["packages"],"Basalt dependency inventory drift")
 
 
 class Budget:
@@ -171,6 +197,7 @@ def correlate(before,after,wire,cap,start,end):
     require(row["path"]=="/v1/messages" and row["slot"]==0 and
             isinstance(row["time"],(int,float)) and start-2<=row["time"]<=end+2,
             "native request route/time")
+    require("cache_read_input_tokens" in wire["usage"],"explicit cached usage required")
     summary,text=probe.normalize("messages",wire)
     for key,native,wire_count in (
         ("prompt",row["prompt_tokens"],summary["prompt_tokens"]),
@@ -198,9 +225,11 @@ def log_projection(data,native,cap,budget,*,admission=False):
     if clamp:
         require(admission and int(clamp[0][1])==cap and 0<int(clamp[0][0])<budget,
                 "unapproved thinking budget clamp")
+    effective=int(clamp[0][0]) if clamp else budget
     if budget==0:require(not clamp and not reached,"disabled thinking had active budget event")
+    if reached:require(0<int(reached[0])<=effective,"native reasoning budget overflow")
     return {"requested_thinking_budget":budget,
-            "effective_thinking_cap":int(clamp[0][0]) if clamp else budget,
+            "effective_thinking_cap":effective,
             "effective_cap_basis":"native_clamp_log" if clamp else "explicit_request_no_clamp_observed",
             "budget_reached_tokens":int(reached[0]) if reached else None,
             "native_thinking_tokens":None}
@@ -374,15 +403,26 @@ class BasaltClient:
         started=time.time();mono=time.monotonic()
         probe.write(root/"attempt.json",{"client_request_id":request_id,"request_sha256":probe.digest(raw),
                     "started_epoch":started,"cap":cap,"thinking":budget,"session":self._serial})
-        response=self._http.post("/v1/messages",content=raw,
+        data=bytearray();status=None
+        try:
+            with self._http.stream("POST","/v1/messages",content=raw,
                 headers={"Content-Type":"application/json","x-client-request-id":request_id},
-                timeout=min(600.,max(.1,self.budget.deadline-time.monotonic())))
-        probe.write(root/"response.json",response.content)
-        probe.write(root/"http.json",{"status":response.status_code,"wall_s":time.monotonic()-mono,
-                    "response_sha256":probe.digest(response.content)})
+                timeout=min(600.,max(.1,self.budget.deadline-time.monotonic()))) as response:
+                status=response.status_code
+                for chunk in response.iter_bytes():
+                    require(len(data)+len(chunk)<=MAX_RESPONSE,"native response bound exceeded")
+                    data.extend(chunk)
+        except BaseException as exc:
+            probe.write(root/"partial-response",bytes(data))
+            probe.write(root/"transport-failure.json",{"status":status,"error":type(exc).__name__,
+                "outcome":"UNKNOWN_NO_REPLAY","partial_sha256":probe.digest(data)})
+            raise
+        probe.write(root/"response.json",bytes(data))
+        probe.write(root/"http.json",{"status":status,"wall_s":time.monotonic()-mono,
+                    "response_sha256":probe.digest(data)})
         self._guard()
-        require(response.status_code==200 and len(response.content)<=MAX_RESPONSE,"native request failed")
-        wire=json.loads(response.content,object_pairs_hook=probe.unique)
+        require(status==200,"native request failed")
+        wire=json.loads(data,object_pairs_hook=probe.unique)
         after=self._metrics(root/"after.json")
         summary,text,native=correlate(before,after,wire,cap,started,time.time())
         after_stat=log.stat()
@@ -395,7 +435,7 @@ class BasaltClient:
         thoughts="".join(b["thinking"] for b in wire["content"] if b["type"]=="thinking")
         if not budget:require(not thoughts,"disabled thinking emitted text")
         result={"max_tokens":cap,"stop_reason":summary["stop"],"response_id":wire["id"],
-                "usage":wire["usage"],"native_history":native,"response_sha256":probe.digest(response.content),
+                "usage":wire["usage"],"native_history":native,"response_sha256":probe.digest(data),
                 "request_sha256":probe.digest(raw),"receipt_path":str(root),"controls":controls,
                 "thinking_budget_sent":budget,"reasoning_effort_sent":body["output_config"].get("effort","none"),
                 "response_format_sent":True,"wall_s":time.monotonic()-mono}
