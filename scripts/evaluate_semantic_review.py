@@ -411,6 +411,14 @@ def replay_comparisons(contract, checkpoint):
             if (actual is None or stored["source_text"] != actual["source_text"]
                     or stored["machine_translation"] != actual["machine_translated_text"]):
                 raise ValueError("Comparison source/primary binding mismatch")
+            # Match the production _entry projection, including read-only
+            # context rows and explicit unavailable (null) source metadata.
+            # Absent wire fields cannot authenticate an observed null.
+            source_binding = {"speaker": actual.get("speaker_id") or actual.get("global_speaker_id"),
+                              "start": actual.get("source_start"), "end": actual.get("source_end")}
+            if any(field not in stored or stored[field] != value
+                   for field, value in source_binding.items()):
+                raise ValueError("Comparison speaker/timing binding mismatch")
             if mid not in members:
                 continue
             item = record["entries"].get(mid)
@@ -451,8 +459,8 @@ def replay_comparisons(contract, checkpoint):
                         or passage.get("verdict") != decision):
                     raise ValueError("Atomic passage receipt mismatch")
             allocation.append({"id": mid, "source_text": actual["source_text"],
-                "speaker_id": actual.get("speaker_id", actual.get("global_speaker_id")),
-                "source_start": actual.get("source_start"), "source_end": actual.get("source_end"),
+                "speaker_id": source_binding["speaker"],
+                "source_start": source_binding["start"], "source_end": source_binding["end"],
                 "source_fields_present": [field for field in ("speaker_id", "global_speaker_id",
                     "source_start", "source_end") if field in actual],
                 "primary": original, "proposal": proposal, "selected": selected,

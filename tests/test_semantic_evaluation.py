@@ -212,6 +212,8 @@ def comparison_fixture(atomic=False):
     payload = {"ordered_passage": [{"key": key, "atomic": atomic,
         "constituents": [{"utterance_id": r["id"], "source_text": r["source_text"],
                           "machine_translation": r["machine_translated_text"],
+                          "speaker": r.get("speaker_id") or r.get("global_speaker_id"),
+                          "start": r.get("source_start"), "end": r.get("source_end"),
                           "proposed_translation": r["translated_text"]} for r in rows]}]}
     response = [{"finish_reason": "stop", "message": {"content":
         json.dumps({"decisions": {key: assessment("proposal", "Source-supported correction.")}})}}]
@@ -304,3 +306,85 @@ def test_replay_comparison_reports_rows_without_final_reference():
     assert result["rows_without_final_comparison_reference"] == [{
         "id": extra["id"], "status": extra["translation_review_status"],
         "comparison_state": "no_final_contract_reference"}]
+
+
+def test_replay_comparison_rejects_speaker_timing_drift_in_owned_and_context_rows():
+    import json
+    import pytest
+    from nvidia_transcribe.recording_context import digest
+    from scripts.evaluate_semantic_review import replay_comparisons
+
+    contract, checkpoint = comparison_fixture(True)
+    context = row(2, "三", "Three.", "Three.", 4, 5)
+    context["translation_review_status"] = "unchanged"
+    contract["utterances"].append(context)
+    wrapped = checkpoint["records"]["batch"]
+    record = wrapped["record"]
+    old_ref, = record["requests"]
+    request = record["requests"].pop(old_ref)
+    payload = json.loads(request["messages"][-1]["content"])
+    payload["ordered_passage"].append({"context_only": True, "row": {
+        "utterance_id": context["id"], "source_text": context["source_text"],
+        "machine_translation": context["machine_translated_text"],
+        "proposed_translation": context["translated_text"], "speaker": "S01",
+        "start": 4, "end": 5}})
+    request["messages"][-1]["content"] = json.dumps(payload)
+    ref = digest(request)
+    record["requests"][ref] = request
+    for item in record["entries"].values():
+        item["comparison_request_sha256"] = ref
+    for r in contract["utterances"][:2]:
+        r["translation_review_comparison_request_sha256"] = ref
+    wrapped["sha256"] = digest(record)
+    assert replay_comparisons(contract, checkpoint)["decision_count"] == 1
+
+    for index in (0, 1, 2):
+        for field, value in (("speaker_id", "S09"), ("source_start", 50), ("source_end", 60)):
+            altered = deepcopy(contract)
+            altered["utterances"][index][field] = value
+            with pytest.raises(ValueError, match="speaker/timing binding"):
+                replay_comparisons(altered, checkpoint)
+
+    # The production request uses a truthy local speaker or the global one.
+    fallback = deepcopy(contract)
+    fallback["utterances"][0].update(speaker_id=None, global_speaker_id="S01")
+    assert replay_comparisons(fallback, checkpoint)["decisions"][0]["allocation"][0]["speaker_id"] == "S01"
+
+
+def test_replay_comparison_distinguishes_explicit_unknown_from_absent_wire_metadata():
+    import json
+    import pytest
+    from nvidia_transcribe.recording_context import digest
+    from scripts.evaluate_semantic_review import replay_comparisons
+
+    contract, checkpoint = comparison_fixture()
+    row = contract["utterances"][0]
+    row.update(speaker_id=None, source_start=None, source_end=None)
+    wrapped = checkpoint["records"]["batch"]
+    record = wrapped["record"]
+    old_ref, = record["requests"]
+    request = record["requests"].pop(old_ref)
+    payload = json.loads(request["messages"][-1]["content"])
+    stored = payload["ordered_passage"][0]["constituents"][0]
+    stored.update(speaker=None, start=None, end=None)
+
+    def bind():
+        request["messages"][-1]["content"] = json.dumps(payload)
+        record["requests"].clear()
+        ref = digest(request)
+        record["requests"][ref] = request
+        record["entries"][row["id"]]["comparison_request_sha256"] = ref
+        row["translation_review_comparison_request_sha256"] = ref
+        wrapped["sha256"] = digest(record)
+
+    bind()
+    allocation = replay_comparisons(contract, checkpoint)["decisions"][0]["allocation"][0]
+    assert allocation["speaker_id"] is None
+    assert allocation["source_start"] is None
+    assert allocation["source_end"] is None
+    for field in ("speaker", "start", "end"):
+        stored.pop(field)
+        bind()
+        with pytest.raises(ValueError, match="speaker/timing binding"):
+            replay_comparisons(contract, checkpoint)
+        stored[field] = None
