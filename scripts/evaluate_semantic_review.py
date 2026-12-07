@@ -697,6 +697,12 @@ def main(argv=None):
         assessment.add_argument("--"+name, required=True)
     bundle=sub.add_parser("verify-foundation", help="Verify a private evidence bundle byte inventory")
     bundle.add_argument("--bundle", required=True)
+    diagnostic=sub.add_parser("diagnose-comparison-order", help="Preflight or explicitly execute the frozen exposed A/B diagnostic")
+    for name in ("fr-bundle","ja-bundle","source-root","expected-commit","output"):
+        diagnostic.add_argument("--"+name, required=True)
+    diagnostic.add_argument("--model-resources")
+    diagnostic.add_argument("--review-resource")
+    diagnostic.add_argument("--execute", action="store_true")
     order=sub.add_parser("prepare-comparison-order", help="Authenticate retained comparison order and freeze matched diagnostic inputs without inference")
     for name in ("contract", "contract-sha256", "checkpoint", "checkpoint-sha256",
                  "source-root", "expected-commit", "output"):
@@ -710,6 +716,11 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if args.command=="audit":
         return audit_public(args)
+    if args.command=="diagnose-comparison-order":
+        if args.execute and not args.model_resources:
+            parser.error("--execute requires --model-resources")
+        from scripts.comparison_order_diagnostic import run_public
+        return run_public(args)
     if args.command=="prepare-comparison-order":
         from scripts.semantic_evidence import prepare_comparison_order_public
         return prepare_comparison_order_public(args)
