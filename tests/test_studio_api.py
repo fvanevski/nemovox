@@ -948,3 +948,19 @@ def test_mutation_preflight_origin_and_host_admission(client):
     assert denied.status_code == 400
     assert "access-control-allow-origin" not in denied.headers
     assert c.options("/api/media/upload", headers={**headers, "Host": "rebind.evil.example"}).status_code == 400
+
+
+def test_upload_declared_envelope_limit_precedes_multipart(client, monkeypatch):
+    c, _, _, settings = client
+    monkeypatch.setattr("nvidia_transcribe.studio_api.MAX_UPLOAD_ENVELOPE_BYTES", 10)
+    response = c.post("/api/media/upload", content=b"not multipart",
+                      headers={"Content-Length": "11", "Content-Type": "multipart/form-data"})
+    assert response.status_code == 413
+    assert list(settings.upload_root.iterdir()) == []
+
+
+def test_upload_malformed_declared_length(client):
+    c, _, _, settings = client
+    response = c.post("/api/media/upload", content=b"x", headers={"Content-Length": "-1"})
+    assert response.status_code == 400
+    assert list(settings.upload_root.iterdir()) == []

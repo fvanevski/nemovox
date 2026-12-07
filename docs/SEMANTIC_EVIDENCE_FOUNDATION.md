@@ -34,3 +34,37 @@ This first projection reconstructs final-contract-bound comparator decisions usi
 - Document model-specific runtime smoke prerequisites and commands; do not load models/download weights or change services merely to qualify offline replay.
 
 No new scored inference, merge, deployment, deletion or default promotion is authorized by this foundation work.
+
+
+## Full offline foundation bundle
+
+The existing driver also exposes `export-foundation`. Supply current native translated contract and review checkpoint, each with explicit SHA-256. Optional MT checkpoint, render metadata, and emitted SRT/ASS each require their own paired hash. Use a new directory outside Git under a private parent. The exporter never opens media or starts inference.
+
+```sh
+PYTHONPATH=src:. python -m scripts.evaluate_semantic_review export-foundation \
+  --contract "$CONTRACT" --contract-sha256 "$CONTRACT_SHA256" \
+  --checkpoint "$CHECKPOINT" --checkpoint-sha256 "$CHECKPOINT_SHA256" \
+  --mt-checkpoint "$MT_CHECKPOINT" --mt-checkpoint-sha256 "$MT_CHECKPOINT_SHA256" \
+  --metadata "$METADATA" --metadata-sha256 "$METADATA_SHA256" \
+  --srt "$SRT" --srt-sha256 "$SRT_SHA256" \
+  --ass "$ASS" --ass-sha256 "$ASS_SHA256" --output "$PRIVATE_BUNDLE"
+```
+
+Omit an optional path/hash pair when unavailable, not a fabricated empty file. The directory and files are exclusive, mode 0700/0600. Its manifest enumerates payload paths, byte sizes and SHA-256 (not the manifest itself). Inspect private originals before any transfer; do not publish raw evidence, credentials, private paths, media or model assets to GitHub. Retained originals include exact request/schema/response evidence. Only transfer the explicit bounded private bundle through a private channel; GitHub may receive sanitized aggregates. Inputs are frozen by exact byte hash, not guessed fields. Overlay-modified contracts are rejected for native decision attribution; use their actual pre-overlay originals.
+
+MT report uses production validators and retains all actual current batch receipts, required and connected owner attempts. The checkpoint is necessary to count failed optional connected candidates; contract-only success records cannot establish their terminal causes. Physical event reconciliation checks metadata owner membership, effective timing, selected-unit identity, emitted text/timing/style and count; absent formats and missing bytes are explicit. Ordinary render metadata does not hash its original input, so a new manifest is not proof of historical contemporaneity; supply authenticated run provenance separately. No pixel/layout-equivalence or independent semantic truth claim.
+
+`assessment-cases.json` contains source and blinded A/B alternatives, not the model verdict or mapping. Use only this file initially for independent source-relative labels, providing separately authenticated source context/acoustic evidence as required. Labels are a separate JSON document: schema `nemovox-private-assessment-labels/v1`, cases_sha256 (exact file hash), labels array containing case_id, A/B grade (adequate/material_defect/critical_defect/uncertain/unavailable), source_assessment (supported/uncertain/unavailable), first_demonstrated_boundary (source/primary_mt/proposal/comparison_elicitation/comparison_discrimination/selection/delivery/none/unresolved), exposure (development/independent/unknown), rationale and competing_explanations array. Unlabeled cases remain explicit. Use unresolved when causal attribution is not supported.
+
+```sh
+PYTHONPATH=src:. python -m scripts.evaluate_semantic_review assess-foundation \
+  --cases "$CASES" --cases-sha256 "$CASES_SHA256" \
+  --evidence "$EVIDENCE" --evidence-sha256 "$EVIDENCE_SHA256" \
+  --labels "$LABELS" --labels-sha256 "$LABELS_SHA256" --output "$ASSESSMENT_OUTPUT"
+```
+
+The meaning-priority screen reuses the same stored validated findings, assumes all meaning contrasts potentially material (current schema lacks materiality), and nominates a readability repair rather than admitting delivery. It is diagnostic only. No production selection change, no model-generated labels, no label leakage into generation, no claim of actual quality improvement or full downstream policy replay.
+
+## Security disposition
+
+Host and browser mutation controls precede route/body admission. Declared multipart request envelope above the file cap plus 1 MiB is rejected before parsing; the route independently caps actual copied media bytes. This does not yet bound unknown-length/chunked multipart parser spool, concurrent authorized local uploads, or aggregate retained storage. No automatic cleanup or storage quota is authorized. Native local clients remain trusted and must send the guard header. URL checks validate the initial public address and correct scheme-default port; yt-dlp can still re-resolve, redirect, or acquire extractor-dependent destinations. Egress enforcement for every downloader connection requires an explicit network isolation/transport design and is a separate residual, not fixed by the browser guard. Do not claim safe LAN/public access. Preserve remote media support; no speculative disabling of an existing feature.

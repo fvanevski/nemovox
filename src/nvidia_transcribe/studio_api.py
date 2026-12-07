@@ -52,6 +52,7 @@ AUDIO_EXTENSIONS = {".wav", ".flac", ".mp3", ".m4a", ".ogg", ".opus", ".aac"}
 MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
 JOB_ID = re.compile(r"^[a-f0-9]{32}$")
 MAX_UPLOAD_BYTES = 4 * 1024 ** 3
+MAX_UPLOAD_ENVELOPE_BYTES = MAX_UPLOAD_BYTES + 1024 ** 2  # bounded multipart overhead
 STUDIO_DEV_ORIGINS = ("http://127.0.0.1:5173", "http://localhost:5173")
 STUDIO_MUTATION_HEADER = "X-Nemovox-Request"
 
@@ -84,6 +85,16 @@ class StudioRequestGuard:
                 )
                 await response(scope, receive, send)
                 return
+        if (scope["type"] == "http" and scope["method"] == "POST"
+                and scope["path"] == "/api/media/upload"):
+            lengths = Headers(scope=scope).getlist("content-length")
+            if lengths:
+                if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdecimal():
+                    await JSONResponse({"detail": "Invalid upload length."}, status_code=400)(scope, receive, send)
+                    return
+                if len(lengths[0]) > 20 or int(lengths[0]) > MAX_UPLOAD_ENVELOPE_BYTES:
+                    await JSONResponse({"detail": "Media upload envelope exceeds limit."}, status_code=413)(scope, receive, send)
+                    return
         await self.app(scope, receive, send)
 
 
@@ -121,7 +132,7 @@ def _remote_url(url: str) -> str:
     if host == "localhost" or host.endswith(".local") or host.endswith(".localhost"):
         raise ValueError("Local/private network URLs are not supported.")
     try:
-        addresses = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+        addresses = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
         if not addresses:
             raise ValueError("Could not resolve media host.")
         for entry in addresses:

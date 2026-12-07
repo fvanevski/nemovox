@@ -1,0 +1,439 @@
+"""Offline private evidence projection for the existing semantic evaluation driver.
+
+No model requests, source mutation, production policy changes or linguistic
+ground-truth claims. The native contract and retained receipts are authoritative;
+these projections are diagnostic, not replacement contracts.
+"""
+from collections import Counter
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+
+from nvidia_transcribe import connected_units, specialist_translation as mt
+from nvidia_transcribe import subtitles
+from nvidia_transcribe.review_execution import comparison_ownership, evaluate_findings
+from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.subtitle_pipeline import validate_deferred_review
+
+SCHEMA = "nemovox-private-foundation/v1"
+CASE_SCHEMA = "nemovox-private-assessment-cases/v1"
+LABEL_SCHEMA = "nemovox-private-assessment-labels/v1"
+BOUNDARIES = ("source", "primary_mt", "proposal", "comparison_elicitation",
+              "comparison_discrimination", "selection", "delivery", "none", "unresolved")
+GRADES = ("adequate", "material_defect", "critical_defect", "uncertain", "unavailable")
+
+
+def frozen(path, expected):
+    if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ValueError("Explicit SHA-256 required")
+    data = Path(path).read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError("Frozen input digest mismatch")
+    return data
+
+
+def optional_input(args, name):
+    path = getattr(args, name)
+    expected = getattr(args, name + "_sha256")
+    if bool(path) != bool(expected):
+        raise ValueError("Path and digest must be supplied together: " + name)
+    return frozen(path, expected) if path else None
+
+
+def choice_screen(decision):
+    """Diagnostic counterfactual on the same findings, not a new verdict.
+
+    Current findings have no materiality field. Treat ALL meaning differences
+    as potentially material for this screen. Do not authorize delivery or
+    bypass a downstream veto. A readability regression nominates a repair.
+    """
+    item = {k: decision[k] for k in ("findings", "reason")}
+    baseline = evaluate_findings(item)["choice"]
+    if baseline != decision["replayed_choice"]:
+        raise ValueError("Stored baseline choice mismatch")
+    findings = item["findings"]
+    gain = [f for f in findings if f["original"] != f["proposal"] and f["proposal"] == "supported"]
+    loss = [f for f in findings if f["original"] != f["proposal"] and f["proposal"] != "supported"]
+    meaning_gain = any(f["dimension"] == "meaning" for f in gain)
+    meaning_loss = any(f["dimension"] == "meaning" for f in loss)
+    readability_loss = any(f["dimension"] == "readability" for f in loss)
+    choice = ("repair_candidate" if readability_loss else "proposal") if meaning_gain and not meaning_loss else baseline
+    return {"strict_dominance": baseline, "meaning_priority_screen": choice,
+            "materiality_assumption": "all_meaning_changes_potentially_material",
+            "meaning_gain": meaning_gain, "meaning_regression_or_uncertainty": meaning_loss,
+            "readability_regression_or_uncertainty": readability_loss,
+            "production_admission": False}
+
+
+def mt_inventory(contract, checkpoint):
+    """Validate current MT receipts, including optional failures in the cache.
+
+    Only cache entries with current signature, exact owner/source binding and
+    batch membership in the retained contract are attributed to this run.
+    Historical stale entries are excluded rather than counted as failures.
+    """
+    rows, summary = contract["utterances"], contract["translation"]
+    if summary.get("backend") != "specialist":
+        raise ValueError("Expected selected specialist MT")
+    if summary.get("status") == "bypassed_same_language":
+        return {"state": "not_applicable_same_language", "owners": []}
+    mt.validate_translated_rows(rows, summary)
+    retained = summary["retained_batch_receipts"]
+    expected = {}
+    for row in rows:
+        uid = connected_units.uid(row)
+        expected[uid] = ("required", mt.source_binding(row), row["mt_receipt"])
+        candidate = row.get("translation_unit_candidate")
+        if candidate:
+            cid = candidate["candidate_id"]
+            expected[cid] = ("connected", candidate["mt_receipt"]["binding"], candidate["mt_receipt"])
+    # Failed optional candidates do not appear in rows; bind against the
+    # exact current source nomination and the retained batch row digest.
+    groups = {tuple(connected_units.uid(r) for r in g): g for g in connected_units.nominate(rows)}
+    owners = {}
+    excluded = 0
+    if checkpoint is not None:
+        if (checkpoint.get("schema") != mt.SCHEMA
+                or checkpoint.get("signature") != summary["configuration_sha256"]
+                or not isinstance(checkpoint.get("items"), dict)):
+            raise ValueError("MT checkpoint schema/signature mismatch")
+        for key, entry in checkpoint["items"].items():
+            req = entry["request"]
+            uid, = [r["id"] for r in req["owners"]]
+            if key != mt.digest({"signature": checkpoint["signature"], "request": req, "binding": entry["binding"]}):
+                raise ValueError("MT checkpoint key mismatch")
+            attempts = entry["attempts"]
+            if not attempts or not all(v["runtime"]["batch_sha256"] in retained for v in attempts):
+                excluded += 1
+                continue
+            if uid in expected:
+                kind, binding, original = expected[uid]
+                if entry != original:
+                    raise ValueError("MT checkpoint/contract receipt mismatch")
+            else:
+                binding = entry["binding"]
+                if binding.get("schema") != connected_units.SCHEMA:
+                    excluded += 1
+                    continue
+                members = tuple(r["id"] for r in binding["constituents"])
+                group = groups.get(members)
+                if group is None:
+                    raise ValueError("Unbound retained connected hypothesis")
+                correct = connected_units.request_record(group, binding["context_examples"])
+                if (binding != correct or uid != correct["candidate_id"]
+                        or req != mt.make_request(uid, correct["joint_input"], summary["lang_pair"], correct["context_examples"])):
+                    raise ValueError("Connected checkpoint ownership mismatch")
+                kind = "connected"
+            if uid in owners:
+                raise ValueError("Duplicate retained MT owner")
+            selected = mt.validate_entry({"id": uid, "request": req, "binding": binding}, entry)
+            for attempt in attempts:
+                rt = attempt["runtime"]
+                batch = retained[rt["batch_sha256"]]
+                if (checkpoint["batches"].get(rt["batch_sha256"]) != batch
+                        or mt.batch_receipt(attempt["adapter"], batch) != rt
+                        or batch["row_sha256_by_id"].get(uid) != mt.digest(attempt["native"])):
+                    raise ValueError("MT retained checkpoint batch binding mismatch")
+            if uid not in expected and selected is not None:
+                raise ValueError("Successful connected MT receipt absent from contract")
+            owners[uid] = {"id": uid, "kind": kind, "receipt": entry,
+                           "terminal_state": attempts[-1]["native"]["state"]}
+        if not set(expected) <= set(owners):
+            raise ValueError("Missing current MT checkpoint owners")
+        missing_optional = summary["connected_candidates_unavailable"]
+        observed_optional = sum(r["kind"] == "connected" and r["terminal_state"] != "succeeded" for r in owners.values())
+        if missing_optional != observed_optional:
+            raise ValueError("Connected failure accounting mismatch")
+    else:
+        for uid, (kind, _, entry) in expected.items():
+            owners[uid] = {"id": uid, "kind": kind, "receipt": entry,
+                           "terminal_state": entry["attempts"][-1]["native"]["state"]}
+    counts = Counter((r["kind"], a["adapter"], a["native"]["state"])
+                     for r in owners.values() for a in r["receipt"]["attempts"])
+    return {"state": "validated_with_checkpoint" if checkpoint is not None else "validated_contract_only",
+            "owners": list(owners.values()), "retained_batch_receipts": retained,
+            "attempt_counts": [{"kind": k, "adapter": a, "state": s, "count": n}
+                               for (k, a, s), n in sorted(counts.items())],
+            "excluded_checkpoint_entries": excluded if checkpoint is not None else None,
+            "unavailable_connected_reported": summary["connected_candidates_unavailable"],
+            "unavailable_connected_receipts_observed": checkpoint is not None}
+
+
+def physical_events(data, fmt):
+    """Parse generated SRT/ASS physical records without guessing speaker or text."""
+    content = data.decode("utf-8")
+    if fmt == "srt":
+        events = []
+        for index, block in enumerate(re.split(r"\n\s*\n", content.strip()), 1):
+            if not block:
+                continue
+            lines = block.splitlines()
+            if len(lines) < 3 or lines[0] != str(index):
+                raise ValueError("Malformed physical SRT")
+            start, end = lines[1].split(" --> ")
+            events.append((start, end, None, None, " ".join(" ".join(lines[2:]).split())))
+        return events
+    events = []
+    for line in content.splitlines():
+        if not line.startswith("Dialogue: "):
+            continue
+        layer, start, end, style, _, _, _, _, _, text = line[10:].split(",", 9)
+        position = re.match(r"^\{\\an5\\pos\((\d+),(\d+)\)\}", text)
+        if position:
+            text = text[position.end():]
+        # Invert only the renderer's escape vocabulary; preserve literal backslashes.
+        text = re.sub(r"\\(\\|N|\{|\})", lambda m: " " if m[1] == "N" else m[1], text)
+        events.append((start, end, int(layer), style, " ".join(text.split())))
+    return events
+
+
+def render_inventory(contract, metadata, files):
+    """Reconcile each emitted physical event with the metadata's owner lineage.
+
+    Ordinary metadata does not hash the original contract or physical files.
+    The supplied frozen hashes bind this evidence packet; they do not prove
+    historical contemporaneity by themselves. No claim of pixel-level replay.
+    """
+    if metadata is None:
+        if files:
+            raise ValueError("Physical files require render metadata")
+        return {"state": "unavailable_no_metadata"}
+    if metadata.get("render_status") == "failed_no_renderable_dialogue":
+        state = "failed_no_renderable_dialogue"
+    elif metadata.get("render_status") == "rendered_with_review_errors":
+        state = "salvage_review_failed"
+    else:
+        state = "ordinary_render"
+    rows = {connected_units.uid(r): r for r in contract["utterances"]}
+    result = {}
+    if metadata["subtitles"]["total_input_utterances"] != len(rows):
+        raise ValueError("Render occurrence count mismatch")
+    expected_formats = {fmt for fmt in ("srt", "ass") if fmt in metadata["files"]}
+    if set(files) - expected_formats:
+        raise ValueError("Unexpected physical subtitle format")
+    for fmt, field in (("srt", "srt_cue_lineage"), ("ass", "cue_lineage")):
+        if fmt not in expected_formats:
+            result[fmt] = {"state": "not_requested"}
+            continue
+        lineage = metadata[field]
+        groups = {}
+        for item in lineage:
+            uid = item["occurrence_id"]
+            if uid not in rows or uid not in item["display_occurrence_ids"]:
+                raise ValueError("Unbound render occurrence")
+            if item["effective_event_interval"] != connected_units.interval(rows[uid]):
+                raise ValueError("Render occurrence interval mismatch")
+            unit = rows[uid].get("translation_unit")
+            if unit and (item["translation_unit_id"] != unit["unit_id"]
+                         or item["unit_occurrence_ids"] != [r["id"] for r in unit["constituents"]]):
+                raise ValueError("Render unit lineage mismatch")
+            groups.setdefault(item["display_event_id"], []).append(item)
+        expected = []
+        dispositions = Counter()
+        for event_id, members in groups.items():
+            first = members[0]
+            ids = first["display_occurrence_ids"]
+            if len(ids) != len(set(ids)) or set(ids) != {r["occurrence_id"] for r in members} or len(ids) != len(members):
+                raise ValueError("Incomplete physical event ownership")
+            shared = ("display_occurrence_ids", "disposition", "display_interval", "lane", "text", "ass_position")
+            if any(any(r[k] != first[k] for k in shared) for r in members):
+                raise ValueError("Conflicting physical event lineage")
+            disposition = first["disposition"]
+            if disposition not in ("displayed", "overflow", "unrenderable"):
+                raise ValueError("Unknown render disposition")
+            dispositions[disposition] += 1
+            if disposition != "displayed":
+                if first["display_interval"] is not None:
+                    raise ValueError("Nonemitted event carries display interval")
+                continue
+            start, end = first["display_interval"]
+            if not all(type(x) in (int, float) and math.isfinite(x) for x in (start, end)) or not 0 <= start < end:
+                raise ValueError("Invalid physical display interval")
+            stamp = subtitles._srt_timestamp if fmt == "srt" else subtitles._ass_timestamp
+            lane = first["lane"]
+            style = None if fmt == "srt" else ("Main" if first["ass_position"] is not None or lane == 0 else "Top" if lane == 1 else "TopAlt")
+            expected.append((start, event_id, (stamp(start), stamp(end), lane, style, " ".join(first["text"].split()))))
+        expected.sort(key=lambda x: (x[0], x[1]))
+        if len(expected) != metadata["subtitles"][fmt + "_displayed_cues"]:
+            raise ValueError("Physical event count mismatch")
+        observed = physical_events(files[fmt], fmt) if fmt in files else None
+        if observed is not None and observed != [e[2] for e in expected]:
+            raise ValueError("Physical subtitle text/timing/style mismatch")
+        result[fmt] = {"state": "physical_events_reconciled" if observed is not None else "metadata_only",
+                       "event_count": len(expected), "dispositions": dict(dispositions),
+                       "lineage": lineage, "sha256": hashlib.sha256(files[fmt]).hexdigest() if fmt in files else None}
+    return {"state": state, "formats": result,
+            "scope": "event_owner_text_timing_style_reconciliation_not_pixel_or_historical_origin_proof"}
+
+
+def occurrence_projection(contract, comparison):
+    compared = {r["id"] for d in comparison["decisions"] for r in d["allocation"]}
+    result = []
+    for row in contract["utterances"]:
+        uid = connected_units.uid(row)
+        status = row.get("translation_review_status")
+        fields = ("source_text", "source_start", "source_end", "speaker_id", "global_speaker_id",
+                  "machine_translated_text", "translation_reviewed_text", "translated_text",
+                  "translation_review_status", "translation_review_proposal_request_sha256",
+                  "translation_review_supplement_request_sha256", "translation_review_comparison_request_sha256",
+                  "translation_review_evidence", "translation_review_evidence_assessment",
+                  "translation_review_rejection_reason", "translation_review_budget_limited",
+                  "translation_unit", "mt_receipt_sha256")
+        observed = {k: row[k] for k in fields if k in row}
+        if uid in compared:
+            state = "compared"
+        elif isinstance(status, str) and status.startswith("review_deferred"):
+            state = "deferred"
+        elif isinstance(status, str) and status.startswith(("review_error", "review_invalid")):
+            state = "failed"
+        elif status in ("unchanged", "skipped_same_language"):
+            state = "no_comparison_required"
+        else:
+            state = "not_established"
+        result.append({"id": uid, "comparison_state": state, "observed": observed,
+                       "absent_fields": [k for k in fields if k not in row]})
+    return result
+
+
+def make_cases(contract, comparison):
+    """Separate alternatives/source from model findings and selection.
+    
+    Stable blinded A/B ordering is for assessor convenience, not a proof that
+    the assessor was independent or previously unexposed.
+    """
+    cases, mapping = [], {}
+    for decision in comparison["decisions"]:
+        allocation = decision["allocation"]
+        case_id = digest({"request": decision["request_sha256"], "owner": decision["owner"]})
+        swap = int(case_id[-1], 16) % 2
+        order = ("proposal", "primary") if swap else ("primary", "proposal")
+        cases.append({"case_id": case_id, "language": contract["source_language"],
+                      "source": [{"id": r["id"], "text": r["source_text"],
+                                  "speaker_id": r["speaker_id"], "start": r["source_start"], "end": r["source_end"]}
+                                 for r in allocation],
+                      "A": [r[order[0]] for r in allocation], "B": [r[order[1]] for r in allocation]})
+        mapping[case_id] = {"A": order[0], "B": order[1], "owner": decision["owner"],
+                            "request_sha256": decision["request_sha256"],
+                            "policy": choice_screen(decision)}
+    return {"schema": CASE_SCHEMA, "cases": cases}, mapping
+
+
+def assess(cases, mapping, labels, cases_sha256):
+    """Validate independent labels separately; no inference and no automatic causation."""
+    if (cases.get("schema") != CASE_SCHEMA or labels.get("schema") != LABEL_SCHEMA
+            or labels.get("cases_sha256") != cases_sha256):
+        raise ValueError("Assessment case binding mismatch")
+    ids = [r["case_id"] for r in cases["cases"]]
+    if len(ids) != len(set(ids)) or set(ids) != set(mapping):
+        raise ValueError("Case mapping mismatch")
+    seen = set()
+    counts = Counter()
+    results = []
+    for label in labels["labels"]:
+        cid = label["case_id"]
+        if cid not in mapping or cid in seen:
+            raise ValueError("Unknown or duplicate assessment case")
+        seen.add(cid)
+        if (label["A"] not in GRADES or label["B"] not in GRADES
+                or label["source_assessment"] not in ("supported", "uncertain", "unavailable")
+                or label["first_demonstrated_boundary"] not in BOUNDARIES
+                or label["exposure"] not in ("development", "independent", "unknown")
+                or not isinstance(label["rationale"], str) or not label["rationale"].strip()
+                or not isinstance(label["competing_explanations"], list)
+                or any(not isinstance(x, str) for x in label["competing_explanations"])):
+            raise ValueError("Invalid independent assessment label")
+        choices = mapping[cid]
+        grades = {choices[k]: label[k] for k in ("A", "B")}
+        counts[(label["exposure"], label["first_demonstrated_boundary"])] += 1
+        results.append({"case_id": cid, "grades": grades, "policy": choices["policy"], "label": label})
+    return {"schema": "nemovox-private-assessment-summary/v1", "labeled": len(seen),
+            "unlabeled_case_ids": sorted(set(ids) - seen), "results": results,
+            "boundary_counts": [{"exposure": e, "boundary": b, "count": n}
+                                for (e, b), n in sorted(counts.items())],
+            "scope": "assessor_reported_not_independently_authenticated_truth"}
+
+
+def private_bundle(output, documents, originals):
+    """Write only explicit files to a new private directory, with exact manifest.
+    
+    No media, model assets or directory recursion. No overwrite, no Git tree
+    destinations. A failed write leaves no successful manifest.
+    """
+    output = Path(output).absolute()
+    parent = output.parent.resolve(strict=True)
+    if any((p / ".git").exists() for p in (parent, *parent.parents)):
+        raise ValueError("Evidence output must be outside a Git checkout")
+    output = parent / output.name
+    output.mkdir(mode=0o700)
+    payloads = {name: json.dumps(doc, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8")
+                for name, doc in documents.items()}
+    payloads.update(originals)
+    inventory = []
+    for name, data in sorted(payloads.items()):
+        if Path(name).name != name:
+            raise ValueError("Invalid evidence member name")
+        with os.fdopen(os.open(output / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
+            stream.write(data)
+        inventory.append({"path": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    manifest = {"schema": SCHEMA, "privacy": "private", "files": inventory}
+    with os.fdopen(os.open(output / "manifest.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
+        json.dump(manifest, stream, indent=2)
+    return manifest
+
+
+def export_foundation(args):
+    from scripts.evaluate_semantic_review import admit_baseline_contract, replay_comparisons
+    inputs = {name: optional_input(args, name) for name in
+              ("contract", "checkpoint", "mt_checkpoint", "metadata", "srt", "ass")}
+    if inputs["contract"] is None or inputs["checkpoint"] is None:
+        raise ValueError("Translated contract and native checkpoint required")
+    contract = json.loads(inputs["contract"])
+    checkpoint = json.loads(inputs["checkpoint"])
+    if (contract.get("validation_overlay") or {}).get("status") == "applied":
+        raise ValueError("Use pre-overlay native contract for decision attribution")
+    admit_baseline_contract(contract)
+    review = contract["translation_review"]
+    if review["review_policy"]["wire_protocol"] != "basalt_messages":
+        raise ValueError("Expected selected native review contract")
+    connected_units.validate_selected_units(contract["utterances"],
+        require_complete=review.get("translation_unit_schema") == connected_units.SCHEMA)
+    validate_deferred_review(contract["utterances"], review, contract["translation"])
+    comparison = replay_comparisons(contract, checkpoint)
+    mt_report = mt_inventory(contract, json.loads(inputs["mt_checkpoint"]) if inputs["mt_checkpoint"] is not None else None)
+    render = render_inventory(contract, json.loads(inputs["metadata"]) if inputs["metadata"] is not None else None,
+                              {k: inputs[k] for k in ("srt", "ass") if inputs[k] is not None})
+    cases, mapping = make_cases(contract, comparison)
+    occurrences = occurrence_projection(contract, comparison)
+    report = {"schema": SCHEMA, "source_language": contract["source_language"],
+              "source": contract["source"], "review_status": review["status"],
+              "review_policy": review["review_policy"], "comparison": comparison,
+              "occurrences": occurrences, "mt": mt_report, "render": render,
+              "case_mapping": mapping,
+              "input_sha256": {k: hashlib.sha256(v).hexdigest() for k, v in inputs.items() if v is not None},
+              "absent_inputs": [k for k, v in inputs.items() if v is None],
+              "semantic_truth_assessed": False}
+    # Originals include exact request/schema/response and receipts even when
+    # no final decision exists. No filenames or paths from input are reused.
+    names = {"contract": "original-contract.json", "checkpoint": "original-review-checkpoint.json",
+             "mt_checkpoint": "original-mt-checkpoint.json", "metadata": "original-render-metadata.json",
+             "srt": "original.srt", "ass": "original.ass"}
+    private_bundle(args.output, {"decision-evidence.json": report, "assessment-cases.json": cases},
+                   {names[k]: v for k, v in inputs.items() if v is not None})
+    return 0
+
+
+def assess_public(args):
+    case_bytes = frozen(args.cases, args.cases_sha256)
+    evidence = json.loads(frozen(args.evidence, args.evidence_sha256))
+    labels = json.loads(frozen(args.labels, args.labels_sha256))
+    cases = json.loads(case_bytes)
+    # Recompute frozen alternatives/mapping from the original decision projection.
+    regenerated, mapping = make_cases({"source_language": evidence["source_language"]}, evidence["comparison"])
+    if regenerated != cases or mapping != evidence["case_mapping"]:
+        raise ValueError("Assessment projection does not match decision evidence")
+    report = assess(cases, mapping, labels, args.cases_sha256)
+    private_bundle(args.output, {"assessment-summary.json": report}, {})
+    return 0

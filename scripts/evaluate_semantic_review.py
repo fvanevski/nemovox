@@ -174,6 +174,12 @@ def request_audit(checkpoint, selected_ids):
                 raise ValueError("Review request digest mismatch in audit")
             payload = json.loads(request["messages"][-1]["content"])
             attempted.update(t["utterance_id"] for t in payload.get("target_utterances", []))
+            if (request["stage"] in ("comparison", "comparison_recovery") and "ordered_passage" in payload
+                    and request["schema"]):
+                # Context-only rows are not verdict owners. Use the production
+                # ownership contract, including failed comparison responses.
+                _, _, members = comparison_ownership(payload, request["schema"])
+                attempted.update(uid for group in members.values() for uid in group)
             decoded.append((key, request, payload))
         attempted = sorted(requested.intersection(attempted))
         if not attempted:
@@ -670,6 +676,16 @@ def main(argv=None):
     q=sub.add_parser("replay-comparisons", help="Reconstruct native comparator decisions from frozen private artifacts without inference")
     for name in ("checkpoint", "checkpoint-sha256", "contract", "contract-sha256", "output"):
         q.add_argument("--"+name, required=True)
+    foundation=sub.add_parser("export-foundation", help="Export frozen native evidence and separate assessment cases without inference")
+    for name in ("contract", "checkpoint", "mt-checkpoint", "metadata", "srt", "ass"):
+        foundation.add_argument("--"+name, required=name in ("contract", "checkpoint"))
+        foundation.add_argument("--"+name+"-sha256", required=name in ("contract", "checkpoint"))
+    foundation.add_argument("--output", required=True)
+    assessment=sub.add_parser("assess-foundation", help="Reconcile independently supplied labels with frozen evidence")
+    for name in ("cases", "evidence", "labels"):
+        assessment.add_argument("--"+name, required=True)
+        assessment.add_argument("--"+name+"-sha256", required=True)
+    assessment.add_argument("--output", required=True)
     p=sub.add_parser("replay-supplement", help="Execute one alternate geometry for an authenticated historical exhaustion")
     for name in ("checkpoint", "checkpoint-sha256", "request-sha256", "contract",
                  "contract-sha256", "source-root", "expected-commit", "model-resources", "output"):
@@ -682,6 +698,12 @@ def main(argv=None):
         return replay_supplement(args)
     if args.command=="replay-comparisons":
         return replay_comparisons_public(args)
+    if args.command=="export-foundation":
+        from scripts.semantic_evidence import export_foundation
+        return export_foundation(args)
+    if args.command=="assess-foundation":
+        from scripts.semantic_evidence import assess_public
+        return assess_public(args)
     return freeze(args) if args.command=="freeze" else run(args)
 
 
