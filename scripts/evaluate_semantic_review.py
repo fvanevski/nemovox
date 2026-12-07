@@ -697,6 +697,11 @@ def main(argv=None):
         assessment.add_argument("--"+name, required=True)
     bundle=sub.add_parser("verify-foundation", help="Verify a private evidence bundle byte inventory")
     bundle.add_argument("--bundle", required=True)
+    novel=sub.add_parser("prepare-novel-comparison", help="Freeze or prepare one novel recording per language without comparator execution")
+    for name in ("plan","plan-sha256","source-root","expected-commit","output"):
+        novel.add_argument("--"+name, required=True)
+    novel.add_argument("--model-resources")
+    novel.add_argument("--prepare", action="store_true")
     diagnostic=sub.add_parser("diagnose-comparison-order", help="Preflight or explicitly execute the frozen exposed A/B diagnostic")
     for name in ("fr-bundle","ja-bundle","source-root","expected-commit","output"):
         diagnostic.add_argument("--"+name, required=True)
@@ -716,6 +721,11 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if args.command=="audit":
         return audit_public(args)
+    if args.command=="prepare-novel-comparison":
+        if args.prepare and not args.model_resources:
+            parser.error("--prepare requires --model-resources")
+        from scripts.novel_comparison import prepare_public
+        return prepare_public(args)
     if args.command=="diagnose-comparison-order":
         if args.execute and not args.model_resources:
             parser.error("--execute requires --model-resources")
