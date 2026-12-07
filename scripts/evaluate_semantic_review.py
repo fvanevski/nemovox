@@ -376,6 +376,15 @@ def prepare_supplement_replay(checkpoint, request_sha256):
     return request, targets, receipts, messages, schema, aliases
 
 
+def admit_replay_runtime(report, resource, client):
+    """Bind diagnostic replay to the observed installation, not just its registry locator."""
+    observed = report.get("observed_review_runtime") or {}
+    if (observed.get("binding") != resource.fingerprint()
+            or observed.get("identity") != report.get("resource_fingerprint")
+            or client.execution_fingerprint != observed.get("identity")):
+        raise ValueError("Historical review runtime mismatch")
+
+
 def replay_supplement(args):
     """One private alternate request; no production progress or evidence mutation."""
     root = Path(args.source_root).resolve()
@@ -414,8 +423,6 @@ def replay_supplement(args):
     settings = report["review_policy"]
     review = load_model_resources(args.model_resources).resolve(
         "translation_review", resource_name=args.review_resource)
-    if review.fingerprint() != report["resource_fingerprint"]:
-        raise ValueError("Historical review resource mismatch")
     diagnostics = request["diagnostics"]
     attempts = diagnostics["completion_attempts"]
     max_tokens = settings["max_tokens"]
@@ -429,6 +436,8 @@ def replay_supplement(args):
     with managed_text_client(manager, review, timeout_s=600.,
                              reasoning_effort=settings["reasoning_effort"],
                              wire_protocol=settings["wire_protocol"]) as client:
+        admit_replay_runtime(report, review, client)
+        client.bind_native_attempt_journal(out)
         response = client.complete(messages=messages, max_tokens=max_tokens,
             temperature=settings["temperature"], thinking_budget=settings["thinking_budget"],
             reasoning_effort=settings["reasoning_effort"], strict_reasoning_effort=True,
