@@ -91,6 +91,7 @@ export default function App() {
   const [browserDir, setBrowserDir] = useState<string | null>(null);
   const [task, setTask] = useState<TaskKind>("subtitles");
   const [options, setOptions] = useState<JobOptions>(INITIAL_OPTIONS);
+  const [semanticDraft, setSemanticDraft] = useState("");
   const [jobId, setJobId] = useState<string | null>(initialLocation.jobId);
   const [error, setError] = useState<string>("");
   const [advanced, setAdvanced] = useState(false);
@@ -146,6 +147,9 @@ export default function App() {
   const selectedGlossary = glossaries.data?.find(g => g.path === options.glossary);
   const audioTracks = isLocalMedia ? audioInfo.data?.audio_streams : undefined;
   const englishOnly = isEnglishSourceToEnglish(options.source_language, options.target_language);
+  const dedicatedBackend = options.translator === "specialist";
+  const mtAvailability = dedicatedBackend ? translationBackends.data?.specialist : undefined;
+  const specialistLanguageInvalid = options.translator === "specialist" && !englishOnly && !["auto", "fr", "ja", "zh"].includes(options.source_language);
   const audioValid = !isLocalMedia || hasAudioIndex(audioTracks, options.audio_stream);
   useEffect(() => {
     if (isLocalMedia && audioTracks?.length) {
@@ -206,17 +210,34 @@ export default function App() {
     if (!selectedSource) {setError("Select a media file, upload a file, or enter a URL."); setStep("media"); return;}
     if (selectedSource.kind !== "contract" && options.source_language === "auto") {setError("Select the actual spoken language."); return;}
     if (!audioValid) {setError("Wait for audio inspection or select an available audio track."); return;}
-    if (task !== "transcription" && options.translator === "riva" && !englishOnly &&
-        translationBackends.data?.riva.configured !== true) {
-      setError(translationBackends.data?.riva.detail || "Dedicated Riva translation availability is not confirmed.");
+    if (task !== "transcription" && specialistLanguageInvalid) {
+      setError("Specialist translation supports French, Japanese and Chinese to English. Other language directions are not admitted to this backend.");
+      return;
+    }
+    if (task !== "transcription" && dedicatedBackend && !englishOnly &&
+        mtAvailability?.configured !== true) {
+      setError(mtAvailability?.detail || "Dedicated translation availability is not confirmed.");
       return;
     }
     if (!outputFolder.trim()) {
       setError("Select an output folder on the processing host."); setStep("media"); return;
     }
+    let semanticProcessing: Record<string, unknown> | null = null;
+    if (task !== "transcription" && semanticDraft.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(semanticDraft);
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+          throw new Error("Expected a JSON object.");
+        }
+        semanticProcessing = parsed as Record<string, unknown>;
+      } catch (exc) {
+        setError("Invalid semantic processing JSON: " + (exc as Error).message);
+        return;
+      }
+    }
     const req: JobRequest = {
       source: selectedSource, task,
-      options: {...options, formats: task === "subtitles" ? ["srt", "ass"] : ["srt"]},
+      options: {...options, semantic_processing: semanticProcessing, formats: task === "subtitles" ? ["srt", "ass"] : ["srt"]},
       export: {destination: outputFolder.trim(), artifacts: selectedArtifacts(task, exportSelection),
         save_remote_media: selectedSource.kind === "url" && saveRemoteMedia},
     };
@@ -505,25 +526,36 @@ export default function App() {
               </Field>}
               {task !== "transcription" && <>
                 <Field title="Primary translation engine">
+                  {!englishOnly && <Select value={options.translator} onChange={v => option("translator", v as JobOptions["translator"])}>
+                    <option value="specialist">Hy-MT3 + conditional PLaMo (default)</option>
+                  </Select>}
                   <div className="rounded-lg border border-[#335867] bg-[#122a32] p-3 text-sm">
-                    <strong className="text-teal-200">{englishOnly ? "English source · translation bypassed" : "Riva Translate · dedicated translation model"}</strong>
+                    <strong className="text-teal-200">{englishOnly ? "English source · translation bypassed" : "Hy-MT3 · conditional PLaMo"}</strong>
                     <p className="mt-1 text-xs leading-5 muted">{englishOnly
-                      ? "Already-English source dialogue is preserved as subtitles. No Riva translation or text-model translation review is performed."
-                      : "Translates the original ASR transcript directly into English without text-model rewriting of the source. Context-aware review operates on the resulting English cues."}</p>
-                    {!englishOnly && <p className={"mt-2 text-xs " + (translationBackends.data?.riva.configured ? "text-teal-300" : "text-amber-300")}>
-                      {translationBackends.isPending ? "Checking local Riva files…"
-                        : translationBackends.isError ? "Unable to verify Riva configuration."
-                        : translationBackends.data?.riva.detail}
+                      ? "Already-English source dialogue is preserved as subtitles. No machine translation or text-model translation review is performed."
+                      : "Hy-MT3 translates source occurrences; PLaMo handles eligible generation failures only. Qwen4 reviews the retained English with context."}</p>
+                    {specialistLanguageInvalid && <p className="mt-2 text-xs text-amber-300">This direction is not admitted for specialist translation.</p>}
+                    {!englishOnly && <p className={"mt-2 text-xs " + (mtAvailability?.configured ? "text-teal-300" : "text-amber-300")}>
+                      {translationBackends.isPending ? "Checking local translation files…"
+                        : translationBackends.isError ? "Unable to verify translation configuration."
+                        : mtAvailability?.detail}
                     </p>}
                   </div>
                 </Field>
                 <Field title="English translation review"><ExplainedSelect label="English translation review"
                   value={options.translation_review} items={TRANSLATION_REVIEW}
                   onChange={v => option("translation_review", v as JobOptions["translation_review"])}/></Field>
+                <Field title="Advanced semantic processing" hint="Optional JSON controls for native Qwen4 review. Leave blank for the ordinary default. The server validates dependencies and effective settings.">
+                  <textarea aria-label="Semantic processing configuration" rows={6}
+                    className="w-full rounded-lg border border-[#344c5f] bg-[#12202d] p-3 font-mono text-xs"
+                    value={semanticDraft} onChange={e => setSemanticDraft(e.target.value)}
+                    placeholder={'{"interpretation":"source","hypotheses":2,"realization_use_interpretation":true}'}/>
+                  <p className="mt-2 text-xs muted">Controls include interpretation, adjudication, proposal and comparison conditioning, uncertainty policy, context bounds, and per-stage reasoning budgets. New stages are off by default.</p>
+                </Field>
                 <Field title="Localization style"
                   hint={options.translation_review === "off"
-                    ? "Style takes effect during English translation review. Enable a review profile to apply it; Riva's direct translation does not use this control."
-                    : "Applies to the separate English post-edit stage, not the Riva translator."}>
+                    ? "Style takes effect during English translation review. Enable a review profile to apply it; The direct translation does not use this control."
+                    : "Applies to the separate English post-edit stage, not the primary translator."}>
                   <ExplainedSelect label="Localization style"
                     value={options.style} items={LOCALIZATION_STYLES}
                     onChange={v => option("style", v as JobOptions["style"])}/>
@@ -575,8 +607,9 @@ export default function App() {
             <button className="btn btn-primary" onClick={start}
               disabled={!ready || submit.isPending || !audioValid ||
                 (selectedSource?.kind !== "contract" && options.source_language === "auto") ||
-                (task !== "transcription" && options.translator === "riva" && !englishOnly &&
-                 translationBackends.data?.riva.configured !== true)}>
+                (task !== "transcription" && specialistLanguageInvalid) ||
+                (task !== "transcription" && dedicatedBackend && !englishOnly &&
+                 mtAvailability?.configured !== true)}>
               {submit.isPending ? <LoaderCircle className="animate-spin" size={16}/> : <Play size={16}/>}
               {submit.isPending ? "Creating job…" : "Start processing"}
             </button>

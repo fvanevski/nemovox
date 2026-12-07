@@ -31,8 +31,12 @@ historical evidence documents.
   contextual English review, and rendering. Ordinary use must not require
   hand-authored episode-specific review dossiers or historical revision trees.
   This is the target architecture, not a claim that it is already integrated.
-  Do not fabricate acoustic evidence, speaker identity, source speech, timing,
-  or model receipts. Keep unresolved consequential uncertainty explicit.
+  This single workflow may contain explicitly configurable, composable general
+  mechanisms with shared stage implementations and validated dependencies;
+  disabled mechanisms must preserve baseline behavior and avoid unnecessary
+  resource acquisition. Do not fabricate acoustic evidence, speaker identity,
+  source speech, timing, or model receipts. Keep unresolved consequential
+  uncertainty explicit.
 - Keep original model observations, current-run input identity and selected
   source/MT/review evidence only to the extent needed for current correctness,
   reproducibility, useful diagnostics and honest quality assessment. These are
@@ -50,7 +54,13 @@ historical evidence documents.
   disposable project-generated development artifacts; never infer permission
   to delete original media, models, user library outputs, user configuration,
   unrelated repositories, active jobs, or unrelated services.
-- Promote broadly applicable mechanisms, not episode-specific patches. A
+- Implement broadly applicable mechanisms, not episode-specific patches.
+  Maintain one canonical implementation of each function, shared by CLI/Studio
+  and applicable configurations. Domain-specific competence or applicability
+  limits are legitimate, but use general contracts and admission constraints,
+  not witness-specific rules, special-case bypasses, duplicate pipeline paths,
+  or historical experiment bundles. Expose meaningful stage, policy, context,
+  resource and inference controls rather than historical variant names. A
   failing example is not dispositive against a useful evidence channel;
   evaluate cross-scenario benefit, regression risk and cost. Use complete
   preceding and following dialogue at adaptable scene scale, variable audio
@@ -75,9 +85,10 @@ otherwise imply automatic mechanism rejection.
 - Distinguish capability (can the model/system perform the operation?),
   elicitation (does the mechanism reliably obtain the useful result?), and
   integration (does the application faithfully validate, select and exploit it?).
-  Localize the earliest demonstrated failure. A failed implementation must not
-  be promoted, but does not automatically disprove its underlying mechanism.
-  Retain separately demonstrated component benefits and uncertainty.
+  Localize the earliest demonstrated failure. An engineering-failed
+  implementation must not be integrated; lack of default-quality benefit does
+  not itself disprove its underlying mechanism. Retain separately demonstrated
+  component benefits and uncertainty.
 - Before execution, Central predeclares the testable hypothesis, changed
   causal boundary, exact controls and candidate, frozen representative
   positive/negative/ambiguous cases, appropriate novel/independent validation,
@@ -116,28 +127,52 @@ otherwise imply automatic mechanism rejection.
   weakened gates or retrospective acceptance changes. Local agents must stop
   unauthorized semantic remediation and return diagnostic evidence; that stop
   does not prohibit subsequent Central-directed research.
-- Record separate dispositions for the implementation (promote/revise/
-  nonpromote), mechanism (supported/promising/inconclusive/unsupported, scoped
-  to evidence) and research direction (continue/defer/discontinue). Continue
-  only where a sufficiently supported, testable and proportionate intervention
-  remains within the governing scope; seek operator approval for material
-  scope, architecture, budget or acceptance-standard changes. End on qualified
+- Mechanisms with a defensible functional purpose and reasonable potential
+  utility should be retained as configurable, opt-in capabilities once
+  engineering-qualified. Empirical evaluation determines appropriate
+  conditions of use, default activation and further refinement, rather than
+  serving solely as a binary inclusion/exclusion gate. This operator-approved
+  principle (2026-12-05, roadmap #57 and issue #60) governs prospectively.
+  Separate engineering qualification (mandatory), functional plausibility,
+  and default-operation qualification. Record implementation disposition
+  (default-qualified, opt-in operational, research-only/revise, or rejected/
+  deferred), scoped mechanism evidence (supported/promising/inconclusive/
+  unsupported), and research direction (continue/defer/discontinue) separately.
+  Lack of aggregate improvement in a tested configuration alone is not grounds
+  to discard a general mechanism. Distinguish the last accepted deployed
+  control from the operator-authorized target default allocation. Preserve
+  the deployed control until representative semantic/cost qualification and
+  separate activation authorization support change; do not revoke a selected
+  target allocation solely because subsequent optional treatments fail.
+- Opt-in features require explicit activation, documented supported
+  applicability and dependencies, reversible configuration, bounded resources,
+  independently assessed semantic risks and ordinary operational/integrity
+  qualification. Do not imply empirical superiority or confer canonical source
+  or unqualified model decision authority by opt-in status. No invalid
+  combinations, silent substitution, weakened invariants or bypassed gates.
+  Retain effective settings and sufficient private current-run stage/decision
+  receipts to make live-use failures reproducible for bounded future evaluation;
+  live observations generate hypotheses, not independent source truth or
+  automatic qualification. Avoid unbounded logs and public private evidence.
+- Continue refinement only where a supported, testable and proportionate
+  intervention remains within scope; seek operator approval for material
+  architecture, scope, budget or acceptance changes. End on qualified
   acceptance or reasoned deferral/discontinuation, not an arbitrary attempt
-  limit. Hard acceptance, privacy, lifecycle, exact-head and deployment gates
-  remain unchanged. Nonpromotion retains the accepted baseline; no shipping
-  PR is required. Preserve durable findings and development guidance even if
-  the experimental branch is not merged, without retaining obsolete production
-  paths or every historical artifact forever.
+  limit. Privacy, lifecycle, exact-head, security, source/ownership and
+  deployment gates remain mandatory. Preserve durable findings even if an
+  experiment is not merged. Integrate justified engineering-qualified features
+  through the canonical workflow, without retaining obsolete implementations
+  or every historical artifact. Reject or defer unsound, unsafe, unjustified
+  or engineering-unqualified mechanisms; no obligatory shipping PR for them.
 
 ## Workspace Boundaries
 - This repository (normally `/workspace/nvidia-transcribe`, but isolated worktrees are supported) is the Nemovox development workspace. Recording recognition uses the local MOSS native-event worker, configured by role.
 - **Do not modify `/workspace/pyannote`** or install dependencies into `/workspace/pyannote/.venv`. Treat `/workspace/pyannote` and its outputs as read-only reference material.
-- **Do not modify, move, rename, or redownload** the local checkpoint at `/workspace/models/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-NVFP4`.
 
 ## Local GPU & Runtime Boundaries
 - Host GPU: single NVIDIA RTX 5090 (32 GB VRAM, Blackwell sm_120).
 - Do not stop, restart, or unload external GPU services automatically. Check `nvidia-smi` before GPU runs.
-- Use the repository's dedicated interpreter for orchestration and isolated worker interpreters for MOSS, Riva and optional CPU acoustic assessment. Admit the exact model assets, code, runtime and device; never download implicitly or substitute CPU for CUDA.
+- Use the repository's dedicated interpreter for orchestration and isolated workers for MOSS, selected specialist MT and optional CPU acoustic assessment. Admit the exact model assets, code, runtime and device; never download implicitly or substitute CPU for CUDA.
 - MOSS performs a recording-level request; explicit spoken language is required. Do not invent lexical timestamps or speaker identities. No automatic smaller-window retry.
 
 ## Provenance & Evaluation Rules
@@ -151,9 +186,15 @@ otherwise imply automatic mechanism rejection.
 - Inspect all required local model assets before invoking workers; offline environment variables are not proof against every loader's implicit downloads.
 - Exclude model weights, full-length media, `.venv`, large audio/logs, and secrets from Git commits and evidence archives.
 - Treat `configs/model-resources.example.json` as the public template and `configs/model-resources.local.json` (or `NEMOVOX_MODEL_RESOURCES`) as host-specific configuration. Preserve role/adapter compatibility, deterministic override precedence and credential indirection (`api_key_env`); never silently substitute other model endpoints or CPU devices.
-- Resource selection alone is not lifecycle authority. The CLI/Studio job pipeline MUST automatically acquire and release **explicitly Nemovox-owned** model services under verified unit/resource/endpoint/model identity and cooperative locks. Never stop/evict unrelated GPU services, bypass ownership admission, downgrade device, or download checkpoints. See `docs/model-resources/LIFECYCLE.md`.
+- Resource selection alone is not lifecycle authority. The CLI/Studio job pipeline MUST automatically acquire and release **explicitly Nemovox-owned** model services under verified unit/resource/endpoint/model identity and cooperative locks. GPU admission for selected models is based on measured available VRAM against the admitted stage minimum, not an allowlist of unrelated GPU processes. Resident embeddings, media playback/transcoding and other workloads may coexist when capacity is sufficient. Preserve verified owned-unit release and fresh capacity admission for each acquisition; record device-wide memory changes separately from owned-resource restoration. Never stop/evict unrelated GPU services, bypass ownership admission, downgrade device, or download checkpoints. See `docs/model-resources/LIFECYCLE.md`.
 - Keep `README.md`, `web/README.md` and `docs/model-resources/CONFIGURATION.md` consistent with final tested CLI and Studio behavior. Remove superseded aliases and paths when their current use is no longer justified.
 
 ## Native dialogue and source assessment
 
 MOSS is the normal recording backend. Assess event coverage, including both recording boundaries, without equating uncovered time with omitted speech. Optional CPU speech activity is investigative evidence, not a correction or speaker authority. Preserve coherent native events; acquire additional acoustic evidence only when justified by material uncertainty. Configured source recovery retains immutable native observations and separately admits conservative interpreted occurrences before translation. See docs/source-reconstruction/SOURCE_RECOVERY.md; separation remains experimental until independently qualified.
+
+### Selected translation architecture
+
+The operator-authorized target default CLI/Studio candidate uses Hy-MT3 FP8 for French, Japanese and Chinese to English, with one batched PLaMo NVFP4 fallback only for objectively failed required generation. Qwen4/NInfer owns contextual review through native Messages; preserve source, occurrence, speaker, timing and modality authority. The selected MT assets and settings are in `selected_models.py`. Qwen4 is an operator-managed rolling installation: bind actual engine/config/checkpoint bytes per review execution, preserve ownership and capability requirements, invalidate incompatible review progress, and distinguish observed bytes from publisher/build provenance. Never pin a new engine build in repository source merely to admit a compatible operator update. The last accepted deployed control uses legacy Riva/review. Operator retirement decision (2026-12-05): remove both legacy model paths from the Issue #60 target and, at authorized promotion, the deployed NemoVox application. Do not retain legacy selectable backends, model bindings, adapters, workers, service definitions, compatibility shims or fixtures solely for history. Preserve shared current-use infrastructure and replace still-applicable invariant tests with successor coverage; remove tests and fixtures only when their behavior is superseded. Historical comparisons, if required by release acceptance, use the pinned pre-promotion control separately, not an alternate path in the target. Unsupported translation directions must be explicit, never silently routed to a retired model. Negative results for optional semantic/inference/context treatments do not revoke the selected model allocation. Fresh integrated acceptance and separate deployment authorization remain required. No automatic legacy substitution, speculative confidence routing, model acquisition or indefinite tuning. Preserve actual MT receipts and their batch bindings on continuation and offline rerender. Independent material semantic assessment remains a release gate.
+
+For Issue #60, retirement is part of the consolidated implementation and authorized deployment acceptance, not a separate cleanup campaign. Reconcile actual deployed configuration, application-owned legacy service units and launch paths after verified ownership/dependency checks; prove no active or reachable retired path remains and verify the fresh target process. Do not delete shared checkpoints, shared environments, unrelated services, original media, user outputs or configuration beyond the authorized application-specific migration. Physical asset deletion requires separate scoped authorization. Do not disrupt the accepted deployment before target qualification and separate merge/activation authorization.

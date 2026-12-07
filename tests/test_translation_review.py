@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from specialist_fakes import install_mt, resources, pipeline_bindings
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
 from nvidia_transcribe.refinement import GlossaryConfig
 
@@ -19,7 +20,7 @@ class FakeClient:
         item = self.responses.pop(0)
         if isinstance(item, Exception):
             raise item
-        return {"choices": [{"message": {"content": json.dumps(item)}}]}
+        return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(item)}}]}
 
 
 def _utts():
@@ -119,18 +120,16 @@ def test_programmatic_postedit_rejects_legacy_primary_translator(tmp_path):
         translation=TranslationConfig(backend="openai_chat"),
         translation_review=TranslationReviewConfig(profile="balanced"),
     )
-    with pytest.raises(ValueError, match="requires dedicated Riva"):
+    with pytest.raises(ValueError, match="requires dedicated primary translation"):
         generate_subtitles(recording_contract_path=tmp_path / "not-needed",
                            output_dir=tmp_path / "new-output", config=config)
     assert not (tmp_path / "new-output").exists()
 
 
 
-def test_riva_first_pipeline_runs_separate_postedit_and_preserves_raw_mt(tmp_path, monkeypatch):
+def test_specialist_first_pipeline_runs_separate_postedit_and_preserves_raw_mt(tmp_path, monkeypatch):
     """No actual model or media file: verify stage order, saved contracts and rerender."""
     from pathlib import Path
-    from types import SimpleNamespace
-    from nvidia_transcribe import translation
     from nvidia_transcribe.translation import TranslationConfig
     from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
 
@@ -144,38 +143,27 @@ def test_riva_first_pipeline_runs_separate_postedit_and_preserves_raw_mt(tmp_pat
     }
     recording = tmp_path / "recording.contract.json"
     recording.write_text(json.dumps(contract), encoding="utf-8")
-    worker_calls = []
-
-    def fake_riva(command, **kwargs):
-        req = json.loads(kwargs["input"])
-        worker_calls.append(req)
-        assert req["device"] == "cuda:0"
-        assert req["items"][0]["lang_pair"] == "fr-en"
-        return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps({
-            "status": "ok", "device_used": "cuda:0", "results": [
-                {"utterance_id": "utt-0000", "translated_text": "Hello, Estban."},
-            ],
-        }))
-    monkeypatch.setattr(translation.subprocess, "run", fake_riva)
+    worker_calls = install_mt(monkeypatch, {"utt-0000": "Hello, Estban."})
 
     review_client = FakeClient({"reviews": [
-        {"utterance_id": "utt-0000", "changed": True,
+        {"utterance_id": "utt-0000",
          "corrected_text": "Hello, Esteban.", "reason": "Correct proper name from French source."},
-    ]})
+    ]}, {"decisions": [{"utterance_id": "utt-0000", "choice": "proposal",
+                        "reason": "Correct source name."}]})
     outdir = tmp_path / "subtitle-output"
     config = SubtitlePipelineConfig(
         source_language="fr",
-        translation=TranslationConfig(backend="riva", riva_device="cuda:0"),
+        translation=TranslationConfig(backend="specialist"),
         translation_review=_cfg(),
         formats=("srt",),
     )
     meta = generate_subtitles(
         recording_contract_path=recording, output_dir=outdir,
-        config=config, text_client=review_client,
+        **pipeline_bindings(monkeypatch, review_client, config),
     )
     assert len(worker_calls) == 1
-    assert len(review_client.calls) == 1
-    assert meta["translation"]["backend"] == "riva"
+    assert len(review_client.calls) == 2
+    assert meta["translation"]["backend"] == "specialist"
     assert meta["translation_review"]["changed"] == 1
     assert meta["refinement"]["profile"] == "off"  # no source-text model call in the normal pipeline
     translated = json.loads((outdir / "translated.contract.json").read_text(encoding="utf-8"))
@@ -187,33 +175,32 @@ def test_riva_first_pipeline_runs_separate_postedit_and_preserves_raw_mt(tmp_pat
     assert u["speaker_id"] == "SPK_00" and (u["source_start"], u["source_end"]) == (1.0, 3.0)
     assert "Hello, Esteban." in Path(meta["files"]["srt"]).read_text(encoding="utf-8")
 
-    # Rerender must not touch either Riva worker or reviewer.
+    # Rerender must not touch either specialist worker or reviewer.
     offline = generate_subtitles(output_dir=outdir,
                                  config=SubtitlePipelineConfig(re_render_only=True, formats=("srt",)))
     assert offline["translation_review"]["status"] == "reused_translated_contract"
-    assert len(worker_calls) == 1 and len(review_client.calls) == 1
+    assert len(worker_calls) == 1 and len(review_client.calls) == 2
 
 
-def test_riva_rejects_missing_or_duplicate_worker_items(tmp_path, monkeypatch):
-    """The dedicated translator must not pass malformed MT through to review."""
-    import pytest
-    from types import SimpleNamespace
-    from nvidia_transcribe import translation
+@pytest.mark.parametrize("shape", ["foreign", "duplicate", "missing"])
+def test_specialist_rejects_bad_worker_ownership(tmp_path, monkeypatch, shape):
+    from nvidia_transcribe import specialist_translation as st
     from nvidia_transcribe.translation import TranslationConfig, translate_utterances
-
-    def bad_worker(command, **kwargs):
-        return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps({
-            "status": "ok", "device_used": "cuda:0", "results": [
-                {"utterance_id": "wrong-id", "translated_text": "Incorrect"},
-            ],
-        }))
-    monkeypatch.setattr(translation.subprocess, "run", bad_worker)
-    with pytest.raises(RuntimeError, match="invalid or duplicate utterance IDs"):
-        translate_utterances(
-            [{"id": "id1", "source_text": "Bonjour"}], source_language="fr",
-            config=TranslationConfig(backend="riva", riva_device="cuda:0"),
-        )
-
+    from specialist_fakes import native_row, batch
+    def worker(resource, items, lifecycle):
+        rows = [native_row(resource.adapter, item, "succeeded") for item in items]
+        if shape == "foreign":
+            rows[0]["id"] = "foreign"
+        elif shape == "duplicate":
+            rows.append(rows[0])
+        else:
+            rows.pop()
+        return rows, batch(resource.adapter)
+    monkeypatch.setattr(st, "run_mt", worker)
+    with pytest.raises(ValueError, match="specialist_batch_coverage"):
+        translate_utterances([{"id": "id1", "source_text": "Bonjour"}],
+            source_language="fr", config=TranslationConfig(backend="specialist"),
+            specialist_resources=resources(), lifecycle=object())
 
 
 def test_reviewer_uses_original_asr_and_uncorrected_english_neighbors_not_legacy_refined_text():
@@ -245,10 +232,10 @@ def test_reviewer_uses_original_asr_and_uncorrected_english_neighbors_not_legacy
     assert "Stylistic preferences alone do not justify edits" in instructions
 
 
-def test_english_source_skips_riva_worker_and_text_review(tmp_path, monkeypatch):
+def test_english_source_skips_specialist_worker_and_text_review(tmp_path, monkeypatch):
     """No en→en translation or source/English-review rewrite in default subtitle jobs."""
     from pathlib import Path
-    from nvidia_transcribe import translation
+    from nvidia_transcribe import specialist_translation
     from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
     from nvidia_transcribe.translation import TranslationConfig, is_english_source_to_english
 
@@ -258,8 +245,8 @@ def test_english_source_skips_riva_worker_and_text_review(tmp_path, monkeypatch)
     assert not is_english_source_to_english(None, "en")
 
     def forbidden_worker(*args, **kwargs):
-        raise AssertionError("Already-English speech must never invoke Riva")
-    monkeypatch.setattr(translation.subprocess, "run", forbidden_worker)
+        raise AssertionError("Already-English speech must never invoke specialist MT")
+    monkeypatch.setattr(specialist_translation, "run_mt", forbidden_worker)
 
     class ForbiddenTextClient:
         def complete(self, **kwargs):
@@ -274,7 +261,7 @@ def test_english_source_skips_riva_worker_and_text_review(tmp_path, monkeypatch)
     }), encoding="utf-8")
     outdir = tmp_path / "english-output"
     config = SubtitlePipelineConfig(
-        translation=TranslationConfig(backend="riva"),
+        translation=TranslationConfig(backend="specialist"),
         translation_review=_cfg(),
         formats=("srt",),
     )
@@ -298,15 +285,15 @@ def test_english_source_skips_riva_worker_and_text_review(tmp_path, monkeypatch)
     assert offline["subtitles"]["renderable_cues"] == 1
 
 
-def test_cli_riva_english_contract_does_not_require_local_worker(tmp_path, monkeypatch, capsys):
-    """Riva path preflight cannot reject an English contract with a missing worker."""
+def test_cli_specialist_english_contract_does_not_require_local_worker(tmp_path, monkeypatch, capsys):
+    """specialist MT path preflight cannot reject an English contract with a missing worker."""
     from nvidia_transcribe import cli
-    from nvidia_transcribe import translation
+    from nvidia_transcribe import specialist_translation
 
     def forbidden_worker(*args, **kwargs):
-        raise AssertionError("English contract must not invoke a Riva subprocess")
-    monkeypatch.setattr(translation.subprocess, "run", forbidden_worker)
-    # The standard resource registry's Riva checkpoint is intentionally not
+        raise AssertionError("English contract must not invoke a specialist MT subprocess")
+    monkeypatch.setattr(specialist_translation, "run_mt", forbidden_worker)
+    # The standard resource registry's specialist MT checkpoint is intentionally not
     # required. No configured text-model credentials or live endpoint are used.
     recording = tmp_path / "recording.contract.json"
     recording.write_text(json.dumps({
@@ -317,16 +304,16 @@ def test_cli_riva_english_contract_does_not_require_local_worker(tmp_path, monke
     resource_config = tmp_path / "resources.json"
     resource_config.write_text(json.dumps({
         "version": 1,
-        "resources": {"riva_local": {
-            "checkpoint_path": str(tmp_path / "definitely-missing-riva-checkpoint"),
-            "worker_python": str(tmp_path / "definitely-missing-riva-python"),
+        "resources": {"qwen4_local": {
+            "checkpoint_path": str(tmp_path / "definitely-missing-specialist-checkpoint"),
+            "engine_path": str(tmp_path / "definitely-missing-engine"),
         }},
     }), encoding="utf-8")
     status = cli.main([
         "generate-subtitles", "--recording-contract", str(recording),
         "--output-dir", str(tmp_path / "subtitles"),
         "--model-resources", str(resource_config),
-        "--translator", "riva", "--translation-review", "balanced",
+        "--translator", "specialist", "--translation-review", "balanced",
         "--formats", "srt",
     ])
     assert status == 0, capsys.readouterr().err
@@ -336,10 +323,8 @@ def test_cli_riva_english_contract_does_not_require_local_worker(tmp_path, monke
 
 
 def test_required_review_endpoint_failure_is_not_a_successful_studio_job(tmp_path, monkeypatch):
-    """Intermediate Riva MT survives a failed required English post-edit."""
+    """Intermediate specialist MT survives a failed required English post-edit."""
     import pytest
-    from types import SimpleNamespace
-    from nvidia_transcribe import translation
     from nvidia_transcribe.translation import TranslationConfig
     from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
 
@@ -354,22 +339,15 @@ def test_required_review_endpoint_failure_is_not_a_successful_studio_job(tmp_pat
     source = tmp_path / "recording.contract.json"
     source.write_text(json.dumps(contract), encoding="utf-8")
 
-    def fake_riva(_command, **_kwargs):
-        return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps({
-            "status": "ok", "device_used": "cuda:0",
-            "results": [{"utterance_id": "utt-0000", "translated_text": "Hello."}],
-        }))
-    monkeypatch.setattr(translation.subprocess, "run", fake_riva)
+    install_mt(monkeypatch, {"utt-0000": "Hello."})
     output = tmp_path / "output"
     with pytest.raises(RuntimeError, match="Required contextual English review did not complete"):
         generate_subtitles(
             recording_contract_path=source, output_dir=output,
-            config=SubtitlePipelineConfig(
-                source_language="fr",
-                translation=TranslationConfig(backend="riva", riva_device="cuda:0"),
-                translation_review=_cfg(), formats=("srt", "ass"),
-            ),
-            text_client=FakeClient(RuntimeError("review endpoint connection refused")),
+            **pipeline_bindings(monkeypatch, FakeClient(RuntimeError("review endpoint connection refused")),
+                SubtitlePipelineConfig(source_language="fr",
+                    translation=TranslationConfig(backend="specialist"),
+                    translation_review=_cfg(), formats=("srt", "ass"))),
         )
     saved = json.loads((output / "translated.contract.json").read_text(encoding="utf-8"))
     assert saved["translation_review"]["status"] == "completed_with_errors"
@@ -381,8 +359,6 @@ def test_required_review_endpoint_failure_is_not_a_successful_studio_job(tmp_pat
 
 def test_blocked_review_resource_preserves_all_mt_and_propagates_typed_failure(tmp_path, monkeypatch):
     import pytest
-    from types import SimpleNamespace
-    from nvidia_transcribe import translation
     from nvidia_transcribe.translation import TranslationConfig
     from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
     from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
@@ -398,26 +374,17 @@ def test_blocked_review_resource_preserves_all_mt_and_propagates_typed_failure(t
     source = tmp_path / "recording.contract.json"
     source.write_text(json.dumps(contract), encoding="utf-8")
 
-    def riva_worker(_command, **kwargs):
-        requested = json.loads(kwargs["input"])
-        return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps({
-            "status": "ok", "device_used": "cuda:0",
-            "results": [{"utterance_id": row["utterance_id"], "translated_text": "Hello."}
-                        for row in requested["items"]],
-        }))
-    monkeypatch.setattr(translation.subprocess, "run", riva_worker)
+    install_mt(monkeypatch, {row["id"]: "Hello." for row in utterances})
 
     blocked = FakeClient(ResourceLifecycleError("managed_unit_not_configured"))
     output = tmp_path / "output"
     with pytest.raises(ResourceLifecycleError) as error:
         generate_subtitles(
             recording_contract_path=source, output_dir=output,
-            config=SubtitlePipelineConfig(
-                source_language="fr",
-                translation=TranslationConfig(backend="riva", riva_device="cuda:0"),
-                translation_review=_cfg(), formats=("srt", "ass"),
-            ),
-            text_client=blocked,
+            **pipeline_bindings(monkeypatch, blocked,
+                SubtitlePipelineConfig(source_language="fr",
+                    translation=TranslationConfig(backend="specialist"),
+                    translation_review=_cfg(), formats=("srt", "ass"))),
         )
     assert error.value.status == "managed_unit_not_configured"
     saved = json.loads((output / "translated.contract.json").read_text(encoding="utf-8"))
@@ -593,7 +560,11 @@ def test_comparison_loop_uses_compact_response_same_evidence_and_caches_success(
     assert out[0]["translation_comparative_review"]["response_format"] == "compact_passage"
     assert client.calls[1]["messages"][1] == client.calls[2]["messages"][1]
     assert client.calls[1]["response_format"] != client.calls[2]["response_format"]
+    assert client.calls[1]["retry_max_tokens"] == 16384
     assert "retry_max_tokens" not in client.calls[2]
+    assert client.calls[2]["max_tokens"] == client.calls[1]["max_tokens"]
+    assert client.calls[2]["thinking_budget"] == client.calls[1]["thinking_budget"]
+    assert client.calls[2]["reasoning_effort"] == client.calls[1]["reasoning_effort"]
     assert report["comparison_recoveries"][0]["outcome"] == "complete"
     replay = _LoopReviewClient()
     again, stats = review_translated_utterances(_utts(), source_language="fr",
@@ -644,8 +615,6 @@ def test_compact_invalid_ids_defer_but_transport_failure_remains_error(tmp_path)
 ])
 def test_deferred_comparator_renders_without_claiming_complete_review(tmp_path, monkeypatch,responses):
     from pathlib import Path
-    from types import SimpleNamespace
-    from nvidia_transcribe import translation
     from nvidia_transcribe.translation import TranslationConfig
     from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
 
@@ -654,22 +623,14 @@ def test_deferred_comparator_renders_without_claiming_complete_review(tmp_path, 
         "source_language": "fr", "source": {"path": "/sample/french.mkv", "duration_s": 5.0},
         "utterances": _utts(),
     }), encoding="utf-8")
-    def fake_riva(_command, **kwargs):
-        original = {u["id"]: u["translated_text"] for u in _utts()}
-        items = json.loads(kwargs["input"])["items"]
-        return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps({
-            "status": "ok", "device_used": "cuda:0",
-            "results": [{"utterance_id": item["utterance_id"],
-                         "translated_text": original[item["utterance_id"]]} for item in items],
-        }))
-    monkeypatch.setattr(translation.subprocess, "run", fake_riva)
+    install_mt(monkeypatch, {u["id"]: u["translated_text"] for u in _utts()})
     client = _LoopReviewClient(_loop_proposals(), *responses)
     root = tmp_path / "rendered"
     cfg = SubtitlePipelineConfig(
-        source_language="fr", translation=TranslationConfig(backend="riva", riva_device="cuda:0"),
+        source_language="fr", translation=TranslationConfig(backend="specialist"),
         translation_review=_loop_cfg(), formats=("srt", "ass"))
     metadata = generate_subtitles(recording_contract_path=record, output_dir=root,
-                                  config=cfg, text_client=client)
+                                  **pipeline_bindings(monkeypatch, client, cfg))
     assert metadata["translation_review"]["status"] == "completed_with_deferred_comparisons"
     assert metadata["translation_review"]["deferred_comparison_ids"] == ["u0"]
     contract_path = root / "translated.contract.json"
@@ -730,22 +691,27 @@ def test_rereview_preserves_original_mt_and_bound_context():
     assert row["translated_text"]=="Nadia comes back."
 
 
-def test_riva_operator_examples_are_literal_bound_and_alternating(tmp_path):
+def test_specialist_operator_examples_are_literal_bound(tmp_path):
     from nvidia_transcribe.refinement import load_glossary
     from nvidia_transcribe.semantic_context import literal_examples
-    from nvidia_transcribe._riva_translate_worker import translation_messages
-    path=tmp_path/"glossary.json"
-    path.write_text(json.dumps({"translation_examples":[{"source":"porte","target":"door"},
-                                                        {"source":"port","target":"harbor"}]}))
-    gl=load_glossary(path)
-    item={"lang_pair":"fr-en","text":"Ferme la porte.",
-          "context_examples":literal_examples({"source_text":"Ferme la porte."},gl)}
-    assert len(item["context_examples"])==1
-    assert translation_messages(item)==[{"role":"system","content":"fr-en"},
-        {"role":"user","content":"porte"},{"role":"assistant","content":"door"},
-        {"role":"user","content":"Ferme la porte."}]
-    assert not literal_examples({"source_text":"portefeuille"},gl)
+    from nvidia_transcribe.specialist_translation import make_request
+    from nvidia_transcribe.specialist_prompts import native_request
+    from nvidia_transcribe.selected_models import MT
 
+    path = tmp_path / "glossary.json"
+    path.write_text(json.dumps({"translation_examples": [{"source": "porte", "target": "door"},
+                                                         {"source": "port", "target": "harbor"}]}))
+    gl = load_glossary(path)
+    source = "Ferme la porte."
+    examples = literal_examples({"source_text": source}, gl)
+    assert len(examples) == 1
+    request = make_request("a", source, "fr-en", examples)
+    for adapter in ("hy_mt3_worker", "plamo_worker"):
+        native = native_request(adapter, request, MT[adapter]["id"], 128)
+        wire = json.dumps(native, ensure_ascii=False)
+        assert source in wire and "porte" in wire and "door" in wire
+        assert "harbor" not in wire
+    assert not literal_examples({"source_text": "portefeuille"}, gl)
 
 
 def test_native_length_subdivision_preserves_all_primary_rows_and_counts_attempts():
@@ -770,30 +736,19 @@ def test_native_length_subdivision_preserves_all_primary_rows_and_counts_attempt
     assert [x["translated_text"] for x in out]==[x["translated_text"] for x in _utts()]
 
 
-def test_riva_example_receipt_and_cache_bind_actual_primary_input(tmp_path,monkeypatch):
-    from types import SimpleNamespace
-    from nvidia_transcribe import translation
+def test_specialist_example_receipt_and_cache_bind_actual_primary_input(tmp_path, monkeypatch):
     from nvidia_transcribe.translation import TranslationConfig, translate_utterances
-    calls=[]
-    def run(command,**kwargs):
-        payload=json.loads(kwargs["input"])
-        calls.append(payload)
-        return SimpleNamespace(returncode=0,stderr="",stdout=json.dumps(
-            {"status":"ok","device_used":"cuda:0","results":[
-                {"utterance_id":item["utterance_id"],"translated_text":"Close the door.",
-                 "input_tokens":33,"context_example_ids":[ex["id"] for ex in item["context_examples"]]}
-                for item in payload["items"]]}))
-    monkeypatch.setattr(translation.subprocess,"run",run)
-    rows=[{"id":"a","source_text":"Ferme la porte.","machine_translated_text":"stale"}]
-    cfg=TranslationConfig(backend="riva",riva_device="cuda:0")
-    cache=tmp_path/"mt.json"
-    for target in ("door","door","gate"):
-        gl=GlossaryConfig(translation_examples=(("porte",target),))
-        out,report=translate_utterances(rows,source_language="fr",config=cfg,glossary=gl,checkpoint_path=cache)
-        assert report["context_example_rows"]==1 and report["native_input_tokens"]==33
-        assert out[0]["machine_translated_text"]=="Close the door."
-    assert len(calls)==2 and calls[-1]["items"][0]["context_examples"][0]["target"]=="gate"
-
+    calls = install_mt(monkeypatch, {"a": "Close the door."})
+    rows = [{"id": "a", "source_text": "Ferme la porte.", "machine_translated_text": "stale"}]
+    cfg = TranslationConfig(backend="specialist")
+    cache = tmp_path / "mt.json"
+    for target in ("door", "door", "gate"):
+        gl = GlossaryConfig(translation_examples=(("porte", target),))
+        out, report = translate_utterances(rows, source_language="fr", config=cfg, glossary=gl,
+            checkpoint_path=cache, specialist_resources=resources(), lifecycle=object())
+        assert out[0]["machine_translated_text"] == "Close the door."
+        assert out[0]["mt_receipt"]["request"]["examples"][0]["target"] == target
+    assert len(calls) == 2 and calls[-1][0]["request"]["examples"][0]["target"] == "gate"
 
 
 def test_joint_source_and_mt_negation_veto_even_if_native_comparator_approves():
@@ -1080,8 +1035,7 @@ def test_terminal_native_comparison_exhaustion_recovers_without_weakening_review
 def test_failed_review_public_offline_salvage_preserves_failure_and_exact_contract(
         tmp_path, monkeypatch, capsys, blocked):
     from pathlib import Path
-    from types import SimpleNamespace
-    from nvidia_transcribe import cli, translation
+    from nvidia_transcribe import cli, specialist_translation
     from nvidia_transcribe.translation import TranslationConfig
     from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
     from nvidia_transcribe.render_receipt import current_render_metadata
@@ -1090,17 +1044,13 @@ def test_failed_review_public_offline_salvage_preserves_failure_and_exact_contra
     record.write_text(json.dumps({"source_language": "fr",
         "source": {"path": "/sample/french.mkv", "duration_s": 5.0},
         "utterances": _utts()[:1]}), encoding="utf-8")
-    def fake_riva(*args, **kwargs):
-        return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps({
-            "status": "ok", "device_used": "cuda:0",
-            "results": [{"utterance_id": "u0", "translated_text": "Hello, Estban."}]}))
-    monkeypatch.setattr(translation.subprocess, "run", fake_riva)
+    install_mt(monkeypatch, {"u0": "Hello, Estban."})
     job = tmp_path / "job"
     job.mkdir()
     metadata_path = job / "subtitles.metadata.json"
     metadata_path.write_text('{"subtitles":{"renderable_cues":99}}')
     cfg = SubtitlePipelineConfig(source_language="fr",
-        translation=TranslationConfig(backend="riva", riva_device="cuda:0"),
+        translation=TranslationConfig(backend="specialist"),
         translation_review=_cfg(), formats=("srt", "ass"))
     from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
     error = (ResourceLifecycleError("managed_unit_not_configured") if blocked
@@ -1109,7 +1059,7 @@ def test_failed_review_public_offline_salvage_preserves_failure_and_exact_contra
                 else "Required contextual English review did not complete")
     with pytest.raises(RuntimeError, match=expected):
         generate_subtitles(recording_contract_path=record, output_dir=job,
-            config=cfg, text_client=FakeClient(error))
+            **pipeline_bindings(monkeypatch, FakeClient(error), cfg))
     contract = job / "translated.contract.json"
     original = contract.read_bytes()
     retained = json.loads(original)
@@ -1119,11 +1069,11 @@ def test_failed_review_public_offline_salvage_preserves_failure_and_exact_contra
 
     def no_inference(*args, **kwargs):
         raise AssertionError("Offline salvage must not invoke inference or service commands")
-    monkeypatch.setattr(translation.subprocess, "run", no_inference)
+    monkeypatch.setattr(specialist_translation, "run_mt", no_inference)
     resources = tmp_path / "resources.json"
-    resources.write_text(json.dumps({"version": 1, "resources": {"riva_local": {
+    resources.write_text(json.dumps({"version": 1, "resources": {"qwen4_local": {
         "checkpoint_path": str(tmp_path / "missing-checkpoint"),
-        "worker_python": str(tmp_path / "missing-worker")}}}))
+        "engine_path": str(tmp_path / "missing-worker")}}}))
     args = ["generate-subtitles", "--output-dir", str(job), "--re-render",
             "--model-resources", str(resources), "--formats", "srt,ass"]
     assert cli.main(args) == 0
@@ -1354,3 +1304,23 @@ def test_timing_only_recovery_permits_supported_relative_duration_without_freezi
     stale=deepcopy(bound)
     stale["source_lineage"]["localized_wording_evidence"]["alternatives"][1]["source_unit_range"]=[len(ids)-2,len(ids)]
     assert uncertainty_veto(stale,row["translated_text"],good,GlossaryConfig())
+
+
+def test_compact_recovery_preserves_explicit_stage_controls_without_expanding_retry():
+    from nvidia_transcribe.semantic_processing import StageInference
+    from nvidia_transcribe.translation_review import _compact_comparison, _parse_compact_comparison
+
+    messages = [{"role": "system", "content": "Compare exact alternatives."},
+                {"role": "user", "content": json.dumps({"source": "Bonjour", "primary": "Hi",
+                                                        "proposal": "Hello"})}]
+    client = _LoopReviewClient({"reason": "Source supports the proposal.", "verdicts": ["u0=proposal"]})
+    controls = StageInference("medium", 2048, 6144, 12288)
+    response, tokens = _compact_comparison(client, messages, ["u0"], controls.max_tokens, controls)
+    call, = client.calls
+    assert call["max_tokens"] == 6144
+    assert call["reasoning_effort"] == "medium"
+    assert call["thinking_budget"] == 2048
+    assert call["strict_reasoning_effort"] is True
+    assert "retry_max_tokens" not in call
+    assert call["messages"][1] == messages[1]
+    assert _parse_compact_comparison(response, tokens, ["u0"])[0]["choice"] == "proposal"

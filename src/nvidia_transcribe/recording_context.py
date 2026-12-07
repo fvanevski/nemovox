@@ -15,6 +15,30 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def source_first_projection(context, target_ids):
+    """Keep dialogue geometry and neighbor context, but hide target primary MT.
+
+    The full bilingual projection is still the comparison/checkpoint context.
+    This derived projection belongs only to source-first and supplementary
+    proposals. A null provisional English cell is deliberately withheld,
+    not a missing source occurrence or a blank translation candidate.
+    """
+    if context is None:
+        return None
+    columns = context["columns"]
+    english = columns.index("provisional_english")
+    identifiers = columns.index("id")
+    withheld = set(target_ids)
+    dialogue = []
+    for source in context["dialogue"]:
+        row = list(source)
+        if row[identifiers] in withheld:
+            row[english] = None
+        dialogue.append(row)
+    return {**context, "dialogue": dialogue,
+            "target_primary_english_withheld": True}
+
+
 class RecordingContext:
     """Complete dialogue where admitted; explicitly bounded subsets otherwise.
 

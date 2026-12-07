@@ -1,0 +1,398 @@
+"""CPU-only rolling installation identity and request-log isolation."""
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from nvidia_transcribe.model_resources import load_model_resources
+from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot, private_config_text, available
+
+
+def installation(tmp_path):
+    binary = tmp_path / "ninfer-serve"
+    binary.write_bytes(b"engine-a")
+    binary.chmod(0o700)
+    checkpoint = tmp_path / "qwen4.ninfer"
+    checkpoint.write_bytes(b"model-a")
+    config = tmp_path / "qwen4.toml"
+    config.write_text(f'''[engine]
+device = 0
+max_context = 262144
+[model]
+path = "{checkpoint}"
+vision = true
+[server]
+host = "127.0.0.1"
+port = 8001
+model_id = "chat"
+[speculative]
+backend = "dflash2"
+draft_tokens = 7
+proposal_head = "full"
+length_policy = "adaptive"
+[logging]
+request_jsonl = "/tmp/original.jsonl" # keep other settings
+level = "info"
+''')
+    resource = replace(load_model_resources(environ={}).resolve("translation_review"),
+                       engine_path=str(binary), checkpoint_path=str(checkpoint),
+                       runtime_config_path=str(config), runtime_cwd=str(tmp_path))
+    return resource, binary, checkpoint, config
+
+
+def test_rolling_bytes_change_execution_not_binding(tmp_path):
+    resource, binary, checkpoint, config = installation(tmp_path)
+    assert available(resource)
+    before = Qwen4Snapshot.observe(resource)
+    assert before.identity == Qwen4Snapshot.observe(resource).identity
+    old = resource.fingerprint()
+    binary.write_bytes(b"engine-b")
+    with pytest.raises(ValueError, match="changed_during_execution"):
+        before.check()
+    after = Qwen4Snapshot.observe(resource)
+    assert resource.fingerprint() == old and before.identity != after.identity
+    checkpoint.write_bytes(b"model-b")
+    later = Qwen4Snapshot.observe(resource)
+    assert later.identity != after.identity
+    assert later.receipt()["publisher_revision_binding"] == "UNVERIFIED_OPERATOR_MANAGED"
+    assert later.receipt()["files"]["checkpoint"]["sha256"] != after.receipt()["files"]["checkpoint"]["sha256"]
+
+
+def test_retargeted_installation_link_rejected_within_session(tmp_path):
+    resource, binary, checkpoint, config = installation(tmp_path)
+    link = tmp_path / "current-engine"
+    link.symlink_to(binary)
+    resource = replace(resource,engine_path=str(link))
+    old = Qwen4Snapshot.observe(resource)
+    replacement = tmp_path / "new-engine"
+    replacement.write_bytes(binary.read_bytes())
+    replacement.chmod(0o700)
+    link.unlink()
+    link.symlink_to(replacement)
+    with pytest.raises(ValueError,match="changed_during_execution"):
+        old.check()
+    assert Qwen4Snapshot.observe(resource).identity != old.identity
+
+
+@pytest.mark.parametrize("old,new,reason", [
+    ('host = "127.0.0.1"', 'host = "0.0.0.0"', "owned_endpoint"),
+    ("device = 0", "device = 1", "config_device"),
+    ("vision = true", "vision = false", "vision_required"),
+    ('model_id = "chat"', 'model_id = "other"', "owned_endpoint"),
+])
+def test_rolling_does_not_waive_role_invariants(tmp_path,old,new,reason):
+    resource,binary,checkpoint,config = installation(tmp_path)
+    config.write_text(config.read_text().replace(old,new))
+    with pytest.raises(ValueError,match=reason):
+        Qwen4Snapshot.observe(resource)
+
+
+def test_private_config_preserves_every_other_value(tmp_path):
+    import tomllib
+    resource,binary,checkpoint,config = installation(tmp_path)
+    original = config.read_text()
+    snap = Qwen4Snapshot.observe(resource)
+    out = private_config_text(snap.config_text,snap.checkpoint,tmp_path/"private.jsonl")
+    expected = tomllib.loads(original)
+    expected["logging"]["request_jsonl"] = str(tmp_path/"private.jsonl")
+    assert tomllib.loads(out) == expected
+    assert config.read_text() == original
+    assert snap.identity == Qwen4Snapshot.observe(resource).identity
+
+
+def test_review_cache_identity_changes_only_after_new_snapshot(tmp_path):
+    from nvidia_transcribe.resource_lifecycle import _DeferredTextClient, ResourceLifecycleError
+    resource,binary,checkpoint,config = installation(tmp_path)
+    client = _DeferredTextClient(object(),resource,wire_protocol="ninfer_messages")
+    old = client.execution_fingerprint
+    assert client.execution_receipt["identity"] == old
+    # No endpoint or GPU acquired to bind the cache identity.
+    binary.write_bytes(b"engine-c")
+    with pytest.raises(ResourceLifecycleError,match="changed_during_execution"):
+        client.check_execution_identity()
+    replacement = _DeferredTextClient(object(),resource,wire_protocol="ninfer_messages")
+    assert replacement.execution_fingerprint != old
+
+
+def test_config_model_alias_cannot_retarget_within_session(tmp_path):
+    resource,binary,checkpoint,config = installation(tmp_path)
+    alias = tmp_path/"configured-model.ninfer"
+    alias.symlink_to(checkpoint)
+    config.write_text(config.read_text().replace(str(checkpoint),str(alias)))
+    old = Qwen4Snapshot.observe(resource)
+    other = tmp_path/"other.ninfer"
+    other.write_bytes(b"other-model")
+    alias.unlink()
+    alias.symlink_to(other)
+    with pytest.raises(ValueError,match="changed_during_execution"):
+        old.check()
+    with pytest.raises(ValueError,match="checkpoint_binding"):
+        Qwen4Snapshot.observe(resource)
+
+
+def test_dflash2_policy_and_rolling_compatible_draft_update(tmp_path):
+    resource, binary, checkpoint, config = installation(tmp_path)
+    initial = Qwen4Snapshot.observe(resource)
+    assert initial.receipt()["requested_speculative"] == {
+        "backend":"dflash2", "draft_tokens":7, "proposal_head":"full", "length_policy":"adaptive"}
+    config.write_text(config.read_text().replace("draft_tokens = 7", "draft_tokens = 5"))
+    with pytest.raises(ValueError,match="changed_during_execution"):
+        initial.check()
+    updated = Qwen4Snapshot.observe(resource)
+    assert updated.identity != initial.identity
+    assert updated.receipt()["requested_speculative"]["draft_tokens"] == 5
+    config.write_text(config.read_text().replace('backend = "dflash2"', 'backend = "mtp"'))
+    with pytest.raises(ValueError, match="dflash2_required"):
+        Qwen4Snapshot.observe(resource)
+
+def test_readiness_requires_same_registered_and_toml_checkpoint(tmp_path):
+    resource, binary, checkpoint, config = installation(tmp_path)
+    other = tmp_path / "other.ninfer"
+    other.write_bytes(b"another")
+    config.write_text(config.read_text().replace(str(checkpoint), str(other)))
+    assert not available(resource)
+    with pytest.raises(ValueError, match="checkpoint_binding"):
+        Qwen4Snapshot.observe(resource)
+    assert available(replace(resource, checkpoint_path=str(other)))
+
+def test_default_checkpoint_binding_matches_examples():
+    import json
+    from pathlib import Path
+    import tomllib
+
+    root = Path(__file__).resolve().parents[1]
+    example = json.loads((root / "configs/model-resources.example.json").read_text())
+    toml = tomllib.loads((root / "configs/qwen4-d7-vl.example.toml").read_text())
+    actual = load_model_resources(environ={}).resolve("translation_review")
+    assert actual.checkpoint_path == example["resources"]["qwen4_local"]["checkpoint_path"]
+    assert actual.checkpoint_path == toml["model"]["path"]
+
+
+def test_snapshot_declared_context_limit(tmp_path):
+    resource, _, _, config = installation(tmp_path)
+    snapshot = Qwen4Snapshot.observe(resource)
+    assert snapshot.context_limit == 262144
+    assert snapshot.receipt()["declared_context_limit"] == 262144
+    config.write_text(config.read_text().replace("max_context = 262144", "max_context = true"))
+    with pytest.raises(ValueError, match="context_limit"):
+        Qwen4Snapshot.observe(resource)
+
+
+@pytest.mark.parametrize("outcome", [
+    "normal", "explicit_close", "request_failure", "body_failure", "cancelled", "release_failure",
+    "pipeline_request_failure", "pipeline_invalid_response", "pipeline_success",
+    "failed_then_reacquired",
+])
+def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
+        tmp_path, monkeypatch, outcome):
+    """Exercise deferred client -> owned Qwen4 scope with no GPU or HTTP."""
+    from contextlib import nullcontext
+    from nvidia_transcribe import ninfer_messages_client, resource_lifecycle, specialist_runtime
+
+    resource, _, _, _ = installation(tmp_path)
+    root = tmp_path / "owned-scratch-0"
+    roots = []
+    state = {"active": False}
+
+    def scratch(kind):
+        path = tmp_path / f"owned-scratch-{len(roots)}"
+        path.mkdir(mode=0o700)
+        roots.append(path)
+        return path
+    events = []
+
+    class FakeUnit:
+        group = "/owned"
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            state["active"] = True
+            events.append("start")
+
+        def state(self):
+            return {"ActiveState": "active", "SubState": "running"}
+
+        def assert_listener(self, port, exe):
+            assert state["active"] and port == 8001
+
+        def release(self, port=None):
+            assert port == 8001
+            events.append("release")
+            if outcome == "release_failure":
+                raise ValueError("synthetic release failure")
+            state["active"] = False
+
+        def finalize(self):
+            events.append("finalize")
+
+    class FakeSampler:
+        before = {"free_mib": 30000}
+
+        def __init__(self, minimum):
+            assert minimum > 0
+
+        def start(self, unit):
+            pass
+
+        def check(self):
+            pass
+
+        def finish_sampling(self):
+            pass
+
+        def capture_release_boundary(self, group):
+            assert group == "/owned"
+
+        def finish(self, group):
+            assert group == "/owned" and not state["active"]
+            return {"gpu_restored": True}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            assert kwargs["owned_local_model"] is True
+
+        def complete(self, **kwargs):
+            (roots[-1] / "requests-private.jsonl").write_text("synthetic request\n")
+            if (outcome in ("request_failure", "pipeline_request_failure")
+                    or (outcome == "failed_then_reacquired" and len(roots) == 1)):
+                raise RuntimeError("synthetic request failure")
+            if outcome == "pipeline_success":
+                import json
+                payload = json.loads(kwargs["messages"][-1]["content"])
+                items = [{
+                    "utterance_id": target["utterance_id"],
+                    "corrected_text": "Hello.",
+                    "reason": "source evidence",
+                    "discourse_terms": [],
+                    "evidence_request": {"kind": "none", "reference_id": "",
+                                         "question": "", "reason": "text sufficient", "focus": "none"},
+                } for target in payload["target_utterances"]]
+                return {"choices": [{"finish_reason": "stop",
+                                     "message": {"content": json.dumps({"reviews": items})}}]}
+            return {"choices": []}
+
+    monkeypatch.setattr(specialist_runtime, "scratch", scratch)
+    monkeypatch.setattr(specialist_runtime, "OwnedUnit", FakeUnit)
+    monkeypatch.setattr(specialist_runtime, "SampledGPU", FakeSampler)
+    monkeypatch.setattr(specialist_runtime, "listeners", lambda port: ["owned"] if state["active"] else [])
+    monkeypatch.setattr(specialist_runtime, "_health", lambda: True)
+    monkeypatch.setattr(ninfer_messages_client, "NInferMessagesTextClient", FakeClient)
+    manager = resource_lifecycle.ModelLifecycle(lock_path=tmp_path / "lease")
+    monkeypatch.setattr(manager, "_lock", lambda: nullcontext())
+
+    if outcome.startswith("pipeline_") or outcome == "failed_then_reacquired":
+        import json
+        from nvidia_transcribe import subtitle_pipeline as pipeline
+        from nvidia_transcribe.moss_recording import build_native_recording
+        from nvidia_transcribe.translation_review import (
+            TranslationReviewConfig, review_translated_utterances,
+        )
+        from specialist_fakes import install_mt, resources
+
+        recording = build_native_recording({"path": "clip.wav"}, "zh", {"model": "local"},
+            {"text": "[1][S01]你好。[2]", "generated_tokens": 120, "max_new_tokens": 4096,
+             "prompt_len": 200, "max_input_tokens": 131072}, 30.0, "audio")
+        assert len(recording["utterances"]) == 1
+        row = recording["utterances"][0]
+        cfg = TranslationReviewConfig(profile="balanced", wire_protocol="ninfer_messages",
+            thinking_budget=2048, reasoning_effort="xhigh", max_tokens=4096)
+
+        if outcome == "failed_then_reacquired":
+            with resource_lifecycle.managed_text_client(
+                    manager, resource, wire_protocol="ninfer_messages") as client:
+                reviewed, summary = review_translated_utterances(
+                    [{**row, "translated_text": "Hello.", "machine_translated_text": "Hello."}],
+                    source_language="zh", config=cfg, text_client=client)
+                assert summary["status"] == "completed_with_errors"
+                assert reviewed[0]["translated_text"] == "Hello."
+                client.close()  # the actual resource-switch boundary
+                assert manager.selected_stages[0]["stage_completed"] is False
+                assert (root / "requests-private.jsonl").is_file()
+                assert client.complete(messages=[]) == {"choices": []}
+            assert events == ["start", "release", "finalize"] * 2
+            assert [stage["stage_completed"] for stage in manager.selected_stages] == [False, True]
+            assert all(stage["gpu_restored"] for stage in manager.selected_stages)
+            assert not state["active"]
+            assert (root / "selected.toml").is_file()
+            assert not roots[1].exists()
+            return
+
+        # Exercise the real subtitle pipeline, including actual specialist MT
+        # receipt validation, required review failure publication, and cleanup.
+        raw = tmp_path / "recording.contract.json"
+        raw.write_text(json.dumps(recording), encoding="utf-8")
+        calls = install_mt(monkeypatch, {row["id"]: "Hello."})
+        bindings = resources()
+        bindings.update(translation_review=resource, visual_inspection=resource)
+        outdir = tmp_path / "job"
+        args = dict(recording_contract_path=raw, output_dir=outdir,
+                    config=pipeline.SubtitlePipelineConfig(source_quality="off",
+                        review_evidence="off", translation_review=cfg),
+                    lifecycle=manager, lifecycle_resources=bindings)
+        if outcome == "pipeline_success":
+            pipeline.generate_subtitles(**args)
+            assert not root.exists()
+            expected_completed = True
+        else:
+            with pytest.raises(RuntimeError, match="Required contextual English review did not complete"):
+                pipeline.generate_subtitles(**args)
+            assert (root / "selected.toml").is_file()
+            assert (root / "requests-private.jsonl").is_file()
+            assert not (outdir / "subtitles.metadata.json").exists()
+            expected_completed = False
+        translated = json.loads((outdir / "translated.contract.json").read_text())
+        summary = translated["translation_review"]
+        assert summary["status"] == ("completed" if expected_completed else "completed_with_errors")
+        assert summary["owned_selected_stages"] == manager.selected_stages
+        assert translated["utterances"][0]["machine_translated_text"] == "Hello."
+        assert translated["utterances"][0]["translated_text"] == "Hello."
+        assert not (outdir / "translation.incomplete.json").exists()
+        assert len(calls) == 1
+        assert events == ["start", "release", "finalize"]
+        assert not state["active"]
+        assert len(manager.selected_stages) == 1
+        receipt = manager.selected_stages[0]
+        assert receipt["gpu_restored"] is True and receipt["ready"] is True
+        assert receipt["stage_completed"] is expected_completed
+        return
+
+    def run():
+        with resource_lifecycle.managed_text_client(
+                manager, resource, wire_protocol="ninfer_messages") as client:
+            assert client.complete(messages=[]) == {"choices": []}
+            if outcome == "body_failure":
+                raise RuntimeError("synthetic caller failure")
+            if outcome == "cancelled":
+                raise KeyboardInterrupt("synthetic cancellation")
+            if outcome == "explicit_close":
+                client.close()  # same normal release route used before acoustic evidence
+
+    if outcome in ("normal", "explicit_close"):
+        run()
+        assert not root.exists()
+        expected_completed = True
+    elif outcome == "release_failure":
+        with pytest.raises(resource_lifecycle.ResourceLifecycleError) as exc:
+            run()
+        assert exc.value.status == "selected_release_unverified"
+        assert manager.selected_stages == []
+        assert events == ["start", "release"]
+        assert (root / "selected.toml").is_file()
+        assert (root / "requests-private.jsonl").is_file()
+        return
+    else:
+        expected_exception = KeyboardInterrupt if outcome == "cancelled" else RuntimeError
+        with pytest.raises(expected_exception, match="synthetic"):
+            run()
+        assert (root / "selected.toml").is_file()
+        assert (root / "requests-private.jsonl").is_file()
+        expected_completed = False
+
+    assert events == ["start", "release", "finalize"]
+    assert not state["active"]
+    assert len(manager.selected_stages) == 1
+    receipt = manager.selected_stages[0]
+    assert receipt["gpu_restored"] is True and receipt["ready"] is True
+    assert receipt["stage_completed"] is expected_completed

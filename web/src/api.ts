@@ -67,15 +67,16 @@ export interface ManagedModelStatus {
   error?: string;
 }
 export interface TranslationBackendStatus {
-  riva: {configured: boolean; device: string | null; detail: string};
+  specialist: {configured: boolean; device: string | null; detail: string};
 }
 export interface JobOptions {
   source_language: string;
   target_language: string;
   audio_stream: number;
   refinement: "off" | "conservative" | "balanced" | "expressive";
-  translator: "openai_chat" | "riva" | "none";
+  translator: "specialist" | "openai_chat" | "none";
   translation_review: "off" | "conservative" | "balanced" | "expressive";
+  semantic_processing?: Record<string, unknown> | null;
   style: "natural" | "literal" | "expressive";
   glossary: string | null;
   ass_layout: "auto" | "standard" | "raised_main";

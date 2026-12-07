@@ -25,6 +25,7 @@ from nvidia_transcribe.refinement import (
 from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
 from nvidia_transcribe.translation import (
     TranslationConfig,
+    DEDICATED_TRANSLATION_BACKENDS,
     is_english_source_to_english,
     translate_utterances,
 )
@@ -39,8 +40,8 @@ class SubtitlePipelineConfig:
     target_language: str = "en"
     audio_stream_index: int = 0
     refinement: RefinementConfig = RefinementConfig(backend="off", profile="off")
-    translation: TranslationConfig = TranslationConfig()
-    translation_review: TranslationReviewConfig = TranslationReviewConfig()
+    translation: TranslationConfig = TranslationConfig(backend="specialist")
+    translation_review: TranslationReviewConfig | None = None
     subtitles: SubtitleConfig = SubtitleConfig()
     formats: tuple[str, ...] = ("srt", "ass")
     episode_stem: str | None = None
@@ -56,6 +57,11 @@ class SubtitlePipelineConfig:
     review_evidence: str = "auto"
     visual_max_frames: int = 6
     visual_thinking_budget: int = 1024
+
+    def __post_init__(self):
+        if self.translation_review is None:
+            object.__setattr__(self, "translation_review", TranslationReviewConfig(
+                profile="balanced" if self.translation.backend == "specialist" else "off"))
 
 
 def _atomic_write(path: Path, content: str) -> None:
@@ -87,8 +93,107 @@ def _format_utterance_transcript_lines(utterances: Sequence[dict[str, Any]], key
     return "\n".join(lines) + ("\n" if lines else "")
 
 
-def validate_deferred_review(rows, review, translation):
-    """A deferred stage may render only complete preserved primary allocations."""
+def _pre_overlay_review_rows(rows, review, translation):
+    """Reconstruct the admitted model selection, not the operator's edits.
+
+    The specialist MT validator separately verifies source/order/receipt
+    identity; selected-unit validation below checks the historical English
+    allocation. Neither projection changes the actual display rows.
+    """
+    from nvidia_transcribe import connected_units
+    order = translation.get("source_order")
+    by_id = {connected_units.uid(row): row for row in rows}
+    if (not isinstance(order, list) or len(by_id) != len(rows)
+            or len(order) != len(rows) or set(order) != set(by_id)):
+        raise RuntimeError("Invalid pre-overlay review order")
+    historical = []
+    for uid in order:
+        row = dict(by_id[uid])
+        if (row.get("timestamp_provenance") or {}).get("timing_source") == "viewing_validation_overlay":
+            interval = row.get("pre_overlay_mt_interval")
+            if not isinstance(interval, list) or len(interval) != 2:
+                raise RuntimeError("Missing pre-overlay review interval")
+            row["source_start"], row["source_end"] = interval
+        edited = row.get("overlay_text_edited") or row.get("overlay_suppressed")
+        if edited:
+            prior = row.get("pre_overlay_translated_text")
+            if not isinstance(prior, str) or not prior.strip():
+                raise RuntimeError("Missing pre-overlay review translation")
+            row["translated_text"] = prior
+        if "pre_overlay_translation_unit" in row:
+            if "translation_unit" in row:
+                raise RuntimeError("Conflicting pre-overlay review allocation")
+            row["translation_unit"] = row["pre_overlay_translation_unit"]
+        historical.append(row)
+    connected_units.validate_selected_units(historical,
+        require_complete=(bool(review.get("budget_limited_groups"))
+                          or review.get("translation_unit_schema") == connected_units.SCHEMA))
+    return historical
+
+
+def validate_deferred_review(rows, review, translation, *, allow_viewing_overlay=False):
+    """Verify deferred primary preservation and explicit limited review lineage."""
+    limits = review.get("budget_limited_groups", [])
+    if (allow_viewing_overlay and translation.get("backend") == "specialist"
+            and (limits or review.get("status") in
+                 ("completed_with_deferred_comparisons", "completed_with_deferred_evidence"))):
+        rows = _pre_overlay_review_rows(rows, review, translation)
+    by_id = {str(r.get("utterance_id") or r.get("id")): r for r in rows}
+    seen = set()
+    if not isinstance(limits, list):
+        raise RuntimeError("Invalid budget-limited review summary")
+    if limits:
+        from nvidia_transcribe import connected_units
+        from nvidia_transcribe.review_execution import evaluate_findings
+        owned_groups = {tuple(connected_units.uid(rows[i]) for i in group)
+                        for group in connected_units.groups(rows)}
+    else:
+        owned_groups = set()
+    for limit in limits:
+        if (not isinstance(limit, dict) or set(limit) != {"policy", "target_ids", "exhausted_ids"}
+                or limit["policy"] != "compare_initial_under_budget_limit"
+                or not isinstance(limit["target_ids"], list) or not limit["target_ids"]
+                or not isinstance(limit["exhausted_ids"], list) or not limit["exhausted_ids"]
+                or len(set(limit["target_ids"])) != len(limit["target_ids"])
+                or len(set(limit["exhausted_ids"])) != len(limit["exhausted_ids"])
+                or not set(limit["exhausted_ids"]) <= set(limit["target_ids"])
+                or not set(limit["target_ids"]) <= set(by_id)
+                or tuple(limit["target_ids"]) not in owned_groups
+                or seen.intersection(limit["target_ids"])):
+            raise RuntimeError("Invalid budget-limited review allocation")
+        for uid in limit["target_ids"]:
+            row = by_id[uid]
+            ob = row.get("translation_review_evidence")
+            nomination = row.get("translation_review_evidence_assessment") or {}
+            if (row.get("translation_review_budget_limited") != limit
+                    or row.get("translation_review_discourse_terms")
+                    or row.get("translation_review_supplement_request_sha256")
+                    or row.get("translation_review_caption_interpretation")
+                    or (uid in limit["exhausted_ids"] and
+                        (not isinstance(ob, dict) or set(ob) != {"target_id", "request", "provider", "status"}
+                         or ob.get("target_id") != uid or nomination.get("target_id") != uid
+                         or nomination.get("kind") not in ("visual", "acoustic")
+                         or ob.get("request") != {k: nomination.get(k) for k in
+                                                  ("kind", "reference_id", "question", "focus")}
+                         or ob.get("status") != "batch_budget_exhausted"))
+                    or (uid not in limit["exhausted_ids"] and
+                        (ob is not None or nomination.get("kind") != "none"))):
+                raise RuntimeError("Invalid budget-limited review receipt")
+            if row.get("translated_text") != row.get("machine_translated_text"):
+                comparison = row.get("translation_comparative_review") or {}
+                try:
+                    derived = evaluate_findings({k: comparison[k] for k in ("findings", "reason")})
+                except (KeyError, ValueError, TypeError) as exc:
+                    raise RuntimeError("Invalid budget-limited review findings") from exc
+                if (derived["choice"] != "proposal" or comparison.get("choice") != "proposal"
+                        or comparison.get("utterance_id") != uid
+                        or row.get("translation_review_status") != "corrected"
+                        or row.get("translated_text") != row.get("translation_reviewed_text")
+                        or not row.get("translation_review_comparison_request_sha256")):
+                    raise RuntimeError("Invalid budget-limited review selection")
+        seen.update(limit["target_ids"])
+    if seen != {uid for uid, row in by_id.items() if "translation_review_budget_limited" in row}:
+        raise RuntimeError("Missing budget-limited review allocation")
     if review.get("status") not in ("completed_with_deferred_comparisons","completed_with_deferred_evidence"):
         return
     comparison=set(review.get("deferred_comparison_ids") or [])
@@ -131,14 +236,22 @@ def generate_subtitles(
     cfg = config or SubtitlePipelineConfig()
     out_dir = Path(output_dir)
     translated_path = out_dir / "translated.contract.json"
+    pending_path = out_dir / "translation.incomplete.json"
+    if cfg.re_render_only and pending_path.exists():
+        raise ValueError("Offline re-render blocked by incomplete current translation attempt")
     if cfg.re_render_only and not translated_path.is_file():
         raise FileNotFoundError(f"Offline re-render requires an existing translated contract: {translated_path}")
     if cfg.review_evidence not in ("auto", "off"):
         raise ValueError("Unsupported adaptive review evidence policy")
     if cfg.source_quality not in ("auto", "on", "off"):
         raise ValueError("Unsupported source quality mode")
-    if cfg.translation_review.profile != "off" and cfg.translation.backend != "riva":
-        raise ValueError("Contextual English post-edit requires dedicated Riva primary translation")
+    if cfg.translation_review.profile != "off" and cfg.translation.backend not in DEDICATED_TRANSLATION_BACKENDS:
+        raise ValueError("Contextual English post-edit requires dedicated primary translation")
+    if cfg.re_render_only and cfg.translation_review.semantic_processing.active:
+        raise ValueError("Offline rerender uses retained effective semantic configuration")
+    cfg.translation_review.semantic_processing.validate_route(
+        translator=cfg.translation.backend, review_profile=cfg.translation_review.profile,
+        context_mode=cfg.translation_review.context_mode)
     asr_resource = (lifecycle_resources or {}).get("asr")
     retained_contract = None
     if recording_contract_path is not None and not cfg.re_render_only:
@@ -180,13 +293,21 @@ def generate_subtitles(
                     or quality.get("source_language") != retained_contract.get("source_language")):
                 raise ValueError("Retained canonical source quality identity mismatch")
             retained_canonical = True
-    if (cfg.translation_review.profile != "off" and (native_source or retained_canonical)
+    if cfg.translation_review.semantic_processing.active:
+        if not native_source and not retained_canonical:
+            raise ValueError("Configured semantic mechanisms require native source ownership")
+        if lifecycle is None or not lifecycle_resources or getattr(lifecycle_resources.get("translation_review"), "adapter", None) != "ninfer_qwen4":
+            raise ValueError("Configured semantic mechanisms require the owned Qwen4 binding")
+    if (cfg.translation_review.profile != "off" and (native_source or retained_canonical or cfg.translation.backend=="specialist")
             and lifecycle is not None and lifecycle_resources and "translation_review" in lifecycle_resources):
         cfg = replace(cfg, translation_review=replace(cfg.translation_review,
             wire_protocol="ninfer_messages", thinking_budget=2048, reasoning_effort="xhigh",
             max_tokens=max(cfg.translation_review.max_tokens,QUALITY_COMPLETION_TOKENS),
             timeout_s=max(cfg.translation_review.timeout_s,QUALITY_TIMEOUT_S)))
     out_dir.mkdir(parents=True, exist_ok=True)
+    if not cfg.re_render_only and cfg.translation.backend=="specialist":
+        (out_dir/"subtitles.metadata.json").unlink(missing_ok=True)
+        _atomic_write(pending_path,json.dumps({"schema":"translation-incomplete/v1","backend":"specialist"}))
     gl = glossary if isinstance(glossary, GlossaryConfig) else load_glossary(glossary)
 
     def _log(msg: str) -> None:
@@ -201,6 +322,8 @@ def generate_subtitles(
             }, ensure_ascii=False))
 
     def _text_stage(role: str):
+        if role=="translation_review" and cfg.translation_review.profile=="off":
+            return nullcontext(text_client)
         if lifecycle is None or text_client is not None or not lifecycle_resources:
             return nullcontext(text_client)
         resource = lifecycle_resources.get(role)
@@ -257,12 +380,20 @@ def generate_subtitles(
         retained_contract_bytes = translated_path.read_bytes()
         translated_contract = json.loads(retained_contract_bytes)
         validate_interpretation(translated_contract)
+        from nvidia_transcribe.specialist_translation import validate_translated_rows
+        validate_translated_rows(translated_contract['utterances'],translated_contract.get('translation') or {},
+                                 allow_viewing_overlay=(translated_contract.get('validation_overlay') or {}).get('status')=='applied')
         ref_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         trans_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         review_summary: dict[str, Any] = {"status": "reused_translated_contract"}
         retained_review = translated_contract.get("translation_review") or {}
+        validate_deferred_review(translated_contract["utterances"],retained_review,
+            translated_contract.get("translation") or {},
+            allow_viewing_overlay=(translated_contract.get("validation_overlay") or {}).get("status")=="applied")
+        if retained_review.get("budget_limited_groups"):
+            review_summary["budget_limited_groups"] = retained_review["budget_limited_groups"]
+            review_summary["supplementary_evidence_unresolved_count"] = retained_review.get("supplementary_evidence_unresolved_count")
         if retained_review.get("status") in ("completed_with_deferred_comparisons","completed_with_deferred_evidence"):
-            validate_deferred_review(translated_contract["utterances"],retained_review,translated_contract.get("translation") or {})
             review_summary["retained_review_status"] = retained_review["status"]
             review_summary["deferred_comparison_ids"] = retained_review.get("deferred_comparison_ids",[])
             review_summary["supplementary_proposal_errors"] = retained_review.get("supplementary_proposal_errors",[])
@@ -327,6 +458,22 @@ def generate_subtitles(
         else:
             _event("source_quality", "skipped", "Explicit skip or imported recording evidence")
         src_lang = contract.get("source_language") if native_source else cfg.source_language or contract.get("source_language")
+        cfg.translation_review.semantic_processing.validate_route(
+            translator=cfg.translation.backend, review_profile=cfg.translation_review.profile,
+            context_mode=cfg.translation_review.context_mode,
+            same_language=is_english_source_to_english(src_lang,cfg.target_language))
+        if (cfg.translation.backend=="specialist" and cfg.translation_review.profile!="off"
+                and not is_english_source_to_english(src_lang,cfg.target_language)):
+            review_resource=(lifecycle_resources or {}).get("translation_review")
+            visual_resource=(lifecycle_resources or {}).get("visual_inspection",review_resource)
+            if review_resource is not None and not cfg.translation_review.resource_fingerprint:
+                cfg = replace(cfg, translation_review=replace(cfg.translation_review,
+                    resource_fingerprint=review_resource.fingerprint()))
+            if (lifecycle is None or text_client is not None or review_resource is None
+                    or review_resource.adapter!="ninfer_qwen4" or visual_resource is None
+                    or visual_resource.fingerprint()!=review_resource.fingerprint()
+                    or cfg.translation_review.resource_fingerprint!=review_resource.fingerprint()):
+                raise ValueError("Selected specialist review requires the exact owned Qwen4 binding")
         raw_utterances = list(contract.get("utterances") or [])
 
         # The ordinary path preserves the ASR transcript unchanged. The
@@ -357,16 +504,16 @@ def generate_subtitles(
         _event("translation", "running")
         _log(f"Stage 3/4: Translation ({src_lang} -> {cfg.target_language}, backend={cfg.translation.backend}, style={cfg.translation.style})")
         # Nomination sees source-bound uncertainty before requesting any
-        # alternative. No extra Riva requests for review-off or English bypass.
+        # alternative. No extra joint requests for review-off or English bypass.
         translation_input = refined_utts
-        if native_source and cfg.translation.backend == "riva":
+        if native_source and cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS:
             from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
             translation_input = bind_review_uncertainty(refined_utts, contract.get("source_quality"))
         primary_config = replace(cfg.translation, connected_hypotheses=(
-            native_source and cfg.translation.backend == "riva"
+            native_source and cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS
             and cfg.translation_review.profile != "off"
             and cfg.translation_review.wire_protocol == "ninfer_messages"))
-        with _text_stage("text_translation") as stage_client:
+        with (nullcontext(None) if cfg.translation.backend=="specialist" else _text_stage("text_translation")) as stage_client:
             translated_utts, trans_summary = translate_utterances(
                 translation_input,
                 source_language=src_lang,
@@ -374,8 +521,7 @@ def generate_subtitles(
                 glossary=gl,
                 text_client=stage_client,
                 lifecycle=lifecycle,
-                riva_resource_name=(lifecycle_resources["riva_translation"].name
-                                    if lifecycle_resources and "riva_translation" in lifecycle_resources else "riva_local"),
+                **({"specialist_resources":lifecycle_resources} if cfg.translation.backend=="specialist" else {}),
                 checkpoint_path=out_dir / "translation.checkpoint.json",
                 resume=cfg.resume_translation,
             )
@@ -385,7 +531,7 @@ def generate_subtitles(
         translation_errors = trans_summary.get("errors") or []
         translation_skipped = (
             cfg.translation.backend == "none" or
-            (cfg.translation.backend == "riva" and
+            (cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS and
              is_english_source_to_english(src_lang, cfg.target_language))
         )
         _event("translation",
@@ -395,7 +541,7 @@ def generate_subtitles(
                 "fallback source text retained") if translation_errors else
                str(trans_summary.get("status", "")))
         # Retain the first-stage MT independently of all text-model edits.
-        if (cfg.translation.backend == "riva"
+        if (cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS
                 and is_english_source_to_english(src_lang, cfg.target_language)):
             # Already-English speech must not enter a text-based source correction.
             for u in translated_utts:
@@ -405,12 +551,13 @@ def generate_subtitles(
                 "reviewed": 0, "changed": 0,
             }
             _event("review", "skipped", "Same-language translation bypass")
-        elif cfg.translation.backend == "riva":
+        elif cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS:
             if cfg.translation_review.profile != "off":
                 _event("review", "running")
             _log(f"Stage 3b/4: Contextual English post-edit (profile={cfg.translation_review.profile})")
             from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
             translated_utts=bind_review_uncertainty(translated_utts,contract.get("source_quality"))
+            selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
             with _text_stage("translation_review") as stage_client:
                 evidence_provider = None
                 if (native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
@@ -439,6 +586,8 @@ def generate_subtitles(
                 if merged!=presentation_observations:
                     presentation_observations=merged
                     _atomic_write(observations_path,json.dumps(merged,ensure_ascii=False,indent=2))
+            if cfg.translation.backend=="specialist":
+                review_summary["owned_selected_stages"]=getattr(lifecycle,"selected_stages",[])[selected_stage_offset:]
             validate_deferred_review(translated_utts,review_summary,trans_summary)
             _event("review",
                    "skipped" if review_summary.get("status") == "disabled" else
@@ -446,7 +595,7 @@ def generate_subtitles(
                    str(review_summary.get("status", "")))
         else:
             review_summary = {"status": "not_applicable_legacy_translation"}
-            _event("review", "skipped", "Not a dedicated Riva review path")
+            _event("review", "skipped", "Not a dedicated translation review path")
         translated_contract = {
             **refined_contract,
             "target_language": cfg.target_language,
@@ -454,6 +603,9 @@ def generate_subtitles(
             "translation": trans_summary,
             "translation_review": review_summary,
         }
+        if cfg.translation.backend=="specialist":
+            from nvidia_transcribe.specialist_translation import validate_translated_rows
+            validate_translated_rows(translated_utts,trans_summary)
         review_failed = (cfg.translation_review.profile != "off"
                          and review_summary.get("status") == "completed_with_errors")
         if review_failed:
@@ -461,6 +613,7 @@ def generate_subtitles(
             # the failed contract, even if the new failure repeats its bytes.
             (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
         _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
+        pending_path.unlink(missing_ok=True)
         if review_failed:
             if review_summary.get("resource_blocked_reason"):
                 raise ResourceLifecycleError(
@@ -491,6 +644,11 @@ def generate_subtitles(
         overlaid_utts = translated_contract.get("utterances") or []
         connected_units.validate_selected_units(overlaid_utts,
             require_complete=(translated_contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA)
+        from nvidia_transcribe.specialist_translation import validate_translated_rows
+        validate_translated_rows(overlaid_utts,translated_contract.get("translation") or {},allow_viewing_overlay=True)
+        validate_deferred_review(overlaid_utts,translated_contract.get("translation_review") or {},
+            translated_contract.get("translation") or {},
+            allow_viewing_overlay=(translated_contract.get("validation_overlay") or {}).get("status")=="applied")
         _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
         _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "raw_source_text", "source_text"))
         _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "refined_text", "source_text"))

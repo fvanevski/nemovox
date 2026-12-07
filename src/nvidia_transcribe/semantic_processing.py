@@ -1,0 +1,179 @@
+"""Validated controls for the single native review pipeline.
+
+Configuration is declarative. It grants no source, comparison or resource
+authority. None means the existing stage envelope, not an implicit retry or
+resource substitution. All new semantic stages are disabled by default.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, fields
+from typing import Any
+import json
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+EFFORTS = frozenset({"none", "low", "medium", "high", "xhigh"})
+STAGES = ("proposal", "comparison", "interpretation", "adjudication")
+
+
+def _require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def _object(value, cls):
+    _require(isinstance(value, dict), f"{cls.__name__} must be an object")
+    extra = set(value) - {field.name for field in fields(cls)}
+    _require(not extra, f"Unknown {cls.__name__} fields: {sorted(extra)}")
+    return value
+
+
+def _integer(value, low, high, name):
+    _require(type(value) is int and low <= value <= high,
+             f"{name} must be an integer in {low}..{high}")
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        _require(key not in result, f"Duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+@dataclass(frozen=True)
+class StageInference:
+    effort: str
+    thinking_budget: int
+    max_tokens: int
+    retry_max_tokens: int | None = None
+
+    def __post_init__(self):
+        _require(isinstance(self.effort, str) and self.effort in EFFORTS,
+                 "Unsupported reasoning effort")
+        _integer(self.max_tokens, 256, 262144, "max_tokens")
+        _integer(self.thinking_budget, 0, self.max_tokens - 256, "thinking_budget")
+        _require((self.effort == "none" and self.thinking_budget == 0)
+                 or (self.effort != "none" and self.thinking_budget >= 1024),
+                 "Thinking disabled requires none/0; enabled requires >=1024 tokens")
+        if self.retry_max_tokens is not None:
+            _integer(self.retry_max_tokens, self.max_tokens + 1, 32768, "retry_max_tokens")
+
+    @classmethod
+    def from_mapping(cls, value):
+        data = _object(value, cls)
+        _require({"effort", "thinking_budget", "max_tokens"} <= set(data),
+                 "Explicit stage controls require effort, thinking_budget and max_tokens")
+        return cls(**data)
+
+    def wire(self, *, include_retry=True):
+        return {"reasoning_effort": self.effort, "thinking_budget": self.thinking_budget,
+                "strict_reasoning_effort": True,
+                **({"retry_max_tokens": self.retry_max_tokens}
+                   if include_retry and self.retry_max_tokens is not None else {})}
+
+
+@dataclass(frozen=True)
+class SemanticProcessingConfig:
+    version: int = SCHEMA_VERSION
+    interpretation: str = "off"
+    hypotheses: int = 1
+    adjudication: str = "off"
+    realization_use_interpretation: bool = False
+    comparison_use_interpretation: bool = False
+    uncertainty_policy: str = "advisory"
+    proposal_source_projection: str = "standard"
+    meaning_policy: str = "standard"
+    context_mode: str | None = None
+    context_max_bytes: int | None = None
+    context_before: int | None = None
+    context_after: int | None = None
+    batch_size: int | None = None
+    proposal: StageInference | None = None
+    comparison: StageInference | None = None
+    interpretation_inference: StageInference | None = None
+    adjudication_inference: StageInference | None = None
+
+    def __post_init__(self):
+        _require(type(self.version) is int and self.version == SCHEMA_VERSION,
+                 "Unsupported semantic configuration version")
+        for name, choices in (
+            ("interpretation", ("off", "source")),
+            ("adjudication", ("off", "source_supported")),
+            ("uncertainty_policy", ("advisory", "preserve_primary_on_unresolved")),
+            ("proposal_source_projection", ("standard", "mask_targets", "source_only")),
+            ("meaning_policy", ("standard", "meaning_contrast")),
+            ("context_mode", (None, "english", "bilingual")),
+        ):
+            _require(getattr(self, name) in choices, f"Unsupported {name}")
+        _integer(self.hypotheses, 1, 2, "hypotheses")
+        for name in ("realization_use_interpretation", "comparison_use_interpretation"):
+            _require(type(getattr(self, name)) is bool, f"{name} must be boolean")
+        for name, low, high in (("context_max_bytes", 1024, 180000),
+                                ("context_before", 0, 64), ("context_after", 0, 64),
+                                ("batch_size", 1, 64)):
+            value = getattr(self, name)
+            if value is not None:
+                _integer(value, low, high, name)
+        for name in ("proposal", "comparison", "interpretation_inference", "adjudication_inference"):
+            value = getattr(self, name)
+            _require(value is None or isinstance(value, StageInference),
+                     f"{name} requires validated stage controls")
+        if self.interpretation == "off":
+            _require(self.hypotheses == 1 and self.adjudication == "off"
+                     and not self.realization_use_interpretation
+                     and not self.comparison_use_interpretation
+                     and self.uncertainty_policy == "advisory"
+                     and self.interpretation_inference is None
+                     and self.adjudication_inference is None,
+                     "Interpretation-dependent controls require interpretation=source")
+        if self.adjudication == "off":
+            _require(self.uncertainty_policy == "advisory" and self.adjudication_inference is None,
+                     "Adjudication-dependent controls require source_supported adjudication")
+        _require(not (self.context_mode == "english" and
+                      (self.interpretation == "source" or self.proposal_source_projection == "source_only")),
+                 "Source-only processing requires bilingual recording context")
+
+    @classmethod
+    def from_mapping(cls, value: Any):
+        data = dict(_object(value, cls))
+        for name in ("proposal", "comparison", "interpretation_inference", "adjudication_inference"):
+            if data.get(name) is not None:
+                data[name] = StageInference.from_mapping(data[name])
+        return cls(**data)
+
+    @classmethod
+    def from_file(cls, path):
+        path = Path(path)
+        # This is a small configuration document, never arbitrary prompt text.
+        with path.open("rb") as handle:
+            raw = handle.read(65537)
+        _require(len(raw) <= 65536, "Semantic configuration exceeds 64 KiB")
+        return cls.from_mapping(json.loads(raw, object_pairs_hook=unique_object))
+
+    def as_dict(self):
+        return asdict(self)
+
+    @property
+    def active(self):
+        return self != SemanticProcessingConfig()
+
+    def validate_route(self, *, translator, review_profile, wire_protocol=None,
+                       context_mode=None, native=None, same_language=False):
+        if not self.active:
+            return
+        _require(translator == "specialist" and review_profile != "off" and not same_language,
+                 "Semantic controls require active specialist translation review")
+        if wire_protocol is not None:
+            _require(wire_protocol == "ninfer_messages", "Semantic controls require native Messages")
+        if native is not None:
+            _require(native, "Semantic controls require native source occurrence ownership")
+        mode = self.context_mode or context_mode
+        if self.interpretation == "source" or self.proposal_source_projection == "source_only":
+            _require(mode != "english", "Source-only processing requires bilingual recording context")
+
+    def interpretation_controls(self):
+        return self.interpretation_inference or StageInference("low", 2048, 8192)
+
+    def adjudication_controls(self):
+        return self.adjudication_inference or StageInference("low", 1024, 8192)

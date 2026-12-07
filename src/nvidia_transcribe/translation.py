@@ -5,11 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import subprocess
-from contextlib import nullcontext
 
-from nvidia_transcribe.semantic_context import literal_examples, current_row_context
-from nvidia_transcribe import connected_units
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,12 +14,9 @@ from typing import Any
 from nvidia_transcribe.refinement import GlossaryConfig, OpenAIChatTextClient
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle
 
-VALID_TRANSLATION_BACKENDS = ("openai_chat", "riva", "none")
+VALID_TRANSLATION_BACKENDS = ("specialist", "openai_chat", "none")
+DEDICATED_TRANSLATION_BACKENDS = frozenset({"specialist"})
 VALID_TRANSLATION_STYLES = ("natural", "literal", "expressive")
-
-DEFAULT_RIVA_MODEL_PATH = Path("/workspace/models/Riva-Translate-4B-Instruct-v2")
-DEFAULT_RIVA_PYTHON = Path("/workspace/nvidia-transcribe/outputs/modular-eval/.venv/bin/python")
-RIVA_WORKER_SCRIPT = Path(__file__).with_name("_riva_translate_worker.py")
 
 _STYLE_GUIDANCE = {
     "natural": (
@@ -41,29 +34,6 @@ _STYLE_GUIDANCE = {
     ),
 }
 
-_RIVA_PAIR_MAP = {
-    "fr": "fr-en",
-    "zh": "zh-en",
-    "zh-cn": "zh-cn-en",
-    "zh-tw": "zh-tw-en",
-    "es": "es-en",
-    "de": "de-en",
-    "it": "it-en",
-    "pt": "pt-en",
-    "ja": "ja-en",
-    "ko": "ko-en",
-    "ru": "ru-en",
-    "ar": "ar-en",
-    "vi": "vi-en",
-    "th": "th-en",
-    "id": "id-en",
-    "hi": "hi-en",
-    "tr": "tr-en",
-    "nl": "nl-en",
-    "pl": "pl-en",
-}
-
-
 def is_english_source_to_english(source_language: str | None, target_language: str | None) -> bool:
     """Recognize already-English speech destined for English subtitle rendering."""
     def base(value: str | None) -> str:
@@ -72,19 +42,9 @@ def is_english_source_to_english(source_language: str | None, target_language: s
     return base(source_language) in {"en", "eng", "english"} and base(target_language) in {"en", "eng", "english"}
 
 
-def map_language_for_riva(source_language: str | None) -> str | None:
-    if not source_language:
-        return None
-    low = source_language.strip().lower().replace("_", "-")
-    if low in _RIVA_PAIR_MAP:
-        return _RIVA_PAIR_MAP[low]
-    base = low.split("-", 1)[0]
-    return _RIVA_PAIR_MAP.get(base)
-
-
 @dataclass(frozen=True)
 class TranslationConfig:
-    backend: str = "openai_chat"  # "openai_chat" | "riva" | "none"
+    backend: str = "openai_chat"  # "specialist" | "openai_chat" | "none"
     style: str = "natural"  # "natural" | "literal" | "expressive"
     target_language: str = "en"
     context_utterances_before: int = 6
@@ -96,9 +56,6 @@ class TranslationConfig:
     model: str = "chat"
     resource_fingerprint: str = ""  # selected resource identity, no credentials
     api_key: str | None = None
-    riva_model_path: str = str(DEFAULT_RIVA_MODEL_PATH)
-    riva_python: str = str(DEFAULT_RIVA_PYTHON)
-    riva_device: str = "cuda:0"
     timeout_s: float = 180.0
     max_tokens: int = 8192
     temperature: float = 0.0
@@ -456,7 +413,7 @@ def translate_utterances(
     glossary: GlossaryConfig | None = None,
     text_client: Any = None,
     lifecycle: ModelLifecycle | None = None,
-    riva_resource_name: str = "riva_local",
+    specialist_resources: Any = None,
     checkpoint_path: str | Path | None = None,
     resume: bool = True,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -482,6 +439,11 @@ def translate_utterances(
         return out_utts, {"backend": "none", "style": cfg.style, "total_utterances": len(out_utts)}
 
     gl = glossary or GlossaryConfig()
+    if cfg.backend == "specialist":
+        from nvidia_transcribe.specialist_translation import translate_specialist
+        return translate_specialist(out_utts, source_language=source_language, config=cfg,
+            glossary=gl, resources=specialist_resources, lifecycle=lifecycle,
+            checkpoint_path=checkpoint_path, resume=resume)
     trans_cfg_sig = {
         "prompt_version": _TRANSLATION_PROMPT_VERSION,
         "occurrence_regrouping_contract": "bound-occurrence/v3",
@@ -490,9 +452,6 @@ def translate_utterances(
         "model": cfg.model,
         "endpoint": cfg.base_url,
         "resource_fingerprint": cfg.resource_fingerprint,
-        "riva_model_path": cfg.riva_model_path if cfg.backend == "riva" else None,
-        "riva_python": cfg.riva_python if cfg.backend == "riva" else None,
-        "riva_device": cfg.riva_device if cfg.backend == "riva" else None,
         "style": cfg.style,
         "source_language": source_language or "",
         "target_language": cfg.target_language,
@@ -521,182 +480,6 @@ def translate_utterances(
     errors: list[str] = []
     api_calls = 0
     cache_hits = 0
-
-    if cfg.backend == "riva":
-        if cfg.target_language.strip().lower() not in ("en", "english"):
-            raise ValueError("Riva primary translation currently supports an English target only")
-        if is_english_source_to_english(source_language, cfg.target_language):
-            # English subtitles need no MT or post-edit of the source ASR.
-            # This bypass works even if a Riva worker has not been installed.
-            for u in out_utts:
-                u["translated_text"] = str(u.get("source_text") or "").strip()
-                u["translation_status"] = "bypassed_same_language"
-            return out_utts, {
-                "backend": "riva", "status": "bypassed_same_language",
-                "total_utterances": len(out_utts), "resource_fingerprint": cfg.resource_fingerprint,
-            }
-        lang_pair = map_language_for_riva(source_language)
-        if lang_pair is None:
-            raise ValueError(f"Riva-Translate-4B-Instruct-v2 does not support source_language={source_language!r}")
-        pending_items = []
-        riva_keys: dict[str, str] = {}
-        examples_by_uid = {}
-        joint_records = {}
-        joint_results = {}
-        for i, u in enumerate(out_utts):
-            uid = str(u.get("utterance_id") or u.get("id") or f"utt-{i:04d}")
-            src_txt = _src_text(u)
-            nearby=out_utts[max(0,i-2):i]+out_utts[i+1:i+3]
-            examples = literal_examples(u, gl, nearby) if src_txt else []
-            examples_by_uid[uid] = examples
-            accepted = current_row_context(u)
-            rkey = hashlib.sha256(
-                json.dumps({"backend": "riva", "resource": cfg.resource_fingerprint, "checkpoint": cfg.riva_model_path, "worker": cfg.riva_python, "device": cfg.riva_device, "lang_pair": lang_pair, "uid": uid, "text": src_txt,
-                            "context_examples": examples, "accepted_source_context": accepted}, ensure_ascii=False, sort_keys=True).encode("utf-8")
-            ).hexdigest()[:24]
-            ekey = f"{uid}:{rkey}"
-            riva_keys[uid] = ekey
-            if (isinstance(cached.get(ekey),dict)
-                    and cached[ekey].get("context_example_ids",[])==[ex["id"] for ex in examples]
-                    and isinstance(cached[ekey].get("translated_text"),str)):
-                u["translated_text"] = cached[ekey]["translated_text"]
-                u["translation_status"] = "translated_cached"
-                u["riva_context_example_ids"] = cached[ekey].get("context_example_ids", [])
-                u["riva_input_tokens"] = cached[ekey].get("input_tokens")
-                cache_hits += 1
-            else:
-                pending_items.append({"utterance_id": uid, "text": src_txt, "lang_pair": lang_pair,
-                                      "context_examples":examples})
-
-        # Both hypotheses share one isolated worker acquisition. Original
-        # per-occurrence requests and example selection remain unchanged.
-        if cfg.connected_hypotheses:
-            for group in connected_units.nominate(out_utts):
-                common = {}
-                for member in group:
-                    for example in examples_by_uid[connected_units.uid(member)]:
-                        common.setdefault(example["id"], example)
-                record = connected_units.request_record(group, list(common.values())[:4])
-                cid = record["candidate_id"]
-                if cid in riva_keys or cid in joint_records:
-                    raise ValueError("Duplicate connected translation request")
-                key = connected_units.digest({"config": trans_cfg_sig, "candidate": record})
-                riva_keys[cid] = key
-                joint_records[cid] = (group, record)
-                entry = cached.get(key)
-                if (isinstance(entry, dict)
-                        and isinstance(entry.get("translated_text"), str)
-                        and entry["translated_text"].strip()
-                        and entry.get("context_example_ids") == [e["id"] for e in record["context_examples"]]
-                        and type(entry.get("input_tokens")) is int
-                        and 0 < entry["input_tokens"] <= 8192):
-                    joint_results[cid] = entry
-                    cache_hits += 1
-                else:
-                    pending_items.append({"utterance_id": cid, "text": record["joint_input"],
-                                          "lang_pair": lang_pair,
-                                          "context_examples": record["context_examples"]})
-
-        riva_meta: dict[str, Any] = {}
-        if pending_items:
-            # "auto" may choose CUDA inside the subprocess. Admit it before
-            # device selection so the worker never bypasses the shared GPU lease.
-            with (lifecycle.worker(resource_name=riva_resource_name)
-                  if lifecycle is not None and (cfg.riva_device == "auto" or cfg.riva_device.startswith("cuda"))
-                  else nullcontext()):
-                proc = subprocess.run(
-                    [cfg.riva_python, str(RIVA_WORKER_SCRIPT)],
-                    input=json.dumps(
-                        {"model_path": cfg.riva_model_path, "items": pending_items, "device": cfg.riva_device},
-                        ensure_ascii=False,
-                    ),
-                    capture_output=True,
-                    text=True,
-                    timeout=max(cfg.timeout_s, len(pending_items) * 15.0),
-                )
-            if proc.returncode != 0:
-                raise RuntimeError(f"Riva worker failed ({proc.returncode}): {proc.stderr[-500:]}")
-            resp = json.loads(proc.stdout.strip().splitlines()[-1])
-            if resp.get("status") != "ok":
-                raise RuntimeError("Riva worker did not report a successful translation")
-            if cfg.riva_device != "auto" and resp.get("device_used") != cfg.riva_device:
-                raise RuntimeError("Riva worker reported a different device than explicitly configured")
-            riva_meta = {k: resp.get(k) for k in ("device_used", "dtype", "load_s", "infer_s", "peak_vram_mib")}
-            expected_uids = {item["utterance_id"] for item in pending_items}
-            rows = resp.get("results")
-            if not isinstance(rows, list):
-                raise RuntimeError("Riva worker response is missing translation results")
-            by_uid: dict[str, str] = {}
-            example_ids = {}
-            input_tokens={}
-            requested_examples={item["utterance_id"]:[x["id"] for x in item["context_examples"]]
-                                for item in pending_items}
-            for row in rows:
-                if (not isinstance(row, dict) or row.get("utterance_id") not in expected_uids
-                        or row["utterance_id"] in by_uid
-                        or not isinstance(row.get("translated_text"), str)):
-                    raise RuntimeError("Riva worker returned invalid or duplicate utterance IDs")
-                uid=row["utterance_id"]
-                used=row.get("context_example_ids", [])
-                if not isinstance(used,list) or used!=requested_examples[uid]:
-                    raise RuntimeError("Riva worker context-example receipt mismatch")
-                tokens=row.get("input_tokens")
-                if ((used and type(tokens) is not int) or
-                        (tokens is not None and (type(tokens) is not int or not 0<tokens<=8192))):
-                    raise RuntimeError("Riva worker token receipt mismatch")
-                example_ids[uid]=used
-                input_tokens[uid]=tokens
-                by_uid[uid] = row["translated_text"]
-            if set(by_uid) != expected_uids or any(
-                not by_uid[item["utterance_id"]].strip() and item["text"].strip()
-                for item in pending_items
-            ):
-                raise RuntimeError("Riva worker returned missing or empty translations")
-            for i, u in enumerate(out_utts):
-                uid = str(u.get("utterance_id") or u.get("id") or f"utt-{i:04d}")
-                if uid in by_uid:
-                    u["translated_text"] = by_uid[uid]
-                    u["translation_status"] = "translated"
-                    u["riva_context_example_ids"]=example_ids[uid]
-                    u["riva_input_tokens"]=input_tokens[uid]
-                    cached[riva_keys[uid]] = {"translated_text": by_uid[uid], "grouped_with_prev": False,
-                                              "context_example_ids":example_ids[uid],
-                                              "input_tokens":input_tokens[uid]}
-            for cid in joint_records:
-                if cid in by_uid:
-                    if type(input_tokens[cid]) is not int:
-                        raise RuntimeError("Missing connected Riva token receipt")
-                    entry = {"translated_text": by_uid[cid], "context_example_ids": example_ids[cid],
-                             "input_tokens": input_tokens[cid]}
-                    joint_results[cid] = cached[riva_keys[cid]] = entry
-            if ckpt_file:
-                ckpt_file.parent.mkdir(parents=True, exist_ok=True)
-                ckpt_file.write_text(json.dumps({"schema": "translation_cache/v2", "signature": gl_sig, "items": cached}, ensure_ascii=False, indent=2), encoding="utf-8")
-
-        for cid, (group, record) in joint_records.items():
-            entry = joint_results[cid]
-            candidate = {**record, "joint_mt": entry["translated_text"],
-                         "joint_input_tokens": entry["input_tokens"]}
-            for member in group:
-                member["translation_unit_candidate"] = candidate
-        if joint_records:
-            connected_units.groups(out_utts)
-        for u in out_utts:
-            u["machine_translated_text"]=u["translated_text"]
-        return out_utts, {
-            "backend": "riva",
-            "resource_fingerprint": cfg.resource_fingerprint,
-            "lang_pair": lang_pair,
-            "total_utterances": len(out_utts),
-            "cache_hits": cache_hits,
-            "context_example_rows":sum(bool(u.get("riva_context_example_ids")) for u in out_utts),
-            "connected_candidate_count": len(joint_records),
-            "connected_input_tokens": sum(e["input_tokens"] for e in joint_results.values()),
-            "native_input_tokens":sum(u["riva_input_tokens"] for u in out_utts
-                                      if type(u.get("riva_input_tokens")) is int),
-            "elapsed_s": round(time.perf_counter() - t0, 3),
-            **riva_meta,
-        }
 
     # OpenAI-compatible contextual batch translator
     client = text_client or OpenAIChatTextClient(

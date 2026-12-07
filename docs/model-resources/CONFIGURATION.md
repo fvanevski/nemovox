@@ -3,8 +3,9 @@
 Use `configs/model-resources.example.json` as the template for an ignored local JSON file (select via `NEMOVOX_MODEL_RESOURCES` or CLI `--model-resources`). Default local paths require actual provisioning. Registry roles bind named resources; inspect actual checkpoint, runtime and device before inference.
 
 - `asr`: `moss_events`, model identifier, checkpoint_path, worker_python, device cuda:0. No endpoint or CTC overrides. Select a configured worker using --asr-resource.
-- `riva_translation`: `riva_worker`, local checkpoint_path, worker_python, device cuda:0.
-- `source_refinement`, `text_translation`, `translation_review`: named `openai_chat` endpoint/model resources; optional api_key_env. Source refinement is only an explicit imported-contract operation, not native recognition.
+- `primary_translation`: `hy_mt3_worker`; `fallback_translation`: `plamo_worker`; both require their exact model/revision directory, worker interpreter, `cuda:0`, and the authenticated private `manifest_path`.
+- `translation_review`: `ninfer_qwen4` with exact owned loopback endpoint `http://127.0.0.1:8001/v1` and served identity `chat`. Optional absolute local `engine_path`, `runtime_config_path`, `runtime_cwd` and `checkpoint_path` select the operator-managed Qwen4 installation; defaults are in the example configuration.
+- `source_refinement`, `text_translation`: named `openai_chat` endpoint/model resources; optional api_key_env. Source refinement is only an explicit imported-contract operation, not native recognition.
 - Optional `speech_activity`: `firered_aed`, model identifier, local checkpoint_path, worker_python, explicit cpu. No default binding.
 - Optional `source_overlap`: `pyannote_powerset`, local segmentation checkpoint file and explicit CPU worker.
 - Optional `source_challenger`: `whisper_challenger`, local CTranslate2 snapshot and explicit CPU worker.
@@ -22,7 +23,7 @@ Use `assess-source ORIGINAL_MEDIA --recording-contract PATH --output-dir DIR --a
 
 ## Adaptive review resources
 
-`visual_inspection` is a separate `openai_chat` registry role using the NInfer Messages image-capable transport. If omitted it inherits the selected `translation_review` resource, including an explicit `--translation-review-resource` override. To select a different provisioned Messages-capable vision endpoint, add a named resource and bind `roles.visual_inspection`, or use `--visual-inspection-resource NAME`. Shared resources reuse the active review lease. Distinct resources release the review lease before acquiring the configured visual endpoint; the next text request reacquires review. No unowned service is stopped. `--visual-max-frames` (3..8), `--visual-thinking-budget` (1024..4096), `--review-evidence-per-batch` (0..12; zero disables acquisition without disabling text review), and `--review-evidence auto|off` control acquisition. Existing occurrence IDs are required before durable proposal admission. Unavailable resources, confirmed absence of a usable video stream (including attached-picture-only inputs), and fixed out-of-budget acoustic geometry are terminal evidence limitations. The visual provider probes actual media lazily with FFprobe and excludes attached pictures; a confirmed absent stream is recorded as `visual_media_unavailable`, allowing textual comparison without disabling acoustic review. Failed or malformed stream probes are not evidence of absence and remain retryable during acquisition; valid visual extraction uses the corresponding non-attached stream selector. New successful visual receipts bind the actual container-stream index and selector to their digest. Historical successful receipts without stream provenance are reusable only if `v:0` and `V:0` identify the same usable video stream. Retained visual admission fails before any batch or frozen dependent context is used if stream compatibility cannot be established; regenerate incompatible review state with `--fresh-translation`. Unaffected audio-only and ordinary audiovisual progress remains reusable. Transient acquisition failures and exhausted positive per-batch budgets can be retried. HTTP transport retryability follows the text-review policy (408, 429, 5xx and transport interruptions); other HTTP failures propagate to required-review failure. Valid caption-only, scene-only and explicit inspected-frame caption-absence observations are accepted independently, but empty or malformed evidence is not a successful acquisition. Invalid references enter bounded proposal recovery; a retained invalid nomination fails explicitly rather than repeatedly acquiring, and `--fresh-translation` regenerates affected review state. Source media must be explicitly supplied and content-bound. Audio re-observation uses the admitted `asr` resource and selected recording audio stream. Existing Studio jobs with original media use the same CLI pipeline and role registry; imported contracts without admitted video do not follow arbitrary embedded paths. No implicit model downloads or endpoint substitution.
+`visual_inspection` inherits the selected `translation_review` Qwen4 binding. An explicit alias must resolve to the same resource fingerprint; distinct endpoints are rejected. Shared review/vision use the active owned session. No unowned service is stopped. `--visual-max-frames` (3..8), `--visual-thinking-budget` (1024..4096), `--review-evidence-per-batch` (0..12; zero disables acquisition without disabling text review), and `--review-evidence auto|off` control acquisition. Existing occurrence IDs are required before durable proposal admission. Unavailable resources, confirmed absence of a usable video stream (including attached-picture-only inputs), and fixed out-of-budget acoustic geometry are terminal evidence limitations. The visual provider probes actual media lazily with FFprobe and excludes attached pictures; a confirmed absent stream is recorded as `visual_media_unavailable`, allowing textual comparison without disabling acoustic review. Failed or malformed stream probes are not evidence of absence and remain retryable during acquisition; valid visual extraction uses the corresponding non-attached stream selector. New successful visual receipts bind the actual container-stream index and selector to their digest. Historical successful receipts without stream provenance are reusable only if `v:0` and `V:0` identify the same usable video stream. Retained visual admission fails before any batch or frozen dependent context is used if stream compatibility cannot be established; regenerate incompatible review state with `--fresh-translation`. Unaffected audio-only and ordinary audiovisual progress remains reusable. Transient acquisition failures and exhausted positive per-batch budgets can be retried. HTTP transport retryability follows the text-review policy (408, 429, 5xx and transport interruptions); other HTTP failures propagate to required-review failure. Valid caption-only, scene-only and explicit inspected-frame caption-absence observations are accepted independently, but empty or malformed evidence is not a successful acquisition. Invalid references enter bounded proposal recovery; a retained invalid nomination fails explicitly rather than repeatedly acquiring, and `--fresh-translation` regenerates affected review state. Source media must be explicitly supplied and content-bound. Audio re-observation uses the admitted `asr` resource and selected recording audio stream. Existing Studio jobs with original media use the same CLI pipeline and role registry; imported contracts without admitted video do not follow arbitrary embedded paths. No implicit model downloads or endpoint substitution.
 
 Adaptive review requires explicit per-target evidence dispositions. Visual inspection returns frame-linked literal text separately from scene descriptions; only source-language dialogue captions associated with the occurrence can be cited as alternative wording evidence. The configured resource retains the existing NInfer Messages image transport and xhigh reasoning effort. Caption evidence does not independently authenticate speech, speaker identity or timing.
 
@@ -95,3 +96,57 @@ and status, without invented coordinates or literal subtitle text. A positive/co
 frame defeats a contradictory interval absence for rendering. No new source timing or speaker
 authority is implied. Review context uses immutable sampled/interval inputs and actual
 current-run receipts, not mutable self-generated frame facts from a previous run.
+
+## Selected route admission
+
+`src/nvidia_transcribe/selected_models.py` pins the admitted revisions, artifact manifest digests, installed package versions, settings, the selected Qwen4 local installation defaults and the diagnostic evidence head. Reuse the exact retained C7/C8 `candidate_metadata.json` (SHA-256 `491873e8dd3c639119b8761fdf801b55f57ab3fd6dce5b1e944755ea78003cca`) as a private 0600 `specialist-admission.local.json`; set both specialist resources to its actual path. No new model download, metadata regeneration, package install or installed vLLM modification is needed. The private exact-preimage Hy graph compatibility overlay is admitted only with its numerical/overflow proof. PLaMo uses the selected 256-token cap; it is invoked once only for collected objectively failed generation, never after an ownership or process failure. If a required occurrence remains incomplete, preserve receipts and fail the job. Successful primary text is never replaced by fallback. Fresh translation explicitly discards previous attempts; normal continuation reuses exact accepted receipts. The selected Qwen4 role rejects text URL/model/review/visual overrides on required active review. Generic text resources remain available for their independently supported explicit roles, not for contextual English review or automatic substitution. Qwen4 actual binary, config and checkpoint bytes are observed per review execution, not permanently pinned. Binary-to-source and publisher revision provenance remain unverified unless separately established. Release requires integrated semantic and operational qualification, not merely local file presence.
+
+### Operator-managed rolling Qwen4 installation
+
+Update the locally installed compatible Qwen4/NInfer engine and artifact between
+jobs without a repository change. The configured resource selects absolute local
+engine, TOML, working-directory and checkpoint locations. The example defaults
+select qwen4-d7-vl.toml and DFlash2 speculative decoding (operator supplied
+configs/qwen4-d7-vl.example.toml: draft_tokens=7, proposal_head=full,
+length_policy=adaptive). The selected Qwen4 role requires DFlash2 with a
+positive integer draft length; compatible operator-managed tuning remains
+rolling between jobs. The attached example retains native generation defaults,
+not experimental per-request reasoning controls. Existing explicit private
+resource overrides must point to the compatible DFlash2 config; do not silently
+fall back to MTP. Requested config is not evidence of active decoding: host
+qualification must inspect actual native effective settings and speculation
+counters. The operator reported artifact revision
+007cddbfff128ee6eeddeb516f978b521c8dcb74; this is historical operator evidence,
+not an immutable artifact pin or independently established LFS identity.
+The TOML's model path must resolve to the
+configured checkpoint, device must remain 0, vision must be enabled and the
+owned loopback server identity remains 127.0.0.1:8001/chat. Normal native engine
+configuration and model compatibility are still required. Compatible changes
+to operator-managed settings are included in the observed identity. Private
+request-log redirection is the only semantic TOML derivative. No implicit
+download, build, model selection or shared-service adoption is authorized.
+
+The rolling installation is operator-trusted. Observed SHA-256 and size establish
+actual file identity, not cryptographic publisher authenticity, model-family
+proof or binary-to-source provenance. Host qualification records actual
+architecture/quantization/device, Messages/schema/thinking and vision behavior.
+The program hashes the resolved engine, config and checkpoint before active
+review, checks stat and path continuity before/after requests and release, and
+uses the observed identity in review/evidence cache signatures and summaries.
+Compatible new bytes may be used by a subsequent job; drift during the active
+job is a visible failure. Offline rerender does not require the installation
+or rehash it. Existing source and independent primary MT receipt identities are
+not tied to future Qwen4 updates. This one source migration may invalidate old
+code-bound MT checkpoints; never relabel old checkpoints to force reuse.
+
+The earlier issue #60 checkpoint/build-specific admission campaign is historical;
+its evidence stays bound to its original head. No publisher request or pin edit
+is required solely for a compatible operator-installed rolling update.
+
+### Meaning-level review authority
+
+Use the canonical selected review workflow with the default ordinary semantic policy. Optional projections, source interpretation, adjudication, conditioning and per-stage reasoning are described in [semantic controls](SEMANTIC_CONTROLS.md). Immutable source, occurrence ownership, caption, uncertainty, atomic allocation, strict response and receipt gates remain mandatory. Reasons and verdicts are fallible evidence, not independent linguistic verification. Incompatible review progress is invalidated without relabeling old receipts.
+
+### Promotion migration
+
+In a private copy of the actual host registry, remove the retired `riva_translation` role and worker resource; remove `specialist_review` alias and map `translation_review` directly to the selected Qwen4 resource. Remove the retired application-owned text-review unit mapping from the lifecycle config. Preserve unrelated supported bindings. Retain the authenticated mode-0600 MT manifest and reference its actual path. Reconcile actual local Qwen4 engine/TOML/checkpoint paths; TOML `engine.max_context` must be an explicit positive integer greater than 256. Configuration checks do not prove runtime behavior. Keep the deployed control untouched until separately authorized promotion; then remove verified retired application service definitions and selectors, not shared weights, media or environments.

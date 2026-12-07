@@ -8,7 +8,7 @@ For development and review, use the live repository source and exact Git branch/
 
 React/Vite Studio → FastAPI local HTTP → one-job subprocess worker → existing Nemovox Python CLI:
 process-media (MOSS native recording dialogue events and geometry assessment) → generate-subtitles
-(Riva primary translation → balanced contextual English review with comparative
+(Hy-MT3 primary translation with bounded PLaMo recovery → balanced contextual English review with comparative
 validation → SRT/ASS). Original speech observations remain intact. Explicit imported-contract
 source refinement and direct text-model translation are separate options. Rendering does not invoke another text model.
 Optional acoustic activity assessment is a CLI-only investigative resource, not an implicit stage.
@@ -25,7 +25,7 @@ Use a separate HTTP Studio environment and NEMOVOX_CLI_PYTHON to invoke the mode
 | GET /api/media | Browse allowed server-local media roots |
 | POST /api/media/upload | Browser upload into local Studio uploads |
 | POST /api/media/inspect | Inspect allowed local/uploaded file with FFprobe; return real audio-only tracks |
-| GET /api/translation-backends | Read-only Riva checkpoint/worker configuration availability; no live GPU probe |
+| GET /api/translation-backends | Read-only Specialist checkpoint/worker configuration availability; no live GPU probe |
 | GET /api/resource-status | Read-only ASR/text model readiness and managed-unit startability; never starts a model |
 | GET /api/glossaries | Optional glossary names, terms, characters and context notes |
 | POST /api/jobs | Create validated queued task |
@@ -47,7 +47,7 @@ Media browsing is limited to explicit roots, without arbitrary host-path executi
 ## UX
 
 - Media & task: browse host paths, upload from browser, remote URL, source language, task.
-- Configure: choose actual spoken language for new media and an actual audio-only track for local media; imported contracts may supply their own language. The MOSS worker handles a recording-level request, without chunk/alignment/embedding controls. Dedicated Riva and optional English review are separate stages. Glossaries are optional, automatic ASS placement defaults on, and model resources remain host-configured.
+- Configure: choose actual spoken language for new media and an actual audio-only track for local media; imported contracts may supply their own language. The MOSS worker handles a recording-level request, without chunk/alignment/embedding controls. Specialist MT and optional Qwen4 English review are separate stages. Glossaries are optional, automatic ASS placement defaults on, and model resources remain host-configured.
 - Process & preview: progress/history, output file access, synchronized dialogue search/click-to-seek, browser JASSUB where available, HTML overlay fallback.
 
 Design aims for a contemporary media workstation, not a generic enterprise dashboard: clear typography, progressive disclosure, dark subdued palette, responsive controls, easily accessible task state.

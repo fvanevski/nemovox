@@ -7,6 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from review_fakes import assessment
+
 from nvidia_transcribe.recording_context import RecordingContext, supported_terms, digest
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.model_resources import load_model_resources
@@ -46,7 +48,7 @@ def ids(payload):
 
 
 def decisions(payload,choice="proposal"):
-    return reply({"decisions":{c["key"]:{"choice":choice,"reason":"specific source meaning"}
+    return reply({"decisions":{c["key"]:assessment(choice, "specific source meaning")
                                for c in owned_blocks(payload)}})
 
 
@@ -79,26 +81,33 @@ def run(rows, client, **kw):
 
 
 def test_full_context_in_both_stages_and_mode_is_cache_bound(tmp_path):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    cfg = config(semantic_processing=SemanticProcessingConfig(proposal_source_projection="mask_targets"))
     rows = [row(i, f"明皇{i}。", f"Emperor {i}.") for i in range(15)]
     ckpt = tmp_path/"review.json"
     def propose(t,p):
         return {"corrected_text":"Ming Emperor."}
     client = Model(propose)
     target = {rows[7]["id"]}
-    _, report = run(rows,client,target_utterance_ids=target,checkpoint_path=ckpt)
+    _, report = run(rows,client,cfg=cfg,target_utterance_ids=target,checkpoint_path=ckpt)
     assert report["status"] == "completed"
     assert len(client.calls) == 2
-    assert client.calls[0]["recording_context"] == client.calls[1]["recording_context"]
-    ctx = client.calls[0]["recording_context"]
+    proposal_context = client.calls[0]["recording_context"]
+    comparison_context = client.calls[1]["recording_context"]
+    assert proposal_context["target_primary_english_withheld"] is True
+    assert proposal_context["dialogue"][7][-1] is None
+    assert comparison_context["dialogue"][7][-1] == rows[7]["machine_translated_text"]
+    assert all(p == c for i, (p, c) in enumerate(zip(proposal_context["dialogue"], comparison_context["dialogue"], strict=True)) if i != 7)
+    ctx = proposal_context
     assert ctx["coverage"] == "complete" and ctx["included_occurrences"] == 15
     assert ctx["dialogue"][0][-2:] == ["明皇0。","Emperor 0."]
     assert ctx["dialogue"][-1][-2:] == ["明皇14。","Emperor 14."]
     assert "machine_translation" not in client.calls[0]["target_utterances"][0]
     replay = Model(propose)
-    _, summary = run(rows,replay,target_utterance_ids=target,checkpoint_path=ckpt)
+    _, summary = run(rows,replay,cfg=cfg,target_utterance_ids=target,checkpoint_path=ckpt)
     assert summary["cache_hits"] == 1 and not replay.calls
     english = Model(propose)
-    _, summary = run(rows,english,cfg=config(context_mode="english"),
+    _, summary = run(rows,english,cfg=config(context_mode="english", semantic_processing=cfg.semantic_processing),
         target_utterance_ids=target,checkpoint_path=ckpt)
     assert not summary["cache_hits"]
     assert "source" not in english.calls[0]["recording_context"]["columns"]
@@ -106,7 +115,7 @@ def test_full_context_in_both_stages_and_mode_is_cache_bound(tmp_path):
     changed = deepcopy(rows)
     changed[-1]["machine_translated_text"] = "Distant context changed."
     replay = Model(propose)
-    _, summary = run(changed,replay,target_utterance_ids=target,checkpoint_path=ckpt)
+    _, summary = run(changed,replay,cfg=cfg,target_utterance_ids=target,checkpoint_path=ckpt)
     assert summary["cache_hits"] == 0
 
 
@@ -210,15 +219,37 @@ def test_recovery_preserves_other_decisions_and_never_regenerates_proposals():
 
 
 def test_visual_role_inherits_or_is_explicit(tmp_path):
-    reg=load_model_resources(environ={})
-    assert reg.resolve("visual_inspection")==reg.resolve("translation_review")
-    path=tmp_path/"models.json"
-    path.write_text(json.dumps({"version":1,"resources":{"vision":{"adapter":"openai_chat",
-       "endpoint":"http://127.0.0.1:9999/v1","model":"vision"}},"roles":{"visual_inspection":"vision"}}))
-    reg=load_model_resources(path,environ={})
+    from nvidia_transcribe.model_resources import ResourceConfigError
+
+    reg = load_model_resources(environ={})
+    review = reg.resolve("translation_review")
+    assert reg.visual_inherits_review
+    assert reg.resolve("visual_inspection") == review
+    path = tmp_path / "models.json"
+    doc = {"version": 1, "resources": {"vision": {"adapter": "ninfer_qwen4",
+           "endpoint": review.endpoint, "model": review.model,
+           "engine_path": review.engine_path, "checkpoint_path": review.checkpoint_path,
+           "runtime_config_path": review.runtime_config_path, "runtime_cwd": review.runtime_cwd}},
+           "roles": {"visual_inspection": "vision"}}
+    path.write_text(json.dumps(doc))
+    reg = load_model_resources(path, environ={})
     assert not reg.visual_inherits_review
-    assert reg.resolve("visual_inspection").model=="vision"
-    assert reg.resolve("translation_review").model!="vision"
+    assert reg.resolve("visual_inspection").name == "vision"
+    assert reg.resolve("visual_inspection").fingerprint() == reg.resolve("translation_review").fingerprint()
+
+    # Same adapter is insufficient: a distinct checkpoint/runtime is a
+    # different binding. Admission must reject it before any acquisition.
+    doc["resources"]["vision"]["checkpoint_path"] = "/other/checkpoint.ninfer"
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ResourceConfigError, match="must share"):
+        load_model_resources(path, environ={})
+
+    # The retired generic review/vision adapter cannot return by role override.
+    doc["resources"]["vision"] = {"adapter": "openai_chat",
+        "endpoint": "http://127.0.0.1:9999/v1", "model": "vision"}
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ResourceConfigError, match="cannot use"):
+        load_model_resources(path, environ={})
 
 
 def test_provider_missing_media_and_invalid_reference():
@@ -538,12 +569,15 @@ def test_keyed_comparison_rejects_duplicate_and_unknown_keys():
     aliases,schema=keyed_schema(["passage:"+"a"*64,"event-00001"])
     assert schema["properties"]["decisions"]["required"]==["d01","d02"]
     assert not schema["properties"]["decisions"]["additionalProperties"]
-    for raw in ('{"decisions":{"d01":{"choice":"proposal","reason":"ok"},"d01":{"choice":"original","reason":"no"}}}',
-                '{"decisions":{"d01":{"choice":"proposal","reason":"ok"},"d03":{"choice":"original","reason":"no"}}}'):
-        with pytest.raises(ValueError):
+    good = json.dumps(assessment("proposal", "ok"))
+    for raw, error in (
+        ('{"decisions":{"d01":' + good + ',"d01":' + good + '}}', "duplicate_json_key"),
+        ('{"decisions":{"d01":' + good + ',"d03":' + good + '}}', "invalid_keyed_comparison_ids"),
+    ):
+        with pytest.raises(ValueError, match=error):
             keyed_decisions({"choices":[{"finish_reason":"stop","message":{"content":raw}}]},aliases)
-    valid=keyed_decisions(reply({"decisions":{"d01":{"choice":"proposal","reason":"ok"},
-        "d02":{"choice":"original","reason":"no"}}}),aliases)
+    valid=keyed_decisions(reply({"decisions":{"d01":assessment("proposal","ok"),
+        "d02":assessment("original","no")}}),aliases)
     assert set(valid)==set(aliases.values())
 
 
@@ -775,8 +809,7 @@ def test_permanent_evidence_limitation_completes_and_reuses_receipt(
     assert receipt["review_execution"]["checkpoint_acquisition_reuses"]==0
 
 
-@pytest.mark.parametrize("failure",["acquisition_failed","batch_budget_exhausted"])
-def test_retryable_evidence_resolves_only_pending_unit(tmp_path,failure):
+def test_retryable_acquisition_failure_resolves_only_pending_unit(tmp_path):
     rows=[row(0,"甲。","A."),row(1,"乙。","B."),row(2,"丙。","C.")]
     a,b,c=[r["id"] for r in rows]
     class TransientProvider(Provider):
@@ -792,13 +825,13 @@ def test_retryable_evidence_resolves_only_pending_unit(tmp_path,failure):
         if uid in (a,b):
             return {"corrected_text":"Proposed "+uid,"evidence_request":evidence_request(uid)}
         return {"corrected_text":"Revised C."}
-    cfg=config(max_evidence_requests_per_batch=1 if failure=="batch_budget_exhausted" else 3)
+    cfg=config(max_evidence_requests_per_batch=3)
     cp=tmp_path/"progress.json"
-    first=Provider() if failure=="batch_budget_exhausted" else TransientProvider()
+    first=TransientProvider()
     old,report=run(rows,Model(propose),cfg=cfg,evidence_provider=first,checkpoint_path=cp)
     assert report["status"]=="completed_with_deferred_evidence"
     assert report["supplementary_proposal_errors"]==[{"target_id":b,"reason":"unresolved_evidence_acquisition"}]
-    assert old[1]["translation_review_evidence"]["status"]==failure
+    assert old[1]["translation_review_evidence"]["status"]=="acquisition_failed"
     assert old[1]["translated_text"]=="B."
     p2=Provider()
     second=Model(propose)
@@ -2025,7 +2058,8 @@ def test_keyed_comparison_preserves_relevant_unselected_context_on_subset():
                                         "mt_postedit_v20_source_uncertainty_nomination",
                                         "mt_postedit_v21_selective_source_nomination",
                                         "mt_postedit_v22_no_video_feasibility",
-                                        "mt_postedit_v23_direct_comparator_ownership"])
+                                        "mt_postedit_v23_direct_comparator_ownership",
+                                        "mt_postedit_v24_explicit_comparator_choice_binding"])
 def test_semantic_policy_version_retires_old_progress_without_changing_source(tmp_path,monkeypatch,old_policy):
     from nvidia_transcribe import translation_review
     rows=[row(0,"不能去。","Cannot go.")]
@@ -2251,3 +2285,412 @@ def test_rehashed_comparator_receipt_cannot_rebind_current_decisions(tmp_path, d
     assert summary["status"] == "completed_with_errors" and not client.calls
     assert any("Native progress comparison" in e for e in summary["errors"])
     assert [r["translated_text"] for r in result] == [r["machine_translated_text"] for r in rows]
+
+
+def test_meaning_authority_applies_to_actual_native_requests_and_selection(tmp_path):
+    from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    cfg = config(semantic_processing=SemanticProcessingConfig(meaning_policy="meaning_contrast"))
+    # Synthetic cases, not the previously scored ordinary recordings.
+    rows = [
+        row(0, "倾盆大雨。", "Rain pours from a basin."),
+        row(1, "你们等着受罚吧。", "You'll face punishment."),
+    ]
+    prompts = []
+    class Inspect(Model):
+        def complete(self, *, messages, **kwargs):
+            prompts.append(messages[0]["content"])
+            return super().complete(messages=messages, **kwargs)
+    def propose(t,p):
+        return {"corrected_text": "It's pouring." if t["utterance_id"] == rows[0]["id"]
+                else "You'll be executed."}
+    def compare(p,kw):
+        return reply({"decisions":{c["key"]:assessment(
+            "proposal" if c["constituents"][0]["utterance_id"]==rows[0]["id"] else "original",
+            "Source supports the idiom or general punishment, not added execution."
+        ) for c in owned_blocks(p)}})
+    client=Inspect(propose,compare)
+    out,report=run(rows,client,cfg=cfg,checkpoint_path=tmp_path/"review.json")
+    assert SOURCE_FIRST in prompts[0] and COMPARISON in prompts[1]
+    actual = {r["utterance_id"]: r["machine_translation"]
+              for block in owned_blocks(client.calls[1]) for r in block["constituents"]}
+    assert actual == {r["id"]: r["machine_translated_text"] for r in rows}
+    assert [r["translated_text"] for r in out] == ["It's pouring.", "You'll face punishment."]
+    for old,new in zip(rows,out,strict=True):
+        assert old["source_text"]==new["source_text"]
+        assert old["machine_translated_text"]==new["machine_translated_text"]
+        assert old["speaker_id"]==new["speaker_id"]
+        assert old["source_start"]==new["source_start"] and old["source_end"]==new["source_end"]
+    assert report["changed"]==1
+    replay=Inspect(lambda t,p:pytest.fail("unexpected regeneration"))
+    again,summary=run(rows,replay,cfg=cfg,checkpoint_path=tmp_path/"review.json")
+    assert again==out and summary["api_calls"]==0
+
+
+def test_observed_rolling_identity_binds_review_progress(tmp_path):
+    rows = [row(0, "杯子。", "Cup.")]
+    path = tmp_path/"review.json"
+    class Observed(Model):
+        def __init__(self, identity, propose):
+            super().__init__(propose)
+            self.execution_fingerprint = identity
+            self.execution_receipt = {"identity":identity}
+    one = Observed("runtime-a", lambda t,p:{"corrected_text":"The cup."})
+    first, summary = run(rows,one,checkpoint_path=path)
+    assert summary["resource_fingerprint"]=="runtime-a"
+    assert summary["observed_review_runtime"]=={"identity":"runtime-a"}
+    again = Observed("runtime-a", lambda t,p:pytest.fail("same observed runtime reran review"))
+    same, summary = run(rows,again,checkpoint_path=path)
+    assert same==first and not again.calls and summary["cache_hits"]==1
+    newer = Observed("runtime-b", lambda t,p:{"corrected_text":"A cup."})
+    new, summary = run(rows,newer,checkpoint_path=path)
+    assert len(newer.calls)==2 and summary["cache_hits"]==0
+    assert summary["resource_fingerprint"]=="runtime-b"
+    assert new[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+
+
+@pytest.mark.parametrize("defect", ["proposal_advisory", "comparison_advisory", "missing_stage"])
+def test_interpretation_receipt_binds_actual_downstream_requests(tmp_path, defect):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
+    cfg = config(semantic_processing=SemanticProcessingConfig(
+        interpretation="source", hypotheses=2, adjudication="source_supported",
+        realization_use_interpretation=True, comparison_use_interpretation=True,
+        interpretation_inference=StageInference("low", 2048, 6144),
+        adjudication_inference=StageInference("medium", 1024, 4096),
+        proposal=StageInference("high", 3072, 8192),
+        comparison=StageInference("low", 1024, 4096),
+    ))
+    rows = [row(0, "一。", "One."), row(1, "二。", "Two.")]
+    cp = tmp_path / "review.json"
+
+    class InterpretingModel(Model):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.controls = []
+
+        def complete(self, *, messages, **kwargs):
+            self.controls.append((kwargs["reasoning_effort"], kwargs["thinking_budget"], kwargs["max_tokens"]))
+            payload = json.loads(messages[-1]["content"])
+            if "owned_keys" not in payload:
+                return super().complete(messages=messages, **kwargs)
+            self.calls.append(payload)
+            stage = "adjudication" if "hypotheses" in payload else "interpretation"
+            source = {item["id"]: item["source_text"] for item in payload["source_rows"]}
+            values = {}
+            for key, uid in payload["owned_keys"].items():
+                support = [{"source_id": uid, "quote": source[uid]}]
+                if stage == "interpretation":
+                    values[key] = {"core": "core " + uid, "h1": "first " + uid, "h2": "",
+                        "material_uncertainty": "", "incidental_uncertainty": "", "support": support}
+                else:
+                    values[key] = {"choice": "h1", "core": "core " + uid,
+                        "reason": "Source evidence.", "support": support}
+            return reply({stage: values})
+
+    first = InterpretingModel(lambda t, p: {"corrected_text": "Changed " + t["utterance_id"]})
+    selected, summary = run(rows, first, cfg=cfg, checkpoint_path=cp)
+    assert summary["status"] == "completed", summary["errors"]
+    assert summary["changed"] == 2 and len(first.calls) == 4
+    assert first.controls == [("low", 2048, 6144), ("medium", 1024, 4096),
+                              ("high", 3072, 8192), ("low", 1024, 4096)]
+    assert "source_interpretation_advisory" in first.calls[2]
+    assert "source_interpretation_advisory" in first.calls[3]
+    replay = InterpretingModel(lambda t, p: pytest.fail("unexpected regeneration"))
+    again, summary = run(rows, replay, cfg=cfg, checkpoint_path=cp)
+    assert again == selected and not replay.calls and summary["api_calls"] == 0
+
+    doc = json.loads(cp.read_text())
+    wrapped, = doc["records"].values()
+    state = wrapped["record"]
+    if defect == "missing_stage":
+        del state["interpretation_stages"]["interpretation"]
+    else:
+        stage = defect.removesuffix("_advisory")
+        ref, = [key for key, value in state["requests"].items() if value["stage"] == stage]
+        req = state["requests"].pop(ref)
+        payload = json.loads(req["messages"][-1]["content"])
+        owner = next(iter(payload["source_interpretation_advisory"]))
+        payload["source_interpretation_advisory"][owner]["core"] = "different retained advisory"
+        req["messages"][-1]["content"] = json.dumps(payload)
+        new_ref = digest(req)
+        state["requests"][new_ref] = req
+        if stage == "proposal":
+            state["proposal_request_sha256"] = new_ref
+        else:
+            for entry in state["entries"].values():
+                if entry.get("comparison_request_sha256") == ref:
+                    entry["comparison_request_sha256"] = new_ref
+    wrapped["sha256"] = digest(state)
+    cp.write_text(json.dumps(doc))
+    client = InterpretingModel(lambda t, p: pytest.fail("invalid receipt regenerated inference"))
+    result, report = run(rows, client, cfg=cfg, checkpoint_path=cp)
+    assert report["status"] == "completed_with_errors", report
+    assert not client.calls
+    assert any("interpretation" in error.lower() for error in report["errors"])
+    assert [r["translated_text"] for r in result] == [r["machine_translated_text"] for r in rows]
+
+
+def test_failed_interpretation_response_is_counted_in_real_review(tmp_path):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    cfg = config(semantic_processing=SemanticProcessingConfig(interpretation="source"))
+    rows = [row(0, "一。", "One."), row(1, "二。", "Two.")]
+    class InvalidCitation(Model):
+        def complete(self, *, messages, **kwargs):
+            payload = json.loads(messages[-1]["content"])
+            self.calls.append(payload)
+            assert "owned_keys" in payload
+            data = {}
+            for key, uid in payload["owned_keys"].items():
+                # Valid context quotation but never the first owned row.
+                other = payload["source_rows"][-1]
+                data[key] = {"core": "core", "h1": "first", "h2": "",
+                             "material_uncertainty": "", "incidental_uncertainty": "",
+                             "support": [{"source_id": other["id"], "quote": other["source_text"]}]}
+            return {**reply({"interpretation": data}), "_client_request_diagnostics": {
+                "completion_attempts": [{"response_id": "synthetic-" + str(len(self.calls))}]}}
+    client = InvalidCitation(lambda t, p: pytest.fail("Invalid interpretation cannot authorize proposal"))
+    out, report = run(rows, client, cfg=cfg, checkpoint_path=tmp_path/"review.json")
+    assert report["status"] == "completed_with_errors"
+    assert report["api_calls"] == len(client.calls) == 2
+    assert [attempt["stage"] for attempt in report["native_attempts"]] == [
+        "interpretation", "interpretation_recovery"]
+    assert report["interpretation_receipts"][0]["completed_requests"] == 2
+    assert [row["translated_text"] for row in out] == ["One.", "Two."]
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_budget_limited_initial_allocation_uses_existing_comparator_and_replays(tmp_path, accept):
+    from nvidia_transcribe.subtitle_pipeline import validate_deferred_review
+    rows = [row(0, "甲。", "A."), row(1, "乙。", "B.")]
+    a, b = [r["id"] for r in rows]
+    def propose(t, p):
+        uid = t["utterance_id"]
+        return {"corrected_text": "Refined A." if "supplementary_observations" in p else
+                "Proposed " + uid, **({} if "supplementary_observations" in p else
+                {"evidence_request": evidence_request(uid)})}
+    def compare(p, kw):
+        assert any(x["status"] == "batch_budget_exhausted" and x["target_id"] == b
+                   for x in p["supplementary_observations"])
+        return reply({"decisions": {c["key"]: assessment(
+            "proposal" if accept or c["constituents"][0]["utterance_id"] == a else "original",
+            "Fixture source-grounded comparison") for c in owned_blocks(p)}})
+    cp = tmp_path / "progress.json"
+    cfg = config(max_evidence_requests_per_batch=1)
+    provider = Provider()
+    out, report = run(rows, Model(propose, compare), cfg=cfg, evidence_provider=provider,
+                      checkpoint_path=cp)
+    limit = {"policy": "compare_initial_under_budget_limit", "target_ids": [b],
+             "exhausted_ids": [b]}
+    assert report["status"] == "completed"
+    assert report["budget_limited_groups"] == [limit]
+    assert report["supplementary_evidence_unresolved_count"] == 1
+    assert report["supplementary_proposal_errors"] == []
+    assert [uid for uid, _ in provider.requests] == [a]
+    assert out[1]["translation_review_budget_limited"] == limit
+    assert out[1]["translation_review_evidence"]["status"] == "batch_budget_exhausted"
+    assert out[1]["translated_text"] == ("Proposed " + b if accept else "B.")
+    assert not out[1].get("translation_review_discourse_terms")
+    assert out[1]["source_text"] == rows[1]["source_text"]
+    validate_deferred_review(out, report, {})
+    replay = Model(lambda t, p: pytest.fail("Unexpected model request"))
+    provider2 = Provider()
+    again, receipt = run(rows, replay, cfg=cfg, evidence_provider=provider2,
+                         checkpoint_path=cp)
+    assert again == out and receipt["api_calls"] == 0 and receipt["cache_hits"] == 2
+    assert not provider2.requests
+    assert receipt["budget_limited_groups"] == [limit]
+    bad = deepcopy(out)
+    bad[1]["translation_review_evidence"]["status"] = "observed"
+    with pytest.raises(RuntimeError, match="budget-limited"):
+        validate_deferred_review(bad, report, {})
+    # Rehashed persisted metadata cannot omit the exact wire limitation.
+    doc = json.loads(cp.read_text())
+    wrapped, = doc["records"].values()
+    state = wrapped["record"]
+    ref = state["entries"][b]["comparison_request_sha256"]
+    record = state["requests"].pop(ref)
+    payload = json.loads(record["messages"][-1]["content"])
+    payload["supplementary_observations"] = [
+        ob for ob in payload["supplementary_observations"] if ob.get("target_id") != b]
+    record["messages"][-1]["content"] = json.dumps(payload)
+    new_ref = digest(record)
+    state["requests"][new_ref] = record
+    for item in state["entries"].values():
+        if item.get("comparison_request_sha256") == ref:
+            item["comparison_request_sha256"] = new_ref
+    wrapped["sha256"] = digest(state)
+    cp.write_text(json.dumps(doc))
+    replay = Model(lambda t, p: pytest.fail("Corrupted receipt cannot regenerate"))
+    _, invalid = run(rows, replay, cfg=cfg, evidence_provider=Provider(), checkpoint_path=cp)
+    assert invalid["status"] == "completed_with_errors"
+    assert not replay.calls
+    assert any("budget-limited comparison evidence mismatch" in err for err in invalid["errors"])
+
+
+def test_budget_limited_group_requires_all_nominations_unattempted_and_changed():
+    from nvidia_transcribe.translation_review import _budget_limited_group
+    a, b = "a", "b"
+    provider = Provider()
+    def item(uid):
+        nomination = evidence_request(uid)
+        return {"changed": True, "evidence_request": nomination,
+                "supplementary_observation": {"target_id": uid,
+                    "request": {k: nomination[k] for k in ("kind", "reference_id", "question", "focus")},
+                    "provider": provider.identity, "status": "batch_budget_exhausted"}}
+    entries = {a: item(a), b: item(b)}
+    assert _budget_limited_group([a,b], entries, provider)["exhausted_ids"] == [a,b]
+    for status in ("observed", "acquisition_failed", "reference_untimed"):
+        bad = deepcopy(entries)
+        bad[b]["supplementary_observation"]["status"] = status
+        assert _budget_limited_group([a,b], bad, provider) is None
+    bad = deepcopy(entries)
+    bad[b]["supplementary_observation"]["observations"] = [{"description": "invented"}]
+    assert _budget_limited_group([a,b], bad, provider) is None
+    bad = deepcopy(entries)
+    for entry in bad.values():
+        entry["changed"] = False
+    assert _budget_limited_group([a,b], bad, provider) is None
+
+
+@pytest.mark.parametrize("budget", [1, 2])
+def test_budget_limit_is_whole_connected_allocation_not_partial(tmp_path, budget):
+    from nvidia_transcribe.subtitle_pipeline import validate_deferred_review
+    rows = [row(0, "好了。", "Fine.", start=1, end=2),
+            row(1, "拿", "Take", start=10, end=11),
+            row(2, "那个", "that.", start=11.1, end=12)]
+    for group in connected_units.nominate(rows):
+        record = {**connected_units.request_record(group, []),
+                  "joint_mt": "Take that.", "joint_input_tokens": 8}
+        for member in group:
+            member["translation_unit_candidate"] = deepcopy(record)
+    assert connected_units.groups(rows) == [[0], [1,2]]
+    a,b,c = [r["id"] for r in rows]
+    replacements = {a:"Fine.", b:"Pick up", c:"the item."}
+    def propose(t,p):
+        uid = t["utterance_id"]
+        if "supplementary_observations" in p:
+            assert uid == a
+            return {"corrected_text": replacements[uid]}
+        return {"corrected_text": replacements[uid],
+                "evidence_request": evidence_request(uid)}
+    provider = Provider()
+    model = Model(propose)
+    cfg = config(max_evidence_requests_per_batch=budget)
+    cp = tmp_path/"review.json"
+    out,report = run(rows,model,cfg=cfg,evidence_provider=provider,checkpoint_path=cp)
+    assert len(provider.requests) == budget
+    if budget == 1:
+        assert report["status"] == "completed"
+        assert report["budget_limited_groups"] == [{"policy":"compare_initial_under_budget_limit",
+            "target_ids":[b,c],"exhausted_ids":[b,c]}]
+        assert [r["translated_text"] for r in out[1:]] == ["Pick up","the item."]
+        assert out[1]["translation_unit"] == out[2]["translation_unit"]
+        assert out[1]["translation_unit"]["selection"] == "jointly_adjudicated"
+        replay=Model(lambda t,p:pytest.fail("Unexpected proposal"))
+        replayed, receipt=run(rows,replay,cfg=cfg,evidence_provider=Provider(),checkpoint_path=cp)
+        assert replayed==out and receipt["api_calls"]==0
+    else:
+        assert report["status"] == "completed_with_deferred_evidence"
+        assert report["budget_limited_groups"] == []
+        assert {x["target_id"] for x in report["supplementary_proposal_errors"]} == {b,c}
+        assert [r["translated_text"] for r in out[1:]] == ["Take","that."]
+        assert not any("translation_comparative_review" in r for r in out[1:])
+    validate_deferred_review(out,report,{})
+
+
+def test_budget_limited_review_cannot_bypass_canonical_uncertainty_veto(tmp_path):
+    from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
+    rows = [row(0,"甲。","A."),row(1,"乙。","B.")]
+    rows[1]["source_quality_status"] = "unresolved_wording"
+    rows = bind_review_uncertainty(rows, {"schema":"nemovox-current-source-quality/v1"})
+    a,b = [r["id"] for r in rows]
+    def propose(t,p):
+        uid=t["utterance_id"]
+        return {"corrected_text":"A." if uid==a else "Different lexical meaning.",
+                **({} if "supplementary_observations" in p else
+                   {"evidence_request":evidence_request(uid)})}
+    out,report=run(rows,Model(propose),cfg=config(max_evidence_requests_per_batch=1),
+                   evidence_provider=Provider(),checkpoint_path=tmp_path/"review.json")
+    assert report["budget_limited_groups"][0]["exhausted_ids"] == [b]
+    assert out[1]["translation_comparative_review"]["choice"] == "proposal"
+    assert out[1]["translation_review_status"] == "review_rejected_unresolved_source_preserved_machine_translation"
+    assert out[1]["translated_text"] == "B."
+
+
+@pytest.mark.parametrize("accept", [True, False])
+@pytest.mark.parametrize("change", ["wording", "suppress", "reorder"])
+def test_budget_limited_specialist_overlay_roundtrip(tmp_path, monkeypatch, accept, change):
+    """Operator display authority does not rewrite historical model selection."""
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from specialist_fakes import install_mt, pipeline_bindings
+    recording = build_native_recording({"path":"clip.wav"}, "zh", {"model":"local"},
+        {"text":"[1][S01]好了。[2][10][S01]拿[11][11.1][S01]那个[12]",
+         "generated_tokens":120,"max_new_tokens":4096,"prompt_len":200,
+         "max_input_tokens":131072}, 30.0, "audio")
+    a,b,c = [row["id"] for row in recording["utterances"]]
+    raw = tmp_path/"recording.contract.json"
+    raw.write_text(json.dumps(recording), encoding="utf-8")
+    primary = {a:"Fine.",b:"Take",c:"that."}
+    proposed = {a:"Fine.",b:"Pick up",c:"the item."}
+    calls = install_mt(monkeypatch, primary)
+    provider = Provider()
+    monkeypatch.setattr("nvidia_transcribe.review_evidence.ReviewEvidenceProvider",
+                        lambda **kwargs: provider)
+    def propose(t,p):
+        uid=t["utterance_id"]
+        if "supplementary_observations" in p:
+            assert uid==a
+            return {"corrected_text":primary[uid]}
+        return {"corrected_text":proposed[uid],"evidence_request":evidence_request(uid)}
+    client=Model(propose,lambda p,kw: decisions(p,"proposal" if accept else "original"))
+    cfg=pipeline.SubtitlePipelineConfig(source_quality="off",
+        translation_review=config(max_evidence_requests_per_batch=1))
+    outdir=tmp_path/"job"
+    pipeline.generate_subtitles(recording_contract_path=raw,output_dir=outdir,
+        **pipeline_bindings(monkeypatch,client,cfg))
+    path=outdir/"translated.contract.json"
+    original=json.loads(path.read_bytes())
+    review=original["translation_review"]
+    assert review["budget_limited_groups"]==[{"policy":"compare_initial_under_budget_limit",
+        "target_ids":[b,c],"exhausted_ids":[b,c]}]
+    old={row["id"]:row for row in original["utterances"]}
+    assert old[b]["translated_text"]==(proposed[b] if accept else primary[b])
+    assert len(provider.requests)==1
+    override = ({"translated_text":"Operator wording."} if change=="wording" else
+                {"suppress":True} if change=="suppress" else
+                {"proposed_start_s":3,"proposed_end_s":4})
+    overlay=tmp_path/"overlay.json"
+    overlay.write_text(json.dumps({"entries":[{"id":c,**override}]}))
+    rerender=replace(cfg,re_render_only=True)
+    def forbidden(*args,**kwargs):
+        pytest.fail("offline overlay must not invoke translation or review")
+    monkeypatch.setattr(pipeline,"translate_utterances",forbidden)
+    monkeypatch.setattr(pipeline,"review_translated_utterances",forbidden)
+    pipeline.generate_subtitles(output_dir=outdir,
+        config=replace(rerender,validation_overlay_path=overlay))
+    retained=path.read_bytes()
+    applied=json.loads(retained)
+    after={row["id"]:row for row in applied["utterances"]}
+    assert after[c]["translation_review_budget_limited"]==old[c]["translation_review_budget_limited"]
+    assert after[c]["translation_review_evidence"]==old[c]["translation_review_evidence"]
+    assert after[c]["machine_translated_text"]==old[c]["machine_translated_text"]
+    assert applied["translation_review"]==review
+    if change=="wording":
+        assert after[c]["translated_text"]=="Operator wording."
+    elif change=="suppress":
+        assert after[c]["translated_text"]==""
+    else:
+        assert after[c]["source_start"]==3
+    files={fmt:(outdir/f"clip.en.{fmt}").read_bytes() for fmt in ("srt","ass")}
+    again=pipeline.generate_subtitles(output_dir=outdir,config=rerender)
+    assert path.read_bytes()==retained and len(calls)==1 and len(provider.requests)==1
+    assert again["translation_review"]["budget_limited_groups"]==review["budget_limited_groups"]
+    assert all((outdir/f"clip.en.{fmt}").read_bytes()==data for fmt,data in files.items())
+    bad=deepcopy(applied)
+    target=next(row for row in bad["utterances"] if row["id"]==c)
+    target["translation_review_evidence"]["status"]="observed"
+    path.write_text(json.dumps(bad),encoding="utf-8")
+    with pytest.raises((ValueError,RuntimeError),match="budget-limited"):
+        pipeline.generate_subtitles(output_dir=outdir,config=rerender)
+    assert all((outdir/f"clip.en.{fmt}").read_bytes()==data for fmt,data in files.items())

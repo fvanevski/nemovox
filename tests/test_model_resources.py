@@ -21,7 +21,8 @@ def test_default_resource_roles_preserve_current_local_services():
     assert reg.resolve("asr").device == "cuda:0"
     assert reg.resolve("source_refinement").model == "chat"
     assert reg.resolve("source_refinement") == reg.resolve("text_translation")
-    assert reg.resolve("text_translation") == reg.resolve("translation_review")
+    assert reg.resolve("translation_review").adapter == "ninfer_qwen4"
+    assert reg.resolve("visual_inspection") == reg.resolve("translation_review")
     assert "speech_activity" not in reg.roles
 
 
@@ -30,14 +31,15 @@ def test_host_bindings_support_distinct_text_roles(tmp_path):
         "version": 1,
         "resources": {
             "translator": {"adapter": "openai_chat", "endpoint": "http://localhost:8200/v1", "model": "translation-v2"},
-            "reviewer": {"adapter": "openai_chat", "endpoint": "http://localhost:8300/v1", "model": "review-v2"},
+            "reviewer": {"adapter": "ninfer_qwen4", "endpoint": "http://127.0.0.1:8001/v1", "model": "chat"},
         },
         "roles": {"text_translation": "translator", "translation_review": "reviewer"},
     })
     reg = load_model_resources(path, environ={})
     assert reg.resolve("source_refinement").name == "text_local"
     assert reg.resolve("text_translation").model == "translation-v2"
-    assert reg.resolve("translation_review").model == "review-v2"
+    assert reg.resolve("translation_review").adapter == "ninfer_qwen4"
+    assert reg.resolve("translation_review").name == "reviewer"
     assert len({reg.resolve(k).fingerprint() for k in
                 ("source_refinement", "text_translation", "translation_review")}) == 3
 
@@ -127,12 +129,15 @@ def test_rejects_unsupported_adapter_fields_and_silent_device_fallback(tmp_path,
         load_model_resources(path, environ={})
 
 
-def test_translation_review_role_defaults_to_text_and_rejects_specialized_adapter(tmp_path):
+def test_translation_review_requires_selected_adapter_and_rejects_retired_role(tmp_path):
     registry = load_model_resources(environ={})
     review = registry.resolve("translation_review")
-    assert review.adapter == "openai_chat"
-    assert review.name == "text_local"
-    assert registry.resolve("riva_translation").device == "cuda:0"
+    assert review.adapter == "ninfer_qwen4"
+    assert review.name == "qwen4_local"
+    with pytest.raises(ResourceConfigError):
+        load_model_resources(_file(tmp_path, {"version": 1, "roles": {"translation_review": "text_local"}}), environ={})
+    with pytest.raises(ResourceConfigError):
+        load_model_resources(_file(tmp_path, {"version": 1, "roles": {"riva_translation": "text_local"}}), environ={})
 
 
 

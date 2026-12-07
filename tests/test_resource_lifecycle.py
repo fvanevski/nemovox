@@ -12,18 +12,21 @@ from nvidia_transcribe import resource_lifecycle as lifecycle
 
 @pytest.fixture
 def text_resource():
-    return load_model_resources(environ={}).resolve("translation_review")
+    return load_model_resources(environ={}).resolve("text_translation")
 
 
 @pytest.fixture
 def manager(tmp_path):
-    return lifecycle.ModelLifecycle(lock_path=tmp_path / "locks" / "models.lock")
+    path = tmp_path / "lifecycle.json"
+    path.write_text(json.dumps({"version": 1, "services": {
+        "text_local": {"unit": "nemovox-explicit-text.service"}}}))
+    return lifecycle.ModelLifecycle(config_path=path, lock_path=tmp_path / "locks" / "models.lock")
 
 
 def _unit(*, active=False, name="text_local", valid=True):
     return {
         "LoadState": "loaded",
-        "FragmentPath": "/home/operator/.config/systemd/user/nemovox-text-review.service",
+        "FragmentPath": "/home/operator/.config/systemd/user/nemovox-explicit-text.service",
         "Environment": (
             "NEMOVOX_MANAGED_RESOURCE=1 NEMOVOX_RESOURCE_NAME=" + name
             + " NEMOVOX_RESOURCE_MODEL=chat"
@@ -62,7 +65,7 @@ def test_text_explicit_credential_overrides_legacy_fallback(text_resource, monke
 
 
 def test_legacy_asr_token_does_not_leak_to_text_readiness(monkeypatch):
-    resource = load_model_resources(environ={}).resolve("translation_review")
+    resource = load_model_resources(environ={}).resolve("text_translation")
     monkeypatch.setenv("VLLM_API_KEY", "legacy-text_resource-only")
     seen = []
 
@@ -134,8 +137,7 @@ def test_readiness_network_error_still_reports_unavailable(text_resource, monkey
 
 def test_default_ownership_configuration_and_json_override(tmp_path):
     defaults = lifecycle._service_config()
-    assert set(defaults) == {"text_local"}
-    assert defaults["text_local"].unit == "nemovox-text-review.service"
+    assert defaults == {}
     config = tmp_path / "lifecycle.json"
     config.write_text(json.dumps({
         "version": 1, "services": {
@@ -151,8 +153,8 @@ def test_default_ownership_configuration_and_json_override(tmp_path):
     {"version": 3, "services": {}},
     {"version": 1, "services": []},
     {"version": 1, "services": {"text_local": {"unit": "unrelated.service"}}},
-    {"version": 1, "services": {"text_local": {"unit": "nemovox-text-review.service", "startup_timeout_s": 0}}},
-    {"version": 1, "services": {"text_local": {"unit": "nemovox-text-review.service", "device": "cpu"}}},
+    {"version": 1, "services": {"text_local": {"unit": "nemovox-explicit-text.service", "startup_timeout_s": 0}}},
+    {"version": 1, "services": {"text_local": {"unit": "nemovox-explicit-text.service", "device": "cpu"}}},
 ])
 def test_invalid_config_fails_closed(tmp_path, document):
     config = tmp_path / "invalid.json"
@@ -198,9 +200,9 @@ def test_owned_text_started_and_released_around_one_stage(manager, text_resource
     monkeypatch.setattr(lifecycle, "_systemctl", systemctl)
     with manager.endpoint(text_resource):
         assert state["active"] is True
-        assert transitions == [("start", "nemovox-text-review.service")]
+        assert transitions == [("start", "nemovox-explicit-text.service")]
     assert state["active"] is False
-    assert transitions[-1] == ("stop", "nemovox-text-review.service")
+    assert transitions[-1] == ("stop", "nemovox-explicit-text.service")
 
 
 def test_active_owned_unit_with_live_other_client_is_not_stopped(manager, text_resource, monkeypatch):
@@ -237,16 +239,16 @@ def test_owned_service_start_failure_does_not_escape_cleanup(manager, text_resou
 def test_worker_requires_gpu_capacity_and_never_implicitly_uses_cpu(manager, monkeypatch):
     monkeypatch.setattr(lifecycle, "_free_vram_mb", lambda: 3000)
     with pytest.raises(lifecycle.ResourceLifecycleError) as error:
-        with manager.worker(resource_name="riva_local"):
+        with manager.worker(resource_name="hy_mt3_local"):
             pass
     assert error.value.status == "gpu_capacity_blocked"
     monkeypatch.setattr(lifecycle, "_free_vram_mb", lambda: 10000)
-    with manager.worker(resource_name="riva_local"):
+    with manager.worker(resource_name="hy_mt3_local"):
         pass
 
 
 def test_text_client_is_lazily_started_only_when_inference_occurs(manager, monkeypatch):
-    resource = load_model_resources(environ={}).resolve("translation_review")
+    resource = load_model_resources(environ={}).resolve("text_translation")
     events = []
 
     @contextmanager
@@ -302,7 +304,7 @@ def test_owned_unit_wrong_model_marker_cannot_start(manager, text_resource, monk
 
 
 def test_owned_text_start_requires_reported_capacity(manager, text_resource, monkeypatch):
-    monkeypatch.setattr(lifecycle, "_service_config", lambda _: {"text_local": lifecycle.OwnedService("nemovox-text-review.service", min_free_vram_mb=16000)})
+    monkeypatch.setattr(lifecycle, "_service_config", lambda _: {"text_local": lifecycle.OwnedService("nemovox-explicit-text.service", min_free_vram_mb=16000)})
     monkeypatch.setattr(lifecycle, "_unit", lambda _: _unit())
     monkeypatch.setattr(lifecycle, "_models_healthy", lambda _: False)
     monkeypatch.setattr(lifecycle, "_free_vram_mb", lambda: 2000)
@@ -387,16 +389,16 @@ def test_reconcile_idle_owned_reclaims_only_exact_abandoned_unit(manager, text_r
     monkeypatch.setattr(lifecycle, "_unit", unit)
     monkeypatch.setattr(lifecycle, "_external_clients", lambda _: False)
     monkeypatch.setattr(lifecycle, "_service_config",
-                        lambda _: {"text_local": lifecycle.OwnedService("nemovox-text-review.service")})
+                        lambda _: {"text_local": lifecycle.OwnedService("nemovox-explicit-text.service")})
 
     def command(*args):
         calls.append(args)
-        assert args == ("stop", "nemovox-text-review.service")
+        assert args == ("stop", "nemovox-explicit-text.service")
         state["active"] = False
         return ""
     monkeypatch.setattr(lifecycle, "_systemctl", command)
     assert manager.reconcile_idle_owned(resources={"text_local": text_resource}) == {"text_local": "recovered"}
-    assert calls == [("stop", "nemovox-text-review.service")]
+    assert calls == [("stop", "nemovox-explicit-text.service")]
     assert manager.reconcile_idle_owned(resources={"text_local": text_resource}) == {"text_local": "inactive"}
 
 
@@ -405,7 +407,7 @@ def test_reconcile_refuses_unowned_or_mismatched_model_units(manager, text_resou
     monkeypatch.setattr(lifecycle, "_unit", lambda _: _unit(valid=False, active=True))
     monkeypatch.setattr(lifecycle, "_systemctl", lambda *args: attempts.append(args))
     monkeypatch.setattr(lifecycle, "_service_config",
-                        lambda _: {"text_local": lifecycle.OwnedService("nemovox-text-review.service")})
+                        lambda _: {"text_local": lifecycle.OwnedService("nemovox-explicit-text.service")})
     assert manager.reconcile_idle_owned(resources={"text_local": text_resource})["text_local"] == "unowned_or_identity_mismatch"
     assert attempts == []
 
@@ -421,7 +423,7 @@ def test_reconcile_respects_external_live_clients(manager, text_resource, monkey
     monkeypatch.setattr(lifecycle, "_external_clients", lambda _: True)
     monkeypatch.setattr(lifecycle, "_systemctl", lambda *args: attempts.append(args))
     monkeypatch.setattr(lifecycle, "_service_config",
-                        lambda _: {"text_local": lifecycle.OwnedService("nemovox-text-review.service")})
+                        lambda _: {"text_local": lifecycle.OwnedService("nemovox-explicit-text.service")})
     assert manager.reconcile_idle_owned(resources={"text_local": text_resource})["text_local"] == "active_clients"
     assert attempts == []
 
@@ -448,7 +450,7 @@ def test_reconcile_requires_verified_unit_invocation_identity(manager, text_reso
     monkeypatch.setattr(lifecycle, "_external_clients", lambda _: False)
     monkeypatch.setattr(lifecycle, "_systemctl", lambda *args: events.append(args))
     monkeypatch.setattr(lifecycle, "_service_config",
-                        lambda _: {"text_local": lifecycle.OwnedService("nemovox-text-review.service")})
+                        lambda _: {"text_local": lifecycle.OwnedService("nemovox-explicit-text.service")})
     assert manager.reconcile_idle_owned(resources={"text_local": text_resource})["text_local"] == "unit_identity_unavailable"
     assert events == []
 
@@ -460,7 +462,7 @@ def test_cuda_worker_shortens_shared_lease_wait_without_preemption(manager, monk
     contender = lifecycle.ModelLifecycle(lock_path=manager.lock_path)
     with manager.worker(resource_name="whisper_local", lock_timeout_s=.1):
         with pytest.raises(lifecycle.ResourceLifecycleError) as error:
-            with contender.worker(resource_name="riva_local", lock_timeout_s=.01):
+            with contender.worker(resource_name="hy_mt3_local", lock_timeout_s=.01):
                 pytest.fail("Worker preempted active shared lease")
         assert error.value.status == "resource_lease_timeout"
     with contender.worker(resource_name="whisper_local", lock_timeout_s=.1):
@@ -473,3 +475,12 @@ def test_invalid_lease_wait_override_rejected(manager, override):
         with manager.worker(resource_name="whisper_local", lock_timeout_s=override):
             pytest.fail("Invalid override admitted")
     assert error.value.status == "invalid_lifecycle_lock_timeout"
+
+
+def test_retired_application_review_unit_is_not_admitted(tmp_path):
+    path = tmp_path / "lifecycle.json"
+    path.write_text(json.dumps({"version": 1, "services": {"text_local": {
+        "unit": "nemovox-text-review.service"}}}))
+    with pytest.raises(lifecycle.ResourceLifecycleError) as exc:
+        lifecycle._service_config(path)
+    assert exc.value.status == "retired_review_service"

@@ -9,6 +9,7 @@ import json
 import pytest
 
 from nvidia_transcribe.ninfer_messages_client import NInferMessagesTextClient
+from nvidia_transcribe.model_resources import ModelResource
 from nvidia_transcribe.resource_lifecycle import managed_text_client
 
 JSON_OBJECT_SCHEMA = {"type": "json_schema", "schema": {
@@ -154,12 +155,16 @@ def test_lifecycle_selects_messages_only_when_explicitly_requested(monkeypatch):
             calls.append(("enter",resource.name))
             try: yield
             finally: calls.append(("exit",resource.name))
-    resource=SimpleNamespace(name="text_local",endpoint="http://localhost:8001/v1",
-            model="chat",credential=lambda:None)
+    # The managed client consumes the typed registry resource, including its
+    # explicit adapter. Do not omit that field or default unknown resources.
+    resource=ModelResource(name="text_local",adapter="openai_chat",
+            endpoint="http://localhost:8001/v1",model="chat")
     with managed_text_client(Mgr(),resource,wire_protocol="ninfer_messages") as c:
         assert calls == []
         c.complete(messages=_messages(),max_tokens=1792,thinking_budget=1024)
     assert [x[0] for x in calls]==["enter","init","complete","exit"]
+    assert "owned_local_model" not in calls[1][1]
+    assert "owner_guard" not in calls[1][1]
     with pytest.raises(ValueError,match="Unsupported managed"):
         with managed_text_client(Mgr(),resource,wire_protocol="invalid"):
             pass
@@ -374,3 +379,77 @@ def test_messages_preserves_native_input_token_usage(monkeypatch):
     assert result["usage"]["prompt_tokens"] == 1234
     attempt, = result["_client_request_diagnostics"]["completion_attempts"]
     assert attempt["usage"] == response["usage"]
+
+
+def test_selected_qwen4_lifecycle_requires_messages_and_owned_guard(tmp_path, monkeypatch):
+    """The selected adapter must not acquire or use a generic chat endpoint."""
+    import nvidia_transcribe.ninfer_messages_client as mod
+    events = []
+
+    def guard():
+        events.append("guard")
+
+    class Fake:
+        def __init__(self, **kwargs):
+            assert kwargs["owned_local_model"] is True
+            assert kwargs["owner_guard"] is guard
+            assert kwargs["base_url"] == "http://127.0.0.1:8001/v1"
+            events.append("init")
+
+        def complete(self, **kwargs):
+            events.append("complete")
+            return {"choices": [{"message": {"content": "{}"}}]}
+
+    class Manager:
+        @contextmanager
+        def endpoint(self, resource, *, qwen_snapshot):
+            assert qwen_snapshot.context_limit == 262144
+            assert qwen_snapshot.binding == resource.fingerprint()
+            events.append("enter")
+            try:
+                yield guard
+            finally:
+                events.append("exit")
+
+    monkeypatch.setattr(mod, "NInferMessagesTextClient", Fake)
+    from test_qwen4_rolling import installation
+    resource, _, _, _ = installation(tmp_path)
+    with pytest.raises(ValueError, match="requires native Messages"):
+        with managed_text_client(Manager(), resource, wire_protocol="openai_chat"):
+            pytest.fail("Selected Qwen4 cannot use generic chat")
+    assert events == []
+    with managed_text_client(Manager(), resource, wire_protocol="ninfer_messages") as client:
+        assert events == []
+        client.complete(messages=_messages(), max_tokens=1792, thinking_budget=1024)
+    assert events == ["enter", "init", "guard", "complete", "guard", "exit"]
+
+
+def test_selected_context_admission_and_native_usage(monkeypatch):
+    answer = _finished_response()
+    answer["usage"]["input_tokens"] = 1234
+    requests = _client_transport(monkeypatch, responses=[Reply(body=answer)])
+    client = NInferMessagesTextClient(base_url="http://127.0.0.1:8001/v1",
+        model="chat", owned_local_model=True, owner_guard=lambda: None, context_limit=16384)
+    with pytest.raises(ValueError, match="capacity admission"):
+        client.complete(messages=_messages(), max_tokens=16384,
+                        thinking_budget=1024, reasoning_effort="low")
+    assert requests == []
+    result = client.complete(messages=_messages(), max_tokens=2048,
+                             thinking_budget=1024, reasoning_effort="low")
+    attempt, = result["_client_request_diagnostics"]["completion_attempts"]
+    assert attempt["declared_context_limit"] == 16384
+    assert attempt["text_wire_proxy"] + attempt["max_tokens"] <= 16384
+    assert attempt["usage"]["input_tokens"] == 1234
+    assert requests[0][1]["output_config"]["effort"] == "low"
+
+
+def test_selected_context_rejects_native_envelope_violation(monkeypatch):
+    answer = _finished_response()
+    answer["usage"]["input_tokens"] = 15000
+    requests = _client_transport(monkeypatch, responses=[Reply(body=answer)])
+    client = NInferMessagesTextClient(base_url="http://127.0.0.1:8001/v1",
+        model="chat", context_limit=16384)
+    with pytest.raises(ValueError, match="Native usage violates"):
+        client.complete(messages=_messages(), max_tokens=2048,
+                        thinking_budget=1024, reasoning_effort="low")
+    assert len(requests) == 1

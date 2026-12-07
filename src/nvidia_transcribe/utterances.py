@@ -80,6 +80,8 @@ def apply_validation_overlay(
             if fe <= fs or fs < 0.0:
                 raise ValueError(f"Invalid overlay timing [{fs}, {fe}] for {tid or orig_id}")
             had_timing = u.get("source_start") is not None and u.get("source_end") is not None
+            if u.get("mt_receipt") is not None and "pre_overlay_mt_interval" not in u:
+                u["pre_overlay_mt_interval"]=[u.get("source_start"),u.get("source_end")]
             if had_timing and "raw_source_start" not in u:
                 u["raw_source_start"] = u["source_start"]
                 u["raw_source_end"] = u["source_end"]

@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
@@ -42,6 +42,7 @@ from nvidia_transcribe.render_receipt import read_render_manifest, rendered_arti
 from nvidia_transcribe.studio_exports import (browse_destinations, export_roots,
                                              export_selected, validate_destination)
 from pydantic import BaseModel, Field, model_validator
+from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
 
 PROJECT = Path(__file__).resolve().parents[2]
 VIDEO_EXTENSIONS = {".webm", ".mp4", ".mkv", ".mov", ".avi", ".flv", ".m4v"}
@@ -166,8 +167,18 @@ class Options(BaseModel):
     target_language: str = Field(default="en", max_length=24)
     audio_stream: int = Field(default=0, ge=0, le=15)
     refinement: Literal["off", "conservative", "balanced", "expressive"] = "off"
-    translator: Literal["openai_chat", "riva", "none"] = "riva"
+    translator: Literal["specialist", "openai_chat", "none"] = "specialist"
     translation_review: Literal["off", "conservative", "balanced", "expressive"] = "balanced"
+    semantic_processing: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def validate_semantic_processing(self):
+        if self.semantic_processing is not None:
+            semantic = SemanticProcessingConfig.from_mapping(self.semantic_processing)
+            semantic.validate_route(translator=self.translator, review_profile=self.translation_review,
+                                    same_language=is_english_source_to_english(self.source_language, self.target_language))
+            self.semantic_processing = semantic.as_dict()
+        return self
 
     @model_validator(mode="before")
     @classmethod
@@ -175,7 +186,7 @@ class Options(BaseModel):
         if isinstance(values,dict) and values.get("condense_high_cps"):
             raise ValueError("Extra subtitle condensation has been removed")
         if isinstance(values,dict) and "translation_review" not in values:
-            return {**values,"translation_review":"balanced" if values.get("translator","riva")=="riva" else "off"}
+            return {**values,"translation_review":"balanced" if values.get("translator","specialist") == "specialist" else "off"}
         return values
     style: Literal["natural", "literal", "expressive"] = "natural"
     glossary: str | None = Field(default=None, max_length=512)
@@ -688,6 +699,11 @@ class JobRunner:
                     args.extend(["--source-language", opt.source_language])
                 if opt.glossary:
                     args.extend(["--glossary", opt.glossary])
+                if opt.semantic_processing is not None:
+                    semantic_path = root / "semantic-processing.json"
+                    _atomic_json(semantic_path, opt.semantic_processing)
+                    semantic_path.chmod(0o600)
+                    args.extend(["--semantic-config", str(semantic_path)])
                 self._command(job_id, args, "Generating English outputs", 55)
             if spec.export.destination and (spec.export.artifacts or spec.export.save_remote_media):
                 self._stage_event(job_id, "export", "running")
@@ -840,23 +856,20 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
 
     @app.get("/api/translation-backends")
     def translation_backends() -> dict:
-        # Configuration discovery only. Do not load models or probe GPU/services.
-        try:
-            resource = load_model_resources().resolve("riva_translation")
-            checkpoint = Path(resource.checkpoint_path or "")
-            worker = Path(resource.worker_python or "")
-            installed = checkpoint.is_dir() and worker.is_file()
-            return {
-                "riva": {
-                    "configured": installed,
-                    "device": resource.device or "cuda:0",
-                    "detail": ("Dedicated Riva translation worker is configured." if installed
-                               else "Riva checkpoint or worker interpreter is unavailable on this host."),
-                }
-            }
-        except (ResourceConfigError, OSError):
-            return {"riva": {"configured": False, "device": None,
-                             "detail": "Riva resource configuration is unavailable."}}
+        # Static configuration availability, never a model load or GPU probe.
+        out = {}
+        for backend, roles in (("specialist", ("primary_translation", "fallback_translation")),):
+            try:
+                registry = load_model_resources()
+                resources = [registry.resolve(role, require_local_paths=True) for role in roles]
+                installed = all(Path(x.checkpoint_path).is_dir() and Path(x.worker_python).is_file()
+                                and (not x.manifest_path or Path(x.manifest_path).is_file()) for x in resources)
+                out[backend] = {"configured": installed, "device": resources[0].device,
+                                "detail": ("Local translation files configured; runtime admission occurs at execution."
+                                           if installed else "Required local translation files unavailable.")}
+            except (ResourceConfigError, OSError):
+                out[backend] = {"configured": False, "device": None, "detail": "Local translation configuration unavailable."}
+        return out
 
     @app.post("/api/media/upload")
     async def upload(media_file: UploadFile = File(...)) -> dict:
@@ -890,8 +903,8 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                      "For legacy source correction, explicitly use CLI --refinement.",
             )
         if (request.task != "transcription" and request.options.translation_review != "off"
-                and request.options.translator != "riva"):
-            raise HTTPException(422, "English post-edit requires dedicated Riva translation.")
+                and request.options.translator != "specialist"):
+            raise HTTPException(422, "English post-edit requires dedicated translation.")
         if request.options.glossary:
             glossary = Path(request.options.glossary).resolve()
             if not _within(glossary, (PROJECT / "configs" / "glossaries",)) or not glossary.is_file():
@@ -940,15 +953,26 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             raise HTTPException(422, "ASS export requires a subtitles task.")
         if "srt" in plan.artifacts and request.task == "transcription":
             raise HTTPException(422, "SRT export requires translation or subtitles.")
-        if (request.task != "transcription" and request.options.translator == "riva"
-                and not is_english_source_to_english(
-                    request.options.source_language, request.options.target_language)):
-            try:
-                load_model_resources().resolve("riva_translation", require_local_paths=True)
-            except ResourceConfigError as exc:
-                raise HTTPException(422, f"Dedicated Riva translation is not available: {exc}") from exc
         if request.source.kind != "contract" and normalize_language_code(request.options.source_language) is None:
             raise HTTPException(422, "Select the actual spoken language for recording recognition.")
+        if request.task != "transcription" and request.options.translator == "specialist":
+            spoken = request.options.source_language
+            if request.source.kind == "contract" and normalize_language_code(spoken) is None:
+                try:
+                    spoken = json.loads(source.read_text(encoding="utf-8")).get("source_language")
+                except (OSError, ValueError, AttributeError) as exc:
+                    raise HTTPException(422, "Invalid recording contract.") from exc
+            if not is_english_source_to_english(spoken, request.options.target_language):
+                try:
+                    registry = load_model_resources()
+                    from nvidia_transcribe.specialist_translation import direction
+                    direction(normalize_language_code(spoken) or spoken, request.options.target_language)
+                    for role in ("primary_translation", "fallback_translation"):
+                        registry.resolve(role, require_local_paths=True)
+                    if request.options.translation_review != "off":
+                        registry.resolve("translation_review", require_local_paths=True)
+                except (ValueError, OSError) as exc:
+                    raise HTTPException(422, f"Dedicated translation unavailable: {exc}") from exc
         return runner.submit(request, source)
 
     @app.get("/api/job-history")

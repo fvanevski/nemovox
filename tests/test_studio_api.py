@@ -96,6 +96,11 @@ def test_job_submission_and_preview(client):
 def test_artifact_links_url_encode_reserved_and_unicode_filenames(client, extension):
     """Export and ASS URLs must survive URL delimiters in original media stems."""
     c, media, _secret, settings = client
+    # The default specialist route now requires a known spoken language.
+    # Use an English contract to exercise the actual same-language bypass
+    # without acquiring translation resources; leave the default backend intact.
+    (media / "recording.contract.json").write_text(
+        json.dumps({"source_language": "en", "utterances": []}), encoding="utf-8")
     response = c.post("/api/jobs", json={
         "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
         "task": "subtitles",
@@ -200,7 +205,7 @@ def test_interrupted_job_persistence_and_contract_media(tmp_path: Path, monkeypa
             assert c.get("/api/jobs/" + ("c" * 32)).json()["state"] == "complete"
             assert len(c.get("/api/jobs").json()) == 3
 
-            r1 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_ok)}, "task": "subtitles"})
+            r1 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_ok)}, "task": "subtitles", "options": {"translator": "openai_chat"}})
             assert r1.status_code == 202
             j1 = r1.json()["id"]
             assert c.get(f"/api/jobs/{j1}/media").status_code == 200
@@ -211,7 +216,7 @@ def test_interrupted_job_persistence_and_contract_media(tmp_path: Path, monkeypa
             art_names = {x["name"] for x in c.get(f"/api/jobs/{j1}/artifacts").json()}
             assert {"transcript.txt", "recording.contract.json"}.issubset(art_names)
 
-            r2 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_bad)}, "task": "subtitles"})
+            r2 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_bad)}, "task": "subtitles", "options": {"translator": "openai_chat"}})
             assert r2.status_code == 202
             assert c.get(f"/api/jobs/{r2.json()['id']}/media").status_code == 404
     finally:
@@ -558,7 +563,7 @@ def test_audio_stream_parser_uses_audio_only_indices(monkeypatch, tmp_path):
 
 
 
-def test_studio_rejects_legacy_text_translation_with_riva_only_review(client):
+def test_studio_rejects_generic_text_translation_with_specialist_only_review(client):
     c, media, _secret, _settings = client
     response = c.post("/api/jobs", json={
         "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
@@ -709,19 +714,19 @@ def test_yaml_glossary_dependency_is_declared_for_cli_and_studio():
     assert any(item.lower().replace("-", "").startswith("pyyaml") for item in requirements)
 
 
-def test_english_studio_subtitles_do_not_require_riva_checkpoint(client, monkeypatch):
-    """Same-language subtitles do not depend on an unused Riva resource."""
+def test_english_studio_subtitles_do_not_require_specialist_checkpoint(client, monkeypatch):
+    """Same-language subtitles do not depend on an unused specialist resource."""
     c, media, _secret, _settings = client
 
     def forbidden_resource_probe():
-        raise AssertionError("English-to-English job does not require Riva")
+        raise AssertionError("English-to-English job does not require specialist MT")
 
     monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", forbidden_resource_probe)
     result = c.post("/api/jobs", json={
         "source": {"kind": "path", "value": str(media / "sample.webm")},
         "task": "subtitles",
         "options": {"source_language": "en", "target_language": "en",
-                    "translator": "riva", "translation_review": "balanced"},
+                    "translator": "specialist", "translation_review": "balanced"},
     })
     assert result.status_code == 202, result.text
 
@@ -812,7 +817,7 @@ def test_studio_reconciles_owned_units_after_abrupt_cli_exit(tmp_path, monkeypat
 def test_normal_api_defaults_match_cli_and_preserve_explicit_backend_choice():
     from nvidia_transcribe.studio_api import Options
     defaults=Options()
-    assert (defaults.translator,defaults.translation_review)==("riva","balanced")
+    assert (defaults.translator,defaults.translation_review)==("specialist","balanced")
     assert defaults.source_language == "auto"
     assert defaults.refinement == "off" and defaults.ass_layout == "auto"
     assert not {"chunk_policy","chunk_seconds","context_seconds","alignment_fallback","speaker_embeddings","asr_mode"}.intersection(defaults.model_dump())
@@ -829,3 +834,51 @@ def test_new_media_requires_explicit_language(client):
     rejected = c.post("/api/jobs", json={"source": source, "task": "transcription"})
     assert rejected.status_code == 422
     assert "language" in rejected.json()["detail"].lower()
+
+def test_selected_studio_admission_and_language_boundary(client, monkeypatch):
+    c, media, _, _ = client
+    calls = []
+    from nvidia_transcribe.model_resources import load_model_resources
+    registry = load_model_resources(environ={})
+    class Registry:
+        def resolve(self, role, **kwargs):
+            calls.append((role, kwargs))
+            return registry.resolve(role)
+    monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: Registry())
+    src={"kind":"path","value":str(media/"sample.webm")}
+    assert c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ja"}}).status_code==202
+    assert [role for role, _ in calls]==["primary_translation","fallback_translation","translation_review"]
+    assert all(kw=={"require_local_paths":True} for _,kw in calls)
+    calls.clear()
+    unsupported=c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ko"}})
+    assert unsupported.status_code==422
+    assert calls==[]
+    assert c.post("/api/jobs",json={"source":src,"task":"subtitles","options":{"source_language":"ko","translator":"riva"}}).status_code==422
+    assert calls==[]
+
+
+def test_default_specialist_contract_requires_known_language_and_resolves_bound_roles(client, monkeypatch):
+    """A missing contract language cannot silently select an MT direction."""
+    from nvidia_transcribe.model_resources import load_model_resources
+
+    c, media, _, _ = client
+    path = media / "recording.contract.json"
+    registry = load_model_resources(environ={})
+    calls = []
+
+    class Registry:
+        def resolve(self, role, **kwargs):
+            calls.append((role, kwargs))
+            return registry.resolve(role)
+
+    monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: Registry())
+    request = {"source": {"kind": "contract", "value": str(path)}, "task": "subtitles"}
+    invalid = c.post("/api/jobs", json=request)
+    assert invalid.status_code == 422
+    assert "admitted only" in invalid.json()["detail"]
+    assert calls == []
+
+    path.write_text(json.dumps({"source_language": "fr", "utterances": []}), encoding="utf-8")
+    assert c.post("/api/jobs", json=request).status_code == 202
+    assert calls == [(role, {"require_local_paths": True}) for role in
+                     ("primary_translation", "fallback_translation", "translation_review")]

@@ -23,7 +23,6 @@ import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from pathlib import Path
 from typing import Iterator, Mapping
 
 from nvidia_transcribe.model_resources import ModelResource
@@ -43,9 +42,7 @@ class OwnedService:
     min_free_vram_mb: int = 0
 
 
-_DEFAULT_UNITS = {
-    "text_local": OwnedService("nemovox-text-review.service"),
-}
+_DEFAULT_UNITS: dict[str, OwnedService] = {}
 _UNIT_RE = re.compile(r"^nemovox-[a-zA-Z0-9_.@-]+\.service$")
 _RESOURCE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 
@@ -78,6 +75,8 @@ def _service_config(path: str | Path | None = None) -> dict[str, OwnedService]:
         if set(value) - {"unit", "startup_timeout_s", "stop_after_stage", "min_free_vram_mb"}:
             raise ResourceLifecycleError("invalid_lifecycle_config", f"Unsupported service fields for {name}")
         unit = value["unit"]
+        if unit == "nemovox-text-review.service":
+            raise ResourceLifecycleError("retired_review_service", "Remove the retired review unit mapping")
         timeout = value.get("startup_timeout_s", 240)
         release = value.get("stop_after_stage", True)
         min_free = value.get("min_free_vram_mb", 0)
@@ -183,8 +182,13 @@ class ModelLifecycle:
                  lock_path: str | Path | None = None) -> None:
         self.config_path = config_path
         self._services: dict[str, OwnedService] | None = None
+        self.selected_stages: list[dict] = []
         default = Path.home() / ".local/state/nemovox/model-lifecycle.lock"
         self.lock_path = Path(lock_path or os.environ.get("NEMOVOX_LIFECYCLE_LOCK", default)).expanduser()
+
+    @property
+    def selected_journal(self) -> Path:
+        return self.lock_path.with_name(self.lock_path.name+".selected.json")
 
     @property
     def services(self) -> dict[str, OwnedService]:
@@ -196,6 +200,11 @@ class ModelLifecycle:
 
     def inspect(self, resource: ModelResource) -> dict[str, str | bool]:
         """Read-only status for Studio; never starts/stops or loads any model."""
+        if resource.adapter == "ninfer_qwen4":
+            from nvidia_transcribe.qwen4_runtime import available
+            installed=available(resource)
+            return {"state": "startable_local_worker" if installed else "worker_unavailable",
+                    "ready": False, "managed": True, "startable": installed}
         if resource.adapter == "moss_events":
             installed = (Path(resource.checkpoint_path or "").is_dir()
                          and Path(resource.checkpoint_path or "", "config.json").is_file()
@@ -278,6 +287,11 @@ class ModelLifecycle:
 
                 signal.signal(signal.SIGTERM, _on_sigterm)
             try:
+                from nvidia_transcribe.owned_model_unit import recover_selected
+                try:
+                    recover_selected(self.selected_journal)
+                except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+                    raise ResourceLifecycleError("selected_orphan_recovery_unverified",type(exc).__name__) from exc
                 yield
             finally:
                 try:
@@ -355,7 +369,15 @@ class ModelLifecycle:
             raise
 
     @contextmanager
-    def endpoint(self, resource: ModelResource) -> Iterator[None]:
+    def endpoint(self, resource: ModelResource, *, qwen_snapshot=None) -> Iterator:
+        if resource.adapter == "ninfer_qwen4":
+            from nvidia_transcribe.specialist_runtime import qwen4_session
+            from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
+            with self._lock():
+                snapshot=qwen_snapshot or Qwen4Snapshot.observe(resource)
+                with qwen4_session(resource,self,snapshot) as guard:
+                    yield guard
+            return
         if resource.adapter != "openai_chat":
             raise ResourceLifecycleError("unsupported_lifecycle_adapter", resource.adapter)
         with self._lock():
@@ -467,11 +489,39 @@ class _DeferredTextClient:
         self.wire_protocol = wire_protocol
         self._scope = None
         self._client = None
+        self._guard = None
+        self.qwen_snapshot = None
+        if resource.adapter=="ninfer_qwen4":
+            if wire_protocol!="ninfer_messages":
+                raise ValueError("Selected Qwen4 requires native Messages")
+            from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
+            self.qwen_snapshot = Qwen4Snapshot.observe(resource)
+
+    @property
+    def execution_fingerprint(self):
+        return self.qwen_snapshot.identity if self.qwen_snapshot is not None else self.resource.fingerprint()
+
+    @property
+    def execution_receipt(self):
+        return self.qwen_snapshot.receipt() if self.qwen_snapshot is not None else None
+
+    def check_execution_identity(self):
+        if self.qwen_snapshot is not None:
+            try:
+                self.qwen_snapshot.check()
+            except (OSError,ValueError) as exc:
+                raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
 
     def complete(self, **kwargs):
+        if self.qwen_snapshot is not None:
+            caps = [kwargs.get("max_tokens", 2048), kwargs.get("retry_max_tokens")]
+            if any(type(cap) is not int or cap >= self.qwen_snapshot.context_limit
+                   for cap in caps if cap is not None):
+                raise ValueError("Declared context capacity admission failed")
         if self._scope is None:
-            scope = self.manager.endpoint(self.resource)
-            scope.__enter__()
+            self.check_execution_identity()
+            scope = self.manager.endpoint(self.resource, **({"qwen_snapshot":self.qwen_snapshot} if self.qwen_snapshot is not None else {}))
+            self._guard = scope.__enter__()
             self._scope = scope
             if self.wire_protocol == "ninfer_messages":
                 from nvidia_transcribe.ninfer_messages_client import NInferMessagesTextClient
@@ -484,13 +534,30 @@ class _DeferredTextClient:
                 model=self.resource.model or "",
                 api_key=self.resource.credential(),
                 timeout_s=self.timeout_s, reasoning_effort=self.reasoning_effort,
+                **({"owned_local_model": True,"owner_guard":self._guard,
+                    "context_limit":self.qwen_snapshot.context_limit} if self.resource.adapter=="ninfer_qwen4" else {}),
             )
-        return self._client.complete(**kwargs)
+        if self._guard is not None:self._guard()
+        response=self._client.complete(**kwargs)
+        if self._guard is not None:self._guard()
+        return response
 
-    def close(self) -> None:
+    def mark_review_failed(self) -> None:
+        """Record a terminal review error caught by the canonical review loop.
+
+        Only the current owned session is affected. No resource acquisition,
+        exception injection, or carryover to a subsequent session.
+        """
+        if self.qwen_snapshot is not None and self._guard is not None:
+            self._guard.mark_failed()
+
+    def close(self, exc_type=None, exc=None, traceback=None) -> None:
         if self._scope is not None:
             scope, self._scope = self._scope, None
-            scope.__exit__(None, None, None)
+            self._guard = None
+            # Explicit mid-stage release is a normal exit. A failed/cancelled
+            # managed body must deliver its actual exception to the owned scope.
+            scope.__exit__(exc_type, exc, traceback)
 
 
 @contextmanager
@@ -502,7 +569,12 @@ def managed_text_client(manager: ModelLifecycle, resource: ModelResource, *,
     client = _DeferredTextClient(manager, resource, timeout_s=timeout_s,
                                  reasoning_effort=reasoning_effort,
                                  wire_protocol=wire_protocol)
+    exc_info = (None, None, None)
     try:
         yield client
+    except BaseException as exc:
+        exc_info = (type(exc), exc, exc.__traceback__)
+        raise
     finally:
-        client.close()
+        client.close(*exc_info)
+        client.check_execution_identity()
