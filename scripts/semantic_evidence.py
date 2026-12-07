@@ -642,6 +642,11 @@ def comparison_order_arms(request):
         # An already aligned request is an unchanged negative geometry control,
         # not a second reserialized stochastic treatment.
         return order, control, deepcopy(control), historical
+    # Production emits compact Unicode JSON. A differently serialized old
+    # payload would introduce whitespace/escaping changes as a confound.
+    if messages[-1]["content"] != json.dumps(payload, ensure_ascii=False, separators=(",", ":")):
+        order["noncanonical_payload_serialization"] = True
+        return order, control, None, historical
     candidate = deepcopy(control)
     modified = deepcopy(payload)
     blocks = [block for block in modified["ordered_passage"] if "key" in block]
@@ -698,6 +703,7 @@ def prepare_comparison_order(contract, checkpoint, request_sha256s):
                 raise ValueError("Historical decoder/replay mismatch")
         missing = [owner for owner in order["passage_owners"] if owner not in mapped]
         state = ("incomplete_final_binding" if missing else
+                 "noncanonical_payload_serialization" if order.get("noncanonical_payload_serialization") else
                  "schema_order_disagreement" if candidate is None else
                  "aligned_control" if control == candidate else "matched_order_contrast")
         audit.append({"request_sha256": ref, "batch_key": batch, "state": state,

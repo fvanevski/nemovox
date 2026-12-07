@@ -107,3 +107,50 @@ def test_prepare_uses_final_binding_and_separates_reference_material():
     changed["utterances"][0]["source_start"] = 99
     with pytest.raises(ValueError, match="speaker/timing binding"):
         prepare_comparison_order(changed, checkpoint, [ref])
+
+
+def test_noncanonical_serialization_is_not_silently_changed():
+    request = mixed_request()
+    request["messages"][-1]["content"] = json.dumps(
+        json.loads(request["messages"][-1]["content"]), indent=2)
+    order, control, candidate, _ = comparison_order_arms(request)
+    assert order["noncanonical_payload_serialization"]
+    assert control["messages"] == request["messages"]
+    assert candidate is None
+
+
+def test_partial_final_binding_is_ineligible_but_audited():
+    contract, checkpoint = comparison_fixture()
+    contract.update(source_language="fr", translation_review={"review_policy": {"wire_protocol": "basalt_messages"}})
+    original = contract["utterances"][0]
+    extra = deepcopy(original)
+    extra["id"] = "context-unbound"
+    extra["translation_review_status"] = "unchanged"
+    extra["translated_text"] = extra["machine_translated_text"]
+    for field in ("translation_review_comparison_request_sha256", "translation_comparative_review",
+                  "translation_reviewed_text"):
+        extra.pop(field, None)
+    contract["utterances"].append(extra)
+    wrapped = checkpoint["records"]["batch"]
+    record = wrapped["record"]
+    old_ref, = record["requests"]
+    request = record["requests"].pop(old_ref)
+    payload = json.loads(request["messages"][-1]["content"])
+    row = deepcopy(payload["ordered_passage"][0]["constituents"][0])
+    row.update(utterance_id=extra["id"], proposed_translation=extra["machine_translated_text"])
+    payload["ordered_passage"].append({"key":"d02", "atomic":False, "constituents":[row]})
+    _, request["schema"] = execution.keyed_schema([original["id"], extra["id"]])
+    response = json.loads(request["response"][0]["message"]["content"])
+    response["decisions"]["d02"] = assessment("original", "Unbound comparison.")
+    request["response"][0]["message"]["content"] = json.dumps(response)
+    request["messages"][-1]["content"] = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    ref = digest(request)
+    record["requests"][ref] = request
+    record["entries"][original["id"]]["comparison_request_sha256"] = ref
+    original["translation_review_comparison_request_sha256"] = ref
+    wrapped["sha256"] = digest(record)
+    audit, arms, cases = prepare_comparison_order(contract, checkpoint, [ref])
+    assert audit["requests"][0]["state"] == "incomplete_final_binding"
+    assert audit["requests"][0]["missing_final_owners"] == [extra["id"]]
+    assert arms["requests"] == []
+    assert len(cases["cases"]) == 1
