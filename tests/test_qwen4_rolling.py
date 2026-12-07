@@ -346,3 +346,32 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
     receipt = manager.selected_stages[0]
     assert receipt["gpu_restored"] is True and receipt["ready"] is True
     assert receipt["stage_completed"] is expected_completed
+
+@pytest.mark.parametrize("resume", [True, False])
+def test_canonical_review_blocks_retained_uncertain_attempt_before_acquisition(tmp_path, resume):
+    from nvidia_transcribe.basalt_messages_client import NativeAttemptJournal
+    from nvidia_transcribe.resource_lifecycle import _DeferredTextClient, ResourceLifecycleError
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
+
+    resource, _, _, _ = installation(tmp_path)
+    checkpoint = tmp_path / "review.checkpoint.json"
+    journal = NativeAttemptJournal(checkpoint)
+    journal.begin({"request_sha256": "a"*64, "client_request_id": "uncertain",
+                   "native_session": "previous", "max_tokens": 8192})
+    prior = journal.pending.read_bytes()
+    # No lifecycle endpoint exists: the canonical caller must reject the
+    # unresolved intent before reading progress or acquiring a GPU.
+    client = _DeferredTextClient(object(), resource, wire_protocol="basalt_messages")
+    recording = build_native_recording({"path": "clip.wav"}, "zh", {"model": "local"},
+        {"text": "[1][S01]你好。[2]", "generated_tokens": 120, "max_new_tokens": 4096,
+         "prompt_len": 200, "max_input_tokens": 131072}, 30.0, "audio")
+    row = {**recording["utterances"][0], "translated_text": "Hello.",
+           "machine_translated_text": "Hello."}
+    config = TranslationReviewConfig(profile="balanced", wire_protocol="basalt_messages",
+        thinking_budget=2048, reasoning_effort="xhigh", max_tokens=8192)
+    with pytest.raises(ResourceLifecycleError) as exc:
+        review_translated_utterances([row], source_language="zh", config=config,
+            text_client=client, checkpoint_path=checkpoint, resume=resume)
+    assert exc.value.status == "basalt_unresolved_attempt"
+    assert journal.pending.read_bytes() == prior and not checkpoint.exists()

@@ -193,7 +193,10 @@ class NativeAttemptJournal:
                     and not st.st_mode & 0o077 and st.st_nlink == 1
                     and handle.read(len(body) + 1) == body, "native attempt intent drift")
         intent = json.loads(body)
-        require(all(receipt[k] == intent[k] for k in ("request_sha256", "client_request_id", "native_session")),
+        require(all(receipt[k] == intent[k] for k in ("request_sha256", "client_request_id", "native_session", "max_tokens"))
+                and receipt["stop_reason"] in ("end_turn", "max_tokens")
+                and isinstance(receipt["response_sha256"], str)
+                and re.fullmatch(r"[0-9a-f]{64}", receipt["response_sha256"]) is not None,
                 "native terminal receipt intent mismatch")
         # Preserve the last verified terminal outcome independently of transient
         # scratch. No raw response or text-bearing native log is copied here.
