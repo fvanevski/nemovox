@@ -111,3 +111,68 @@ def test_private_manifest_and_exclusive_output(tmp_path):
     (repo / ".git").mkdir()
     with pytest.raises(ValueError, match="outside a Git"):
         private_bundle(repo / "private", {}, {})
+
+
+def test_foundation_export_from_real_native_contract_and_fake_transports(tmp_path, monkeypatch):
+    # Exercise the same source, MT, review, progress, selected-unit and render
+    # producers as ordinary use; only actual external inference is faked.
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe.translation_review import review_translated_utterances
+    from test_recording_review import Model, config
+    from scripts import semantic_evidence
+    from scripts.evaluate_semantic_review import main
+
+    source = build_native_recording(
+        {"path": "synthetic.wav", "content_sha256": "1"*64, "selected_audio_stream": 0, "duration_s": 10.0},
+        "fr", {"model": "fixture"},
+        {"text": "[2][S0]Bonjour.[5]", "generated_tokens": 100,
+         "max_new_tokens": 4096, "prompt_len": 200, "max_input_tokens": 131072},
+        10.0, "2"*64)
+    fake_worker(monkeypatch)
+    mt_path = tmp_path / "mt.json"
+    rows, translation = translate(source["utterances"], mt_path)
+    progress = tmp_path / "review.json"
+    client = Model(lambda target, payload: {"corrected_text": "Hello."})
+    reviewed, review = review_translated_utterances(rows, source_language="fr",
+        config=config(), text_client=client, checkpoint_path=progress)
+    assert review["status"] == "completed"
+    assert reviewed[0]["translated_text"] == "Hello."
+    contract = {**source, "utterances": reviewed, "translation": translation,
+                "translation_review": review, "target_language": "en"}
+    contract_path = tmp_path / "translated.json"
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+    rendered = subtitles.render_subtitles(contract, output_dir=tmp_path, episode_stem="native",
+                                          config=subtitles.SubtitleConfig(ass_layout="standard"))
+    metadata_path = tmp_path / "metadata.json"
+    metadata_path.write_text(json.dumps({"files": rendered["outputs"], "subtitles": rendered["stats"],
+                "cue_lineage": rendered["cue_lineage"], "srt_cue_lineage": rendered["srt_cue_lineage"]}),
+                encoding="utf-8")
+    # Execution identity has a separate admission test; this synthetic case
+    # deliberately does not manufacture a Git repository/commit.
+    monkeypatch.setattr(semantic_evidence, "admit_source", lambda root, sha: {"scope": "synthetic_fixture"})
+    output = tmp_path / "bundle"
+    argv = ["export-foundation", "--source-root", str(tmp_path), "--expected-commit", "1"*40,
+            "--output", str(output)]
+    for name, path in (("contract", contract_path), ("checkpoint", progress), ("mt-checkpoint", mt_path),
+                       ("metadata", metadata_path), ("srt", Path(rendered["outputs"]["srt"])),
+                       ("ass", Path(rendered["outputs"]["ass"]))):
+        argv += ["--"+name, str(path), "--"+name+"-sha256", hashlib.sha256(path.read_bytes()).hexdigest()]
+    calls = len(client.calls)
+    assert main(argv) == 0
+    assert len(client.calls) == calls
+    report = json.loads((output / "decision-evidence.json").read_text())
+    assert report["comparison"]["decision_count"] == 1
+    assert report["occurrences"][0]["observed"]["machine_translated_text"] == rows[0]["machine_translated_text"]
+    assert report["render"]["formats"]["srt"]["state"] == "physical_events_reconciled"
+    assert report["mt"]["state"] == "validated_with_checkpoint"
+    assert semantic_evidence.verify_bundle(output)["verified_members"] == 8
+    (output / "original.srt").write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="digest mismatch"):
+        semantic_evidence.verify_bundle(output)
+
+
+def test_export_source_admission_rejects_wrong_commit(tmp_path, monkeypatch):
+    from scripts import semantic_evidence
+    monkeypatch.setattr(semantic_evidence.subprocess, "check_output", lambda *a, **kw: "2"*40)
+    with pytest.raises(ValueError, match="Wrong foundation execution source"):
+        semantic_evidence.admit_source(tmp_path, "1"*40)

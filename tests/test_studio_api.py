@@ -973,3 +973,11 @@ def test_upload_understated_body_rejected_before_copy(client):
                       files={"media_file": ("clip.webm", b"synthetic media", "video/webm")})
     assert response.status_code == 400
     assert list(settings.upload_root.iterdir()) == []
+
+
+def test_unknown_length_upload_rejected_before_multipart(client):
+    c, _, _, settings = client
+    response = c.post("/api/media/upload", content=iter([b"unknown-length"]),
+                      headers={"Content-Type": "multipart/form-data; boundary=fixture"})
+    assert response.status_code == 411
+    assert list(settings.upload_root.iterdir()) == []

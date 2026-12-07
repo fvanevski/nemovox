@@ -11,6 +11,8 @@ import math
 import os
 from pathlib import Path
 import re
+import subprocess
+import sys
 
 from nvidia_transcribe import connected_units, specialist_translation as mt
 from nvidia_transcribe import subtitles
@@ -24,6 +26,27 @@ LABEL_SCHEMA = "nemovox-private-assessment-labels/v1"
 BOUNDARIES = ("source", "primary_mt", "proposal", "comparison_elicitation",
               "comparison_discrimination", "selection", "delivery", "none", "unresolved")
 GRADES = ("adequate", "material_defect", "critical_defect", "uncertain", "unavailable")
+
+
+def admit_source(root, expected):
+    """Authenticate the exporter/validator execution source, not historical origin."""
+    root = Path(root).resolve(strict=True)
+    if not re.fullmatch(r"[0-9a-f]{40}", expected):
+        raise ValueError("Exact execution commit required")
+    actual = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    if actual != expected:
+        raise ValueError("Wrong foundation execution source")
+    subprocess.run(["git", "-C", str(root), "diff", "--quiet", "HEAD", "--"], check=True)
+    from scripts import evaluate_semantic_review
+    from nvidia_transcribe import review_execution, subtitle_pipeline
+    modules = (sys.modules[__name__], evaluate_semantic_review, mt, connected_units,
+               subtitles, review_execution, subtitle_pipeline)
+    for module in modules:
+        expected_path = root / ("scripts" if module.__name__.startswith("scripts.") else "src/nvidia_transcribe")
+        if not Path(module.__file__).resolve().is_relative_to(expected_path):
+            raise ValueError("Wrong foundation validator import")
+    return {"commit": actual, "python_version": sys.version,
+            "scope": "actual_exporter_execution_not_original_run"}
 
 
 def frozen(path, expected):
@@ -471,6 +494,8 @@ def private_bundle(output, documents, originals):
     output.mkdir(mode=0o700)
     payloads = {name: json.dumps(doc, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8")
                 for name, doc in documents.items()}
+    if set(payloads) & set(originals) or "manifest.json" in {*payloads, *originals}:
+        raise ValueError("Conflicting evidence member name")
     payloads.update(originals)
     inventory = []
     for name, data in sorted(payloads.items()):
@@ -482,11 +507,42 @@ def private_bundle(output, documents, originals):
     manifest = {"schema": SCHEMA, "privacy": "private", "files": inventory}
     with os.fdopen(os.open(output / "manifest.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
         json.dump(manifest, stream, indent=2)
+    verify_bundle(output)
     return manifest
+
+
+def verify_bundle(output):
+    """Validate actual private bytes, membership and permissions, not original truth."""
+    output = Path(output)
+    if output.is_symlink() or not output.is_dir() or output.stat().st_mode & 0o077:
+        raise ValueError("Evidence directory is not private")
+    path = output / "manifest.json"
+    if path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077:
+        raise ValueError("Evidence manifest is not private")
+    manifest = json.loads(path.read_bytes())
+    if manifest.get("schema") != SCHEMA or manifest.get("privacy") != "private":
+        raise ValueError("Unknown private evidence manifest")
+    names = set()
+    for item in manifest["files"]:
+        name = item["path"]
+        if (not isinstance(name, str) or Path(name).name != name or name in ("", ".", "..", "manifest.json")
+                or name in names):
+            raise ValueError("Invalid evidence member name")
+        names.add(name)
+        member = output / name
+        if member.is_symlink() or not member.is_file() or member.stat().st_mode & 0o077:
+            raise ValueError("Evidence member is not private")
+        data = frozen(member, item["sha256"])
+        if len(data) != item["size"]:
+            raise ValueError("Evidence size mismatch")
+    if {p.name for p in output.iterdir()} != names | {"manifest.json"}:
+        raise ValueError("Evidence inventory mismatch")
+    return {"verified_members": len(names), "scope": "bundle_bytes_only"}
 
 
 def export_foundation(args):
     from scripts.evaluate_semantic_review import admit_baseline_contract, replay_comparisons
+    execution = admit_source(args.source_root, args.expected_commit)
     inputs = {name: optional_input(args, name) for name in
               ("contract", "checkpoint", "mt_checkpoint", "metadata", "srt", "ass")}
     if inputs["contract"] is None or inputs["checkpoint"] is None:
@@ -509,7 +565,7 @@ def export_foundation(args):
                               contract_sha256=hashlib.sha256(inputs["contract"]).hexdigest())
     cases, mapping = make_cases(contract, comparison)
     occurrences = occurrence_projection(contract, comparison)
-    report = {"schema": SCHEMA, "source_language": contract["source_language"],
+    report = {"schema": SCHEMA, "execution": execution, "source_language": contract["source_language"],
               "source": contract["source"], "review_status": review["status"],
               "review_policy": review["review_policy"], "comparison": comparison,
               "occurrences": occurrences, "mt": mt_report, "render": render,
@@ -528,6 +584,7 @@ def export_foundation(args):
 
 
 def assess_public(args):
+    execution = admit_source(args.source_root, args.expected_commit)
     case_bytes = frozen(args.cases, args.cases_sha256)
     evidence = json.loads(frozen(args.evidence, args.evidence_sha256))
     labels = json.loads(frozen(args.labels, args.labels_sha256))
@@ -537,5 +594,7 @@ def assess_public(args):
     if regenerated != cases or mapping != evidence["case_mapping"]:
         raise ValueError("Assessment projection does not match decision evidence")
     report = assess(cases, mapping, labels, args.cases_sha256)
+    report["execution"] = execution
+    report["input_sha256"] = {"cases": args.cases_sha256, "evidence": args.evidence_sha256, "labels": args.labels_sha256}
     private_bundle(args.output, {"assessment-summary.json": report}, {})
     return 0

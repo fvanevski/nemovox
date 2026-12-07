@@ -1,6 +1,6 @@
 # Engineering and semantic evidence foundation (#65)
- 
-This branch is the initial implementation of the foundation for #64. It does not change the accepted semantic selection or model serving policy.
+
+This branch implements the engineering and evidence foundation for #64; execution qualification remains separate. It does not change the accepted semantic selection or model serving policy.
 
 ## Deterministic verification
 
@@ -47,10 +47,11 @@ PYTHONPATH=src:. python -m scripts.evaluate_semantic_review export-foundation \
   --mt-checkpoint "$MT_CHECKPOINT" --mt-checkpoint-sha256 "$MT_CHECKPOINT_SHA256" \
   --metadata "$METADATA" --metadata-sha256 "$METADATA_SHA256" \
   --srt "$SRT" --srt-sha256 "$SRT_SHA256" \
-  --ass "$ASS" --ass-sha256 "$ASS_SHA256" --output "$PRIVATE_BUNDLE"
+  --ass "$ASS" --ass-sha256 "$ASS_SHA256" \
+  --source-root "$PWD" --expected-commit "$CANDIDATE_SHA" --output "$PRIVATE_BUNDLE"
 ```
 
-Omit an optional path/hash pair when unavailable, not a fabricated empty file. The directory and files are exclusive, mode 0700/0600. Its manifest enumerates payload paths, byte sizes and SHA-256 (not the manifest itself). Inspect private originals before any transfer; do not publish raw evidence, credentials, private paths, media or model assets to GitHub. Retained originals include exact request/schema/response evidence. Only transfer the explicit bounded private bundle through a private channel; GitHub may receive sanitized aggregates. Inputs are frozen by exact byte hash, not guessed fields. Overlay-modified contracts are rejected for native decision attribution; use their actual pre-overlay originals.
+Omit an optional path/hash pair when unavailable, not a fabricated empty file. The directory and files are exclusive, mode 0700/0600. Its manifest enumerates payload paths, byte sizes and SHA-256 (not the manifest itself). The exporter admits the actual clean tracked execution commit and validator imports. The report does not infer the historical execution commit from file hashes. Verify actual private membership and hashes with `PYTHONPATH=src:. python -m scripts.evaluate_semantic_review verify-foundation --bundle "$PRIVATE_BUNDLE"`. Inspect private originals before any transfer; do not publish raw evidence, credentials, private paths, media or model assets to GitHub. Retained originals include exact request/schema/response evidence. Only transfer the explicit bounded private bundle through a private channel; GitHub may receive sanitized aggregates. Inputs are frozen by exact byte hash, not guessed fields. Overlay-modified contracts are rejected for native decision attribution; use their actual pre-overlay originals.
 
 MT report uses production validators and retains all actual current batch receipts, required and connected owner attempts. The checkpoint is necessary to count failed optional connected candidates; contract-only success records cannot establish their terminal causes. Physical event reconciliation checks metadata owner membership, effective timing, selected-unit identity, emitted text/timing/style and count; absent formats and missing bytes are explicit. Ordinary render metadata does not hash its original input, so a new manifest is not proof of historical contemporaneity; supply authenticated run provenance separately. No pixel/layout-equivalence or independent semantic truth claim.
 
@@ -60,7 +61,8 @@ MT report uses production validators and retains all actual current batch receip
 PYTHONPATH=src:. python -m scripts.evaluate_semantic_review assess-foundation \
   --cases "$CASES" --cases-sha256 "$CASES_SHA256" \
   --evidence "$EVIDENCE" --evidence-sha256 "$EVIDENCE_SHA256" \
-  --labels "$LABELS" --labels-sha256 "$LABELS_SHA256" --output "$ASSESSMENT_OUTPUT"
+  --labels "$LABELS" --labels-sha256 "$LABELS_SHA256" \
+  --source-root "$PWD" --expected-commit "$CANDIDATE_SHA" --output "$ASSESSMENT_OUTPUT"
 ```
 
 The meaning-priority screen reuses the same stored validated findings, assumes all meaning contrasts potentially material (current schema lacks materiality), and nominates a readability repair rather than admitting delivery. It is diagnostic only. No production selection change, no model-generated labels, no label leakage into generation, no claim of actual quality improvement or full downstream policy replay.

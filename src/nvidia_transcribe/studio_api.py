@@ -92,13 +92,12 @@ class StudioRequestGuard:
             if not lengths:
                 await JSONResponse({"detail": "Upload requires Content-Length."}, status_code=411)(scope, receive, send)
                 return
-            if lengths:
-                if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdecimal():
-                    await JSONResponse({"detail": "Invalid upload length."}, status_code=400)(scope, receive, send)
-                    return
-                if len(lengths[0]) > 20 or int(lengths[0]) > MAX_UPLOAD_ENVELOPE_BYTES:
-                    await JSONResponse({"detail": "Media upload envelope exceeds limit."}, status_code=413)(scope, receive, send)
-                    return
+            if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdecimal():
+                await JSONResponse({"detail": "Invalid upload length."}, status_code=400)(scope, receive, send)
+                return
+            if len(lengths[0]) > 20 or int(lengths[0]) > MAX_UPLOAD_ENVELOPE_BYTES:
+                await JSONResponse({"detail": "Media upload envelope exceeds limit."}, status_code=413)(scope, receive, send)
+                return
             declared = int(lengths[0])
             upstream_receive = receive
             consumed = 0

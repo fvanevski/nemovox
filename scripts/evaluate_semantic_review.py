@@ -679,12 +679,16 @@ def main(argv=None):
     for name in ("contract", "checkpoint", "mt-checkpoint", "metadata", "srt", "ass"):
         foundation.add_argument("--"+name, required=name in ("contract", "checkpoint"))
         foundation.add_argument("--"+name+"-sha256", required=name in ("contract", "checkpoint"))
-    foundation.add_argument("--output", required=True)
+    for name in ("source-root", "expected-commit", "output"):
+        foundation.add_argument("--"+name, required=True)
     assessment=sub.add_parser("assess-foundation", help="Reconcile independently supplied labels with frozen evidence")
     for name in ("cases", "evidence", "labels"):
         assessment.add_argument("--"+name, required=True)
         assessment.add_argument("--"+name+"-sha256", required=True)
-    assessment.add_argument("--output", required=True)
+    for name in ("source-root", "expected-commit", "output"):
+        assessment.add_argument("--"+name, required=True)
+    bundle=sub.add_parser("verify-foundation", help="Verify a private evidence bundle byte inventory")
+    bundle.add_argument("--bundle", required=True)
     p=sub.add_parser("replay-supplement", help="Execute one alternate geometry for an authenticated historical exhaustion")
     for name in ("checkpoint", "checkpoint-sha256", "request-sha256", "contract",
                  "contract-sha256", "source-root", "expected-commit", "model-resources", "output"):
@@ -703,6 +707,10 @@ def main(argv=None):
     if args.command=="assess-foundation":
         from scripts.semantic_evidence import assess_public
         return assess_public(args)
+    if args.command=="verify-foundation":
+        from scripts.semantic_evidence import verify_bundle
+        print(json.dumps(verify_bundle(args.bundle)))
+        return 0
     return freeze(args) if args.command=="freeze" else run(args)
 
 
