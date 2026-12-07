@@ -121,3 +121,59 @@ def test_config_rejects_unadmitted_settings(tmp_path, section, key, value):
     dest[key] = value
     with pytest.raises(ValueError):
         runtime.validate_config(json.dumps(cfg), pack)
+
+def test_real_client_correlates_each_attempt_and_never_replays_unknown(tmp_path, monkeypatch):
+    import time
+    from pathlib import Path
+    log=tmp_path/"worker-private.log"
+    log.touch(mode=0o600)
+    class Guard:
+        root=tmp_path
+        session_id="session"
+        engine=b.engine_projection(metrics(0),262144)
+        failed=False
+        def __call__(self): pass
+        def mark_failed(self): self.failed=True
+    guard=Guard()
+    state=metrics(0);posts=[]
+    def response(http,method,path,**kwargs):
+        if method=="GET":
+            return 200,b.canonical(state)
+        body=json.loads(kwargs["content"]);posts.append(body)
+        n=len(posts)
+        if n==3:
+            return 503,b"{}"
+        finish="length" if n==1 else "stop"
+        row={"id":f"r_{n:04d}","path":"/v1/messages","slot":0,"time":time.time(),
+             "finish":finish,"prompt_tokens":100,"reused":20,"output_tokens":50}
+        state["requests"].insert(0,row)
+        state["totals"].update(requests=n,prompt=n*100,reused=n*20,written=n*50)
+        with log.open("a") as f:
+            f.write(f"[server] s1 done  pp=100/20c 0.1s tg=50 500t/s end={finish}\\n".replace("\\n","\n"))
+        wire={"id":f"msg_{n}","type":"message","role":"assistant","model":"chat",
+              "stop_reason":"max_tokens" if n==1 else "end_turn",
+              "content":[{"type":"text","text":'{"label":"ok"}'}],
+              "usage":{"input_tokens":80,"cache_read_input_tokens":20,"output_tokens":50}}
+        return 200,b.canonical(wire)
+    monkeypatch.setattr(b,"read_response",response)
+    client=b.BasaltMessagesTextClient(base_url=b.ENDPOINT,model="chat",owner_guard=guard,context_limit=262144)
+    kw=dict(messages=[{"role":"user","content":"data"}],max_tokens=8192,
+            thinking_budget=2048,reasoning_effort="xhigh",
+            response_format={"type":"json_schema","schema":{"type":"object"}},retry_max_tokens=16384)
+    result=client.complete(**kw)
+    assert [p["max_tokens"] for p in posts]==[8192,16384]
+    assert result["choices"][0]["finish_reason"]=="stop"
+    assert result["usage"]["prompt_tokens"]==100
+    assert len(result["_client_request_diagnostics"]["completion_attempts"])==2
+    assert not guard.failed
+    with pytest.raises(ResourceLifecycleError):client.complete(**kw)
+    assert guard.failed and len(posts)==3
+    assert (tmp_path/"request-000003/failure.json").is_file()
+    with pytest.raises(ResourceLifecycleError):client.complete(**kw)
+    assert len(posts)==3
+
+def test_image_input_and_system_order_are_checked():
+    fmt={"type":"json_schema","schema":{"type":"object"}}
+    for bad in ([{"role":"user","content":"q"},{"role":"system","content":"late"}],
+                [{"role":"user","content":[{"type":"image","source":{"type":"url","url":"https://example.invalid"}}]}]):
+        with pytest.raises(ValueError):b.wire_body(bad,8192,2048,"xhigh",fmt,0.)

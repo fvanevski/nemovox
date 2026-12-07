@@ -93,7 +93,9 @@ def validate_config(text, checkpoint):
             and set(models[0]) == set(MODEL) | {"model"}, "basalt_single_model")
     model = models[0]
     for key, expected in MODEL.items():
-        require(type(model[key]) is type(expected) and model[key] == expected,
+        require((type(model[key]) is type(expected) or
+                 (key in {"temperature", "top-p"} and type(model[key]) in (int, float)))
+                and model[key] == expected,
                 "basalt_model_setting:"+key)
     path = model["model"]
     require(isinstance(path, str) and Path(path).is_absolute()

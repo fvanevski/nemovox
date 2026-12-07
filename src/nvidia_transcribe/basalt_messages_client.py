@@ -409,15 +409,17 @@ class BasaltMessagesTextClient:
             limits = [max_tokens] if retry_max_tokens is None else [max_tokens, retry_max_tokens]
             bodies = [wire_body(messages, cap, thinking_budget, effort, response_format,
                                 temperature) for cap in limits]
-            for body, images in bodies:
-                cap = body["max_tokens"]
-                if cap + 8 >= self.context_limit or (not images and
-                        len(canonical(body)) + 8192 + cap > self.context_limit):
-                    raise ValueError("Declared context capacity admission failed")
             attempts = []
             with httpx.Client(base_url=ENDPOINT.removesuffix("/v1"), timeout=self.timeout_s,
                               trust_env=False, follow_redirects=False) as http:
                 for body, images in bodies:
+                    cap = body["max_tokens"]
+                    proxy = None if images else len(canonical(body)) + 8192
+                    if cap + 8 >= self.context_limit or (proxy is not None and proxy + cap > self.context_limit):
+                        if attempts:
+                            attempts[-1]["retry_suppressed_reason"] = "context_capacity"
+                            break
+                        raise ValueError("Declared context capacity admission failed")
                     try:
                         summary, text, thought, receipt = self._attempt(http, body)
                     except BaseException as exc:
@@ -427,6 +429,7 @@ class BasaltMessagesTextClient:
                             raise
                         raise ResourceLifecycleError("basalt_native_attempt_unverified",
                                                      type(exc).__name__) from exc
+                    receipt.update(declared_context_limit=self.context_limit, text_wire_proxy=proxy)
                     attempts.append(receipt)
                     if summary["stop"] != "max_tokens":
                         break

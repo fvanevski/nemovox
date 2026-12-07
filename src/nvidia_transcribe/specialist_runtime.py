@@ -198,7 +198,7 @@ def qwen4_session(resource,lifecycle,snapshot):
     require(snapshot.binding==resource.fingerprint(),"selected_basalt_snapshot_binding")
     snapshot.check(source=True)
     root=scratch("q4");cfg=private_qwen_config(root,snapshot)
-    cfg_stat=stat_identity(cfg)
+    cfg_stat=stat_identity(cfg);cfg_sha=file_sha(cfg)
     home=root/"home";home.mkdir(mode=0o700)
     cache=home/".cache";cache.mkdir(mode=0o700)
     python=Path(snapshot.python.locator)
@@ -254,11 +254,13 @@ def qwen4_session(resource,lifecycle,snapshot):
             ok=not guard.failed
         finally:
             receipt=_cleanup(unit,sampler,root,port=PORT)
-            try:snapshot.check(source=True)
+            try:
+                snapshot.check(source=True)
+                require(stat_identity(cfg)==cfg_stat and file_sha(cfg)==cfg_sha,"selected_basalt_private_config_drift")
             except (OSError,ValueError,subprocess.SubprocessError) as exc:
                 raise ResourceLifecycleError("basalt_installation_changed_during_execution") from exc
             receipt.update(identity=snapshot.identity,model=QWEN4["model"],runtime=snapshot.receipt(),
-                native_engine=engine,private_config_sha256=file_sha(cfg),
+                native_engine=engine,private_config_sha256=cfg_sha,
                 startup_s=locals().get("startup_s"),wall_s=time.monotonic()-before,
                 ready=requests_started,stage_completed=ok)
             lifecycle.selected_stages.append(receipt)

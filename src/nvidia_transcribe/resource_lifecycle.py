@@ -509,7 +509,7 @@ class _DeferredTextClient:
         if self.qwen_snapshot is not None:
             try:
                 self.qwen_snapshot.check(source=True)
-            except (OSError,ValueError) as exc:
+            except (OSError,ValueError,subprocess.SubprocessError) as exc:
                 raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
 
     def complete(self, **kwargs):
