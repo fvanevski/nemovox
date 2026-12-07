@@ -81,13 +81,14 @@ _SPEC = json.loads(r'''{
     }
   },
   "qwen4": {
-    "model": "neroued/Qwen4-35B-A3B-NInfer",
-    "identity_policy": "operator_managed_rolling/v1",
-    "cwd": "/workspace/ninfer-qwen4",
-    "engine_path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
-    "runtime_config_path": "/workspace/ninfer-qwen4/qwen4-d7-vl.toml",
+    "model": "Qwen4-35B-A3B-NVFP4-Basalt",
+    "identity_policy": "basalt_qwen4_rolling/v1",
+    "cwd": "/workspace/basalt",
+    "engine_path": "/workspace/basalt/bin/basalt",
+    "worker_python": "/workspace/basalt/.venv/bin/python",
+    "runtime_config_path": "/workspace/nvidia-transcribe/configs/qwen4-basalt.local.json",
     "speculative_backend": "dflash2",
-    "checkpoint_path": "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer",
+    "checkpoint_path": "/workspace/models/kaushikvira-Qwen4-35B-A3B-nvfp4-basalt/Qwen4-35B-A3B-NVFP4.basalt",
     "min_free_mib": 27000,
     "runtime_max_s": 18000
   }
@@ -200,7 +201,7 @@ def selected_identity(adapter):
     if adapter in MT:
         return digest({"contract":MT[adapter],"runtime":PACKAGES,"metadata_sha256":METADATA_SHA256,
                        "worker_python":WORKER_PYTHON})
-    if adapter=="ninfer_qwen4":
+    if adapter=="basalt_qwen4":
         return digest(QWEN4)
     raise ValueError("unknown selected model adapter")
 

@@ -200,8 +200,8 @@ class ModelLifecycle:
 
     def inspect(self, resource: ModelResource) -> dict[str, str | bool]:
         """Read-only status for Studio; never starts/stops or loads any model."""
-        if resource.adapter == "ninfer_qwen4":
-            from nvidia_transcribe.qwen4_runtime import available
+        if resource.adapter == "basalt_qwen4":
+            from nvidia_transcribe.basalt_runtime import available
             installed=available(resource)
             return {"state": "startable_local_worker" if installed else "worker_unavailable",
                     "ready": False, "managed": True, "startable": installed}
@@ -370,9 +370,9 @@ class ModelLifecycle:
 
     @contextmanager
     def endpoint(self, resource: ModelResource, *, qwen_snapshot=None) -> Iterator:
-        if resource.adapter == "ninfer_qwen4":
+        if resource.adapter == "basalt_qwen4":
             from nvidia_transcribe.specialist_runtime import qwen4_session
-            from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
+            from nvidia_transcribe.basalt_runtime import Qwen4Snapshot
             with self._lock():
                 snapshot=qwen_snapshot or Qwen4Snapshot.observe(resource)
                 with qwen4_session(resource,self,snapshot) as guard:
@@ -480,7 +480,7 @@ class _DeferredTextClient:
     def __init__(self, manager: ModelLifecycle, resource: ModelResource, *,
                  timeout_s: float = 180.0, reasoning_effort: str | None = None,
                  wire_protocol: str = "openai_chat") -> None:
-        if wire_protocol not in ("openai_chat", "ninfer_messages"):
+        if wire_protocol not in ("openai_chat", "basalt_messages") or (wire_protocol == "basalt_messages" and resource.adapter != "basalt_qwen4"):
             raise ValueError("Unsupported managed text-review wire protocol")
         self.manager = manager
         self.resource = resource
@@ -491,10 +491,11 @@ class _DeferredTextClient:
         self._client = None
         self._guard = None
         self.qwen_snapshot = None
-        if resource.adapter=="ninfer_qwen4":
-            if wire_protocol!="ninfer_messages":
+        self.attempt_journal = None
+        if resource.adapter=="basalt_qwen4":
+            if wire_protocol!="basalt_messages":
                 raise ValueError("Selected Qwen4 requires native Messages")
-            from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
+            from nvidia_transcribe.basalt_runtime import Qwen4Snapshot
             self.qwen_snapshot = Qwen4Snapshot.observe(resource)
 
     @property
@@ -508,11 +509,25 @@ class _DeferredTextClient:
     def check_execution_identity(self):
         if self.qwen_snapshot is not None:
             try:
-                self.qwen_snapshot.check()
-            except (OSError,ValueError) as exc:
+                self.qwen_snapshot.check(source=True)
+            except (OSError,ValueError,subprocess.SubprocessError) as exc:
                 raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
 
+    def bind_native_attempt_journal(self, checkpoint):
+        if self.qwen_snapshot is None:
+            return
+        from nvidia_transcribe.basalt_messages_client import NativeAttemptJournal
+        if checkpoint is None or self._scope is not None:
+            raise ValueError("Owned canonical review requires a job checkpoint before acquisition")
+        journal = NativeAttemptJournal(checkpoint)
+        if self.attempt_journal is not None and self.attempt_journal.pending != journal.pending:
+            raise ValueError("Cannot rebind the owned review to another job")
+        journal.check_clear()
+        self.attempt_journal = journal
+
     def complete(self, **kwargs):
+        if self.attempt_journal is not None:
+            self.attempt_journal.check_clear()
         if self.qwen_snapshot is not None:
             caps = [kwargs.get("max_tokens", 2048), kwargs.get("retry_max_tokens")]
             if any(type(cap) is not int or cap >= self.qwen_snapshot.context_limit
@@ -523,9 +538,9 @@ class _DeferredTextClient:
             scope = self.manager.endpoint(self.resource, **({"qwen_snapshot":self.qwen_snapshot} if self.qwen_snapshot is not None else {}))
             self._guard = scope.__enter__()
             self._scope = scope
-            if self.wire_protocol == "ninfer_messages":
-                from nvidia_transcribe.ninfer_messages_client import NInferMessagesTextClient
-                client_type = NInferMessagesTextClient
+            if self.wire_protocol == "basalt_messages":
+                from nvidia_transcribe.basalt_messages_client import BasaltMessagesTextClient
+                client_type = BasaltMessagesTextClient
             else:
                 from nvidia_transcribe.refinement import OpenAIChatTextClient
                 client_type = OpenAIChatTextClient
@@ -535,7 +550,8 @@ class _DeferredTextClient:
                 api_key=self.resource.credential(),
                 timeout_s=self.timeout_s, reasoning_effort=self.reasoning_effort,
                 **({"owned_local_model": True,"owner_guard":self._guard,
-                    "context_limit":self.qwen_snapshot.context_limit} if self.resource.adapter=="ninfer_qwen4" else {}),
+                    "context_limit":self.qwen_snapshot.context_limit,
+                    "attempt_journal": self.attempt_journal} if self.resource.adapter=="basalt_qwen4" else {}),
             )
         if self._guard is not None:self._guard()
         response=self._client.complete(**kwargs)
@@ -555,6 +571,7 @@ class _DeferredTextClient:
         if self._scope is not None:
             scope, self._scope = self._scope, None
             self._guard = None
+            self._client = None
             # Explicit mid-stage release is a normal exit. A failed/cancelled
             # managed body must deliver its actual exception to the owned scope.
             scope.__exit__(exc_type, exc, traceback)
@@ -565,7 +582,7 @@ def managed_text_client(manager: ModelLifecycle, resource: ModelResource, *,
                         timeout_s: float = 180.0,
                         reasoning_effort: str | None = None,
                         wire_protocol: str = "openai_chat") -> Iterator[_DeferredTextClient]:
-    """Use owned service lifecycle; opt in to NInfer Messages for bounded QC."""
+    """Use owned service lifecycle; opt in to Basalt Messages for bounded QC."""
     client = _DeferredTextClient(manager, resource, timeout_s=timeout_s,
                                  reasoning_effort=reasoning_effort,
                                  wire_protocol=wire_protocol)

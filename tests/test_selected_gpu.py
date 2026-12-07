@@ -111,9 +111,9 @@ def test_cleanup_still_releases_owned_unit_on_telemetry_error():
                            release=lambda **kw: events.append(("release", kw)),
                            finalize=lambda: pytest.fail("Journal must be retained"))
     with pytest.raises(ResourceLifecycleError) as exc:
-        runtime._cleanup(unit, sampler, None, port=8001)
+        runtime._cleanup(unit, sampler, None, port=18081)
     assert exc.value.status == "selected_release_unverified"
-    assert events == ["stop_sampling", "capture", ("release", {"port": 8001})]
+    assert events == ["stop_sampling", "capture", ("release", {"port": 18081})]
 
 
 def test_invalid_device_telemetry_still_blocks(monkeypatch):
@@ -128,7 +128,7 @@ def test_orphan_release_uses_owned_evidence_not_global_baseline(tmp_path, monkey
     from pathlib import Path
     from nvidia_transcribe import owned_model_unit as units
 
-    unit_name = "nemovox-qwen4-" + "a"*32 + ".service"
+    unit_name = "nemovox-basalt-" + "a"*32 + ".service"
     group = "/user.slice/" + unit_name
     journal = tmp_path / "selected.json"
     journal.write_text(json.dumps({
@@ -149,7 +149,7 @@ def test_orphan_release_uses_owned_evidence_not_global_baseline(tmp_path, monkey
     monkeypatch.setattr(gpu, "sample", before)
     def release(self, port=None):
         assert self.unit == unit_name and self.group == group
-        assert self.invocation == "b"*32 and port == 8001
+        assert self.invocation == "b"*32 and port == 18081
         events.append("release")
     monkeypatch.setattr(units.OwnedUnit, "release", release)
     def verify(actual_group, observed):

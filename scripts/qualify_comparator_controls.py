@@ -91,7 +91,7 @@ def run_controls(client, resource, output, *, max_tokens, holdout=False, expecte
         with (output / name).open("x", encoding="utf-8") as out:
             json.dump(value, out, ensure_ascii=False, indent=2)
     write("sealed-inputs.json", inputs)
-    config = review.TranslationReviewConfig(profile="balanced", wire_protocol="ninfer_messages",
+    config = review.TranslationReviewConfig(profile="balanced", wire_protocol="basalt_messages",
         thinking_budget=1024, reasoning_effort="xhigh", max_tokens=max_tokens,
         base_url=resource.endpoint, model=resource.model, resource_fingerprint=resource.fingerprint(),
         max_evidence_requests_per_batch=0)

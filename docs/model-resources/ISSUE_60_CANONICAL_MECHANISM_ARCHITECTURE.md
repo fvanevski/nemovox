@@ -1,3 +1,5 @@
+> Historical #60 architecture record, retained for provenance. The current serving-platform authority is the [#62 amendment](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7471590911), [configuration](CONFIGURATION.md), [lifecycle](LIFECYCLE.md) and [semantic controls](SEMANTIC_CONTROLS.md). Historical NInfer implementation references below identify the original evaluation, not current executable paths. The accepted #60 tree is 0ce7b9090ab4982a17c530f9eaae772b4bba3be7.
+
 # Issue #60 — Slice A canonical configurable semantic-processing architecture
 
 Status: Central proposed architecture, corrected to reflect explicit operator authorization of the selected default model allocation (2026-12-05). Detailed optional-mechanism design approval remains separate. No implementation or live activation release. Current roadmap #57 and issue #60 bodies supersede historical binary-nonpromotion wording. Read AGENTS.md. All former issue60 live campaigns remain retired as execution instructions.

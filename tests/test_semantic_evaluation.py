@@ -176,3 +176,17 @@ def test_prepare_supplement_replay_requires_exact_native_exhaustion(tmp_path):
     assert cp.read_bytes()==before
     with pytest.raises(ValueError,match="genuine native output exhaustion"):
         prepare_supplement_replay(cp,other)
+
+def test_replay_binds_observed_runtime_not_registry_fingerprint():
+    from types import SimpleNamespace
+    import pytest
+    from scripts.evaluate_semantic_review import admit_replay_runtime
+    resource = SimpleNamespace(fingerprint=lambda: "binding")
+    client = SimpleNamespace(execution_fingerprint="runtime")
+    report = {"resource_fingerprint": "runtime",
+              "observed_review_runtime": {"binding": "binding", "identity": "runtime"}}
+    admit_replay_runtime(report, resource, client)
+    with pytest.raises(ValueError, match="Historical review runtime mismatch"):
+        admit_replay_runtime(report, resource, SimpleNamespace(execution_fingerprint="changed"))
+    with pytest.raises(ValueError, match="Historical review runtime mismatch"):
+        admit_replay_runtime({**report, "resource_fingerprint": "binding"}, resource, client)

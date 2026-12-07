@@ -18,7 +18,7 @@ import httpx
 from nvidia_transcribe.media import (compute_file_sha256, extract_wav_segment, visual_stream_index,
     MediaInspectionError)
 from nvidia_transcribe.moss_recording import process_moss_media
-from nvidia_transcribe.ninfer_messages_client import image_content_block
+from nvidia_transcribe.basalt_messages_client import image_content_block
 from nvidia_transcribe.resource_lifecycle import managed_text_client, ResourceLifecycleError
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest, retryable_review_transport
@@ -339,7 +339,7 @@ class ReviewEvidenceProvider:
         else:
             self._release_review()
             with managed_text_client(self.lifecycle, self.visual_resource, timeout_s=600,
-                                     wire_protocol="ninfer_messages") as client:
+                                     wire_protocol="basalt_messages") as client:
                 response = inspect(client)
         choice = response["choices"][0]
         if choice["finish_reason"] != "stop":

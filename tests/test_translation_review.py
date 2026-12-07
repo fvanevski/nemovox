@@ -410,7 +410,7 @@ def test_messages_comparative_review_rejects_worse_proposal_and_preserves_origin
                                "reason": "The proposal introduces an ungrammatical question."}]}
     client = Client(proposed, decision)
     out, report = review_translated_utterances(
-        rows, source_language="fr", config=_cfg(wire_protocol="ninfer_messages",
+        rows, source_language="fr", config=_cfg(wire_protocol="basalt_messages",
                                                thinking_budget=0, reasoning_effort="none"),
         text_client=client)
     assert out[0]["translated_text"] == out[0]["machine_translated_text"] == rows[0]["translated_text"]
@@ -434,7 +434,7 @@ def test_messages_comparative_review_accepts_contextual_repair():
     decision = {"decisions": [{"utterance_id": "u1", "choice": "proposal",
                                "reason": "The past reflexive idiom denotes ridicule or deception."}]}
     out, report = review_translated_utterances(
-        rows, source_language="fr", config=_cfg(wire_protocol="ninfer_messages",
+        rows, source_language="fr", config=_cfg(wire_protocol="basalt_messages",
                                                thinking_budget=0, reasoning_effort="none"),
         text_client=Client(proposed, decision))
     assert out[0]["translated_text"] == "They made fools of us!"
@@ -452,7 +452,7 @@ def test_messages_incomplete_comparative_review_does_not_accept_candidate():
     proposed = {"reviews": [{"utterance_id": "u1",
                              "corrected_text": "Good evening.", "reason": "Greeting."}]}
     out, report = review_translated_utterances(
-        rows, source_language="fr", config=_cfg(wire_protocol="ninfer_messages",
+        rows, source_language="fr", config=_cfg(wire_protocol="basalt_messages",
                                                thinking_budget=0, reasoning_effort="none"),
         text_client=Client(proposed, {"decisions": []}, RuntimeError("comparison transport failed")))
     assert out[0]["translated_text"] == rows[0]["translated_text"]
@@ -485,7 +485,7 @@ def test_messages_source_first_and_comparator_receive_coherent_cross_turn_passag
                             for uid in ("u0","u1")]}
     client=Client(proposed,decision)
     out,report=review_translated_utterances(rows,source_language="fr",
-        config=_cfg(wire_protocol="ninfer_messages",thinking_budget=2048,reasoning_effort="xhigh"),
+        config=_cfg(wire_protocol="basalt_messages",thinking_budget=2048,reasoning_effort="xhigh"),
         text_client=client)
     first=json.loads(client.calls[0]["messages"][1]["content"])
     assert all("machine_translation" not in x for x in first["target_utterances"])
@@ -544,7 +544,7 @@ def _loop_proposals():
 
 
 def _loop_cfg():
-    return _cfg(wire_protocol="ninfer_messages", thinking_budget=2048,
+    return _cfg(wire_protocol="basalt_messages", thinking_budget=2048,
                 reasoning_effort="xhigh", max_tokens=8192)
 
 
@@ -668,7 +668,7 @@ def test_mixed_comparative_verdict_does_not_break_one_source_sentence():
                             {"utterance_id":"passage:"+text_digest(json.dumps(["a","b"])),
                              "choice":"proposal","reason":"Joined candidate is coherent"}]}
     out, report=review_translated_utterances(rows,source_language="fr",
-        config=_cfg(wire_protocol="ninfer_messages",thinking_budget=2048,reasoning_effort="xhigh"),
+        config=_cfg(wire_protocol="basalt_messages",thinking_budget=2048,reasoning_effort="xhigh"),
         text_client=Native(proposals,comparison))
     assert [r["translated_text"] for r in out]==[r["translated_text"] for r in rows]
     assert report["dependent_passage_rejections"]==1 and report["comparative_rejections"]==1
@@ -782,7 +782,7 @@ def test_dependent_edits_from_separate_native_comparisons_are_not_spliced():
         {"decisions":[{"utterance_id":"a","choice":"proposal","reason":"Approve"}]},
         {"reviews":[{"utterance_id":"b","corrected_text":"door.","reason":"Continuation"}]},
         {"decisions":[{"utterance_id":"b","choice":"proposal","reason":"Approve"}]})
-    cfg=_cfg(wire_protocol="ninfer_messages",thinking_budget=2048,reasoning_effort="xhigh",batch_size=1)
+    cfg=_cfg(wire_protocol="basalt_messages",thinking_budget=2048,reasoning_effort="xhigh",batch_size=1)
     out,report=review_translated_utterances(rows,source_language="fr",config=cfg,text_client=client)
     assert [r["translated_text"] for r in out]==[r["translated_text"] for r in rows]
     assert report["dependent_passage_rejections"]==2 and report["changed"]==0
@@ -807,7 +807,7 @@ def test_joined_passage_verdict_vetoes_individually_approved_fragments(tmp_path)
             return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps(response)}}]}
     rows=[{"id":"a","speaker_id":"A","source_text":"Il a mis directement","translated_text":"He headed"},
           {"id":"b","speaker_id":"A","source_text":"le cap à l'ouest.","translated_text":"west."}]
-    cfg=_cfg(wire_protocol="ninfer_messages",thinking_budget=2048,reasoning_effort="xhigh")
+    cfg=_cfg(wire_protocol="basalt_messages",thinking_budget=2048,reasoning_effort="xhigh")
     path=tmp_path/"review.json"
     for client in (Native(),FakeClient()):
         out,report=review_translated_utterances(rows,source_language="fr",config=cfg,text_client=client,
@@ -832,7 +832,7 @@ def test_missing_joined_passage_verdict_preserves_primary_and_not_cached(tmp_pat
                              {"utterance_id":"b","choice":"proposal","reason":"Approve"}]}
     path=tmp_path/"review.json"
     result,report=review_translated_utterances(rows,source_language="fr",
-        config=_cfg(wire_protocol="ninfer_messages",thinking_budget=2048,reasoning_effort="xhigh"),
+        config=_cfg(wire_protocol="basalt_messages",thinking_budget=2048,reasoning_effort="xhigh"),
         text_client=Native(prop,incomplete,{"reason":"Incomplete","verdicts":["a=proposal","b=proposal"]}),checkpoint_path=path)
     assert report["status"]=="completed_with_deferred_comparisons" and report["changed"]==0
     assert report["deferred_comparison_ids"]==["a","b"]

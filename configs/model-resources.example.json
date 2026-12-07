@@ -30,13 +30,14 @@
       "manifest_path": "/workspace/nvidia-transcribe/configs/specialist-admission.local.json"
     },
     "qwen4_local": {
-      "adapter": "ninfer_qwen4",
-      "endpoint": "http://127.0.0.1:8001/v1",
+      "adapter": "basalt_qwen4",
+      "endpoint": "http://127.0.0.1:18081/v1",
       "model": "chat",
-      "engine_path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
-      "runtime_config_path": "/workspace/ninfer-qwen4/qwen4-d7-vl.toml",
-      "runtime_cwd": "/workspace/ninfer-qwen4",
-      "checkpoint_path": "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer"
+      "engine_path": "/workspace/basalt/bin/basalt",
+      "worker_python": "/workspace/basalt/.venv/bin/python",
+      "runtime_config_path": "/workspace/nvidia-transcribe/configs/qwen4-basalt.local.json",
+      "runtime_cwd": "/workspace/basalt",
+      "checkpoint_path": "/workspace/models/kaushikvira-Qwen4-35B-A3B-nvfp4-basalt/Qwen4-35B-A3B-NVFP4.basalt"
     }
   },
   "roles": {
