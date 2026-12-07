@@ -314,7 +314,6 @@ class AuditedNInfer:
         self.guard()
 
     def complete(self,**kwargs):
-        self._open()
         native_send=httpx.Client.send
         def send(http,req,*args,**kw):
             require(str(req.url)=="http://127.0.0.1:8001/v1/messages" and req.method=="POST",
@@ -343,6 +342,8 @@ class AuditedNInfer:
                 raise ResourceLifecycleError("research_control_transport_failure",str(response.status_code))
             return response
         try:
+            self._open()
+            self.budget.check()
             before=self.budget.posts
             with patch.object(httpx.Client,"send",send):
                 result=self.client.complete(**kwargs)

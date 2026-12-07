@@ -107,7 +107,7 @@ class Install:
                            "psutil":"7.2.2","regex":"2026.9.10","safetensors":"0.8.0","PyYAML":"6.0.3"}
         lower={k.lower():v for k,v in packages.items()}
         require(all(lower.get(k.lower())==v for k,v in expected_packages.items()),"Basalt dependency drift")
-        receipt={"schema":"nemovox-basalt-research-install/v1","packages":packages,,"source":SOURCE,"tree":TREE,
+        receipt={"schema":"nemovox-basalt-research-install/v1","packages":packages,"source":SOURCE,"tree":TREE,
                  "files":{n:{"sha256":v["sha256"],"bytes":v["stat"]["bytes"]}
                           for n,v in files.items()},"config":cfg,
                  "python":str(python),"root":str(root),"lock":str(lock),
@@ -216,7 +216,7 @@ def correlate(before,after,wire,cap,start,end):
 
 def log_projection(data,native,cap,budget,*,admission=False):
     text=data.decode("utf-8",errors="strict")
-    terminal=re.findall(r"(?m)^\[server\] s\d+ done\s+pp=(\d+)/(\d+)c.*?\btg=(\d+).*?\bend=(\w+)\s*$",text)
+    terminal=re.findall(r"(?m)^\[server\] s\d+ done\s+pp=(\d+)/(\d+)c.*?\btg=(\d+).*?\bend=(\w+)(?:\s+(?:hit|pcie|ssd)=\d+(?:\.\d+)?%)*[ \t]*$",text)
     require(len(terminal)==1 and terminal[0]==(str(native["prompt_tokens"]),str(native["reused"]),
                str(native["output_tokens"]),native["finish"]),"missing/ambiguous native terminal log")
     clamp=re.findall(r"\[server\] thinking budget (\d+) tokens, output cap (\d+) \(answer-room auto\)",text)

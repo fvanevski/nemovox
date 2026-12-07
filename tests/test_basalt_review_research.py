@@ -148,3 +148,50 @@ def test_blind_identical_allocation_is_one_alternative():
                           {"N0":value,"B0":value,"B1":None})
     assert len(packet["alternatives"])==1 and key["owners"]["N0"]==key["owners"]["B0"]
     assert key["owners"]["B1"] is None and "owners" not in packet
+
+
+def test_native_log_accepts_reported_expert_cache_fields():
+    _,after,_=pair()
+    log=b"[server] s1 done  pp=25000/20000c 0.1s tg=400 550t/s end=stop  hit=99.1%  pcie=0.4%  ssd=0.5%\n"
+    assert b.log_projection(log,after["requests"][0],8192,2048)["effective_thinking_cap"]==2048
+
+
+def test_research_client_retries_only_proven_length(tmp_path,monkeypatch):
+    class Install:
+        identity="test"
+        receipt={}
+    budget=b.Budget(3,32768,60)
+    client=b.BasaltClient(Install(),tmp_path/"wire",budget)
+    seen=[]
+    def attempt(body,**kwargs):
+        seen.append(body["max_tokens"])
+        budget.charge(body["max_tokens"])
+        length=len(seen)==1
+        return {"wire_truncated":length,"wire_complete":not length,
+                "prompt_tokens":100,"completion_tokens":200,"reported_thinking_tokens":None,
+                "stop":"max_tokens" if length else "end_turn"}, "answer","",{}
+    monkeypatch.setattr(client,"_attempt",attempt)
+    reply=client.complete(messages=[{"role":"user","content":"data"}],max_tokens=8192,
+                         response_format={"type":"json_schema","schema":{"type":"object"}},
+                         reasoning_effort="xhigh",thinking_budget=2048,retry_max_tokens=16384)
+    assert seen==[8192,16384] and reply["choices"][0]["finish_reason"]=="stop"
+    assert budget.posts==2
+
+
+def test_research_unknown_attempt_is_never_replayed(tmp_path,monkeypatch):
+    class Install:
+        identity="test"
+        receipt={}
+    budget=b.Budget(3,32768,60)
+    client=b.BasaltClient(Install(),tmp_path/"wire",budget)
+    seen=[]
+    def attempt(body,**kwargs):
+        budget.charge(body["max_tokens"]);seen.append(body["max_tokens"])
+        raise RuntimeError("ambiguous transport")
+    monkeypatch.setattr(client,"_attempt",attempt)
+    args=dict(messages=[{"role":"user","content":"data"}],max_tokens=8192,
+              response_format={"type":"json_schema","schema":{"type":"object"}},
+              reasoning_effort="xhigh",thinking_budget=2048,retry_max_tokens=16384)
+    for _ in range(2):
+        with pytest.raises(ResourceLifecycleError):client.complete(**args)
+    assert seen==[8192] and budget.failed is not None
