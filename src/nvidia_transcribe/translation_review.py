@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
-from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaway_whitespace
+from nvidia_transcribe.basalt_messages_client import QUALITY_RETRY_TOKENS, runaway_whitespace
 from nvidia_transcribe.refinement import GlossaryConfig, OpenAIChatTextClient
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
@@ -1144,18 +1144,18 @@ def review_translated_utterances(
         raise ValueError(f"Unsupported translation-review profile {cfg.profile!r}")
     if cfg.style not in VALID_REVIEW_STYLES:
         raise ValueError(f"Unsupported translation-review style {cfg.style!r}")
-    if cfg.wire_protocol not in ("openai_chat", "ninfer_messages"):
+    if cfg.wire_protocol not in ("openai_chat", "basalt_messages"):
         raise ValueError("Unsupported translation review wire protocol")
-    if cfg.wire_protocol == "ninfer_messages":
+    if cfg.wire_protocol == "basalt_messages":
         if text_client is None or not cfg.use_json_schema:
-            raise ValueError("NInfer postedit requires managed client and schema")
+            raise ValueError("Basalt postedit requires managed client and schema")
         if semantic.proposal is None:
             budget = cfg.thinking_budget
             if (type(budget) is not int
                     or not ((budget == 0 and cfg.reasoning_effort in (None, "none"))
                             or (1024 <= budget <= cfg.max_tokens - 256
                                 and cfg.reasoning_effort not in (None, "none")))):
-                raise ValueError("NInfer postedit requires managed client, schema and explicit thinking budget")
+                raise ValueError("Basalt postedit requires managed client, schema and explicit thinking budget")
         _proposal_controls(cfg)
     out = [{**u} for u in utterances]
     all_ids = [_uid(u, i) for i, u in enumerate(out)]
@@ -1164,7 +1164,7 @@ def review_translated_utterances(
             or len(set(all_ids)) != len(all_ids) or not target_utterance_ids <= set(all_ids)):
         raise ValueError("Selective translation review requires unique existing target IDs")
     selected = set(all_ids) if target_utterance_ids is None else target_utterance_ids
-    native_review = bool(out) and cfg.wire_protocol == "ninfer_messages" and all(connected_units.native(r) for r in out)
+    native_review = bool(out) and cfg.wire_protocol == "basalt_messages" and all(connected_units.native(r) for r in out)
     semantic.validate_route(translator="specialist", review_profile=cfg.profile,
                             wire_protocol=cfg.wire_protocol, context_mode=cfg.context_mode,
                             native=native_review)
@@ -1210,7 +1210,7 @@ def review_translated_utterances(
     reference_ids = frozenset(source_entries)
     signature = {
         "version": (_NATIVE_PROMPT_VERSION if native_review else
-                    _MESSAGES_PROMPT_VERSION if cfg.wire_protocol == "ninfer_messages" else _PROMPT_VERSION),
+                    _MESSAGES_PROMPT_VERSION if cfg.wire_protocol == "basalt_messages" else _PROMPT_VERSION),
         "profile": cfg.profile, "style": cfg.style,
         "source_language": source_language, "target_language": cfg.target_language,
         "model": cfg.model, "endpoint": cfg.base_url, "resource": cfg.resource_fingerprint,
@@ -1361,7 +1361,7 @@ def review_translated_utterances(
             hit = cached[key]
             if set(hit) == set(ids) and all(isinstance(x, dict) for x in hit.values()):
                 valid_hit=True
-                if cfg.wire_protocol=="ninfer_messages":
+                if cfg.wire_protocol=="basalt_messages":
                     try:
                         for passage in _passage_checks(targets,hit):
                             for uid in passage["target_ids"]:
@@ -1421,7 +1421,7 @@ def review_translated_utterances(
             ]
             try:
                 wire = {"response_format": _SCHEMA if cfg.use_json_schema else None}
-                if cfg.wire_protocol == "ninfer_messages":
+                if cfg.wire_protocol == "basalt_messages":
                     from copy import deepcopy
                     direct_schema = deepcopy(_SCHEMA["json_schema"]["schema"])
                     direct_schema["properties"]["reviews"]["items"]["properties"]["utterance_id"]["enum"] = ids
@@ -1584,7 +1584,7 @@ def review_translated_utterances(
                     completion_retries+=retries
                     choice = (response.get("choices") or [{}])[0]
                     raw = str((choice.get("message") or {}).get("content") or "")
-                    if cfg.wire_protocol == "ninfer_messages":
+                    if cfg.wire_protocol == "basalt_messages":
                         if _native_output_exhausted(response) and split_points(start,end):
                             if native_review:
                                 state["split"]=True
@@ -1675,7 +1675,7 @@ def review_translated_utterances(
                         execution_telemetry["evidence_proposal_recovery_requests"]+=int(
                             supplement_stage=="evidence_proposal_recovery")
                         completion_retries+=max(0,len(attempts)-1)
-                if cfg.wire_protocol == "ninfer_messages":
+                if cfg.wire_protocol == "basalt_messages":
                     # Only changed proposals need a second, comparative
                     # judgment. Same-model reasoning is a quality check,
                     # not independent proof of source meaning.
@@ -1995,7 +1995,7 @@ def review_translated_utterances(
                 rejected_polarity += 1
                 reviewed_count += 1
                 continue
-            if changed and cfg.wire_protocol == "ninfer_messages":
+            if changed and cfg.wire_protocol == "basalt_messages":
                 comparison = item.get("comparative_review")
                 if (not isinstance(comparison, dict) or comparison.get("utterance_id") != uid
                         or comparison.get("choice") not in ("original", "proposal")
@@ -2083,7 +2083,7 @@ def review_translated_utterances(
     # A mixed verdict, or separately compared dependent changes, is not the
     # complete joined passage the comparator saw. Retain primary for that
     # unfinished source sentence; unrelated complete cues are unaffected.
-    if cfg.wire_protocol=="ninfer_messages":
+    if cfg.wire_protocol=="basalt_messages":
         groups=[]
         group=[]
         for i,u in enumerate(out):
@@ -2197,7 +2197,7 @@ def review_translated_utterances(
             "effective_comparison": _effective_comparison(cfg, retry=not native_review),
             "effective_interpretation": signature.get("effective_interpretation"),
             "effective_adjudication": signature.get("effective_adjudication")}
-           if cfg.wire_protocol == "ninfer_messages" else {}),
+           if cfg.wire_protocol == "basalt_messages" else {}),
         "batch_size":batch,
         "glossary_digest":gl.digest(),
         "review_policy":{"wire_protocol":cfg.wire_protocol,"thinking_budget":cfg.thinking_budget,

@@ -11,8 +11,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import time
-import urllib.request
-import urllib.error
+import subprocess
 
 from nvidia_transcribe.selected_models import (MT,QWEN4,PACKAGES,MIN_MT_FREE_MIB,
     file_sha,private_read,digest,require)
@@ -127,102 +126,139 @@ def run_mt(resource,items,lifecycle,*,diagnostic_graph_mode=None,diagnostic_dir=
     return rows,batch
 
 def private_qwen_config(root,snapshot):
-    from nvidia_transcribe.qwen4_runtime import private_config_text
-    new=private_config_text(snapshot.config_text,snapshot.checkpoint,root/"requests-private.jsonl")
-    snapshot.check()
-    path=root/"selected.toml"
-    fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
-    with os.fdopen(fd,"w",encoding="utf-8") as f:f.write(new);f.flush();os.fsync(f.fileno())
+    from nvidia_transcribe.basalt_runtime import private_config_text
+    from nvidia_transcribe.basalt_messages_client import private_write
+    path=root/"selected.json"
+    private_write(path,private_config_text(snapshot).encode("utf-8"))
     return path
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self,*args,**kwargs):
-        raise ValueError("selected_endpoint_redirect")
 
-def _health():
-    op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
-    def get(path):
-        with op.open("http://127.0.0.1:8001"+path,timeout=3) as r:
-            require(r.status==200,"selected_endpoint_http")
-            raw=r.read(250001)
-            require(len(raw)<=250000,"selected_endpoint_response_size")
-        try:return json.loads(raw)
-        except ValueError:return raw.decode("utf-8").strip()
-    h=get("/health")
-    healthy=(isinstance(h,str) and h.lower() in {"ok","ready","healthy"}) or (
-        isinstance(h,dict) and h.get("ready") is not False
-        and not any(h.get(k) is True for k in ("loading","model_loading","is_loading"))
-        and (h.get("ready") is True or str(h.get("status","")).lower() in {"ok","ready","healthy","running"}))
-    if not healthy:return False
-    m=get("/v1/models")
-    return isinstance(m,dict) and [row.get("id") for row in m.get("data",[]) if isinstance(row,dict)]==["chat"]
+def _health(http,context_limit):
+    from nvidia_transcribe.basalt_messages_client import read_response, metrics_shape, engine_projection
+    from nvidia_transcribe.semantic_processing import unique_object
+    status,raw=read_response(http,"GET","/health",timeout=3.,limit=250000)
+    if status!=200:return None
+    h=json.loads(raw,object_pairs_hook=unique_object)
+    if h.get("loaded") is not True or h.get("loading"):return None
+    require(h.get("service")=="basalt" and h.get("model")=="chat" and
+            h.get("max_context")==context_limit and h.get("images") is True
+            and h.get("api_key") is False,"selected_basalt_loaded_identity")
+    status,raw=read_response(http,"GET","/metrics",timeout=10.)
+    require(status==200,"selected_basalt_metrics")
+    doc=json.loads(raw,object_pairs_hook=unique_object)
+    require(metrics_shape(doc,context_limit)["requests"]==0,"selected_basalt_nonfresh_history")
+    return engine_projection(doc,context_limit)
+
+
+def _same_exe(pid,path):
+    try:return os.path.samefile(f"/proc/{pid}/exe",path)
+    except FileNotFoundError:return False
+
+
+def _assert_basalt_owner(unit,snapshot,port):
+    from nvidia_transcribe.owned_model_unit import member,members,verify_listeners
+    u=unit.state();pid=int(u["MainPID"])
+    require(u["ActiveState"]=="active" and u["SubState"]!="exited"
+            and pid>0 and unit.group and unit.invocation and member(pid,unit.group)
+            and _same_exe(pid,snapshot.python.path)
+            and str(Path(f"/proc/{pid}/cwd").resolve(strict=True))==snapshot.cwd,
+            "selected_basalt_server_identity")
+    require(any(_same_exe(p,snapshot.engine.path) for p in members(unit.group)),
+            "selected_basalt_engine_missing")
+    # The listener is the admitted Python process, not merely any process
+    # with a matching model alias. The unit verifies invocation/ExecStart.
+    verify_listeners(listeners(port),port,lambda p:p==pid and member(p,unit.group))
+
 
 class _OwnedReviewGuard:
-    """Callable ownership check plus a sticky, session-local failure outcome."""
-
-    def __init__(self, check):
-        self._check = check
-        self.failed = False
+    """Callable ownership check and sticky session-local failure outcome."""
+    def __init__(self,check,root,engine,session_id):
+        self._check=check
+        self.failed=False
+        self.root=root
+        self.engine=engine
+        self.session_id=session_id
 
     def __call__(self):
         self._check()
 
     def mark_failed(self):
-        self.failed = True
+        self.failed=True
 
 
 @contextmanager
 def qwen4_session(resource,lifecycle,snapshot):
     from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
-    require(resource.adapter=="ninfer_qwen4" and resource.model=="chat"
-            and resource.endpoint=="http://127.0.0.1:8001/v1","selected_qwen4_resource")
-    require(snapshot.binding==resource.fingerprint(),"selected_qwen4_snapshot_binding")
-    snapshot.check()
+    from nvidia_transcribe.basalt_runtime import PORT,ENDPOINT
+    from nvidia_transcribe.selected_models import stat_identity
+    from nvidia_transcribe.owned_model_unit import member,verify_listeners
+    import httpx
+    require(resource.adapter=="basalt_qwen4" and resource.model=="chat"
+            and resource.endpoint==ENDPOINT,"selected_basalt_resource")
+    require(snapshot.binding==resource.fingerprint(),"selected_basalt_snapshot_binding")
+    snapshot.check(source=True)
     root=scratch("q4");cfg=private_qwen_config(root,snapshot)
-    exe=snapshot.engine.path
+    cfg_stat=stat_identity(cfg)
+    home=root/"home";home.mkdir(mode=0o700)
+    cache=home/".cache";cache.mkdir(mode=0o700)
+    python=Path(snapshot.python.locator)
+    env={"HOME":str(home),"XDG_CACHE_HOME":str(cache),"XDG_CONFIG_HOME":str(home/".config"),
+         "XDG_STATE_HOME":str(home/".local/state"),"TMPDIR":str(root),
+         "PATH":str(python.parent)+":/usr/local/bin:/usr/bin:/bin",
+         "LANG":"C.UTF-8","CUDA_VISIBLE_DEVICES":"0","PYTHONDONTWRITEBYTECODE":"1",
+         "PYTHONNOUSERSITE":"1","VIRTUAL_ENV":str(python.parent.parent),
+         "HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1"}
+    for key in ("CUDA_HOME","LD_LIBRARY_PATH"):
+        if key in os.environ:env[key]=os.environ[key]
+    argv=["/usr/bin/env","-i",*[k+"="+v for k,v in sorted(env.items())],
+          snapshot.engine.locator,"serve","--config",str(cfg)]
     before=time.monotonic()
-    # The caller holds the cooperative lifecycle lock through this context.
-    require(not listeners(8001),"selected_qwen4_port_already_bound")
+    # The outer ModelLifecycle context holds the real cooperative lease
+    # through verified release. No nested lock, endpoint adoption or takeover.
+    require(not listeners(PORT),"selected_basalt_port_already_bound")
     sampler=SampledGPU(QWEN4["min_free_mib"])
-    unit=OwnedUnit(root,"qwen4",[exe,"--config",str(cfg)],snapshot.cwd,runtime_max_s=QWEN4["runtime_max_s"],
+    unit=OwnedUnit(root,"basalt",argv,snapshot.cwd,runtime_max_s=QWEN4["runtime_max_s"],
                    journal=lifecycle.selected_journal,baseline=sampler.before)
-    ok=False;requests_started=False;release_verified=False
+    ok=False;requests_started=False;release_verified=False;engine=None
     try:
         try:
-            snapshot.check();unit.start();sampler.start(unit)
+            snapshot.check(source=True);unit.start();sampler.start(unit)
             deadline=time.monotonic()+300
-            while time.monotonic()<deadline:
-                u=unit.state();sampler.check()
-                require(u["ActiveState"] in {"active","activating"} and u["SubState"]!="exited","selected_qwen4_start_failed")
-                if listeners(8001):
-                    unit.assert_listener(8001,exe)
-                    try:
-                        if _health():break
-                    except (OSError,urllib.error.URLError):pass
-                time.sleep(.5)
-            else:raise ValueError("selected_qwen4_start_timeout")
+            with httpx.Client(base_url=ENDPOINT.removesuffix("/v1"),trust_env=False,
+                              follow_redirects=False,timeout=10.) as http:
+                while time.monotonic()<deadline:
+                    u=unit.state();sampler.check()
+                    require(u["ActiveState"] in {"active","activating"} and u["SubState"]!="exited",
+                            "selected_basalt_start_failed")
+                    if listeners(PORT):
+                        verify_listeners(listeners(PORT),PORT,lambda p:member(p,unit.group))
+                        try:engine=_health(http,snapshot.context_limit)
+                        except httpx.TransportError:engine=None
+                        if engine is not None:
+                            _assert_basalt_owner(unit,snapshot,PORT)
+                            break
+                    time.sleep(.5)
+                else:raise ValueError("selected_basalt_start_timeout")
             startup_s=time.monotonic()-before
             def check_owner():
-                sampler.check()
                 try:
-                    snapshot.check()
-                except (OSError,ValueError) as exc:
-                    raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
-                unit.assert_listener(8001,exe)
-            guard = _OwnedReviewGuard(check_owner)
+                    sampler.check();snapshot.check()
+                    require(stat_identity(cfg)==cfg_stat,"selected_basalt_private_config_drift")
+                    _assert_basalt_owner(unit,snapshot,PORT)
+                except (OSError,ValueError,KeyError,TypeError) as exc:
+                    raise ResourceLifecycleError("basalt_ownership_or_identity_changed",
+                                                 type(exc).__name__) from exc
+            guard=_OwnedReviewGuard(check_owner,root,engine,unit.invocation)
             guard();requests_started=True
             yield guard
-            # The canonical review loop can retain primary MT and return a
-            # failed summary instead of raising through this context.
-            ok = not guard.failed
+            ok=not guard.failed
         finally:
-            receipt=_cleanup(unit,sampler,root,port=8001)
-            try:
-                snapshot.check()
-            except (OSError,ValueError) as exc:
-                raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
-            receipt.update(identity=snapshot.identity,model=QWEN4["model"],
-                runtime=snapshot.receipt(),
+            receipt=_cleanup(unit,sampler,root,port=PORT)
+            try:snapshot.check(source=True)
+            except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                raise ResourceLifecycleError("basalt_installation_changed_during_execution") from exc
+            receipt.update(identity=snapshot.identity,model=QWEN4["model"],runtime=snapshot.receipt(),
+                native_engine=engine,private_config_sha256=file_sha(cfg),
                 startup_s=locals().get("startup_s"),wall_s=time.monotonic()-before,
                 ready=requests_started,stage_completed=ok)
             lifecycle.selected_stages.append(receipt)
@@ -230,8 +266,6 @@ def qwen4_session(resource,lifecycle,snapshot):
     except ResourceLifecycleError:raise
     except Exception as exc:
         if requests_started:raise
-        raise ResourceLifecycleError("selected_qwen4_start_failed",type(exc).__name__) from exc
+        raise ResourceLifecycleError("selected_basalt_start_failed",type(exc).__name__) from exc
     finally:
-        # Preserve private evidence and the config for an interrupted body
-        # or an unverified cleanup/identity transition.
         if ok and release_verified:shutil.rmtree(root)

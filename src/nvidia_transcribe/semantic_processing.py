@@ -165,7 +165,7 @@ class SemanticProcessingConfig:
         _require(translator == "specialist" and review_profile != "off" and not same_language,
                  "Semantic controls require active specialist translation review")
         if wire_protocol is not None:
-            _require(wire_protocol == "ninfer_messages", "Semantic controls require native Messages")
+            _require(wire_protocol == "basalt_messages", "Semantic controls require native Messages")
         if native is not None:
             _require(native, "Semantic controls require native source occurrence ownership")
         mode = self.context_mode or context_mode
