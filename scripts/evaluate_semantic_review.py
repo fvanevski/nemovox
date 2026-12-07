@@ -705,6 +705,11 @@ def main(argv=None):
     labels=sub.add_parser("validate-novel-labels", help="Validate frozen assessor label structure; no truth certification")
     for name in ("cases","cases-sha256","labels","labels-sha256"):
         labels.add_argument("--"+name, required=True)
+    structured=sub.add_parser("diagnose-structured-comparison", help="Preflight or execute the fixed four-call developmental B/D contrast")
+    for name in ("ja-bundle","zh-bundle","ja-labels","zh-labels","source-root","expected-commit","output"):
+        structured.add_argument("--"+name, required=True)
+    structured.add_argument("--model-resources")
+    structured.add_argument("--execute", action="store_true")
     diagnostic=sub.add_parser("diagnose-comparison-order", help="Preflight or explicitly execute the frozen exposed A/B diagnostic")
     for name in ("fr-bundle","ja-bundle","source-root","expected-commit","output"):
         diagnostic.add_argument("--"+name, required=True)
@@ -732,6 +737,11 @@ def main(argv=None):
             parser.error("--prepare requires --model-resources")
         from scripts.novel_comparison import prepare_public
         return prepare_public(args)
+    if args.command=="diagnose-structured-comparison":
+        if args.execute and not args.model_resources:
+            parser.error("--execute requires --model-resources")
+        from scripts.structured_comparison_diagnostic import run_public
+        return run_public(args)
     if args.command=="diagnose-comparison-order":
         if args.execute and not args.model_resources:
             parser.error("--execute requires --model-resources")

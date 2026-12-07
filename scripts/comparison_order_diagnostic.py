@@ -153,7 +153,7 @@ def durable_write(path, data):
     native._sync_parent(Path(path))
 
 
-def evaluate_response(response, task, raw_reply):
+def evaluate_response(response, task, raw_reply, *, ownership_schema=None, decoder=None):
     diag = response["_client_request_diagnostics"]
     attempts = diag["completion_attempts"]
     if len(attempts) != 1 or diag["protocol"] != "basalt_anthropic_messages":
@@ -165,21 +165,28 @@ def evaluate_response(response, task, raw_reply):
             or att["reasoning_effort_sent"] != EFFORT or not att["response_format_sent"]):
         raise ValueError("Actual native request/response identity or controls mismatch")
     payload = read_json_bytes(task["input"]["messages"][-1]["content"])
-    aliases, _, members = comparison_ownership(payload, task["input"]["schema"])
+    aliases, _, members = comparison_ownership(payload, task["input"]["schema"] if ownership_schema is None else ownership_schema)
+    extended = {}
     try:
-        decoded = keyed_decisions(response, aliases)
+        if decoder is None:
+            decoded = keyed_decisions(response, aliases)
+        else:
+            decoded, extended = decoder(response, aliases, task["input"]["schema"])
         error = None
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         # Preserve terminal invalid/length results without replay or partial
         # admission. Do not include error text that might disclose dialogue.
         decoded, error = {}, type(exc).__name__
-    return {"state": "complete" if error is None else "invalid_terminal",
+    result = {"state": "complete" if error is None else "invalid_terminal",
             "validation_error_type": error, "aliases": aliases, "members": members,
             "decoded": decoded, "native_attempt": att,
             "normalized_response_sha256": digest(response["choices"])}
+    if decoder is not None:
+        result["extended_findings"] = extended if error is None else {}
+    return result
 
 
-def execute_one(client, task, output):
+def execute_one(client, task, output, *, evaluator=evaluate_response):
     output.mkdir(mode=0o700)
     durable_write(output / "planned-input.json", task)
     raw_reply = None
@@ -209,7 +216,7 @@ def execute_one(client, task, output):
     durable_write(output / "normalized-response.json", response)
     if raw_reply is None:
         raise ValueError("Missing observed HTTP response bytes")
-    result = evaluate_response(response, task, raw_reply)
+    result = evaluator(response, task, raw_reply)
     durable_write(output / "decision-receipt.json",
                   {k:v for k,v in task.items() if k != "input"} | result)
     return result
