@@ -30,7 +30,9 @@ from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.datastructures import Headers, URL
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from nvidia_transcribe.media import MediaInspectionError, inspect_audio_streams
 from nvidia_transcribe.contract import normalize_language_code
@@ -50,6 +52,39 @@ AUDIO_EXTENSIONS = {".wav", ".flac", ".mp3", ".m4a", ".ogg", ".opus", ".aac"}
 MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
 JOB_ID = re.compile(r"^[a-f0-9]{32}$")
 MAX_UPLOAD_BYTES = 4 * 1024 ** 3
+STUDIO_DEV_ORIGINS = ("http://127.0.0.1:5173", "http://localhost:5173")
+STUDIO_MUTATION_HEADER = "X-Nemovox-Request"
+
+
+class StudioRequestGuard:
+    """Reject browser-forgeable mutations before reading any request body.
+
+    The header is a CSRF admission control, not a secret or authentication.
+    A browser on another origin cannot send it without CORS permission.
+    Explicit Origin validation also rejects foreign requests bearing the header.
+    Native loopback clients may omit Origin but must send the header.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] not in {"GET", "HEAD", "OPTIONS"}:
+            headers = Headers(scope=scope)
+            origins = headers.getlist("origin")
+            url = URL(scope=scope)
+            same_origin = f"{url.scheme}://{url.netloc}"
+            allowed_origins = {same_origin, *STUDIO_DEV_ORIGINS}
+            if (headers.getlist(STUDIO_MUTATION_HEADER) != ["1"]
+                    or len(origins) > 1
+                    or (origins and origins[0] not in allowed_origins)):
+                response = JSONResponse(
+                    {"detail": "Studio request rejected by local mutation policy."},
+                    status_code=403,
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 def _atomic_json(path: Path, payload: dict) -> None:
@@ -756,10 +791,16 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
 
     app = FastAPI(title="Nemovox Studio", version="0.1.0", lifespan=lifespan)
     app.state.runner = runner
+    app.add_middleware(StudioRequestGuard)
     app.add_middleware(
-        CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
-        allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"],
+        CORSMiddleware, allow_origins=list(STUDIO_DEV_ORIGINS),
+        allow_credentials=False, allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", STUDIO_MUTATION_HEADER],
     )
+    # Middleware is applied in reverse registration order. Host admission must
+    # precede CORS (including preflights) and mutation admission.
+    app.add_middleware(TrustedHostMiddleware,
+                       allowed_hosts=["127.0.0.1", "localhost"], www_redirect=False)
 
     @app.get("/api/health")
     def health() -> dict:

@@ -48,7 +48,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                             media_roots=(media,), python="python")
     app = create_app(settings)
     monkeypatch.setattr(app.state.runner.executor, "submit", lambda *a, **kw: None)
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"X-Nemovox-Request": "1"}) as c:
         yield c, media, secret, settings
     app.state.runner.executor.shutdown(wait=False, cancel_futures=True)
 
@@ -199,7 +199,7 @@ def test_interrupted_job_persistence_and_contract_media(tmp_path: Path, monkeypa
     app = create_app(settings)
     monkeypatch.setattr(app.state.runner.executor, "submit", lambda *a, **kw: None)
     try:
-        with TestClient(app) as c:
+        with TestClient(app, base_url="http://127.0.0.1:8765", headers={"X-Nemovox-Request": "1"}) as c:
             assert c.get("/api/jobs/" + ("a" * 32)).json()["state"] == "interrupted"
             assert c.get("/api/jobs/" + ("b" * 32)).json()["state"] == "interrupted"
             assert c.get("/api/jobs/" + ("c" * 32)).json()["state"] == "complete"
@@ -263,7 +263,7 @@ def test_cancel_process_group_and_env_forwarding(tmp_path: Path, monkeypatch: py
     )
     app = create_app(settings)
     try:
-        with TestClient(app) as c:
+        with TestClient(app, base_url="http://127.0.0.1:8765", headers={"X-Nemovox-Request": "1"}) as c:
             res = c.post("/api/jobs", json={"source": {"kind": "path", "value": str(clip)}, "task": "transcription", "options": {"source_language": "en"}})
             assert res.status_code == 202
             job_id = res.json()["id"]
@@ -292,16 +292,21 @@ def test_cancel_process_group_and_env_forwarding(tmp_path: Path, monkeypatch: py
                 time.sleep(0.1)
             assert state == "cancelled"
 
-            # Verify child process group member was terminated (no orphan left behind).
-            alive = True
+            # A killed orphan can remain a zombie under a non-reaping PID 1.
+            # Require termination, not reaping by an unrelated init process.
+            # A live (including stopped or sleeping) child still fails.
+            terminated = False
             for _ in range(20):
                 try:
-                    os.kill(child_pid, 0)
-                    time.sleep(0.05)
-                except ProcessLookupError:
-                    alive = False
+                    stat = Path(f"/proc/{child_pid}/stat").read_text()
+                except FileNotFoundError:
+                    terminated = True
                     break
-            assert not alive
+                if stat.rsplit(")", 1)[1].split()[0] == "Z":
+                    terminated = True
+                    break
+                time.sleep(0.05)
+            assert terminated
             log_lines = c.get(f"/api/jobs/{job_id}/logs").json()["lines"]
             assert any("STAGE: Transcribing audio and speakers" in line for line in log_lines)
     finally:
@@ -462,10 +467,10 @@ def test_app_creation_does_not_reconcile_another_running_server(tmp_path: Path):
     # cannot change the running owner's persisted job record.
     assert json.loads(record_file.read_text(encoding="utf-8")) == record
     try:
-        with TestClient(first) as owner_client:
+        with TestClient(first, base_url="http://127.0.0.1:8765", headers={"X-Nemovox-Request": "1"}) as owner_client:
             assert owner_client.get(f"/api/jobs/{record['id']}").json()["state"] == "interrupted"
             with pytest.raises(RuntimeError, match="already owned"):
-                with TestClient(second):
+                with TestClient(second, base_url="http://127.0.0.1:8765", headers={"X-Nemovox-Request": "1"}):
                     pass
             assert owner_client.get(f"/api/jobs/{record['id']}").json()["state"] == "interrupted"
     finally:
@@ -770,7 +775,7 @@ def test_studio_reconciliation_occurs_only_after_owner_start(tmp_path, monkeypat
                             media_roots=(tmp_path,), python=sys.executable)
     app = create_app(settings)
     assert observed == []
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"X-Nemovox-Request": "1"}) as c:
         assert c.get("/api/health").status_code == 200
         assert observed == ["recover"]
     app.state.runner.executor.shutdown(wait=True)
@@ -882,3 +887,64 @@ def test_default_specialist_contract_requires_known_language_and_resolves_bound_
     assert c.post("/api/jobs", json=request).status_code == 202
     assert calls == [(role, {"require_local_paths": True}) for role in
                      ("primary_translation", "fallback_translation", "translation_review")]
+
+
+@pytest.mark.parametrize("host", ["rebind.evil.example", "localhost.evil.example", "127.0.0.1.evil.example"])
+def test_untrusted_host_denied_before_routes(client, host):
+    c, _, _, settings = client
+    assert c.get("/api/media", headers={"Host": host}).status_code == 400
+    assert c.post("/api/media/upload", headers={"Host": host},
+                  files={"media_file": ("clip.webm", b"x", "video/webm")}).status_code == 400
+    assert list(settings.upload_root.iterdir()) == []
+
+
+@pytest.mark.parametrize("origin", ["https://evil.example", "http://localhost:9999", "null", ""])
+def test_foreign_origin_mutations_denied(client, origin):
+    c, _, _, settings = client
+    before = list(settings.job_root.glob("*/job.json"))
+    for path, kwargs in [
+        ("/api/media/upload", {"files": {"media_file": ("clip.webm", b"x", "video/webm")}}),
+        ("/api/jobs", {"json": {}}),
+        ("/api/jobs/" + "a" * 32 + "/cancel", {}),
+        ("/api/media/inspect", {"json": {}}),
+    ]:
+        assert c.post(path, headers={"Origin": origin}, **kwargs).status_code == 403
+    assert list(settings.upload_root.iterdir()) == []
+    assert list(settings.job_root.glob("*/job.json")) == before
+
+
+def test_missing_mutation_header_rejects_simple_upload(client):
+    c, _, _, settings = client
+    del c.headers["X-Nemovox-Request"]
+    response = c.post("/api/media/upload",
+                      files={"media_file": ("clip.webm", b"x", "video/webm")})
+    assert response.status_code == 403
+    assert list(settings.upload_root.iterdir()) == []
+    assert c.get("/api/health").status_code == 200
+
+
+@pytest.mark.parametrize("host,origin", [
+    ("127.0.0.1:8765", "http://127.0.0.1:8765"),
+    ("localhost:8765", "http://localhost:8765"),
+    ("127.0.0.1:5173", "http://127.0.0.1:5173"),
+    ("127.0.0.1:8765", "http://localhost:5173"),
+])
+def test_local_origin_mutation_admitted(client, host, origin):
+    c, _, _, settings = client
+    response = c.post("/api/media/upload", headers={"Host": host, "Origin": origin},
+                      files={"media_file": ("clip.webm", b"x", "video/webm")})
+    assert response.status_code == 200
+    assert Path(response.json()["path"]).read_bytes() == b"x"
+
+
+def test_mutation_preflight_origin_and_host_admission(client):
+    c, _, _, _ = client
+    headers = {"Origin": "http://127.0.0.1:5173", "Access-Control-Request-Method": "POST",
+               "Access-Control-Request-Headers": "X-Nemovox-Request"}
+    allowed = c.options("/api/media/upload", headers=headers)
+    assert allowed.status_code == 200
+    assert allowed.headers["access-control-allow-origin"] == headers["Origin"]
+    denied = c.options("/api/media/upload", headers={**headers, "Origin": "https://evil.example"})
+    assert denied.status_code == 400
+    assert "access-control-allow-origin" not in denied.headers
+    assert c.options("/api/media/upload", headers={**headers, "Host": "rebind.evil.example"}).status_code == 400

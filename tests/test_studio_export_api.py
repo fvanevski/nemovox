@@ -30,7 +30,7 @@ def live(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                         lambda _path: [{"index": 0, "codec": "pcm_s16le"}])
     app = create_app(settings)
     monkeypatch.setattr(app.state.runner.executor, "submit", lambda *args, **kwargs: None)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"X-Nemovox-Request": "1"}) as client:
         yield client, settings, clip, export_root
     app.state.runner.executor.shutdown(wait=False, cancel_futures=True)
 

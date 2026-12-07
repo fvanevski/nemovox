@@ -44,7 +44,7 @@ Task models are Pydantic in `src/nvidia_transcribe/studio_api.py` and mirrored a
 
 Background work uses ThreadPoolExecutor(max_workers=1), file-backed atomic job.json, subprocess CLI calls and bounded status/reporting. This is a pragmatic single-user local queue, not a durable distributed job service. Run one Uvicorn worker only. Browser uploads and remote media are stored under ignored outputs/studio.
 
-Media browsing is limited to explicit roots, without arbitrary host-path execution. URL checks reject private or local hosts, but downloader redirects and local-only security assumptions warrant review before any LAN/public exposure.
+Media browsing is limited to explicit roots, without arbitrary host-path execution. Studio admits only localhost and 127.0.0.1 Host values. All unsafe HTTP methods require X-Nemovox-Request: 1 before body parsing; if Origin is present it must match the request origin or an explicitly trusted local Vite development origin (port 5173). CORS preflights are limited to the two local development origins. Native loopback clients must also supply the header. This is browser CSRF/DNS-rebinding protection, not authentication; do not expose Studio to untrusted networks or untrusted local processes. URL checks reject private or local hosts at initial resolution, but downloader re-resolution and redirects remain a separate unresolved destination-admission limitation. The existing upload file-size cap is not a pre-parser aggregate storage quota.
 
 ## UX
 
