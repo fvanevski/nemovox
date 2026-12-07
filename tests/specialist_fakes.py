@@ -64,7 +64,7 @@ def pipeline_bindings(monkeypatch, client, cfg):
     @contextmanager
     def managed(manager, resource, **kwargs):
         assert resource.fingerprint() == bindings["translation_review"].fingerprint()
-        assert kwargs["wire_protocol"] == "ninfer_messages"
+        assert kwargs["wire_protocol"] == "basalt_messages"
         yield client
     monkeypatch.setattr(pipeline, "managed_text_client", managed)
     cfg = replace(cfg, translation_review=replace(cfg.translation_review,
