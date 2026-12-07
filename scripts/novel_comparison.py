@@ -184,6 +184,8 @@ class CaptureClient:
         fmt = kwargs.get("response_format") or {}
         schema = fmt.get("schema") or {}
         fields = set(schema.get("properties") or {})
+        if set(fmt)!={"type","schema"} or fmt["type"]!="json_schema" or kwargs.get("strict_reasoning_effort") is not True:
+            raise PreparationLimit("Explicit native schema and strict controls required")
         if fields == {"decisions"}:
             if self.captured is not None:
                 raise PreparationLimit("Duplicate comparison capture")
@@ -298,11 +300,14 @@ def admit_native_source(contract, item):
 
 
 def admit_plan(plan):
-    if set(plan) != {"schema","recordings"} or plan["schema"] != PLAN_SCHEMA:
+    if set(plan) not in ({"schema","recordings"}, {"schema","recordings","omitted"}) or plan["schema"] != PLAN_SCHEMA:
         raise ValueError("Invalid novel preparation plan")
     records = plan["recordings"]
-    if not isinstance(records,list) or [r["language"] for r in records] != list(LANGS):
-        raise ValueError("Require one frozen recording per FR/JA/ZH in order")
+    omitted = plan.get("omitted", {})
+    if (not isinstance(records,list) or not records or not isinstance(omitted,dict)
+            or any(k not in LANGS or not isinstance(v,str) or not v.strip() for k,v in omitted.items())
+            or [r["language"] for r in records] != [lang for lang in LANGS if lang not in omitted]):
+        raise ValueError("Require one frozen recording per non-omitted FR/JA/ZH in order")
     hashes = set()
     for item in records:
         if set(item) != {"language","media","media_sha256","audio_stream","recording_contract",
@@ -435,7 +440,8 @@ def prepare_public(args):
     if not Path(__file__).resolve().is_relative_to(Path(args.source_root).resolve()/"scripts"):
         raise ValueError("Wrong novel preparation import")
     plan_bytes = frozen(args.plan,args.plan_sha256)
-    records = admit_plan(read_json(plan_bytes))
+    plan = read_json(plan_bytes)
+    records = admit_plan(plan)
     output = Path(args.output).absolute()
     parent = output.parent.resolve(strict=True)
     if any((p/".git").exists() for p in (parent,*parent.parents)):
@@ -467,7 +473,8 @@ def prepare_public(args):
         raise RuntimeError("Bounded preparation stopped") from exc
     finally:
         durable_write(output/"summary.json",{"execution":execution,"completed":completed,
-                    "comparison_posts":0,"scored_execution_authorized":False})
+                    "comparison_posts":0,"omitted_languages":plan.get("omitted",{}),
+                    "scored_execution_authorized":False})
     return 0 if all(x["status"]=="frozen" for x in completed) and len(completed)==3 else 1
 
 

@@ -66,7 +66,7 @@ def test_capture_never_sends_comparison():
     wrapped=CaptureClient(client)
     arm=fixture_arms()["A"]
     with pytest.raises(ComparisonPrepared):
-        wrapped.complete(messages=arm["messages"], response_format={"schema":arm["schema"]},
+        wrapped.complete(messages=arm["messages"], response_format={"type":"json_schema","schema":arm["schema"]},strict_reasoning_effort=True,
                          max_tokens=CAP,thinking_budget=1024,reasoning_effort="xhigh",temperature=0)
     assert client.calls==[] and wrapped.captured["messages"]==arm["messages"]
 
@@ -74,13 +74,13 @@ def test_capture_never_sends_comparison():
 def test_proposal_budget_and_unknown_route_stop_without_dispatch():
     client=Client()
     wrapped=CaptureClient(client)
-    kw=dict(response_format={"schema":{"properties":{"reviews":{}}}},max_tokens=CAP,
+    kw=dict(response_format={"type":"json_schema","schema":{"properties":{"reviews":{}}}},strict_reasoning_effort=True,max_tokens=CAP,
             thinking_budget=2048,reasoning_effort="xhigh",temperature=0)
     wrapped.complete(**kw);wrapped.complete(**kw)
     with pytest.raises(PreparationLimit):
         wrapped.complete(**kw)
     with pytest.raises(PreparationLimit):
-        wrapped.complete(**{**kw,"response_format":{"schema":{"properties":{"other":{}}}}})
+        wrapped.complete(**{**kw,"response_format":{"type":"json_schema","schema":{"properties":{"other":{}}}}})
     assert len(client.calls)==2
 
 
@@ -142,3 +142,12 @@ def test_canonical_proposal_path_stops_before_comparison_and_preserves_progress(
     forged["A"]["messages"][-1]["content"]=json.dumps(payload)
     with pytest.raises(ValueError,match="speaker/timing mismatch"):
         frozen_cases("zh","fixture",forged,rows,selected)
+
+
+def test_plan_requires_explicit_pre_generation_omissions():
+    from scripts.novel_comparison import admit_plan, PLAN_SCHEMA
+    with pytest.raises(ValueError,match="non-omitted"):
+        admit_plan({"schema":PLAN_SCHEMA,"recordings":[{"language":"fr"}]})
+    with pytest.raises(ValueError,match="non-omitted"):
+        admit_plan({"schema":PLAN_SCHEMA,"recordings":[{"language":"fr"}],
+                    "omitted":{"ja":"no source","zh":""}})
