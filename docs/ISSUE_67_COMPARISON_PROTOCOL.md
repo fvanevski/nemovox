@@ -53,3 +53,90 @@ If B demonstrates useful general mechanism and prospective independent controls 
 ## Verification and handback
 
 Focused tests/test_comparator_ownership_experiment.py, tests/test_semantic_evaluation.py, tests/test_semantic_evidence_foundation.py, tests/test_comparison_order_preparation.py plus full trusted non-GPU/Studio exact-head verification when PR warranted. Initial offline evidence collection is read-only host work; no source modifications or scored inference. Required returned evidence: exact head/tree/imports and clean tracked state, literal producer commands/exits, manifest identities and file counts, original pre/post SHA-256s, per-request schema/required/passage/response order, owner membership and complete final-binding state, eligibility and only-key-change proof, raw transport availability/terminal identity, actual inventory and missing-case/label assessment, bounded private diagnostics and friction ledger. Original files/manifest remain host-private. Central decides next protocol and implementation from evidence. No merge/deploy/closure.
+
+
+## Released Phase A host procedure (offline preparation only)
+
+The kickoff binds the actual committed head/tree and this document's blob. Use caller-owned Antigravity CLI or Codex CLI with scoped read-only evidence role (ordinary file writes only in a new scratch/worktree); no typed gateway claim. Launch from /workspace/nvidia-transcribe. Do not modify the owner checkout, original bundles, production source or services. No GPU inference, proposal regeneration, new media download or scored comparison. Central retains substantive remediation and design.
+
+### A1 — exact source and focused deterministic verification
+
+The kickoff supplies HEAD and TREE as full literal identities. In Bash (or adapt command syntax to actual shell without changing semantics):
+
+```sh
+OWNER=/workspace/nvidia-transcribe
+umask 077
+SCRATCH=$(mktemp -d /tmp/nemovox-67-preparation.XXXXXXXX)
+mkdir -m 700 "$SCRATCH/logs" "$SCRATCH/bundles" "$SCRATCH/handback"
+git -C "$OWNER" remote get-url origin
+git -C "$OWNER" status --short
+git -C "$OWNER" fetch origin refs/heads/issue/67
+test "$(git -C "$OWNER" rev-parse FETCH_HEAD)" = "$HEAD"
+test "$(git -C "$OWNER" rev-parse "$HEAD^{tree}")" = "$TREE"
+git -C "$OWNER" worktree add --detach "$SCRATCH/candidate" "$HEAD"
+cd "$SCRATCH/candidate"
+test "$(git rev-parse HEAD)" = "$HEAD"
+test "$(git rev-parse 'HEAD^{tree}')" = "$TREE"
+git diff --check
+git diff --check f8a593d216787c5e6c17d7952819f2b9cd252ccc...HEAD
+PY="$OWNER/.venv/bin/python"
+export PYTHONPATH=src:.
+"$PY" -c 'from pathlib import Path; import nvidia_transcribe, scripts.evaluate_semantic_review as e, scripts.semantic_evidence as s; root=Path.cwd(); assert Path(nvidia_transcribe.__file__).resolve().is_relative_to(root/"src"); assert all(Path(m.__file__).resolve().is_relative_to(root/"scripts") for m in (e,s)); print(nvidia_transcribe.__file__,e.__file__,s.__file__)'
+"$PY" -m compileall -q src scripts tests
+"$PY" -m pytest -m "not gpu" -ra tests/test_comparator_ownership_experiment.py tests/test_semantic_evaluation.py tests/test_semantic_evidence_foundation.py tests/test_comparison_order_preparation.py
+```
+
+Capture actual exits, commands, interpreter and import origins, collection/pass/fail/skip and original logs outside output bundles. Stop affected preparation on actual producer/regression failure; preserve evidence, no test or source edits. Continue independently admissible original-inventory recovery. Full exact-head CI follows coherent implementation/PR; do not open a PR or rerun the entire suite solely for this phase. Exact-ref dispatch of the unchanged workflow was denied by configured target allowlist; no workflow policy change or bypass.
+
+### A2 — exact retained originals and matched input bundles
+
+Prefer the existing authenticated requalification originals at:
+
+```sh
+FR=/tmp/nemovox-65-requal.CSQ6GbVT/bundles/fr-deployed
+JA=/tmp/nemovox-65-requal.CSQ6GbVT/bundles/ja-deployed
+```
+
+If either directory is missing, recover from the earlier #65 qualification bundles at /tmp/nemovox-65-qualification.Gk4qvszt/raw/bundles/{fr-deployed,ja-deployed}, or the FR merged-main activation bundle at /tmp/nemovox-65-deploy.gJIOpcuN/fr-merged-main. Verify bundle membership and exact original input hashes. If another retained original location is necessary, authenticate bytes against literals below, explain provenance and missing prior bundle evidence. Never regenerate these historical inputs. Recover actual original/native terminal evidence from the previously admitted job sources using the exact IDs/receipts; no broad host scan or arbitrary content transfer. Do not infer wire bytes from reserialization.
+
+```sh
+"$PY" -m scripts.evaluate_semantic_review verify-foundation --bundle "$FR"
+"$PY" -m scripts.evaluate_semantic_review verify-foundation --bundle "$JA"
+"$PY" -m scripts.evaluate_semantic_review prepare-comparison-order \
+  --contract "$FR/original-contract.json" --contract-sha256 c5e1e660402a12543e7f8b72bd7289d5fcddc2eb03f20f80ad47b3e777cc58ad \
+  --checkpoint "$FR/original-review-checkpoint.json" --checkpoint-sha256 e69eb5a7bebd1b8ed76c01551e38562797af1091909781c8f78f14f90b11c239 \
+  --request-sha256 98e30df84915e32fb374670ec1e4719a49b845dbc419c0c04c5bc2f08a57eb27 \
+  --request-sha256 b95b4c2a55bc5e67c033b30b7e20546b52ca9d08439fa3cb06fe75f8ca6d7937 \
+  --source-root "$PWD" --expected-commit "$HEAD" --output "$SCRATCH/bundles/fr"
+"$PY" -m scripts.evaluate_semantic_review prepare-comparison-order \
+  --contract "$JA/original-contract.json" --contract-sha256 d8a3d60e51efe5fcfaec1cc8142aee79411044e533d7f660a4533da74e66e132 \
+  --checkpoint "$JA/original-review-checkpoint.json" --checkpoint-sha256 d9d77db72608f436bd3749477063ff3d208990ac73e17b53e6f78bb1fc501ece \
+  --request-sha256 87e60ff8056a9de4a61723553dddaf1a17e05b6b0a226d14d0623dd25e766777 \
+  --request-sha256 bf385206d33ac99e936f3fde34415e2ae4aec91043b9a87219813975ca494021 \
+  --request-sha256 4f9b21e4788fb0c41baedb5a8f9aa7dd9b8b25fb376a5057bad33481acdb8689 \
+  --request-sha256 886c5367396256fa98b9a1731774b150c236c58e396f851917038c962f236a4a \
+  --request-sha256 b4581d0821cc3fd379e8471fb748f7e8e311952b09bc465c4fb584f0b7730015 \
+  --request-sha256 fb1a43aa4880a9eae947be4b96f82a1e712115822ad17e4b1c4114936b397d1b \
+  --source-root "$PWD" --expected-commit "$HEAD" --output "$SCRATCH/bundles/ja"
+"$PY" -m scripts.evaluate_semantic_review verify-foundation --bundle "$SCRATCH/bundles/fr"
+"$PY" -m scripts.evaluate_semantic_review verify-foundation --bundle "$SCRATCH/bundles/ja"
+```
+
+The producer owns creation of the fr/ja leaf directories. Expected five payloads each, plus manifest. Expected bound owner counts FR 7 and JA 37 (not necessarily all eligible for treatment); request membership must be exact. Record observed counts and explain missing/partial bindings. Rehash original files before and after; verify new bundle copies. Preserve all outputs, including failures. A producer defect is not grounds for repairing or altering source locally. Recover both recordings independently if one unavailable.
+
+### A3 — assessment inventory, evidence delivery, stop
+
+Recover a bounded inventory of available independent FR/JA/ZH source-relative assessment resources and novel case candidates from existing admitted materials. Distinguish available exact current-compatible contracts/alternatives, prospective recordings needing bounded preparation, actual independent labels and merely possible assessor availability. Prior #65 had no independent labels or compatible Basalt Mandarin. No label fabrication, no new model inference, no full corpus acquisition. Return count/language/recording/exposure, observed owner geometry and material control availability, current source/alternative identities and gaps. For assessor-facing review keep only assessment-cases.json and necessary authenticated source context separate from audit/results, not a model explanation. Central will freeze actual sample sizes, treatment and acceptance/cost bounds after this evidence.
+
+Evidence matrix (all required except explicitly optional raw wire observation):
+- identity → source-identity.json: actual origin/ref/HEAD/tree, instruction blob, actual harness/version, owner before/after state, import origins, commands/exits; exact candidate and unchanged owner/remote; sanitized.
+- deterministic preparation → checks.json: compile, diff, focused pytest actual collection/node outcomes, logs retained privately; actual candidate; sanitized.
+- original admission → originals.json: old/new manifest digest, original contract/checkpoint hashes before/copy/after, old/new verify exits and file counts; exact #65 originals; sanitized.
+- ordering → order-projection.json: for each of the eight refs, complete order-audit.json order object (schema property/required, passage, response keys/owner arrays, members, candidate aliases when present), state, missing_final_owners, historical per-owner allocation IDs and selected-choice category only (no dialogue/findings/reason text), batch/request and response digest, exact input-file/bundle digests and producer exit; reconcile expected four/three FR and six JA request counts. Retain exact request/schema/response and full private audit at host. Use prior privately received #65 findings projection for Central semantic comparison; no new raw dialogue transfer needed for ordering. Include raw wire/terminal evidence availability, native terminal identity/counter and exact raw entity digest where authenticated; original native HTTP property/serialization/token ordering unavailable is an explicit observation limitation, not a negative. Do not copy raw transport bodies or reversible token sequences.
+- cohort → cohort-inventory.json: exposed vs genuinely novel available case/recording/label inventory, missing controls and concrete bounded preparation recommendation, assessor competence/independence when actually known, no sensitive text or private paths.
+- preservation → source-identity.json and originals.json: no model calls, no source/service/config changes, originals unchanged, final tracked status and live remote refs.
+- friction → friction.yaml: actual GHDEV-10 COMMAND_SHAPE_FRICTION (including events, effective shapes and guard annotations) and COMMANDS_MATCH_HANDOFF, no silent omission.
+
+Place only these six JSON/YAML receipts in the fresh handback directory (source-identity, checks, originals, order-projection, cohort-inventory, friction). Add manifest.json mapping each payload to criterion, actual byte size, SHA-256, execution SHA and privacy/limitation; manifest excludes itself. Inspect every member for secrets, raw dialogue, hidden reasoning, raw provider payloads, private paths and reversible trace content; retain originals/logs/bundles separately. Create one rooted tar.gz outside the input tree, validate exact inventory, regular safe relative members only and manifest sizes/digests, compute external SHA-256 and byte size. Return archive through private operator attachment, not GitHub. If primary evidence cannot be safely transferred, report precisely what is retained/missing and limitation; no broad second campaign. Provide actual producer exits and terminal states even on failure.
+
+Stop with PREPARATION=PASS_FOR_CENTRAL_ADJUDICATION, FAIL or BLOCKED, distinguishing unavailable original wire/independent labels (expected possible limitations) from producer or required source-integrity failures. No scored inference, source remediation, production change, PR, remote write or issue closure. Central consumes returned inventory to establish prospective protocol and next attributable intervention. No additional approval request for routine bounded path/shell recovery. Preserve original evidence and explain deviations.
