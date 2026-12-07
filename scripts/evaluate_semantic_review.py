@@ -419,7 +419,7 @@ def replay_supplement(args):
     diagnostics = request["diagnostics"]
     attempts = diagnostics["completion_attempts"]
     max_tokens = settings["max_tokens"]
-    if (settings["wire_protocol"] != "ninfer_messages"
+    if (settings["wire_protocol"] != "basalt_messages"
             or diagnostics["thinking_budget_sent"] != settings["thinking_budget"]
             or diagnostics["reasoning_effort_sent"] != settings["reasoning_effort"]
             or not attempts or attempts[0]["max_tokens"] != max_tokens
