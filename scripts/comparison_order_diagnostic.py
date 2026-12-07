@@ -251,8 +251,9 @@ def run_public(args):
     started = time.monotonic()
     completed = []
     released = False
+    manager = ModelLifecycle()
     try:
-        with managed_text_client(ModelLifecycle(), resource, timeout_s=CALL_TIMEOUT_SECONDS,
+        with managed_text_client(manager, resource, timeout_s=CALL_TIMEOUT_SECONDS,
                                  reasoning_effort=EFFORT, wire_protocol="basalt_messages") as client:
             for report in reports:
                 admit_replay_runtime(report, resource, client)
@@ -284,6 +285,7 @@ def run_public(args):
         durable_write(output / "execution-summary.json", {"execution":execution,
             "completed":completed, "expected_calls":CALL_LIMIT,
             "managed_scope_exited_cleanly":released, "wall_s":time.monotonic()-started,
+            "selected_model_stages":manager.selected_stages,
             "production_admission":False, "independent_quality_assessed":False})
     # Invalid terminal outputs are preserved and reported as such, never
     # called a passed semantic qualification.
