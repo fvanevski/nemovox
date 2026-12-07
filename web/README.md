@@ -2,7 +2,7 @@
 
 Browser workflow: choose original media or an existing recording contract, select actual spoken language for new media and an audio track, select transcription/translation/subtitles, and choose output/export settings. MOSS recognizes recording-level timed dialogue and anonymous speakers. Ordinary operation does not configure chunk windows, forced alignment or speaker embedding reconciliation.
 
-The backend is the repository's FastAPI Studio service (nvidia_transcribe.studio_api), using the same host resource registry as CLI. Configure actual media/export roots and isolated model workers; see repository README and model-resource documentation. From web/, install the locked dependencies with npm ci, run npm test and npm run build. Use npm run dev for local frontend development; do not expose private media to untrusted networks. Existing job history is retained. When the explicit source-recovery resource bindings and original media are available, the ordinary subtitle job may acquire bounded acoustic evidence before translation; otherwise the auto path uses native geometry. See [source recovery](../docs/source-reconstruction/SOURCE_RECOVERY.md).
+The backend is the repository's FastAPI Studio service (nvidia_transcribe.studio_api), using the same host resource registry as CLI. Configure actual media/export roots and isolated model workers; see [repository README](../README.md), [application architecture](../docs/ARCHITECTURE.md) and [model resources](../docs/model-resources/CONFIGURATION.md). From web/, install the locked dependencies with npm ci, run npm test and npm run build. Use npm run dev for local frontend development; do not expose private media to untrusted networks. Existing job history is retained. When the explicit source-recovery resource bindings and original media are available, the ordinary subtitle job may acquire bounded acoustic evidence before translation; otherwise the auto path uses native geometry. See [source recovery](../docs/source-reconstruction/SOURCE_RECOVERY.md).
 
 The ordinary translation choice is Hy-MT3 with conditional PLaMo recovery and owned Basalt Qwen4 native Messages review. Other specialist directions are rejected; English-to-English bypasses translation and review. Availability discovery does not acquire a model. Glossary, preview, export and ASS controls remain available.
 
@@ -13,3 +13,16 @@ The shared native workflow records explicit evidence-need decisions and contextu
 Automatic ASS layout is the default. Standard and raised layouts are manual overrides. No extra condensation inference is offered. Studio exposes presentation diagnostics, an optional observations export, and emitted ASS intervals when JASSUB is active; the SRT fallback has its own timing. Unknown captions and missing native measurement are explicitly distinguished from measured placement.
 
 Advanced semantic configuration accepts the same versioned JSON object as CLI. Empty/default configuration introduces no additional semantic stage. See [semantic controls](../docs/model-resources/SEMANTIC_CONTROLS.md).
+
+## Local launch
+
+From repository root, after provisioning the existing Studio interpreter and building web/dist, set the private host registry/lifecycle paths, actual CLI interpreter and source import binding. For example:
+
+```sh
+export NEMOVOX_CLI_PYTHON="$PWD/.venv/bin/python"
+export NEMOVOX_MODEL_RESOURCES="$PWD/configs/model-resources.local.json"
+export NEMOVOX_LIFECYCLE_CONFIG="$PWD/configs/model-lifecycle.local.json"
+PYTHONPATH="$PWD/src" .venv-studio/bin/python -m uvicorn nvidia_transcribe.studio_api:app --host 127.0.0.1 --port 8765
+```
+
+Use an existing deployed service rather than a competing server. One Uvicorn worker, local only. Studio rejects non-off source refinement; generic translation requires review off. Host controls and all CLI flags are not per-job UI options. See [Studio architecture](../docs/gui/ARCHITECTURE.md), [outputs](../docs/gui/STUDIO_OUTPUTS.md) and [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).

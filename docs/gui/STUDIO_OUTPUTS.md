@@ -47,7 +47,7 @@ written. Failed exports leave all internally generated files accessible.
 
 ## Stages and logs
 
-Studio continues to run ONE generate-subtitles CLI subprocess. It consumes
+For translation/subtitle jobs Studio delegates to one generate-subtitles CLI subprocess; fresh media can first require native recognition. Transcription-only jobs use the recognition/import route. Model execution remains CLI-owned. It consumes
 versioned NEMOVOX_EVENT JSON progress records emitted at the actual translation,
 English review and rendering boundaries, and stores a
 stage history in job.json. Skipped same-language, disabled-review and offline

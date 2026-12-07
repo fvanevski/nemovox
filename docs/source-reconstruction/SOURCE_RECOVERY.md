@@ -1,4 +1,6 @@
-# Selective source recovery: production integration and qualification
+# Selective source recovery: current contract and historical qualification
+
+The current end-to-end application is described in [application architecture](../ARCHITECTURE.md). The selected downstream review engine is owned Basalt following #62. Earlier policy versions, NInfer/Riva paths and qualification commands below are historical where marked. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).
 
 ## Current contract
 
@@ -116,7 +118,13 @@ selection, semantic roles, evidence weighting and terminology consistency
 are successor #38 work. See the current issue qualification record for
 scoped evidence and residuals; historical candidates remain in Git history.
 
-## Native semantic selection
+## Current downstream semantic selection
+
+Current specialist review uses owned Basalt native Messages, native-review-progress/v5 and mt_postedit_native_budget_limited_review_v1. See [semantic controls](../model-resources/SEMANTIC_CONTROLS.md) for shared-fidelity findings, deterministic selection, budget-limited behavior, reasoning and optional mechanisms. Caption observations can inform English without source rewrite. Confirmed no-video excludes visual nominations; unknown availability is not absence. Unknown native outcomes block same-job replay, including fresh flags. The source-recovery mechanism above remains unchanged by the serving transition.
+
+### Historical #37–41 semantic-policy development record
+
+The following paragraphs describe earlier policy identities and evaluation results, not current prompt/schema or execution instructions.
 
 The source-first proposal, supplementary reconsideration and existing
 comparative decision share proposition/evidence guidance: preserve
@@ -188,7 +196,9 @@ combining the sliding chunks. The model-specific real API remains host-qualified
 not assumed from a successful import. The earlier installed pyannote.audio 4.0.7
 and CTranslate2 Whisper Turbo CPU paths are the selected first candidates.
 
-## Consolidated local-agent qualification
+## Historical consolidated local-agent qualification
+
+These sections preserve the earlier source-recovery campaign and then-selected backends. Do not execute these historical commands against current main or infer authorization from them. Use current [configuration](../model-resources/CONFIGURATION.md), [architecture](../ARCHITECTURE.md) and a freshly authorized exact-head qualification.
 
 Use the exact kickoff target, no new PR or issue. Read AGENTS.md and the prior
 SOURCE_RECOVERY_EVALUATION.md for admitted private case inventory and oracle
@@ -256,7 +266,7 @@ or media-unavailable contract fallback using bounded controls.
 
 Perform one short ordinary configured candidate pipeline with review enabled,
 using a source-only actual Mandarin excerpt with an actual useful changed-source
-case if possible. Use the existing managed specialist MT + Qwen4/NInfer contextual review route
+case if possible. Use the then-current managed specialist MT + Qwen4/NInfer contextual review route (historical campaign only)
 and candidate config, no live Studio restart. Verify complete selected English,
 connected allocation ownership, actual source/interpretation timing and speaker
 consumption, no stale review cache use, and both rendered exports. If feasible

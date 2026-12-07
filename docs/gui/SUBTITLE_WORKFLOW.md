@@ -3,23 +3,23 @@
 ## Processing sequence
 
 1. MOSS records native dialogue events with observed segment boundaries and anonymous speaker labels. Select actual spoken language for new media.
-2. Geometry assessment reports covered and uncovered intervals, untimed events and speaker-label distribution. Uncovered time is not proof of missing speech. Optional CPU acoustic activity is separately requested through CLI, not mandatory.
+2. Geometry assessment reports covered and uncovered intervals, untimed events and speaker-label distribution. Uncovered time is not proof of missing speech. Ordinary auto source quality also performs bounded recovery when original media and complete configured acoustic roles are available; otherwise geometry-only. Separate CLI assess-source activity mode remains non-destructive.
 3. Hy-MT3 receives preserved source dialogue; one bounded PLaMo batch recovers eligible failed generation. Missing or invalid required worker results fail visibly.
-4. Balanced contextual English review compares primary translations against source and nearby context, retaining original MT and consequential meaning. NInfer Messages enforces the bounded thinking contract.
+4. Balanced contextual English review compares primary translations against source and nearby context, retaining original MT and consequential meaning. Owned Basalt native Messages enforces bounded thinking, native terminal accounting and durable unresolved-attempt protection. It supersedes the historical NInfer route.
 5. Render SRT/ASS with automatic measured ASS placement by default; no additional condensation pass.
 
-No routine acoustic re-recognition, forced lexical alignment, or speaker stitching. Independent speaker, timing or lexical evidence may be investigated for material defects without automatically modifying source events. Existing contracts are a downstream translation/render input; fresh recognition uses the new worker.
+No routine full-recording re-recognition, forced lexical alignment, or speaker stitching. Bounded conditional source recovery and adaptive review crops are distinct mechanisms. Independent speaker, timing or lexical evidence may be investigated for material defects without automatically modifying source events. Existing contracts are a downstream translation/render input; fresh recognition uses the new worker.
 
 ## Audio streams
 
 The media picker does not invent four stream slots. For an authorized local
-file or uploaded media, \`POST /api/media/inspect\` reads the actual streams
+file or uploaded media, `POST /api/media/inspect` reads the actual streams
 with FFprobe, returns **audio-only ordinal indices** and optional codec,
 language, title, channels and sample-rate metadata, and the GUI offers only
 these tracks. The backend revalidates the submitted audio index. A host
 cannot inspect a remote URL source before it downloads; it uses the first
 audio stream in that case and does not present guessed metadata. An already
-transcribed \`recording.contract.json\` requires no audio-track choice.
+transcribed `recording.contract.json` requires no audio-track choice.
 
 No inspection endpoint can read arbitrary host files outside authorized media
 roots. This is still a **local single-user** tool, not a public/LAN service.
@@ -27,8 +27,8 @@ roots. This is still a **local single-user** tool, not a public/LAN service.
 ## Glossaries
 
 Two example files are packaged for known series:
-\`configs/glossaries/mcog_fr.yaml\` (French) and
-\`configs/glossaries/a_will_eternal_zh.yaml\` (Mandarin). These include
+`configs/glossaries/mcog_fr.yaml` (French) and
+`configs/glossaries/a_will_eternal_zh.yaml` (Mandarin). These include
 character names, canonical terminology, source-language variants and
 background notes. They are optional **prompt hints**, not a new ASR model,
 automatic identification of a selected episode, deterministic replacement
@@ -52,3 +52,5 @@ Native libass measures rendered text, wrapping, outline and shadow at the presen
 `presentation.observations.json` binds to source fingerprint, full content digest where available, and duration. It preserves sampled observations, requested seek times (not exact PTS), candidate regions and optional independently supported interval-bound caption-region evidence and scene boundaries. Managed review shares this inspection and may attach actual source-caption frame observations with receipt/frame digests. Positive or conflicting frame evidence defeats a contradictory absence interval, but isolated frame absence never frees the reserve or implies interval absence. The latter fields are intended for admitted evidence producers; this sampler does not manufacture confirmation. Offline `--re-render` reuses the retained document without opening media if none is supplied, and never rewrites selected English. Exact output reproducibility assumes the same font and libass environment. ASS positions and measured bounds are present in cue lineage. SRT remains independently scheduled.
 
 Retained positively known scene boundaries constrain scheduling for SRT and manual ASS as well as automatic ASS. Only acquisition of new picture samples is specific to automatic ASS. Per-format lineage and counts refer to emitted formats; a hypothetical unrequested track is not an output.
+
+For the complete supported control inventory, opt-in dependencies and fixed policies see [application architecture](../ARCHITECTURE.md). The selected B0 deployment is accepted: [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).

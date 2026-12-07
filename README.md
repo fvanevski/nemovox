@@ -1,41 +1,157 @@
 # NemoVox
 
-Local, recording-level multilingual dialogue recognition and English subtitle generation. MOSS preserves native timed speaker-attributed events. The selected specialist route provides Hy-MT3 initial English translation and bounded failure-only PLaMo recovery, with optional Qwen4 recording-wide contextual review and SRT/ASS rendering. With managed native contextual review enabled, bounded connected MT alternatives are adjudicated against the original occurrence boundaries and independent MT; selected English allocations retain source IDs and timing. No implicit model downloads, forced word alignment, or cross-window speaker stitching.
+Local recording-level multilingual dialogue recognition and English subtitle generation. NemoVox preserves native timed speaker-attributed events, translates with dedicated local models, optionally reviews English in recording context with targeted audiovisual evidence, and renders SRT/ASS without another condensation model pass.
 
-## Configure
+**Current accepted production route (2026-12-07):** MOSS → configured selective source recovery when applicable → Hy-MT3 FP8 → objective failure-only PLaMo NVFP4 → owned Basalt Qwen4 native Messages review → deterministic SRT/ASS. [PR #63](https://github.com/fvanevski/nemovox/pull/63) and [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213) supersede the historical NemoVox NInfer review route. The original strict empirical replacement gate did not pass; the operator accepted the measured and additional bounded semantic residuals for strategic platform utility. This is not a claim of general semantic noninferiority.
 
-Use [model resources](docs/model-resources/CONFIGURATION.md) and [lifecycle](docs/model-resources/LIFECYCLE.md). Install the admitted MOSS checkpoint and isolated worker runtime, and configure actual paths. The example paths are installation targets, not claims about installed assets. FFmpeg/ffprobe must be available.
+**Development and design reference:** [Application architecture, stage contracts and comprehensive control inventory](docs/ARCHITECTURE.md). It distinguishes supported job/host knobs, opt-in mechanisms, Python-level settings and fixed implementation policies.
 
-From the repository root with the project interpreter:
+## Capabilities
+
+| Function | Current design |
+|---|---|
+| Recognition | MOSS native recording events, observed segment intervals, anonymous recording-local speakers; no routine chunk stitching or forced word alignment |
+| Source quality | Geometry assessment; conditional CPU/acoustic source recovery with complete configured roles and original media; immutable native ledger and separately admitted interpreted source |
+| Translation | fr/ja/zh to English via Hy-MT3, one bounded PLaMo recovery batch for objectively failed required generation; English-to-English bypass |
+| Review | Balanced contextual English review by default for specialist MT; source-first proposals, exact shared-fidelity comparator, deterministic selection and ownership guards |
+| Evidence | Bounded visual scenes/captions and targeted same-MOSS acoustic observations, source-cited advisory context |
+| Connected units | Bounded adjacent-event translation alternatives, whole ordered allocation and preserved source ownership |
+| Delivery | Phrase-aware SRT/ASS, measured auto ASS positioning, separate source/display timing and per-format lineage |
+| Studio | Local media browsing/upload/public URL, contract import, transcription/translation/subtitle tasks, preview, history, logs and selective host exports |
+| Continuation | Exact compatible checkpoints, inference-free offline rerender, fail-closed unknown-native-attempt protection |
+
+The application is local and single-user, targeting fluent meaning-preserving English, readable display and useful speaker distinctions, not exact word timing or named speaker identification. Generic text translation and legacy imported-contract CLI refinement are explicit independent routes, never automatic specialist/reviewer fallback. Optional semantic mechanisms are off by default; source separation remains research-only.
+
+## Requirements and configuration
+
+Use actual installed local assets and compatible interpreters. Example paths are provisioning targets, not evidence of installation.
+
+- Python >=3.12 for the application; base dependencies OpenAI client, HTTPX, PyYAML. Isolated model-compatible workers, separate Studio FastAPI/Uvicorn environment and Node/npm frontend.
+- FFmpeg/ffprobe, native libass and fonts for measured ASS placement.
+- Local MOSS checkpoint/worker, selected Hy-MT3/PLaMo runtime and authenticated private specialist manifest, local Basalt checkout/interpreter/binaries and Qwen4 NVFP4 pack.
+- Linux user systemd session, common cooperative lifecycle lease and measured GPU capacity. Selected MT requires 24000 MiB free, Basalt 27000 MiB. Single RTX 5090 32 GiB is the qualified host, not a hardware guarantee.
+- Optional CPU source-evidence roles/checkpoints only when configured. No implicit model downloads, CPU downgrade or unrelated workload eviction.
+
+Configure [model resources](docs/model-resources/CONFIGURATION.md) and [lifecycle](docs/model-resources/LIFECYCLE.md) using [registry example](configs/model-resources.example.json), [B0 engine example](configs/qwen4-basalt.example.json), and [lifecycle example](configs/model-lifecycle.example.json). Select actual absolute paths in ignored private local configs (0600); use credential indirection, not committed credentials. The selected specialist manifest has an exact admitted digest; do not synthesize an admission record.
+
+From repository root in the already provisioned project interpreter:
 
 ```bash
-PYTHONPATH=src:. python -m nvidia_transcribe.cli process-media episode.mkv --source-language fr --output-dir outputs/recording
-PYTHONPATH=src:. python -m nvidia_transcribe.cli generate-subtitles --recording-contract outputs/recording/recording.contract.json --output-dir outputs/subtitles
-PYTHONPATH=src:. python -m nvidia_transcribe.cli assess-source --recording-contract outputs/recording/recording.contract.json --output-dir outputs/assessment
+export NEMOVOX_MODEL_RESOURCES="$PWD/configs/model-resources.local.json"
+export NEMOVOX_LIFECYCLE_CONFIG="$PWD/configs/model-lifecycle.local.json"
+export PYTHONPATH=src:.
+python -m nvidia_transcribe.cli --help
+python -m nvidia_transcribe.cli generate-subtitles --help
 ```
 
-Select the actual spoken language for new media. Imported recording contracts can supply it. Use the selected audio-stream ordinal when media has multiple audio tracks. Source assessment uses native geometry when additional acoustic roles are not configured. With the explicitly configured recovery roles and exact original media, subtitle generation can acquire bounded independent acoustic evidence and apply conservative source interpretation before translation. Native observations remain immutable; detectors alone never admit lexical or speaker corrections. See [source recovery](docs/source-reconstruction/SOURCE_RECOVERY.md).
+Explicit `--model-resources PATH` wins over registry environment selection. These commands do not start models or qualify their availability.
 
-For an already translated job, rerender with `generate-subtitles --re-render --output-dir outputs/subtitles`, without inference. For non-interpreted jobs, explicit validation overlays retire complete affected joint allocations when timing corrections change their ordered membership or introduce another occurrence into their protected time interval; historical decisions and accepted English are retained unless explicitly edited. The overlaid allocation is validated before publication. See [Studio](web/README.md) for the browser workflow and [source assessment](docs/source-reconstruction/NATIVE_DIALOGUE.md).
+### Basalt selected profile
 
-Development: follow [AGENTS.md](AGENTS.md); run `PYTHONPATH=src:. python -m pytest -m "not gpu"`. Qualify live workers separately.
+The canonical translation_review and visual_inspection roles share exact basalt_qwen4 identity at owned loopback `http://127.0.0.1:18081/v1`, alias chat. B0: DFlash2/spec 8, INT8 KV, context 262144, dynamic vision, direct PLE, one active request, automatic answer reservation; persistent conversation cache, debug and implicit context fitting disabled. Actual engine, interpreter, config, pack, ancillary bytes and dependency inventory bind rolling execution. Do not substitute the generic text_local endpoint or adopt another listener. Eight cache/reserve/direct-PLE tuning parameters and their bounds are documented in [architecture](docs/ARCHITECTURE.md#7-resource-and-serving-architecture). Other profile fields are fixed in current source; upstream features are not automatically admitted knobs.
 
-### Recording-wide review and adaptive evidence
+## CLI workflows
 
-The managed native English reviewer sees compact complete bilingual dialogue by default. Ordinary native proposals withhold primary English from detailed rows while retaining provisional English in the recording-wide table as fallible context. Optional projection controls can mask target or all provisional English in that table. Comparative review restores both exact candidates and judges communicated meaning, allowing supported idiomatic localization, restructuring and compression without invented material meaning. The selected Qwen4/Basalt route uses the configured operator-managed rolling installation; actual engine, interpreter, configuration, pack and ancillary source/profile bytes identify each review execution, not a permanent repository build pin. Basalt B0 is selected by operator acceptance of the measured #62 tradeoff, not demonstrated semantic superiority. Configure the dedicated owned 127.0.0.1:18081 endpoint using configs/qwen4-basalt.example.json as the application-local configuration template. `--review-context english` retains complete English and localized original source if that is more suitable for the model/language. `--review-context-bytes` bounds the global UTF-8 representation; oversized recordings use an explicitly recorded subset. This is not an exact tokenizer measurement. The reviewer may nominate a material visual or acoustic ambiguity, then reconsider only the relevant complete linguistic unit using independently recorded observations. Supply original admitted media alongside a retained recording contract to enable evidence acquisition; contract-only jobs continue text review and report unavailable media. `--review-evidence off` or `--review-evidence-per-batch 0` disables supplementary acquisition (text review remains enabled). Evidence nominations must reference an existing recording occurrence. Permanently unavailable observations are reported as limitations, not endlessly retried. Actual transient acquisition failures and ineligible budget-skipped allocations remain resumable. A complete changed allocation with only budget-skipped nominations may instead complete limited comparison; its unresolved acquisition receipt remains visible and reconsideration requires explicit fresh review. See [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md). Non-retryable HTTP errors fail required review visibly. For audio-only media (including files with only attached cover art), visual requests record a terminal media limitation and proceed to textual comparison; acoustic review remains available. Stream-probe failures remain retryable. Retained successful visual receipts are admitted only when the recorded current stream, or the historical first-video selector, matches the currently applicable video stream. Incompatible retained review state is rejected before any dependent context is reused; regenerate it with `--fresh-translation`. Valid frame-bound literal text, scene observations or explicit inspected-frame caption absence can support visual review; an empty or malformed response does not count as successful evidence. A previously admitted invalid nomination fails visibly on resume; use `--fresh-translation` to regenerate review if affected. The selected specialist route binds visual review to the exact same Qwen4 resource. No extra condensation inference. Managed review and automatic ASS placement share one bounded video-only CPU picture and caption-candidate inspection. Exact caption-only questions may reuse existing frame-bound observations; neither sampled candidate absence nor isolated frame absence proves a captionless interval. A targeted same-MOSS acoustic crop is an alternative observation, not independent recognizer confirmation or a source rewrite.
+Use actual spoken language and audio-only ordinal for fresh media. Commands below assume the configured environment above.
 
-The native reviewer explicitly records whether each target needs supplementary evidence and whether source-cited recurring terminology is supported. No evidence is acquired for an explicit `none` decision. Visual observations include literal frame-linked visible text separately from scene descriptions; dialogue captions may support competing source interpretations, but never overwrite the canonical ASR, speaker attribution or timing. Accepted recurring terms and structured entity/referent interpretations are source-cited advisory context, not global replacements or established identities. Distinct senses and uncertain referents remain separate. Comprehensive bilingual is the configured default; English-only global context remains selectable. Fresh integrated qualification is required.
+```bash
+# Full ordinary subtitle job
+python -m nvidia_transcribe.cli generate-subtitles episode.mkv \
+  --source-language ja --audio-stream 0 --output-dir outputs/episode
 
-Native contextual review checkpoints retain the actual admitted recording/advisory snapshot, initial proposals, successful media observations, evidence-informed unit proposals and exact keyed comparative decisions. Continuation retries unfinished stages without reopening completed downstream allocations merely because a prior discourse interpretation changed. The current native-review-progress/v5 policy binds comparative decision keys directly to ordered source/primary/proposal allocations, with other rows explicitly read-only. The response contract assesses the original primary and proposed translation against shared fidelity criteria; the application derives selection from supported improvements without assessed worsening, subject to mandatory guards. It regenerates incompatible prior review progress while allowing compatible primary MT to be reused; no legacy migration. Unfinished deferred units retain complete primary English until resolved. Completed budget-limited comparison may select a supported proposal while retaining the explicit missing-evidence disposition. Visual inspection supports task-sensitive general scene observations (participants, actions, interactions, temporal progression, speech-related visual activity, affect and environment), separate direct description, interpretation and uncertainty, plus literal visible text; focus controls bounded sampling, not lip-reading or speech attribution. Nearby frame-bound observations can inform later review, without automatic source rewrites or a continuous visual-analysis pass.
+# Recognition only
+python -m nvidia_transcribe.cli process-media episode.mkv \
+  --source-language ja --audio-stream 0 --output-dir outputs/recording
 
-Evidence-assisted review is best effort: useful scene or caption evidence may be missed, and the model may still select an incorrect interpretation even when evidence is available. Recurring terms and nearby scene observations are advisory, not guaranteed corrections. Live qualification demonstrated useful automatic acquisition and discourse reuse; semantic benefit from cross-batch scene reuse has not yet been established. The retained source observations and review receipts remain available for inspection.
+# Retained native recording, with original media for adaptive evidence
+python -m nvidia_transcribe.cli generate-subtitles episode.mkv \
+  --recording-contract outputs/recording/recording.contract.json \
+  --output-dir outputs/subtitles
 
-Automatic ASS presentation (`--ass-layout auto`) measures wrapped subtitle blocks with native libass. Explicit `standard` and `raised_main` remain available. Source-bound `presentation.observations.json` is retained for offline rerender; unknown geometry or caption presence is handled conservatively. See [presentation workflow](docs/gui/SUBTITLE_WORKFLOW.md).
+# Non-destructive native geometry assessment
+python -m nvidia_transcribe.cli assess-source \
+  --recording-contract outputs/recording/recording.contract.json \
+  --output-dir outputs/assessment
 
-### Selected specialist translation
+# Explicit CPU acoustic activity assessment (requires configured role)
+python -m nvidia_transcribe.cli assess-source episode.mkv \
+  --recording-contract outputs/recording/recording.contract.json \
+  --activity --output-dir outputs/activity
 
-The normal CLI and Studio defaults are `specialist` and balanced review. The selected language scope is French, Japanese and Chinese to English; English-to-English bypasses inference. Unsupported specialist directions are rejected. There is no automatic substitution. The retired translation and review models are not alternate routes. See [model resources](docs/model-resources/CONFIGURATION.md) for exact local admission, and [lifecycle](docs/model-resources/LIFECYCLE.md) for the transient unit ownership journal and receipt-preserving continuation. This architecture requires fresh integrated acceptance before host deployment.
+# Primary-only translation
+python -m nvidia_transcribe.cli generate-subtitles episode.mkv \
+  --source-language ja --translation-review off --output-dir outputs/primary-only
 
-Optional semantic stages are off by default. Use `--semantic-config PATH` (JSON) or Studio's advanced semantic configuration. See [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md). These mechanisms require separate integrated evidence; an opt-in is not a claim of superior quality.
+# Text-only English review, without new supplementary media observations
+python -m nvidia_transcribe.cli generate-subtitles episode.mkv \
+  --source-language ja --review-evidence off --output-dir outputs/text-review
 
-Release qualification and operator-accepted limitations for Issue #60 are recorded in [the release disposition](https://github.com/fvanevski/nemovox/issues/60#issuecomment-7466515320) and [integration PR #61](https://github.com/fvanevski/nemovox/pull/61). This is not a claim that the original strict semantic criterion passed. Deployment remains separately authorized.
+# Offline render from admitted translated output
+python -m nvidia_transcribe.cli generate-subtitles \
+  --re-render --output-dir outputs/episode --ass-layout raised_main
+```
+
+Original media must be explicitly supplied for adaptive evidence; contract-only imports do not follow arbitrary embedded source paths. Native source recovery continuation may bind the original working output location; preserve a separate backup instead of relocating path-bound crop state. Use a separate output root for independent experiments.
+
+Compatible completed work is reused by default. `--fresh`, `--fresh-refinement` and `--fresh-translation` request respective recomputation; they do not bypass a surviving Basalt native-attempt intent. Unknown HTTP/transport/native outcomes fail closed and preserve private unresolved metadata. Only known native length allows bounded completion-cap retry; defined completed-response structural recovery is separate. Offline rerender uses admitted translated contract/observations, not newly supplied semantic controls. Incomplete current specialist translation blocks stale offline delivery.
+
+## Browser Studio
+
+React/Vite frontend, local FastAPI API, one-job CLI-owned queue. No GPU workers loaded into the web process. Use the same configured resource registry and separate Studio interpreter. Build from web/ with npm ci, npm test, npm run build when provisioning or changing frontend inputs.
+
+From repository root, after provisioning the actual interpreters and frontend:
+
+```bash
+export NEMOVOX_CLI_PYTHON="$PWD/.venv/bin/python"
+export PYTHONPATH="$PWD/src"
+.venv-studio/bin/python -m uvicorn nvidia_transcribe.studio_api:app \
+  --host 127.0.0.1 --port 8765
+```
+
+Open http://127.0.0.1:8765. Use the existing deployed user service instead of starting a competing copy. Configure NEMOVOX_MEDIA_ROOTS, NEMOVOX_EXPORT_ROOTS, NEMOVOX_STUDIO_JOBS and NEMOVOX_STUDIO_UPLOADS as needed. Local root-restricted media and export paths; internal job artifacts remain separate from selected host exports. Keep one Uvicorn worker and loopback-only operation. This is not a hardened authenticated LAN/public service. Status/startability is not completed inference proof. See [Studio](web/README.md), [architecture](docs/gui/ARCHITECTURE.md), [workflow](docs/gui/SUBTITLE_WORKFLOW.md) and [outputs](docs/gui/STUDIO_OUTPUTS.md).
+
+## Controls and optional mechanisms
+
+| Setting | Ordinary default | Alternatives |
+|---|---|---|
+| Source quality | auto | on/off; full recovery requires configured roles and original media |
+| Translator | specialist | openai_chat or none explicitly, review off |
+| Source refinement | off | CLI nonnative imported contracts only |
+| Style | natural | literal, expressive |
+| English review | balanced | conservative, expressive, off |
+| Context | bilingual, 160000 UTF-8 bytes | english, context budget, advanced before/after and batch controls |
+| Evidence | auto, 3 requests per batch | off or 0–12; visual frames 3–8 (6), visual thinking 1024–4096 (1024) |
+| Glossary | none | YAML/JSON or comma-separated terms, advisory |
+| ASS | auto, 3 lanes | standard/raised_main, 2 or 3 lanes, opaque box |
+| Display | 42 chars, 2 lines, 1.2–6.5 s | CLI limits and Python-level rendering settings |
+| Output | srt,ass | requested formats, stem, sidecar directory and explicit overwrite |
+
+Ordinary managed proposal xhigh/2048 thinking/8192 output, bounded length retry 16384; comparison xhigh/1024/8192. Request-level budgets must leave automatic Basalt answer reserve plus closure allowance. Native attempts, full usage and terminal state reconcile before acceptance. Exact complete thinking count may be unreported.
+
+[Semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md): `--semantic-config PATH` or Studio advanced semantic JSON. Version 1 supports optional source interpretation, one/two hypotheses, source-supported adjudication, separate proposal/comparison conditioning, primary preservation on unresolved adjudication, provisional English masking, meaning contrast, context/batch overrides and per-stage envelopes. Default/empty config introduces no optional stage. These engineering-qualified knobs do not establish superior quality. See [full control inventory](docs/ARCHITECTURE.md#9-complete-public-control-inventory) for dependencies, public versus internal options, engine settings and research-only mechanisms.
+
+The reviewer assesses explicit occurrence-owned evidence need and source-cited discourse terms. Visual literal captions and scene observations are distinct; same-MOSS acoustic crops are alternative observations. None rewrites canonical source. Exact shared-fidelity findings compare the primary and proposed English; application-derived selection is guarded. A changed complete group with all nominations skipped solely by batch budget can complete limited comparison with explicit missing-evidence receipt. Mixed/failed evidence follows existing deferred policy. No repeated budget resets on continuation.
+
+## Outputs and provenance
+
+Native recording contract, raw generation and source transcript remain separate from interpreted source and English. Full jobs may retain source-quality.json, canonical-source.contract.json, refined.contract.json, translation.checkpoint.json, translation-review.checkpoint.json, translated.contract.json, presentation.observations.json, requested SRT/ASS and subtitles.metadata.json. Artifact existence is not job success.
+
+Primary MT and selected English are distinct from source text. Native/effective source geometry, connected allocation and display intervals retain separate lineage. Auto ASS measures actual blocks through libass and uses bounded picture/caption candidates; unknown geometry/captions, overflow and timing uncertainty are diagnosed. SRT is independently scheduled. Explicit operator viewing overlay is separate display authority, cannot rewrite evidence-bound interpreted source. Current render manifest governs requested emitted basenames; old files cannot silently substitute for missing current formats.
+
+Studio retains internal artifacts and optional exports with separate copy receipts. Preserve raw private evidence and never commit natural dialogue, reasoning, private media, weights or secrets.
+
+## Development and quality
+
+Follow [AGENTS.md](AGENTS.md) and [application architecture](docs/ARCHITECTURE.md). Run `PYTHONPATH=src:. python -m pytest -m "not gpu" -ra` in actual project interpreter, separate Studio tests in Studio interpreter, compilation/diff checks and locked frontend tests/build when affected. Bind actual code/import/model identities; live worker qualification is separate.
+
+At #62 accepted merged-main execution, 764 non-GPU and 64 Studio tests passed, and fresh ordinary CLI/deployed Studio witnesses passed. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213) for exact evidence and limits. No Actions CI badge or guarantee about an uninspected host. Semantic review remains fallible even with valid transport/selection; known errors include pragmatic meaning, terminology and shared criterion discrimination. Actual DFlash2 was demonstrated; useful natural prefix reuse was not, despite synthetic cache capability. Further mechanism or runtime tuning needs prospective controlled evaluation, not favorable resampling.
+
+## Documentation map
+
+- [Application architecture and all control surfaces](docs/ARCHITECTURE.md)
+- [Model resources](docs/model-resources/CONFIGURATION.md), [lifecycle](docs/model-resources/LIFECYCLE.md), [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md)
+- [Native dialogue](docs/source-reconstruction/NATIVE_DIALOGUE.md), [source recovery](docs/source-reconstruction/SOURCE_RECOVERY.md)
+- [Studio](web/README.md), [Studio architecture](docs/gui/ARCHITECTURE.md), [workflow](docs/gui/SUBTITLE_WORKFLOW.md), [outputs](docs/gui/STUDIO_OUTPUTS.md)
+- [Development contract](AGENTS.md)
+
+Historical issue handoffs and qualification/evaluation/continuation records preserve the evidence and authority of their original campaigns. Their earlier model choices, source heads, commands and test counts are not current operating instructions or authorization to execute. Use current architecture and exact source for new plans.

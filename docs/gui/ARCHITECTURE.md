@@ -8,10 +8,7 @@ For development and review, use the live repository source and exact Git branch/
 
 React/Vite Studio → FastAPI local HTTP → one-job subprocess worker → existing Nemovox Python CLI:
 process-media (MOSS native recording dialogue events and geometry assessment) → generate-subtitles
-(Hy-MT3 primary translation with bounded PLaMo recovery → balanced contextual English review with comparative
-validation → SRT/ASS). Original speech observations remain intact. Explicit imported-contract
-source refinement and direct text-model translation are separate options. Rendering does not invoke another text model.
-Optional acoustic activity assessment is a CLI-only investigative resource, not an implicit stage.
+(configured selective source recovery when applicable → Hy-MT3 primary translation with bounded PLaMo recovery → balanced contextual English review through owned Basalt Qwen4 native Messages → SRT/ASS). Original native speech observations remain intact; interpreted source has separate authority. Explicit generic translation requires review off. Studio rejects non-off source refinement; legacy imported-contract refinement is CLI-only. Rendering does not invoke another text model. Ordinary auto source-quality can perform bounded configured recovery with original media and complete roles; otherwise geometry-only. See [application architecture](../ARCHITECTURE.md).
 
 There must be only ONE owner of ASR, diarization, translation, text refinement and subtitle rendering: the existing Python source modules. The web layer only validates and configures requests, submits CLI jobs, retrieves output contracts, and visualizes results.
 
@@ -30,9 +27,14 @@ Use a separate HTTP Studio environment and NEMOVOX_CLI_PYTHON to invoke the mode
 | GET /api/glossaries | Optional glossary names, terms, characters and context notes |
 | POST /api/jobs | Create validated queued task |
 | GET /api/jobs | Recent job history |
+| GET /api/job-history | Paginated historical jobs |
+| GET /api/export-directories | Browse authorized export roots |
 | GET /api/jobs/{id} | Job stage and state |
 | POST /api/jobs/{id}/cancel | Cancel process group |
 | GET /api/jobs/{id}/logs | Bounded log tail |
+| GET /api/jobs/{id}/log/chunk | Bounded paginated log content |
+| GET /api/jobs/{id}/log/download | Complete retained log download |
+| GET /api/jobs/{id}/exports | Export result receipts |
 | GET /api/jobs/{id}/preview | SRT cues or transcript utterances |
 | GET /api/jobs/{id}/artifacts | Download links for output files |
 | GET /api/jobs/{id}/artifact/{path} | Allowed output file download |
@@ -47,12 +49,12 @@ Media browsing is limited to explicit roots, without arbitrary host-path executi
 ## UX
 
 - Media & task: browse host paths, upload from browser, remote URL, source language, task.
-- Configure: choose actual spoken language for new media and an actual audio-only track for local media; imported contracts may supply their own language. The MOSS worker handles a recording-level request, without chunk/alignment/embedding controls. Specialist MT and optional Qwen4 English review are separate stages. Glossaries are optional, automatic ASS placement defaults on, and model resources remain host-configured.
+- Configure: choose actual spoken language for new media and an actual audio-only track for local media; imported contracts may supply their own language. The MOSS worker handles a recording-level request, without chunk/alignment/embedding controls. Specialist MT and optional owned Basalt Qwen4 English review are separate stages. Advanced semantic JSON exposes versioned optional controls, not all CLI or host settings. Glossaries are optional, automatic ASS placement defaults on, and model resources remain host-configured.
 - Process & preview: progress/history, output file access, synchronized dialogue search/click-to-seek, browser JASSUB where available, HTML overlay fallback.
 
 Design aims for a contemporary media workstation, not a generic enterprise dashboard: clear typography, progressive disclosure, dark subdued palette, responsive controls, easily accessible task state.
 
-## Deferred (outside first integration)
+## Deferred / outside current scope
 
 - Audio waveform/spectrogram and per-cue editing.
 - Broader library indexing of historic outputs.
