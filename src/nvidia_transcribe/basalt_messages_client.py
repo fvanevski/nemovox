@@ -101,6 +101,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import tempfile
 import threading
 import time
 import uuid
@@ -134,6 +135,95 @@ def private_write(path, data):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "wb") as handle:
         handle.write(data)
+
+
+def _sync_parent(path):
+    fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+class NativeAttemptJournal:
+    """Durable per-job uncertainty boundary, not a second semantic cache.
+
+    An exclusive intent exists before POST and survives worker/process death.
+    Clear it only after positively correlated terminal metadata is durable.
+    A restart, changed engine, or fresh-translation flag does not authorize
+    silently replaying an unresolved attempt in the same output directory.
+    Files contain only bounded identities/terminal metadata, never dialogue.
+    """
+    def __init__(self, checkpoint):
+        checkpoint = Path(checkpoint)
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        root = checkpoint.parent.resolve(strict=True)
+        self.pending = root / ("." + checkpoint.name + ".basalt-inflight")
+        self.terminal = root / ("." + checkpoint.name + ".basalt-terminal")
+
+    def check_clear(self):
+        try:
+            self.pending.lstat()
+        except FileNotFoundError:
+            return
+        raise ResourceLifecycleError("basalt_unresolved_attempt",
+            "Unresolved native attempt retained; use a separately authorized new output directory")
+
+    def begin(self, intent):
+        body = canonical({"schema": "basalt-native-intent/v1", **intent}) + b"\n"
+        try:
+            fd = os.open(self.pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        except FileExistsError as exc:
+            raise ResourceLifecycleError("basalt_unresolved_attempt") from exc
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(body)
+            handle.flush()
+            os.fsync(handle.fileno())
+            st = os.fstat(handle.fileno())
+        _sync_parent(self.pending)
+        return (st.st_dev, st.st_ino, body)
+
+    def finish(self, token, receipt):
+        dev, ino, body = token
+        fd = os.open(self.pending, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as handle:
+            st = os.fstat(handle.fileno())
+            require((st.st_dev, st.st_ino) == (dev, ino)
+                    and stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid()
+                    and not st.st_mode & 0o077 and st.st_nlink == 1
+                    and handle.read(len(body) + 1) == body, "native attempt intent drift")
+        intent = json.loads(body)
+        require(all(receipt[k] == intent[k] for k in ("request_sha256", "client_request_id", "native_session")),
+                "native terminal receipt intent mismatch")
+        # Preserve the last verified terminal outcome independently of transient
+        # scratch. No raw response or text-bearing native log is copied here.
+        terminal = {"schema": "basalt-native-terminal/v1",
+                    "intent": intent, "receipt": {k: receipt[k] for k in
+                    ("client_request_id", "request_sha256", "response_sha256",
+                     "native_session", "stop_reason", "response_id", "max_tokens")}}
+        try:
+            old = self.terminal.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            require(stat.S_ISREG(old.st_mode) and old.st_uid == os.getuid()
+                    and not old.st_mode & 0o077 and old.st_nlink == 1,
+                    "unsafe prior terminal receipt")
+        fd, name = tempfile.mkstemp(dir=self.terminal.parent, prefix=".basalt-terminal-")
+        tmp = Path(name)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(canonical(terminal) + b"\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, self.terminal)
+            _sync_parent(self.terminal)
+            st = self.pending.lstat()
+            require((st.st_dev, st.st_ino) == (dev, ino), "native attempt intent replaced")
+            self.pending.unlink()
+            _sync_parent(self.pending)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 def read_response(client, method, path, *, limit=MAX_RESPONSE, **kwargs):
@@ -291,7 +381,8 @@ class BasaltMessagesTextClient:
     regeneration. A known length stop retains the existing one-retry policy.
     """
     def __init__(self, *, base_url, model, timeout_s=600., reasoning_effort=None,
-                 owner_guard, context_limit, api_key=None, owned_local_model=True):
+                 owner_guard, context_limit, api_key=None, owned_local_model=True,
+                 attempt_journal=None):
         if (base_url.rstrip("/") != ENDPOINT or model != "chat" or api_key
                 or not owned_local_model or not callable(owner_guard)
                 or type(context_limit) is not int or not 256 < context_limit <= 262144):
@@ -305,6 +396,7 @@ class BasaltMessagesTextClient:
         self._last = None
         self._serial = 0
         self._poisoned = False
+        self.attempt_journal = attempt_journal
 
     def _metrics(self, http):
         self.owner_guard()
@@ -345,6 +437,14 @@ class BasaltMessagesTextClient:
         # No automatic transport retry. Retain only private failed raw
         # evidence; successful canonical checkpoints own logical requests.
         reply = None
+        token = None
+        if self.attempt_journal is not None:
+            token = self.attempt_journal.begin({
+                "client_request_id": request_id, "request_sha256": sha(raw),
+                "native_session": self.owner_guard.session_id,
+                "max_tokens": cap, "started_epoch": started,
+                "diagnostic_directory": str(root),
+            })
         try:
             status, reply = read_response(http, "POST", "/v1/messages", content=raw,
                 headers={"Content-Type": "application/json", "x-client-request-id": request_id},
@@ -383,6 +483,8 @@ class BasaltMessagesTextClient:
                       "reasoning_effort_sent": body["output_config"].get("effort", "none"),
                       "response_format_sent": True, "wall_s": time.monotonic() - mono}
             private_write(root / "receipt.json", result)
+            if token is not None:
+                self.attempt_journal.finish(token, result)
             self._last = after
             return summary, text, thought, result
         except BaseException as exc:
@@ -402,6 +504,8 @@ class BasaltMessagesTextClient:
         require(self._busy.acquire(blocking=False), "concurrent native review request")
         try:
             require(not self._poisoned, "previous native attempt unverified")
+            if self.attempt_journal is not None:
+                self.attempt_journal.check_clear()
             effort = self.reasoning_effort if reasoning_effort is None else reasoning_effort
             if retry_max_tokens is not None and (type(retry_max_tokens) is not int
                     or not max_tokens < retry_max_tokens <= 32768):

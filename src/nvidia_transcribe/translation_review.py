@@ -1236,6 +1236,12 @@ def review_translated_utterances(
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
     ckpt = Path(checkpoint_path) if checkpoint_path else None
+    # The same managed client serves proposals, comparisons and inherited
+    # visual acquisition. Check a durable native intent before admitting
+    # progress, even on a fresh-translation flag or after a runtime update.
+    bind_attempt_journal = getattr(text_client, "bind_native_attempt_journal", None)
+    if cfg.wire_protocol == "basalt_messages" and ckpt is not None and callable(bind_attempt_journal):
+        bind_attempt_journal(ckpt)
     progress=ReviewProgress(ckpt,resume) if native_review else None
     # Validate before admitting any frozen context, serving completed rows or
     # starting new inference. A later record may depend on an earlier receipt.

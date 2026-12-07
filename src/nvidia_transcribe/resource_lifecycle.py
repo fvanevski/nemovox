@@ -491,6 +491,7 @@ class _DeferredTextClient:
         self._client = None
         self._guard = None
         self.qwen_snapshot = None
+        self.attempt_journal = None
         if resource.adapter=="basalt_qwen4":
             if wire_protocol!="basalt_messages":
                 raise ValueError("Selected Qwen4 requires native Messages")
@@ -512,7 +513,21 @@ class _DeferredTextClient:
             except (OSError,ValueError,subprocess.SubprocessError) as exc:
                 raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
 
+    def bind_native_attempt_journal(self, checkpoint):
+        if self.qwen_snapshot is None:
+            return
+        from nvidia_transcribe.basalt_messages_client import NativeAttemptJournal
+        if checkpoint is None or self._scope is not None:
+            raise ValueError("Owned canonical review requires a job checkpoint before acquisition")
+        journal = NativeAttemptJournal(checkpoint)
+        if self.attempt_journal is not None and self.attempt_journal.pending != journal.pending:
+            raise ValueError("Cannot rebind the owned review to another job")
+        journal.check_clear()
+        self.attempt_journal = journal
+
     def complete(self, **kwargs):
+        if self.attempt_journal is not None:
+            self.attempt_journal.check_clear()
         if self.qwen_snapshot is not None:
             caps = [kwargs.get("max_tokens", 2048), kwargs.get("retry_max_tokens")]
             if any(type(cap) is not int or cap >= self.qwen_snapshot.context_limit
@@ -535,7 +550,8 @@ class _DeferredTextClient:
                 api_key=self.resource.credential(),
                 timeout_s=self.timeout_s, reasoning_effort=self.reasoning_effort,
                 **({"owned_local_model": True,"owner_guard":self._guard,
-                    "context_limit":self.qwen_snapshot.context_limit} if self.resource.adapter=="basalt_qwen4" else {}),
+                    "context_limit":self.qwen_snapshot.context_limit,
+                    "attempt_journal": self.attempt_journal} if self.resource.adapter=="basalt_qwen4" else {}),
             )
         if self._guard is not None:self._guard()
         response=self._client.complete(**kwargs)

@@ -148,7 +148,8 @@ def captions(args, recording):
     if marker.exists() and read(marker)!=binding:
         raise ValueError("Caption comparison output binding mismatch")
     write(marker,binding)
-    with managed_text_client(manager,resource,timeout_s=600,wire_protocol="ninfer_messages") as client:
+    with managed_text_client(manager,resource,timeout_s=600,wire_protocol="basalt_messages") as client:
+        client.bind_native_attempt_journal(root/"caption-summary.json")
         provider = ReviewEvidenceProvider(media_path=args.media,contract=recording,lifecycle=manager,
             review_resource=resource,visual_resource=resource,acoustic_resource=None,review_client=client,
             max_frames=args.visual_max_frames,visual_thinking_budget=args.visual_thinking_budget)

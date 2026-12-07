@@ -140,6 +140,8 @@ def test_real_client_correlates_each_attempt_and_never_replays_unknown(tmp_path,
         if method=="GET":
             return 200,b.canonical(state)
         body=json.loads(kwargs["content"]);posts.append(body)
+        assert journal.pending.is_file()
+        assert json.loads(journal.pending.read_text())["request_sha256"]==b.sha(kwargs["content"])
         n=len(posts)
         if n==3:
             return 503,b"{}"
@@ -156,7 +158,8 @@ def test_real_client_correlates_each_attempt_and_never_replays_unknown(tmp_path,
               "usage":{"input_tokens":80,"cache_read_input_tokens":20,"output_tokens":50}}
         return 200,b.canonical(wire)
     monkeypatch.setattr(b,"read_response",response)
-    client=b.BasaltMessagesTextClient(base_url=b.ENDPOINT,model="chat",owner_guard=guard,context_limit=262144)
+    journal=b.NativeAttemptJournal(tmp_path/"translation-review.checkpoint.json")
+    client=b.BasaltMessagesTextClient(base_url=b.ENDPOINT,model="chat",owner_guard=guard,context_limit=262144,attempt_journal=journal)
     kw=dict(messages=[{"role":"user","content":"data"}],max_tokens=8192,
             thinking_budget=2048,reasoning_effort="xhigh",
             response_format={"type":"json_schema","schema":{"type":"object"}},retry_max_tokens=16384)
@@ -165,12 +168,39 @@ def test_real_client_correlates_each_attempt_and_never_replays_unknown(tmp_path,
     assert result["choices"][0]["finish_reason"]=="stop"
     assert result["usage"]["prompt_tokens"]==100
     assert len(result["_client_request_diagnostics"]["completion_attempts"])==2
-    assert not guard.failed
+    assert not guard.failed and not journal.pending.exists()
+    assert json.loads(journal.terminal.read_text())["receipt"]["stop_reason"]=="end_turn"
     with pytest.raises(ResourceLifecycleError):client.complete(**kw)
     assert guard.failed and len(posts)==3
     assert (tmp_path/"request-000003/failure.json").is_file()
     with pytest.raises(ResourceLifecycleError):client.complete(**kw)
     assert len(posts)==3
+    # A fresh native client has no old in-memory poison flag. The durable
+    # unresolved dispatch still blocks it before any HTTP request.
+    new=b.BasaltMessagesTextClient(base_url=b.ENDPOINT,model="chat",owner_guard=Guard(),
+        context_limit=262144,attempt_journal=b.NativeAttemptJournal(tmp_path/"translation-review.checkpoint.json"))
+    original=journal.pending.read_bytes()
+    with pytest.raises(ResourceLifecycleError,match="Unresolved native attempt"):
+        new.complete(**kw)
+    assert len(posts)==3 and journal.pending.read_bytes()==original
+    assert journal.pending.stat().st_mode & 0o777 == 0o600
+
+def test_native_journal_exclusive_and_retains_interrupted_intent(tmp_path):
+    checkpoint=tmp_path/"review.json"
+    journal=b.NativeAttemptJournal(checkpoint)
+    intent={"client_request_id":"one","request_sha256":"a"*64,"native_session":"s","max_tokens":8192}
+    token=journal.begin(intent)
+    before=journal.pending.read_bytes()
+    with pytest.raises(ResourceLifecycleError):journal.begin({**intent,"client_request_id":"two"})
+    wrong={**intent,"response_sha256":"b"*64,"stop_reason":"end_turn","response_id":"reply",
+           "client_request_id":"two"}
+    with pytest.raises(ResourceLifecycleError):journal.finish(token,wrong)
+    assert journal.pending.read_bytes()==before
+    with pytest.raises(ResourceLifecycleError):b.NativeAttemptJournal(checkpoint).check_clear()
+    journal.finish(token,{**wrong,"client_request_id":"one"})
+    assert not journal.pending.exists()
+    assert json.loads(journal.terminal.read_text())["receipt"]["request_sha256"]=="a"*64
+    b.NativeAttemptJournal(checkpoint).check_clear()
 
 def test_image_input_and_system_order_are_checked():
     fmt={"type":"json_schema","schema":{"type":"object"}}
