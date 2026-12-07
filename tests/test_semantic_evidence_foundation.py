@@ -45,6 +45,7 @@ def test_frozen_assessment_mapping_and_missing_labels():
     result = assess(cases, mapping, labels, "frozen")
     assert result["labeled"] == 1
     assert result["results"][0]["grades"][mapping[cid]["A"]] == "adequate"
+    assert {x["policy"] for x in result["policy_effect_counts"]} == {"actual_selection", "strict_dominance", "meaning_priority_screen"}
     assert assess(cases, mapping, {**labels, "labels": []}, "frozen")["unlabeled_case_ids"] == [cid]
     with pytest.raises(ValueError, match="binding"):
         assess(cases, mapping, labels, "different")
@@ -87,6 +88,10 @@ def test_physical_render_lineage_and_tampered_text(tmp_path):
     result = render_inventory(contract, metadata, files)
     assert result["formats"]["srt"]["state"] == "physical_events_reconciled"
     assert result["formats"]["ass"]["event_count"] == 1
+    forged = deepcopy(metadata)
+    forged["srt_cue_lineage"][0]["text"] = "Bye."
+    with pytest.raises(ValueError, match="selected-text conservation"):
+        render_inventory(contract, forged, {**files, "srt": files["srt"].replace(b"Hello.", b"Bye.")})
     with pytest.raises(ValueError, match="Physical subtitle"):
         render_inventory(contract, metadata, {**files, "srt": files["srt"].replace(b"Hello.", b"Bye.")})
 

@@ -33,6 +33,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.datastructures import Headers, URL
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.formparsers import MultiPartException
 
 from nvidia_transcribe.media import MediaInspectionError, inspect_audio_streams
 from nvidia_transcribe.contract import normalize_language_code
@@ -88,6 +89,9 @@ class StudioRequestGuard:
         if (scope["type"] == "http" and scope["method"] == "POST"
                 and scope["path"] == "/api/media/upload"):
             lengths = Headers(scope=scope).getlist("content-length")
+            if not lengths:
+                await JSONResponse({"detail": "Upload requires Content-Length."}, status_code=411)(scope, receive, send)
+                return
             if lengths:
                 if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdecimal():
                     await JSONResponse({"detail": "Invalid upload length."}, status_code=400)(scope, receive, send)
@@ -95,6 +99,23 @@ class StudioRequestGuard:
                 if len(lengths[0]) > 20 or int(lengths[0]) > MAX_UPLOAD_ENVELOPE_BYTES:
                     await JSONResponse({"detail": "Media upload envelope exceeds limit."}, status_code=413)(scope, receive, send)
                     return
+            declared = int(lengths[0])
+            upstream_receive = receive
+            consumed = 0
+
+            async def bounded_receive():
+                nonlocal consumed
+                message = await upstream_receive()
+                if message["type"] == "http.request":
+                    consumed += len(message.get("body", b""))
+                    if consumed > declared or consumed > MAX_UPLOAD_ENVELOPE_BYTES:
+                        # The multipart parser handles this exception and closes
+                        # its partially spooled files on parse failure.
+                        raise MultiPartException("Upload body exceeds declared envelope.")
+                    if not message.get("more_body", False) and consumed != declared:
+                        raise MultiPartException("Upload body length differs from declared envelope.")
+                return message
+            receive = bounded_receive
         await self.app(scope, receive, send)
 
 

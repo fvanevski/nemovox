@@ -174,23 +174,30 @@ def physical_events(data, fmt):
             if len(lines) < 3 or lines[0] != str(index):
                 raise ValueError("Malformed physical SRT")
             start, end = lines[1].split(" --> ")
-            events.append((start, end, None, None, " ".join(" ".join(lines[2:]).split())))
+            events.append((start, end, None, None, None, None, " ".join(" ".join(lines[2:]).split())))
         return events
     events = []
     for line in content.splitlines():
         if not line.startswith("Dialogue: "):
             continue
-        layer, start, end, style, _, _, _, _, _, text = line[10:].split(",", 9)
+        layer, start, end, style, speaker, _, _, _, _, text = line[10:].split(",", 9)
         position = re.match(r"^\{\\an5\\pos\((\d+),(\d+)\)\}", text)
         if position:
             text = text[position.end():]
         # Invert only the renderer's escape vocabulary; preserve literal backslashes.
         text = re.sub(r"\\(\\|N|\{|\})", lambda m: " " if m[1] == "N" else m[1], text)
-        events.append((start, end, int(layer), style, " ".join(text.split())))
+        events.append((start, end, int(layer), style, speaker,
+                       [int(position[1]), int(position[2])] if position else None, " ".join(text.split())))
     return events
 
 
-def render_inventory(contract, metadata, files):
+def display_tokens(row):
+    # Match only the renderer's actual whitespace and quote normalization.
+    return subtitles._select_utterance_display_text(row).translate(
+        str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})).split()
+
+
+def render_inventory(contract, metadata, files, *, contract_sha256=None):
     """Reconcile each emitted physical event with the metadata's owner lineage.
 
     Ordinary metadata does not hash the original contract or physical files.
@@ -208,6 +215,17 @@ def render_inventory(contract, metadata, files):
     else:
         state = "ordinary_render"
     rows = {connected_units.uid(r): r for r in contract["utterances"]}
+    if len(rows) != len(contract["utterances"]):
+        raise ValueError("Duplicate render occurrence")
+    if state == "salvage_review_failed":
+        receipt = metadata["salvage_render_receipt"]
+        if (receipt["schema"] != "nemovox-failed-review-render/v1"
+                or receipt["translated_contract_sha256"] != contract_sha256
+                or (contract.get("translation_review") or {}).get("status") != "completed_with_errors"):
+            raise ValueError("Invalid salvage render contract binding")
+        for fmt, data in files.items():
+            if receipt["outputs"][fmt]["sha256"] != hashlib.sha256(data).hexdigest():
+                raise ValueError("Salvage physical output digest mismatch")
     result = {}
     if metadata["subtitles"]["total_input_utterances"] != len(rows):
         raise ValueError("Render occurrence count mismatch")
@@ -224,8 +242,16 @@ def render_inventory(contract, metadata, files):
             uid = item["occurrence_id"]
             if uid not in rows or uid not in item["display_occurrence_ids"]:
                 raise ValueError("Unbound render occurrence")
-            if item["effective_event_interval"] != connected_units.interval(rows[uid]):
+            row = rows[uid]
+            if item["effective_event_interval"] != connected_units.interval(row):
                 raise ValueError("Render occurrence interval mismatch")
+            source_lineage = row.get("source_lineage") or {}
+            if source_lineage.get("policy") == "source-recovery/v1":
+                if (item.get("source_interpretation") != source_lineage
+                        or item["actual_event_interval"] != source_lineage.get("native_interval")):
+                    raise ValueError("Render source interpretation mismatch")
+            elif item["actual_event_interval"] != connected_units.interval(row):
+                raise ValueError("Render native interval mismatch")
             unit = rows[uid].get("translation_unit")
             if unit and (item["translation_unit_id"] != unit["unit_id"]
                          or item["unit_occurrence_ids"] != [r["id"] for r in unit["constituents"]]):
@@ -233,14 +259,50 @@ def render_inventory(contract, metadata, files):
             groups.setdefault(item["display_event_id"], []).append(item)
         expected = []
         dispositions = Counter()
-        for event_id, members in groups.items():
+        tokens_by_owner = {uid: [] for uid in rows}
+        for event_id, members in sorted(groups.items()):
+            if type(event_id) is not int or event_id < 0:
+                raise ValueError("Invalid physical event identity")
             first = members[0]
             ids = first["display_occurrence_ids"]
             if len(ids) != len(set(ids)) or set(ids) != {r["occurrence_id"] for r in members} or len(ids) != len(members):
                 raise ValueError("Incomplete physical event ownership")
-            shared = ("display_occurrence_ids", "disposition", "display_interval", "lane", "text", "ass_position")
-            if any(any(r[k] != first[k] for k in shared) for r in members):
+            shared = ("display_occurrence_ids", "disposition", "display_interval", "lane", "text", "ass_position",
+                      "display_text_segments", "display_anchor_occurrence_id")
+            if any(any(r.get(k) != first.get(k) for k in shared) for r in members):
                 raise ValueError("Conflicting physical event lineage")
+            text = first["text"].split()
+            segments = first.get("display_text_segments")
+            if segments:
+                if [s["occurrence_id"] for s in segments] != ids:
+                    raise ValueError("Redistributed token owner mismatch")
+                combined = []
+                for segment in segments:
+                    uid = segment["occurrence_id"]
+                    lo, hi = segment["token_start"], segment["token_end"]
+                    original = display_tokens(rows[uid])
+                    if (type(lo) is not int or type(hi) is not int or not 0 <= lo < hi <= len(original)
+                            or lo != len(tokens_by_owner[uid]) or segment["text"].split() != original[lo:hi]):
+                        raise ValueError("Redistributed token range mismatch")
+                    tokens_by_owner[uid].extend(original[lo:hi])
+                    combined.extend(original[lo:hi])
+                if combined != text:
+                    raise ValueError("Redistributed display text mismatch")
+            elif len(ids) == 1:
+                tokens_by_owner[ids[0]].extend(text)
+            else:
+                # Co-display is allowed only for a complete proven joint unit.
+                unit = rows[ids[0]].get("translation_unit")
+                if (not unit or unit.get("selection") != "jointly_adjudicated"
+                        or any(rows[uid].get("translation_unit") != unit for uid in ids)):
+                    raise ValueError("Unbound grouped display allocation")
+                combined = []
+                for uid in ids:
+                    tokens = display_tokens(rows[uid])
+                    tokens_by_owner[uid].extend(tokens)
+                    combined.extend(tokens)
+                if combined != text:
+                    raise ValueError("Grouped display text mismatch")
             disposition = first["disposition"]
             if disposition not in ("displayed", "overflow", "unrenderable"):
                 raise ValueError("Unknown render disposition")
@@ -255,7 +317,18 @@ def render_inventory(contract, metadata, files):
             stamp = subtitles._srt_timestamp if fmt == "srt" else subtitles._ass_timestamp
             lane = first["lane"]
             style = None if fmt == "srt" else ("Main" if first["ass_position"] is not None or lane == 0 else "Top" if lane == 1 else "TopAlt")
-            expected.append((start, event_id, (stamp(start), stamp(end), lane, style, " ".join(first["text"].split()))))
+            speakers = {str(rows[uid].get("speaker_id") or rows[uid].get("global_speaker_id") or "SPK_UNK") for uid in ids}
+            if len(speakers) != 1:
+                raise ValueError("Conflicting physical speaker allocation")
+            speaker = next(iter(speakers)) if fmt == "ass" else None
+            expected.append((start, event_id, (stamp(start), stamp(end), lane, style, speaker,
+                                               first["ass_position"], " ".join(first["text"].split()))))
+        for uid, row in rows.items():
+            suppressed = any(row.get(k) for k in ("merged_into", "fragment_suppressed", "overlay_suppressed",
+                                                  "suppressed_duplicate_of"))
+            expected_tokens = [] if suppressed else display_tokens(row)
+            if tokens_by_owner[uid] != expected_tokens:
+                raise ValueError("Render selected-text conservation mismatch")
         expected.sort(key=lambda x: (x[0], x[1]))
         if len(expected) != metadata["subtitles"][fmt + "_displayed_cues"]:
             raise ValueError("Physical event count mismatch")
@@ -300,7 +373,7 @@ def occurrence_projection(contract, comparison):
 
 def make_cases(contract, comparison):
     """Separate alternatives/source from model findings and selection.
-    
+
     Stable blinded A/B ordering is for assessor convenience, not a proof that
     the assessor was independent or previously unexposed.
     """
@@ -315,9 +388,15 @@ def make_cases(contract, comparison):
                                   "speaker_id": r["speaker_id"], "start": r["source_start"], "end": r["source_end"]}
                                  for r in allocation],
                       "A": [r[order[0]] for r in allocation], "B": [r[order[1]] for r in allocation]})
+        chosen = [r["selected"] for r in allocation]
+        primary = [r["primary"] for r in allocation]
+        proposal = [r["proposal"].strip() for r in allocation]
+        actual = "primary" if chosen == primary else "proposal" if chosen == proposal else "unresolved"
+        if case_id in mapping:
+            raise ValueError("Duplicate assessment decision identity")
         mapping[case_id] = {"A": order[0], "B": order[1], "owner": decision["owner"],
                             "request_sha256": decision["request_sha256"],
-                            "policy": choice_screen(decision)}
+                            "actual_selection": actual, "policy": choice_screen(decision)}
     return {"schema": CASE_SCHEMA, "cases": cases}, mapping
 
 
@@ -331,7 +410,9 @@ def assess(cases, mapping, labels, cases_sha256):
         raise ValueError("Case mapping mismatch")
     seen = set()
     counts = Counter()
+    policy_counts = Counter()
     results = []
+    severity = {"adequate": 0, "material_defect": 1, "critical_defect": 2}
     for label in labels["labels"]:
         cid = label["case_id"]
         if cid not in mapping or cid in seen:
@@ -348,17 +429,37 @@ def assess(cases, mapping, labels, cases_sha256):
         choices = mapping[cid]
         grades = {choices[k]: label[k] for k in ("A", "B")}
         counts[(label["exposure"], label["first_demonstrated_boundary"])] += 1
-        results.append({"case_id": cid, "grades": grades, "policy": choices["policy"], "label": label})
+        def grade_effect(choice):
+            if (label["source_assessment"] != "supported"
+                    or any(g not in severity for g in grades.values())):
+                return "unassessed"
+            if choice == "repair_candidate":
+                return "repair_unassessed"
+            if choice == "unresolved":
+                return "unresolved_selection"
+            selected_grade = grades["primary" if choice in ("original", "primary") else "proposal"]
+            delta = severity[grades["primary"]] - severity[selected_grade]
+            return "improvement" if delta > 0 else "regression" if delta < 0 else "neutral"
+        effects = {k: grade_effect(v) for k, v in {
+            "strict_dominance": choices["policy"]["strict_dominance"],
+            "meaning_priority_screen": choices["policy"]["meaning_priority_screen"],
+            "actual_selection": choices["actual_selection"]}.items()}
+        for policy, outcome in effects.items():
+            policy_counts[(label["exposure"], policy, outcome)] += 1
+        results.append({"case_id": cid, "grades": grades, "policy": choices["policy"],
+                        "actual_selection": choices["actual_selection"], "effects": effects, "label": label})
     return {"schema": "nemovox-private-assessment-summary/v1", "labeled": len(seen),
             "unlabeled_case_ids": sorted(set(ids) - seen), "results": results,
             "boundary_counts": [{"exposure": e, "boundary": b, "count": n}
                                 for (e, b), n in sorted(counts.items())],
+            "policy_effect_counts": [{"exposure": x, "policy": p, "effect": f, "count": n}
+                                     for (x, p, f), n in sorted(policy_counts.items())],
             "scope": "assessor_reported_not_independently_authenticated_truth"}
 
 
 def private_bundle(output, documents, originals):
     """Write only explicit files to a new private directory, with exact manifest.
-    
+
     No media, model assets or directory recursion. No overwrite, no Git tree
     destinations. A failed write leaves no successful manifest.
     """
@@ -404,7 +505,8 @@ def export_foundation(args):
     comparison = replay_comparisons(contract, checkpoint)
     mt_report = mt_inventory(contract, json.loads(inputs["mt_checkpoint"]) if inputs["mt_checkpoint"] is not None else None)
     render = render_inventory(contract, json.loads(inputs["metadata"]) if inputs["metadata"] is not None else None,
-                              {k: inputs[k] for k in ("srt", "ass") if inputs[k] is not None})
+                              {k: inputs[k] for k in ("srt", "ass") if inputs[k] is not None},
+                              contract_sha256=hashlib.sha256(inputs["contract"]).hexdigest())
     cases, mapping = make_cases(contract, comparison)
     occurrences = occurrence_projection(contract, comparison)
     report = {"schema": SCHEMA, "source_language": contract["source_language"],

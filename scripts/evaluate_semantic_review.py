@@ -174,8 +174,7 @@ def request_audit(checkpoint, selected_ids):
                 raise ValueError("Review request digest mismatch in audit")
             payload = json.loads(request["messages"][-1]["content"])
             attempted.update(t["utterance_id"] for t in payload.get("target_utterances", []))
-            if (request["stage"] in ("comparison", "comparison_recovery") and "ordered_passage" in payload
-                    and request["schema"]):
+            if request["stage"] in ("comparison", "comparison_recovery") and "ordered_passage" in payload:
                 # Context-only rows are not verdict owners. Use the production
                 # ownership contract, including failed comparison responses.
                 _, _, members = comparison_ownership(payload, request["schema"])

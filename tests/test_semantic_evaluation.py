@@ -85,7 +85,9 @@ def test_request_audit_preserves_real_request_and_omits_full_dialogue(tmp_path):
     from review_fakes import assessment
     response=[{"finish_reason":"stop","message":{"content":
         json.dumps({"decisions":{"d01":assessment("proposal", "Preserves condition.")}})}}]
-    key=progress.request(record,"comparison",messages,{},{"choices":response})
+    from nvidia_transcribe.review_execution import keyed_schema
+    _, schema = keyed_schema(["a"])
+    key=progress.request(record,"comparison",messages,schema,{"choices":response})
     progress.entries(record,{"a":{"comparison_request_sha256":key}})
     audit=request_audit(cp,{"a"})
     assert audit["missing_entry_ids"]==[] and audit["projection_only"]

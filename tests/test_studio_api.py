@@ -964,3 +964,12 @@ def test_upload_malformed_declared_length(client):
     response = c.post("/api/media/upload", content=b"x", headers={"Content-Length": "-1"})
     assert response.status_code == 400
     assert list(settings.upload_root.iterdir()) == []
+
+
+def test_upload_understated_body_rejected_before_copy(client):
+    c, _, _, settings = client
+    # The ASGI test transport can deliberately supply a mismatched header.
+    response = c.post("/api/media/upload", headers={"Content-Length": "1"},
+                      files={"media_file": ("clip.webm", b"synthetic media", "video/webm")})
+    assert response.status_code == 400
+    assert list(settings.upload_root.iterdir()) == []

@@ -28,10 +28,10 @@ This first projection reconstructs final-contract-bound comparator decisions usi
 ## Remaining foundation work
 
 - Independently execute and qualify the deterministic workflow and security tests, including all API consumers; separately evaluate aggregate upload/body and downloader redirect/DNS admission boundaries. No storage deletion.
-- Extend the projection against actual native translated contracts and MT/render receipts, bind actual owner/attempt identities, validate missing/deferred/failed states, retain original private evidence with manifest and checksums, and add regression coverage for malformed or incomplete contracts.
-- Reuse the existing frozen-case driver for future inference experiments, isolate policy replay from new comparative judgments, and define separate independent source-relative assessment records with no reference leakage.
+- Qualify the implemented full foundation bundle against retained actual native translated contracts and MT/render receipts, including owner/attempt identity, missing/deferred/failed accounting, private originals and manifest checksums; remedy demonstrated defects centrally.
+- Qualify the separate assessment cases/label reconciliation and fixed-findings diagnostic screen. Reuse the existing frozen-case driver for future inference experiments; do not release new scored inference in #65.
 - Recover retained private FR/JA/ZH cases and derive bounded future issue scope from actual failure attribution. Historical cases diagnose; independent novel cases qualify future defaults.
-- Document model-specific runtime smoke prerequisites and commands; do not load models/download weights or change services merely to qualify offline replay.
+- Keep runtime smoke separate from offline replay. Use the worker-specific prospective qualification contract below when a later authorized change actually requires fresh inference.
 
 No new scored inference, merge, deployment, deletion or default promotion is authorized by this foundation work.
 
@@ -67,4 +67,26 @@ The meaning-priority screen reuses the same stored validated findings, assumes a
 
 ## Security disposition
 
-Host and browser mutation controls precede route/body admission. Declared multipart request envelope above the file cap plus 1 MiB is rejected before parsing; the route independently caps actual copied media bytes. This does not yet bound unknown-length/chunked multipart parser spool, concurrent authorized local uploads, or aggregate retained storage. No automatic cleanup or storage quota is authorized. Native local clients remain trusted and must send the guard header. URL checks validate the initial public address and correct scheme-default port; yt-dlp can still re-resolve, redirect, or acquire extractor-dependent destinations. Egress enforcement for every downloader connection requires an explicit network isolation/transport design and is a separate residual, not fixed by the browser guard. Do not claim safe LAN/public access. Preserve remote media support; no speculative disabling of an existing feature.
+Host and browser mutation controls precede route/body admission. Declared multipart request envelope above the file cap plus 1 MiB is rejected before parsing; the route independently caps actual copied media bytes. Uploads without Content-Length receive 411, and received multipart bytes must match the declared bounded envelope before parsing succeeds; malformed/understated bodies are rejected. This deliberately excludes unknown-length/chunked upload clients. Concurrent authorized local uploads and aggregate retained storage remain separate limits. No automatic cleanup or storage quota is authorized. Native local clients remain trusted and must send the guard header. URL checks validate the initial public address and correct scheme-default port; yt-dlp can still re-resolve, redirect, or acquire extractor-dependent destinations. Egress enforcement for every downloader connection requires an explicit network isolation/transport design and is a separate residual, not fixed by the browser guard. Do not claim safe LAN/public access. Preserve remote media support; no speculative disabling of an existing feature.
+
+
+## Runtime smoke tier (prospective, separate from this offline qualification)
+
+The foundation does not change model execution. Reuse the existing admitted deployment evidence at its actual identity; no fresh GPU campaign is required to prove the offline exporter. Future execution releases must explicitly identify a fresh source revision, native interpreter/import origins, registry/lifecycle configuration digests, private output root, actual admitted model files/runtime, frozen representative media/contract hashes and language, and bounded timeout/cost before work. Use the normal pipeline and existing selected-model ownership controls, not a parallel smoke launcher. No implicit downloads, external service mutation or raw public evidence.
+
+| Role | Representative admission and exercise | Required native evidence |
+|---|---|---|
+| MOSS recording | Actual supported short audio with explicit spoken language through normal process-media; no invented windows or timestamps | Native source ledger, event/speaker/timing status, request/response and recording hash, actual worker and release |
+| Hy-MT3 primary | FR/JA/ZH admitted selected specialist rows; include an eligible connected hypothesis | Current request/row/batch receipts, native finish/state and cache counters, actual GPU ownership/release |
+| PLaMo fallback | Only a genuinely failed required primary owner in the normal route, or isolated explicitly designated specialist capability test | Exact failed primary and bounded fallback native receipts; no artificial production failure or silent repeat |
+| Basalt native text | Actual keyed proposal/comparison under selected bounded controls | Complete structured ownership, native terminal/usage/attempt, actual runtime/config/pack, no unresolved intent, owned release |
+| Basalt visual / optional acoustic | An admitted media-bound observation only where configured and justified | Exact crop/frame identity, observed versus unavailable evidence, terminal receipt, no unsupported source change |
+| Offline delivery | Same selected native contract via ordinary rerender and emitted SRT/ASS | No acquisition/inference, retained source/MT/review, physical lineage and output receipts |
+
+Read the current README, CLI help and lifecycle/resource contracts at the execution identity to select the normal supported command/flags; use separate project and Studio interpreters where required. An unavailable role or missing actual input is BLOCKED, not a synthetic PASS. Test fake protocol and ownership negatives through CPU tests; native smoke does not establish linguistic accuracy, and model-backed experiments require separately frozen independent controls.
+
+## Baseline assessment and issue-generation outputs
+
+For each retained recording, report original execution identity and artifact coverage; language and actual occurrence/owner denominators; compared, deferred, failed, not-required and not-established occurrence counts; required vs connected native MT state by adapter; physical emitted/overflow/unrenderable counts; model findings and selected outcomes; independently supplied assessment labels, exposure and materiality. The separate assessment summary distinguishes strict comparator choice, diagnostic meaning-priority choice, and actual selected allocation using ordinal source-relative labels; unknown/uncertain source and ungraded repairs are not scored. This is a bounded decision-level screen, not integrated counterfactual delivery, independent truth certification or population estimate. Uncompared occurrences remain in the evidence projection for separate residual review; do not infer proposal adequacy from their absence in the A/B cases.
+
+Classify the earliest demonstrated failure using original evidence; preserve competing explanations and unresolved cases. Derive a future issue only when the affected boundary and intervention have evidence support, prospective controls, meaningful acceptance and cost/stop bounds. Aggregate by recording and language rather than pretending neighboring decisions are IID. No automatic issue creation, tuning or promotion from counts alone.
