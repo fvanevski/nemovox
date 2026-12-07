@@ -84,10 +84,15 @@ promotion. See CONFIGURATION.md and SEMANTIC_CONTROLS.md. Declared context is bo
 
 An owned Qwen4 stage receipt distinguishes verified release from the managed
 caller's exit: `stage_completed` means the managed body returned normally
-(or explicitly released the endpoint before another resource stage). It is
-not the translation-review semantic result; that remains in the review
+(or explicitly released the endpoint before another resource stage) without
+a terminal review error marked for that session. Required review errors caught
+by the canonical review loop mark the active owned session failed before any
+later resource switch; the failed translation contract is still published.
+The marker is sticky only for that session, not subsequent acquisitions.
+Recovered attempts and admitted deferred outcomes do not themselves mark a
+terminal review error. The overall semantic result remains in the review
 summary. Exceptions and cancellation propagate into the owned session, with
 release still required and `stage_completed=false` when release is verified.
-Private scratch is removed only after a normal body exit and verified
-release/installation identity; retain it on interrupted execution or
-unverified cleanup for owner-local diagnosis. No request logs are exported.
+Private scratch is removed only after a normal, unmarked body exit and verified
+release/installation identity; retain it on terminal review error, interrupted
+execution or unverified cleanup for owner-local diagnosis. No request logs are exported.

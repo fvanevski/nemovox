@@ -180,6 +180,8 @@ def test_snapshot_declared_context_limit(tmp_path):
 
 @pytest.mark.parametrize("outcome", [
     "normal", "explicit_close", "request_failure", "body_failure", "cancelled", "release_failure",
+    "pipeline_request_failure", "pipeline_invalid_response", "pipeline_success",
+    "failed_then_reacquired",
 ])
 def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
         tmp_path, monkeypatch, outcome):
@@ -188,9 +190,15 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
     from nvidia_transcribe import ninfer_messages_client, resource_lifecycle, specialist_runtime
 
     resource, _, _, _ = installation(tmp_path)
-    root = tmp_path / "owned-scratch"
-    root.mkdir(mode=0o700)
+    root = tmp_path / "owned-scratch-0"
+    roots = []
     state = {"active": False}
+
+    def scratch(kind):
+        path = tmp_path / f"owned-scratch-{len(roots)}"
+        path.mkdir(mode=0o700)
+        roots.append(path)
+        return path
     events = []
 
     class FakeUnit:
@@ -246,12 +254,26 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
             assert kwargs["owned_local_model"] is True
 
         def complete(self, **kwargs):
-            (root / "requests-private.jsonl").write_text("synthetic request\n")
-            if outcome == "request_failure":
+            (roots[-1] / "requests-private.jsonl").write_text("synthetic request\n")
+            if (outcome in ("request_failure", "pipeline_request_failure")
+                    or (outcome == "failed_then_reacquired" and len(roots) == 1)):
                 raise RuntimeError("synthetic request failure")
+            if outcome == "pipeline_success":
+                import json
+                payload = json.loads(kwargs["messages"][-1]["content"])
+                items = [{
+                    "utterance_id": target["utterance_id"],
+                    "corrected_text": "Hello.",
+                    "reason": "source evidence",
+                    "discourse_terms": [],
+                    "evidence_request": {"kind": "none", "reference_id": "",
+                                         "question": "", "reason": "text sufficient", "focus": "none"},
+                } for target in payload["target_utterances"]]
+                return {"choices": [{"finish_reason": "stop",
+                                     "message": {"content": json.dumps({"reviews": items})}}]}
             return {"choices": []}
 
-    monkeypatch.setattr(specialist_runtime, "scratch", lambda kind: root)
+    monkeypatch.setattr(specialist_runtime, "scratch", scratch)
     monkeypatch.setattr(specialist_runtime, "OwnedUnit", FakeUnit)
     monkeypatch.setattr(specialist_runtime, "SampledGPU", FakeSampler)
     monkeypatch.setattr(specialist_runtime, "listeners", lambda port: ["owned"] if state["active"] else [])
@@ -259,6 +281,82 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
     monkeypatch.setattr(ninfer_messages_client, "NInferMessagesTextClient", FakeClient)
     manager = resource_lifecycle.ModelLifecycle(lock_path=tmp_path / "lease")
     monkeypatch.setattr(manager, "_lock", lambda: nullcontext())
+
+    if outcome.startswith("pipeline_") or outcome == "failed_then_reacquired":
+        import json
+        from nvidia_transcribe import subtitle_pipeline as pipeline
+        from nvidia_transcribe.moss_recording import build_native_recording
+        from nvidia_transcribe.translation_review import (
+            TranslationReviewConfig, review_translated_utterances,
+        )
+        from specialist_fakes import install_mt, resources
+
+        recording = build_native_recording({"path": "clip.wav"}, "zh", {"model": "local"},
+            {"text": "[1][S01]你好。[2]", "generated_tokens": 120, "max_new_tokens": 4096,
+             "prompt_len": 200, "max_input_tokens": 131072}, 30.0, "audio")
+        assert len(recording["utterances"]) == 1
+        row = recording["utterances"][0]
+        cfg = TranslationReviewConfig(profile="balanced", wire_protocol="ninfer_messages",
+            thinking_budget=2048, reasoning_effort="xhigh", max_tokens=4096)
+
+        if outcome == "failed_then_reacquired":
+            with resource_lifecycle.managed_text_client(
+                    manager, resource, wire_protocol="ninfer_messages") as client:
+                reviewed, summary = review_translated_utterances(
+                    [{**row, "translated_text": "Hello.", "machine_translated_text": "Hello."}],
+                    source_language="zh", config=cfg, text_client=client)
+                assert summary["status"] == "completed_with_errors"
+                assert reviewed[0]["translated_text"] == "Hello."
+                client.close()  # the actual resource-switch boundary
+                assert manager.selected_stages[0]["stage_completed"] is False
+                assert (root / "requests-private.jsonl").is_file()
+                assert client.complete(messages=[]) == {"choices": []}
+            assert events == ["start", "release", "finalize"] * 2
+            assert [stage["stage_completed"] for stage in manager.selected_stages] == [False, True]
+            assert all(stage["gpu_restored"] for stage in manager.selected_stages)
+            assert not state["active"]
+            assert (root / "selected.toml").is_file()
+            assert not roots[1].exists()
+            return
+
+        # Exercise the real subtitle pipeline, including actual specialist MT
+        # receipt validation, required review failure publication, and cleanup.
+        raw = tmp_path / "recording.contract.json"
+        raw.write_text(json.dumps(recording), encoding="utf-8")
+        calls = install_mt(monkeypatch, {row["id"]: "Hello."})
+        bindings = resources()
+        bindings.update(translation_review=resource, visual_inspection=resource)
+        outdir = tmp_path / "job"
+        args = dict(recording_contract_path=raw, output_dir=outdir,
+                    config=pipeline.SubtitlePipelineConfig(source_quality="off",
+                        review_evidence="off", translation_review=cfg),
+                    lifecycle=manager, lifecycle_resources=bindings)
+        if outcome == "pipeline_success":
+            pipeline.generate_subtitles(**args)
+            assert not root.exists()
+            expected_completed = True
+        else:
+            with pytest.raises(RuntimeError, match="Required contextual English review did not complete"):
+                pipeline.generate_subtitles(**args)
+            assert (root / "selected.toml").is_file()
+            assert (root / "requests-private.jsonl").is_file()
+            assert not (outdir / "subtitles.metadata.json").exists()
+            expected_completed = False
+        translated = json.loads((outdir / "translated.contract.json").read_text())
+        summary = translated["translation_review"]
+        assert summary["status"] == ("completed" if expected_completed else "completed_with_errors")
+        assert summary["owned_selected_stages"] == manager.selected_stages
+        assert translated["utterances"][0]["machine_translated_text"] == "Hello."
+        assert translated["utterances"][0]["translated_text"] == "Hello."
+        assert not (outdir / "translation.incomplete.json").exists()
+        assert len(calls) == 1
+        assert events == ["start", "release", "finalize"]
+        assert not state["active"]
+        assert len(manager.selected_stages) == 1
+        receipt = manager.selected_stages[0]
+        assert receipt["gpu_restored"] is True and receipt["ready"] is True
+        assert receipt["stage_completed"] is expected_completed
+        return
 
     def run():
         with resource_lifecycle.managed_text_client(

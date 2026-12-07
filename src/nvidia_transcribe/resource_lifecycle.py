@@ -542,6 +542,15 @@ class _DeferredTextClient:
         if self._guard is not None:self._guard()
         return response
 
+    def mark_review_failed(self) -> None:
+        """Record a terminal review error caught by the canonical review loop.
+
+        Only the current owned session is affected. No resource acquisition,
+        exception injection, or carryover to a subsequent session.
+        """
+        if self.qwen_snapshot is not None and self._guard is not None:
+            self._guard.mark_failed()
+
     def close(self, exc_type=None, exc=None, traceback=None) -> None:
         if self._scope is not None:
             scope, self._scope = self._scope, None

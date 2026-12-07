@@ -157,6 +157,20 @@ def _health():
     m=get("/v1/models")
     return isinstance(m,dict) and [row.get("id") for row in m.get("data",[]) if isinstance(row,dict)]==["chat"]
 
+class _OwnedReviewGuard:
+    """Callable ownership check plus a sticky, session-local failure outcome."""
+
+    def __init__(self, check):
+        self._check = check
+        self.failed = False
+
+    def __call__(self):
+        self._check()
+
+    def mark_failed(self):
+        self.failed = True
+
+
 @contextmanager
 def qwen4_session(resource,lifecycle,snapshot):
     from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
@@ -188,16 +202,19 @@ def qwen4_session(resource,lifecycle,snapshot):
                 time.sleep(.5)
             else:raise ValueError("selected_qwen4_start_timeout")
             startup_s=time.monotonic()-before
-            def guard():
+            def check_owner():
                 sampler.check()
                 try:
                     snapshot.check()
                 except (OSError,ValueError) as exc:
                     raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
                 unit.assert_listener(8001,exe)
+            guard = _OwnedReviewGuard(check_owner)
             guard();requests_started=True
             yield guard
-            ok=True
+            # The canonical review loop can retain primary MT and return a
+            # failed summary instead of raising through this context.
+            ok = not guard.failed
         finally:
             receipt=_cleanup(unit,sampler,root,port=8001)
             try:

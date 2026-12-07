@@ -1255,6 +1255,16 @@ def review_translated_utterances(
         timeout_s=cfg.timeout_s, reasoning_effort=cfg.reasoning_effort,
     )
     errors: list[str] = []
+
+    def record_error(message):
+        errors.append(message)
+        # Required review failures may be caught so the pipeline can publish
+        # the failed contract with primary MT preserved. Mark the affected
+        # owned session before any later batch can explicitly release it.
+        mark_failed = getattr(client, "mark_review_failed", None)
+        if callable(mark_failed):
+            mark_failed()
+
     blocked_reason: str | None = None
     calls = hits = changed_count = reviewed_count = rejected_polarity = 0
     comparative_calls = comparative_rejections = 0
@@ -1906,7 +1916,7 @@ def review_translated_utterances(
                     # Do not repeatedly attempt a blocked model acquisition on
                     # subsequent batches. Still preserve all original primary MT.
                     blocked_reason = exc.status
-                errors.append(f"batch[{start}:{end}]:{type(exc).__name__}:{exc}")
+                record_error(f"batch[{start}:{end}]:{type(exc).__name__}:{exc}")
                 for i in range(start, end):
                     out[i]["translation_review_status"] = "review_error_preserved_machine_translation"
                 continue
@@ -1960,7 +1970,7 @@ def review_translated_utterances(
                     or not isinstance(item.get("reason"), str)
                     or (not candidate.strip() and bool(original.strip()))
                     or changed != (candidate.strip() != original.strip())):
-                errors.append(f"invalid_review:{uid}")
+                record_error(f"invalid_review:{uid}")
                 out[i]["translation_review_status"] = "review_invalid_preserved_machine_translation"
                 valid_for_cache = False
                 continue
@@ -1991,7 +2001,7 @@ def review_translated_utterances(
                         or comparison.get("choice") not in ("original", "proposal")
                         or not isinstance(comparison.get("reason"), str)
                         or not comparison["reason"].strip()):
-                    errors.append(f"invalid_comparative_review:{uid}")
+                    record_error(f"invalid_comparative_review:{uid}")
                     valid_for_cache = False
                     out[i]["translation_review_status"] = "review_invalid_preserved_machine_translation"
                     continue
