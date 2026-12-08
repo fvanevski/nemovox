@@ -54,3 +54,7 @@ Native libass measures rendered text, wrapping, outline and shadow at the presen
 Retained positively known scene boundaries constrain scheduling for SRT and manual ASS as well as automatic ASS. Only acquisition of new picture samples is specific to automatic ASS. Per-format lineage and counts refer to emitted formats; a hypothetical unrequested track is not an output.
 
 For the complete supported control inventory, opt-in dependencies and fixed policies see [application architecture](../ARCHITECTURE.md). The #62 baseline deployment is accepted; #67 successor activation is pending: [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).
+
+### Delivery controls
+
+Studio exposes existing source-quality, adaptive evidence and review context controls and bounded render settings (line width/count, dwell, target CPS, raised margin and opaque box). Defaults remain unchanged. CLI --target-cps selects the same renderer parameter. Alternate presentation settings are not proof of improved readability; compare on frozen selected contracts. Offline rerender bypasses model registry and lifecycle resolution while retaining the canonical rendering pipeline.

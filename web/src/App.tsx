@@ -12,6 +12,7 @@ import {
 import { studio, secondsLabel, type Cue, type Glossary, type Job, type JobOptions, type JobRequest, type MediaKind, type Step, type TaskKind } from "./api";
 import { TRANSLATION_REVIEW, LOCALIZATION_STYLES, hasAudioIndex, normalizeAudioIndex, streamLabel, isEnglishSourceToEnglish, INITIAL_OPTIONS } from "./config-options";
 import { ExplainedSelect } from "./ExplainedSelect";
+import { RenderControls, ReviewPanel } from "./ReviewPanel";
 import { emptySource, sourceForSubmission, uploadResponseIsCurrent, type SourceMethod } from "./source-selection";
 import { mediaPreviewState, resultQueryKey } from "./job-display";
 import { availableArtifacts, selectedArtifacts, type ExportArtifactType } from "./export-options";
@@ -545,6 +546,15 @@ export default function App() {
                 <Field title="English translation review"><ExplainedSelect label="English translation review"
                   value={options.translation_review} items={TRANSLATION_REVIEW}
                   onChange={v => option("translation_review", v as JobOptions["translation_review"])}/></Field>
+                <Field title="Source quality"><Select value={options.source_quality ?? "auto"} onChange={v => option("source_quality", v as JobOptions["source_quality"])}>
+                  <option value="auto">Automatic when configured</option><option value="off">Off</option><option value="on">Explicit acoustic assessment</option>
+                </Select></Field>
+                <Field title="Adaptive review evidence"><Select value={options.review_evidence ?? "auto"} onChange={v => option("review_evidence", v as JobOptions["review_evidence"])}>
+                  <option value="auto">Automatic when applicable</option><option value="off">Off</option>
+                </Select></Field>
+                <Field title="Review context"><Select value={options.review_context ?? "bilingual"} onChange={v => option("review_context", v as JobOptions["review_context"])}>
+                  <option value="bilingual">Bilingual</option><option value="english">English</option>
+                </Select></Field>
                 <Field title="Advanced semantic processing" hint="Optional JSON controls for native Qwen4 review. Leave blank for the ordinary default. The server validates dependencies and effective settings.">
                   <textarea aria-label="Semantic processing configuration" rows={6}
                     className="w-full rounded-lg border border-[#344c5f] bg-[#12202d] p-3 font-mono text-xs"
@@ -597,6 +607,8 @@ export default function App() {
               <ChevronRight className={"transition-transform " + (advanced ? "rotate-90" : "")} size={18}/>
             </button>
             {advanced && <div className="mt-6 grid gap-5 border-t border-[#2b3b4c] pt-6 sm:grid-cols-2">
+              {task === "subtitles" && <Field title="Reading and presentation settings"><RenderControls options={options}
+                change={patch => setOptions(p => ({...p,...patch}))}/></Field>}
               {task === "subtitles" && <Field title="Maximum ASS speaker lanes"><Select value={options.ass_max_lanes} onChange={v => option("ass_max_lanes", Number(v) as 2 | 3)}>
                 <option value={2}>Two</option><option value={3}>Three</option>
               </Select></Field>}
@@ -744,6 +756,7 @@ export default function App() {
                 </div>
               </section>
             </div>
+            {currentJob && <ReviewPanel key={currentJob.id} job={currentJob} onJob={j => {setJobId(j.id); setStep("preview");}}/>}
             <div className="flex justify-end"><button className="btn btn-secondary" onClick={() => {setStep("media"); setJobId(null);}}>New task <ChevronRight size={15}/></button></div>
           </>}
         </motion.div></Tabs.Content>

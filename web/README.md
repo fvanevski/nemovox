@@ -26,3 +26,7 @@ PYTHONPATH="$PWD/src" .venv-studio/bin/python -m uvicorn nvidia_transcribe.studi
 ```
 
 Use an existing deployed service rather than a competing server. One Uvicorn worker, local only. Use 127.0.0.1 or localhost in the browser URL. Native API clients must send X-Nemovox-Request: 1 on POSTs; browser requests use the shared API client. Uploads require Content-Length, with a 4 GiB file cap and at most 1 MiB additional multipart envelope. Foreign origins and arbitrary Host headers are rejected. This is not authentication and does not authorize LAN/public exposure. Studio rejects non-off source refinement; generic translation requires review off. Host controls and all CLI flags are not per-job UI options. See [Studio architecture](../docs/gui/ARCHITECTURE.md), [outputs](../docs/gui/STUDIO_OUTPUTS.md) and [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).
+
+### Inspect retained review and render another copy
+
+Open a completed job and select **Inspect review and offline delivery**. Current compatible native checkpoints provide receipt-bound pages of complete comparison allocations. Missing or incompatible evidence is explicit. Choose presentation settings and queue an offline rerender to create a separate job without model inference or modifying the parent. Generated subtitle inventory is read-only; automatic deletion is disabled.

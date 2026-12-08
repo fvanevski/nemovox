@@ -64,3 +64,7 @@ Design aims for a contemporary media workstation, not a generic enterprise dashb
 - Re-encoding entire episodes for browser preview.
 
 Keep GUI/API code focused on local media workflows: the *shared CLI-owned* job lifecycle manager acquires and releases verified Nemovox-owned services and serializes model stages. UI only displays resource status, never mutates systemd services directly.
+
+## Retained review and offline delivery
+
+GET /api/jobs/{id}/review exposes bounded receipt-bound pages of complete current native comparison allocations and explicit unavailable/incompatible states, not raw checkpoints or model diagnostics. The shared canonical replay lives in review_projection.py. POST /api/jobs/{id}/rerender snapshots completed selected English and retained observations into a new owned queue job, invokes the same CLI --re-render path without model resolution or acquisition, and never overwrites the parent. GET /api/jobs/{id}/retention inventories terminal generated SRT/ASS only; no deletion route or automatic policy. Artifact downloads are restricted to listed job outputs. Upload envelopes are serialized per Studio process and admitted against NEMOVOX_STUDIO_UPLOAD_BUDGET (default 32 GiB) and available filesystem capacity; job output aggregate storage remains unbounded. Downloader revalidates initial destination at execution and ignores local yt-dlp config; DNS re-resolution and redirects still require trusted local use, not public-network exposure.

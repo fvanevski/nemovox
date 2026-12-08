@@ -68,3 +68,7 @@ keep their output-directory and inference behavior. See the current
 The optional presentation observations export preserves source-bound picture/caption-region evidence. The ASS preview timeline uses emitted ASS display intervals when native browser rendering is active; SRT fallback uses its own emitted intervals. Placement diagnostics distinguish logical lanes from measured screen positions and explicitly report overflow or unavailable measurement.
 
 For rerendered jobs, preview, artifact listing and export resolve the current render manifest's declared subtitle basenames within the job directory. Older files are left intact but are not substituted for absent or missing current formats. Pre-manifest jobs retain unambiguous single-file fallback without claiming current-format ASS lineage.
+
+### Offline delivery and retention
+
+A completed job can be rerendered into a separate job with explicit render settings and an exact selected-contract digest. The parent is unchanged; original model stages are not repeated. The render metadata records input/output contract digests, observations and emitted file digests. Studio defaults to internal output only. The API supports explicit admitted subtitle export destinations. The retention view lists generated SRT/ASS sizes for terminal jobs only; it does not delete anything or authorize cleanup. Raw review checkpoints are not public artifacts.
