@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 from nvidia_transcribe import ninfer_messages_client as native
 from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes
-from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
+from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal, correlate_native
 from nvidia_transcribe.ninfer_request_log import parse, project
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.model_resources import load_model_resources
@@ -449,7 +449,8 @@ def run_one(client,call,fr_comparison,dest):
              "actual_controls_or_cold_prefill")
         if kwargs["thinking_budget"]==0:
             need(r["model_thinking_tokens"]==0 and r["thinking_control_tokens"]==0
-                 and r["reported_thinking_tokens"]==0,"disabled_thinking_violation")
+                 and r["reported_thinking_tokens"] in (None,0)
+                 and r["thinking_control_applied"] is False,"disabled_thinking_violation")
         row={"receipt":r,"answer_reserve":native.answer_reserve(CAP),
              "observed_budget_reach":kwargs["thinking_budget"]>0
                  and r["model_thinking_tokens"]==kwargs["thinking_budget"],
@@ -473,22 +474,40 @@ def run_one(client,call,fr_comparison,dest):
 
 
 def correlate_session(path,row):
-    logs=log_index(path)
+    """Rehash original LF-inclusive records and reapply the production contract."""
     r=row["receipt"]
+    log_bytes=path.read_bytes()
+    lines=log_bytes.splitlines(keepends=True)
+    need(bool(lines) and all(raw.endswith(b"\n") for raw in lines), "native_log_partial_row")
+    events=[(parse(raw),raw) for raw in lines]
+    need(all(obj.get("artifact_type")=="ninfer_serve_request_log"
+             and obj.get("schema_version")==33
+             and obj.get("server_instance_id")==r["server_instance_id"]
+             and obj.get("event") in ("startup_config","server_start","throughput","request_start","request_done")
+             for obj,_ in events),"native_log_envelope_or_session")
+    startup=[(obj,raw) for obj,raw in events if obj["event"] in ("startup_config","server_start")]
+    need([obj["event"] for obj,_ in startup]==["startup_config","server_start"]
+         and [obj["event"] for obj,_ in events if obj["event"]!="throughput"]==
+             ["startup_config","server_start","request_start","request_done"],
+         "native_log_startup_or_attempt_cardinality")
+    logs=log_index(path)
     need(len(logs)==2 and corroborate(r,logs)=="native_log_correlated","native_log_correlation")
     start,done=logs[r["native_start_sha256"]],logs[r["native_log_sha256"]]
     p=project(start,done,r["response_id"])
-    need(p["http_request_id"]==r["http_request_id"]
-         and (r["thinking_budget_sent"]==0 or p["thinking_budget_request"]==p["thinking_budget_result"]==r["thinking_budget_sent"])
-         and p["requested_output_tokens"]==r["max_tokens"]
-         and p["finish_reason"]==r["native_finish_reason"]
-         and p["constraint"]=={"complete":r["constraint_complete"],"terminated":r["constraint_terminated"]},
-         "native_terminal_control_correlation")
+    raw=(path.parent/"call"/"response.http.json").read_bytes()
+    need(sha(raw)==r["response_sha256"],"retained_http_response_binding")
+    verified=correlate_native(answer=parse(raw),log=p,cap=r["max_tokens"],
+                              budget=r["thinking_budget_sent"],effort=r["reasoning_effort_sent"],
+                              context_limit=r["declared_context_limit"])
+    need(all(r[k]==v for k,v in verified.items()),"native_terminal_control_correlation")
     return {"native_start_sha256":r["native_start_sha256"],"native_done_sha256":r["native_log_sha256"],
-            "native_log_sha256":sha(path.read_bytes()),"native_log_bytes":path.stat().st_size,
+            "native_log_sha256":sha(log_bytes),"native_log_bytes":len(log_bytes),
+            "startup_events":[{"event":obj["event"],"sha256_lf_inclusive":sha(raw)}
+                              for obj,raw in startup],
             "native_request_id":r["native_request_id"],"engine_request_id":r["engine_request_id"],
             "server_instance_id":r["server_instance_id"],"http_request_id":r["http_request_id"],
-            "response_id":r["response_id"],"projection":p}
+            "response_id":r["response_id"],"projection":p,
+            "production_contract_recorrelated":True}
 
 
 def cost_screen(sessions,schedule):
@@ -620,7 +639,9 @@ def execute(plan,resource,snapshot,lock,args,assessments):
             identity=s["result"]["receipt"]["server_instance_id"]
             need(identity not in seen,"fresh_server_identity")
             seen.add(identity)
-            write(dest/"session-summary.json",s)
+            # private_write is exclusive; retain the original summary and publish
+            # the independently checked correlation in a separate immutable file.
+            write(dest/"session-correlation.json",s["correlation"])
         need(admitted==plan["max_posts"]==len(sessions),"campaign_cardinality")
     finally:
         write(out/"campaign-summary.json",{"plan_sha256":args.plan_sha,"sessions":sessions,

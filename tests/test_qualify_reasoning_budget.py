@@ -75,3 +75,52 @@ def test_cost_screen_rejects_partial_and_no_gain():
     assert all(r["cost_screen"]=="PASS" for r in q.cost_screen(sessions,schedule))
     sessions[1]["result"]["application_check"]="FAIL_PRESERVED"
     assert q.cost_screen(sessions,schedule)[0]["cost_screen"]=="FAIL"
+
+def test_disabled_native_null_reported_thinking_and_lf_inclusive_correlation(tmp_path):
+    """Missing disabled-mode reported thinking is legal, not fabricated zero."""
+    (tmp_path/"call").mkdir()
+    answer={"type":"message","model":"chat","id":"msg_fixture","stop_reason":"end_turn",
+            "usage":{"input_tokens":100,"cache_read_input_tokens":0,"output_tokens":50}}
+    raw=q.encode(answer)
+    (tmp_path/"call"/"response.http.json").write_bytes(raw)
+    env={"artifact_type":"ninfer_serve_request_log","schema_version":33,
+         "server_instance_id":"serve_fixture","timestamp_unix_ms":1}
+    request={"response_id":"msg_fixture","http_request_id":"req_fixture","request_id":1,
+             "engine_request_id":2,"requested_output_tokens":8192,
+             "requested_output_tokens_source":"client","requested_reasoning_effort":None,
+             "enable_thinking":False,"thinking_budget":None,"sampling":{"temperature":0.0}}
+    result={"thinking_budget":None,"prompt_tokens":100,"prefix_cache_hit_tokens":0,
+            "completion_tokens":50,"computed_prefill_tokens":100,"model_thinking_tokens":0,
+            "thinking_control_tokens":0,"thinking_control_applied":False,"finish_reason":"stop_token"}
+    start={**env,"event":"request_start","request":request}
+    done={**env,"event":"request_done","timestamp_unix_ms":2,"request":request,
+          "result":result,"generation":{"engine_request_id":2},
+          "constraint":{"complete":True,"terminated":True}}
+    records=[{**env,"event":"startup_config"},{**env,"event":"server_start"},start,done]
+    lines=[q.encode(obj)+b"\n" for obj in records]
+    path=tmp_path/"native-requests-private.jsonl"
+    path.write_bytes(b"".join(lines))
+    p=q.project(start,done,"msg_fixture")
+    receipt=q.correlate_native(answer=answer,log=p,cap=8192,budget=0,effort="none",context_limit=262144)
+    receipt.update(server_instance_id="serve_fixture",native_request_id=1,engine_request_id=2,
+                   native_start_sha256=q.sha(lines[2]),native_log_sha256=q.sha(lines[3]),
+                   response_sha256=q.sha(raw),declared_context_limit=262144)
+    assert receipt["reported_thinking_tokens"] is None
+    got=q.correlate_session(path,{"receipt":receipt})
+    assert got["production_contract_recorrelated"] is True
+    assert got["native_done_sha256"]==q.sha(lines[3])
+    assert len(got["startup_events"])==2
+    wrong={**receipt,"reported_thinking_tokens":0}
+    with pytest.raises(ValueError,match="native_terminal_control_correlation"):
+        q.correlate_session(path,{"receipt":wrong})
+    path.write_bytes(b"".join(lines)+lines[3])
+    with pytest.raises(ValueError):
+        q.correlate_session(path,{"receipt":receipt})
+
+
+def test_private_receipts_use_distinct_exclusive_files(tmp_path):
+    q.write(tmp_path/"session-summary.json",{"result":"original"})
+    q.write(tmp_path/"session-correlation.json",{"production_contract_recorrelated":True})
+    with pytest.raises(FileExistsError):
+        q.write(tmp_path/"session-summary.json",{"result":"replacement"})
+    assert json.loads((tmp_path/"session-summary.json").read_bytes())=={"result":"original"}
