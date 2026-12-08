@@ -766,7 +766,12 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress comparison request missing")
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
-            by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
+            try:
+                by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
+            except ValueError as exc:
+                # Keep the strict wire validator's reason while identifying
+                # the rejected retained-progress boundary for the caller.
+                raise ValueError(f"Native progress comparison ownership mismatch: {exc}") from exc
             validate_advisory_payload(payload, advisories,
                                       [uid for members in members_by_owner.values() for uid in members],
                                       enabled=semantic.comparison_use_interpretation)
