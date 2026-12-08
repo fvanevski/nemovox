@@ -6,7 +6,7 @@
 
 NemoVox is a local, single-user application for fluent English subtitles from native timed, speaker-attributed multilingual dialogue. It aims to preserve intended material meaning, useful coarse timing, speaker distinctions, narrative continuity and readable presentation. It does not aim to reproduce every source word, infer exact word timings, identify characters automatically, or recover every low-value background sound.
 
-One ordinary CLI/Studio pipeline uses MOSS native recording events, conditional source recovery, specialist MT (Hy-MT3 FP8 with objective failure-only PLaMo NVFP4 recovery), owned Basalt Qwen4 contextual English review, and CPU SRT/ASS composition. Models acquire and release sequentially under cooperative ownership on the single-GPU host; the application does not require every model to remain resident.
+One ordinary CLI/Studio pipeline uses MOSS native recording events, conditional source recovery, specialist MT (Hy-MT3 FP8 with objective failure-only PLaMo NVFP4 recovery), owned NInfer Qwen4 contextual English review, and CPU SRT/ASS composition. Models acquire and release sequentially under cooperative ownership on the single-GPU host; the application does not require every model to remain resident.
 
 | Authority | Governing record | Not established by it |
 |---|---|---|
@@ -72,7 +72,7 @@ Python implementation lives in [src/nvidia_transcribe](../src/nvidia_transcribe)
 | Review orchestration | translation_review.py, semantic_processing.py, recording_context.py, semantic_context.py, review_uncertainty.py, review_authority.py | Context, proposals, optional interpretation/conditioning, uncertainty and ownership |
 | Review execution | review_execution.py | Keyed schemas, deterministic shared-fidelity comparison, actual progress and selected allocations |
 | Adaptive evidence | review_evidence.py, caption_context.py | Occurrence-bound visual/acoustic nomination, caption/frame association and admissible evidence reuse |
-| Basalt | basalt_runtime.py, basalt_messages_client.py | Rolling identity, admitted engine settings, native Messages, physical attempts, terminal correlation and durable intent |
+| NInfer | qwen4_runtime.py, ninfer_messages_client.py, ninfer_request_log.py, ninfer_native_contract.py | Rolling identity, explicit native controls, physical attempt, native start/done correlation and durable intent |
 | Resource ownership | model_resources.py, resource_lifecycle.py, owned_model_unit.py, selected_gpu.py | Registry distinct from ownership, lease, capacity checks, transient units, verified release |
 | Rendering | subtitles.py, presentation.py, render_receipt.py | Text fit, temporal partitions, overlap, libass geometry, delivery manifest |
 | Studio | studio_api.py, studio_exports.py, web/src/App.tsx, web/src/api.ts, UI helpers | Local media/task admission, one CLI subprocess queue, preview/history/logs/exports |
@@ -139,14 +139,14 @@ Ordinary selected reviewer: balanced, natural, bilingual context, 160000 UTF-8 b
 5. Application derives proposal selection only when a changed criterion becomes supported and no changed criterion ends deficient/uncertain, subject to mandatory source, ownership, caption, polarity, uncertainty and atomic-allocation guards. Ties/conflicting or newly unresolved assessments preserve primary. Equal deficient/uncertain assessments can permit unrelated improvements: criterion collapsing is a known residual, not proof of equivalence.
 6. Preserve selected allocation and actual decision lineage; required failures block success, admitted deferred outcomes retain complete primary and explicit limitation.
 
-Current native prompt `mt_postedit_native_budget_limited_review_v1`, progress schema `native-review-progress/v5`, media evidence policy `adaptive-media-observations/v5`. Exact context, source, controls, runtime and request/response identity bind checkpoints. No migration by editing receipt hashes.
+Current native prompt `mt_postedit_native_chronological_review_v2`, progress schema `native-review-progress/v6`, media evidence policy `adaptive-media-observations/v5`. Exact context, source, controls, runtime and request/response identity bind checkpoints. No migration by editing receipt hashes.
 
 ### 6.1 Evidence channels and limits
 
 | Channel | Design and limit |
 |---|---|
 | Recording context | Compact bilingual/English recording-wide dialogue and localized source; context-only rows read-only |
-| Visual | Exact same owned Basalt resource, usable non-attached video stream, bounded frames; focus scene/speech activity/interaction/text/caption; observed description distinct from interpretation |
+| Visual | Exact same owned NInfer resource, usable non-attached video stream, bounded frames; focus scene/speech activity/interaction/text/caption; observed description distinct from interpretation |
 | Acoustic | Targeted same-MOSS crop, exact original media/audio stream; alternative observation rather than independent recognizer truth |
 | Captions | Dedicated exact caption question, literal frame-linked source-language text with occurrence ownership; no timing, source or speaker rewrite |
 | Discourse / scene ledger | Scoped source-cited terms, referents and actual nearby frame evidence; not global substitutions or proof of continuity/identity |
@@ -157,7 +157,7 @@ Budget-limited policy: a changed complete allocation whose nominations were all 
 
 ### 6.2 All version-1 semantic JSON controls
 
-CLI `--semantic-config PATH` or Studio `options.semantic_processing`. Versioned declarative configuration, 64 KiB file cap, unknown/duplicate fields rejected. Optional stages off by default. Requires specialist, active non-bypass review, native or retained canonical source authority and owned Basalt Messages. Offline rerender does not activate new semantic controls.
+CLI `--semantic-config PATH` or Studio `options.semantic_processing`. Versioned declarative configuration, 64 KiB file cap, unknown/duplicate fields rejected. Optional stages off by default. Requires specialist, active non-bypass review, native or retained canonical source authority and owned NInfer Messages. Offline rerender does not activate new semantic controls.
 
 | Field | Default/effective ordinary value | Admitted alternative / dependency |
 |---|---|---|
@@ -226,8 +226,8 @@ Version-1 registry: defaults -> selected JSON -> scoped environment -> supported
 | asr | moss_events | checkpoint_path, worker_python, device (cuda:0) |
 | primary_translation | hy_mt3_worker | checkpoint_path, worker_python, device, manifest_path |
 | fallback_translation | plamo_worker | same |
-| translation_review | basalt_qwen4 | endpoint, engine_path, worker_python, runtime_config_path, runtime_cwd, checkpoint_path |
-| visual_inspection | basalt_qwen4 | same; must share review fingerprint |
+| translation_review | ninfer_qwen4 | endpoint, engine_path, runtime_config_path, runtime_cwd, checkpoint_path |
+| visual_inspection | ninfer_qwen4 | same; must share review fingerprint |
 | speech_activity | firered_aed | checkpoint_path, worker_python, device (cpu) |
 | source_overlap | pyannote_powerset | same CPU fields |
 | source_challenger | whisper_challenger | same CPU fields |
@@ -237,43 +237,19 @@ Version-1 registry: defaults -> selected JSON -> scoped environment -> supported
 
 Every resource also has adapter/model and a named registry key. Selected specialist role rejects generic URL/model or named review/vision overrides on active review. Generic 8001 endpoint is not the selected reviewer. ASR/SWIFTU env and retired condensation/review bindings are not supported.
 
-Lifecycle config v1 services mapping defaults empty; generic owned service fields unit (nemovox-*.service), startup_timeout_s (240; 10–900), stop_after_stage (true), min_free_vram_mb (0; 0–120000). Exact resource/model/endpoint/unit ownership markers required. Healthy unowned generic endpoint can be used without takeover. Selected MT/Basalt use separate transient contracts. Cooperative lock `NEMOVOX_LIFECYCLE_LOCK` defaults to ~/.local/state/nemovox/model-lifecycle.lock, with selected journal adjacent. Never replace lease authority to bypass active work. Measured free VRAM gates: 24000 MiB MT, 27000 MiB Basalt. Capacity is not permission to evict nonowned workloads. Every acquisition and release verifies ownership, resource identity and actual owned contexts.
+Lifecycle config v1 services mapping defaults empty; generic owned service fields unit (nemovox-*.service), startup_timeout_s (240; 10–900), stop_after_stage (true), min_free_vram_mb (0; 0–120000). Exact resource/model/endpoint/unit ownership markers required. Healthy unowned generic endpoint can be used without takeover. Selected MT/NInfer use separate transient contracts. Cooperative lock `NEMOVOX_LIFECYCLE_LOCK` defaults to ~/.local/state/nemovox/model-lifecycle.lock, with selected journal adjacent. Never replace lease authority to bypass active work. Measured free VRAM gates: 24000 MiB MT, 27000 MiB NInfer. Capacity is not permission to evict nonowned workloads. Every acquisition and release verifies ownership, resource identity and actual owned contexts.
 
-### 7.2 Basalt JSON: fixed profile versus actual knobs
+### 7.2 Selected NInfer TOML
 
-The complete [B0 template](../configs/qwen4-basalt.example.json) is version 2. Only eight engine keys are admitted adjustable within current source bounds. Set them between jobs, qualify the changed configuration, preserve actual runtime identity; ranges are not optimal combinations.
-
-| Engine key | Default | Inclusive range |
-|---|---:|---:|
-| prompt-cache | 4 | 0–4 |
-| prompt-cache-every | 16384 | 2048–65536 |
-| prompt-cache-root | 2048 | 1024–16384 |
-| checkpoint-pool-mib | 1024 | 256–2048 |
-| vram-reserve-mib | 3072 | 3072–8192 |
-| ram-reserve-mib | 4096 | 4096–8192 |
-| ple-row-cache | 1048576 | 65536–1048576 |
-| ple-inflight | 256 | 16–256 |
-
-Other values enforced by basalt_runtime.py:
-
-| Group | Fixed selected values |
-|---|---|
-| Engine | resident-experts=true, drafter=dflash2, spec=8, prefill=auto, ple-io=direct, conversation-cache-mib=0, conversation-cache-disk-mib=0, conversation-cache-min-free-mib=4096 |
-| Model | exactly one alias=chat, gpu="0", kv=int8, max-context=262144, max-running=1, vision=dynamic, video-max-tokens=4096 |
-| Decoding/defaults | reasoning-budget-tokens=2048, reasoning-effort=xhigh, answer-room=auto, fit-max-tokens=false, thinking-loop-tokens=256, temperature=0, top-p=1, top-k=0, grammar=true |
-| Server | host=127.0.0.1, port=18081, debug=false, totals-file=off |
-
-The model locator must resolve to the registered pack. Per-request reasoning controls are governed by the semantic/evidence stage, not merely the server defaults. Alternate PLE residency, draft length/backend, context/precision, parallel requests, persistent caches or remote endpoint require separately designed source change and qualification. Upstream features are not automatically admitted settings.
+Operator-managed NInfer D7-VL: Neroued Qwen4-35B-A3B pack, DFlash2 full/adaptive draft 7, INT8 KV, FP32 linear state, disk PLE, context 262144, vision enabled, one active request, 3 GiB memory headroom, prefix reuse with checkpoint interval 16384 and no host cache. Use the actual installed TOML; see `configs/qwen4-d7-vl.example.toml`. Explicit bounded greedy Messages controls override server generation defaults. The application preserves its conservative answer reserve and never silently falls back.
 
 ### 7.3 Runtime and physical attempt contract
 
-One rolling snapshot captures actual engine, interpreter, vision companion, config, pack, ancillary server source/profile bytes, checkout commit/tree and installed dependency versions. `basalt_qwen4_rolling/v1` is an observed execution identity distinct from a configured registry fingerprint. Actual host bytes, not a permanent repository build pin. Identity continuity across review requests, acquisition/release and acoustic switches is mandatory. Hashes do not establish publisher authenticity or reproducible build.
+The rolling snapshot binds the actual executable, config and pack bytes and observed source checkout identity (not binary/source attestation). Under the cooperative lease the owned transient unit must establish exact executable, invocation, cgroup, cwd and loopback listener ownership. Only the request-log destination changes in the private derived TOML.
 
-Owned transient systemd unit starts only under shared lease, admitted free port, exact invocation/cgroup/process/listener, private config/home/log. Native POST requires positive request history/counter/log/owner correlation, full cached+uncached prompt and completion accounting, known native terminal and capacity. Wire end_turn alone is insufficient. Native length alone admits bounded automatic cap retry; HTTP errors, interrupted or otherwise unknown outcomes fail required review and poison the session.
+The current native log contract is schema 33. Require a fresh server instance, startup/config events and one new matching request_start/request_done pair per physical POST. HTTP response ID, server request IDs, effective budget, usage and terminal controls must correlate. Requested effort is not independently observed effective effort. Cached input is additive to uncached input. Model and control thinking tokens are distinct. Grammar validity is not application admission.
 
-Before dispatch canonical review persists `.<checkpoint>.basalt-inflight`. Durable positively verified `.<checkpoint>.basalt-terminal` is written before clearing intent. Surviving intent blocks same-directory review after process restart, runtime update or fresh flags. Preserve it and diagnostic evidence. This is not exactly-once logical checkpoint publication: a known native termination may precede logical progress persistence. Separate authorized fresh output is a new execution. Selected-unit journal recovery likewise requires proven dead owner and exact identity under lease, not deleting a blocker.
-
-Owned release and review outcome are separate. gpu_restored verifies absence of owned contexts and release, not exact restoration of device-wide free memory. stage_completed concerns managed-body normal unfailed exit. Failed/unverified stages preserve private diagnostics. Native complete reasoning-token usage can be unknown; budget-reached events are not token counts. Native speculation and prefix reuse are actual measurements, not assumptions from flags. See [lifecycle](model-resources/LIFECYCLE.md) and [configuration](model-resources/CONFIGURATION.md).
+Persist exclusive native intent before dispatch and durable terminal receipt before clearing it. A surviving NInfer or retired Basalt intent blocks replay even after runtime or checkpoint changes. Only verified native length permits bounded retry. Unknown terminal/ownership failures preserve private evidence and poison the session. Release requires verified owned contexts, unit and listener cleanup. Never delete a blocker to recover.
 
 ## 8. Rendering, deliverables and continuation
 
@@ -385,7 +361,7 @@ These raw dataclass defaults are for implementation planning, not additional pub
 | Class | Fields / raw defaults |
 |---|---|
 | SubtitlePipelineConfig | Source/target/audio, refinement/translation/review/subtitles, formats/stem/sidecar/overwrite, resume and per-stage resume, re_render_only, validation_overlay_path, source_quality, review_evidence, visual_max_frames, visual_thinking_budget |
-| TranslationReviewConfig | profile=off, natural, en, context 5/4, batch 12, generic endpoint/model/fingerprint/api_key, timeout 180, cap 4096, schema true, temperature 0, low effort, openai_chat wire, thinking_budget=None, bilingual/160000, evidence budget 3, semantic_processing. Managed selected route overrides wire to basalt_messages, effort xhigh, budget 2048, minimum cap 8192 and timeout 600. |
+| TranslationReviewConfig | profile=off, natural, en, context 5/4, batch 12, generic endpoint/model/fingerprint/api_key, timeout 180, cap 4096, schema true, temperature 0, low effort, openai_chat wire, thinking_budget=None, bilingual/160000, evidence budget 3, semantic_processing. Managed selected route overrides wire to ninfer_messages, effort xhigh, budget 2048, minimum cap 8192 and timeout 600. |
 | TranslationConfig | generic openai_chat/natural/en, context 6/4, batch 6, allow_adjacent_regrouping=true, connected_hypotheses=false, generic endpoint/model/fingerprint/credential, timeout 180, cap 8192, temperature 0, schema true, low effort. Ordinary selected pipeline chooses specialist and conditional joint hypotheses; generic fields do not override selected worker settings. |
 | RefinementConfig | generic balanced, context 6/4, batch 6, audio_verification=false, endpoint/model/fingerprint/credential, timeout 180, cap 8192, temperature 0, schema true, low effort. Ordinary pipeline off; a field does not authorize unsupported native rewriting. |
 | GlossaryConfig | characters, terms, notes, translation_examples |
@@ -412,17 +388,17 @@ Metrics must distinguish physical attempts, accepted responses, selected allocat
 
 ## 11. Qualification and planning
 
-Current Basalt B0 route deployed at #62 after independent Central/Codex review and merged-main host verification (764 non-GPU, 64 separate Studio tests) and actual French CLI/Japanese deployed Studio witnesses. Original four-arm screening failed strict replacement: B0 three paired material regressions versus N0, no new critical regression, 1.0148x integrated cost, lower sampled owned VRAM. Extended budgets did not establish integrated superiority. Strategic selection and residuals accepted by operator. This is not general semantic noninferiority. Deployment observed 38 successful native requests, speculative acceptance 34850/45944, zero natural cache reuse. Earlier synthetic cache reuse was demonstrated. These are dated evidence at actual identities, not guaranteed performance or current process status. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).
+Current Basalt B0 route deployed at #62 after independent Central/Codex review and merged-main host verification (764 non-GPU, 64 separate Studio tests) and actual French CLI/Japanese deployed Studio witnesses. Original four-arm screening failed strict replacement: B0 three paired material regressions versus N0, no new critical regression, 1.0148x integrated cost, lower sampled owned VRAM. Extended budgets did not establish integrated superiority. Strategic selection and residuals accepted by operator. This is not general semantic noninferiority. Deployment observed 38 successful native requests, speculative acceptance 34850/45944, zero natural cache reuse. Earlier synthetic cache reuse was demonstrated. These are dated evidence at actual identities, not guaranteed performance or current process status. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213). #67 subsequently recorded an operator-selected NInfer successor, with mixed scenario-specific evidence and no general superiority claim. Qualification and deployment remain distinct gates.
 
 | Mechanism | Disposition |
 |---|---|
-| MOSS, specialist MT, owned Basalt text/visual review | Selected operational route; semantic limitations remain |
+| MOSS, specialist MT, owned NInfer text/visual review | Selected successor; exact-head runtime qualification pending |
 | Conditional acoustic recovery / optional voice | Operational bounded mechanism when configured; not universal source truth |
 | Semantic interpretation, adjudication, conditioning, projection, meaning contrast, explicit envelopes and preservation | Engineering-qualified opt-in; marginal benefit and default promotion not established |
 | Budget-limited comparison | Current bounded policy; positive incremental benefit unestablished |
 | Separation | Research-only |
 | Generic text/refinement | Explicit independent roles, never review fallback |
-| Hy graph diagnostic and Basalt parameter alternatives | Development controls, not other qualified defaults |
+| Hy graph diagnostic and NInfer parameter alternatives | Development controls, not other qualified defaults |
 | Auto ASS / deterministic display / offline rerender | Selected delivery mechanisms; actual readability/geometry limitations remain |
 
 For future plans identify earliest demonstrated failure: missed evidence, primary MT, proposal elicitation, comparative discrimination, selection, context binding, protocol or display. Freeze case/owner and settings, matched alternatives and source observations as applicable; predefine material criteria, cost/stop bounds and novel independent validation. Preserve negative results. Distinguish capability, elicitation, integration and default-quality promotion.
