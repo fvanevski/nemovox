@@ -1,0 +1,45 @@
+# Issue #67 — bounded live NInfer successor engineering qualification
+
+Offline acceptance: exact production candidate f2bd279ac77fe5cf863c2e52c78789719f4bcfe0, tree 7a1b1249af5909ba5389016f872ddaacd9f33945. Private archive c44c16613ef5bc26035cb13279a104812c5ca3a3af863f82df060f676f6aa277 (6846 bytes, 18 members, 17 manifest payloads), 800/800 nonGPU, 81/81 separate Studio, 3/3 tamper regressions. All 15 retirements independently authenticated. The new engineering driver and this instruction are qualification-only; no production or existing test changes. Reuse exact object-identical offline evidence; compile/import the new driver and run its synthetic fixture preflight. Trusted CI on the eventual single shipping PR remains required.
+
+## Scope and stop conditions
+
+Operator has selected NInfer strategically. The original D qualification remains FAIL and corrected D v2 stays research-only. No new platform comparison, natural-language cohort, independent quality score, ASR, specialist MT, model download, server rebuild, source edit, user data deletion or production activation. This is an engineering witness using synthetic French MOSS-shaped inputs and a synthetic 10s red clip; explicitly not a real recording/source or MT observation. Exercise actual canonical proposal and chronological mixed singleton/atomic comparison, exact native request/response/log/intent/terminal binding, disabled thinking, real bounded frame acquisition/observation, owned release, and zero-inference current-version resume and deterministic SRT/ASS rendering. No mocked model response, no alternate transport, no artificial exhaustion or favorable resampling. Material directional expectations (doctor calls pharmacist, key below mat, closed door unchanged in meaning) are predeclared for Central scoped assessment, not input labels or local grading. A lack of live mixed geometry is incomplete coverage, not permission to generate new witnesses.
+
+One owned session, at most 4 review POSTs plus 1 disabled text plus 1 visual POST, 6 physical POSTs total; 4*8192+512+3072=36352 aggregate requested completion-token ceiling; proposal 2048/8192/xhigh, comparison 1024/8192/xhigh, disabled 0/512/none, vision 1024/3072/xhigh, greedy, no native completion retry. Preserve any canonical recovery but it fails the first-delivery qualification criterion. 120s per-call timeout, 600s between-call admission ceiling, finish admitted call and safe release. No second session for missing coverage or rejected output. An uncertain terminal must remain blocking; never remove journal or replay. Independent scope may be evaluated offline after safe release, no new live calls. Stop on identity, ownership, drift, unknown terminal or resource failure. The driver observes actual bounded production read_response and logical complete boundaries; it does not replace their return values. Private original response/log bytes and intent/terminal copies stay host-private. Nonzero producer exit requires actual failure classification and preservation, not an improvised fix. Any detected driver defect is Central's responsibility.
+
+## Host execution
+
+Use preserved exact source and prior private evidence, new detached worktree if the corrected branch has advanced only to the explicitly released instruction/driver head. Use owner .venv/bin/python with candidate PYTHONPATH; no broad CPU rerun. Read AGENTS.md and docs/model-resources/LIFECYCLE.md. Authenticate actual imports, exact branch/base and new driver/instruction blobs. Before inference require actual shared lifecycle lock from existing installed Studio binding (not alternate lock), idle Studio and no pending jobs, no unresolved native intent or selected journal, ports 8001 and 18081 free, measured >=27000 MiB free GPU, workspace capacity >=22GiB, ffmpeg available. Authenticate original deployed registry and lifecycle hashes (driver constants) and actual installed NInfer engine/config/pack hashes from cross-stack evidence; require current source commit dc60e8e94c3562386389b3ded024223e7000ffd1 and record tree/diff identity. Runtime identity now includes new policy/binding/source so do not require equality to retired evaluation fingerprint; actual assets must match. Binary/source binding remains UNVERIFIED. Candidate registry is a private copy replacing only qwen4_local with authenticated public example, including role inheritance. Actual configured launch TOML remains unchanged; production lifecycle derives only private request log sink. Never rewrite deployed registry or stop unrelated service.
+
+From CAND, after setting LIVE_LOCK to actual verified shared path and REGISTRY/LIFECYCLE to deployed files:
+```sh
+OWNER=/workspace/nvidia-transcribe
+PY="$OWNER/.venv/bin/python"
+REGISTRY="$OWNER/configs/model-resources.local.json"
+LIFECYCLE="$OWNER/configs/model-lifecycle.local.json"
+export PYTHONPATH="$CAND/src:$CAND"
+export NEMOVOX_LIFECYCLE_CONFIG="$LIFECYCLE"
+export NEMOVOX_LIFECYCLE_LOCK="$LIVE_LOCK"
+"$PY" -m py_compile scripts/qualify_ninfer_successor.py
+"$PY" -c 'from scripts.qualify_ninfer_successor import fixture; print(len(fixture()))'
+"$PY" -m scripts.qualify_ninfer_successor --expected-commit "$HEAD_SHA" --registry "$REGISTRY" --lifecycle "$LIFECYCLE" --lock "$LIVE_LOCK" --output "$SCRATCH/preflight"
+```
+Require preflight exit 0, actual zero POSTs/acquisition, exact four-row synthetic fixture, exact runtime/asset admission, same shared lock. Producer owns output leaf creation. Then run once:
+```sh
+"$PY" -m scripts.qualify_ninfer_successor --expected-commit "$HEAD_SHA" --registry "$REGISTRY" --lifecycle "$LIFECYCLE" --lock "$LIVE_LOCK" --output "$SCRATCH/live" --execute
+```
+Do not rerun on nonzero exit. Keep all original output and logs even on failure. Verify actual source/runtime/preflight identities, physical log start/done and response ID correlation, positive and disabled thinking fields and cache/usage accounting, original intent and durable terminal per physical attempt. Preserve raw log even if cleanup succeeds; check that all original attempt rows and request/response/terminal digests match. No native request in resume/render; actual same selected allocations, zero new session. Confirm all actual source/primary/timing/speaker/owner/lineage checks; missing actual mixed owner coverage is not a PASS. Central assesses source-relative material meaning only for synthetic cases. Do not present this engineering witness as independent multilingual quality qualification or equivalence to Basalt. Retain final stage/release receipts, actual unit/cgroup/listener/GPU samples, lock/journals, unchanged host owner/refs/config/assets, Studio jobs/service and unrelated workloads.
+
+## Evidence matrix and handback
+
+Return one manifest-verified private archive (no Git publication) with source-and-checks.json (both offline accepted and current driver head/tree, actual import origins, harness/version, commands/exits, previous archive identity, preflight and runtime receipts, no full config), engineering-summary.json (allowlisted original checks/physical/logical receipts, per-attempt exact SHA/size/stop/usage/settings/image digests/actual outcomes, stage/release metrics), synthetic-selection.json (source, primary, proposal, admitted findings/choices, exact selected text, owner/member/chronological geometry, render lineage, visual observation and explicit uncertainty, no hidden reasoning), native-binding.json (actual safe native event/response/request identities, original raw file hash inventory, matching native start/done hashes and fields, intent/terminal proof, invalid/missing cases), preservation.json (lock/journals, ports, GPU release, actual original asset/config hashes before/after, source, services/jobs, zero extra work), friction.yaml and manifest.json. Retain full raw plan/HTTP/normalized/log/config/hidden thinking host-private; do not copy whole original engine log, native bodies, generated thinking or private paths/credentials in archive. Synthetic source/selected/visual fields allowed for Central semantic review, not raw prompts or unrelated host contents. Include actual output file sizes/digests and exact original producer check result or missing reason. Manifest binds each payload to criteria and exact executed identity. Verify safe unique regular rooted members, size/digest, allowlist privacy. Report archive path/bytes/SHA256/manifest and operator attachment action. No PR/merge/deployment/issue closure. Terminal LIVE_ENGINEERING=PASS_FOR_CENTRAL_ADJUDICATION|PARTIAL|FAIL|BLOCKED|STALE, separate physical/semantic/cleanup dispositions. PASS requires all driver checks and preservation; Central retains acceptance authority.
+
+```yaml
+COMMAND_SHAPE_FRICTION:
+  encountered: "no"
+  events: []
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "yes"
+```
+For actual events include scenario, requested_shape, effective_shape, rewrite_provenance, event_kind, execution_effect, correction_or_annotation, replacement_shape, recipe_reference, resource_reference, contract_conflict and durable_gap_candidate. Do not erase recovered friction.
