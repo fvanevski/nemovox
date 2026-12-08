@@ -26,7 +26,7 @@ def row(i, source, english, speaker="S01", start=None, end=None):
 
 
 def config(**kwargs):
-    return TranslationReviewConfig(**{"profile":"balanced", "wire_protocol":"basalt_messages",
+    return TranslationReviewConfig(**{"profile":"balanced", "wire_protocol":"ninfer_messages",
         "thinking_budget":2048, "reasoning_effort":"xhigh", "max_tokens":4096, **kwargs})
 
 
@@ -226,7 +226,7 @@ def test_visual_role_inherits_or_is_explicit(tmp_path):
     assert reg.visual_inherits_review
     assert reg.resolve("visual_inspection") == review
     path = tmp_path / "models.json"
-    doc = {"version": 1, "resources": {"vision": {"adapter": "basalt_qwen4",
+    doc = {"version": 1, "resources": {"vision": {"adapter": "ninfer_qwen4",
            "endpoint": review.endpoint, "model": review.model,
            "engine_path": review.engine_path, "checkpoint_path": review.checkpoint_path,
            "runtime_config_path": review.runtime_config_path, "runtime_cwd": review.runtime_cwd}},
@@ -239,7 +239,7 @@ def test_visual_role_inherits_or_is_explicit(tmp_path):
 
     # Same adapter is insufficient: a distinct checkpoint/runtime is a
     # different binding. Admission must reject it before any acquisition.
-    doc["resources"]["vision"]["checkpoint_path"] = "/other/checkpoint.basalt"
+    doc["resources"]["vision"]["checkpoint_path"] = "/other/checkpoint.ninfer"
     path.write_text(json.dumps(doc))
     with pytest.raises(ResourceConfigError, match="must share"):
         load_model_resources(path, environ={})
@@ -326,7 +326,7 @@ def test_distinct_visual_resource_releases_review_before_acquisition(tmp_path,mo
                           "category":"environment","description":"A cup","interpretation":"","uncertainty":""}],"visible_text":[]})
     @contextmanager
     def managed(manager,resource,**kw):
-        assert resource==vision and kw["wire_protocol"]=="basalt_messages"
+        assert resource==vision and kw["wire_protocol"]=="ninfer_messages"
         events.append("vision_acquired")
         yield Vision()
         events.append("vision_released")
@@ -924,7 +924,7 @@ def test_visual_http_failure_respects_shared_retry_policy(tmp_path, monkeypatch,
     rows = [row(0,"杯子。","Cup.",start=1,end=2),
             row(1,"走吧。","Go.",start=20,end=21)]
     uid = rows[0]["id"]
-    request = httpx.Request("POST","http://127.0.0.1:18081/v1/messages")
+    request = httpx.Request("POST","http://127.0.0.1:8001/v1/messages")
     error = (httpx.HTTPStatusError("fixture status",request=request,
                 response=httpx.Response(status,request=request))
              if status is not None else httpx.ReadTimeout("fixture timeout",request=request))
@@ -1663,7 +1663,7 @@ def test_structured_advisory_reaches_comparator_and_frozen_next_batch(tmp_path):
     fresh=Model(propose,compare)
     _,summary=run(rows,fresh,cfg=config(batch_size=1),checkpoint_path=cp)
     assert summary["cache_hits"]==0 and fresh.calls
-    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v5"
+    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v6"
 
 
 @pytest.mark.parametrize("conflict",[False,True])

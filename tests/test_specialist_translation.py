@@ -119,7 +119,7 @@ def test_registry_default_and_no_legacy_substitution(tmp_path):
     assert build_parser().parse_args(["generate-subtitles","--output-dir","out"]).translator=="specialist"
     assert reg.resolve("primary_translation").adapter=="hy_mt3_worker"
     assert reg.resolve("fallback_translation").adapter=="plamo_worker"
-    assert reg.resolve("translation_review").adapter=="basalt_qwen4"
+    assert reg.resolve("translation_review").adapter=="ninfer_qwen4"
     p=tmp_path/"bad.json";p.write_text(json.dumps({"version":1,"roles":{"primary_translation":"riva_local"}}))
     with pytest.raises(ResourceConfigError):load_model_resources(p,environ={})
     with pytest.raises(ResourceConfigError):reg.resolve("translation_review",endpoint="http://elsewhere/v1")
@@ -131,14 +131,14 @@ def test_owned_unit_cannot_release_unknown_invocation(monkeypatch,tmp_path):
     with pytest.raises(ValueError,match="release_identity"):unit.release()
 
 def test_owned_unit_rejects_changed_invocation_and_external_listener(tmp_path,monkeypatch):
-    unit=owned.OwnedUnit(tmp_path,"basalt",["/bin/true"],tmp_path)
+    unit=owned.OwnedUnit(tmp_path,"qwen4",["/bin/true"],tmp_path)
     unit.invocation="old"
     monkeypatch.setattr(owned,"unit_argv",lambda name:["/bin/true"])
     state={"LoadState":"loaded","Transient":"yes","Description":unit.description,
            "KillMode":"control-group","InvocationID":"new","ActiveState":"active"}
     with pytest.raises(ValueError,match="invocation_changed"):unit.owned(state)
     with pytest.raises(ValueError,match="listener_not_owned"):
-        owned.verify_listeners(["LISTEN 0 12 127.0.0.1:18081 0.0.0.0:* users:((\"x\",pid=99,fd=1))"],18081,lambda p:False)
+        owned.verify_listeners(["LISTEN 0 12 127.0.0.1:8001 0.0.0.0:* users:((\"x\",pid=99,fd=1))"],8001,lambda p:False)
 
 
 def test_qwen4_binding_does_not_require_installed_assets_or_pin_revision(tmp_path):
@@ -147,15 +147,15 @@ def test_qwen4_binding_does_not_require_installed_assets_or_pin_revision(tmp_pat
     primary = registry.resolve("primary_translation")
     config = tmp_path / "resources.json"
     config.write_text(json.dumps({"version":1,"resources":{"qwen4_local":{
-        "engine_path":str(tmp_path/"basalt"),
+        "engine_path":str(tmp_path/"ninfer-serve"),
         "runtime_config_path":str(tmp_path/"qwen4.json"),
         "runtime_cwd":str(tmp_path),
-        "checkpoint_path":str(tmp_path/"qwen4.basalt")}}}))
+        "checkpoint_path":str(tmp_path/"qwen4.ninfer")}}}))
     changed = load_model_resources(config,environ={})
     assert review.fingerprint() != changed.resolve("translation_review").fingerprint()
     assert primary.fingerprint() == changed.resolve("primary_translation").fingerprint()
     # Config resolution and offline work do not hash or require live Qwen4.
-    assert changed.public_bindings()["translation_review"]["adapter"] == "basalt_qwen4"
+    assert changed.public_bindings()["translation_review"]["adapter"] == "ninfer_qwen4"
     with pytest.raises(ResourceConfigError,match="unavailable"):
         changed.resolve("translation_review",require_local_paths=True)
 

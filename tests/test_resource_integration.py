@@ -22,7 +22,7 @@ def _resource_file(tmp_path: Path) -> Path:
         "resources": {
             "correction": {"adapter": "openai_chat", "endpoint": "http://localhost:8201/v1", "model": "corrector"},
             "translation": {"adapter": "openai_chat", "endpoint": "http://localhost:8202/v1", "model": "translator"},
-            "review": {"adapter": "basalt_qwen4", "endpoint": "http://127.0.0.1:18081/v1", "model": "chat"},
+            "review": {"adapter": "ninfer_qwen4", "endpoint": "http://127.0.0.1:8001/v1", "model": "chat"},
         },
         "roles": {
             "source_refinement": "correction", "text_translation": "translation",
@@ -56,14 +56,14 @@ def test_cli_distinct_text_resources_and_specialized_adapter_settings(tmp_path, 
     assert cfg.translation_review.profile == "off"
     assert cfg.refinement.base_url.endswith("8201/v1")
     assert cfg.translation.base_url.endswith("8202/v1")
-    assert cfg.translation_review.base_url == "http://127.0.0.1:18081/v1"
+    assert cfg.translation_review.base_url == "http://127.0.0.1:8001/v1"
     assert len({cfg.refinement.resource_fingerprint, cfg.translation.resource_fingerprint,
                 cfg.translation_review.resource_fingerprint}) == 3
     bindings = captured["resources"]
     assert bindings["source_refinement"].name == "correction"
     assert bindings["text_translation"].name == "translation"
     assert bindings["translation_review"].name == "review"
-    assert bindings["translation_review"].adapter == "basalt_qwen4"
+    assert bindings["translation_review"].adapter == "ninfer_qwen4"
     assert bindings["visual_inspection"].fingerprint() == cfg.translation_review.resource_fingerprint
     assert bindings["translation_review"].fingerprint() == cfg.translation_review.resource_fingerprint
 
@@ -88,7 +88,7 @@ def test_cli_generic_text_options_override_only_generic_text_roles(tmp_path, mon
     assert cfg.refinement.base_url == cfg.translation.base_url == "http://localhost:9201/v1"
     assert cfg.translation_review.profile == "off"
     assert cfg.translation_review.model == "chat"
-    assert cfg.translation_review.base_url == "http://127.0.0.1:18081/v1"
+    assert cfg.translation_review.base_url == "http://127.0.0.1:8001/v1"
     expected = load_model_resources(path, environ={}).resolve("translation_review")
     assert cfg.translation_review.resource_fingerprint == expected.fingerprint()
     assert captured["resources"]["translation_review"] == expected
