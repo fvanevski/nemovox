@@ -76,8 +76,15 @@ def test_cost_incomplete_and_real_recovery_penalty():
     jobs=[job(a,r) for a in ("A","B") for r in (1,2)]
     assert q.cost_screens(jobs,plan)[0]["screen"]=="PASS"
     assert q.cost_screens(jobs[:-1],plan)[0]["screen"]=="INCOMPLETE"
-    jobs[-1]=job("B",2,2)
+    # Additional actual required comparison is an endogenous treatment outcome;
+    # its measured total cost counts. Additional recovery burden is a gate.
+    jobs[-1]=job("B",2)
+    jobs[-1]["proposal_recovery_count"]=1
     assert q.cost_screens(jobs,plan)[0]["screen"]=="FAIL"
+    jobs[-1]=job("B",2)
+    jobs[-1]["attempts"].append({"stage":"comparison","receipt":{
+        **jobs[-1]["attempts"][0]["receipt"],"wall_s":1,"output_tokens":100}})
+    assert q.cost_screens(jobs,plan)[0]["screen"]=="PASS"
     jobs[-1]=job("B",2,good=False)
     assert q.cost_screens(jobs,plan)[0]["screen"]=="FAIL"
 

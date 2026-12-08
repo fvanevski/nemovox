@@ -206,6 +206,10 @@ class AdmissionStop(BaseException):
     """Prospectively bounded stop before any native intent or new dispatch."""
 
 
+class IntegrityStop(BaseException):
+    """Never let the canonical review error handler swallow research guard failure."""
+
+
 class CaptureInitial:
     def __init__(self,snapshot,arm):
         self.execution_receipt=snapshot.receipt()
@@ -396,6 +400,9 @@ def selected_projection(before,after,ids):
                 ("utterance_id","target_ids","atomic_connected_allocation","proposal_allocation",
                  "verdict") if k in passage},
             "selected_unit":new.get("translation_unit"),
+            "proposal_request_ref":new.get("translation_review_proposal_request_sha256"),
+            "comparison_request_ref":new.get("translation_review_comparison_request_sha256"),
+            "evidence_request":new.get("translation_review_evidence_assessment"),
             "admitted_terms":new.get("translation_review_discourse_terms",[])})
     need([x["id"] for x in selected]==list(ids),"selected_coverage")
     cu.validate_selected_units([r for r in after if cu.uid(r) in ids],require_complete=True)
@@ -426,6 +433,12 @@ def checkpoint_projection(path,attempts,require_complete):
                         if a["receipt"]["response_id"]==r["response_id"]]
             need(len(candidates)==1,"checkpoint_physical_binding")
             i,a=candidates[0]
+            body,images=native.wire_body(request["messages"],r["max_tokens"],
+                r["thinking_budget_sent"],r["reasoning_effort_sent"],
+                {"type":"json_schema","schema":request["schema"]},0.0)
+            need(not images and native.wire_bytes(body)==native.wire_bytes(a["wire"])
+                 and sha(native.wire_bytes(body))==r["request_sha256"],
+                 "checkpoint_actual_wire_binding")
             need(i not in bound and projection_receipt(r)==a["receipt"],"checkpoint_attempt_duplicate_or_drift")
             response=request["response"][0]
             need(response["message"]["content"]==a["visible_text"]
@@ -523,8 +536,14 @@ def run_job(spec,item,rows,resource,snapshot,lock,manager,plan,args,dest,began):
                 expected=None
                 return reply
 
+            def checked_complete(**kwargs):
+                try:
+                    return observed_complete(**kwargs)
+                except (ValueError, TypeError, KeyError, IndexError, OSError) as exc:
+                    raise IntegrityStop(type(exc).__name__) from exc
+
             try:
-                with patch.object(native,"read_response",observed_read),patch.object(client,"complete",observed_complete):
+                with patch.object(native,"read_response",observed_read),patch.object(client,"complete",checked_complete):
                     try:
                         selected,report=review_translated_utterances(deepcopy(rows),
                             source_language=spec["language"],config=config(resource,spec["arm"]),
@@ -559,11 +578,25 @@ def run_job(spec,item,rows,resource,snapshot,lock,manager,plan,args,dest,began):
         need(release["stage_completed"] is True and report["completion_retries"]==0
              and len(report["native_attempts"])==len(attempts)
              and [projection_receipt(r) for r in report["native_attempts"]]==[a["receipt"] for a in attempts]
-             and not report["evidence_assessments"] and not report["supplementary_evidence"],
+             and len(report["evidence_assessments"])==len(item["selected_ids"])
+             and {x["target_id"] for x in report["evidence_assessments"]}==set(item["selected_ids"])
+             and all(x["kind"]=="none" and x["focus"]=="none" and not x["reference_id"]
+                     and not x["question"] for x in report["evidence_assessments"])
+             and not report["supplementary_evidence"],
              "completed_canonical_receipts")
     correlation=correlate_job(dest/"native-requests-private.jsonl",attempts,dest)
     cp=checkpoint_projection(ck,attempts,complete)
     selection=None if selected is None else selected_projection(rows,selected,item["selected_ids"])
+    if complete:
+        reqs={r["logical_request_sha256"]:r for r in cp["requests"]}
+        for row in selection:
+            prop=reqs.get(row["proposal_request_ref"])
+            need(prop is not None and prop["stage"].startswith("proposal"),"selected_proposal_binding")
+            if row["comparison_request_ref"] is not None:
+                comp=reqs.get(row["comparison_request_ref"])
+                need(comp is not None and comp["stage"].startswith("comparison")
+                     and any(row["id"] in members for members in comp["owners"].values()),
+                     "selected_comparison_owner_binding")
     # A cap stop has no actual returned selected result; do not invent one.
     data={**spec,"status":"COMPLETE" if complete else "CAPPED" if cap_stop else "REVIEW_NOT_COMPLETE",
           "review_report":None if report is None else {k:report[k] for k in REPORT_KEYS},
@@ -597,7 +630,16 @@ def cost_screens(jobs,plan):
                     "peak_mib":max(j["release"]["sampled_owned_peak_mib"] for j in js),
                     "posts":len(receipts),"complete_jobs":sum(j["status"]=="COMPLETE" for j in js),
                     "proposal_posts":sum(a["stage"]=="proposal" for j in js for a in j["attempts"]),
-                    "comparison_posts":sum(a["stage"]=="comparison" for j in js for a in j["attempts"])}
+                    "comparison_posts":sum(a["stage"]=="comparison" for j in js for a in j["attempts"]),
+                    "recovery_overhead":sum((j.get("proposal_recovery_count") or 0)
+                        +(j.get("comparison_recovery_count") or 0)
+                        +len((j.get("review_report") or {}).get("subdivisions",[])) for j in js),
+                    "stage_costs":{stage:{
+                        "request_wall_s":sum(a["receipt"]["wall_s"] for j in js for a in j["attempts"] if a["stage"]==stage),
+                        "output_tokens":sum(a["receipt"]["output_tokens"] for j in js for a in j["attempts"] if a["stage"]==stage),
+                        "cached_prompt_tokens":sum(a["receipt"]["cached_prompt_tokens"] for j in js for a in j["attempts"] if a["stage"]==stage),
+                        "computed_prefill_tokens":sum(a["receipt"]["computed_prefill_tokens"] for j in js for a in j["attempts"] if a["stage"]==stage)}
+                        for stage in ("proposal","comparison")}}
         a,b=total(arms["A"]),total(arms["B"])
         ratios={k:b[k]/a[k] if a[k]>0 else None for k in
                 ("request_wall_s","output_tokens","session_wall_s")}
@@ -605,7 +647,7 @@ def cost_screens(jobs,plan):
                 "output":ratios["output_tokens"] is not None and ratios["output_tokens"]<=.9,
                 "session_wall":ratios["session_wall_s"] is not None and ratios["session_wall_s"]<=1.05,
                 "owned_peak":b["peak_mib"]<=a["peak_mib"]+512,
-                "no_extra_posts":b["posts"]<=a["posts"],
+                "no_extra_recovery":b["recovery_overhead"]<=a["recovery_overhead"],
                 "complete":a["complete_jobs"]==b["complete_jobs"]==2}
         screens.append({"language":lang,"A":a,"B":b,"ratios":ratios,"guards":guards,
                         "screen":"PASS" if all(guards.values()) else "FAIL"})
@@ -645,6 +687,7 @@ def execute(plan,resource,snapshot,lock,rows,args):
     manager=ModelLifecycle(config_path=args.lifecycle,lock_path=lock)
     jobs=[]
     seen=set()
+    seen_owners=set()
     began=time.monotonic()
     try:
         for i,spec in enumerate(plan["schedule"],1):
@@ -660,8 +703,11 @@ def execute(plan,resource,snapshot,lock,rows,args):
             job=run_job(spec,plan["cohorts"][lang],rows[lang],resource,snapshot,lock,manager,
                         plan,args,out/f"job-{i:02d}",began)
             server={a["receipt"]["server_instance_id"] for a in job["attempts"]}
-            need(len(server)==1 and not server.intersection(seen),"distinct_owned_session")
+            owners={a["receipt"]["session_id"] for a in job["attempts"]}
+            need(len(server)==len(owners)==1 and not server.intersection(seen)
+                 and not owners.intersection(seen_owners),"distinct_owned_session")
             seen.update(server)
+            seen_owners.update(owners)
             jobs.append(job)
     finally:
         transfer_write(out/"campaign.json",{"plan_sha256":args.plan_sha,
