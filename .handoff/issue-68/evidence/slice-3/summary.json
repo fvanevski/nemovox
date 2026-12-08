@@ -1,0 +1,86 @@
+{
+  "schema": "nemovox-68-s3-public-summary/v1",
+  "generated_at_utc": "2026-12-08T18:04:56Z",
+  "issue": 68,
+  "parent_issue": 64,
+  "slice": 3,
+  "terminal_state": "NO_ADMITTED_OPPORTUNITY",
+  "source_identity": {
+    "starting_commit": "61cd22329257666a8066c30a8c5d9d6b12fb5e04",
+    "starting_tree": "7f4036a47c0885ed63478c89ac18ee395b3c2624",
+    "instruction_blob": "4c88bac1c0adf48ee15ffb15e17ac399fe3c2df0",
+    "base_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+    "base_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+    "prior_evidence_commit": "18ef11af1052abaa1541c76e118ec82ee2c11f25",
+    "source_edits": 0
+  },
+  "plan_sha256": null,
+  "approval_receipt": null,
+  "criteria": {
+    "E1": "PASS",
+    "E2": "PASS",
+    "E3": "PASS",
+    "E4": "NOT_RUN",
+    "E5": "NOT_RUN",
+    "E6": "NOT_RUN",
+    "E7": "PARTIAL",
+    "E8": "PASS"
+  },
+  "e7_breakdown": {
+    "preservation": "PASS",
+    "decisions": "NOT_RUN"
+  },
+  "t1_slice2_reconciliation": {
+    "disposition": "RECONCILED_HOST_ORIGINALS",
+    "sessions_total": 13,
+    "sessions_correlated": 13,
+    "calls_correlated": 43,
+    "calls_expected": 43,
+    "unresolved_rows": 0,
+    "old_export_digest_matches_by_convention": {
+      "raw_newline_inclusive": 0,
+      "raw_without_final_lf": 86,
+      "json_default": 0,
+      "json_compact": 84,
+      "json_sorted_compact": 84
+    },
+    "raw_originals_transferred": false,
+    "central_rehash_qualification": "host_attested_only_due_to_reversible_generated_token_ids_in_raw_request_done"
+  },
+  "t1b_opportunity_audit": {
+    "admitted_roots_searched_count": 15,
+    "max_candidates_cap": 64,
+    "total_checkpoints_discovered": 31,
+    "truncated": false,
+    "counts_by_schema": {
+      "native-review-progress/v6": 5,
+      "native-review-progress/v5": 4,
+      "native-review-progress/v3": 13,
+      "native-review-progress/v1": 1,
+      "translation_review/v1": 8
+    },
+    "v6_distinct_checkpoints": 3,
+    "v6_byte_identical_duplicates_excluded": 2,
+    "v6_production_candidates_inspected": 2,
+    "v6_non_production_excluded": 1,
+    "max_windows_observed_in_admitted_v6": 1,
+    "minimum_required_windows": 3,
+    "eligible_sequences": 0,
+    "prepare_disposition": "NO_ADMITTED_OPPORTUNITY",
+    "scored_execution": false,
+    "engine_token_lcp": null
+  },
+  "live_execution": {
+    "sessions_executed": 0,
+    "posts_executed": 0,
+    "reason": "NO_ADMITTED_OPPORTUNITY"
+  },
+  "private_evidence_archive": {
+    "bytes": 14218,
+    "sha256": "383bff2e670bb70c7d9772b19f11136f12d4d1a7f15f31af3293921e951929c4",
+    "manifest_sha256": "c9415633d91105962e1c5023da5c3be5157bc64129cc8016563d32dece53ec41",
+    "payload_members": 7,
+    "manifest_members": 1,
+    "total_members": 8
+  }
+}

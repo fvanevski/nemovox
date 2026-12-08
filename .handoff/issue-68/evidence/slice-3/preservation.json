@@ -1,0 +1,20 @@
+{
+  "schema": "nemovox-68-s3-public-preservation/v1",
+  "generated_at_utc": "2026-12-08T18:04:56Z",
+  "owner_head": "054831f4610cd2080c4039530d3658fab74537a9",
+  "owner_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+  "owner_branch": "main",
+  "deployed_configs_unchanged": true,
+  "model_resources_local_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+  "model_lifecycle_local_sha256": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+  "shared_lock_mode": "0600",
+  "unresolved_journal_present": false,
+  "port_8001_listeners": 0,
+  "studio_service_state": "active",
+  "gpu_name": "NVIDIA GeForce RTX 5090",
+  "gpu_memory_free_mib": 30811,
+  "prior_archives_unchanged": true,
+  "live_sessions_started": 0,
+  "live_posts_sent": 0,
+  "unapproved_work": false
+}

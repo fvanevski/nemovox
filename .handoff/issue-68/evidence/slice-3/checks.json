@@ -1,0 +1,31 @@
+{
+  "schema": "nemovox-68-s3-public-checks/v1",
+  "generated_at_utc": "2026-12-08T18:04:56Z",
+  "starting_commit": "61cd22329257666a8066c30a8c5d9d6b12fb5e04",
+  "starting_tree": "7f4036a47c0885ed63478c89ac18ee395b3c2624",
+  "instruction_blob": "4c88bac1c0adf48ee15ffb15e17ac399fe3c2df0",
+  "base_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+  "base_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+  "prior_evidence_commit": "18ef11af1052abaa1541c76e118ec82ee2c11f25",
+  "harness": {
+    "name": "Antigravity CLI",
+    "python_version": "3.13.15",
+    "pytest_version": "9.2.0"
+  },
+  "source_edits": 0,
+  "producer_exits": {
+    "t0_import_check": 0,
+    "t0_py_compile": 0,
+    "t0_pytest_focused": 0,
+    "t0_git_diff_check": 0,
+    "t1_reconcile": 0,
+    "t2_prepare": 0
+  },
+  "pytest_passed": 18,
+  "pytest_targets": [
+    "tests/test_qualify_multiwindow_prefix.py",
+    "tests/test_qualify_native_prefix.py",
+    "tests/test_audit_native_prefix.py"
+  ],
+  "owner_repo_preserved": true
+}
