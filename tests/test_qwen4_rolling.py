@@ -182,7 +182,7 @@ def test_snapshot_declared_context_limit(tmp_path):
 @pytest.mark.parametrize("outcome", [
     "normal", "explicit_close", "request_failure", "body_failure", "cancelled", "release_failure",
     "pipeline_request_failure", "pipeline_invalid_response", "pipeline_success",
-    "failed_then_reacquired",
+    "pipeline_ownership_failure", "failed_then_reacquired",
 ])
 def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
         tmp_path, monkeypatch, outcome):
@@ -193,7 +193,7 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
     resource, _, _, _ = installation(tmp_path)
     root = tmp_path / "owned-scratch-0"
     roots = []
-    state = {"active": False}
+    state = {"active": False, "post_completed": False}
 
     def scratch(kind):
         path = tmp_path / f"owned-scratch-{len(roots)}"
@@ -260,7 +260,8 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
             if (outcome in ("request_failure", "pipeline_request_failure")
                     or (outcome == "failed_then_reacquired" and len(roots) == 1)):
                 raise RuntimeError("synthetic request failure")
-            if outcome == "pipeline_success":
+            if outcome in ("pipeline_success", "pipeline_ownership_failure"):
+                state["post_completed"] = True
                 import json
                 payload = json.loads(kwargs["messages"][-1]["content"])
                 items = [{
@@ -280,7 +281,10 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
     monkeypatch.setattr(specialist_runtime, "SampledGPU", FakeSampler)
     monkeypatch.setattr(specialist_runtime, "listeners", lambda port: ["owned"] if state["active"] else [])
     monkeypatch.setattr(specialist_runtime, "_health", lambda *args: True)
-    monkeypatch.setattr(specialist_runtime, "_assert_ninfer_owner", lambda *args: None)
+    def check_owner(*args):
+        if outcome == "pipeline_ownership_failure" and state["post_completed"]:
+            raise ValueError("selected_listener_not_owned")
+    monkeypatch.setattr(specialist_runtime, "_assert_ninfer_owner", check_owner)
     from nvidia_transcribe import owned_model_unit
     monkeypatch.setattr(owned_model_unit, "verify_listeners", lambda *args: None)
     monkeypatch.setattr(ninfer_messages_client, "NInferMessagesTextClient", FakeClient)
@@ -341,8 +345,13 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
             assert not root.exists()
             expected_completed = True
         else:
-            with pytest.raises(RuntimeError, match="Required contextual English review did not complete"):
-                pipeline.generate_subtitles(**args)
+            if outcome == "pipeline_ownership_failure":
+                with pytest.raises(resource_lifecycle.ResourceLifecycleError) as exc:
+                    pipeline.generate_subtitles(**args)
+                assert exc.value.status == "ninfer_ownership_or_identity_changed"
+            else:
+                with pytest.raises(RuntimeError, match="Required contextual English review did not complete"):
+                    pipeline.generate_subtitles(**args)
             assert (root / "selected.toml").is_file()
             assert (root / "requests-private.jsonl").is_file()
             assert not (outdir / "subtitles.metadata.json").exists()
@@ -350,6 +359,9 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
         translated = json.loads((outdir / "translated.contract.json").read_text())
         summary = translated["translation_review"]
         assert summary["status"] == ("completed" if expected_completed else "completed_with_errors")
+        if outcome == "pipeline_ownership_failure":
+            assert summary["resource_blocked_reason"] == "ninfer_ownership_or_identity_changed"
+            assert state["post_completed"]
         assert summary["owned_selected_stages"] == manager.selected_stages
         assert translated["utterances"][0]["machine_translated_text"] == "Hello."
         assert translated["utterances"][0]["translated_text"] == "Hello."
@@ -430,3 +442,59 @@ def test_canonical_review_blocks_retained_uncertain_attempt_before_acquisition(t
             text_client=client, checkpoint_path=checkpoint, resume=resume)
     assert exc.value.status == "ninfer_unresolved_attempt"
     assert journal.pending.read_bytes() == prior and not checkpoint.exists()
+
+
+@pytest.mark.parametrize("failure", ["listener", "sampling", "missing_pid", "malformed_state",
+                                     "timeout", "typed_lifecycle"])
+def test_owner_guard_failure_is_sticky_and_not_missing_visual_evidence(tmp_path, failure):
+    import subprocess
+    from nvidia_transcribe.specialist_runtime import _OwnedReviewGuard
+    from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+    from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
+    from hashlib import sha256
+
+    errors = {
+        "listener": ValueError("selected_listener_not_owned"),
+        "sampling": ValueError("selected_gpu_sample_failure"),
+        "missing_pid": OSError("process disappeared"),
+        "malformed_state": KeyError("MainPID"),
+        "timeout": subprocess.TimeoutExpired(["systemctl"], 10),
+        "typed_lifecycle": ResourceLifecycleError("qwen4_installation_changed_during_execution"),
+    }
+    observations = []
+    def check():
+        observations.append("check")
+        if len(observations) == 1:
+            raise errors[failure]
+    guard = _OwnedReviewGuard(check, tmp_path, "session")
+    media = tmp_path / "media.bin"
+    media.write_bytes(b"synthetic")
+    resource, _, _, _ = installation(tmp_path)
+    provider = ReviewEvidenceProvider(
+        media_path=media, contract={"source": {"content_sha256": sha256(media.read_bytes()).hexdigest()},
+            "native_dialogue": {"decoded_duration_s": 3.}, "source_language": "fr",
+            "utterances": [{"id": "a", "source_start": 1., "source_end": 2.}]},
+        lifecycle=None, review_resource=resource, visual_resource=resource,
+        acoustic_resource=None, review_client=None)
+    # Exercise the real collect exception boundary, without media extraction
+    # or any provider response.
+    provider._visual = lambda *args: guard()
+    request = {"kind": "visual", "reference_id": "a", "question": "Describe scene", "focus": "scene"}
+    with pytest.raises(ResourceLifecycleError) as exc:
+        provider.collect("a", request)
+    expected = ("qwen4_installation_changed_during_execution" if failure == "typed_lifecycle"
+                else "ninfer_ownership_or_identity_changed")
+    assert exc.value.status == expected
+    assert guard.failed and provider.cache == {}
+    with pytest.raises(ResourceLifecycleError, match="Prior ownership check failed"):
+        guard()
+    assert observations == ["check"]
+
+
+def test_application_failure_marker_does_not_forge_ownership_loss(tmp_path):
+    from nvidia_transcribe.specialist_runtime import _OwnedReviewGuard
+    calls = []
+    guard = _OwnedReviewGuard(lambda: calls.append(1), tmp_path, "session")
+    guard.mark_failed()
+    guard()
+    assert guard.failed and calls == [1]

@@ -166,9 +166,27 @@ class _OwnedReviewGuard:
         self.failed = False
         self.root = root
         self.session_id = session_id
+        self._ownership_failed = False
 
     def __call__(self):
-        self._check()
+        from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+        if self._ownership_failed:
+            raise ResourceLifecycleError("ninfer_ownership_or_identity_changed",
+                                         "Prior ownership check failed")
+        try:
+            self._check()
+        except ResourceLifecycleError:
+            self._ownership_failed = True
+            self.mark_failed()
+            raise
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            # Deferred-client checks run outside the transport's own exception
+            # handler. Never let ownership/telemetry failure become ordinary
+            # missing semantic evidence or a recoverable proposal error.
+            self._ownership_failed = True
+            self.mark_failed()
+            raise ResourceLifecycleError("ninfer_ownership_or_identity_changed",
+                                         type(exc).__name__) from exc
 
     def mark_failed(self):
         self.failed = True

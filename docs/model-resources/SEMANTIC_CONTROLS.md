@@ -49,4 +49,4 @@ A permitted explicit viewing-validation overlay remains separate operator displa
 
 ### NInfer serving envelope
 
-The #62 selected B0 serving route retains the canonical stage defaults. Explicit positive reasoning budgets must leave the automatic answer reserve (`min(max(512, cap // 4), cap // 2)`) plus 16 closure tokens. Invalid envelopes fail without a request, not by implicit budget reduction. Native budget-reached events are distinct from complete thinking-token accounting. See CONFIGURATION.md for bounded engine settings; changing them is not semantic qualification.
+The selected NInfer successor retains the canonical stage defaults. Explicit positive reasoning budgets must leave the application answer reserve (`min(max(512, cap // 4), cap // 2)`) plus 16 closure tokens. Invalid envelopes fail without a request, not by implicit budget reduction. This is an application policy, not an asserted native automatic clamp. Correlated native model-thinking and thinking-control token counts are separate from requested budget and requested effort. See CONFIGURATION.md for bounded engine settings; changing them is not semantic qualification.
