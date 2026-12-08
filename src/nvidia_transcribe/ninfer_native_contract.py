@@ -51,7 +51,7 @@ def integer(value):
     return type(value) is int and value>=0
 
 
-def correlate_positive(*, answer, log, cap, budget, effort, context_limit):
+def correlate_native(*, answer, log, cap, budget, effort, context_limit):
     """Correlate actual native response with one already-authenticated log row.
 
     The caller owns exact HTTP byte capture, owned-unit/log-file identity,
@@ -61,7 +61,7 @@ def correlate_positive(*, answer, log, cap, budget, effort, context_limit):
     application validity or a positive budget request as proof of consumption.
     """
     require(type(cap) is int and 256<=cap<=262144 and type(budget) is int
-            and 1024<=budget<=cap-256 and effort in EFFORTS
+            and ((budget==0 and effort in (None,"none")) or (1024<=budget<=cap-256 and effort in EFFORTS))
             and type(context_limit) is int and cap<context_limit,
             "ninfer_invalid_requested_envelope")
     require(isinstance(answer,dict) and answer.get("type")=="message"
@@ -74,13 +74,18 @@ def correlate_positive(*, answer, log, cap, budget, effort, context_limit):
     require(log.get("requested_output_tokens")==cap
             and type(log.get("requested_output_tokens")) is int
             and log.get("requested_output_tokens_source")=="client"
-            and log.get("thinking_budget_request")==budget
-            and type(log.get("thinking_budget_request")) is int
-            and log.get("thinking_budget_result")==budget
-            and type(log.get("thinking_budget_result")) is int
-            and log.get("requested_reasoning_effort")==effort
-            and log.get("enable_thinking") is True,
+            and log.get("enable_thinking") is bool(budget),
             "ninfer_native_effective_controls")
+    if budget:
+        require(all(type(log.get(k)) is int and log[k]==budget for k in
+                    ("thinking_budget_request","thinking_budget_result"))
+                and log.get("requested_reasoning_effort")==effort,
+                "ninfer_native_effective_controls")
+    else:
+        require(all(log.get(k) is None or type(log[k]) is int and log[k]==0 for k in
+                    ("thinking_budget_request","thinking_budget_result"))
+                and log.get("requested_reasoning_effort") in (None,"none"),
+                "ninfer_native_disabled_thinking")
     sampling=log.get("sampling")
     require(isinstance(sampling,dict) and type(sampling.get("temperature")) in (int,float)
             and sampling["temperature"]==0.0,"ninfer_native_sampling")
@@ -90,8 +95,11 @@ def correlate_positive(*, answer, log, cap, budget, effort, context_limit):
     cached=usage.get("cache_read_input_tokens")
     output=usage.get("output_tokens")
     details=usage.get("output_tokens_details")
+    require(details is None or isinstance(details,dict),"ninfer_native_usage")
+    reported=(details or {}).get("thinking_tokens")
     require(all(integer(v) for v in (uncached,cached,output)) and output<=cap
-            and isinstance(details,dict) and integer(details.get("thinking_tokens")),
+            and uncached+cached>0 and
+            (integer(reported) or (not budget and reported is None)),
             "ninfer_native_usage")
     total=uncached+cached
     require(log.get("prompt_tokens")==total and type(log.get("prompt_tokens")) is int
@@ -103,13 +111,21 @@ def correlate_positive(*, answer, log, cap, budget, effort, context_limit):
     model=log.get("model_thinking_tokens")
     control=log.get("thinking_control_tokens")
     require(integer(model) and integer(control) and model<=budget
-            and model+control==details["thinking_tokens"]<=output
+            and model+control<=output
+            and (reported is None or model+control==reported)
             and type(log.get("thinking_control_applied")) is bool,
             "ninfer_native_thinking_correlation")
+    if not budget:
+        require(model==control==0 and reported in (None,0)
+                and log["thinking_control_applied"] is False,
+                "ninfer_native_disabled_thinking")
     computed=log.get("computed_prefill_tokens")
     require(integer(computed),"ninfer_native_prefill_accounting")
     finish=log.get("finish_reason")
-    require(identity(finish),"ninfer_native_log_terminal")
+    allowed={"end_turn":("stop_token","stop_string"),
+             "stop_sequence":("stop_string",),"max_tokens":("output_limit",),
+             "model_context_window_exceeded":("context_capacity",)}
+    require(finish in allowed[answer["stop_reason"]],"ninfer_native_log_terminal")
     constraint=log.get("constraint")
     require(isinstance(constraint,dict) and type(constraint.get("complete")) is bool
             and type(constraint.get("terminated")) is bool,
@@ -119,15 +135,21 @@ def correlate_positive(*, answer, log, cap, budget, effort, context_limit):
     return {
         "response_id":answer["id"],"http_request_id":log["http_request_id"],
         "stop_reason":answer["stop_reason"],"native_finish_reason":finish,
-        "max_tokens":cap,"thinking_budget_sent":budget,"reasoning_effort_sent":effort,
+        "max_tokens":cap,"thinking_budget_sent":budget,"reasoning_effort_sent":effort if budget else "none",
         "prompt_tokens":total,"uncached_prompt_tokens":uncached,"cached_prompt_tokens":cached,
         "output_tokens":output,"computed_prefill_tokens":computed,
         "model_thinking_tokens":model,"thinking_control_tokens":control,
-        "reported_thinking_tokens":details["thinking_tokens"],
+        "reported_thinking_tokens":reported,
         "thinking_control_applied":log["thinking_control_applied"],
         "constraint_complete":constraint["complete"],"constraint_terminated":constraint["terminated"],
         "application_validity_assessed":False,
     }
+
+
+def correlate_positive(*, answer, log, cap, budget, effort, context_limit):
+    require(type(budget) is int and budget>=1024,"ninfer_invalid_requested_envelope")
+    return correlate_native(answer=answer,log=log,cap=cap,budget=budget,
+                            effort=effort,context_limit=context_limit)
 
 
 def sync_parent(path):
