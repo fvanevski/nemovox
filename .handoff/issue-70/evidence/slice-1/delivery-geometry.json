@@ -1,0 +1,262 @@
+{
+  "schema": "nemovox-70-slice1-delivery-geometry/v1",
+  "observed_at_utc": "2026-12-08T21:52:52Z",
+  "libass_frames_count": 6,
+  "font_matched": "DejaVu Sans Book (version 155320)",
+  "frames": [
+    {
+      "category": "dense_overlap",
+      "alias": "ja-65",
+      "time_s": 1.04,
+      "event_start_s": 0.0,
+      "event_end_s": 1.2,
+      "event_dur_s": 1.2,
+      "event_cps": 10.0,
+      "event_lines": 1,
+      "event_chars": 12,
+      "event_style": "Main",
+      "video_codec": "h264",
+      "video_resolution": [
+        1920,
+        1080
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "active_picture": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "caption_status": "candidate_regions_observed",
+      "subtitle_visible": true,
+      "subtitle_bbox_px_thresh24": [
+        654,
+        525,
+        1268,
+        697
+      ],
+      "clipped_to_edge": false,
+      "within_active_picture_y": true,
+      "visual_observation": "Two simultaneous cues stacked vertically in center-middle (3 visible lines total, zero edge clipping) due to conservative raised placement under candidate_regions_observed; both cues share identical white style with no speaker prefix distinction.",
+      "archive_image_sha256": "2e71f77efa4a4a773860d323f303cefd54197dd7720a7df6628d2f8112f3d5e6"
+    },
+    {
+      "category": "above_22_cps",
+      "alias": "ja-65",
+      "time_s": 1.895,
+      "event_start_s": 0.88,
+      "event_end_s": 2.91,
+      "event_dur_s": 2.03,
+      "event_cps": 25.12,
+      "event_lines": 2,
+      "event_chars": 51,
+      "event_style": "Main",
+      "video_codec": "h264",
+      "video_resolution": [
+        1920,
+        1080
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "active_picture": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "caption_status": "candidate_regions_observed",
+      "subtitle_visible": true,
+      "subtitle_bbox_px_thresh24": [
+        654,
+        596,
+        1264,
+        697
+      ],
+      "clipped_to_edge": false,
+      "within_active_picture_y": true,
+      "visual_observation": "Two visible lines, zero edge clipping, placed in center-middle due to conservative lower reserve.",
+      "archive_image_sha256": "71f5f19644507a5f8434448a4feb7405dcefd18e4b3fa14263e81915ec62cad7"
+    },
+    {
+      "category": "under_1s_dwell",
+      "alias": "ja-65",
+      "time_s": 6.105,
+      "event_start_s": 5.84,
+      "event_end_s": 6.37,
+      "event_dur_s": 0.53,
+      "event_cps": 7.55,
+      "event_lines": 1,
+      "event_chars": 4,
+      "event_style": "Main",
+      "video_codec": "h264",
+      "video_resolution": [
+        1920,
+        1080
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "active_picture": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "caption_status": "candidate_regions_observed",
+      "subtitle_visible": true,
+      "subtitle_bbox_px_thresh24": [
+        509,
+        526,
+        1412,
+        697
+      ],
+      "clipped_to_edge": false,
+      "within_active_picture_y": true,
+      "visual_observation": "Stacked cues visible with zero edge clipping in center-middle.",
+      "archive_image_sha256": "0e48eacc23a734a983b1f8b37c1e746e3642d9d49fa21661bd930785c5d7c1cd"
+    },
+    {
+      "category": "single_ordinary",
+      "alias": "ja-65",
+      "time_s": 12.53,
+      "event_start_s": 11.64,
+      "event_end_s": 13.42,
+      "event_dur_s": 1.78,
+      "event_cps": 17.98,
+      "event_lines": 1,
+      "event_chars": 32,
+      "event_style": "Main",
+      "video_codec": "h264",
+      "video_resolution": [
+        1920,
+        1080
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "active_picture": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "caption_status": "candidate_regions_observed",
+      "subtitle_visible": true,
+      "subtitle_bbox_px_thresh24": [
+        618,
+        850,
+        1305,
+        891
+      ],
+      "clipped_to_edge": false,
+      "within_active_picture_y": true,
+      "visual_observation": "Single visible line, zero edge clipping, placed in lower-third raised zone (~190px above bottom).",
+      "archive_image_sha256": "29322f56ac64df0ae1105fe2639172c2657ec93e772bc7673d1bde4163386240"
+    },
+    {
+      "category": "multiline_long_ultrawide",
+      "alias": "zh-65",
+      "time_s": 3.685,
+      "event_start_s": 1.15,
+      "event_end_s": 6.22,
+      "event_dur_s": 5.07,
+      "event_cps": 14.79,
+      "event_lines": 2,
+      "event_chars": 75,
+      "event_style": "Main",
+      "video_codec": "h264",
+      "video_resolution": [
+        1920,
+        806
+      ],
+      "play_res": [
+        2575,
+        1080
+      ],
+      "active_picture": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "caption_status": "unknown",
+      "subtitle_visible": true,
+      "subtitle_bbox_px_thresh24": [
+        636,
+        594,
+        1282,
+        670
+      ],
+      "clipped_to_edge": false,
+      "within_active_picture_y": true,
+      "visual_observation": "Two visible lines in 1920x806 ultrawide viewport (PlayRes 2575x1080), zero edge clipping, legible outline/shadow over bright scene.",
+      "archive_image_sha256": "3644b722cf3488f1d772b0df290be12f41b46f678b7c6431c0813ae8dcd63d99"
+    },
+    {
+      "category": "safe_area_letterbox",
+      "alias": "zh-long-retained",
+      "time_s": 1.96,
+      "event_start_s": 0.68,
+      "event_end_s": 3.24,
+      "event_dur_s": 2.56,
+      "event_cps": 12.11,
+      "event_lines": 1,
+      "event_chars": 31,
+      "event_style": "Main",
+      "video_codec": "hevc",
+      "video_resolution": [
+        1920,
+        1080
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "active_picture": [
+        0.0,
+        0.12962962962962962,
+        1.0,
+        0.8703703703703703
+      ],
+      "caption_status": "unknown",
+      "subtitle_visible": true,
+      "subtitle_bbox_px_thresh24": [
+        562,
+        1010,
+        1359,
+        1054
+      ],
+      "clipped_to_edge": false,
+      "within_active_picture_y": false,
+      "visual_observation": "Single visible line placed cleanly inside bottom black letterbox bar (y=1010..1054, below active_picture bottom y=940), zero picture occlusion and zero clipping.",
+      "archive_image_sha256": "13a1e7756e1f21e90967c0e6ddcf3fc4fdb11ca62a98aad5499d76423340f376"
+    }
+  ],
+  "studio_readonly_baseline": {
+    "listener": "127.0.0.1:8765 (loopback, nemovox-studio.service)",
+    "health_status": "ok",
+    "backend": "local",
+    "ffmpeg": true,
+    "ytdlp": true,
+    "media_roots_count": 4,
+    "job_history_total": 36,
+    "admitted_job_alias": "ja-65",
+    "admitted_job_id": "5cda134d64fa4552b849b0c4d0a85601",
+    "preview_kind": "subtitles",
+    "preview_srt_cues": 70,
+    "preview_ass_cues": 70,
+    "artifacts_count": 11,
+    "served_index_html_sha256": "0a488d798a8d6692ee62a5dbcb32a54afc91bda67f1f18f58724debaf34dbbac",
+    "disk_index_html_sha256": "0a488d798a8d6692ee62a5dbcb32a54afc91bda67f1f18f58724debaf34dbbac",
+    "served_matches_disk": true,
+    "browser_playback_disposition": "BLOCKED",
+    "browser_playback_reason": "No native browser/Playwright runtime available in this CLI execution harness; HTTP/HTML readback is not claimed as browser JASSUB/SRT playback."
+  }
+}
