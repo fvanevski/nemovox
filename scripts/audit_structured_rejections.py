@@ -109,7 +109,16 @@ def detail_violations(response, aliases):
     """
     issues = []
     def add(code, alias=None, index=None, field=None, **counts):
-        item = {"code":code, **counts}
+        # The actual frozen D schema has no nonblank/maximum-text,
+        # cross-field type/dimension, or normalized-criterion uniqueness rule.
+        # Do not imply that every listed schema keyword was enforced natively.
+        boundary=("application_only" if code in (
+            "blank_text","text_too_long","dimension_type_mismatch",
+            "duplicate_keyed_comparison_criterion") else
+            "json_parse" if code in ("invalid_json","duplicate_json_key") else
+            "terminal" if code=="incomplete_structured_comparison" else
+            "wire_schema_or_shape")
+        item = {"code":code, "boundary":boundary, **counts}
         if alias in aliases:
             item.update(alias=alias, owner=aliases[alias])
         if index is not None:
@@ -192,7 +201,8 @@ def inspect_response(response, aliases, schema):
     else:
         state, first = "complete", None
     details=detail_violations(response,aliases)
-    if (state=="complete" and details) or (state=="invalid_terminal" and not details):
+    if (state=="complete" and details) or (state=="invalid_terminal" and
+            (not details or first.startswith("unclassified") or first=="structured_schema_mismatch")):
         coverage="disagreement_or_unclassified"
     else:
         coverage="explained" if details else "positive_control"

@@ -33,7 +33,7 @@ def test_cross_field_mismatch_is_explicit_and_private():
     p["decisions"]["d01"]["findings"][0]["criterion_type"]="readability"
     r=result(a,s,p)
     assert r["first_rejection_code"]=="invalid_structured_finding"
-    assert r["violations"]==[{"code":"dimension_type_mismatch","alias":"d01",
+    assert r["violations"]==[{"code":"dimension_type_mismatch","boundary":"application_only","alias":"d01",
                              "owner":"event-00001","finding_index":0}]
     assert "Supported repair" not in json.dumps(r)
 
