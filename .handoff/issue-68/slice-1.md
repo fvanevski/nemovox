@@ -31,12 +31,35 @@ Replace only the kickoff SHA with literal value from first message. Every later 
 "$OWNER/.venv/bin/python" -m pytest -q tests/test_audit_native_prefix.py
 git diff --check
 ```
-Central owns Actions and repository final Verify; do not duplicate whole suite. Record exit, exact source and environment. On deterministic defect not mechanical return original output, no source design. Continue independent read-only evidence. No RTK prefix unless live route requires; native Git/commands first, exact raw receipts, no untrusted wrapper. Serena only if needed for symbol navigation, GitNexus only freshness-qualified call graph, Probe only supplement; source is authority.
+Central owns Actions and repository final Verify; do not duplicate whole suite. Central's exact workflow dispatch on the initial diagnostic commit was denied by MCP_GH_ALLOWED_WORKFLOW_DISPATCH_TARGETS, not a CI failure; direct Central checkout unavailable (container cannot resolve github.com). The focused local test is required before interpreting the diagnostic; repository-final CI remains outstanding if a shipping change is warranted. Record exit, exact source and environment. On deterministic defect not mechanical return original output, no source design. Continue independent read-only evidence. No RTK prefix unless live route requires; native Git/commands first, exact raw receipts, no untrusted wrapper. Serena only if needed for symbol navigation, GitNexus only freshness-qualified call graph, Probe only supplement; source is authority.
 
 ## T2 — Retained corpus and actual native runtime
 Recover already accepted original private #67 engineering output (four physical requests, engineering-summary.json, physical-NN/request.http.json/response.http.json/intent.json/terminal.json, native-requests-private.jsonl), current-main ordinary job checkpoint/terminal/contract, #67 fixed alternatives and cross-stack JA/ZH retained captures, #65 FR/JA and #62 original Basalt request/counters. Use accepted issue comment identities/manifest hashes and actual job registry, bounded inventory of known NemoVox evidence roots, no home sweep. Recover only originals actually retained. Identify producer commit/tree/runtime, request/response/session and chronology, stage, language, owner/atomic counts, modality, retry and missing artifacts; do not reclassify historical Basalt as current NInfer. Retain failures, missing case/label availability and prior acceptance scope. Record all physical attempts from contract translation_review.native_attempts and checkpoint request receipts separately; reconcile distinct IDs, duplicates/gaps and order, do not treat checkpoint-only denominator as total job requests. No dialogue/hidden reasoning or raw payloads on GitHub.
 
-Current host identity read-only: authenticate deployed source/Studio binding, registry roles translation_review and visual_inspection, installed engine/config/pack path and digest via current Qwen4Snapshot.observe(resource) / receipt (no launch). Use candidate imports, actual registry and effective service env; verify no secret values included. Compare retained native runtime receipt hashes before rehashing large pack; hash once when current identity not otherwise established. Inspect /workspace/ninfer-qwen4 (historical locator; validate actual runtime_cwd from registry) current git commit/tree/diff, actual executable association or UNVERIFIED. Read actual Messages parser, template/schema serialization, tokenizer/pack loader, vision placeholders, checkpoint/slot/session cache lookup, insertion, eviction, reset, interleaving, counters and config defaults/precedence. Native source and binary equivalence distinct. Return source path/line/digest and bounded excerpts of nonprivate engine code privately; include observed effective startup settings vs TOML requested (prefix reuse, interval, capacity, slots/concurrency, host capacity, eviction) and native counter definitions. No guessing slot indices or effect from latency. Do not run engine, rebuild, download or invent a tokenizer CLI. If there is an authenticated *existing offline* native pack/template/tokenizer inspection command that does not initialize inference, GPU, endpoint, download or change files, record its exact help/source, identity and invocation; use only for retained inputs if provably safe. Otherwise return UNAVAILABLE plus the exact needed interface/source gap; no generic HF tokenizer proxy. Preserve actual image geometry and special/control token treatment. Do not use schema property order as proxy for engine prefix.
+Current host identity read-only: authenticate deployed source/Studio binding, registry roles translation_review and visual_inspection, installed engine/config/pack path and digest via current Qwen4Snapshot.observe(resource) / receipt (no launch). Bind REGISTRY to actual observed effective registry (normally /workspace/nvidia-transcribe/configs/model-resources.local.json), RUNTIME_OUT to absent scratch JSON, and candidate PYTHONPATH. If effective environment or role overrides differ from the selected registry, record exact safe override keys/values and establish binding first, never source unknown shell files or dump service secrets. For matching registry-bound roles execute from CAND:
+```sh
+REGISTRY="$REGISTRY" RUNTIME_OUT="$RUNTIME_OUT" "$OWNER/.venv/bin/python" - <<'PY'
+import json, os, tomllib
+from pathlib import Path
+from nvidia_transcribe.model_resources import load_model_resources
+from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
+resources = load_model_resources(os.environ["REGISTRY"], environ={})
+review = resources.resolve("translation_review", require_local_paths=True)
+vision = resources.resolve("visual_inspection", require_local_paths=True)
+if review.adapter != "ninfer_qwen4" or review.fingerprint() != vision.fingerprint():
+    raise ValueError("selected_role_binding")
+snapshot = Qwen4Snapshot.observe(review)
+snapshot.check(source=True)
+cache = tomllib.loads(snapshot.config_text).get("context_cache", {})
+result = {"runtime": snapshot.receipt(),
+          "requested_cache": {k: cache.get(k) for k in
+                              ("prefix_reuse", "checkpoint_interval", "host_capacity")}}
+os.umask(0o077)
+with Path(os.environ["RUNTIME_OUT"]).open("x") as f:
+    json.dump(result, f, indent=2, allow_nan=False)
+PY
+```
+This is a registry-only read-only observation, not proof of actual effective service overrides; establish that comparison separately. Use one actual pack hash observation, avoid duplicate hashing solely for reports.  Use candidate imports, actual registry and effective service env; verify no secret values included. Compare retained native runtime receipt hashes before rehashing large pack; hash once when current identity not otherwise established. Inspect /workspace/ninfer-qwen4 (historical locator; validate actual runtime_cwd from registry) current git commit/tree/diff, actual executable association or UNVERIFIED. Read actual Messages parser, template/schema serialization, tokenizer/pack loader, vision placeholders, checkpoint/slot/session cache lookup, insertion, eviction, reset, interleaving, counters and config defaults/precedence. Native source and binary equivalence distinct. Return source path/line/digest and bounded excerpts of nonprivate engine code privately; include observed effective startup settings vs TOML requested (prefix reuse, interval, capacity, slots/concurrency, host capacity, eviction) and native counter definitions. No guessing slot indices or effect from latency. Do not run engine, rebuild, download or invent a tokenizer CLI. If there is an authenticated *existing offline* native pack/template/tokenizer inspection command that does not initialize inference, GPU, endpoint, download or change files, record its exact help/source, identity and invocation; use only for retained inputs if provably safe. Otherwise return UNAVAILABLE plus the exact needed interface/source gap; no generic HF tokenizer proxy. Preserve actual image geometry and special/control token treatment. Do not use schema property order as proxy for engine prefix.
 
 ## T3 — Execute offline geometry and reconcile
 For each compatible current-schema retained checkpoint, run from candidate root with same PYTHONPATH/interpreter (CP is the exact observed original, OUT unique absent private file):
@@ -74,4 +97,25 @@ COMMAND_SHAPE_FRICTION:
   omitted_sensitive_values: "no"
 COMMANDS_MATCH_HANDOFF: "yes"
 ```
-For events include scenario, requested_shape, effective_shape, rewrite_provenance, event_kind, execution_effect, correction_or_annotation, replacement_shape, recipe_reference, resource_reference, contract_conflict, durable_gap_candidate. Preserve native denials and nonblocking annotations; redact secrets. 
+For nonempty ledgers use the full GHDEV-10 template:
+
+```text
+COMMAND_SHAPE_FRICTION:
+  encountered=<yes|no>
+  events:
+    - scenario=<short repository/task scenario key>
+      requested_shape=<bounded command/invocation shape submitted by the agent/tool call, sanitized of secrets>
+      effective_shape=<bounded post-hook/runtime command actually executed or rejected|same-as-requested|unknown>
+      rewrite_provenance=<none|rtk_opencode_hook|shell_or_alias|other_harness_hook|unknown>
+      event_kind=<pre_execution_rejection|execution_failure|successful_recovery|guard_annotation|harness_rewrite|runtime_misbinding|interface_discovery|other>
+      execution_effect=<not_executed|executed_failed|executed_succeeded|recovered_after_retry|unknown>
+      correction_or_annotation=<bounded correction code, decisive error, or guard annotation text>
+      replacement_shape=<successful corrected requested/effective shape|none>
+      recipe_reference=<GHDEV-10 recipe key used|none>
+      resource_reference=<plugin/repository resource used to recover|none>
+      contract_conflict=<yes|no|uncertain>
+      durable_gap_candidate=<yes|no|uncertain>
+  omitted_sensitive_values=<yes|no>
+```
+
+Also return COMMANDS_MATCH_HANDOFF: "yes" or "no" as observed. Preserve native denials and nonblocking annotations; redact secrets. 
