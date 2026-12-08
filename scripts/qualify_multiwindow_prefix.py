@@ -513,6 +513,88 @@ def freeze(args, *, preparing):
     return plan,resource,snapshot,lock
 
 
+COST_FIELDS=("prompt_tokens","cached_prompt_tokens","computed_prefill_tokens",
+             "output_tokens","model_thinking_tokens","thinking_control_tokens","wall_s")
+
+
+def cost_projection(plan, summary):
+    """Recompute frozen prospective numeric gates, never model quality.
+
+    Only a complete source-bound campaign can produce candidate metrics.
+    Preserve per-repetition and per-stage totals; do not double-count the
+    session's lifecycle costs when projecting comparison-only observations.
+    """
+    need(len(summary)==len(plan["schedule"])==MAX_SESSIONS,"cost_session_cardinality")
+    grouped={}
+    for expected,actual in zip(plan["schedule"],summary,strict=True):
+        arm=expected["arm"];rep=expected["rep"]
+        rows=actual["rows"];calls=expected["calls"]
+        need(actual["arm"]==arm and actual["rep"]==rep and len(rows)==len(calls)
+             and (arm,rep) not in grouped,"cost_schedule_binding")
+        receipt,=actual["owned_stage_receipts"]
+        for row,call in zip(rows,calls,strict=True):
+            need(row["stage"]==call["stage"] and
+                 row["receipt"]["request_sha256"]==call["wire_sha256"],"cost_wire_binding")
+        def totals(selected):
+            return {k:sum(r["receipt"][k] for r in selected) for k in COST_FIELDS}
+        comparisons=rows[1::2]
+        grouped[arm,rep]={"full":totals(rows),"proposal":totals(rows[::2]),
+            "comparison":totals(comparisons),"first_comparison":totals(comparisons[:1]),
+            "later_comparisons":totals(comparisons[1:]),
+            "per_request_prompt_tokens":[r["receipt"]["prompt_tokens"] for r in rows],
+            "per_request_cached_tokens":[r["receipt"]["cached_prompt_tokens"] for r in rows],
+            "application_integrity":all(r["application_check"]=="PASS_SCOPED"
+                and r["receipt"]["constraint_complete"] is True for r in rows),
+            "session_wall_s":receipt["wall_s"],"startup_s":receipt["startup_s"],
+            "peak_owned_mib":receipt["sampled_owned_peak_mib"],
+            "release":receipt["gpu_restored"] is True and receipt["stage_completed"] is True}
+    totals={}
+    for arm in ("A","U","M"):
+        reps=[grouped[arm,n] for n in (1,2)]
+        totals[arm]={stage:{k:sum(r[stage][k] for r in reps) for k in COST_FIELDS}
+                     for stage in ("full","proposal","comparison","first_comparison","later_comparisons")}
+        totals[arm].update(session_wall_s=sum(r["session_wall_s"] for r in reps),
+                           peak_owned_mib=max(r["peak_owned_mib"] for r in reps))
+    parity=all(grouped["U",n]["per_request_prompt_tokens"]==
+               grouped["M",n]["per_request_prompt_tokens"] for n in (1,2))
+    integrity=all(r["application_integrity"] and r["release"] for r in grouped.values())
+
+    def compare(candidate,control):
+        a=totals[control]; b=totals[candidate]
+        ratios={k:b["full"][k]/a["full"][k] if a["full"][k]>0 else None
+                for k in ("computed_prefill_tokens","wall_s","output_tokens","model_thinking_tokens")}
+        rep_wall=[grouped[candidate,n]["full"]["wall_s"]/grouped[control,n]["full"]["wall_s"]
+                  for n in (1,2)]
+        session_ratio=b["session_wall_s"]/a["session_wall_s"]
+        peak_delta=b["peak_owned_mib"]-a["peak_owned_mib"]
+        gates={"prefill_reduction_ge_10pct":ratios["computed_prefill_tokens"] is not None
+                    and ratios["computed_prefill_tokens"]<=.9,
+               "request_wall_reduction_ge_10pct":ratios["wall_s"] is not None and ratios["wall_s"]<=.9,
+               "neither_rep_gt_5pct_wall_regression":all(x<=1.05 for x in rep_wall),
+               "session_wall_le_1_05x":session_ratio<=1.05,
+               "peak_owned_delta_le_512mib":peak_delta<=512,
+               "application_integrity_and_release":integrity}
+        return {"full_sequence_ratios":ratios,"per_rep_wall_ratios":rep_wall,
+                "session_wall_ratio":session_ratio,"peak_owned_delta_mib":peak_delta,
+                "gates":gates,"practical_numeric_gate":all(gates.values())}
+    contrasts={c+"_vs_"+a:compare(c,a) for c,a in (("U","A"),("M","U"),("M","A"))}
+    later=[grouped["M",n]["later_comparisons"]["cached_prompt_tokens"]-
+           grouped["U",n]["later_comparisons"]["cached_prompt_tokens"] for n in (1,2)]
+    mechanism=parity and integrity and all(x>0 for x in later) and \
+        contrasts["M_vs_U"]["gates"]["prefill_reduction_ge_10pct"]
+    return {"schema":"nemovox-68-multiwindow-cost/v1","arm_totals":totals,
+            "per_rep":{f"{a}_rep{r}":v for (a,r),v in grouped.items()},
+            "U_M_prompt_count_parity":parity,"application_integrity_and_release":integrity,
+            "incremental_later_comparison_cached_tokens_per_rep":later,
+            "marker_mechanism_gate":mechanism,"contrasts":contrasts,
+            "M_numeric_qualification":mechanism and contrasts["M_vs_A"]["practical_numeric_gate"],
+            "U_numeric_qualification":contrasts["U_vs_A"]["practical_numeric_gate"],
+            "semantic_acceptance":"NOT_ADJUDICATED",
+            "limitations":["fixed replay, not integrated whole-job latency",
+                           "actual generation lengths may confound wall time",
+                           "native phase-specific timing not inferred"]}
+
+
 def execute(plan,resource,snapshot,lock,args):
     manager=ModelLifecycle(config_path=args.lifecycle,lock_path=lock)
     need(not manager.selected_journal.exists() and not listeners(8001),"existing_owned_state")
@@ -563,6 +645,7 @@ def execute(plan,resource,snapshot,lock,args):
             write(dest/"native-projection.json",projection)
             # Keep application-terminal negative outcomes; never retry.
         need(physical==plan["max_posts"] and len(summary)==MAX_SESSIONS,"campaign_cardinality")
+        write(out/"cost-projection.json",cost_projection(plan,summary))
     finally:
         write(out/"campaign-summary.json",{"plan_sha256":args.plan_sha,"sessions":summary,
               "attempts_admitted":physical,"wall_s":time.monotonic()-began,

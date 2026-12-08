@@ -124,3 +124,35 @@ def test_identical_bounded_context_can_qualify_without_changing_evidence():
     assert opportunity(seq)["recording_context_coverage"]=="bounded"
     u=variant(seq[1][1],"comparison","U")
     assert "".join(p["text"] for p in u["messages"][0]["content"])==seq[1][1]["messages"][0]["content"]
+
+
+def test_cost_projection_separates_marker_utility_from_unmarked_gate():
+    from scripts.qualify_multiwindow_prefix import cost_projection
+    sessions,posts,cap=schedule(fixture())
+    summary=[]
+    for spec in sessions:
+        arm=spec["arm"]
+        rows=[]
+        for i,c in enumerate(spec["calls"]):
+            hit=4000 if arm=="M" and i>1 and c["stage"]=="comparison" else 0
+            rows.append({"stage":c["stage"],"application_check":"PASS_SCOPED",
+                         "receipt":{"request_sha256":c["wire_sha256"],"constraint_complete":True,
+                             "prompt_tokens":10000,"cached_prompt_tokens":hit,
+                             "computed_prefill_tokens":10000-hit,"output_tokens":1000,
+                             "model_thinking_tokens":500,"thinking_control_tokens":10,
+                             "wall_s":.8 if arm=="M" else 1.0}})
+        summary.append({"arm":arm,"rep":spec["rep"],"rows":rows,
+                        "owned_stage_receipts":[{"wall_s":18.0 if arm=="M" else 20.0,
+                            "startup_s":10.0,"sampled_owned_peak_mib":27000,
+                            "gpu_restored":True,"stage_completed":True}]})
+    report=cost_projection({"schedule":sessions},summary)
+    assert report["U_M_prompt_count_parity"]
+    assert report["marker_mechanism_gate"]
+    assert report["M_numeric_qualification"]
+    assert not report["U_numeric_qualification"]
+    assert report["incremental_later_comparison_cached_tokens_per_rep"]==[12000,12000]
+    assert report["arm_totals"]["M"]["full"]["computed_prefill_tokens"]==136000
+    # A numerical pass never automatically qualifies semantics.
+    assert report["semantic_acceptance"]=="NOT_ADJUDICATED"
+    summary[2]["rows"][1]["receipt"]["prompt_tokens"]+=1
+    assert not cost_projection({"schedule":sessions},summary)["M_numeric_qualification"]
