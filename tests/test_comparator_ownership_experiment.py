@@ -254,3 +254,23 @@ def test_invalid_fidelity_findings_are_not_admitted(defect):
         item["findings"][0]["target_id"] = "foreign"
     with pytest.raises(ValueError):
         execution.evaluate_findings(item)
+
+
+def test_interleaved_atomic_owner_is_chronological_in_full_and_recovery_requests():
+    messages, raw, ids=fixture()
+    rows=raw["complete_target_passage"]
+    raw["complete_target_passage"]=rows[3:]+rows[:3]
+    messages[-1]["content"]=json.dumps(raw)
+    projected,aliases,schema=execution.comparison_messages(messages,ids)
+    payload=json.loads(projected[-1]["content"])
+    assert list(aliases.values())==[ids[2],"a","b"]
+    assert [b.get("key") for b in payload["ordered_passage"]]==["d01","d02",None,"d03"]
+    assert execution.comparison_ownership(payload,schema)[1]==raw["complete_target_passage"]
+    projected,aliases,schema=execution.comparison_messages(messages,["b",ids[2]],recovery=True)
+    payload=json.loads(projected[-1]["content"])
+    assert list(aliases.values())==[ids[2],"b"]
+    assert [b.get("key") for b in payload["ordered_passage"]]==["d01",None,None,"d02"]
+    payload["ordered_passage"][0]["key"]="d02"
+    payload["ordered_passage"][-1]["key"]="d01"
+    with pytest.raises(ValueError,match="schema/ownership mismatch"):
+        execution.comparison_ownership(payload,schema)

@@ -30,7 +30,7 @@ from nvidia_transcribe.translation import (
     translate_utterances,
 )
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
-from nvidia_transcribe.basalt_messages_client import QUALITY_COMPLETION_TOKENS, QUALITY_TIMEOUT_S
+from nvidia_transcribe.ninfer_messages_client import QUALITY_COMPLETION_TOKENS, QUALITY_TIMEOUT_S
 from nvidia_transcribe.utterances import apply_validation_overlay
 
 
@@ -296,12 +296,12 @@ def generate_subtitles(
     if cfg.translation_review.semantic_processing.active:
         if not native_source and not retained_canonical:
             raise ValueError("Configured semantic mechanisms require native source ownership")
-        if lifecycle is None or not lifecycle_resources or getattr(lifecycle_resources.get("translation_review"), "adapter", None) != "basalt_qwen4":
+        if lifecycle is None or not lifecycle_resources or getattr(lifecycle_resources.get("translation_review"), "adapter", None) != "ninfer_qwen4":
             raise ValueError("Configured semantic mechanisms require the owned Qwen4 binding")
     if (cfg.translation_review.profile != "off" and (native_source or retained_canonical or cfg.translation.backend=="specialist")
             and lifecycle is not None and lifecycle_resources and "translation_review" in lifecycle_resources):
         cfg = replace(cfg, translation_review=replace(cfg.translation_review,
-            wire_protocol="basalt_messages", thinking_budget=2048, reasoning_effort="xhigh",
+            wire_protocol="ninfer_messages", thinking_budget=2048, reasoning_effort="xhigh",
             max_tokens=max(cfg.translation_review.max_tokens,QUALITY_COMPLETION_TOKENS),
             timeout_s=max(cfg.translation_review.timeout_s,QUALITY_TIMEOUT_S)))
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -470,7 +470,7 @@ def generate_subtitles(
                 cfg = replace(cfg, translation_review=replace(cfg.translation_review,
                     resource_fingerprint=review_resource.fingerprint()))
             if (lifecycle is None or text_client is not None or review_resource is None
-                    or review_resource.adapter!="basalt_qwen4" or visual_resource is None
+                    or review_resource.adapter!="ninfer_qwen4" or visual_resource is None
                     or visual_resource.fingerprint()!=review_resource.fingerprint()
                     or cfg.translation_review.resource_fingerprint!=review_resource.fingerprint()):
                 raise ValueError("Selected specialist review requires the exact owned Qwen4 binding")
@@ -512,7 +512,7 @@ def generate_subtitles(
         primary_config = replace(cfg.translation, connected_hypotheses=(
             native_source and cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS
             and cfg.translation_review.profile != "off"
-            and cfg.translation_review.wire_protocol == "basalt_messages"))
+            and cfg.translation_review.wire_protocol == "ninfer_messages"))
         with (nullcontext(None) if cfg.translation.backend=="specialist" else _text_stage("text_translation")) as stage_client:
             translated_utts, trans_summary = translate_utterances(
                 translation_input,
@@ -562,7 +562,7 @@ def generate_subtitles(
                 evidence_provider = None
                 if (native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
                         and cfg.translation_review.max_evidence_requests_per_batch > 0
-                        and cfg.translation_review.wire_protocol == "basalt_messages" and lifecycle is not None
+                        and cfg.translation_review.wire_protocol == "ninfer_messages" and lifecycle is not None
                         and lifecycle_resources and "translation_review" in lifecycle_resources and text_client is None):
                     from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
                     review_resource = lifecycle_resources["translation_review"]

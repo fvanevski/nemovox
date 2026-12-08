@@ -2,7 +2,7 @@
 
 Local recording-level multilingual dialogue recognition and English subtitle generation. NemoVox preserves native timed speaker-attributed events, translates with dedicated local models, optionally reviews English in recording context with targeted audiovisual evidence, and renders SRT/ASS without another condensation model pass.
 
-**Current accepted production route (2026-12-07):** MOSS → configured selective source recovery when applicable → Hy-MT3 FP8 → objective failure-only PLaMo NVFP4 → owned Basalt Qwen4 native Messages review → deterministic SRT/ASS. [PR #63](https://github.com/fvanevski/nemovox/pull/63) and [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213) supersede the historical NemoVox NInfer review route. The original strict empirical replacement gate did not pass; the operator accepted the measured and additional bounded semantic residuals for strategic platform utility. This is not a claim of general semantic noninferiority.
+**Selected successor route (#67, pending qualification):** MOSS → configured selective source recovery → Hy-MT3 FP8 → objective failure-only PLaMo NVFP4 → owned NInfer native Messages review → deterministic SRT/ASS. The operator selected NInfer strategically; the prior scoped comparison does not establish superiority. The accepted deployed #62 Basalt route remains the baseline until separate promotion. No dual execution path.
 
 **Development and design reference:** [Application architecture, stage contracts and comprehensive control inventory](docs/ARCHITECTURE.md). It distinguishes supported job/host knobs, opt-in mechanisms, Python-level settings and fixed implementation policies.
 
@@ -28,11 +28,11 @@ Use actual installed local assets and compatible interpreters. Example paths are
 
 - Python >=3.12 for the application; base dependencies OpenAI client, HTTPX, PyYAML. Isolated model-compatible workers, separate Studio FastAPI/Uvicorn environment and Node/npm frontend.
 - FFmpeg/ffprobe, native libass and fonts for measured ASS placement.
-- Local MOSS checkpoint/worker, selected Hy-MT3/PLaMo runtime and authenticated private specialist manifest, local Basalt checkout/interpreter/binaries and Qwen4 NVFP4 pack.
-- Linux user systemd session, common cooperative lifecycle lease and measured GPU capacity. Selected MT requires 24000 MiB free, Basalt 27000 MiB. Single RTX 5090 32 GiB is the qualified host, not a hardware guarantee.
+- Local MOSS checkpoint/worker, selected Hy-MT3/PLaMo runtime and authenticated private specialist manifest, local NInfer executable, configuration and model pack.
+- Linux user systemd session, common cooperative lifecycle lease and measured GPU capacity. Selected MT requires 24000 MiB free, NInfer 27000 MiB. Single RTX 5090 32 GiB is the qualified host, not a hardware guarantee.
 - Optional CPU source-evidence roles/checkpoints only when configured. No implicit model downloads, CPU downgrade or unrelated workload eviction.
 
-Configure [model resources](docs/model-resources/CONFIGURATION.md) and [lifecycle](docs/model-resources/LIFECYCLE.md) using [registry example](configs/model-resources.example.json), [B0 engine example](configs/qwen4-basalt.example.json), and [lifecycle example](configs/model-lifecycle.example.json). Select actual absolute paths in ignored private local configs (0600); use credential indirection, not committed credentials. The selected specialist manifest has an exact admitted digest; do not synthesize an admission record.
+Configure [model resources](docs/model-resources/CONFIGURATION.md) and [lifecycle](docs/model-resources/LIFECYCLE.md) using [registry example](configs/model-resources.example.json), [NInfer TOML example](configs/qwen4-d7-vl.example.toml), and [lifecycle example](configs/model-lifecycle.example.json). Select actual absolute paths in ignored private local configs (0600); use credential indirection, not committed credentials. The selected specialist manifest has an exact admitted digest; do not synthesize an admission record.
 
 From repository root in the already provisioned project interpreter:
 
@@ -46,9 +46,9 @@ python -m nvidia_transcribe.cli generate-subtitles --help
 
 Explicit `--model-resources PATH` wins over registry environment selection. These commands do not start models or qualify their availability.
 
-### Basalt selected profile
+### NInfer selected profile
 
-The canonical translation_review and visual_inspection roles share exact basalt_qwen4 identity at owned loopback `http://127.0.0.1:18081/v1`, alias chat. B0: DFlash2/spec 8, INT8 KV, context 262144, dynamic vision, direct PLE, one active request, automatic answer reservation; persistent conversation cache, debug and implicit context fitting disabled. Actual engine, interpreter, config, pack, ancillary bytes and dependency inventory bind rolling execution. Do not substitute the generic text_local endpoint or adopt another listener. Eight cache/reserve/direct-PLE tuning parameters and their bounds are documented in [architecture](docs/ARCHITECTURE.md#7-resource-and-serving-architecture). Other profile fields are fixed in current source; upstream features are not automatically admitted knobs.
+The canonical translation_review and visual_inspection roles share exact ninfer_qwen4 identity at owned loopback `http://127.0.0.1:8001/v1`, alias chat. Operator-managed NInfer D7-VL: Neroued Qwen4-35B-A3B pack, DFlash2 full/adaptive draft 7, INT8 KV, FP32 linear state, disk PLE, context 262144, vision enabled, one active request, 3 GiB memory headroom, prefix reuse with checkpoint interval 16384 and no host cache. Use the actual installed TOML; see `configs/qwen4-d7-vl.example.toml`. Explicit bounded greedy Messages controls override server generation defaults. The application preserves its conservative answer reserve and never silently falls back.
 
 ## CLI workflows
 
@@ -93,7 +93,7 @@ python -m nvidia_transcribe.cli generate-subtitles \
 
 Original media must be explicitly supplied for adaptive evidence; contract-only imports do not follow arbitrary embedded source paths. Native source recovery continuation may bind the original working output location; preserve a separate backup instead of relocating path-bound crop state. Use a separate output root for independent experiments.
 
-Compatible completed work is reused by default. `--fresh`, `--fresh-refinement` and `--fresh-translation` request respective recomputation; they do not bypass a surviving Basalt native-attempt intent. Unknown HTTP/transport/native outcomes fail closed and preserve private unresolved metadata. Only known native length allows bounded completion-cap retry; defined completed-response structural recovery is separate. Offline rerender uses admitted translated contract/observations, not newly supplied semantic controls. Incomplete current specialist translation blocks stale offline delivery.
+Compatible completed work is reused by default. `--fresh`, `--fresh-refinement` and `--fresh-translation` request respective recomputation; they do not bypass a surviving native-attempt intent (including retired Basalt uncertainty). Unknown HTTP/transport/native outcomes fail closed and preserve private unresolved metadata. Only known native length allows bounded completion-cap retry; defined completed-response structural recovery is separate. Offline rerender uses admitted translated contract/observations, not newly supplied semantic controls. Incomplete current specialist translation blocks stale offline delivery.
 
 ## Browser Studio
 
@@ -126,7 +126,7 @@ Open http://127.0.0.1:8765. Use the existing deployed user service instead of st
 | Display | 42 chars, 2 lines, 1.2–6.5 s | CLI limits and Python-level rendering settings |
 | Output | srt,ass | requested formats, stem, sidecar directory and explicit overwrite |
 
-Ordinary managed proposal xhigh/2048 thinking/8192 output, bounded length retry 16384; comparison xhigh/1024/8192. Request-level budgets must leave automatic Basalt answer reserve plus closure allowance. Native attempts, full usage and terminal state reconcile before acceptance. Exact complete thinking count may be unreported.
+Ordinary managed proposal xhigh/2048 thinking/8192 output, bounded length retry 16384; comparison xhigh/1024/8192. Request-level budgets must leave the application answer reserve plus closure allowance. Native attempts, full usage and terminal state reconcile before acceptance. Exact complete thinking count may be unreported.
 
 [Semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md): `--semantic-config PATH` or Studio advanced semantic JSON. Version 1 supports optional source interpretation, one/two hypotheses, source-supported adjudication, separate proposal/comparison conditioning, primary preservation on unresolved adjudication, provisional English masking, meaning contrast, context/batch overrides and per-stage envelopes. Default/empty config introduces no optional stage. These engineering-qualified knobs do not establish superior quality. See [full control inventory](docs/ARCHITECTURE.md#9-complete-public-control-inventory) for dependencies, public versus internal options, engine settings and research-only mechanisms.
 

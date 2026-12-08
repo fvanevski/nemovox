@@ -553,7 +553,7 @@ def export_foundation(args):
         raise ValueError("Use pre-overlay native contract for decision attribution")
     admit_baseline_contract(contract)
     review = contract["translation_review"]
-    if review["review_policy"]["wire_protocol"] != "basalt_messages":
+    if review["review_policy"]["wire_protocol"] != "ninfer_messages":
         raise ValueError("Expected selected native review contract")
     connected_units.validate_selected_units(contract["utterances"],
         require_complete=review.get("translation_unit_schema") == connected_units.SCHEMA)

@@ -1,0 +1,42 @@
+[model]
+path = "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer"
+vision = true
+
+[engine]
+device = 0
+max_context = 262144
+kv_dtype = "int8"
+linear_state_dtype = "fp32"
+ple_placement = "disk"
+context_capacity = "auto"
+memory_headroom = "3GiB"
+prefill_chunk = 2048
+cuda_graph = true
+max_concurrency = 1
+
+[context_cache]
+prefix_reuse = true
+checkpoint_interval = 16384
+host_capacity = "0B"
+
+[speculative]
+backend = "dflash2"
+draft_tokens = 7
+proposal_head = "full"
+length_policy = "adaptive"
+
+[generation]
+max_tokens = 32768
+thinking_budget = 16384
+thinking = "model"
+preserve_thinking = "model"
+
+[server]
+host = "127.0.0.1"
+port = 8001
+model_id = "chat"
+
+[logging]
+level = "info"
+stats_interval = "5s"
+request_jsonl = "/workspace/ninfer-qwen4/qwen4-d7-vl-requests.jsonl"

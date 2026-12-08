@@ -228,7 +228,7 @@ def run(args):
         raise ValueError("Wrong native semantic prompt version")
     expected_schema={"reference":"native-review-progress/v1",
                      "matched-baseline":"native-review-progress/v3",
-                     "candidate":"native-review-progress/v5"}[args.policy]
+                     "candidate":"native-review-progress/v6"}[args.policy]
     if REVIEW_SCHEMA!=expected_schema:
         raise ValueError("Wrong evaluation review policy")
     subprocess.run(["git","-C",str(root),"diff","--quiet","HEAD","--"],check=True)
@@ -495,7 +495,7 @@ def replay_comparisons_public(args):
     checkpoint = frozen(args.checkpoint, args.checkpoint_sha256)
     admit_baseline_contract(contract)
     connected_units.validate_selected_units(contract["utterances"])
-    if contract["translation_review"]["review_policy"]["wire_protocol"] != "basalt_messages":
+    if contract["translation_review"]["review_policy"]["wire_protocol"] != "ninfer_messages":
         raise ValueError("Expected selected native review contract")
     result = replay_comparisons(contract, checkpoint)
     result["binding"] = {"contract_sha256": args.contract_sha256,
@@ -599,7 +599,7 @@ def replay_supplement(args):
     diagnostics = request["diagnostics"]
     attempts = diagnostics["completion_attempts"]
     max_tokens = settings["max_tokens"]
-    if (settings["wire_protocol"] != "basalt_messages"
+    if (settings["wire_protocol"] != "ninfer_messages"
             or diagnostics["thinking_budget_sent"] != settings["thinking_budget"]
             or diagnostics["reasoning_effort_sent"] != settings["reasoning_effort"]
             or not attempts or attempts[0]["max_tokens"] != max_tokens

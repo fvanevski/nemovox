@@ -15,4 +15,4 @@ The second command requires a configured speech_activity resource; it performs n
 
 Evaluate actual material failures rather than every gap or background sound. Investigate coherent scenes only when a candidate warrants it. Independent recognition, alignment and diarization are not permanent dependencies without demonstrated benefit. Contextual interpretation and subtitle translation quality belong to the subsequent translation work; do not repair source misrecognition by inventing supported speech or timestamps.
 
-For the current downstream specialist/Basalt workflow and source-quality controls see [application architecture](../ARCHITECTURE.md). Native recognition, interpreted source and optional contextual English interpretation are separate authorities.
+For the current downstream specialist/NInfer workflow and source-quality controls see [application architecture](../ARCHITECTURE.md). Native recognition, interpreted source and optional contextual English interpretation are separate authorities.

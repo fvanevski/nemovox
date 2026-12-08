@@ -111,9 +111,9 @@ def test_cleanup_still_releases_owned_unit_on_telemetry_error():
                            release=lambda **kw: events.append(("release", kw)),
                            finalize=lambda: pytest.fail("Journal must be retained"))
     with pytest.raises(ResourceLifecycleError) as exc:
-        runtime._cleanup(unit, sampler, None, port=18081)
+        runtime._cleanup(unit, sampler, None, port=8001)
     assert exc.value.status == "selected_release_unverified"
-    assert events == ["stop_sampling", "capture", ("release", {"port": 18081})]
+    assert events == ["stop_sampling", "capture", ("release", {"port": 8001})]
 
 
 def test_invalid_device_telemetry_still_blocks(monkeypatch):

@@ -8,7 +8,7 @@ For development and review, use the live repository source and exact Git branch/
 
 React/Vite Studio → FastAPI local HTTP → one-job subprocess worker → existing Nemovox Python CLI:
 process-media (MOSS native recording dialogue events and geometry assessment) → generate-subtitles
-(configured selective source recovery when applicable → Hy-MT3 primary translation with bounded PLaMo recovery → balanced contextual English review through owned Basalt Qwen4 native Messages → SRT/ASS). Original native speech observations remain intact; interpreted source has separate authority. Explicit generic translation requires review off. Studio rejects non-off source refinement; legacy imported-contract refinement is CLI-only. Rendering does not invoke another text model. Ordinary auto source-quality can perform bounded configured recovery with original media and complete roles; otherwise geometry-only. See [application architecture](../ARCHITECTURE.md).
+(configured selective source recovery when applicable → Hy-MT3 primary translation with bounded PLaMo recovery → balanced contextual English review through owned NInfer Qwen4 native Messages → SRT/ASS). Original native speech observations remain intact; interpreted source has separate authority. Explicit generic translation requires review off. Studio rejects non-off source refinement; legacy imported-contract refinement is CLI-only. Rendering does not invoke another text model. Ordinary auto source-quality can perform bounded configured recovery with original media and complete roles; otherwise geometry-only. See [application architecture](../ARCHITECTURE.md).
 
 There must be only ONE owner of ASR, diarization, translation, text refinement and subtitle rendering: the existing Python source modules. The web layer only validates and configures requests, submits CLI jobs, retrieves output contracts, and visualizes results.
 
@@ -49,7 +49,7 @@ Media browsing is limited to explicit roots, without arbitrary host-path executi
 ## UX
 
 - Media & task: browse host paths, upload from browser, remote URL, source language, task.
-- Configure: choose actual spoken language for new media and an actual audio-only track for local media; imported contracts may supply their own language. The MOSS worker handles a recording-level request, without chunk/alignment/embedding controls. Specialist MT and optional owned Basalt Qwen4 English review are separate stages. Advanced semantic JSON exposes versioned optional controls, not all CLI or host settings. Glossaries are optional, automatic ASS placement defaults on, and model resources remain host-configured.
+- Configure: choose actual spoken language for new media and an actual audio-only track for local media; imported contracts may supply their own language. The MOSS worker handles a recording-level request, without chunk/alignment/embedding controls. Specialist MT and optional owned NInfer Qwen4 English review are separate stages. Advanced semantic JSON exposes versioned optional controls, not all CLI or host settings. Glossaries are optional, automatic ASS placement defaults on, and model resources remain host-configured.
 - Process & preview: progress/history, output file access, synchronized dialogue search/click-to-seek, browser JASSUB where available, HTML overlay fallback.
 
 Design aims for a contemporary media workstation, not a generic enterprise dashboard: clear typography, progressive disclosure, dark subdued palette, responsive controls, easily accessible task state.

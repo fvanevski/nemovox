@@ -1,0 +1,230 @@
+"""CPU-only successor transport tests; no actual GPU or network acquisition."""
+import copy
+import json
+import pytest
+
+from nvidia_transcribe import ninfer_messages_client as b
+from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
+from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+
+FORMAT={"type":"json_schema","schema":{"type":"object"}}
+MESSAGES=[{"role":"user","content":"synthetic"}]
+
+
+class Guard:
+    session_id="owned-session"
+    def __init__(self,root):
+        self.root=root
+        self.failed=False
+    def __call__(self):
+        assert not self.failed
+    def mark_failed(self):
+        self.failed=True
+
+
+def row(event,**fields):
+    return {"event":event,"artifact_type":"ninfer_serve_request_log",
+            "schema_version":33,"server_instance_id":"server-one",
+            "timestamp_unix_ms":100,**fields}
+
+
+def install(tmp_path,monkeypatch,mode):
+    guard=Guard(tmp_path)
+    log=tmp_path/"requests-private.jsonl"
+    def append(*rows):
+        with log.open("a") as f:
+            for item in rows:
+                f.write(json.dumps(item)+"\n")
+    append(row("startup_config"),row("server_start"))
+    log.chmod(0o600)
+    journal=NInferAttemptJournal(tmp_path/"review.checkpoint.json")
+    posts=[]
+    def send(http,method,path,**kwargs):
+        assert method=="POST" and path=="/v1/messages"
+        raw=kwargs["content"]
+        body=json.loads(raw)
+        intent=json.loads(journal.pending.read_text())
+        assert intent["request_sha256"]==b.sha(raw)
+        posts.append(body)
+        n=len(posts)
+        cap=body["max_tokens"]
+        budget=body["thinking"].get("budget_tokens",0)
+        control=23 if budget else 0
+        limit=mode=="length_twice" or (mode in ("retry","whitespace","retry_capacity") and n==1)
+        out=cap if limit else 1100 if budget else 20
+        stop="max_tokens" if limit else "end_turn"
+        req={"request_id":n,"engine_request_id":n,"response_id":f"msg_{n}",
+             "http_request_id":f"req_{n}","requested_output_tokens":cap,
+             "requested_output_tokens_source":"client","thinking_budget":budget,
+             "requested_reasoning_effort":body["output_config"].get("effort"),
+             "enable_thinking":bool(budget),"sampling":{"temperature":0.0}}
+        result={"thinking_budget":budget,"prompt_tokens":500,"prefix_cache_hit_tokens":300,
+                "completion_tokens":out,"computed_prefill_tokens":200,
+                "model_thinking_tokens":budget,"thinking_control_tokens":control,
+                "thinking_control_applied":bool(budget),
+                "finish_reason":"output_limit" if limit else "stop_token"}
+        answer={"type":"message","role":"assistant","model":"chat","id":f"msg_{n}",
+                "stop_reason":stop,"content":[{"type":"text","text":"{}"}],
+                "usage":{"input_tokens":200,"cache_read_input_tokens":300,"output_tokens":out,
+                         "output_tokens_details":{"thinking_tokens":budget+control}}}
+        if mode=="whitespace":answer["content"][0]["text"]="{}"+" "*1024
+        if mode.startswith("terminal_"):result["finish_reason"]=mode.removeprefix("terminal_")
+        if mode=="wrong_response":req["response_id"]="msg_wrong"
+        if mode=="wrong_usage":result["prompt_tokens"]=501
+        if mode=="duplicate_start":append(row("request_start",request=req))
+        if mode=="unknown_http":raise OSError("interrupted")
+        done=row("request_done",request=req,generation={"engine_request_id":n},
+                 result=result,constraint={"complete":not limit,"terminated":True})
+        if mode=="wrong_epoch":done["server_instance_id"]="server-other"
+        if mode=="wrong_schema":done["schema_version"]=34
+        if mode=="wrong_generation":done["generation"]["engine_request_id"]=n+1
+        append(row("request_start",request=req),done)
+        if mode=="duplicate_done":
+            append(row("request_done",request=req,generation={"engine_request_id":n},
+                   result=result,constraint={"complete":True,"terminated":True}))
+        return 200,json.dumps(answer).encode()
+    monkeypatch.setattr(b,"read_response",send)
+    client=b.NInferMessagesTextClient(base_url=b.ENDPOINT,model="chat",owner_guard=guard,
+                  context_limit=262144,attempt_journal=journal)
+    return client,guard,journal,posts
+
+
+def request(client,disabled=False):
+    return client.complete(messages=MESSAGES,max_tokens=8192,
+        response_format=FORMAT,thinking_budget=0 if disabled else 1024,
+        reasoning_effort="none" if disabled else "xhigh",retry_max_tokens=16384)
+
+
+@pytest.mark.parametrize("mode",["normal","retry","disabled"])
+def test_real_transport_correlates_and_journals_every_physical_attempt(tmp_path,monkeypatch,mode):
+    client,guard,journal,posts=install(tmp_path,monkeypatch,mode)
+    reply=request(client,mode=="disabled")
+    diag=reply["_client_request_diagnostics"]
+    assert diag["protocol"]=="ninfer_anthropic_messages"
+    assert len(posts)==len(diag["completion_attempts"])==(2 if mode=="retry" else 1)
+    assert reply["usage"]["prompt_tokens"]==500
+    assert reply["usage"]["prompt_tokens_details"]["cached_tokens"]==300
+    assert not guard.failed and not journal.pending.exists()
+    assert json.loads(journal.terminal.read_text())["receipt"]["stop_reason"]=="end_turn"
+    if mode=="retry":
+        assert [p["max_tokens"] for p in posts]==[8192,16384]
+        assert posts[0]["thinking"]==posts[1]["thinking"]
+    if mode=="disabled":
+        assert posts[0]["thinking"]=={"type":"disabled"}
+        assert "effort" not in posts[0]["output_config"]
+        assert reply["usage"]["completion_tokens_details"]["reasoning_tokens"]==0
+
+
+@pytest.mark.parametrize("mode",["wrong_response","wrong_usage","duplicate_start","duplicate_done","unknown_http",
+    "terminal_error","terminal_cancel","terminal_disconnect","terminal_output_limit",
+    "wrong_epoch","wrong_schema","wrong_generation"])
+def test_unknown_terminal_retains_original_intent_and_never_replays(tmp_path,monkeypatch,mode):
+    client,guard,journal,posts=install(tmp_path,monkeypatch,mode)
+    with pytest.raises(ResourceLifecycleError):request(client)
+    assert guard.failed and journal.pending.is_file() and not journal.terminal.exists()
+    prior=journal.pending.read_bytes()
+    with pytest.raises(ResourceLifecycleError):request(client)
+    replacement=b.NInferMessagesTextClient(base_url=b.ENDPOINT,model="chat",owner_guard=guard,
+                 context_limit=262144,attempt_journal=NInferAttemptJournal(tmp_path/"review.checkpoint.json"))
+    with pytest.raises(ResourceLifecycleError):request(replacement)
+    assert len(posts)==1 and journal.pending.read_bytes()==prior
+
+
+def test_owned_binding_and_application_answer_reserve(tmp_path):
+    journal=NInferAttemptJournal(tmp_path/"review.checkpoint.json")
+    for url in ("http://localhost:8001/v1","http://127.0.0.1:18081/v1"):
+        with pytest.raises(ValueError):
+            b.NInferMessagesTextClient(base_url=url,model="chat",owner_guard=Guard(tmp_path),
+                                       context_limit=262144,attempt_journal=journal)
+    with pytest.raises(ValueError):
+        b.NInferMessagesTextClient(base_url=b.ENDPOINT,model="chat",owner_guard=Guard(tmp_path),
+                                   context_limit=262144)
+    with pytest.raises(ValueError,match="answer reserve"):
+        b.wire_body(MESSAGES,2048,1536,"xhigh",FORMAT,0.)
+
+
+def test_image_input_and_system_order_are_checked():
+    fmt={"type":"json_schema","schema":{"type":"object"}}
+    for bad in ([{"role":"user","content":"q"},{"role":"system","content":"late"}],
+                [{"role":"user","content":[{"type":"image","source":{"type":"url","url":"https://example.invalid"}}]}]):
+        with pytest.raises(ValueError):b.wire_body(bad,8192,2048,"xhigh",fmt,0.)
+
+def _png(rgb):
+    import struct
+    import zlib
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\0" + bytes(rgb)))
+            + chunk(b"IEND", b""))
+
+
+
+def test_image_order_digest_and_schema_are_preserved():
+    import hashlib
+    red,blue=_png((255,0,0)),_png((0,0,255))
+    parts=[{"type":"text","text":"Frame A"},b.image_content_block(red),
+           {"type":"text","text":"Frame B"},b.image_content_block(blue)]
+    msgs=[{"role":"system","content":"Inspect pixels"},{"role":"system","content":"Only evidence"},
+          {"role":"user","content":parts}]
+    prior=copy.deepcopy(msgs)
+    fmt={"type":"json_schema","schema":{"type":"object"}}
+    body,images=b.wire_body(msgs,8192,2048,"xhigh",fmt,0.)
+    assert body["system"]=="Inspect pixels\n\nOnly evidence"
+    assert body["messages"]==[msgs[2]] and msgs==prior
+    assert body["thinking"]=={"type":"enabled","budget_tokens":2048}
+    assert body["output_config"]["format"]==fmt
+    assert [x["sha256"] for x in images]==[hashlib.sha256(red).hexdigest(),hashlib.sha256(blue).hexdigest()]
+    assert [x["block_index"] for x in images]==[1,3]
+    assert "data" not in json.dumps(images)
+
+@pytest.mark.parametrize("role,content",[
+    ("user",[]),("system",[{"type":"text","text":"system block"}]),
+    ("assistant",[{"type":"text","text":"assistant block"}]),
+    ("user",[{"type":"image","source":{"type":"url","url":"https://example.invalid"}}]),
+    ("user",[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"!!!"}}]),
+    ("user",[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"YWJj"}}]),
+    ("user",[{"type":"text","text":123}]),("user",[{"type":"tool_use","name":"unknown"}])])
+def test_image_inputs_reject_unsupported_blocks(role,content):
+    fmt={"type":"json_schema","schema":{"type":"object"}}
+    with pytest.raises(ValueError):b.wire_body([{"role":role,"content":content}],512,0,"none",fmt,0.)
+
+def test_image_count_and_system_only_and_schema_admission(monkeypatch):
+    fmt={"type":"json_schema","schema":{"type":"object"}}
+    monkeypatch.setattr(b,"_MAX_IMAGES",1)
+    img=b.image_content_block(_png((1,2,3)))
+    with pytest.raises(ValueError,match="bounded media budget"):
+        b.wire_body([{"role":"user","content":[img,img]}],512,0,"none",fmt,0.)
+    with pytest.raises(ValueError):
+        b.wire_body([{"role":"system","content":"rules"}],512,0,"none",fmt,0.)
+    for bad in (None,{"type":"json_object"},{"type":"json_schema","schema":"not a schema"}):
+        with pytest.raises(ValueError):
+            b.wire_body([{"role":"user","content":"data"}],512,0,"none",bad,0.)
+
+
+@pytest.mark.parametrize("mode,expected_posts,suppressed",[
+    ("length_twice",2,None),
+    ("whitespace",1,"runaway_output_whitespace"),
+    ("retry_capacity",1,"context_capacity"),
+])
+def test_verified_length_retry_stays_bounded(tmp_path,monkeypatch,mode,expected_posts,suppressed):
+    client,guard,journal,posts=install(tmp_path,monkeypatch,mode)
+    if mode=="retry_capacity":
+        # The original 8192-token cap fits the conservative text wire proxy;
+        # the larger 16384-token retry does not.
+        client.context_limit=20000
+    reply=client.complete(messages=MESSAGES,max_tokens=8192,
+        response_format=FORMAT,thinking_budget=1024,reasoning_effort="xhigh",
+        retry_max_tokens=16384,stop_on_whitespace_loop=True)
+    attempts=reply["_client_request_diagnostics"]["completion_attempts"]
+    assert len(posts)==len(attempts)==expected_posts
+    assert [p["max_tokens"] for p in posts]==[8192,16384][:expected_posts]
+    assert reply["choices"][0]["finish_reason"]=="length"
+    if suppressed is None:
+        assert "retry_suppressed_reason" not in attempts[-1]
+    else:
+        assert attempts[-1]["retry_suppressed_reason"]==suppressed
+    assert not guard.failed and not journal.pending.exists()
+    assert json.loads(journal.terminal.read_text())["receipt"]["stop_reason"]=="max_tokens"

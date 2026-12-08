@@ -1,0 +1,85 @@
+{
+  "schema": "nemovox-exact-retirement/v1",
+  "inventory_commit": "5638ad0345ac0553978fe044fdde355ecaf6259b",
+  "reason": "Retire replaced Basalt execution route and completed historical comparator experiments; retain immutable source and prior evidence, current ordinary comparison, research-only corrected representation, native receipt and successor tests. No user data or external installation removal.",
+  "historical_evaluated_commit": "3c84429e945e4ffc213d92c7a695e7c537abf3e0",
+  "historical_audit_commit": "a4445c040d77ad63be383986a673cb698caef4b5",
+  "count": 15,
+  "entries": [
+    {
+      "path": "configs/qwen4-basalt.example.json",
+      "mode": "100644",
+      "blob": "87d58985a0eba9b178b2e41064520c3c2c1ec515"
+    },
+    {
+      "path": "scripts/audit_structured_rejections.py",
+      "mode": "100644",
+      "blob": "965d3bd0bac1b16cec01f7e8d1287766359f1a36"
+    },
+    {
+      "path": "scripts/comparison_order_diagnostic.py",
+      "mode": "100644",
+      "blob": "fe1068da7224dfec9b51b67e271b053c775d37cb"
+    },
+    {
+      "path": "scripts/ninfer_structured_control.py",
+      "mode": "100644",
+      "blob": "87ab80afe7be5bcf5a4f12e84f110069eed8dd82"
+    },
+    {
+      "path": "scripts/novel_comparison.py",
+      "mode": "100644",
+      "blob": "8042a523324086607fa795053d32ec8624cae289"
+    },
+    {
+      "path": "scripts/structured_comparison_diagnostic.py",
+      "mode": "100644",
+      "blob": "11c21c95d2956cd631ecdde29e5c30af4ade9942"
+    },
+    {
+      "path": "src/nvidia_transcribe/basalt_messages_client.py",
+      "mode": "100644",
+      "blob": "e3bf2bb2eb9d0530a78b31444fb4a28f12c5f2c0"
+    },
+    {
+      "path": "src/nvidia_transcribe/basalt_runtime.py",
+      "mode": "100644",
+      "blob": "b40024395670bc7fee27f0c8acf79c17e9919412"
+    },
+    {
+      "path": "tests/test_audit_structured_rejections.py",
+      "mode": "100644",
+      "blob": "fec166f697787ac9994c7037f15e0c78e932d330"
+    },
+    {
+      "path": "tests/test_basalt_production_contract.py",
+      "mode": "100644",
+      "blob": "d26d5e8590fca758822cbe7e49142c638a7d35eb"
+    },
+    {
+      "path": "tests/test_comparison_order_diagnostic.py",
+      "mode": "100644",
+      "blob": "7d3b010a3e47dbc637e58ac548d3d231c4f83db0"
+    },
+    {
+      "path": "tests/test_comparison_order_preparation.py",
+      "mode": "100644",
+      "blob": "1f05c47ae5b443d9f3ab7b03c280ded77bd7a00b"
+    },
+    {
+      "path": "tests/test_ninfer_structured_control.py",
+      "mode": "100644",
+      "blob": "60a2d665380211d088879bd8845e8305f3fae846"
+    },
+    {
+      "path": "tests/test_novel_comparison.py",
+      "mode": "100644",
+      "blob": "6eccc1449639b9284f0562ccd66ab41c7bf759ec"
+    },
+    {
+      "path": "tests/test_structured_comparison_diagnostic.py",
+      "mode": "100644",
+      "blob": "3f08a7107384c8e5eec25303d5d4ad3322623e44"
+    }
+  ]
+}
