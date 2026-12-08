@@ -95,7 +95,7 @@ def test_reject_context_change_and_missing_original_wire():
         opportunity(seq)
 
 
-def test_reject_nonleading_or_bounded_context():
+def test_reject_nonleading_or_inconsistent_context():
     body=fixture()[1][1]
     text=json.loads(body["messages"][0]["content"])
     body["messages"][0]["content"]=json.dumps({"first":1,**text},separators=(",",":"))
@@ -103,7 +103,7 @@ def test_reject_nonleading_or_bounded_context():
         split_comparison(body)
     text["recording_context"]["coverage"]="bounded"
     body["messages"][0]["content"]=json.dumps(text,separators=(",",":"))
-    with pytest.raises(ValueError,match="not_complete_leading_context"):
+    with pytest.raises(ValueError,match="invalid_leading_context"):
         split_comparison(body)
 
 
@@ -112,3 +112,15 @@ def test_reject_missing_native_preimage(tmp_path):
     log.write_bytes(b'{"event":"request_start"}\n{"event":"request_done"}\n')
     with pytest.raises(ValueError,match="native_start_done_complete_hash_join"):
         verified_record_projection([{"native_start_sha256":"0"*64,"native_log_sha256":"1"*64}],log)
+
+
+def test_identical_bounded_context_can_qualify_without_changing_evidence():
+    seq=fixture()
+    for r,b in seq:
+        if r["stage"]=="comparison":
+            data=json.loads(b["messages"][0]["content"])
+            data["recording_context"].update(coverage="bounded",total_occurrences=100)
+            b["messages"][0]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
+    assert opportunity(seq)["recording_context_coverage"]=="bounded"
+    u=variant(seq[1][1],"comparison","U")
+    assert "".join(p["text"] for p in u["messages"][0]["content"])==seq[1][1]["messages"][0]["content"]

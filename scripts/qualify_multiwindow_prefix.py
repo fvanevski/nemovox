@@ -18,7 +18,7 @@ import tarfile
 import time
 
 from scripts import qualify_native_prefix as q
-from scripts.audit_native_prefix import checkpoint_rows, corroborate, log_index
+from scripts.audit_native_prefix import checkpoint_rows, corroborate, log_index, lcp
 from nvidia_transcribe import ninfer_messages_client as native
 from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
 from nvidia_transcribe.ninfer_request_log import parse, project
@@ -197,7 +197,7 @@ def reconcile(args):
 def split_comparison(body):
     """Preserve the exact original string, system and output schema.
 
-    Do not decode/reencode the JSON or reorder keys. Only a complete leading
+    Do not decode/reencode the JSON or reorder keys. Only an intact leading
     recording_context field is admissible; split after its value, before the
     existing comma. Both parts have non-whitespace boundary edges.
     """
@@ -211,10 +211,13 @@ def split_comparison(body):
     value,end=json.JSONDecoder().raw_decode(text,len(leading))
     obj=parse(text)
     need(isinstance(value,dict) and value==obj["recording_context"]
-         and value.get("coverage")=="complete" and isinstance(value.get("dialogue"),list)
-         and value.get("included_occurrences")==value.get("total_occurrences")==len(value["dialogue"])
-         and bool(value["dialogue"]) and text[end:end+1]=="," and text[end-1:end]=="}",
-         "not_complete_leading_context")
+         and value.get("coverage") in ("complete","bounded")
+         and isinstance(value.get("dialogue"),list) and bool(value["dialogue"])
+         and type(value.get("total_occurrences")) is int
+         and value.get("included_occurrences")==len(value["dialogue"])<=value["total_occurrences"]
+         and (value["coverage"]=="complete")== (len(value["dialogue"])==value["total_occurrences"])
+         and text[end:end+1]=="," and text[end-1:end]=="}",
+         "invalid_leading_context")
     prefix,tail=text[:end],text[end:]
     need(prefix and tail and prefix+tail==text and not prefix[-1].isspace()
          and not tail[0].isspace(),"invalid_text_boundary")
@@ -306,6 +309,7 @@ def opportunity(seq):
     return {"windows":len(seq)//2,"stable_context_prefix_bytes":prefix_bytes,
             "stable_context_sha256":sha(prefix.encode()),"stable_system_sha256":sha(system.encode()),
             "sequence_system_plus_user_bytes":all_bytes,"repeated_context_byte_fraction":repeat_bytes/all_bytes,
+            "recording_context_coverage":parse(seq[1][1]["messages"][0]["content"])["recording_context"]["coverage"],
             "historical_cached_tokens":old_cached,"engine_token_lcp":None,
             "historical_prompt_tokens":sum(r["prompt_tokens"] for r,_ in seq),
             "historical_computed_prefill":sum(r["computed_prefill_tokens"] for r,_ in seq)}
@@ -347,10 +351,29 @@ def candidates(manifest):
             for r,b in pairs:
                 groups.setdefault((r["session_id"],r["server_instance_id"]),[]).append((r,b))
             found=[]
+            exclusions={}
+            same_stage=[]
             for ident,group in sorted(groups.items()):
                 group.sort(key=lambda x:x[0]["native_request_id"])
                 native_ids=[r["native_request_id"] for r,_ in group]
                 need(len(native_ids)==len(set(native_ids)),"duplicate_native_request_identity")
+                prev={}
+                for r,b in group:
+                    stage=r["stage"]
+                    if stage not in ("proposal","comparison"):
+                        continue
+                    if stage in prev:
+                        old,ob=prev[stage]
+                        system_lcp=message_lcp=None
+                        if b is not None and ob is not None:
+                            system_lcp=lcp(native.wire_bytes(ob.get("system","")),native.wire_bytes(b.get("system","")))
+                            message_lcp=lcp(native.wire_bytes(ob["messages"]),native.wire_bytes(b["messages"]))
+                        same_stage.append({"stage":stage,"first_native_id":old["native_request_id"],
+                                           "second_native_id":r["native_request_id"],
+                                           "system_field_lcp_bytes":system_lcp,"messages_field_lcp_bytes":message_lcp,
+                                           "second_native_cached_tokens":r["cached_prompt_tokens"],
+                                           "engine_token_lcp":None})
+                    prev[stage]=(r,b)
                 for start in range(len(group)):
                     for count in (MAX_WINDOWS,MIN_WINDOWS):
                         seq=group[start:start+2*count]
@@ -361,12 +384,24 @@ def candidates(manifest):
                             continue
                         try:
                             geo=opportunity(seq)
-                        except (ValueError,KeyError,TypeError,IndexError):
+                        except (ValueError,KeyError,TypeError,IndexError) as exc:
+                            code=str(exc) if isinstance(exc,ValueError) else type(exc).__name__
+                            # Fixed whitelist; never emit private payloads in exception text.
+                            if code not in ("natural_pair_binding","wire_or_cap_unadmitted",
+                              "incomplete_original_terminal","noncanonical_or_nontext_original",
+                              "unsupported_comparison_message_shape","recording_context_not_leading",
+                              "invalid_leading_context","invalid_text_boundary",
+                              "comparison_prefix_or_thinking_differs","repeated_or_overlapping_owners",
+                              "proposal_comparison_owner_binding","insufficient_repeated_context_byte_opportunity"):
+                                code="other_validation_failure"
+                            exclusions[code]=exclusions.get(code,0)+1
                             continue
                         geo.update(first_native_request_id=ids[0],last_native_request_id=ids[-1],
                                    original_session_id=ident[0],original_server_instance_id=ident[1])
                         found.append((geo,seq))
             item["eligible_sequences"]=len(found)
+            item["sequence_exclusions"]=exclusions
+            item["same_stage_geometry"]=same_stage
             item["status"]="ELIGIBLE" if found else "NO_ADMITTED_SEQUENCE"
             for geo,seq in found:
                 eligible.append((job,geo,seq))
@@ -403,7 +438,7 @@ def schedule(seq):
     return sessions,posts,cap
 
 
-def source_review(snapshot,path,prior):
+def source_review(snapshot,path,prior,prior2):
     raw=read(path)
     obj=parse(raw)
     need(obj["schema"]=="nemovox-68-user-marker-source-review/v1" and all(obj.get(k) is True for k in (
@@ -414,7 +449,14 @@ def source_review(snapshot,path,prior):
         "user_marker_interface_not_admitted")
     observations=obj["observations"]
     need(isinstance(observations,list) and bool(observations),"source_review_evidence_missing")
-    recorded=prior["runtime.json"]["source_file_digests"]
+    recorded=dict(prior["runtime.json"]["source_file_digests"])
+    for row in parse(prior2["source-review.json"])["observations"]:
+        previous=recorded.get(row["path"])
+        if previous is not None:
+            need(previous["sha256"]==row["sha256"] and previous["bytes"]==row["bytes"],
+                 "prior_source_inventory_conflict")
+        else:
+            recorded[row["path"]]={"sha256":row["sha256"],"bytes":row["bytes"]}
     for rel in SOURCE_FILES:
         p=Path(snapshot.cwd)/rel
         b=read(p)
@@ -431,7 +473,7 @@ def freeze(args, *, preparing):
     need(q.git(root,"rev-parse","HEAD")==args.expected_commit,"candidate_commit")
     subprocess.run(["git","-C",str(root),"diff","--quiet","HEAD","--"],check=True)
     prior=q.prior_archive(args.prior_archive)
-    archive2(args.slice2_archive)
+    prior2=archive2(args.slice2_archive)
     inventory_raw=read(args.inventory)
     inventory=parse(inventory_raw)
     report,eligible=candidates(inventory)
@@ -457,7 +499,7 @@ def freeze(args, *, preparing):
          "selected_resource_binding")
     snapshot=Qwen4Snapshot.observe(resource)
     need(snapshot.identity==q.RUNTIME,"selected_runtime_drift")
-    review_sha=source_review(snapshot,args.source_review,prior)
+    review_sha=source_review(snapshot,args.source_review,prior,prior2)
     job,geometry,seq=eligible[0]
     sessions,posts,cap=schedule(seq)
     plan={"schema":"nemovox-68-frozen-multiwindow/v1","commit":args.expected_commit,
