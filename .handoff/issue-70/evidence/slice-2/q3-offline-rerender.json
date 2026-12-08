@@ -1,0 +1,57 @@
+{
+  "schema": "nemovox-70-slice2-q3/v1",
+  "observed_at_utc": "2026-12-08T23:09:09Z",
+  "parent_carrier_id": "11111111111111111111111111111111",
+  "child_id": "1c089f27442444cb8e19ec589468a3dd",
+  "submit_status": 202,
+  "terminal_state": "complete",
+  "wall_s": 0.522,
+  "stage_statuses": {
+    "asr": "skipped",
+    "source_quality": "skipped",
+    "translation": "skipped",
+    "review": "skipped",
+    "render": "complete",
+    "export": "complete"
+  },
+  "input_contract_sha256": "4ca002071914195c612d49953d2c24385b180749d4a1bde4add7521ebad7711c",
+  "child_contract_sha256": "4ca002071914195c612d49953d2c24385b180749d4a1bde4add7521ebad7711c",
+  "contract_sha_equal": true,
+  "delivered_formats": {
+    "srt": {
+      "bytes": 1094,
+      "sha256": "4f150b3909fe773a9dfe2066a5a518f6e2f629fea4d2532c381ab32f6b4509f0"
+    },
+    "ass": {
+      "bytes": 2414,
+      "sha256": "e8dd85b80d7529400ee22a0ad82cdf5d53447f8c76c6f1fe170e5d0a955efe6c"
+    }
+  },
+  "export_matches_delivered": {
+    "srt": true,
+    "ass": true
+  },
+  "render_inventory_state": "ordinary_render",
+  "render_inventory_formats": {
+    "srt": {
+      "state": "physical_events_reconciled",
+      "event_count": 14,
+      "dispositions": {
+        "displayed": 14
+      },
+      "sha256": "4f150b3909fe773a9dfe2066a5a518f6e2f629fea4d2532c381ab32f6b4509f0"
+    },
+    "ass": {
+      "state": "physical_events_reconciled",
+      "event_count": 14,
+      "dispositions": {
+        "displayed": 14
+      },
+      "sha256": "e8dd85b80d7529400ee22a0ad82cdf5d53447f8c76c6f1fe170e5d0a955efe6c"
+    }
+  },
+  "parent_fr_artifacts_unchanged": true,
+  "child_review_receipt_matches_parent": true,
+  "child_review_decisions_exact_match_canon": true,
+  "inference_executed": false
+}
