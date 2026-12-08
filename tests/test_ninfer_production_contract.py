@@ -50,7 +50,7 @@ def install(tmp_path,monkeypatch,mode):
         cap=body["max_tokens"]
         budget=body["thinking"].get("budget_tokens",0)
         control=23 if budget else 0
-        limit=mode=="retry" and n==1
+        limit=mode=="length_twice" or (mode in ("retry","whitespace","retry_capacity") and n==1)
         out=cap if limit else 1100 if budget else 20
         stop="max_tokens" if limit else "end_turn"
         req={"request_id":n,"engine_request_id":n,"response_id":f"msg_{n}",
@@ -67,13 +67,18 @@ def install(tmp_path,monkeypatch,mode):
                 "stop_reason":stop,"content":[{"type":"text","text":"{}"}],
                 "usage":{"input_tokens":200,"cache_read_input_tokens":300,"output_tokens":out,
                          "output_tokens_details":{"thinking_tokens":budget+control}}}
+        if mode=="whitespace":answer["content"][0]["text"]="{}"+" "*1024
+        if mode.startswith("terminal_"):result["finish_reason"]=mode.removeprefix("terminal_")
         if mode=="wrong_response":req["response_id"]="msg_wrong"
         if mode=="wrong_usage":result["prompt_tokens"]=501
         if mode=="duplicate_start":append(row("request_start",request=req))
         if mode=="unknown_http":raise OSError("interrupted")
-        append(row("request_start",request=req),
-               row("request_done",request=req,generation={"engine_request_id":n},
-                   result=result,constraint={"complete":not limit,"terminated":True}))
+        done=row("request_done",request=req,generation={"engine_request_id":n},
+                 result=result,constraint={"complete":not limit,"terminated":True})
+        if mode=="wrong_epoch":done["server_instance_id"]="server-other"
+        if mode=="wrong_schema":done["schema_version"]=34
+        if mode=="wrong_generation":done["generation"]["engine_request_id"]=n+1
+        append(row("request_start",request=req),done)
         if mode=="duplicate_done":
             append(row("request_done",request=req,generation={"engine_request_id":n},
                    result=result,constraint={"complete":True,"terminated":True}))
@@ -110,7 +115,9 @@ def test_real_transport_correlates_and_journals_every_physical_attempt(tmp_path,
         assert reply["usage"]["completion_tokens_details"]["reasoning_tokens"]==0
 
 
-@pytest.mark.parametrize("mode",["wrong_response","wrong_usage","duplicate_start","duplicate_done","unknown_http"])
+@pytest.mark.parametrize("mode",["wrong_response","wrong_usage","duplicate_start","duplicate_done","unknown_http",
+    "terminal_error","terminal_cancel","terminal_disconnect","terminal_output_limit",
+    "wrong_epoch","wrong_schema","wrong_generation"])
 def test_unknown_terminal_retains_original_intent_and_never_replays(tmp_path,monkeypatch,mode):
     client,guard,journal,posts=install(tmp_path,monkeypatch,mode)
     with pytest.raises(ResourceLifecycleError):request(client)
@@ -195,3 +202,29 @@ def test_image_count_and_system_only_and_schema_admission(monkeypatch):
     for bad in (None,{"type":"json_object"},{"type":"json_schema","schema":"not a schema"}):
         with pytest.raises(ValueError):
             b.wire_body([{"role":"user","content":"data"}],512,0,"none",bad,0.)
+
+
+@pytest.mark.parametrize("mode,expected_posts,suppressed",[
+    ("length_twice",2,None),
+    ("whitespace",1,"runaway_output_whitespace"),
+    ("retry_capacity",1,"context_capacity"),
+])
+def test_verified_length_retry_stays_bounded(tmp_path,monkeypatch,mode,expected_posts,suppressed):
+    client,guard,journal,posts=install(tmp_path,monkeypatch,mode)
+    if mode=="retry_capacity":
+        # The original 8192-token cap fits the conservative text wire proxy;
+        # the larger 16384-token retry does not.
+        client.context_limit=20000
+    reply=client.complete(messages=MESSAGES,max_tokens=8192,
+        response_format=FORMAT,thinking_budget=1024,reasoning_effort="xhigh",
+        retry_max_tokens=16384,stop_on_whitespace_loop=True)
+    attempts=reply["_client_request_diagnostics"]["completion_attempts"]
+    assert len(posts)==len(attempts)==expected_posts
+    assert [p["max_tokens"] for p in posts]==[8192,16384][:expected_posts]
+    assert reply["choices"][0]["finish_reason"]=="length"
+    if suppressed is None:
+        assert "retry_suppressed_reason" not in attempts[-1]
+    else:
+        assert attempts[-1]["retry_suppressed_reason"]==suppressed
+    assert not guard.failed and not journal.pending.exists()
+    assert json.loads(journal.terminal.read_text())["receipt"]["stop_reason"]=="max_tokens"
