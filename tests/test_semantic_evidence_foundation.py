@@ -206,3 +206,35 @@ def test_studio_review_keeps_atomic_allocations_and_rejects_tampered_receipts(mo
     with pytest.raises(ValueError, match="request digest mismatch"):
         review_page(contract, broken, offset=0, limit=1)
     assert review_page(contract, {"schema":"old"}, offset=0, limit=1)["state"] == "incompatible"
+
+
+@pytest.mark.parametrize("status,reason", [
+    ("review_deferred_comparative_preserved_machine_translation", None),
+    ("review_rejected_unresolved_source_preserved_machine_translation", "unresolved_source"),
+    ("unchanged", None),
+])
+def test_studio_uncompared_projection_preserves_observed_proposal_and_veto(monkeypatch, status, reason):
+    from nvidia_transcribe.studio_review import review_page
+    # Exercise the current replay and projection, without asserting that this
+    # minimal synthetic occurrence is a complete MOSS recording envelope.
+    monkeypatch.setattr("nvidia_transcribe.moss_recording.validate_moss_contract", lambda _: None)
+    contract, checkpoint = comparison_fixture(True)
+    contract["translation_review"] = {"review_policy": {"wire_protocol": "ninfer_messages"}}
+    proposal = "Primary." if status == "unchanged" else "Alternative."
+    row = {"id": "uncompared", "source_text": "Source.", "source_start": 8, "source_end": 9,
+           "machine_translated_text": "Primary.", "translated_text": "Primary.",
+           "translation_reviewed_text": proposal, "translation_review_status": status,
+           "translation_review_rejection_reason": reason, "translation_review_reason": "Private diagnostic"}
+    contract["utterances"].append(row)
+    page = review_page(contract, checkpoint, offset=1, limit=1)
+    item, = page["items"]
+    allocation, = item["allocation"]
+    assert item["owner"] == "uncompared" and not item["atomic"]
+    assert item["comparison_state"] != "compared" and not item["findings"]
+    assert "request_sha256" not in item and "replayed_choice" not in item and "reason" not in item
+    assert allocation["proposal"] == proposal and allocation["selected"] == "Primary."
+    assert allocation["rejection_reason"] == reason
+    assert "translation_review_reason" not in allocation
+    row["translation_reviewed_text"] = {"raw_request": "not permitted"}
+    with pytest.raises(ValueError, match="Invalid retained review projection"):
+        review_page(contract, checkpoint, offset=1, limit=1)

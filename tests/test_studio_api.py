@@ -1103,3 +1103,39 @@ def test_offline_queue_runs_canonical_cli_and_checks_physical_receipt(tmp_path, 
     runner._run(child3["id"])
     assert runner.get(child3["id"])["state"] == "failed"
     runner.executor.shutdown()
+
+
+def test_offline_receipt_rejects_changed_missing_or_unexpected_observations(tmp_path):
+    from nvidia_transcribe import cli, presentation
+    from nvidia_transcribe.studio_review import sha, verify_offline_delivery
+
+    output = tmp_path / "output"
+    output.mkdir()
+    raw = json.dumps({"source_language": "en", "target_language": "en",
+        "source": {"duration_s": 5, "fingerprint_sha256": "a" * 64},
+        "utterances": [{"id": "u1", "source_text": "Hello", "translated_text": "Hello",
+                        "source_start": 1, "source_end": 3}]}).encode()
+    (output / "translated.contract.json").write_bytes(raw)
+    observed = {"schema": presentation.SCHEMA, "media_fingerprint_sha256": "a" * 64,
+                "duration_s": 5, "frame_size": [1920, 1080], "active_picture": None,
+                "samples": [], "known_scene_boundaries_s": [], "status": "sampled",
+                "caption_status": "unknown"}
+    obs_path = output / "presentation.observations.json"
+    original = json.dumps(observed).encode()
+    obs_path.write_bytes(original)
+    binding = {"contract_sha256": sha(raw), "observations_sha256": sha(original)}
+    assert cli.main(["generate-subtitles", "--re-render", "--output-dir", str(output)]) == 0
+    assert verify_offline_delivery(tmp_path, binding, ["srt", "ass"])["observations_sha256"] == sha(original)
+    # A different, still source-admissible observation must not be accepted
+    # by comparing only the two retained digest fields.
+    observed["known_scene_boundaries_s"] = [2.5]
+    obs_path.write_text(json.dumps(observed))
+    with pytest.raises(ValueError, match="Offline presentation snapshot changed"):
+        verify_offline_delivery(tmp_path, binding, ["srt", "ass"])
+    obs_path.unlink()
+    with pytest.raises(ValueError, match="Offline presentation snapshot changed"):
+        verify_offline_delivery(tmp_path, binding, ["srt", "ass"])
+    obs_path.write_bytes(original)
+    with pytest.raises(ValueError, match="Offline presentation snapshot changed"):
+        verify_offline_delivery(tmp_path, {**binding, "observations_sha256": None}, ["srt", "ass"])
+    assert verify_offline_delivery(tmp_path, binding, ["srt", "ass"])["input_contract_sha256"] == sha(raw)

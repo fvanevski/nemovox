@@ -65,7 +65,7 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
           {item.allocation.map(row => <div key={row.id} className="grid gap-1 text-sm">
             <p className="text-xs muted">{row.id} · {row.speaker_id ?? "Unknown speaker"} · {secondsLabel(row.source_start)} – {secondsLabel(row.source_end)}</p>
             <p>Source: {row.source_text}</p><p>Primary: {row.primary ?? "Unavailable"}</p>
-            <p>Proposal: {row.proposal ?? "Unavailable / not compared"}</p><p className="text-teal-200">Selected: {row.selected}</p>
+            <p>{item.comparison_state === "compared" ? "Proposal" : "Retained proposal (not comparator-validated)"}: {row.proposal ?? "Unavailable"}</p><p className="text-teal-200">Selected: {row.selected}</p>
             <p className="text-xs muted">{row.selection_status ?? "Status unavailable"} {row.rejection_reason ?? ""}</p>
           </div>)}
           {item.findings.map((f,j) => <p key={j} className="text-xs">{f.dimension}: {f.criterion} · {f.original} → {f.proposal} · {f.source_basis}</p>)}

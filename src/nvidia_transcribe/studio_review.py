@@ -117,6 +117,20 @@ def verify_offline_delivery(root, binding, formats):
     contract_sha = sha(raw)
     if contract_sha != binding["contract_sha256"]:
         raise ValueError("Offline renderer changed selected English")
+    # The receipt must bind the current observation bytes, not merely agree
+    # with another stored digest. Missing, changed, or unexpected observations
+    # must never become the input to a successful descendant rerender.
+    relative = "output/presentation.observations.json"
+    try:
+        observations = read_owned(root, relative)
+    except FileNotFoundError:
+        observations = None
+    actual_observations_sha = sha(observations) if observations is not None else None
+    if actual_observations_sha != binding["observations_sha256"]:
+        raise ValueError("Offline presentation snapshot changed")
+    if observations is not None:
+        from nvidia_transcribe.presentation import admit_observations
+        admit_observations(parse_document(observations), contract.get("source") or {})
     metadata = parse_document(read_owned(root, "output/subtitles.metadata.json"))
     receipt = metadata["offline_render_receipt"]
     outputs = receipt["outputs"]
@@ -173,13 +187,21 @@ def review_page(contract, checkpoint, *, offset, limit):
                  else "failed" if isinstance(status, str) and status.startswith(("review_error", "review_invalid"))
                  else "no_comparison_required" if status in ("unchanged", "skipped_same_language")
                  else "not_established")
+        # An absent final comparator reference is not an absent proposal.
+        # Expose only the explicit retained scalar fields; these observations
+        # are not authenticated comparator alternatives or verdicts.
+        proposal = row.get("translation_reviewed_text")
+        rejection = row.get("translation_review_rejection_reason")
+        if any(value is not None and not isinstance(value, str)
+               for value in (proposal, rejection)):
+            raise ValueError("Invalid retained review projection")
         items.append({"owner": uid, "atomic": False, "comparison_state": state, "findings": [],
                       "allocation": [{"id": uid, "source_text": row["source_text"],
                                       "speaker_id": row.get("speaker_id") or row.get("global_speaker_id"),
                                       "source_start": row.get("source_start"), "source_end": row.get("source_end"),
-                                      "primary": row.get("machine_translated_text"), "proposal": None,
+                                      "primary": row.get("machine_translated_text"), "proposal": proposal,
                                       "selected": row["translated_text"], "selection_status": status,
-                                      "rejection_reason": None}]})
+                                      "rejection_reason": rejection}]})
     page = []
     used = 0
     for item in items[offset:offset + limit]:
