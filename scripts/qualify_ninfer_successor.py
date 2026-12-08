@@ -94,6 +94,70 @@ def fixture():
     return rows
 
 
+def no_review_recovery_or_retry(report):
+    """Check actual recovery receipt collections and their execution counters."""
+    return (report["completion_retries"] == 0
+            and report["comparison_recoveries"] == []
+            and report["proposal_recoveries"] == []
+            and report["review_execution"]["recovery_comparison_requests"] == 0
+            and report["review_execution"]["evidence_proposal_recovery_requests"] == 0)
+
+
+def lineage_matches(selected, lineage):
+    """Exact unsplit synthetic witness allocation, including grouped continuations.
+
+    This qualification fixture has short English allocations and no overlay.
+    Require exactly one lineage row per occurrence and exactly one display event
+    per admitted group. Do not use this as a general renderer validator for
+    split/redistributed or overflow cues.
+    """
+    by_id = {r["id"]: r for r in selected}
+    if len(by_id) != len(selected) or len(lineage) != len(by_id):
+        return False
+    if {r["occurrence_id"] for r in lineage} != set(by_id):
+        return False
+    position = {r["id"]: i for i, r in enumerate(selected)}
+    events = {}
+    for r in lineage:
+        events.setdefault(r["display_event_id"], []).append(r)
+    for records in events.values():
+        ids = records[0]["display_occurrence_ids"]
+        if (not isinstance(ids, list) or not ids or len(ids) != len(records)
+                or len(set(ids)) != len(ids) or not set(ids) <= set(by_id)
+                or {r["occurrence_id"] for r in records} != set(ids)):
+            return False
+        indices = [position[uid] for uid in ids]
+        if indices != list(range(indices[0], indices[0] + len(ids))):
+            return False
+        unit = by_id[ids[0]].get("translation_unit")
+        if not isinstance(unit, dict):
+            return False
+        unit_ids = [x["id"] for x in unit["constituents"]]
+        if not set(ids) <= set(unit_ids):
+            return False
+        if any(by_id[uid].get("translation_unit") != unit for uid in ids):
+            return False
+        if len(ids) > 1 and unit["selection"] != "jointly_adjudicated":
+            return False
+        allocation = [by_id[ids[0]]["source_start"], by_id[ids[-1]]["source_end"]]
+        text = " ".join(" ".join(by_id[uid]["translated_text"].split()) for uid in ids)
+        for r in records:
+            row = by_id[r["occurrence_id"]]
+            interval = [row["source_start"], row["source_end"]]
+            if (r["disposition"] != "displayed" or r["display_occurrence_ids"] != ids
+                    or r["translation_unit_id"] != unit["unit_id"]
+                    or r["unit_occurrence_ids"] != unit_ids
+                    or r["actual_event_interval"] != interval
+                    or r["effective_event_interval"] != interval
+                    or r["display_allocation_interval"] != allocation
+                    or r["display_interval"] != records[0]["display_interval"]
+                    or ("display_grouped_continuation" in r["conflicts"]) != (len(ids) > 1)
+                    or r.get("display_text_segments")
+                    or " ".join(r["text"].split()) != text):
+                return False
+    return True
+
+
 def prepare_registry(source,template,dest):
     raw=Path(source).read_bytes()
     need(sha(raw)==BASE_REGISTRY,"deployed_registry_drift")
@@ -237,8 +301,7 @@ def main():
                         len(members)>1 and len(next(iter(members.values())))>1 and
                         any(len(v)==1 for v in members.values()) for members in (x["members"] for x in comparisons))
                     write(out/"comparison-geometry.json",comparisons)
-                    checks["no_review_recovery_or_retry"]=(report["completion_retries"]==0 and
-                        report["comparison_recoveries"]==0 and report["proposal_recoveries"]==0)
+                    checks["no_review_recovery_or_retry"]=no_review_recovery_or_retry(report)
                     # Do not continue after unknown or failed canonical review.
                     need(checks["review_complete"] and checks["primary_source_preserved"],"canonical_review_not_complete")
                     stage="disabled"
@@ -302,12 +365,8 @@ def main():
                 first["srt_cue_lineage"]==second["srt_cue_lineage"] and
                 all(Path(first["outputs"][fmt]).read_bytes()==Path(second["outputs"][fmt]).read_bytes()
                     for fmt in ("srt","ass")))
-            by_id={r["id"]:r for r in selected}
             for key in ("cue_lineage","srt_cue_lineage"):
-                lineage=first[key]
-                checks[key+"_ownership"]=(set(r["occurrence_id"] for r in lineage)==set(by_id) and
-                    all(r["disposition"]=="displayed" and " ".join(r["text"].split())==
-                        " ".join(by_id[r["occurrence_id"]]["translated_text"].split()) for r in lineage))
+                checks[key+"_ownership"]=lineage_matches(selected,first[key])
     finally:
         if args.execute:
             checks["native_log_retained"]=(out/"native-requests-private.jsonl").is_file()
