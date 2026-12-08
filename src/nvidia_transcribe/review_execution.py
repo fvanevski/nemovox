@@ -19,7 +19,7 @@ from nvidia_transcribe.recording_context import digest, term_applies
 from nvidia_transcribe.semantic_context import text_digest
 
 
-SCHEMA = "native-review-progress/v5"
+SCHEMA = "native-review-progress/v6"
 
 # Shared criterion assessments are the only native selection authority.
 # Natural-language explanations are diagnostic, not a second verdict.
@@ -306,7 +306,7 @@ def comparison_ownership(payload, schema):
             aliases[block["key"]] = owner
             members_by_owner[owner] = members
     keys = schema["properties"]["decisions"]["required"]
-    if len(keys) != len(set(keys)) or set(keys) != set(aliases):
+    if len(keys) != len(set(keys)) or list(aliases) != keys or list(schema["properties"]["decisions"]["properties"]) != keys:
         raise ValueError("Comparison schema/ownership mismatch")
     expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys])
     if aliases != expected_aliases or schema != expected_schema:
@@ -391,6 +391,13 @@ def comparison_messages(messages, ids, *, recovery=False):
         elif uid == decision["target_ids"][0]:
             ordered.append({"key": decision["key"], "atomic": decision["atomic"],
                             "constituents": [by_id_row[m] for m in decision["target_ids"]]})
+    # Alias, schema property/required, and passage order use one chronological
+    # ownership sequence. Recovery subsets keep their complete context rows.
+    original_aliases=aliases
+    blocks=[block for block in ordered if "key" in block]
+    aliases,schema=keyed_schema([original_aliases[block["key"]] for block in blocks])
+    for key,block in zip(aliases,blocks,strict=True):
+        block["key"]=key
     data["ordered_passage"] = ordered
     actual_aliases, reconstructed, _ = comparison_ownership(data, schema)
     if reconstructed != rows or actual_aliases != aliases:

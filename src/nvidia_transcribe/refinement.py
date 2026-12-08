@@ -590,7 +590,7 @@ class OpenAIChatTextClient:
         # generic Chat Completions parser silently ignored it. Never claim a bounded
         # reasoning request using this route; use the Messages adapter.
         if thinking_budget is not None:
-            raise ValueError("Chat Completions cannot enforce thinking_budget; use BasaltMessagesTextClient")
+            raise ValueError("Chat Completions cannot enforce thinking_budget; use NInferMessagesTextClient")
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         payload: dict[str, Any] = {
             "model": self.model,
