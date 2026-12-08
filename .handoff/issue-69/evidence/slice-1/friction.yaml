@@ -1,0 +1,17 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: "t3_export_foundation_output_dir_precreated"
+      requested_shape: "mkdir -p $BUNDLE && $PY -m scripts.evaluate_semantic_review export-foundation ... --output $BUNDLE"
+      effective_shape: "same-as-requested"
+      rewrite_provenance: "none"
+      event_kind: "execution_failure"
+      execution_effect: "recovered_after_retry"
+      correction_or_annotation: "FileExistsError: scripts.semantic_evidence.private_bundle creates output directory with mode 0o700 and requires a non-existent path."
+      replacement_shape: "$PY -m scripts.evaluate_semantic_review export-foundation ... --output <fresh-nonexistent-path>"
+      recipe_reference: "none"
+      resource_reference: "scripts/semantic_evidence.py"
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "yes"

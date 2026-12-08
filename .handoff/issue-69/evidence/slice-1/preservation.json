@@ -1,0 +1,17 @@
+{
+  "schema": "nemovox-69-s1-public-preservation/v1",
+  "generated_at_utc": "2026-12-08T19:07:51Z",
+  "owner_head_unchanged": true,
+  "owner_head": "054831f4610cd2080c4039530d3658fab74537a9",
+  "owner_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+  "registry_matches_historical_digest": true,
+  "runtime_snapshot_matches_accepted_digest": true,
+  "studio_service_active_unchanged": true,
+  "scored_inference_executed": false,
+  "native_posts_executed": 0,
+  "model_acquisitions_executed": 0,
+  "evidence_acquisitions_executed": 0,
+  "wrapper_invoked": false,
+  "production_code_mutated": false,
+  "prior_evidence_mutated": false
+}

@@ -1,0 +1,68 @@
+{
+  "schema": "nemovox-69-s1-public-checks/v1",
+  "generated_at_utc": "2026-12-08T19:07:51Z",
+  "issue": 69,
+  "parent_roadmap": 64,
+  "slice": 1,
+  "harness": "Antigravity CLI",
+  "harness_version": "1.5.26",
+  "python_version": "3.13.15",
+  "source_identity": {
+    "base_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+    "base_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+    "starting_commit": "a0427af69f75d369c0ee37fd1a7ed0852e7b1f52",
+    "starting_tree": "e0aa43ef55d3526fde8f4c515893beb5967cb674",
+    "tested_source_commit": "a0427af69f75d369c0ee37fd1a7ed0852e7b1f52",
+    "tested_source_tree": "e0aa43ef55d3526fde8f4c515893beb5967cb674",
+    "instruction_blob": "5a230526e52771d4c286220622b64daf6528f4be",
+    "audit_budget_blob": "8f73484e5ed19e03a7825d7e2d963bda68f464c9",
+    "test_audit_budget_blob": "3ffae5b0398f430d39ce71cde766a9d0112510ca",
+    "predecessor_issue68_commit": "0883e6562f50e57be105ce9903764a8d7f199fa7",
+    "predecessor_issue68_tree": "280a298d6366bf758fb99f8f556f110211b5b570",
+    "mechanical_remediation_applied": false,
+    "source_edits": 0
+  },
+  "checks": {
+    "import_isolation": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "py_compile": {
+      "exit_code": 0,
+      "status": "PASS",
+      "files_count": 2
+    },
+    "unittest_audit_budget": {
+      "exit_code": 0,
+      "status": "PASS",
+      "tests_run": 3,
+      "failures": 0,
+      "errors": 0
+    },
+    "git_diff_check": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "audit_budget_v6_jobs": {
+      "jobs_audited": 3,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ],
+      "conflicts": 0,
+      "status": "PASS"
+    },
+    "export_foundation_current_public": {
+      "exit_code": 0,
+      "status": "PASS",
+      "recovered_from_initial_file_exists_error": true
+    },
+    "verify_foundation_current_public": {
+      "exit_code": 0,
+      "status": "PASS",
+      "verified_members": 8,
+      "scope": "bundle_bytes_only"
+    }
+  }
+}

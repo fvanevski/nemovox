@@ -1,0 +1,87 @@
+{
+  "schema": "nemovox-69-s1-public-summary/v1",
+  "generated_at_utc": "2026-12-08T19:07:51Z",
+  "issue": 69,
+  "parent_roadmap": 64,
+  "slice": 1,
+  "terminal_status": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "scored_execution_authorized": false,
+  "source_identity": {
+    "base_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+    "base_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+    "starting_commit": "a0427af69f75d369c0ee37fd1a7ed0852e7b1f52",
+    "starting_tree": "e0aa43ef55d3526fde8f4c515893beb5967cb674",
+    "tested_source_commit": "a0427af69f75d369c0ee37fd1a7ed0852e7b1f52",
+    "tested_source_tree": "e0aa43ef55d3526fde8f4c515893beb5967cb674",
+    "instruction_blob": "5a230526e52771d4c286220622b64daf6528f4be",
+    "audit_budget_blob": "8f73484e5ed19e03a7825d7e2d963bda68f464c9",
+    "test_audit_budget_blob": "3ffae5b0398f430d39ce71cde766a9d0112510ca",
+    "predecessor_issue68_commit": "0883e6562f50e57be105ce9903764a8d7f199fa7",
+    "predecessor_issue68_tree": "280a298d6366bf758fb99f8f556f110211b5b570",
+    "mechanical_remediation_applied": false,
+    "source_edits": 0
+  },
+  "criteria_dispositions": {
+    "E1": "PASS",
+    "E2": "PASS",
+    "E3": "PASS",
+    "E4": "PASS",
+    "E5": "PASS",
+    "E6": "PASS",
+    "E7": "PASS"
+  },
+  "aggregate_findings": {
+    "prior_accepted_archives_verified_on_host": 6,
+    "prior_accepted_archives_absent_on_host": 2,
+    "prior_archives_absent_note": "Original #62 operational and semantic archives absent on host; Central accepted adjudication retained without replay.",
+    "admitted_roots_searched": 19,
+    "checkpoints_discovered_total": 53,
+    "checkpoints_pytest_tmp_excluded": 19,
+    "checkpoints_non_pytest_total": 34,
+    "v6_checkpoints_distinct": 3,
+    "v6_checkpoints_duplicates_excluded": 2,
+    "v6_audit_conflicts": 0,
+    "v6_observed_output_limit_stops": 0,
+    "v6_natural_fr_budget_reached_calls": "4/4 across 2 natural FR jobs (2/2 proposal 2048/2048, 2/2 comparison 1024/1024); 0 output_limit stops",
+    "v6_synthetic_engineering_budget_reached_calls": "0/2 in checkpoint (proposal 348/2048, comparison 720/1024) + 2 non-checkpoint physical calls (disabled-thinking probe, synthetic visual)",
+    "reused_issue68_slice2_physical_calls": 43,
+    "reused_issue68_slice2_sessions": 13,
+    "cross_stack_ninfer_physical_calls_reconciled": 4,
+    "independent_human_bilingual_labels_available": 0,
+    "developmental_model_mediated_labels_present": {
+      "ja": 12,
+      "zh": 11,
+      "qualifies_as_independent_human_truth": false
+    },
+    "current_v6_natural_evidence_nominations": 0,
+    "historical_v5_basalt_supplementary_evidence": {
+      "ja_observed": 11,
+      "ja_batch_budget_exhausted": 6,
+      "zh_observed": 4,
+      "fr_observed": 0
+    },
+    "runtime_and_registry_drift_detected": false,
+    "admissible_current_v6_natural_cohorts_by_language": {
+      "fr": "1 eligible exposed short natural recording (exact main v6 NInfer)",
+      "ja": "0 current v6 NInfer checkpoints (only historical v5 Basalt retained/novel)",
+      "zh": "0 current v6 NInfer checkpoints (only historical v5 Basalt retained/novel)"
+    }
+  },
+  "private_archive": {
+    "required": true,
+    "status": "READY",
+    "bytes": 20341,
+    "sha256": "5d834a7dcbef1e58814f2e1267f81383cc570c4b191bc3a31234ce2535be6201",
+    "manifest_sha256": "fa5a43a27d890ea6d219273f65f74516b3d207e7c9bbbda77cb80d04d22a1194",
+    "payload_members": 12,
+    "total_members": 13,
+    "central_review_attachment_required": true
+  },
+  "limitations": [
+    "Offline evidence acquisition and protocol input freeze only; no scored inference or acceptance implied.",
+    "No independent human bilingual labels are available; semantic noninferiority cannot be claimed without them.",
+    "Only FR (exposed) has a current v6 NInfer natural-recording checkpoint; JA and ZH lack current v6 NInfer checkpoints.",
+    "Zero natural-recording supplementary evidence nominations exist under the current v6 NInfer runtime.",
+    "NInfer binary-to-source binding remains UNVERIFIED."
+  ]
+}
