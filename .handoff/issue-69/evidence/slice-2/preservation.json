@@ -1,0 +1,50 @@
+{
+  "schema": "nemovox-69-s2-preservation/v1",
+  "generated_at_utc": "2026-12-08T19:56:05Z",
+  "owner_head_unchanged": true,
+  "owner_head": "054831f4610cd2080c4039530d3658fab74537a9",
+  "owner_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+  "owner_checkout_untouched": true,
+  "registry_sha256_before": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+  "registry_sha256_after": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+  "lifecycle_sha256_before": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+  "lifecycle_sha256_after": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+  "runtime_snapshot_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+  "binary_source_binding": "UNVERIFIED",
+  "shared_lock_dev_inode": {
+    "dev": 47,
+    "ino": 55650998
+  },
+  "studio_service_before": {
+    "active_state": "active",
+    "sub_state": "running",
+    "jobs_state_counts": {
+      "complete": 33,
+      "failed": 3
+    },
+    "active_or_queued_jobs": 0
+  },
+  "studio_service_after": {
+    "active_state": "active",
+    "sub_state": "running",
+    "jobs_state_counts": {
+      "complete": 33,
+      "failed": 3
+    },
+    "active_or_queued_jobs": 0
+  },
+  "port_8001_free_before": true,
+  "port_8001_free_after": true,
+  "unresolved_native_intents_before": 0,
+  "unresolved_native_intents_after": 0,
+  "gpu_before_free_mib": 30808,
+  "gpu_after_free_mib": 30811,
+  "all_18_sessions_gpu_restored": true,
+  "release_verified": true,
+  "wrapper_invoked": false,
+  "production_code_mutated": false,
+  "production_config_mutated": false,
+  "prior_evidence_mutated": false,
+  "pyannote_mutated": false,
+  "evidence_acquisitions_executed": 0
+}

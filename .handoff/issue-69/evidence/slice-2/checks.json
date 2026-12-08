@@ -1,0 +1,70 @@
+{
+  "schema": "nemovox-69-s2-checks/v1",
+  "generated_at_utc": "2026-12-08T19:56:05Z",
+  "issue": 69,
+  "parent_roadmap": 64,
+  "slice": 2,
+  "tested_source_commit": "f3fc18d797dd0c6a2ee05eb1d103e1505194fd6b",
+  "tested_source_tree": "8207f46c298bf3c745f79c5ce8ea605feaefb936",
+  "operational_control_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+  "operational_control_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+  "predecessor_commit": "ec5f1d728eaa88825a6b5d3dcb98cef7872cc21d",
+  "predecessor_tree": "128ce2626f7105863e6b545930278663a741cf6e",
+  "blobs": {
+    ".handoff/issue-69/slice-2.md": "4576dc4f47794ebcf7bd8dd4c82eac1dd8db074c",
+    "scripts/qualify_reasoning_budget.py": "255428341ec53db5fe4b8515431ced78f07b503f",
+    "tests/test_qualify_reasoning_budget.py": "31f9e1e62ec11e99b68355264e9756247086707a"
+  },
+  "harness": {
+    "primary_agent": "Antigravity CLI",
+    "python_version": "3.13.15",
+    "candidate_imports_verified": true
+  },
+  "mechanical_remediation_applied": false,
+  "commands": [
+    {
+      "name": "import_resolution_check",
+      "exit_code": 0
+    },
+    {
+      "name": "py_compile",
+      "targets": [
+        "scripts/qualify_reasoning_budget.py",
+        "tests/test_qualify_reasoning_budget.py"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "focused_pytest",
+      "targets": [
+        "tests/test_qualify_reasoning_budget.py",
+        "tests/test_ninfer_native_contract.py",
+        "tests/test_ninfer_production_contract.py",
+        "tests/test_semantic_processing.py"
+      ],
+      "passed": 72,
+      "warnings": 1,
+      "exit_code": 0
+    },
+    {
+      "name": "git_diff_check",
+      "exit_code": 0
+    },
+    {
+      "name": "verify_fr_foundation",
+      "verified_members": 8,
+      "scope": "bundle_bytes_only",
+      "exit_code": 0
+    },
+    {
+      "name": "t2_prepare_zero_inference",
+      "exit_code": 0,
+      "status": "PREPARED_NO_INFERENCE"
+    },
+    {
+      "name": "t3_execute_approved_campaign",
+      "exit_code": 0,
+      "sessions_completed": 18
+    }
+  ]
+}
