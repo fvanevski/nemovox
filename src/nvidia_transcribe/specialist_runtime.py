@@ -12,6 +12,8 @@ import shutil
 import tempfile
 import time
 import subprocess
+import urllib.request
+import urllib.error
 
 from nvidia_transcribe.selected_models import (MT,QWEN4,PACKAGES,MIN_MT_FREE_MIB,
     file_sha,private_read,digest,require)
@@ -212,10 +214,7 @@ def qwen4_session(resource,lifecycle,snapshot):
                     require(stat_identity(cfg)==cfg_stat,"selected_ninfer_private_config_drift")
                 except (OSError,ValueError) as exc:
                     raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
-                unit.assert_listener(8001,exe)
-                u=unit.state()
-                require(str(Path(f"/proc/{int(u['MainPID'])}/cwd").resolve(strict=True))==snapshot.cwd,
-                        "selected_ninfer_process_cwd")
+                _assert_ninfer_owner(unit,snapshot,8001)
             guard = _OwnedReviewGuard(check_owner,root,unit.invocation)
             guard();requests_started=True
             yield guard
@@ -244,3 +243,11 @@ def qwen4_session(resource,lifecycle,snapshot):
         # Preserve private evidence and the config for an interrupted body
         # or an unverified cleanup/identity transition.
         if ok and release_verified:shutil.rmtree(root)
+
+
+def _assert_ninfer_owner(unit,snapshot,port):
+    unit.assert_listener(port,snapshot.engine.path)
+    u=unit.state()
+    require(u["SubState"]!="exited" and
+            str(Path(f"/proc/{int(u['MainPID'])}/cwd").resolve(strict=True))==snapshot.cwd,
+            "selected_ninfer_process_cwd")
