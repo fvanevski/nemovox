@@ -26,7 +26,7 @@ from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle
 from nvidia_transcribe.review_execution import comparison_ownership, keyed_decisions
 from nvidia_transcribe.translation_review import _NATIVE_SEMANTIC_POLICY, _native_proposals
-from scripts.audit_native_prefix import checkpoint_rows, engineering_rows
+from scripts.audit_native_prefix import checkpoint_rows, engineering_rows, log_index, corroborate
 
 PRIOR_ARCHIVE = "8fd9cd6da00b8299bbe76c3b32d95bdd206d2a25a5c2b113e1a3606cb6b980af"
 PRIOR_MANIFEST = "883c474c8b208af4dbc14dff1334afc37c4da769e0debc9f9814decb7470cf77"
@@ -98,9 +98,10 @@ def artifact(record):
 
 
 def body_kwargs(body):
-    need(isinstance(body.get("system"), str), "expected_control_system_text")
-    return dict(messages=[{"role":"system", "content":body["system"]},
-                          *deepcopy(body["messages"])],
+    need("system" not in body or isinstance(body["system"],str), "expected_control_system_text")
+    messages = ([{"role":"system","content":body["system"]}] if "system" in body else [])
+    messages.extend(deepcopy(body["messages"]))
+    return dict(messages=messages,
                 max_tokens=body["max_tokens"], temperature=body["temperature"],
                 response_format=deepcopy(body["output_config"]["format"]),
                 reasoning_effort=body["output_config"].get("effort", "none"),
@@ -185,8 +186,14 @@ def synthetic():
                                 512, 0, "none", {"type":"json_schema","schema":schema}, 0.0)[0]
     # Deliberately no private recording content. Length in tokens is observed,
     # not inferred from characters or a proxy tokenizer.
-    short = make("Amber control. " + task, "Synthetic cache diagnostic; no dialogue.")
-    divergent = make("Violet distinct control. " + task, short["messages"][0]["content"])
+    # Give the repeated short control a substantial shared instruction prefix:
+    # the installed engine may decline uneconomic tiny captures.
+    short_context = "\n".join(f"synthetic reference {i:04d}: amber silver copper maple stone"
+                              for i in range(160))
+    short = make("Amber control. " + short_context + "\n" + task,
+                 "Synthetic cache diagnostic; no dialogue.")
+    divergent = make("Violet distinct control. " + short_context + "\n" + task,
+                     short["messages"][0]["content"])
     long = make("Long independent control. " + task, "\n".join(
         f"record {i:05d}: amber violet silver copper cedar maple stone river"
         for i in range(3000)))
@@ -300,6 +307,8 @@ def decoded(call, reply, cohort_calls):
     if call["stage"] in ("short_cold","short_warm","negative","long_cold","long_warm",
                          "marker_B","marker_C"):
         need(obj == {"ok":True}, "synthetic_control_answer")
+    if call["stage"]=="disabled":
+        need(obj=={"state":"ready"}, "disabled_control_answer")
     return {"output":obj}
 
 
@@ -366,6 +375,7 @@ def control_checks(rows):
             "first_cold_zero":r[0]["cached_prompt_tokens"]==0,
             "identical_warm_positive":r[1]["cached_prompt_tokens"]>0,
             "negative_zero":r[2]["cached_prompt_tokens"]==0,
+            "short_below_interval":0<r[0]["prompt_tokens"]<16384,
             "long_threshold_crossed":r[3]["prompt_tokens"]>=16384,
             "long_warm_positive":r[4]["cached_prompt_tokens"]>0,
             "marker_prompt_count_parity":r[5]["prompt_tokens"]==r[6]["prompt_tokens"]}
@@ -381,6 +391,7 @@ def execute(plan, resource, snapshot, lock, args):
     began=time.monotonic()
     physical=0
     summary=[]
+    native_sessions=set()
     try:
         for n, spec in enumerate(plan["schedule"],1):
             need(time.monotonic()-began<ADMISSION_S,"campaign_admission_deadline")
@@ -419,13 +430,23 @@ def execute(plan, resource, snapshot, lock, args):
                  and stage["owned_stage_receipts"][0]["gpu_restored"] is True
                  and not manager.selected_journal.exists() and not listeners(8001)
                  and (dest/"native-requests-private.jsonl").is_file(), "owned_release_or_log_unverified")
-            need(len({r["receipt"]["server_instance_id"] for r in rows})==1,
-                 "physical_session_identity")
+            session_ids={r["receipt"]["server_instance_id"] for r in rows}
+            owner_ids={r["receipt"]["session_id"] for r in rows}
+            need(len(session_ids)==len(owner_ids)==1 and
+                 not session_ids.intersection(native_sessions)
+                 and rows[0]["receipt"]["cached_prompt_tokens"]==0,
+                 "fresh_physical_session_identity")
+            native_sessions.update(session_ids)
+            logs=log_index(dest/"native-requests-private.jsonl")
+            need(all(corroborate(r["receipt"],logs)=="native_log_correlated" for r in rows),
+                 "independent_native_log_correlation")
+            write(dest/"session-correlation.json",{"native_session_fresh":True,
+                  "correlated_physical_attempts":len(rows)})
             if n==1:
                 checks=control_checks(rows)
                 write(out/"synthetic-checks.json",checks)
                 need(all(checks[k] for k in ("terminal_valid","first_cold_zero","identical_warm_positive",
-                                             "negative_zero","marker_prompt_count_parity")),
+                                             "negative_zero","short_below_interval","marker_prompt_count_parity")),
                      "synthetic_admission_failed")
         need(physical==MAX_POSTS and len(summary)==MAX_SESSIONS,"campaign_cardinality")
     finally:

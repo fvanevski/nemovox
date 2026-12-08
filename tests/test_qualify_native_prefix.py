@@ -56,3 +56,20 @@ def test_control_schedule_and_budget():
     assert "".join(b["text"] for b in controls[6]["wire"]["system"])==controls[5]["wire"]["system"]
     for c in controls:
         assert wire_bytes(canonical_body(body_kwargs(c["control"])))==wire_bytes(c["control"])
+
+
+def test_systemless_disabled_control_roundtrip():
+    from nvidia_transcribe.ninfer_messages_client import wire_body
+    body=wire_body([{"role":"user","content":"Return ready."}],512,0,"none",
+                   {"type":"json_schema","schema":{"type":"object"}},0.0)[0]
+    assert "system" not in body
+    assert wire_bytes(canonical_body(body_kwargs(body)))==wire_bytes(body)
+    assert variant(body,"C","disabled")==body
+
+
+def test_short_control_has_substantial_instruction_prefix():
+    controls=synthetic()
+    assert 6000 < len(controls[0]["wire"]["system"].encode()) < 16384
+    assert controls[0]["wire"]==controls[1]["wire"]
+    assert controls[2]["wire"]["messages"]==controls[0]["wire"]["messages"]
+    assert controls[2]["wire"]["system"]!=controls[0]["wire"]["system"]
