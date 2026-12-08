@@ -31,6 +31,20 @@ WIRE = {
     ("zh","B"):"451a68fc5418c3a3066c4566e4c9dc86fe907b74e4e9626ce5f4b28816f49087",
     ("zh","D"):"1797757c79d3fca04a639f36b1de3d4d31ae4ec80c616d3de35d7064fdbce51e",
 }
+# Operator-supplied current installed configuration, not historical tuning.
+# Compare parsed TOML values, not whitespace/comments. The native lifecycle's
+# only allowed derivative change is logging.request_jsonl.
+CURRENT_CONFIG = {
+    "model":{"path":str(MODEL),"vision":True},
+    "engine":{"device":0,"max_context":262144,"kv_dtype":"int8",
+              "linear_state_dtype":"fp32","ple_placement":"disk","context_capacity":"auto",
+              "memory_headroom":"3GiB","prefill_chunk":2048,"cuda_graph":True,"max_concurrency":1},
+    "context_cache":{"prefix_reuse":True,"checkpoint_interval":16384,"host_capacity":"0B"},
+    "speculative":{"backend":"dflash2","draft_tokens":7,"proposal_head":"full","length_policy":"adaptive"},
+    "generation":{"max_tokens":32768,"thinking_budget":16384,"thinking":"model","preserve_thinking":"model"},
+    "server":{"host":"127.0.0.1","port":8001,"model_id":"chat"},
+    "logging":{"level":"info","stats_interval":"5s","request_jsonl":str(NROOT/"qwen4-d7-vl-requests.jsonl")},
+}
 LIMIT = 4
 TIMEOUT_S = 120
 ADMISSION_S = 600
@@ -113,6 +127,14 @@ def tasks_from_plan(plan):
         indexed[key]=row
     return [{**indexed[k],"sequence":i,"basalt_wire_sha256":indexed[k]["wire_sha256"]}
             for i,k in enumerate(NINFER_ORDER,1)]
+
+
+def admit_current_config(text):
+    config=tomllib.loads(text)
+    # Exact types as well as values; Python equality alone aliases bool/int.
+    if dump(config)!=dump(CURRENT_CONFIG):
+        raise ValueError("Nominated current NInfer launch settings differ")
+    return config
 
 
 def expected_body(arm):
@@ -246,9 +268,9 @@ def preserve_native_logs(manager,output,guard):
     if journal["argv"][1]!="--config" or cfg.name!="selected.toml" or cfg.parent.parent!=Path("/workspace"):
         raise ValueError("Unexpected owned NInfer derivative")
     parsed=tomllib.loads(cfg.read_text())
-    original=tomllib.loads(CONFIG.read_text())
+    original=admit_current_config(CONFIG.read_text())
     original.setdefault("logging",{})["request_jsonl"]=str(cfg.parent/"requests-private.jsonl")
-    if parsed!=original:
+    if dump(parsed)!=dump(original):
         raise ValueError("NInfer config derivative changed more than private log")
     write(output/"effective-config.toml",cfg.read_bytes())
     write(output/"owned-unit.json",journal)
@@ -274,12 +296,18 @@ def run(args):
     subprocess.run(["git","-C",str(current),"diff","--quiet","HEAD","--"],check=True)
     tasks=tasks_from_plan(plan)
     mr,life,qr,nc,unit=historical_modules(hist)
+    engine=Path(args.engine)
+    actual_engine=engine.resolve(strict=True)
+    if (not engine.is_absolute() or not actual_engine.is_relative_to(NROOT.resolve(strict=True))
+            or not actual_engine.is_file() or not os.access(actual_engine,os.X_OK)):
+        raise ValueError("Expected actual installed NInfer executable under nominated checkout")
     resource=mr.ModelResource(name="qwen4_local",adapter="ninfer_qwen4",model="chat",
-               endpoint="http://127.0.0.1:8001/v1",engine_path=str(ENGINE),
+               endpoint="http://127.0.0.1:8001/v1",engine_path=str(engine),
                runtime_config_path=str(CONFIG),runtime_cwd=str(NROOT),checkpoint_path=str(MODEL))
     snapshot=qr.Qwen4Snapshot.observe(resource)
     # Observe the user's current install, not the historical artifact hash.
     # Reuse only the historical *application* transport and lifecycle.
+    admit_current_config(snapshot.config_text)
     lock=Path(args.lock).resolve(strict=True)
     st=lock.stat()
     if not lock.is_file() or st.st_uid!=os.getuid() or st.st_mode&0o077:
@@ -293,7 +321,8 @@ def run(args):
     expected=[httpx.Request("POST",URL,json=expected_body(t["input"])).content for t in tasks]
     receipt={"schema":"nemovox-ninfer-structured-preflight/v1","historical":HISTORICAL,"tree":TREE,
              "candidate":plan["execution"]["commit"],"plan_sha256":args.plan_sha256,
-             "runtime":snapshot.receipt(),"lock_device_inode":[st.st_dev,st.st_ino],
+             "runtime":snapshot.receipt(),"nominated_config_values_sha256":sha(dump(CURRENT_CONFIG)),
+             "lock_device_inode":[st.st_dev,st.st_ino],
              "lifecycle_sha256":lifecycle_sha,
              "wire":[{"sequence":t["sequence"],"language":t["language"],"arm":t["arm"],
                       "basalt_wire_sha256":t["basalt_wire_sha256"],"ninfer_wire_sha256":sha(b)}
@@ -411,6 +440,7 @@ def main():
     p.add_argument("--plan-sha256",required=True)
     p.add_argument("--output",required=True)
     p.add_argument("--historical-root")
+    p.add_argument("--engine",default=str(ENGINE))
     p.add_argument("--lock")
     p.add_argument("--lifecycle-config")
     p.add_argument("--preflight")

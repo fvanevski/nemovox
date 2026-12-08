@@ -75,3 +75,22 @@ def test_native_adapter_digest_tampering_fails():
                "reasoning_effort_sent":"xhigh","response_format_sent":True}]}}
     with pytest.raises(ValueError,match="identity mismatch"):
         n.verify_normalized(json.dumps(raw).encode(),reply)
+
+
+def test_current_operator_config_is_exact_and_default_budget_is_not_request_budget():
+    # TOML encoder limited to the actual supplied scalar shape, not generation.
+    def as_toml(config):
+        return "\n".join("["+section+"]\n"+"\n".join(
+            key+" = "+json.dumps(value) for key,value in values.items()
+        ) for section,values in config.items())
+    config=deepcopy(n.CURRENT_CONFIG)
+    assert n.admit_current_config(as_toml(config))==config
+    assert config["generation"]["thinking_budget"]==16384
+    assert n.expected_body(plan()["schedule"][0]["input"])["thinking"]["budget_tokens"]==1024
+    config["speculative"]["proposal_head"]="changed"
+    with pytest.raises(ValueError,match="launch settings"):
+        n.admit_current_config(as_toml(config))
+    config=deepcopy(n.CURRENT_CONFIG)
+    config["engine"]["device"]=False
+    with pytest.raises(ValueError,match="launch settings"):
+        n.admit_current_config(as_toml(config))
