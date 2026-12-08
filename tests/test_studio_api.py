@@ -981,3 +981,55 @@ def test_unknown_length_upload_rejected_before_multipart(client):
                       headers={"Content-Type": "multipart/form-data; boundary=fixture"})
     assert response.status_code == 411
     assert list(settings.upload_root.iterdir()) == []
+
+
+def test_review_missing_checkpoint_rerender_and_artifact_protection(client):
+    from nvidia_transcribe.studio_review import sha
+    c, media, secret, settings = client
+    job = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(media / "recording.contract.json")},
+        "task": "subtitles", "options": {"source_language": "en", "translation_review": "off"}}).json()
+    root = settings.job_root / job["id"]
+    record = json.loads((root / "job.json").read_text())
+    record["state"] = "complete"
+    (root / "job.json").write_text(json.dumps(record))
+    output = root / "output"
+    output.mkdir()
+    raw = json.dumps({"target_language":"en", "source_language":"en",
+        "source":{"duration_s":5}, "utterances":[{"id":"u1","source_text":"Hello",
+        "translated_text":"Hello","source_start":1,"source_end":3}]}).encode()
+    (output / "translated.contract.json").write_bytes(raw)
+    route = "/api/jobs/" + job["id"]
+    result = c.get(route + "/review").json()
+    assert result["state"] == "missing" and result["contract_sha256"] == sha(raw)
+    (output / "translation-review.checkpoint.json").write_text('{"schema":"historical"}')
+    assert c.get(route + "/review").json()["state"] == "incompatible"
+    assert c.get(route + "/artifact/output/translation-review.checkpoint.json").status_code == 404
+    assert c.post(route + "/rerender", json={"contract_sha256":"0"*64}).status_code == 409
+    response = c.post(route + "/rerender", json={"contract_sha256":sha(raw),
+        "options":{"target_cps":16,"min_display":1.4}})
+    assert response.status_code == 202, response.text
+    child = response.json()
+    assert child["id"] != job["id"]
+    assert child["rerender"]["contract_sha256"] == sha(raw)
+    assert (settings.job_root / child["id"] / "output/translated.contract.json").read_bytes() == raw
+    assert (output / "translated.contract.json").read_bytes() == raw
+    assert child["request"]["options"]["target_cps"] == 16
+    assert c.get(route + "/retention").json()["deletion_authorized"] is False
+
+
+def test_review_rejects_linked_job(client):
+    c, media, secret, settings = client
+    fake = "a" * 32
+    (secret / "job.json").write_text("{}")
+    (settings.job_root / fake).symlink_to(secret, target_is_directory=True)
+    assert c.get("/api/jobs/" + fake + "/review").status_code == 404
+
+
+def test_render_option_validation_and_cli_parity():
+    from nvidia_transcribe.cli import build_parser, _subtitle_config
+    opt = Options(target_cps=16, min_display=1.4, max_chars=36, ass_opaque_box=True)
+    args = build_parser().parse_args(["generate-subtitles","--output-dir","/tmp/unused", *opt.render_args()])
+    cfg = _subtitle_config(args)
+    assert (cfg.target_cps, cfg.min_display_s, cfg.max_chars, cfg.ass_opaque_box) == (16,1.4,36,True)
+    with pytest.raises(ValueError):
+        Options(min_display=5, max_display=2)

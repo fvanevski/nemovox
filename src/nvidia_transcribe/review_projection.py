@@ -1,0 +1,143 @@
+"""Canonical read-only native comparator replay shared by Studio and evaluation."""
+from collections import defaultdict
+import json
+
+from nvidia_transcribe import connected_units
+from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions
+
+
+def replay_comparisons(contract, checkpoint):
+    """Reconstruct final-contract-bound native comparator decisions without inference.
+
+    This is comparator/selection attribution, not an independent linguistic
+    assessment or a physical cue/MT batch validator. Historical unbound
+    attempts are not treated as final decisions. Use request_audit for those.
+    """
+    if checkpoint.get("schema") != REVIEW_SCHEMA:
+        raise ValueError("Expected current native review progress")
+    rows = contract["utterances"]
+    by_id = {connected_units.uid(row): row for row in rows}
+    if len(by_id) != len(rows) or any(not uid for uid in by_id):
+        raise ValueError("Invalid contract occurrence identity")
+    records = checkpoint["records"]
+    if not isinstance(records, dict):
+        raise ValueError("Invalid review progress records")
+    bound = defaultdict(list)
+    for batch_key, wrapped in records.items():
+        record = wrapped["record"]
+        if digest(record) != wrapped["sha256"] or record["base_sha256"] != batch_key:
+            raise ValueError("Review progress digest mismatch")
+        for ref, request in record["requests"].items():
+            if digest(request) != ref:
+                raise ValueError("Review request digest mismatch")
+        for uid, item in (record["entries"] or {}).items():
+            ref = item.get("comparison_request_sha256")
+            if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
+                bound[uid].append((batch_key, record, ref))
+    owners = {}
+    not_compared = []
+    for uid, row in by_id.items():
+        ref = row.get("translation_review_comparison_request_sha256")
+        status = row.get("translation_review_status")
+        if not ref:
+            if status == "corrected":
+                raise ValueError("Corrected native row lacks comparison request")
+            not_compared.append({"id": uid, "status": status,
+                                 "comparison_state": "no_final_contract_reference"})
+            continue
+        matches = bound[uid]
+        if len(matches) != 1:
+            raise ValueError("Missing or ambiguous final comparison binding")
+        batch_key, record, ref = matches[0]
+        request = record["requests"].get(ref)
+        if (not isinstance(request, dict)
+                or request["stage"] not in ("comparison", "comparison_recovery")
+                or request.get("transport_error")):
+            raise ValueError("Invalid referenced comparison request")
+        payload = json.loads(request["messages"][-1]["content"])
+        aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
+        decisions = keyed_decisions({"choices": request["response"]}, aliases)
+        owner, = [owner for owner, members in members_by_owner.items() if uid in members]
+        members = members_by_owner[owner]
+        decision = decisions[owner]
+        key = (batch_key, ref, owner)
+        if key in owners:
+            continue
+        allocation = []
+        for stored in passage_rows:
+            mid = stored["utterance_id"]
+            actual = by_id.get(mid)
+            if (actual is None or stored["source_text"] != actual["source_text"]
+                    or stored["machine_translation"] != actual["machine_translated_text"]):
+                raise ValueError("Comparison source/primary binding mismatch")
+            # Match the production _entry projection, including read-only
+            # context rows and explicit unavailable (null) source metadata.
+            # Absent wire fields cannot authenticate an observed null.
+            source_binding = {"speaker": actual.get("speaker_id") or actual.get("global_speaker_id"),
+                              "start": actual.get("source_start"), "end": actual.get("source_end")}
+            if any(field not in stored or stored[field] != value
+                   for field, value in source_binding.items()):
+                raise ValueError("Comparison speaker/timing binding mismatch")
+            if mid not in members:
+                continue
+            item = record["entries"].get(mid)
+            if not isinstance(item, dict) or stored["proposed_translation"] != item.get("corrected_text"):
+                raise ValueError("Comparison proposal binding mismatch")
+            original = actual["machine_translated_text"]
+            proposal = item["corrected_text"]
+            changed = proposal.strip() != original.strip()
+            if type(item.get("changed")) is not bool or item["changed"] != changed:
+                raise ValueError("Comparison change binding mismatch")
+            expected = ({**decision, "utterance_id": mid, "atomic_verdict_id": owner}
+                        if len(members) > 1 else decision)
+            if changed:
+                if (item.get("comparison_request_sha256") != ref
+                        or actual.get("translation_review_comparison_request_sha256") != ref
+                        or len(bound[mid]) != 1
+                        or bound[mid][0][0] != batch_key
+                        or item.get("comparative_review") != expected):
+                    raise ValueError("Comparison verdict/atomic membership mismatch")
+            if "translation_comparative_review" in actual and actual["translation_comparative_review"] != expected:
+                raise ValueError("Final contract comparator receipt mismatch")
+            if ("translation_reviewed_text" in actual
+                    and actual["translation_reviewed_text"] != proposal.strip()):
+                raise ValueError("Final contract proposal mismatch")
+            final_status = actual["translation_review_status"]
+            selected = actual["translated_text"]
+            if final_status == "corrected":
+                if not changed or decision["choice"] != "proposal" or selected != proposal.strip():
+                    raise ValueError("Final corrected translation mismatch")
+            elif final_status == "unchanged" or final_status.startswith("review_"):
+                if selected != original:
+                    raise ValueError("Final preserved translation mismatch")
+            else:
+                raise ValueError("Unknown final comparison disposition")
+            if len(members) > 1 and changed:
+                passage = item.get("passage_review")
+                if (not isinstance(passage, dict) or passage.get("target_ids") != members
+                        or passage.get("verdict") != decision):
+                    raise ValueError("Atomic passage receipt mismatch")
+            allocation.append({"id": mid, "source_text": actual["source_text"],
+                "speaker_id": source_binding["speaker"],
+                "source_start": source_binding["start"], "source_end": source_binding["end"],
+                "source_fields_present": [field for field in ("speaker_id", "global_speaker_id",
+                    "source_start", "source_end") if field in actual],
+                "primary": original, "proposal": proposal, "selected": selected,
+                "selection_status": final_status,
+                "rejection_reason": actual.get("translation_review_rejection_reason")})
+        if [row["id"] for row in allocation] != members:
+            raise ValueError("Incomplete ordered comparison allocation")
+        changed_rows = [row for row in allocation if row["primary"].strip() != row["proposal"].strip()]
+        if any(row["selection_status"] == "corrected" for row in changed_rows) and not all(
+                row["selection_status"] == "corrected" for row in changed_rows):
+            raise ValueError("Partially selected atomic comparison")
+        owners[key] = {"batch_key": batch_key, "request_sha256": ref,
+            "response_sha256": digest(request["response"]), "owner": owner, "atomic": len(members) > 1,
+            "replayed_choice": decision["choice"], "findings": decision["findings"],
+            "reason": decision["reason"], "allocation": allocation,
+            "native_diagnostics": request.get("diagnostics", {})}
+    return {"schema": "nemovox-private-comparison-replay/v1",
+            "decision_count": len(owners), "decisions": list(owners.values()),
+            "rows_without_final_comparison_reference": not_compared,
+            "scope": "final-contract-bound_comparator_replay_not_linguistic_or_render_validation"}

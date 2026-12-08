@@ -1,0 +1,152 @@
+"""Bounded read-only projection; no provider or raw checkpoint exposure."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import stat
+from pathlib import Path
+
+from nvidia_transcribe import connected_units
+from nvidia_transcribe.review_execution import SCHEMA
+from nvidia_transcribe.review_projection import replay_comparisons
+from nvidia_transcribe.semantic_processing import unique_object
+
+MAX_CONTRACT = 32 * 1024 ** 2
+MAX_CHECKPOINT = 128 * 1024 ** 2
+MAX_PAGE = 1024 ** 2
+
+
+class EvidenceTooLarge(ValueError):
+    pass
+
+
+def owned_path(root: Path, relative: str) -> Path:
+    rel = Path(relative)
+    if rel.is_absolute() or not rel.parts or ".." in rel.parts or root.is_symlink():
+        raise ValueError("Unsafe job artifact path")
+    path = root
+    for part in rel.parts:
+        path = path / part
+        if path.is_symlink():
+            raise ValueError("Unsafe job artifact link")
+    return path
+
+
+def read_owned(root, relative, limit=MAX_CONTRACT):
+    path = owned_path(root, relative)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as fp:
+        before = os.fstat(fp.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise ValueError("Unsafe job artifact type")
+        if before.st_size > limit:
+            raise EvidenceTooLarge("Job evidence exceeds read limit")
+        raw = fp.read(limit + 1)
+        after = os.fstat(fp.fileno())
+        if len(raw) > limit:
+            raise EvidenceTooLarge("Job evidence exceeds read limit")
+        if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                after.st_size, after.st_mtime_ns, after.st_ctime_ns) or len(raw) != after.st_size:
+            raise ValueError("Job artifact changed during read")
+        return raw
+
+
+def parse_document(raw):
+    value = json.loads(raw, object_pairs_hook=unique_object)
+    if not isinstance(value, dict):
+        raise ValueError("Expected job evidence object")
+    return value
+
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def selected_snapshot(root):
+    if owned_path(root, "output/translation.incomplete.json").exists():
+        raise ValueError("Incomplete selected translation")
+    raw = read_owned(root, "output/translated.contract.json")
+    contract = parse_document(raw)
+    rows = contract.get("utterances")
+    if not isinstance(rows, list) or not rows or len(rows) > 50000:
+        raise ValueError("Invalid selected occurrence set")
+    if any(not isinstance(row, dict) or not isinstance(row.get("source_text"), str)
+           or not isinstance(row.get("translated_text"), str) for row in rows):
+        raise ValueError("Selected English must be explicit")
+    ids = [connected_units.uid(row) for row in rows]
+    if not all(ids) or len(set(ids)) != len(ids) or contract.get("target_language") != "en":
+        raise ValueError("Invalid selected English identity")
+    from nvidia_transcribe.source_recovery_runtime import validate_interpretation
+    from nvidia_transcribe.specialist_translation import validate_translated_rows
+    from nvidia_transcribe.subtitle_pipeline import validate_deferred_review
+    validate_interpretation(contract)
+    translation = contract.get("translation") or {}
+    review = contract.get("translation_review") or {}
+    overlay = (contract.get("validation_overlay") or {}).get("status") == "applied"
+    validate_translated_rows(rows, translation, allow_viewing_overlay=overlay)
+    validate_deferred_review(rows, review, translation, allow_viewing_overlay=overlay)
+    connected_units.validate_selected_units(rows, require_complete=(
+        review.get("translation_unit_schema") == connected_units.SCHEMA))
+    return raw, contract
+
+
+def review_page(contract, checkpoint, *, offset, limit):
+    if checkpoint.get("schema") != SCHEMA:
+        return {"state": "incompatible", "items": [], "total": None, "next_offset": None}
+    review = contract.get("translation_review") or {}
+    if ((review.get("review_policy") or {}).get("wire_protocol") != "ninfer_messages"
+            or (contract.get("validation_overlay") or {}).get("status") == "applied"):
+        return {"state": "incompatible", "items": [], "total": None, "next_offset": None}
+    from nvidia_transcribe.moss_recording import validate_moss_contract
+    ledger = contract.get("source_interpretation")
+    native = {**contract, "utterances": ledger["native_utterances"]} if ledger is not None else contract
+    validate_moss_contract(native)
+    replay = replay_comparisons(contract, checkpoint)
+    owners = {}
+    for d in replay["decisions"]:
+        item = {k: d[k] for k in ("owner", "atomic", "request_sha256", "response_sha256",
+                                 "replayed_choice", "findings", "reason", "allocation")}
+        item["comparison_state"] = "compared"
+        for row in item["allocation"]:
+            if row["id"] in owners:
+                raise ValueError("Overlapping final comparison ownership")
+            owners[row["id"]] = item
+    items = []
+    emitted = set()
+    for row in contract["utterances"]:
+        uid = connected_units.uid(row)
+        if uid in owners:
+            item = owners[uid]
+            identity = (item["request_sha256"], item["owner"])
+            if identity not in emitted:
+                items.append(item)
+                emitted.add(identity)
+            continue
+        status = row.get("translation_review_status")
+        state = ("deferred" if isinstance(status, str) and status.startswith("review_deferred")
+                 else "failed" if isinstance(status, str) and status.startswith(("review_error", "review_invalid"))
+                 else "no_comparison_required" if status in ("unchanged", "skipped_same_language")
+                 else "not_established")
+        items.append({"owner": uid, "atomic": False, "comparison_state": state, "findings": [],
+                      "allocation": [{"id": uid, "source_text": row["source_text"],
+                                      "speaker_id": row.get("speaker_id") or row.get("global_speaker_id"),
+                                      "source_start": row.get("source_start"), "source_end": row.get("source_end"),
+                                      "primary": row.get("machine_translated_text"), "proposal": None,
+                                      "selected": row["translated_text"], "selection_status": status,
+                                      "rejection_reason": None}]})
+    page = []
+    used = 0
+    for item in items[offset:offset + limit]:
+        size = len(json.dumps(item, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+        if used + size + 4096 > MAX_PAGE:
+            if not page:
+                raise EvidenceTooLarge("One atomic allocation exceeds page limit")
+            break
+        page.append(item)
+        used += size + 1
+    end = offset + len(page)
+    return {"state": "validated", "items": page, "total": len(items),
+            "next_offset": end if end < len(items) else None,
+            "decision_count": replay["decision_count"],
+            "scope": "recorded_model_decisions_not_independent_source_truth"}

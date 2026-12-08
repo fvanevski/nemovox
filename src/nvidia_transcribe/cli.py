@@ -84,6 +84,7 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--visual-thinking-budget", type=int, default=1024)
     gs.add_argument("--max-chars", type=int, default=42)
     gs.add_argument("--max-lines", type=int, default=2)
+    gs.add_argument("--target-cps", type=float, default=18.0)
     gs.add_argument("--min-display", type=float, default=1.2)
     gs.add_argument("--max-display", type=float, default=6.5)
     gs.add_argument("--overlap-threshold", type=float, default=0.4)
@@ -109,6 +110,18 @@ def build_parser() -> argparse.ArgumentParser:
         parser.add_argument("--asr-resource", default=None, help="Named MOSS recording resource.")
 
     return p
+
+
+def _subtitle_config(args):
+    if not 8 <= args.target_cps <= 40:
+        raise ValueError("Target CPS must be in 8..40")
+    return SubtitleConfig(
+        target_cps=args.target_cps, max_chars=args.max_chars, max_lines=args.max_lines,
+        min_display_s=args.min_display, max_display_s=args.max_display,
+        overlap_threshold_s=args.overlap_threshold, ass_layout=args.ass_layout,
+        raised_main_margin_v=args.ass_margin_v, ass_opaque_box=args.ass_opaque_box,
+        ass_max_lanes=args.ass_max_lanes,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -138,6 +151,28 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     if args.command == "generate-subtitles" and args.translation_review is None:
         args.translation_review = "balanced" if args.translator in DEDICATED_TRANSLATION_BACKENDS else "off"
+
+    if args.command == "generate-subtitles" and args.re_render:
+        try:
+            semantic = SemanticProcessingConfig.from_file(args.semantic_config) if args.semantic_config else SemanticProcessingConfig()
+            if semantic.active:
+                raise ValueError("Offline rerender uses retained effective semantic configuration")
+            config = SubtitlePipelineConfig(
+                source_language=args.source_language, target_language=args.target_language,
+                translation=TranslationConfig(backend="none", target_language=args.target_language),
+                translation_review=TranslationReviewConfig(profile="off"),
+                subtitles=_subtitle_config(args), re_render_only=True,
+                formats=tuple(x.strip().lower() for x in args.formats.split(",") if x.strip()),
+                episode_stem=args.episode_stem, sidecar_dir=args.sidecar_dir,
+                overwrite_sidecar=args.overwrite_sidecar, validation_overlay_path=args.validation_overlay)
+            result = generate_subtitles(args.media, recording_contract_path=args.recording_contract,
+                output_dir=args.output_dir, config=config,
+                progress_callback=lambda msg: print(msg, file=sys.stderr, flush=True))
+            print(json.dumps({"status": "OK", **result}, ensure_ascii=False, indent=2))
+            return 0
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+            print(json.dumps({"status": "ERROR", "error": str(exc)}), file=sys.stderr)
+            return 1
 
     try:
         registry = load_model_resources(args.model_resources)
@@ -238,17 +273,7 @@ def main(argv: list[str] | None = None) -> int:
             max_evidence_requests_per_batch=args.review_evidence_per_batch,
             semantic_processing=semantic,
         )
-        sub_cfg = SubtitleConfig(
-            max_chars=args.max_chars,
-            max_lines=args.max_lines,
-            min_display_s=args.min_display,
-            max_display_s=args.max_display,
-            overlap_threshold_s=args.overlap_threshold,
-            ass_layout=args.ass_layout,
-            raised_main_margin_v=args.ass_margin_v,
-            ass_opaque_box=args.ass_opaque_box,
-            ass_max_lanes=args.ass_max_lanes,
-        )
+        sub_cfg = _subtitle_config(args)
         scfg = SubtitlePipelineConfig(
             source_language=args.source_language,
             target_language=args.target_language,
