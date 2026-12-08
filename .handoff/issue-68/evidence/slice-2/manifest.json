@@ -1,0 +1,36 @@
+{
+  "schema": "nemovox-68-s2-public-manifest/v1",
+  "commit": "602c2cc3752d6855260def3329b3381efeac3d75",
+  "tree": "4e83307f965d642b77cbad2a5b1062407514a11c",
+  "plan_sha256": "6e197975c5d3d7586f61c7dcc0376e4774702bb827fc93b37c75e7912c675abe",
+  "private_archive_sha256": "22421c30b76023464908cb5d38e605a4dbad2739bcdca9d09d330a2594573a3b",
+  "private_archive_bytes": 81298,
+  "private_manifest_sha256": "3cdbba79de118093966bb03474e6bf3ba5f3f52dd0fa3f0d746e41b636fc505d",
+  "files": [
+    {
+      "path": ".handoff/issue-68/evidence/slice-2/README.md",
+      "bytes": 3896,
+      "sha256": "f983bf4413ee4487414e045a90c81a64da46c4030ced3792936699ce38f4a2c5"
+    },
+    {
+      "path": ".handoff/issue-68/evidence/slice-2/summary.json",
+      "bytes": 14218,
+      "sha256": "157810af3e29c6f2ab644ef5b1cec6ed5999f7a8e056fb3681b7b3fb1168d6c7"
+    },
+    {
+      "path": ".handoff/issue-68/evidence/slice-2/checks.json",
+      "bytes": 847,
+      "sha256": "c06d267dcce2ea66f08c6da33cbc3bb53c905aa83f4130aeff2080b340c105e6"
+    },
+    {
+      "path": ".handoff/issue-68/evidence/slice-2/preservation.json",
+      "bytes": 856,
+      "sha256": "8372d5124ae93b066051cf6d26911c97fa5749239db1f7f006da6221ed89ba91"
+    },
+    {
+      "path": ".handoff/issue-68/evidence/slice-2/friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  ]
+}

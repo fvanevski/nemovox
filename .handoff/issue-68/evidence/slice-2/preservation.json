@@ -1,0 +1,20 @@
+{
+  "schema": "nemovox-68-s2-public-preservation/v1",
+  "criterion": "E7",
+  "commit": "602c2cc3752d6855260def3329b3381efeac3d75",
+  "plan_sha256": "6e197975c5d3d7586f61c7dcc0376e4774702bb827fc93b37c75e7912c675abe",
+  "studio_idle_before_and_after": true,
+  "shared_lock_verified": true,
+  "selected_journal_absent_after": true,
+  "port_8001_free_after": true,
+  "gpu_before_free_mib": 30811,
+  "gpu_after_free_mib": 30811,
+  "all_13_sessions_gpu_restored": true,
+  "configs_unchanged": true,
+  "registry_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+  "lifecycle_sha256": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+  "owner_checkout_unchanged": true,
+  "remote_head_before_commit": "602c2cc3752d6855260def3329b3381efeac3d75",
+  "zero_unapproved_work": true,
+  "prior_startup_logs_preserved": true
+}

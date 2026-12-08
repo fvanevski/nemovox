@@ -1,0 +1,22 @@
+{
+  "schema": "nemovox-68-s2-public-checks/v1",
+  "criterion": "E1",
+  "commit": "602c2cc3752d6855260def3329b3381efeac3d75",
+  "tree": "4e83307f965d642b77cbad2a5b1062407514a11c",
+  "instruction_blob": "a4b8ea7eda05558f33e48b01e8c7c28fbaafb66b",
+  "base_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+  "base_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+  "prior_evidence_commit": "14247688dbfc0445bacd0c7e8d0e703e1222fb80",
+  "harness": "Antigravity CLI",
+  "mechanical_remediation_applied": false,
+  "source_delta": "none",
+  "offline_checks": {
+    "import_isolation_exit": 0,
+    "py_compile_exit": 0,
+    "pytest_exit": 0,
+    "pytest_summary": "9 passed, 1 warning in 0.10s (tests/test_qualify_native_prefix.py, tests/test_audit_native_prefix.py)",
+    "git_diff_check_exit": 0,
+    "prepare_exit": 0,
+    "execute_exit": 0
+  }
+}

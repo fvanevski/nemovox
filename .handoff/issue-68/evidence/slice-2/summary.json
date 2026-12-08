@@ -1,0 +1,470 @@
+{
+  "schema": "nemovox-68-s2-public-summary/v1",
+  "terminal_state": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "commit": "602c2cc3752d6855260def3329b3381efeac3d75",
+  "tree": "4e83307f965d642b77cbad2a5b1062407514a11c",
+  "instruction_blob": "a4b8ea7eda05558f33e48b01e8c7c28fbaafb66b",
+  "plan_sha256": "6e197975c5d3d7586f61c7dcc0376e4774702bb827fc93b37c75e7912c675abe",
+  "runtime_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+  "engine_source_commit": "dc60e8e94c3562386389b3ded024223e7000ffd1",
+  "binary_source_binding": "UNVERIFIED",
+  "private_archive": {
+    "bytes": 81298,
+    "sha256": "22421c30b76023464908cb5d38e605a4dbad2739bcdca9d09d330a2594573a3b",
+    "manifest_sha256": "3cdbba79de118093966bb03474e6bf3ba5f3f52dd0fa3f0d746e41b636fc505d",
+    "member_count": 10
+  },
+  "criteria_dispositions": {
+    "E1": "PASS",
+    "E2": "PASS",
+    "E3": "PASS",
+    "E4": "PASS",
+    "E5": "PASS",
+    "E6": "PARTIAL",
+    "E7": "PASS",
+    "E8": "PASS"
+  },
+  "envelope_observed": {
+    "sessions": 13,
+    "physical_posts": 43,
+    "all_pass_scoped": true,
+    "all_constraint_complete": true,
+    "all_native_log_correlated": true,
+    "all_fresh_sessions": true,
+    "all_gpu_restored": true
+  },
+  "synthetic_controls": {
+    "terminal_valid": true,
+    "first_cold_zero": true,
+    "identical_warm_positive": true,
+    "negative_zero": true,
+    "short_below_interval": true,
+    "long_threshold_crossed": true,
+    "long_warm_positive": true,
+    "marker_prompt_count_parity": true
+  },
+  "primary_fr_pair": {
+    "arm_totals": {
+      "A": {
+        "sum_computed_prefill_tokens": 19356,
+        "median_computed_prefill_tokens": 9678.0,
+        "range_computed_prefill_tokens": [
+          9678,
+          9678
+        ],
+        "sum_cached_prompt_tokens": 0,
+        "sum_request_wall_s": 29.4254,
+        "median_request_wall_s": 14.7127,
+        "range_request_wall_s": [
+          13.9482,
+          15.4772
+        ],
+        "sum_session_wall_s": 49.5825,
+        "sum_output_tokens": 15572,
+        "max_sampled_owned_peak_mib": 27682,
+        "all_gpu_restored": true
+      },
+      "B": {
+        "sum_computed_prefill_tokens": 19360,
+        "median_computed_prefill_tokens": 9680.0,
+        "range_computed_prefill_tokens": [
+          9680,
+          9680
+        ],
+        "sum_cached_prompt_tokens": 0,
+        "sum_request_wall_s": 25.8223,
+        "median_request_wall_s": 12.9111,
+        "range_request_wall_s": [
+          12.4218,
+          13.4004
+        ],
+        "sum_session_wall_s": 46.1072,
+        "sum_output_tokens": 14448,
+        "max_sampled_owned_peak_mib": 27682,
+        "all_gpu_restored": true
+      },
+      "C": {
+        "sum_computed_prefill_tokens": 18472,
+        "median_computed_prefill_tokens": 9236.0,
+        "range_computed_prefill_tokens": [
+          9236,
+          9236
+        ],
+        "sum_cached_prompt_tokens": 888,
+        "sum_request_wall_s": 29.4634,
+        "median_request_wall_s": 14.7317,
+        "range_request_wall_s": [
+          12.2605,
+          17.2029
+        ],
+        "sum_session_wall_s": 49.542,
+        "sum_output_tokens": 14512,
+        "max_sampled_owned_peak_mib": 27682,
+        "all_gpu_restored": true
+      }
+    },
+    "bc_prompt_count_parity": true,
+    "comparisons": {
+      "B_vs_A": {
+        "aggregate_computed_prefill_reduction_pct": -0.0207,
+        "aggregate_request_wall_reduction_pct": 12.245,
+        "per_rep_computed_prefill_reduction_pct": [
+          -0.0207,
+          -0.0207
+        ],
+        "per_rep_request_wall_ratio": [
+          0.8906,
+          0.8658
+        ],
+        "whole_session_wall_ratio": 0.9299,
+        "peak_owned_vram_delta_mib": 0,
+        "aggregate_output_token_ratio": 0.9278,
+        "gates": {
+          "prefill_reduction_ge_10pct": false,
+          "request_wall_reduction_ge_10pct": true,
+          "neither_rep_gt_5pct_wall_regression": true,
+          "whole_session_wall_le_1_05x": true,
+          "peak_owned_vram_le_A_plus_512mib": true,
+          "positive_release_every_session": true,
+          "bc_prompt_count_parity": true
+        },
+        "practical_gate_overall": false
+      },
+      "C_vs_A": {
+        "aggregate_computed_prefill_reduction_pct": 4.5671,
+        "aggregate_request_wall_reduction_pct": -0.1291,
+        "per_rep_computed_prefill_reduction_pct": [
+          4.5671,
+          4.5671
+        ],
+        "per_rep_request_wall_ratio": [
+          0.879,
+          1.1115
+        ],
+        "whole_session_wall_ratio": 0.9992,
+        "peak_owned_vram_delta_mib": 0,
+        "aggregate_output_token_ratio": 0.9319,
+        "gates": {
+          "prefill_reduction_ge_10pct": false,
+          "request_wall_reduction_ge_10pct": false,
+          "neither_rep_gt_5pct_wall_regression": false,
+          "whole_session_wall_le_1_05x": true,
+          "peak_owned_vram_le_A_plus_512mib": true,
+          "positive_release_every_session": true,
+          "bc_prompt_count_parity": true
+        },
+        "practical_gate_overall": false
+      }
+    }
+  },
+  "engineering_review_pair": {
+    "arm_totals": {
+      "A": {
+        "sum_computed_prefill_tokens": 8518,
+        "median_computed_prefill_tokens": 4259.0,
+        "range_computed_prefill_tokens": [
+          4259,
+          4259
+        ],
+        "sum_cached_prompt_tokens": 0,
+        "sum_request_wall_s": 11.8248,
+        "median_request_wall_s": 5.9124,
+        "range_request_wall_s": [
+          5.4503,
+          6.3745
+        ],
+        "sum_session_wall_s": 37.2769,
+        "sum_output_tokens": 5968,
+        "max_sampled_owned_peak_mib": 27682,
+        "all_gpu_restored": true
+      },
+      "B": {
+        "sum_computed_prefill_tokens": 8522,
+        "median_computed_prefill_tokens": 4261.0,
+        "range_computed_prefill_tokens": [
+          4261,
+          4261
+        ],
+        "sum_cached_prompt_tokens": 0,
+        "sum_request_wall_s": 12.9677,
+        "median_request_wall_s": 6.4838,
+        "range_request_wall_s": [
+          6.1219,
+          6.8457
+        ],
+        "sum_session_wall_s": 39.7394,
+        "sum_output_tokens": 6534,
+        "max_sampled_owned_peak_mib": 27682,
+        "all_gpu_restored": true
+      },
+      "C": {
+        "sum_computed_prefill_tokens": 7634,
+        "median_computed_prefill_tokens": 3817.0,
+        "range_computed_prefill_tokens": [
+          3817,
+          3817
+        ],
+        "sum_cached_prompt_tokens": 888,
+        "sum_request_wall_s": 16.2223,
+        "median_request_wall_s": 8.1111,
+        "range_request_wall_s": [
+          7.7265,
+          8.4957
+        ],
+        "sum_session_wall_s": 44.5402,
+        "sum_output_tokens": 8052,
+        "max_sampled_owned_peak_mib": 27682,
+        "all_gpu_restored": true
+      }
+    },
+    "bc_prompt_count_parity": true,
+    "comparisons": {
+      "B_vs_A": {
+        "aggregate_computed_prefill_reduction_pct": -0.047,
+        "aggregate_request_wall_reduction_pct": -9.6648,
+        "per_rep_computed_prefill_reduction_pct": [
+          -0.047,
+          -0.047
+        ],
+        "per_rep_request_wall_ratio": [
+          1.256,
+          0.9604
+        ],
+        "whole_session_wall_ratio": 1.0661,
+        "peak_owned_vram_delta_mib": 0,
+        "aggregate_output_token_ratio": 1.0948,
+        "gates": {
+          "prefill_reduction_ge_10pct": false,
+          "request_wall_reduction_ge_10pct": false,
+          "neither_rep_gt_5pct_wall_regression": false,
+          "whole_session_wall_le_1_05x": false,
+          "peak_owned_vram_le_A_plus_512mib": true,
+          "positive_release_every_session": true,
+          "bc_prompt_count_parity": true
+        },
+        "practical_gate_overall": false
+      },
+      "C_vs_A": {
+        "aggregate_computed_prefill_reduction_pct": 10.378,
+        "aggregate_request_wall_reduction_pct": -37.1885,
+        "per_rep_computed_prefill_reduction_pct": [
+          10.378,
+          10.378
+        ],
+        "per_rep_request_wall_ratio": [
+          1.4176,
+          1.3328
+        ],
+        "whole_session_wall_ratio": 1.1948,
+        "peak_owned_vram_delta_mib": 0,
+        "aggregate_output_token_ratio": 1.3492,
+        "gates": {
+          "prefill_reduction_ge_10pct": true,
+          "request_wall_reduction_ge_10pct": false,
+          "neither_rep_gt_5pct_wall_regression": false,
+          "whole_session_wall_le_1_05x": false,
+          "peak_owned_vram_le_A_plus_512mib": true,
+          "positive_release_every_session": true,
+          "bc_prompt_count_parity": true
+        },
+        "practical_gate_overall": false
+      }
+    }
+  },
+  "engineering_unchanged_modality_pair": {
+    "arm_totals": {
+      "A": {
+        "sum_computed_prefill_tokens": 8594,
+        "median_computed_prefill_tokens": 4297.0,
+        "range_computed_prefill_tokens": [
+          4297,
+          4297
+        ],
+        "sum_cached_prompt_tokens": 0,
+        "sum_request_wall_s": 3.2625,
+        "median_request_wall_s": 1.6313,
+        "range_request_wall_s": [
+          1.3777,
+          1.8848
+        ],
+        "sum_session_wall_s": 37.2769,
+        "sum_output_tokens": 1373,
+        "max_sampled_owned_peak_mib": 27682,
+        "all_gpu_restored": true
+      },
+      "B": {
+        "sum_computed_prefill_tokens": 8594,
+        "median_computed_prefill_tokens": 4297.0,
+        "range_computed_prefill_tokens": [
+          4297,
+          4297
+        ],
+        "sum_cached_prompt_tokens": 0,
+        "sum_request_wall_s": 5.1647,
+        "median_request_wall_s": 2.5823,
+        "range_request_wall_s": [
+          1.9939,
+          3.1708
+        ],
+        "sum_session_wall_s": 39.7394,
+        "sum_output_tokens": 2222,
+        "max_sampled_owned_peak_mib": 27682,
+        "all_gpu_restored": true
+      },
+      "C": {
+        "sum_computed_prefill_tokens": 8594,
+        "median_computed_prefill_tokens": 4297.0,
+        "range_computed_prefill_tokens": [
+          4297,
+          4297
+        ],
+        "sum_cached_prompt_tokens": 0,
+        "sum_request_wall_s": 6.4536,
+        "median_request_wall_s": 3.2268,
+        "range_request_wall_s": [
+          3.1898,
+          3.2638
+        ],
+        "sum_session_wall_s": 44.5402,
+        "sum_output_tokens": 2697,
+        "max_sampled_owned_peak_mib": 27682,
+        "all_gpu_restored": true
+      }
+    },
+    "bc_prompt_count_parity": true,
+    "comparisons": {
+      "B_vs_A": {
+        "aggregate_computed_prefill_reduction_pct": 0.0,
+        "aggregate_request_wall_reduction_pct": -58.3031,
+        "per_rep_computed_prefill_reduction_pct": [
+          0.0,
+          0.0
+        ],
+        "per_rep_request_wall_ratio": [
+          1.4472,
+          1.6823
+        ],
+        "whole_session_wall_ratio": 1.0661,
+        "peak_owned_vram_delta_mib": 0,
+        "aggregate_output_token_ratio": 1.6184,
+        "gates": {
+          "prefill_reduction_ge_10pct": false,
+          "request_wall_reduction_ge_10pct": false,
+          "neither_rep_gt_5pct_wall_regression": false,
+          "whole_session_wall_le_1_05x": false,
+          "peak_owned_vram_le_A_plus_512mib": true,
+          "positive_release_every_session": true,
+          "bc_prompt_count_parity": true
+        },
+        "practical_gate_overall": false
+      },
+      "C_vs_A": {
+        "aggregate_computed_prefill_reduction_pct": 0.0,
+        "aggregate_request_wall_reduction_pct": -97.8095,
+        "per_rep_computed_prefill_reduction_pct": [
+          0.0,
+          0.0
+        ],
+        "per_rep_request_wall_ratio": [
+          2.369,
+          1.6924
+        ],
+        "whole_session_wall_ratio": 1.1948,
+        "peak_owned_vram_delta_mib": 0,
+        "aggregate_output_token_ratio": 1.9643,
+        "gates": {
+          "prefill_reduction_ge_10pct": false,
+          "request_wall_reduction_ge_10pct": false,
+          "neither_rep_gt_5pct_wall_regression": false,
+          "whole_session_wall_le_1_05x": false,
+          "peak_owned_vram_le_A_plus_512mib": true,
+          "positive_release_every_session": true,
+          "bc_prompt_count_parity": true
+        },
+        "practical_gate_overall": false
+      }
+    }
+  },
+  "decision_agreement_counts": {
+    "issue67_delivery_current_public": {
+      "proposal_count_by_run": {
+        "A_rep1": 12,
+        "A_rep2": 12,
+        "B_rep1": 12,
+        "B_rep2": 12,
+        "C_rep1": 12,
+        "C_rep2": 12
+      },
+      "comparison_choice_agreement_vs_A_rep1": {
+        "A_rep1": {
+          "matching": 8,
+          "total": 8
+        },
+        "A_rep2": {
+          "matching": 8,
+          "total": 8
+        },
+        "B_rep1": {
+          "matching": 8,
+          "total": 8
+        },
+        "B_rep2": {
+          "matching": 8,
+          "total": 8
+        },
+        "C_rep1": {
+          "matching": 8,
+          "total": 8
+        },
+        "C_rep2": {
+          "matching": 7,
+          "total": 8
+        }
+      }
+    },
+    "issue67_live_qual_engineering": {
+      "proposal_count_by_run": {
+        "A_rep1": 4,
+        "A_rep2": 4,
+        "B_rep1": 4,
+        "B_rep2": 4,
+        "C_rep1": 4,
+        "C_rep2": 4
+      },
+      "comparison_choice_agreement_vs_A_rep1": {
+        "A_rep1": {
+          "matching": 2,
+          "total": 2
+        },
+        "A_rep2": {
+          "matching": 2,
+          "total": 2
+        },
+        "B_rep1": {
+          "matching": 2,
+          "total": 2
+        },
+        "B_rep2": {
+          "matching": 2,
+          "total": 2
+        },
+        "C_rep1": {
+          "matching": 2,
+          "total": 2
+        },
+        "C_rep2": {
+          "matching": 2,
+          "total": 2
+        }
+      }
+    }
+  },
+  "coverage_and_gaps": [
+    "No offline native tokenizer CLI; binary/source binding UNVERIFIED.",
+    "No independent source/alternative ground-truth labels present in accepted Slice 1 inventory.",
+    "Fixed-input replay only; does not measure integrated continuation, advisory selection, rendering, or whole-job latency.",
+    "Raw HTTP request/response bodies, full native session logs, and frozen plan remain host-private in scratch and are omitted from the transfer archive."
+  ],
+  "production_integration": false,
+  "semantic_acceptance": "CENTRAL_ADJUDICATION_REQUIRED"
+}
