@@ -5,7 +5,7 @@
 1. MOSS records native dialogue events with observed segment boundaries and anonymous speaker labels. Select actual spoken language for new media.
 2. Geometry assessment reports covered and uncovered intervals, untimed events and speaker-label distribution. Uncovered time is not proof of missing speech. Ordinary auto source quality also performs bounded recovery when original media and complete configured acoustic roles are available; otherwise geometry-only. Separate CLI assess-source activity mode remains non-destructive.
 3. Hy-MT3 receives preserved source dialogue; one bounded PLaMo batch recovers eligible failed generation. Missing or invalid required worker results fail visibly.
-4. Balanced contextual English review compares primary translations against source and nearby context, retaining original MT and consequential meaning. Owned Basalt native Messages enforces bounded thinking, native terminal accounting and durable unresolved-attempt protection. It supersedes the historical NInfer route.
+4. Balanced contextual English review compares primary translations against source and nearby context, retaining original MT and consequential meaning. Owned NInfer native Messages enforces bounded thinking, native terminal accounting and durable unresolved-attempt protection. The #67 successor requires exact-head qualification before activation.
 5. Render SRT/ASS with automatic measured ASS placement by default; no additional condensation pass.
 
 No routine full-recording re-recognition, forced lexical alignment, or speaker stitching. Bounded conditional source recovery and adaptive review crops are distinct mechanisms. Independent speaker, timing or lexical evidence may be investigated for material defects without automatically modifying source events. Existing contracts are a downstream translation/render input; fresh recognition uses the new worker.
@@ -53,4 +53,4 @@ Native libass measures rendered text, wrapping, outline and shadow at the presen
 
 Retained positively known scene boundaries constrain scheduling for SRT and manual ASS as well as automatic ASS. Only acquisition of new picture samples is specific to automatic ASS. Per-format lineage and counts refer to emitted formats; a hypothetical unrequested track is not an output.
 
-For the complete supported control inventory, opt-in dependencies and fixed policies see [application architecture](../ARCHITECTURE.md). The selected B0 deployment is accepted: [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).
+For the complete supported control inventory, opt-in dependencies and fixed policies see [application architecture](../ARCHITECTURE.md). The #62 baseline deployment is accepted; #67 successor activation is pending: [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).

@@ -1,6 +1,6 @@
 # NemoVox application architecture and development controls
 
-**Current accepted production design:** issue #62, merged [PR #63](https://github.com/fvanevski/nemovox/pull/63), 2026-12-07. Implementation baseline [0cf08c862b368b6804918fda2300f6d0239f03e4](https://github.com/fvanevski/nemovox/commit/0cf08c862b368b6804918fda2300f6d0239f03e4). This guide maps the current source to design decisions and development controls; it is not a new execution receipt. Current code, validated configuration and [AGENTS.md](../AGENTS.md) govern implementation. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213) for actual deployment scope.
+**Accepted deployed baseline; #67 successor described below:** issue #62, merged [PR #63](https://github.com/fvanevski/nemovox/pull/63), 2026-12-07. Implementation baseline [0cf08c862b368b6804918fda2300f6d0239f03e4](https://github.com/fvanevski/nemovox/commit/0cf08c862b368b6804918fda2300f6d0239f03e4). This guide maps the current source to design decisions and development controls; it is not a new execution receipt. Current code, validated configuration and [AGENTS.md](../AGENTS.md) govern implementation. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213) for actual deployment scope.
 
 ## 1. Design objectives and authority
 

@@ -14,7 +14,7 @@ Confirm imported package and scripts resolve under the candidate root. The propo
 
 ## Offline comparison replay
 
-Use the existing current-version evaluation driver, with the actual translated contract and native-review-progress/v5 checkpoint from the same run. Preserve original bytes and compute full SHA-256 digests before use. Run in the exact candidate checkout. Choose a new output in an owner-only directory outside Git (mode 0700); the command creates the file exclusively with mode 0600. The contents include private dialogue and model diagnostics; never publish them.
+Use the existing current-version evaluation driver, with the actual translated contract and native-review-progress/v6 checkpoint from the same run. Preserve original bytes and compute full SHA-256 digests before use. Run in the exact candidate checkout. Choose a new output in an owner-only directory outside Git (mode 0700); the command creates the file exclusively with mode 0600. The contents include private dialogue and model diagnostics; never publish them.
 
 ```sh
 PYTHONPATH=src:. python -m scripts.evaluate_semantic_review replay-comparisons \
@@ -81,8 +81,8 @@ The foundation does not change model execution. Reuse the existing admitted depl
 | MOSS recording | Actual supported short audio with explicit spoken language through normal process-media; no invented windows or timestamps | Native source ledger, event/speaker/timing status, request/response and recording hash, actual worker and release |
 | Hy-MT3 primary | FR/JA/ZH admitted selected specialist rows; include an eligible connected hypothesis | Current request/row/batch receipts, native finish/state and cache counters, actual GPU ownership/release |
 | PLaMo fallback | Only a genuinely failed required primary owner in the normal route, or isolated explicitly designated specialist capability test | Exact failed primary and bounded fallback native receipts; no artificial production failure or silent repeat |
-| Basalt native text | Actual keyed proposal/comparison under selected bounded controls | Complete structured ownership, native terminal/usage/attempt, actual runtime/config/pack, no unresolved intent, owned release |
-| Basalt visual / optional acoustic | An admitted media-bound observation only where configured and justified | Exact crop/frame identity, observed versus unavailable evidence, terminal receipt, no unsupported source change |
+| NInfer native text | Actual keyed proposal/comparison under selected bounded controls | Complete structured ownership, native terminal/usage/attempt, actual runtime/config/pack, no unresolved intent, owned release |
+| NInfer visual / optional acoustic | An admitted media-bound observation only where configured and justified | Exact crop/frame identity, observed versus unavailable evidence, terminal receipt, no unsupported source change |
 | Offline delivery | Same selected native contract via ordinary rerender and emitted SRT/ASS | No acquisition/inference, retained source/MT/review, physical lineage and output receipts |
 
 Read the current README, CLI help and lifecycle/resource contracts at the execution identity to select the normal supported command/flags; use separate project and Studio interpreters where required. An unavailable role or missing actual input is BLOCKED, not a synthetic PASS. Test fake protocol and ownership negatives through CPU tests; native smoke does not establish linguistic accuracy, and model-backed experiments require separately frozen independent controls.

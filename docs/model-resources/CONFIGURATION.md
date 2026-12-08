@@ -112,6 +112,6 @@ Use the canonical selected review workflow with the default ordinary semantic po
 
 ### Transition from the deployed Basalt route
 
-The #62 deployment is complete on the qualified host. This procedure applies to a separately authorized transition from an earlier installation, not outstanding deployment work. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).
+The #62 deployment is the accepted control. The #67 successor is staged for qualification, not activated. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).
 
 For candidate qualification use a private registry copy with only qwen4_local replaced by the NInfer example binding and actual installed paths. Preserve all unrelated supported bindings, visual inheritance, admitted specialist manifest and cooperative lock. Do not modify the deployed registry, services, user outputs or external model installations before separate activation. Keep unresolved intents and ownership journals blocking.

@@ -1,6 +1,6 @@
 # Selective source recovery: current contract and historical qualification
 
-The current end-to-end application is described in [application architecture](../ARCHITECTURE.md). The selected downstream review engine is owned Basalt following #62. Earlier policy versions, NInfer/Riva paths and qualification commands below are historical where marked. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).
+The current end-to-end application is described in [application architecture](../ARCHITECTURE.md). The #67 selected downstream successor is owned NInfer; activation remains pending. Earlier policy versions, NInfer/Riva paths and qualification commands below are historical where marked. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).
 
 ## Current contract
 
@@ -120,7 +120,7 @@ scoped evidence and residuals; historical candidates remain in Git history.
 
 ## Current downstream semantic selection
 
-Current specialist review uses owned Basalt native Messages, native-review-progress/v5 and mt_postedit_native_budget_limited_review_v1. See [semantic controls](../model-resources/SEMANTIC_CONTROLS.md) for shared-fidelity findings, deterministic selection, budget-limited behavior, reasoning and optional mechanisms. Caption observations can inform English without source rewrite. Confirmed no-video excludes visual nominations; unknown availability is not absence. Unknown native outcomes block same-job replay, including fresh flags. The source-recovery mechanism above remains unchanged by the serving transition.
+Current specialist review uses owned NInfer native Messages, native-review-progress/v6 and mt_postedit_native_chronological_review_v2. See [semantic controls](../model-resources/SEMANTIC_CONTROLS.md) for shared-fidelity findings, deterministic selection, budget-limited behavior, reasoning and optional mechanisms. Caption observations can inform English without source rewrite. Confirmed no-video excludes visual nominations; unknown availability is not absence. Unknown native outcomes block same-job replay, including fresh flags. The source-recovery mechanism above remains unchanged by the serving transition.
 
 ### Historical #37–41 semantic-policy development record
 
