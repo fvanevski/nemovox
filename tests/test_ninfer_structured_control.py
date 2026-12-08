@@ -47,7 +47,7 @@ def test_verify_native_terminal_does_not_fabricate_cache_or_thinking():
          "usage":{"input_tokens":20,"output_tokens":10},"content":[{"type":"text","text":"{}"}]}
     att={"response_id":"msg-1","stop_reason":"end_turn","max_tokens":8192,
          "thinking_budget_sent":1024,"reasoning_effort_sent":"xhigh","response_format_sent":True,
-         "usage":raw["usage"],"response_sha256":"historical-adapter-object-digest"}
+         "usage":raw["usage"],"response_sha256":n.sha(json.dumps(raw,ensure_ascii=False,sort_keys=True).encode())}
     reply={"choices":[{"finish_reason":"stop","message":{"content":"{}"}}],
            "_client_request_diagnostics":{"protocol":"ninfer_anthropic_messages","completion_attempts":[att]}}
     data=n.verify_normalized(json.dumps(raw).encode(),reply)
@@ -63,3 +63,15 @@ def test_exact_private_file_and_no_overwrite(tmp_path):
     assert n.exact_file(p,n.sha(b"frozen"))==b"frozen"
     with pytest.raises(FileExistsError):n.write(p,b"replacement")
     with pytest.raises(ValueError,match="hash"):n.exact_file(p,n.sha(b"other"))
+
+
+def test_native_adapter_digest_tampering_fails():
+    raw={"type":"message","model":"chat","id":"msg-1","stop_reason":"end_turn",
+         "usage":{"input_tokens":20,"output_tokens":10},"content":[{"type":"text","text":"{}"}]}
+    reply={"choices":[{"finish_reason":"stop","message":{"content":"{}"}}],
+           "_client_request_diagnostics":{"protocol":"ninfer_anthropic_messages","completion_attempts":[{
+               "response_id":"msg-1","response_sha256":"wrong","usage":raw["usage"],
+               "stop_reason":"end_turn","max_tokens":8192,"thinking_budget_sent":1024,
+               "reasoning_effort_sent":"xhigh","response_format_sent":True}]}}
+    with pytest.raises(ValueError,match="identity mismatch"):
+        n.verify_normalized(json.dumps(raw).encode(),reply)

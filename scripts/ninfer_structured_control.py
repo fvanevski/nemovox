@@ -144,7 +144,8 @@ def verify_normalized(raw,reply):
             or diag["protocol"]!="ninfer_anthropic_messages" or len(attempts)!=1):
         raise ValueError("Unverified native terminal")
     att=attempts[0]
-    if (att["response_id"]!=native["id"] or att["usage"]!=native["usage"]
+    adapter_digest=sha(json.dumps(native,ensure_ascii=False,sort_keys=True).encode())
+    if (att["response_sha256"]!=adapter_digest or att["response_id"]!=native["id"] or att["usage"]!=native["usage"]
             or att["stop_reason"]!=native["stop_reason"] or att["max_tokens"]!=8192
             or att["thinking_budget_sent"]!=1024 or att["reasoning_effort_sent"]!="xhigh"
             or att["response_format_sent"] is not True):
@@ -279,9 +280,6 @@ def run(args):
     snapshot=qr.Qwen4Snapshot.observe(resource)
     # Observe the user's current install, not the historical artifact hash.
     # Reuse only the historical *application* transport and lifecycle.
-    parsed=tomllib.loads(snapshot.config_text)
-    if parsed["speculative"]["draft_tokens"]!=7 or parsed["engine"]["max_context"]!=262144:
-        raise ValueError("Current NInfer is not the nominated D7/262144 configuration")
     lock=Path(args.lock).resolve(strict=True)
     st=lock.stat()
     if not lock.is_file() or st.st_uid!=os.getuid() or st.st_mode&0o077:
@@ -350,7 +348,6 @@ def run(args):
 def decode(args):
     # Current source only. Do not import historical runtime modules here.
     from scripts.semantic_evidence import admit_source
-    from scripts import structured_comparison_diagnostic as current
     from scripts import comparison_order_diagnostic as transport
     from scripts import novel_comparison as novel
     from nvidia_transcribe.review_execution import comparison_ownership,keyed_decisions
