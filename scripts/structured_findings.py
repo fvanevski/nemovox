@@ -7,7 +7,7 @@ or admitted by this module. No production caller or runtime option.
 from copy import deepcopy
 import json
 
-from nvidia_transcribe.review_execution import keyed_schema,keyed_decisions,_unique,MAX_FINDING_TEXT
+from nvidia_transcribe.review_execution import keyed_schema,keyed_decisions,_unique,MAX_FINDING_TEXT,FINDINGS_BINDING
 
 KINDS=("participant_role","predicate","polarity_scope","condition_modality",
        "quantity_time","speech_act","entity_terminology","idiom_pragmatics",
@@ -71,3 +71,16 @@ def decode_v2(reply,aliases,schema):
     normalized=deepcopy(reply)
     normalized["choices"][0]["message"]["content"]=json.dumps(projection,ensure_ascii=False)
     return keyed_decisions(normalized,aliases),extended
+
+
+def representation_v2(messages,base):
+    """Research arm only: change the schema and its authoritative instruction."""
+    out=deepcopy(messages)
+    system=[m for m in out if m["role"]=="system"]
+    if len(system)!=1 or system[0]["content"].count(FINDINGS_BINDING)!=1:
+        raise ValueError("structured_v2_requires_canonical_binding")
+    corrected=FINDINGS_BINDING.replace("dimension (meaning or readability), ","criterion_type (single category), ")
+    if corrected==FINDINGS_BINDING:
+        raise ValueError("structured_v2_binding_changed")
+    system[0]["content"]=system[0]["content"].replace(FINDINGS_BINDING,corrected+GUIDANCE)
+    return out,schema_v2(base)

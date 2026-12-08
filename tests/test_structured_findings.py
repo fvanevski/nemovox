@@ -48,3 +48,15 @@ def test_no_relaxation_or_partial_admission(defect):
         assert result["event-1"]["choice"]=="original"
         return
     with pytest.raises(ValueError):decode(a,s,p)
+
+
+def test_representation_changes_instruction_and_schema_together():
+    from scripts.structured_findings import representation_v2
+    from nvidia_transcribe.review_execution import FINDINGS_BINDING
+    _,base=keyed_schema(["event-1"])
+    messages=[{"role":"system","content":FINDINGS_BINDING},{"role":"user","content":"unchanged"}]
+    out,schema=representation_v2(messages,base)
+    assert out[1]==messages[1]
+    assert "dimension (meaning or readability)" not in out[0]["content"]
+    assert "Return no dimension field" in out[0]["content"]
+    assert schema==schema_v2(base)
