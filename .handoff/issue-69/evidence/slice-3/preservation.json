@@ -1,0 +1,78 @@
+{
+  "schema": "nemovox-69-s3-public-preservation/v1",
+  "owner_checkout": {
+    "branch": "main...origin/main",
+    "head_before": "054831f4610cd2080c4039530d3658fab74537a9",
+    "head_after": "054831f4610cd2080c4039530d3658fab74537a9",
+    "preserved": true
+  },
+  "studio_service": {
+    "unit": "nemovox-studio.service",
+    "before": {
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "after": {
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "main_pid_unchanged": true,
+    "preserved": true
+  },
+  "studio_jobs": {
+    "before": {
+      "total": 36,
+      "by_state": {
+        "complete": 33,
+        "failed": 3
+      }
+    },
+    "after": {
+      "total": 36,
+      "by_state": {
+        "complete": 33,
+        "failed": 3
+      }
+    },
+    "preserved": true
+  },
+  "shared_lock": {
+    "mode": "0o600",
+    "dev_inode_unchanged": true,
+    "preserved": true
+  },
+  "selected_journal": {
+    "before_exists": false,
+    "after_exists": false,
+    "preserved": true
+  },
+  "unresolved_intents": {
+    "before": 0,
+    "after": 0,
+    "preserved": true
+  },
+  "port_8001": {
+    "before_listeners": 0,
+    "after_listeners": 0,
+    "preserved": true
+  },
+  "gpu": {
+    "device": "NVIDIA GeForce RTX 5090",
+    "total_mib": 32607,
+    "before_free_mib": 30809,
+    "after_free_mib": 30808,
+    "owned_sessions_released": 12,
+    "all_releases_verified": true,
+    "external_services_evicted": false
+  },
+  "runtime_and_configs": {
+    "runtime_fingerprint": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "binary_source_status": "UNVERIFIED",
+    "registry_sha256_unchanged": true,
+    "lifecycle_sha256_unchanged": true,
+    "preserved": true
+  },
+  "retained_inputs_unchanged": true,
+  "pyannote_untouched": true,
+  "production_mutation": false
+}
