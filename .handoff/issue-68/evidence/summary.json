@@ -1,0 +1,140 @@
+{
+  "schema": "nemovox-68-public-summary/v1",
+  "generated_at_utc": "2026-12-08T17:00:51Z",
+  "diagnostic_status": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "source_identity": {
+    "kickoff_commit": "e876f4c0d26f0bc542b7b872382cabfda46e23ba",
+    "kickoff_tree": "deae57e47cece81beee8a349d054e560de8baac9",
+    "base_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+    "base_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+    "instruction_blob": "c521f79dda90bbcf0203a686ba65d1ac63d61d32",
+    "mechanical_remediation_applied": false
+  },
+  "t1_focused_checks": {
+    "import_isolation": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "py_compile": {
+      "exit_code": 0,
+      "status": "PASS",
+      "files": [
+        "scripts/audit_native_prefix.py",
+        "tests/test_audit_native_prefix.py"
+      ]
+    },
+    "pytest_focused": {
+      "exit_code": 0,
+      "status": "PASS",
+      "passed": 3,
+      "warnings": 1,
+      "target": "tests/test_audit_native_prefix.py"
+    },
+    "git_diff_check": {
+      "exit_code": 0,
+      "status": "PASS"
+    }
+  },
+  "runtime_aggregate": {
+    "policy": "ninfer_qwen4_rolling/v2",
+    "identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "model_family": "neroued/Qwen4-35B-A3B-NInfer",
+    "binary_source_binding": "UNVERIFIED",
+    "requested_cache": {
+      "prefix_reuse": true,
+      "checkpoint_interval": 16384,
+      "host_capacity": "0B"
+    },
+    "observed_startup_matches_toml": true,
+    "offline_native_tokenizer_cli": "UNAVAILABLE"
+  },
+  "numerical_aggregates": {
+    "issue67_live_qual_engineering": {
+      "calls": 4,
+      "prompt_tokens": 8556,
+      "cached_prompt_tokens": 0,
+      "native_log_correlated": 4,
+      "pair_1_2_system_lcp_bytes": 1,
+      "pair_1_2_messages_lcp_bytes": 691
+    },
+    "issue67_activation_ordinary": {
+      "calls": 2,
+      "prompt_tokens": 9695,
+      "cached_prompt_tokens": 0,
+      "native_log_correlated": 0,
+      "pair_1_2_system_lcp_bytes": 1,
+      "pair_1_2_messages_lcp_bytes": 2205
+    },
+    "issue67_delivery_current_public": {
+      "calls": 2,
+      "prompt_tokens": 9678,
+      "cached_prompt_tokens": 0,
+      "native_log_correlated": 0,
+      "pair_1_2_system_lcp_bytes": 1,
+      "pair_1_2_messages_lcp_bytes": 2205
+    },
+    "issue67_cross_stack_ninfer": {
+      "calls": 4,
+      "prompt_tokens": 20300,
+      "cached_prompt_tokens": 2420,
+      "hits_per_call": [
+        0,
+        0,
+        1308,
+        1112
+      ],
+      "native_log_correlated": 4
+    },
+    "historical_basalt_comparative": {
+      "cross_stack_calls": 4,
+      "cross_stack_hits": 0,
+      "exposed_order_calls": 16,
+      "exposed_order_hits": 0,
+      "issue62_fr_calls": 8,
+      "issue62_fr_hits": 0
+    }
+  },
+  "causal_conclusions": {
+    "earliest_demonstrated_causal_boundary": "Proposal (call 1) and comparison (call 2) diverge at byte 0 of system (field_lcp_bytes['system'] == 1, opening JSON quote). Engine template serializes system before messages, making shared user-message bytes unreachable.",
+    "checkpoint_interval_16384_falsification": "Falsified as sole blocker for system-prefix reuse: retained #67 cross-stack NInfer calls 3 & 4 achieved 1308 and 1112 cached prompt tokens (prefix_reuse_path='checkpoint') at prompt_tokens=5385 and 5189 (<16384) via automatic EngineStructural SharedPrefix at leading_instruction_boundary (end of system).",
+    "secondary_boundary": "User-message prefixes below 16384 tokens are not automatically checkpointed without explicit Anthropic block-level cache_control markers.",
+    "http_wire_order": "Not a causal barrier: engine parses system before messages and routes output_config.format.schema to decoding grammar constraint, not prompt tokens.",
+    "engine_token_lcp": null,
+    "engine_token_lcp_reason": "UNAVAILABLE (no offline native chat-template/tokenizer CLI; HF proxy forbidden)."
+  },
+  "preservation_summary": {
+    "owner_checkout_unchanged": true,
+    "configs_match_issue67_final": true,
+    "gpu_inference_or_http_post_performed": false,
+    "studio_service_or_jobs_mutated": false,
+    "host_deviation_disclosed": true,
+    "host_deviation_summary": "Wrapper script invoked with --help briefly started server (~10s, 0 requests/POSTs, 2 startup metadata rows appended to runtime request log); terminated immediately and GPU VRAM restored to baseline."
+  },
+  "criteria_dispositions": {
+    "E1": "PASS",
+    "E2": "PASS",
+    "E3": "PASS",
+    "E4": "PASS (engine_token_lcp=null UNAVAILABLE; raw native logs absent for ordinary smoke/delivery runs)",
+    "E5": "PASS",
+    "E6": "PASS",
+    "E7": "PASS_WITH_DISCLOSED_DEVIATION",
+    "E8": "PASS"
+  },
+  "private_archive": {
+    "bytes": 17471,
+    "sha256": "8fd9cd6da00b8299bbe76c3b32d95bdd206d2a25a5c2b113e1a3606cb6b980af",
+    "manifest_sha256": "883c474c8b208af4dbc14dff1334afc37c4da769e0debc9f9814decb7470cf77",
+    "manifest_bytes": 4189,
+    "member_count": 15,
+    "criteria_covered": [
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "E7",
+      "E8"
+    ]
+  }
+}

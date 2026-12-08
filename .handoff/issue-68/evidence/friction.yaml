@@ -1,0 +1,17 @@
+COMMAND_SHAPE_FRICTION:
+  encountered=yes
+  events:
+    - scenario=ninfer_wrapper_help_probe
+      requested_shape=<runtime_cwd>/qwen4 --help
+      effective_shape=<runtime_cwd>/build/.../ninfer-serve --config <runtime_config>
+      rewrite_provenance=shell_or_alias
+      event_kind=execution_failure
+      execution_effect=executed_failed
+      correction_or_annotation=wrapper script ignores --help and launches server; cancelled immediately on startup (0 inference requests/POSTs, 2 startup metadata rows appended to runtime request log, GPU VRAM restored)
+      replacement_shape=read-only source inspection of runtime C++ sources
+      recipe_reference=none
+      resource_reference=runtime_wrapper_script
+      contract_conflict=yes
+      durable_gap_candidate=yes
+  omitted_sensitive_values=no
+COMMANDS_MATCH_HANDOFF: "no"

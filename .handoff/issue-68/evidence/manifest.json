@@ -1,0 +1,24 @@
+{
+  "schema": "nemovox-68-public-manifest/v1",
+  "generated_at_utc": "2026-12-08T17:00:51Z",
+  "source_commit": "e876f4c0d26f0bc542b7b872382cabfda46e23ba",
+  "source_tree": "deae57e47cece81beee8a349d054e560de8baac9",
+  "instruction_blob": "c521f79dda90bbcf0203a686ba65d1ac63d61d32",
+  "manifest_excludes_self": true,
+  "privacy_screen": "Sanitized numerical aggregates and dispositions only; no dialogue, schema values, token sequences, responses, raw logs/configs, private paths, user-media IDs, or private dialogue hashes.",
+  "private_archive_sha256": "8fd9cd6da00b8299bbe76c3b32d95bdd206d2a25a5c2b113e1a3606cb6b980af",
+  "private_archive_bytes": 17471,
+  "private_manifest_sha256": "883c474c8b208af4dbc14dff1334afc37c4da769e0debc9f9814decb7470cf77",
+  "members": [
+    {
+      "path": "friction.yaml",
+      "bytes": 831,
+      "sha256": "943ae10aed8877c936862d0777bf94c7983ca1c585b36220a7fc6ef1c0924191"
+    },
+    {
+      "path": "summary.json",
+      "bytes": 5082,
+      "sha256": "26458be2a97d9d3d1bc52e0b46d853d623acfbf949309e605df2a7fa41c89620"
+    }
+  ]
+}
