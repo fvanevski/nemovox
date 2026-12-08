@@ -33,7 +33,7 @@ def test_real_initial_capture_only_changes_budget(monkeypatch):
     assert "Acquisition is disabled: return kind none" in a["system"]
     bad=deepcopy(b)
     bad["messages"][-1]["content"]+=" "
-    with pytest.raises(ValueError): q.pair_wires(a,b)
+    with pytest.raises(ValueError): q.pair_wires(a,bad)
 
 def test_fixed_schedule_and_no_fr_only_replay():
     s=q.schedule_for({k:{} for k in q.LANGS})
