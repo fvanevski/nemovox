@@ -94,6 +94,8 @@ export interface JobOptions {
   ass_margin_v?: number;
   ass_opaque_box?: boolean;
 }
+export type RenderOptions = Pick<JobOptions, "ass_layout" | "ass_max_lanes" | "formats" |
+  "max_chars" | "max_lines" | "min_display" | "max_display" | "target_cps" | "ass_margin_v" | "ass_opaque_box">;
 export interface JobRequest {
   source: { kind: MediaKind; value: string };
   task: TaskKind;
@@ -175,7 +177,7 @@ export const studio = {
   job: (id: string) => json<Job>("/jobs/" + id),
   review: (id: string, offset = 0, receipt?: string) => json<ReviewPage>(
     "/jobs/" + id + "/review?offset=" + offset + (receipt ? "&receipt=" + encodeURIComponent(receipt) : "")),
-  rerender: (id: string, contract_sha256: string, options: Partial<JobOptions>, exportPlan?: ExportPlan) =>
+  rerender: (id: string, contract_sha256: string, options: Partial<RenderOptions>, exportPlan?: ExportPlan) =>
     json<Job>("/jobs/" + id + "/rerender", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({contract_sha256, options, export: exportPlan})}),
   retention: (id: string) => json<{state: string; automatic_deletion: boolean; deletion_authorized: boolean;

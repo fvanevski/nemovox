@@ -1033,3 +1033,24 @@ def test_render_option_validation_and_cli_parity():
     assert (cfg.target_cps, cfg.min_display_s, cfg.max_chars, cfg.ass_opaque_box) == (16,1.4,36,True)
     with pytest.raises(ValueError):
         Options(min_display=5, max_display=2)
+
+
+def test_review_pagination_requires_receipt_and_render_rejects_nonpresentation(client):
+    c, media, _, settings = client
+    job = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(media / "recording.contract.json")},
+        "task": "transcription"}).json()
+    route = "/api/jobs/" + job["id"]
+    assert c.get(route + "/review?offset=1").status_code == 409
+    assert c.post(route + "/rerender", json={"contract_sha256":"0"*64, "options":{"translator":"openai_chat"}}).status_code == 422
+    assert c.get(route + "/retention").json()["items"] == []
+
+
+def test_upload_budget_admission(tmp_path, monkeypatch):
+    monkeypatch.setattr(JobRunner, "_reconcile_idle_models", staticmethod(lambda: None))
+    settings = StudioConfig(job_root=tmp_path/"jobs", upload_root=tmp_path/"uploads",
+                            media_roots=(tmp_path,), upload_budget=1024)
+    app = create_app(settings)
+    with TestClient(app, base_url="http://127.0.0.1", headers={"X-Nemovox-Request":"1"}) as client:
+        result = client.post("/api/media/upload", files={"media_file":("large.wav", b"x"*1024)})
+        assert result.status_code == 413
+        assert not list(settings.upload_root.iterdir())

@@ -91,6 +91,29 @@ def selected_snapshot(root):
     return raw, contract
 
 
+def verify_offline_delivery(root, binding, formats):
+    """Authenticate the actual emitted receipt before the queue marks complete."""
+    contract_sha = sha(read_owned(root, "output/translated.contract.json"))
+    if contract_sha != binding["contract_sha256"]:
+        raise ValueError("Offline renderer changed selected English")
+    metadata = parse_document(read_owned(root, "output/subtitles.metadata.json"))
+    receipt = metadata["offline_render_receipt"]
+    outputs = receipt["outputs"]
+    if (receipt["schema"] != "nemovox-offline-render/v1"
+            or receipt["input_contract_sha256"] != contract_sha
+            or receipt["output_contract_sha256"] != contract_sha
+            or receipt["observations_sha256"] != binding["observations_sha256"]
+            or set(outputs) != set(formats)):
+        raise ValueError("Offline render receipt identity mismatch")
+    for fmt, entry in outputs.items():
+        name = entry["name"]
+        if (Path(name).name != name or Path(name).suffix != "." + fmt
+                or Path(metadata["files"][fmt]).name != name
+                or sha(read_owned(root, "output/" + name)) != entry["sha256"]):
+            raise ValueError("Offline physical output receipt mismatch")
+    return receipt
+
+
 def review_page(contract, checkpoint, *, offset, limit):
     if checkpoint.get("schema") != SCHEMA:
         return {"state": "incompatible", "items": [], "total": None, "next_offset": None}

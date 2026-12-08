@@ -1,9 +1,9 @@
 import {useState} from "react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
-import {studio, secondsLabel, type Job, type JobOptions} from "./api";
+import {studio, secondsLabel, type Job, type JobOptions, type RenderOptions} from "./api";
 
 export function RenderControls({options, change}: {
-  options: Partial<JobOptions>; change: (patch: Partial<JobOptions>) => void;
+  options: Partial<RenderOptions>; change: (patch: Partial<RenderOptions>) => void;
 }) {
   const fields = [
     ["max_chars", "Characters per line", 42, 16, 100, 1],
@@ -27,7 +27,7 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
   const [opened, setOpened] = useState(false);
   const [offset, setOffset] = useState(0);
   const [receipt, setReceipt] = useState<string>();
-  const [options, setOptions] = useState<Partial<JobOptions>>({ass_layout: job.request.options.ass_layout,
+  const [options, setOptions] = useState<Partial<RenderOptions>>({ass_layout: job.request.options.ass_layout,
     ass_max_lanes: job.request.options.ass_max_lanes, formats: ["srt","ass"],
     max_chars: job.request.options.max_chars, max_lines: job.request.options.max_lines,
     min_display: job.request.options.min_display, max_display: job.request.options.max_display,

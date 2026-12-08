@@ -115,6 +115,9 @@ def build_parser() -> argparse.ArgumentParser:
 def _subtitle_config(args):
     if not 8 <= args.target_cps <= 40:
         raise ValueError("Target CPS must be in 8..40")
+    if not (args.max_chars > 0 and args.max_lines > 0 and
+            0 < args.min_display <= args.max_display < float("inf")):
+        raise ValueError("Invalid subtitle width, line count or duration")
     return SubtitleConfig(
         target_cps=args.target_cps, max_chars=args.max_chars, max_lines=args.max_lines,
         min_display_s=args.min_display, max_display_s=args.max_display,
@@ -152,6 +155,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "generate-subtitles" and args.translation_review is None:
         args.translation_review = "balanced" if args.translator in DEDICATED_TRANSLATION_BACKENDS else "off"
 
+    if args.command == "generate-subtitles":
+        try:
+            render_config = _subtitle_config(args)
+        except ValueError as exc:
+            print(json.dumps({"status": "CONFIG_ERROR", "error": str(exc)}), file=sys.stderr)
+            return 2
     if args.command == "generate-subtitles" and args.re_render:
         try:
             semantic = SemanticProcessingConfig.from_file(args.semantic_config) if args.semantic_config else SemanticProcessingConfig()
@@ -161,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
                 source_language=args.source_language, target_language=args.target_language,
                 translation=TranslationConfig(backend="none", target_language=args.target_language),
                 translation_review=TranslationReviewConfig(profile="off"),
-                subtitles=_subtitle_config(args), re_render_only=True,
+                subtitles=render_config, re_render_only=True,
                 formats=tuple(x.strip().lower() for x in args.formats.split(",") if x.strip()),
                 episode_stem=args.episode_stem, sidecar_dir=args.sidecar_dir,
                 overwrite_sidecar=args.overwrite_sidecar, validation_overlay_path=args.validation_overlay)
@@ -273,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
             max_evidence_requests_per_batch=args.review_evidence_per_batch,
             semantic_processing=semantic,
         )
-        sub_cfg = _subtitle_config(args)
+        sub_cfg = render_config
         scfg = SubtitlePipelineConfig(
             source_language=args.source_language,
             target_language=args.target_language,

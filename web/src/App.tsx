@@ -547,11 +547,16 @@ export default function App() {
                   value={options.translation_review} items={TRANSLATION_REVIEW}
                   onChange={v => option("translation_review", v as JobOptions["translation_review"])}/></Field>
                 <Field title="Source quality"><Select value={options.source_quality ?? "auto"} onChange={v => option("source_quality", v as JobOptions["source_quality"])}>
-                  <option value="auto">Automatic when configured</option><option value="off">Off</option><option value="on">Explicit acoustic assessment</option>
+                  <option value="auto">Automatic when configured</option><option value="off">Off</option>
+                  {selectedSource?.kind !== "contract" && <option value="on">Explicit acoustic assessment</option>}
                 </Select></Field>
                 <Field title="Adaptive review evidence"><Select value={options.review_evidence ?? "auto"} onChange={v => option("review_evidence", v as JobOptions["review_evidence"])}>
                   <option value="auto">Automatic when applicable</option><option value="off">Off</option>
                 </Select></Field>
+                <Field title="Evidence requests per review batch" hint="Bound acquisition; zero disables new supplementary requests.">
+                  <input type="number" min={0} max={16} step={1} value={options.review_evidence_per_batch ?? 3}
+                    onChange={e => option("review_evidence_per_batch", e.target.valueAsNumber)} className="w-full rounded border border-slate-600 bg-slate-900 p-2"/>
+                </Field>
                 <Field title="Review context"><Select value={options.review_context ?? "bilingual"} onChange={v => option("review_context", v as JobOptions["review_context"])}>
                   <option value="bilingual">Bilingual</option><option value="english">English</option>
                 </Select></Field>
