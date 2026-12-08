@@ -168,7 +168,19 @@ class OwnedUnit:
             require(self.group and self.invocation,"selected_unit_release_identity")
             if port is not None:
                 from nvidia_transcribe.resource_lifecycle import _external_clients
-                require(not _external_clients(port),"selected_external_clients")
+                # The last completed HTTP request can leave a transient
+                # server-side ESTABLISHED socket after the client closes.
+                # Wait only for natural drain under the existing lease; an
+                # unknown inspection is busy, never evidence of permission.
+                deadline=time.monotonic()+3.0
+                while _external_clients(port):
+                    remaining=deadline-time.monotonic()
+                    require(remaining>0,"selected_external_clients")
+                    time.sleep(min(.1,remaining))
+                    # Ownership may have changed while waiting. Reauthenticate
+                    # before another socket observation or any stop mutation.
+                    self.state()
+                    require(time.monotonic()<deadline,"selected_external_clients")
             ctl("stop",self.unit,timeout=60)
             u=unit_state(self.unit)
             if u["LoadState"]!="not-found":
