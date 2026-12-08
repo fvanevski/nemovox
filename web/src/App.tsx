@@ -12,7 +12,7 @@ import {
 import { studio, secondsLabel, type Cue, type Glossary, type Job, type JobOptions, type JobRequest, type MediaKind, type Step, type TaskKind } from "./api";
 import { TRANSLATION_REVIEW, LOCALIZATION_STYLES, hasAudioIndex, normalizeAudioIndex, streamLabel, isEnglishSourceToEnglish, INITIAL_OPTIONS } from "./config-options";
 import { ExplainedSelect } from "./ExplainedSelect";
-import { RenderControls, ReviewPanel } from "./ReviewPanel";
+import { RenderControls, ReviewPanel, SemanticControls } from "./ReviewPanel";
 import { emptySource, sourceForSubmission, uploadResponseIsCurrent, type SourceMethod } from "./source-selection";
 import { mediaPreviewState, resultQueryKey } from "./job-display";
 import { availableArtifacts, selectedArtifacts, type ExportArtifactType } from "./export-options";
@@ -235,6 +235,9 @@ export default function App() {
         setError("Invalid semantic processing JSON: " + (exc as Error).message);
         return;
       }
+    }
+    if (Object.values(options).some(value => typeof value === "number" && !Number.isFinite(value))) {
+      setError("Complete all numeric configuration fields."); return;
     }
     const req: JobRequest = {
       source: selectedSource, task,
@@ -560,6 +563,7 @@ export default function App() {
                 <Field title="Review context"><Select value={options.review_context ?? "bilingual"} onChange={v => option("review_context", v as JobOptions["review_context"])}>
                   <option value="bilingual">Bilingual</option><option value="english">English</option>
                 </Select></Field>
+                {options.translation_review !== "off" && <SemanticControls draft={semanticDraft} change={setSemanticDraft}/>}
                 <Field title="Advanced semantic processing" hint="Optional JSON controls for native Qwen4 review. Leave blank for the ordinary default. The server validates dependencies and effective settings.">
                   <textarea aria-label="Semantic processing configuration" rows={6}
                     className="w-full rounded-lg border border-[#344c5f] bg-[#12202d] p-3 font-mono text-xs"

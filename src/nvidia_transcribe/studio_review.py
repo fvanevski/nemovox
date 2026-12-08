@@ -91,9 +91,30 @@ def selected_snapshot(root):
     return raw, contract
 
 
+def validate_physical_delivery(root, raw, contract):
+    """Admission is based on selected English and actual current physical bytes."""
+    from nvidia_transcribe.delivery_validation import render_inventory
+    from nvidia_transcribe.render_receipt import rendered_artifact_paths
+    metadata = parse_document(read_owned(root, "output/subtitles.metadata.json"))
+    expected = {fmt for fmt in ("srt", "ass") if fmt in metadata["files"]}
+    if not expected:
+        raise ValueError("No current physical subtitle formats")
+    output = owned_path(root, "output")
+    paths = rendered_artifact_paths(output, metadata)
+    if not expected <= paths.keys():
+        raise ValueError("Missing current physical subtitle output")
+    files = {fmt: read_owned(root, str(paths[fmt].relative_to(root))) for fmt in expected}
+    result = render_inventory(contract, metadata, files, contract_sha256=sha(raw))
+    if result["state"] != "ordinary_render" or any(
+            result["formats"][fmt]["state"] != "physical_events_reconciled" for fmt in expected):
+        raise ValueError("Selected delivery is not an ordinary reconciled render")
+    return result
+
+
 def verify_offline_delivery(root, binding, formats):
     """Authenticate the actual emitted receipt before the queue marks complete."""
-    contract_sha = sha(read_owned(root, "output/translated.contract.json"))
+    raw, contract = selected_snapshot(root)
+    contract_sha = sha(raw)
     if contract_sha != binding["contract_sha256"]:
         raise ValueError("Offline renderer changed selected English")
     metadata = parse_document(read_owned(root, "output/subtitles.metadata.json"))
@@ -111,6 +132,7 @@ def verify_offline_delivery(root, binding, formats):
                 or Path(metadata["files"][fmt]).name != name
                 or sha(read_owned(root, "output/" + name)) != entry["sha256"]):
             raise ValueError("Offline physical output receipt mismatch")
+    validate_physical_delivery(root, raw, contract)
     return receipt
 
 

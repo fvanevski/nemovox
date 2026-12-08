@@ -438,7 +438,7 @@ class JobRunner:
             raise HTTPException(404, "Job not found.")
         dest = self.config.job_root / job_id
         if (dest.is_symlink() or (dest / "job.json").is_symlink()
-                or not (dest / "job.json").is_file()):
+                or not (dest / "job.json").is_file() or (dest / "job.json").stat().st_nlink != 1):
             raise HTTPException(404, "Job not found.")
         return dest
 
@@ -478,19 +478,35 @@ class JobRunner:
             ) else "disabled", "directory": None, "items": []},
             "stage_history": [],
         }
-        if snapshot is not None:
-            raw, observations, parent_id, checkpoint_sha = snapshot
-            output = dest / "output"
-            output.mkdir()
-            _atomic_bytes(output / "translated.contract.json", raw)
-            if observations is not None:
-                _atomic_bytes(output / "presentation.observations.json", observations)
-            record["rerender"] = {"schema": "nemovox-studio-rerender/v1",
-                                  "parent_job_id": parent_id, "contract_sha256": sha(raw),
-                                  "observations_sha256": sha(observations) if observations is not None else None,
-                                  "parent_checkpoint_sha256": checkpoint_sha}
-        _atomic_json(dest / "job.json", record)
-        self.executor.submit(self._run, job_id)
+        try:
+            if snapshot is not None:
+                raw, observations, parent_id, checkpoint_sha = snapshot
+                output = dest / "output"
+                output.mkdir()
+                _atomic_bytes(output / "translated.contract.json", raw)
+                if observations is not None:
+                    _atomic_bytes(output / "presentation.observations.json", observations)
+                record["rerender"] = {"schema": "nemovox-studio-rerender/v1",
+                                      "parent_job_id": parent_id, "contract_sha256": sha(raw),
+                                      "observations_sha256": sha(observations) if observations is not None else None,
+                                      "parent_checkpoint_sha256": checkpoint_sha}
+            _atomic_json(dest / "job.json", record)
+        except OSError:
+            # Roll back only this newly allocated unsubmitted job's known
+            # files; never touch a parent, existing job or arbitrary tree.
+            if snapshot is not None:
+                for name in ("translated.contract.json", "presentation.observations.json"):
+                    (dest / "output" / name).unlink(missing_ok=True)
+                if (dest / "output").is_dir():
+                    (dest / "output").rmdir()
+            dest.rmdir()
+            raise
+        try:
+            self.executor.submit(self._run, job_id)
+        except RuntimeError:
+            self.update(job_id, state="failed", stage="Failed", error="Studio queue unavailable.",
+                        finished_at=time.time())
+            return self.get(job_id)
         return record
 
     @staticmethod
@@ -1233,6 +1249,11 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                 raise ValueError("Required review remains failed")
             if sha(raw) != request.contract_sha256:
                 raise HTTPException(409, "Selected English changed; reload the job.")
+            from nvidia_transcribe.studio_review import validate_physical_delivery, verify_offline_delivery
+            if parent.get("rerender"):
+                verify_offline_delivery(root, parent["rerender"], parent["request"]["options"]["formats"])
+            else:
+                validate_physical_delivery(root, raw, contract)
             observations = None
             if owned_path(root, "output/presentation.observations.json").exists():
                 from nvidia_transcribe.presentation import admit_observations
@@ -1243,7 +1264,11 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             checkpoint_sha = previous.get("parent_checkpoint_sha256") if previous else None
             if not previous and owned_path(root, "output/translation-review.checkpoint.json").exists():
                 try:
-                    checkpoint_sha = sha(read_owned(root, "output/translation-review.checkpoint.json", MAX_CHECKPOINT))
+                    checkpoint_raw = read_owned(root, "output/translation-review.checkpoint.json", MAX_CHECKPOINT)
+                    checkpoint_sha = sha(checkpoint_raw)
+                    # If compatible native evidence is present, reject a
+                    # corrupted final comparator/selection binding as well.
+                    review_page(contract, parse_document(checkpoint_raw), offset=0, limit=1)
                 except EvidenceTooLarge:
                     # Rendering depends on selected English, not the review
                     # checkpoint. The inspection endpoint reports its own limit.
@@ -1253,7 +1278,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                               options=render_options, export=plan)
             source_path = Path(parent["source_path"]) if parent.get("source_path") else None
             return runner.submit(spec, source_path, snapshot=(raw, observations, evidence_parent, checkpoint_sha))
-        except (ValueError, OSError, RuntimeError, KeyError, TypeError, AttributeError) as exc:
+        except (ValueError, OSError, RuntimeError, KeyError, TypeError, AttributeError, IndexError, RecursionError) as exc:
             raise HTTPException(422, "Selected-English render admission failed.") from exc
 
     @app.get("/api/jobs/{job_id}/retention")

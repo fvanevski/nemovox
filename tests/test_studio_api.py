@@ -998,6 +998,12 @@ def test_review_missing_checkpoint_rerender_and_artifact_protection(client):
         "source":{"duration_s":5}, "utterances":[{"id":"u1","source_text":"Hello",
         "translated_text":"Hello","source_start":1,"source_end":3}]}).encode()
     (output / "translated.contract.json").write_bytes(raw)
+    from nvidia_transcribe.subtitles import render_subtitles, SubtitleConfig
+    rendered = render_subtitles(json.loads(raw), output_dir=output, episode_stem="fixture",
+                                config=SubtitleConfig(ass_layout="standard"))
+    (output / "subtitles.metadata.json").write_text(json.dumps({
+        "files":rendered["outputs"], "subtitles":rendered["stats"], "cue_lineage":rendered["cue_lineage"],
+        "srt_cue_lineage":rendered["srt_cue_lineage"]}))
     route = "/api/jobs/" + job["id"]
     result = c.get(route + "/review").json()
     assert result["state"] == "missing" and result["contract_sha256"] == sha(raw)
@@ -1015,6 +1021,9 @@ def test_review_missing_checkpoint_rerender_and_artifact_protection(client):
     assert (output / "translated.contract.json").read_bytes() == raw
     assert child["request"]["options"]["target_cps"] == 16
     assert c.get(route + "/retention").json()["deletion_authorized"] is False
+    physical = Path(rendered["outputs"]["srt"])
+    physical.write_text(physical.read_text().replace("Hello", "Forged"))
+    assert c.post(route + "/rerender", json={"contract_sha256":sha(raw)}).status_code == 422
 
 
 def test_review_rejects_linked_job(client):
@@ -1054,3 +1063,43 @@ def test_upload_budget_admission(tmp_path, monkeypatch):
         result = client.post("/api/media/upload", files={"media_file":("large.wav", b"x"*1024)})
         assert result.status_code == 413
         assert not list(settings.upload_root.iterdir())
+
+
+def test_offline_queue_runs_canonical_cli_and_checks_physical_receipt(tmp_path, monkeypatch):
+    from nvidia_transcribe import cli
+    from nvidia_transcribe.studio_review import sha
+    def forbidden(*a, **kw):
+        pytest.fail("Offline Studio job entered model resolution")
+    monkeypatch.setattr(cli, "load_model_resources", forbidden)
+    monkeypatch.setattr(cli, "ModelLifecycle", forbidden)
+    config = StudioConfig(job_root=tmp_path/"jobs", upload_root=tmp_path/"uploads", media_roots=(tmp_path,))
+    runner = JobRunner(config)
+    monkeypatch.setattr(runner.executor, "submit", lambda *a, **kw: None)
+    from nvidia_transcribe.studio_api import JobRequest, Source
+    raw = json.dumps({"source_language":"en", "target_language":"en", "source":{"duration_s":5},
+        "utterances":[{"id":"u1","source_text":"Hello","translated_text":"Hello","source_start":1,"source_end":3}]}).encode()
+    spec = JobRequest(source=Source(kind="contract",value="synthetic"), options=Options(translation_review="off"))
+    parent = "a"*32
+    child = runner.submit(spec, None, snapshot=(raw,None,parent,None))
+    def command(job_id, args, stage, progress):
+        assert "--re-render" in args and args[0] == "generate-subtitles"
+        assert cli.main(args) == 0
+    monkeypatch.setattr(runner, "_command", command)
+    runner._run(child["id"])
+    assert runner.get(child["id"])["state"] == "complete"
+    output = config.job_root / child["id"] / "output"
+    assert (output/"translated.contract.json").read_bytes() == raw
+    metadata = json.loads((output/"subtitles.metadata.json").read_text())
+    assert metadata["offline_render_receipt"]["input_contract_sha256"] == sha(raw)
+    child2 = runner.submit(spec, None, snapshot=(raw,None,parent,None))
+    runner.cancel(child2["id"])
+    runner._run(child2["id"])
+    assert runner.get(child2["id"])["state"] == "cancelled"
+    child3 = runner.submit(spec, None, snapshot=(raw,None,parent,None))
+    def forged(job_id, args, stage, progress):
+        command(job_id,args,stage,progress)
+        (config.job_root/job_id/"output/subtitles.en.srt").write_text("forged")
+    monkeypatch.setattr(runner,"_command",forged)
+    runner._run(child3["id"])
+    assert runner.get(child3["id"])["state"] == "failed"
+    runner.executor.shutdown()
