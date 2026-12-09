@@ -1,0 +1,45 @@
+{
+  "schema": "nemovox-70-slice2-q2/v1",
+  "observed_at_utc": "2026-12-08T23:09:09Z",
+  "fr_carrier_id": "11111111111111111111111111111111",
+  "ja_carrier_id": "22222222222222222222222222222222",
+  "fr_pagination": {
+    "pages_fetched_limit_1": 11,
+    "api_total_items": 11,
+    "api_decisions_count": 8,
+    "canon_decisions_count": 8,
+    "api_decisions_exact_match_canon": true,
+    "api_no_ref_count": 3,
+    "canon_no_ref_count": 3,
+    "api_no_ref_owners_match_canon": true,
+    "decisions_digest": "c88ad064b7519a2f06e8d353e588e74219b53429f065c9c36a44745d77073bb6",
+    "receipt": "564a4ad06bf1b1b07fd52c6e714570f64d89361d689c9def68085087a0397fcb",
+    "raw_leak_keys": []
+  },
+  "ja_review_state": {
+    "http_status": 200,
+    "state": "incompatible"
+  },
+  "isolated_negative_carriers": {
+    "missing_checkpoint_http_status": 200,
+    "missing_checkpoint_state": "missing",
+    "tampered_checkpoint_http_status": 200,
+    "tampered_checkpoint_state": "invalid"
+  },
+  "security_and_validation_controls": {
+    "stale_receipt_status": 409,
+    "missing_receipt_offset_status": 409,
+    "malformed_offset_status": 422,
+    "malformed_limit_status": 422,
+    "unknown_job_status": 404,
+    "raw_checkpoint_download_status": 404,
+    "path_traversal_status": 404,
+    "symlink_escape_status": 404,
+    "foreign_origin_status": 403,
+    "foreign_host_status": 400,
+    "absent_mutation_header_status": 403,
+    "non_presentation_options_status": 422,
+    "stale_contract_sha_status": 409,
+    "negative_rerenders_created_zero_jobs": true
+  }
+}

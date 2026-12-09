@@ -1,0 +1,55 @@
+{
+  "schema": "nemovox-70-slice2-public-manifest/v1",
+  "created_at_utc": "2026-12-08T23:09:09Z",
+  "executed_commit": "c463d1ec902c6e0f298b2c7f33ac2630ac9416a5",
+  "executed_tree": "6da05bff77ff0c9d51f37e872f72e02adea7400b",
+  "control_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 3684,
+      "sha256": "210cf70e9c610c4de9fb4502d473d017b18366c717da205eab5fb461d8beae60"
+    },
+    {
+      "path": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "path": "q1-source-runtime-build.json",
+      "bytes": 2979,
+      "sha256": "4a2caba1439d662328e94f45cd1ec09937a2112bb6df694268f0f624bd7d93ec"
+    },
+    {
+      "path": "q2-native-projection-and-security.json",
+      "bytes": 1552,
+      "sha256": "77e409f1905f351d06dc816c44b027941bd37dd75c19e2d60e697e9d6513b401"
+    },
+    {
+      "path": "q3-offline-rerender.json",
+      "bytes": 1740,
+      "sha256": "086bf8cdedd32937343e36388bc9bd9c42ecc5674428190c573948184765a02e"
+    },
+    {
+      "path": "q4-browser-playback.json",
+      "bytes": 1723,
+      "sha256": "821bb8c84b7baf4a9502a330d5c5dd303c64ce2c5827d6c761052703ab1a245c"
+    },
+    {
+      "path": "q5-presentation-experiment.json",
+      "bytes": 20335,
+      "sha256": "9c37248f6d6f5f3bfe4594989a10b6460411dc3b6bef5dbd0694e60c6686f863"
+    },
+    {
+      "path": "q6-retention-and-preservation.json",
+      "bytes": 1171,
+      "sha256": "f4e1461109f9d69b711766d7aa320c3c3058cd1dfd16b339df66d9443349d61a"
+    }
+  ],
+  "private_archive": {
+    "sha256": "845c362f16f0e030c00eb867ee8a3b24ce8f73161614e5bc8bee1e1113a01edf",
+    "bytes": 16783367,
+    "member_count": 21,
+    "published_to_git": false
+  }
+}

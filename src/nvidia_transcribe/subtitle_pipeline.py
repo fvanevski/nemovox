@@ -7,7 +7,7 @@ import json
 import os
 import time
 from contextlib import nullcontext
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -682,6 +682,7 @@ def generate_subtitles(
     elapsed_s = round(time.perf_counter() - t0, 3)
     metadata = {
         "episode_stem": ep_stem,
+        "render_config": asdict(cfg.subtitles),
         "source_language": cfg.source_language or translated_contract.get("source_language"),
         "target_language": cfg.target_language,
         "files": {
@@ -736,6 +737,17 @@ def generate_subtitles(
             "schema": "nemovox-failed-review-render/v1",
             "translated_contract_sha256": hashlib.sha256(retained_contract_bytes).hexdigest(),
             "outputs": outputs,
+        }
+    if cfg.re_render_only:
+        metadata["offline_render_receipt"] = {
+            "schema": "nemovox-offline-render/v1",
+            "input_contract_sha256": hashlib.sha256(retained_contract_bytes).hexdigest(),
+            "output_contract_sha256": hashlib.sha256(translated_path.read_bytes()).hexdigest(),
+            "observations_sha256": hashlib.sha256(observations_path.read_bytes()).hexdigest()
+                if presentation_observations is not None else None,
+            "outputs": {fmt: {"name": Path(filename).name,
+                              "sha256": hashlib.sha256(Path(filename).read_bytes()).hexdigest()}
+                        for fmt, filename in render_res["outputs"].items()},
         }
     _atomic_write(out_dir / "subtitles.metadata.json", json.dumps(metadata, ensure_ascii=False, indent=2))
     _event("render", "complete", "Offline salvage; review remains failed" if salvage_review_error else "")

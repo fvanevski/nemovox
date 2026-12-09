@@ -1,0 +1,733 @@
+{
+  "schema": "nemovox-70-slice1-lineage-and-display/v1",
+  "observed_at_utc": "2026-12-08T21:52:52Z",
+  "cases": {
+    "fr-65": {
+      "render_inventory": {
+        "exit_code": 0,
+        "state": "ordinary_render",
+        "scope": "event_owner_text_timing_style_reconciliation_not_pixel_or_historical_origin_proof",
+        "formats": {
+          "srt": {
+            "state": "physical_events_reconciled",
+            "event_count": 14,
+            "dispositions": {
+              "displayed": 14
+            },
+            "sha256": "948627953bc644a19ac813b2668ad9595f5edf7543ef2e0c00bd47bf715b9711"
+          },
+          "ass": {
+            "state": "physical_events_reconciled",
+            "event_count": 14,
+            "dispositions": {
+              "displayed": 14
+            },
+            "sha256": "610c1771c7b6c9394a64b7dce0f55811f2a901952e1f5c2a9ba2399f4cd7cd15"
+          }
+        }
+      },
+      "evaluate_display_schedule": {
+        "exit_code": 0,
+        "observations_used": true,
+        "no_observation_fallback": false,
+        "input_unchanged": true,
+        "lineage_reproducible": true,
+        "renderer_sha256": "dbc2500823453c19a2564f63bb8ca866df1870e9912a5e05062c55e066f09135",
+        "config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+        "observations_sha256": "ca9e6a5a319155217afca85ef1a848e4426c9eb36e6f17951dc6f3d74fff3c68",
+        "matches_original_srt_bytes": true,
+        "matches_original_ass_bytes": true,
+        "stats": {
+          "total_input_utterances": 12,
+          "renderable_cues": 14,
+          "srt_displayed_cues": 14,
+          "srt_unrenderable_cues": 0,
+          "ass_sequential_overlap_cues": 1,
+          "ass_displayed_cues": 14,
+          "ass_lane_1_top_cues": 1,
+          "ass_overflow_cues": 0,
+          "unrenderable_cues": 0,
+          "conflict_cues": 5,
+          "ass_placement_conflict_cues": 0
+        },
+        "formats": {
+          "ass": {
+            "events": 14,
+            "invalid_duration": 0,
+            "chronological": true,
+            "above_20_cps": 1,
+            "above_22_cps": 1,
+            "median_duration_s": 2.675,
+            "above_25_cps": 0,
+            "under_1s": 0,
+            "under_1_2s": 1,
+            "median_cps": 16.54228855721393,
+            "max_cps": 22.941176470588236,
+            "peak_simultaneous_events": 2,
+            "peak_simultaneous_chars": 78,
+            "peak_sum_event_cps": 26.97752808988764,
+            "overlap_seconds": 0.59,
+            "same_style_overlap_seconds": 0.59,
+            "high_simultaneous_pressure_seconds": 0.0,
+            "sha256": "610c1771c7b6c9394a64b7dce0f55811f2a901952e1f5c2a9ba2399f4cd7cd15",
+            "repeat_sha256": "610c1771c7b6c9394a64b7dce0f55811f2a901952e1f5c2a9ba2399f4cd7cd15",
+            "byte_reproducible": true
+          },
+          "srt": {
+            "events": 14,
+            "invalid_duration": 0,
+            "chronological": true,
+            "above_20_cps": 2,
+            "above_22_cps": 2,
+            "median_duration_s": 2.615,
+            "above_25_cps": 0,
+            "under_1s": 0,
+            "under_1_2s": 1,
+            "median_cps": 16.54228855721393,
+            "max_cps": 23.076923076923077,
+            "peak_simultaneous_events": 1,
+            "peak_simultaneous_chars": 78,
+            "peak_sum_event_cps": 23.076923076923077,
+            "overlap_seconds": 0.0,
+            "same_style_overlap_seconds": null,
+            "high_simultaneous_pressure_seconds": 0.0,
+            "sha256": "948627953bc644a19ac813b2668ad9595f5edf7543ef2e0c00bd47bf715b9711",
+            "repeat_sha256": "948627953bc644a19ac813b2668ad9595f5edf7543ef2e0c00bd47bf715b9711",
+            "byte_reproducible": true
+          }
+        },
+        "srt_lineage": {
+          "max_positive_constituent_onset_shift_s": 2.830000000000002,
+          "max_negative_constituent_onset_shift_s": 0.0,
+          "accounted_occurrences": 12,
+          "displayed_occurrences": 12,
+          "overflow_occurrences": 0,
+          "unrenderable_occurrences": 0,
+          "max_positive_allocation_onset_shift_s": 0.0023809523809523725,
+          "max_negative_allocation_onset_shift_s": -0.0015957446808485543
+        },
+        "ass_lineage": {
+          "max_positive_constituent_onset_shift_s": 2.830000000000002,
+          "max_negative_constituent_onset_shift_s": 0.0,
+          "accounted_occurrences": 12,
+          "displayed_occurrences": 12,
+          "overflow_occurrences": 0,
+          "unrenderable_occurrences": 0,
+          "max_positive_allocation_onset_shift_s": 0.0023809523809523725,
+          "max_negative_allocation_onset_shift_s": -0.0015957446808485543
+        }
+      },
+      "native_review_projection": {
+        "review_checkpoint_schema": "native-review-progress/v5",
+        "foundation_state": "reused_authenticated_foundation",
+        "foundation_info": {
+          "decision_evidence_sha256": "010182bbda39593e66f535490abee7c3a9b8f5b30cbac1611e3c01efc4be4f7d",
+          "schema": "nemovox-private-foundation/v1",
+          "record_count": 0,
+          "top_keys": [
+            "absent_inputs",
+            "case_mapping",
+            "comparison",
+            "execution",
+            "input_sha256",
+            "mt",
+            "occurrences",
+            "render",
+            "review_policy",
+            "review_status",
+            "schema",
+            "semantic_truth_assessed",
+            "source",
+            "source_language"
+          ]
+        },
+        "utterances": 12,
+        "source_available": 12,
+        "primary_mt_available": 12,
+        "selected_english_available": 12,
+        "selected_differs_from_primary": 3,
+        "grouped_atomic_utterances": 0,
+        "reused_foundation_summary": {
+          "schema": "nemovox-private-foundation/v1",
+          "item_count": 0,
+          "finding_ids": [],
+          "owner_ids_count": 0,
+          "with_proposal": 0,
+          "vetoed": 0,
+          "deferred": 0,
+          "uncertain": 0
+        }
+      }
+    },
+    "ja-65": {
+      "render_inventory": {
+        "exit_code": 0,
+        "state": "ordinary_render",
+        "scope": "event_owner_text_timing_style_reconciliation_not_pixel_or_historical_origin_proof",
+        "formats": {
+          "srt": {
+            "state": "physical_events_reconciled",
+            "event_count": 70,
+            "dispositions": {
+              "displayed": 70
+            },
+            "sha256": "29c18dbe8d6e45e37211301f1b71fba6d1fd4a33c543658f98dda0eeaaa108b4"
+          },
+          "ass": {
+            "state": "physical_events_reconciled",
+            "event_count": 70,
+            "dispositions": {
+              "displayed": 70
+            },
+            "sha256": "c6e0951321f5c27837e08de70544b074b6fe5fb33f9645ca72843b3a05fae747"
+          }
+        }
+      },
+      "evaluate_display_schedule": {
+        "exit_code": 0,
+        "observations_used": true,
+        "no_observation_fallback": false,
+        "input_unchanged": true,
+        "lineage_reproducible": true,
+        "renderer_sha256": "dbc2500823453c19a2564f63bb8ca866df1870e9912a5e05062c55e066f09135",
+        "config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+        "observations_sha256": "3338c4c6c4f33d8104830f89de2467a20f1db8a78ca160d87e9e25367adfbbc9",
+        "matches_original_srt_bytes": true,
+        "matches_original_ass_bytes": true,
+        "stats": {
+          "total_input_utterances": 68,
+          "renderable_cues": 70,
+          "srt_displayed_cues": 70,
+          "srt_unrenderable_cues": 0,
+          "ass_sequential_overlap_cues": 4,
+          "ass_displayed_cues": 70,
+          "ass_lane_1_top_cues": 4,
+          "ass_overflow_cues": 0,
+          "unrenderable_cues": 0,
+          "conflict_cues": 21,
+          "ass_placement_conflict_cues": 0
+        },
+        "formats": {
+          "ass": {
+            "events": 70,
+            "invalid_duration": 0,
+            "chronological": true,
+            "above_20_cps": 10,
+            "above_22_cps": 5,
+            "median_duration_s": 2.03,
+            "above_25_cps": 4,
+            "under_1s": 2,
+            "under_1_2s": 3,
+            "median_cps": 16.397399706656252,
+            "max_cps": 27.272727272727273,
+            "peak_simultaneous_events": 2,
+            "peak_simultaneous_chars": 87,
+            "peak_sum_event_cps": 35.61576354679803,
+            "overlap_seconds": 1.73,
+            "same_style_overlap_seconds": 1.73,
+            "high_simultaneous_pressure_seconds": 0.32,
+            "sha256": "c6e0951321f5c27837e08de70544b074b6fe5fb33f9645ca72843b3a05fae747",
+            "repeat_sha256": "c6e0951321f5c27837e08de70544b074b6fe5fb33f9645ca72843b3a05fae747",
+            "byte_reproducible": true
+          },
+          "srt": {
+            "events": 70,
+            "invalid_duration": 0,
+            "chronological": true,
+            "above_20_cps": 11,
+            "above_22_cps": 6,
+            "median_duration_s": 2.03,
+            "above_25_cps": 4,
+            "under_1s": 4,
+            "under_1_2s": 5,
+            "median_cps": 16.397399706656252,
+            "max_cps": 27.272727272727273,
+            "peak_simultaneous_events": 1,
+            "peak_simultaneous_chars": 75,
+            "peak_sum_event_cps": 27.272727272727273,
+            "overlap_seconds": 0.0,
+            "same_style_overlap_seconds": null,
+            "high_simultaneous_pressure_seconds": 0.0,
+            "sha256": "29c18dbe8d6e45e37211301f1b71fba6d1fd4a33c543658f98dda0eeaaa108b4",
+            "repeat_sha256": "29c18dbe8d6e45e37211301f1b71fba6d1fd4a33c543658f98dda0eeaaa108b4",
+            "byte_reproducible": true
+          }
+        },
+        "srt_lineage": {
+          "max_positive_constituent_onset_shift_s": 2.1299999999999955,
+          "max_negative_constituent_onset_shift_s": 0.0,
+          "accounted_occurrences": 68,
+          "displayed_occurrences": 68,
+          "overflow_occurrences": 0,
+          "unrenderable_occurrences": 0,
+          "max_positive_allocation_onset_shift_s": 0.0017171717171891032,
+          "max_negative_allocation_onset_shift_s": 0.0
+        },
+        "ass_lineage": {
+          "max_positive_constituent_onset_shift_s": 2.1299999999999955,
+          "max_negative_constituent_onset_shift_s": 0.0,
+          "accounted_occurrences": 68,
+          "displayed_occurrences": 68,
+          "overflow_occurrences": 0,
+          "unrenderable_occurrences": 0,
+          "max_positive_allocation_onset_shift_s": 0.0017171717171891032,
+          "max_negative_allocation_onset_shift_s": 0.0
+        }
+      },
+      "native_review_projection": {
+        "review_checkpoint_schema": "native-review-progress/v5",
+        "foundation_state": "reused_authenticated_foundation",
+        "foundation_info": {
+          "decision_evidence_sha256": "c5a98d9db7286bd5be3077bc79fdaf7965bf9ee5951a1f8f6c03c8885b8b68e9",
+          "schema": "nemovox-private-foundation/v1",
+          "record_count": 0,
+          "top_keys": [
+            "absent_inputs",
+            "case_mapping",
+            "comparison",
+            "execution",
+            "input_sha256",
+            "mt",
+            "occurrences",
+            "render",
+            "review_policy",
+            "review_status",
+            "schema",
+            "semantic_truth_assessed",
+            "source",
+            "source_language"
+          ]
+        },
+        "utterances": 68,
+        "source_available": 68,
+        "primary_mt_available": 68,
+        "selected_english_available": 68,
+        "selected_differs_from_primary": 37,
+        "grouped_atomic_utterances": 0,
+        "reused_foundation_summary": {
+          "schema": "nemovox-private-foundation/v1",
+          "item_count": 0,
+          "finding_ids": [],
+          "owner_ids_count": 0,
+          "with_proposal": 0,
+          "vetoed": 0,
+          "deferred": 0,
+          "uncertain": 0
+        }
+      }
+    },
+    "fr-67": {
+      "render_inventory": {
+        "exit_code": 0,
+        "state": "ordinary_render",
+        "scope": "event_owner_text_timing_style_reconciliation_not_pixel_or_historical_origin_proof",
+        "formats": {
+          "srt": {
+            "state": "physical_events_reconciled",
+            "event_count": 14,
+            "dispositions": {
+              "displayed": 14
+            },
+            "sha256": "5555f6831e473f4e9cd9c1093946086342ef9dd2225198f60e45791972a57a43"
+          },
+          "ass": {
+            "state": "physical_events_reconciled",
+            "event_count": 14,
+            "dispositions": {
+              "displayed": 14
+            },
+            "sha256": "c956e6075f25dd49bc301d160dffc3853364cc5263ffc63fe01d8f11abc38f1e"
+          }
+        }
+      },
+      "evaluate_display_schedule": {
+        "exit_code": 0,
+        "observations_used": false,
+        "no_observation_fallback": true,
+        "input_unchanged": true,
+        "lineage_reproducible": true,
+        "renderer_sha256": "dbc2500823453c19a2564f63bb8ca866df1870e9912a5e05062c55e066f09135",
+        "config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+        "observations_sha256": null,
+        "matches_original_srt_bytes": true,
+        "matches_original_ass_bytes": true,
+        "stats": {
+          "total_input_utterances": 12,
+          "renderable_cues": 14,
+          "srt_displayed_cues": 14,
+          "srt_unrenderable_cues": 0,
+          "ass_sequential_overlap_cues": 1,
+          "ass_displayed_cues": 14,
+          "ass_lane_1_top_cues": 1,
+          "ass_overflow_cues": 0,
+          "unrenderable_cues": 0,
+          "conflict_cues": 5,
+          "ass_placement_conflict_cues": 0
+        },
+        "formats": {
+          "ass": {
+            "events": 14,
+            "invalid_duration": 0,
+            "chronological": true,
+            "above_20_cps": 2,
+            "above_22_cps": 1,
+            "median_duration_s": 2.675,
+            "above_25_cps": 0,
+            "under_1s": 0,
+            "under_1_2s": 1,
+            "median_cps": 17.053720566840887,
+            "max_cps": 22.941176470588236,
+            "peak_simultaneous_events": 2,
+            "peak_simultaneous_chars": 78,
+            "peak_sum_event_cps": 26.97752808988764,
+            "overlap_seconds": 0.59,
+            "same_style_overlap_seconds": 0.59,
+            "high_simultaneous_pressure_seconds": 0.0,
+            "sha256": "c956e6075f25dd49bc301d160dffc3853364cc5263ffc63fe01d8f11abc38f1e",
+            "repeat_sha256": "c956e6075f25dd49bc301d160dffc3853364cc5263ffc63fe01d8f11abc38f1e",
+            "byte_reproducible": true
+          },
+          "srt": {
+            "events": 14,
+            "invalid_duration": 0,
+            "chronological": true,
+            "above_20_cps": 3,
+            "above_22_cps": 2,
+            "median_duration_s": 2.615,
+            "above_25_cps": 0,
+            "under_1s": 0,
+            "under_1_2s": 1,
+            "median_cps": 17.053720566840887,
+            "max_cps": 23.076923076923077,
+            "peak_simultaneous_events": 1,
+            "peak_simultaneous_chars": 78,
+            "peak_sum_event_cps": 23.076923076923077,
+            "overlap_seconds": 0.0,
+            "same_style_overlap_seconds": null,
+            "high_simultaneous_pressure_seconds": 0.0,
+            "sha256": "5555f6831e473f4e9cd9c1093946086342ef9dd2225198f60e45791972a57a43",
+            "repeat_sha256": "5555f6831e473f4e9cd9c1093946086342ef9dd2225198f60e45791972a57a43",
+            "byte_reproducible": true
+          }
+        },
+        "srt_lineage": {
+          "max_positive_constituent_onset_shift_s": 2.7600000000000016,
+          "max_negative_constituent_onset_shift_s": 0.0,
+          "accounted_occurrences": 12,
+          "displayed_occurrences": 12,
+          "overflow_occurrences": 0,
+          "unrenderable_occurrences": 0,
+          "max_positive_allocation_onset_shift_s": 0.0023809523809523725,
+          "max_negative_allocation_onset_shift_s": -0.0049999999999954525
+        },
+        "ass_lineage": {
+          "max_positive_constituent_onset_shift_s": 2.7600000000000016,
+          "max_negative_constituent_onset_shift_s": 0.0,
+          "accounted_occurrences": 12,
+          "displayed_occurrences": 12,
+          "overflow_occurrences": 0,
+          "unrenderable_occurrences": 0,
+          "max_positive_allocation_onset_shift_s": 0.0023809523809523725,
+          "max_negative_allocation_onset_shift_s": -0.0049999999999954525
+        }
+      },
+      "native_review_projection": {
+        "review_checkpoint_schema": "native-review-progress/v6",
+        "foundation_state": "reused_authenticated_foundation",
+        "foundation_info": {
+          "decision_evidence_sha256": "b0b0bd52155c83451ac32facff81ac0f75eac9fa10afedc8d478a503b495b950",
+          "schema": "nemovox-private-foundation/v1",
+          "record_count": 0,
+          "top_keys": [
+            "absent_inputs",
+            "case_mapping",
+            "comparison",
+            "execution",
+            "input_sha256",
+            "mt",
+            "occurrences",
+            "render",
+            "review_policy",
+            "review_status",
+            "schema",
+            "semantic_truth_assessed",
+            "source",
+            "source_language"
+          ]
+        },
+        "utterances": 12,
+        "source_available": 12,
+        "primary_mt_available": 12,
+        "selected_english_available": 12,
+        "selected_differs_from_primary": 3,
+        "grouped_atomic_utterances": 0,
+        "reused_foundation_summary": {
+          "schema": "nemovox-private-foundation/v1",
+          "item_count": 0,
+          "finding_ids": [],
+          "owner_ids_count": 0,
+          "with_proposal": 0,
+          "vetoed": 0,
+          "deferred": 0,
+          "uncertain": 0
+        }
+      }
+    },
+    "zh-65": {
+      "render_inventory": {
+        "exit_code": 0,
+        "state": "ordinary_render",
+        "scope": "event_owner_text_timing_style_reconciliation_not_pixel_or_historical_origin_proof",
+        "formats": {
+          "srt": {
+            "state": "physical_events_reconciled",
+            "event_count": 26,
+            "dispositions": {
+              "displayed": 26
+            },
+            "sha256": "b0e1a773790e38dd95ac2a9cc1c293d28b5e75206de1e630177cd0dd7c536a53"
+          },
+          "ass": {
+            "state": "physical_events_reconciled",
+            "event_count": 26,
+            "dispositions": {
+              "displayed": 26
+            },
+            "sha256": "7d461c9a92c1e8099699d684e6084f53090722950aed670cfc21d0766f169298"
+          }
+        }
+      },
+      "evaluate_display_schedule": {
+        "exit_code": 0,
+        "observations_used": true,
+        "no_observation_fallback": false,
+        "input_unchanged": true,
+        "lineage_reproducible": true,
+        "renderer_sha256": "dbc2500823453c19a2564f63bb8ca866df1870e9912a5e05062c55e066f09135",
+        "config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+        "observations_sha256": "029420d5063d50e07e7a683a948fcb010e5bea4baaf6afa5951b5496b57f5dce",
+        "matches_original_srt_bytes": true,
+        "matches_original_ass_bytes": true,
+        "stats": {
+          "total_input_utterances": 24,
+          "renderable_cues": 26,
+          "srt_displayed_cues": 26,
+          "srt_unrenderable_cues": 0,
+          "ass_sequential_overlap_cues": 2,
+          "ass_displayed_cues": 26,
+          "ass_lane_1_top_cues": 2,
+          "ass_overflow_cues": 0,
+          "unrenderable_cues": 0,
+          "conflict_cues": 7,
+          "ass_placement_conflict_cues": 0
+        },
+        "formats": {
+          "ass": {
+            "events": 26,
+            "invalid_duration": 0,
+            "chronological": true,
+            "above_20_cps": 3,
+            "above_22_cps": 2,
+            "median_duration_s": 1.835,
+            "above_25_cps": 2,
+            "under_1s": 1,
+            "under_1_2s": 1,
+            "median_cps": 15.411735700197239,
+            "max_cps": 42.52873563218391,
+            "peak_simultaneous_events": 2,
+            "peak_simultaneous_chars": 76,
+            "peak_sum_event_cps": 42.52873563218391,
+            "overlap_seconds": 0.6,
+            "same_style_overlap_seconds": 0.6,
+            "high_simultaneous_pressure_seconds": 0.4,
+            "sha256": "7d461c9a92c1e8099699d684e6084f53090722950aed670cfc21d0766f169298",
+            "repeat_sha256": "7d461c9a92c1e8099699d684e6084f53090722950aed670cfc21d0766f169298",
+            "byte_reproducible": true
+          },
+          "srt": {
+            "events": 26,
+            "invalid_duration": 0,
+            "chronological": true,
+            "above_20_cps": 3,
+            "above_22_cps": 2,
+            "median_duration_s": 1.835,
+            "above_25_cps": 2,
+            "under_1s": 2,
+            "under_1_2s": 3,
+            "median_cps": 15.916666666666668,
+            "max_cps": 42.52873563218391,
+            "peak_simultaneous_events": 1,
+            "peak_simultaneous_chars": 76,
+            "peak_sum_event_cps": 42.52873563218391,
+            "overlap_seconds": 0.0,
+            "same_style_overlap_seconds": null,
+            "high_simultaneous_pressure_seconds": 0.0,
+            "sha256": "b0e1a773790e38dd95ac2a9cc1c293d28b5e75206de1e630177cd0dd7c536a53",
+            "repeat_sha256": "b0e1a773790e38dd95ac2a9cc1c293d28b5e75206de1e630177cd0dd7c536a53",
+            "byte_reproducible": true
+          }
+        },
+        "srt_lineage": {
+          "max_positive_constituent_onset_shift_s": 2.3100000000000005,
+          "max_negative_constituent_onset_shift_s": 0.0,
+          "accounted_occurrences": 24,
+          "displayed_occurrences": 24,
+          "overflow_occurrences": 0,
+          "unrenderable_occurrences": 0,
+          "max_positive_allocation_onset_shift_s": 0.0,
+          "max_negative_allocation_onset_shift_s": -0.000769230769229523
+        },
+        "ass_lineage": {
+          "max_positive_constituent_onset_shift_s": 2.3100000000000005,
+          "max_negative_constituent_onset_shift_s": 0.0,
+          "accounted_occurrences": 24,
+          "displayed_occurrences": 24,
+          "overflow_occurrences": 0,
+          "unrenderable_occurrences": 0,
+          "max_positive_allocation_onset_shift_s": 0.0,
+          "max_negative_allocation_onset_shift_s": -0.000769230769229523
+        }
+      },
+      "native_review_projection": {
+        "review_checkpoint_schema": "native-review-progress/v5",
+        "foundation_state": "historical_v5_ninfer_not_exported_incompatible_with_v6_exporter",
+        "foundation_info": null,
+        "utterances": 24,
+        "source_available": 24,
+        "primary_mt_available": 24,
+        "selected_english_available": 24,
+        "selected_differs_from_primary": 8,
+        "grouped_atomic_utterances": 0,
+        "reused_foundation_summary": null
+      }
+    },
+    "zh-long-retained": {
+      "render_inventory": {
+        "exit_code": 0,
+        "state": "ordinary_render",
+        "scope": "event_owner_text_timing_style_reconciliation_not_pixel_or_historical_origin_proof",
+        "formats": {
+          "srt": {
+            "state": "physical_events_reconciled",
+            "event_count": 407,
+            "dispositions": {
+              "displayed": 407
+            },
+            "sha256": "d1e6da52cd73937de57047ad38ecfc39dae919d72a01e49fee6768c6945e1d47"
+          },
+          "ass": {
+            "state": "physical_events_reconciled",
+            "event_count": 407,
+            "dispositions": {
+              "displayed": 407
+            },
+            "sha256": "bdd05a2b70a8f0fb299bdb7a8166532c01f6e03e7d84a0d9940c0ba80ca8b806"
+          }
+        }
+      },
+      "evaluate_display_schedule": {
+        "exit_code": 0,
+        "observations_used": true,
+        "no_observation_fallback": false,
+        "input_unchanged": true,
+        "lineage_reproducible": true,
+        "renderer_sha256": "dbc2500823453c19a2564f63bb8ca866df1870e9912a5e05062c55e066f09135",
+        "config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+        "observations_sha256": "802b006ba265b3a8cc493c8b9bdfb7579a2cb87ca4c87b50fed36f59f3a2db34",
+        "matches_original_srt_bytes": true,
+        "matches_original_ass_bytes": true,
+        "stats": {
+          "total_input_utterances": 425,
+          "renderable_cues": 407,
+          "srt_displayed_cues": 407,
+          "srt_unrenderable_cues": 0,
+          "ass_sequential_overlap_cues": 12,
+          "ass_displayed_cues": 407,
+          "ass_lane_1_top_cues": 11,
+          "ass_overflow_cues": 0,
+          "unrenderable_cues": 0,
+          "conflict_cues": 120,
+          "ass_placement_conflict_cues": 10
+        },
+        "formats": {
+          "ass": {
+            "events": 407,
+            "invalid_duration": 0,
+            "chronological": true,
+            "above_20_cps": 36,
+            "above_22_cps": 21,
+            "median_duration_s": 1.44,
+            "above_25_cps": 8,
+            "under_1s": 16,
+            "under_1_2s": 38,
+            "median_cps": 16.428571428571427,
+            "max_cps": 34.35897435897436,
+            "peak_simultaneous_events": 2,
+            "peak_simultaneous_chars": 83,
+            "peak_sum_event_cps": 34.35897435897436,
+            "overlap_seconds": 5.94,
+            "same_style_overlap_seconds": 5.94,
+            "high_simultaneous_pressure_seconds": 1.26,
+            "sha256": "bdd05a2b70a8f0fb299bdb7a8166532c01f6e03e7d84a0d9940c0ba80ca8b806",
+            "repeat_sha256": "bdd05a2b70a8f0fb299bdb7a8166532c01f6e03e7d84a0d9940c0ba80ca8b806",
+            "byte_reproducible": true
+          },
+          "srt": {
+            "events": 407,
+            "invalid_duration": 0,
+            "chronological": true,
+            "above_20_cps": 40,
+            "above_22_cps": 25,
+            "median_duration_s": 1.44,
+            "above_25_cps": 11,
+            "under_1s": 18,
+            "under_1_2s": 42,
+            "median_cps": 16.428571428571427,
+            "max_cps": 34.35897435897436,
+            "peak_simultaneous_events": 2,
+            "peak_simultaneous_chars": 77,
+            "peak_sum_event_cps": 34.35897435897436,
+            "overlap_seconds": 1.26,
+            "same_style_overlap_seconds": null,
+            "high_simultaneous_pressure_seconds": 1.26,
+            "sha256": "d1e6da52cd73937de57047ad38ecfc39dae919d72a01e49fee6768c6945e1d47",
+            "repeat_sha256": "d1e6da52cd73937de57047ad38ecfc39dae919d72a01e49fee6768c6945e1d47",
+            "byte_reproducible": true
+          }
+        },
+        "srt_lineage": {
+          "max_positive_constituent_onset_shift_s": 0.004937499999869033,
+          "max_negative_constituent_onset_shift_s": -1.1599999999999682,
+          "accounted_occurrences": 425,
+          "displayed_occurrences": 425,
+          "overflow_occurrences": 0,
+          "unrenderable_occurrences": 0,
+          "max_positive_allocation_onset_shift_s": 0.004937499999869033,
+          "max_negative_allocation_onset_shift_s": -2.2737367544323206e-13
+        },
+        "ass_lineage": {
+          "max_positive_constituent_onset_shift_s": 0.004937499999869033,
+          "max_negative_constituent_onset_shift_s": -1.1599999999999682,
+          "accounted_occurrences": 425,
+          "displayed_occurrences": 425,
+          "overflow_occurrences": 0,
+          "unrenderable_occurrences": 0,
+          "max_positive_allocation_onset_shift_s": 0.004937499999869033,
+          "max_negative_allocation_onset_shift_s": -2.2737367544323206e-13
+        }
+      },
+      "native_review_projection": {
+        "review_checkpoint_schema": "native-review-progress/v3",
+        "foundation_state": "historical_v3_incompatible_review_schema",
+        "foundation_info": null,
+        "utterances": 425,
+        "source_available": 425,
+        "primary_mt_available": 425,
+        "selected_english_available": 425,
+        "selected_differs_from_primary": 312,
+        "grouped_atomic_utterances": 0,
+        "reused_foundation_summary": null
+      }
+    }
+  }
+}

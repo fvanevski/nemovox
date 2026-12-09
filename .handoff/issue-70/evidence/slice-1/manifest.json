@@ -1,0 +1,49 @@
+{
+  "schema": "nemovox-70-slice1-public-manifest/v1",
+  "created_at_utc": "2026-12-08T21:52:52Z",
+  "executed_commit": "270739b7e422f15c7b2ef92b570baeca223095ce",
+  "control_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 2753,
+      "sha256": "6dc423896696034797070c9dbbc8b441f02662225b9fcca8a9a610222ac7b4ac"
+    },
+    {
+      "path": "admission.json",
+      "bytes": 1246,
+      "sha256": "8052e284f7b1eda390cc0c5d01aaf576e8ebf1e343c74c1b0f685707083a36eb"
+    },
+    {
+      "path": "cohort.json",
+      "bytes": 13262,
+      "sha256": "cdd827916b8c4dd7c8a20765d1e7ac2d071cd9b0acb519301421a908349709f3"
+    },
+    {
+      "path": "delivery-geometry.json",
+      "bytes": 7340,
+      "sha256": "1c89af72b1ee13b56d9af9ef5491a4d94d3e386e39cc26faa432f6eaec679bbb"
+    },
+    {
+      "path": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "path": "lineage-and-display.json",
+      "bytes": 28110,
+      "sha256": "83eaff3415102c4d2f10570db8ee2b5e11a0d920d5bee50c5f13be9e1361c0af"
+    },
+    {
+      "path": "preservation.json",
+      "bytes": 1485,
+      "sha256": "f8fb4eeea12ba3322f9046f445986e0e7cc8285da8ea1bcb8890f56173cd6041"
+    }
+  ],
+  "private_archive": {
+    "sha256": "14b58248272aa93ace9c12ad5ed4b8cdf62e7b6c05ebd7d8b34030651d3fd6f3",
+    "bytes": 11098073,
+    "member_count": 14,
+    "published_to_git": false
+  }
+}

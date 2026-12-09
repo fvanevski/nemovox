@@ -155,3 +155,5 @@ At #62 accepted merged-main execution, 764 non-GPU and 64 Studio tests passed, a
 - [Development contract](AGENTS.md)
 
 Historical issue handoffs and qualification/evaluation/continuation records preserve the evidence and authority of their original campaigns. Their earlier model choices, source heads, commands and test counts are not current operating instructions or authorization to execute. Use current architecture and exact source for new plans.
+
+Studio retained jobs now support read-only native comparison inspection (current compatible checkpoint), explicit missing/incompatible states, and separate inference-free offline delivery jobs. Use the existing CLI --re-render route for offline generation; --target-cps exposes the existing scheduler target without changing its default. See docs/gui/STUDIO_OUTPUTS.md for preservation and retention boundaries.

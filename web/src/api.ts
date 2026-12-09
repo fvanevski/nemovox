@@ -82,7 +82,20 @@ export interface JobOptions {
   ass_layout: "auto" | "standard" | "raised_main";
   ass_max_lanes: 2 | 3;
   formats: ("srt" | "ass")[];
+  source_quality?: "auto" | "on" | "off";
+  review_evidence?: "auto" | "off";
+  review_context?: "english" | "bilingual";
+  review_evidence_per_batch?: number;
+  max_chars?: number;
+  max_lines?: number;
+  min_display?: number;
+  max_display?: number;
+  target_cps?: number;
+  ass_margin_v?: number;
+  ass_opaque_box?: boolean;
 }
+export type RenderOptions = Pick<JobOptions, "ass_layout" | "ass_max_lanes" | "formats" |
+  "max_chars" | "max_lines" | "min_display" | "max_display" | "target_cps" | "ass_margin_v" | "ass_opaque_box">;
 export interface JobRequest {
   source: { kind: MediaKind; value: string };
   task: TaskKind;
@@ -101,6 +114,7 @@ export interface Job {
   error: string | null;
   export_report?: ExportReport;
   stage_history?: StageEvent[];
+  rerender?: {parent_job_id: string; contract_sha256: string};
 }
 export interface Cue {
   start: number | null;
@@ -112,6 +126,22 @@ export interface Cue {
   ass_bounds?: [number, number, number, number];
 }
 export interface Preview { kind: "pending" | "subtitles" | "transcript"; cues: Cue[]; ass_cues?: Cue[] | null; presentation?: {layout: string; status: string; caption_status?: string; observation_status?: string} | null; display_stats?: Record<string, number> | null; }
+export interface ReviewAllocation {
+  id: string; source_text: string; speaker_id: string | null;
+  source_start: number | null; source_end: number | null;
+  primary: string | null; proposal: string | null; selected: string;
+  selection_status: string | null; rejection_reason: string | null;
+}
+export interface ReviewItem {
+  owner: string; atomic: boolean; comparison_state: string;
+  request_sha256?: string; response_sha256?: string; replayed_choice?: string; reason?: string;
+  findings: {dimension: string; criterion: string; source_basis: string; original: string; proposal: string}[];
+  allocation: ReviewAllocation[];
+}
+export interface ReviewPage {
+  state: string; items: ReviewItem[]; total: number | null; next_offset: number | null;
+  contract_sha256: string | null; receipt: string | null; decision_count?: number;
+}
 export interface Artifact { name: string; path: string; url: string; }
 
 async function json<T>(route: string, init?: RequestInit): Promise<T> {
@@ -145,6 +175,13 @@ export const studio = {
   modelStatus: () => json<ManagedModelStatus>("/resource-status"),
   jobs: () => json<Job[]>("/jobs"),
   job: (id: string) => json<Job>("/jobs/" + id),
+  review: (id: string, offset = 0, receipt?: string) => json<ReviewPage>(
+    "/jobs/" + id + "/review?offset=" + offset + (receipt ? "&receipt=" + encodeURIComponent(receipt) : "")),
+  rerender: (id: string, contract_sha256: string, options: Partial<RenderOptions>, exportPlan?: ExportPlan) =>
+    json<Job>("/jobs/" + id + "/rerender", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({contract_sha256, options, export: exportPlan})}),
+  retention: (id: string) => json<{state: string; automatic_deletion: boolean; deletion_authorized: boolean;
+    eligible_for_review: boolean; items: {path: string; bytes: number}[]}>("/jobs/" + id + "/retention"),
   preview: (id: string) => json<Preview>("/jobs/" + id + "/preview"),
   artifacts: (id: string) => json<Artifact[]>("/jobs/" + id + "/artifacts"),
   logs: (id: string) => json<{lines: string[]}>("/jobs/" + id + "/logs"),

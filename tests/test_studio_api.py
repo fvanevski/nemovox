@@ -981,3 +981,161 @@ def test_unknown_length_upload_rejected_before_multipart(client):
                       headers={"Content-Type": "multipart/form-data; boundary=fixture"})
     assert response.status_code == 411
     assert list(settings.upload_root.iterdir()) == []
+
+
+def test_review_missing_checkpoint_rerender_and_artifact_protection(client):
+    from nvidia_transcribe.studio_review import sha
+    c, media, secret, settings = client
+    job = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(media / "recording.contract.json")},
+        "task": "subtitles", "options": {"source_language": "en", "translation_review": "off"}}).json()
+    root = settings.job_root / job["id"]
+    record = json.loads((root / "job.json").read_text())
+    record["state"] = "complete"
+    (root / "job.json").write_text(json.dumps(record))
+    output = root / "output"
+    output.mkdir()
+    raw = json.dumps({"target_language":"en", "source_language":"en",
+        "source":{"duration_s":5}, "utterances":[{"id":"u1","source_text":"Hello",
+        "translated_text":"Hello","source_start":1,"source_end":3}]}).encode()
+    (output / "translated.contract.json").write_bytes(raw)
+    from nvidia_transcribe.subtitles import render_subtitles, SubtitleConfig
+    rendered = render_subtitles(json.loads(raw), output_dir=output, episode_stem="fixture",
+                                config=SubtitleConfig(ass_layout="standard"))
+    (output / "subtitles.metadata.json").write_text(json.dumps({
+        "files":rendered["outputs"], "subtitles":rendered["stats"], "cue_lineage":rendered["cue_lineage"],
+        "srt_cue_lineage":rendered["srt_cue_lineage"]}))
+    route = "/api/jobs/" + job["id"]
+    result = c.get(route + "/review").json()
+    assert result["state"] == "missing" and result["contract_sha256"] == sha(raw)
+    (output / "translation-review.checkpoint.json").write_text('{"schema":"historical"}')
+    assert c.get(route + "/review").json()["state"] == "incompatible"
+    assert c.get(route + "/artifact/output/translation-review.checkpoint.json").status_code == 404
+    assert c.post(route + "/rerender", json={"contract_sha256":"0"*64}).status_code == 409
+    response = c.post(route + "/rerender", json={"contract_sha256":sha(raw),
+        "options":{"target_cps":16,"min_display":1.4}})
+    assert response.status_code == 202, response.text
+    child = response.json()
+    assert child["id"] != job["id"]
+    assert child["rerender"]["contract_sha256"] == sha(raw)
+    assert (settings.job_root / child["id"] / "output/translated.contract.json").read_bytes() == raw
+    assert (output / "translated.contract.json").read_bytes() == raw
+    assert child["request"]["options"]["target_cps"] == 16
+    assert c.get(route + "/retention").json()["deletion_authorized"] is False
+    physical = Path(rendered["outputs"]["srt"])
+    physical.write_text(physical.read_text().replace("Hello", "Forged"))
+    assert c.post(route + "/rerender", json={"contract_sha256":sha(raw)}).status_code == 422
+
+
+def test_review_rejects_linked_job(client):
+    c, media, secret, settings = client
+    fake = "a" * 32
+    (secret / "job.json").write_text("{}")
+    (settings.job_root / fake).symlink_to(secret, target_is_directory=True)
+    assert c.get("/api/jobs/" + fake + "/review").status_code == 404
+
+
+def test_render_option_validation_and_cli_parity():
+    from nvidia_transcribe.cli import build_parser, _subtitle_config
+    opt = Options(target_cps=16, min_display=1.4, max_chars=36, ass_opaque_box=True)
+    args = build_parser().parse_args(["generate-subtitles","--output-dir","/tmp/unused", *opt.render_args()])
+    cfg = _subtitle_config(args)
+    assert (cfg.target_cps, cfg.min_display_s, cfg.max_chars, cfg.ass_opaque_box) == (16,1.4,36,True)
+    with pytest.raises(ValueError):
+        Options(min_display=5, max_display=2)
+
+
+def test_review_pagination_requires_receipt_and_render_rejects_nonpresentation(client):
+    c, media, _, settings = client
+    job = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(media / "recording.contract.json")},
+        "task": "transcription"}).json()
+    route = "/api/jobs/" + job["id"]
+    assert c.get(route + "/review?offset=1").status_code == 409
+    assert c.post(route + "/rerender", json={"contract_sha256":"0"*64, "options":{"translator":"openai_chat"}}).status_code == 422
+    assert c.get(route + "/retention").json()["items"] == []
+
+
+def test_upload_budget_admission(tmp_path, monkeypatch):
+    monkeypatch.setattr(JobRunner, "_reconcile_idle_models", staticmethod(lambda: None))
+    settings = StudioConfig(job_root=tmp_path/"jobs", upload_root=tmp_path/"uploads",
+                            media_roots=(tmp_path,), upload_budget=1024)
+    app = create_app(settings)
+    with TestClient(app, base_url="http://127.0.0.1", headers={"X-Nemovox-Request":"1"}) as client:
+        result = client.post("/api/media/upload", files={"media_file":("large.wav", b"x"*1024)})
+        assert result.status_code == 413
+        assert not list(settings.upload_root.iterdir())
+
+
+def test_offline_queue_runs_canonical_cli_and_checks_physical_receipt(tmp_path, monkeypatch):
+    from nvidia_transcribe import cli
+    from nvidia_transcribe.studio_review import sha
+    def forbidden(*a, **kw):
+        pytest.fail("Offline Studio job entered model resolution")
+    monkeypatch.setattr(cli, "load_model_resources", forbidden)
+    monkeypatch.setattr(cli, "ModelLifecycle", forbidden)
+    config = StudioConfig(job_root=tmp_path/"jobs", upload_root=tmp_path/"uploads", media_roots=(tmp_path,))
+    runner = JobRunner(config)
+    monkeypatch.setattr(runner.executor, "submit", lambda *a, **kw: None)
+    from nvidia_transcribe.studio_api import JobRequest, Source
+    raw = json.dumps({"source_language":"en", "target_language":"en", "source":{"duration_s":5},
+        "utterances":[{"id":"u1","source_text":"Hello","translated_text":"Hello","source_start":1,"source_end":3}]}).encode()
+    spec = JobRequest(source=Source(kind="contract",value="synthetic"), options=Options(translation_review="off"))
+    parent = "a"*32
+    child = runner.submit(spec, None, snapshot=(raw,None,parent,None))
+    def command(job_id, args, stage, progress):
+        assert "--re-render" in args and args[0] == "generate-subtitles"
+        assert cli.main(args) == 0
+    monkeypatch.setattr(runner, "_command", command)
+    runner._run(child["id"])
+    assert runner.get(child["id"])["state"] == "complete"
+    output = config.job_root / child["id"] / "output"
+    assert (output/"translated.contract.json").read_bytes() == raw
+    metadata = json.loads((output/"subtitles.metadata.json").read_text())
+    assert metadata["offline_render_receipt"]["input_contract_sha256"] == sha(raw)
+    child2 = runner.submit(spec, None, snapshot=(raw,None,parent,None))
+    runner.cancel(child2["id"])
+    runner._run(child2["id"])
+    assert runner.get(child2["id"])["state"] == "cancelled"
+    child3 = runner.submit(spec, None, snapshot=(raw,None,parent,None))
+    def forged(job_id, args, stage, progress):
+        command(job_id,args,stage,progress)
+        (config.job_root/job_id/"output/subtitles.en.srt").write_text("forged")
+    monkeypatch.setattr(runner,"_command",forged)
+    runner._run(child3["id"])
+    assert runner.get(child3["id"])["state"] == "failed"
+    runner.executor.shutdown()
+
+
+def test_offline_receipt_rejects_changed_missing_or_unexpected_observations(tmp_path):
+    from nvidia_transcribe import cli, presentation
+    from nvidia_transcribe.studio_review import sha, verify_offline_delivery
+
+    output = tmp_path / "output"
+    output.mkdir()
+    raw = json.dumps({"source_language": "en", "target_language": "en",
+        "source": {"duration_s": 5, "fingerprint_sha256": "a" * 64},
+        "utterances": [{"id": "u1", "source_text": "Hello", "translated_text": "Hello",
+                        "source_start": 1, "source_end": 3}]}).encode()
+    (output / "translated.contract.json").write_bytes(raw)
+    observed = {"schema": presentation.SCHEMA, "media_fingerprint_sha256": "a" * 64,
+                "duration_s": 5, "frame_size": [1920, 1080], "active_picture": None,
+                "samples": [], "known_scene_boundaries_s": [], "status": "sampled",
+                "caption_status": "unknown"}
+    obs_path = output / "presentation.observations.json"
+    original = json.dumps(observed).encode()
+    obs_path.write_bytes(original)
+    binding = {"contract_sha256": sha(raw), "observations_sha256": sha(original)}
+    assert cli.main(["generate-subtitles", "--re-render", "--output-dir", str(output)]) == 0
+    assert verify_offline_delivery(tmp_path, binding, ["srt", "ass"])["observations_sha256"] == sha(original)
+    # A different, still source-admissible observation must not be accepted
+    # by comparing only the two retained digest fields.
+    observed["known_scene_boundaries_s"] = [2.5]
+    obs_path.write_text(json.dumps(observed))
+    with pytest.raises(ValueError, match="Offline presentation snapshot changed"):
+        verify_offline_delivery(tmp_path, binding, ["srt", "ass"])
+    obs_path.unlink()
+    with pytest.raises(ValueError, match="Offline presentation snapshot changed"):
+        verify_offline_delivery(tmp_path, binding, ["srt", "ass"])
+    obs_path.write_bytes(original)
+    with pytest.raises(ValueError, match="Offline presentation snapshot changed"):
+        verify_offline_delivery(tmp_path, {**binding, "observations_sha256": None}, ["srt", "ass"])
+    assert verify_offline_delivery(tmp_path, binding, ["srt", "ass"])["input_contract_sha256"] == sha(raw)

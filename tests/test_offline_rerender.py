@@ -169,3 +169,19 @@ def test_retained_scene_constraints_are_independent_of_layout_and_format(
         else:
             assert result["subtitles"][count] == 0
             assert result[key] == [] and fmt not in result["files"]
+
+
+def test_public_offline_cli_does_not_resolve_model_registry(tmp_path, monkeypatch, prohibit_inference):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Offline CLI accessed model registry or lifecycle")
+    monkeypatch.setattr(cli, "load_model_resources", forbidden)
+    monkeypatch.setattr(cli, "ModelLifecycle", forbidden)
+    path = tmp_path / "translated.contract.json"
+    raw = json.dumps({"source":{"duration_s":5}, "source_language":"en", "target_language":"en",
+        "utterances":[{"id":"u1","source_text":"Hello","translated_text":"Hello",
+                       "source_start":1,"source_end":3}]}).encode()
+    path.write_bytes(raw)
+    assert cli.main(["generate-subtitles","--re-render","--output-dir",str(tmp_path)]) == 0
+    meta = json.loads((tmp_path / "subtitles.metadata.json").read_text())
+    assert meta["offline_render_receipt"]["input_contract_sha256"] == meta["offline_render_receipt"]["output_contract_sha256"]
+    assert path.read_bytes() == raw and not prohibit_inference

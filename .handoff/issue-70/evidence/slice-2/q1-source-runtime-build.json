@@ -1,0 +1,77 @@
+{
+  "schema": "nemovox-70-slice2-q1/v1",
+  "observed_at_utc": "2026-12-08T23:09:09Z",
+  "repo_id": "fvanevski/nemovox",
+  "issue_number": 70,
+  "parent_issue": 64,
+  "slice": 2,
+  "branch": "issue/70",
+  "existing_pr": 74,
+  "accepted_prior_head": "265e2135a7f8eed376aa85b713994b18725ade46",
+  "control_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+  "executed_commit": "c463d1ec902c6e0f298b2c7f33ac2630ac9416a5",
+  "executed_tree": "6da05bff77ff0c9d51f37e872f72e02adea7400b",
+  "instruction_path": ".handoff/issue-70/slice-2.md",
+  "instruction_blob": "53e73eeb0d4e010f7ced468261c374f3d0b9f644",
+  "harness": "Antigravity CLI (build-equivalent bounded host integration and qualification)",
+  "source_mutation": false,
+  "runtime": {
+    "python_version": "3.13.15",
+    "fastapi_version": "0.165.0",
+    "uvicorn_version": "0.54.0",
+    "candidate_imports_verified": true,
+    "renderer_sha256": "dbc2500823453c19a2564f63bb8ca866df1870e9912a5e05062c55e066f09135",
+    "ffmpeg_version": "N-129528-gc707d0ca31",
+    "font_matched": "DejaVu Sans Book (version 155320)",
+    "browser_version": "158.0.8127.107",
+    "candidate_listener_port": 18766,
+    "port_note": "Default 8766 was already listening on loopback; selected free loopback port 18766 per T3."
+  },
+  "frontend_build": {
+    "npm_ci_exit": 0,
+    "npm_run_build_exit": 0,
+    "asset_count": 10,
+    "assets": {
+      "assets/default-jVcJgvWm.woff2": {
+        "bytes": 145972,
+        "sha256": "886929903707c5bb28b07cd2eed69921b3d5ef5c49c73a0dd1e187ebf6546a4c"
+      },
+      "assets/index-B0HrILqw.css": {
+        "bytes": 27281,
+        "sha256": "597797f954f89fe484c5a549d6b3de015d6294f69421feb4ae62e9fdfac771cf"
+      },
+      "assets/index-YnXpnAgj.js": {
+        "bytes": 472413,
+        "sha256": "6c074a807b2e89db3ac6492be88f03bd085cb724f3ffccb9ba99b986bca8c153"
+      },
+      "assets/jassub-CAYHaGE0.js": {
+        "bytes": 13422,
+        "sha256": "d22d5b6a85955643f4f6ae4b18a36d7ac5a2f75be60ab11b10358ba5bac891f8"
+      },
+      "assets/jassub-worker-BSmmQch0.js": {
+        "bytes": 80424,
+        "sha256": "ef9e38e7b4cdd7eb13eb6be40319048bef00c8225c263525c47d0f93962c0a21"
+      },
+      "assets/jassub-worker-C9aQ8Z6U.wasm": {
+        "bytes": 2054361,
+        "sha256": "314197e1d0ea9baca8b8605247f02a61789fd835c700c2d426de2d872829d3ab"
+      },
+      "assets/jassub-worker-modern-BUW0J9we.js": {
+        "bytes": 83152,
+        "sha256": "46707ef34e97e49282c80bd079206514b7cb1700ba90340d9817767e259f8059"
+      },
+      "assets/jassub-worker-modern-D8ggd1vm.wasm": {
+        "bytes": 2198354,
+        "sha256": "8707827c9063ba67742a3d85e6b6062e55aee9ac01395831b5c94d1b12d0f612"
+      },
+      "assets/worker-BWunBCmv.js": {
+        "bytes": 90381,
+        "sha256": "d70d7e0e82e8e128295702de97c6eda7a18d8726c9f8778eeb59e4f2e807184b"
+      },
+      "index.html": {
+        "bytes": 829,
+        "sha256": "19cfcceccbaefde25d25283a2cfa7a204559ac3b50dc72b1884ae9e9877ff357"
+      }
+    }
+  }
+}

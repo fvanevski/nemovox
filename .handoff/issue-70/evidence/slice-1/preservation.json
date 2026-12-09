@@ -1,0 +1,43 @@
+{
+  "schema": "nemovox-70-slice1-preservation/v1",
+  "observed_at_utc": "2026-12-08T21:52:52Z",
+  "owner_checkout_head_unchanged": true,
+  "owner_checkout_head": "054831f4610cd2080c4039530d3658fab74537a9",
+  "owner_checkout_untracked_preserved": true,
+  "studio_service_pid_and_state_unchanged": true,
+  "studio_job_count_before": 36,
+  "studio_job_count_after": 36,
+  "studio_job_ids_sha256_unchanged": true,
+  "studio_job_ids_sha256": "ee10b99a596c7ee3166b716ecc9ffd4027bc7478a6830b8b0e8b27d704483a73",
+  "web_dist_index_sha256_unchanged": true,
+  "web_dist_index_sha256": "0a488d798a8d6692ee62a5dbcb32a54afc91bda67f1f18f58724debaf34dbbac",
+  "model_resources_local_sha256_unchanged": true,
+  "model_resources_local_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+  "frozen_originals_recheck": {
+    "fr-65": {
+      "files_checked": 7,
+      "all_sha256_unchanged": true
+    },
+    "ja-65": {
+      "files_checked": 7,
+      "all_sha256_unchanged": true
+    },
+    "fr-67": {
+      "files_checked": 6,
+      "all_sha256_unchanged": true
+    },
+    "zh-65": {
+      "files_checked": 7,
+      "all_sha256_unchanged": true
+    },
+    "zh-long-retained": {
+      "files_checked": 7,
+      "all_sha256_unchanged": true
+    }
+  },
+  "all_originals_unchanged": true,
+  "inference_executed": false,
+  "owned_unit_acquisitions": 0,
+  "studio_post_mutations": 0,
+  "gpu_after_snapshot": "NVIDIA GeForce RTX 5090, 620.85.02, 32607 MiB, 3110 MiB, 29017 MiB, 4 %"
+}

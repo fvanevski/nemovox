@@ -1,0 +1,788 @@
+{
+  "schema": "nemovox-70-slice2-q5/v1",
+  "observed_at_utc": "2026-12-08T23:09:09Z",
+  "renderer_sha256": "dbc2500823453c19a2564f63bb8ca866df1870e9912a5e05062c55e066f09135",
+  "treatment_parameters": {
+    "target_cps": 16.0,
+    "min_display_s": 1.4
+  },
+  "disposition": "NONPROMOTE_DEFER",
+  "gate_passed": false,
+  "any_target_10pct_reduction": true,
+  "gate_failures": [
+    "ja-65/ass: high_simultaneous_pressure_seconds increased 0.32 -> 0.52",
+    "zh-65/ass: under_1s increased 1 -> 2",
+    "zh-long-retained: ass_placement_conflict_cues increased 10 -> 15",
+    "zh-long-retained/srt: extreme constituent onset shift increased >0.1s (1.160 -> 1.360)",
+    "zh-long-retained/ass: extreme constituent onset shift increased >0.1s (1.160 -> 1.360)"
+  ],
+  "pooled": {
+    "above_25_cps": {
+      "baseline": 31,
+      "treatment": 31,
+      "delta": 0,
+      "reduction_pct": 0.0
+    },
+    "under_1s": {
+      "baseline": 43,
+      "treatment": 44,
+      "delta": 1,
+      "reduction_pct": -2.33
+    },
+    "high_simultaneous_pressure_seconds": {
+      "baseline": 3.24,
+      "treatment": 0.52,
+      "delta": -2.72,
+      "reduction_pct": 83.95
+    }
+  },
+  "cases": {
+    "fr-65": {
+      "contract_sha256": "c5e1e660402a12543e7f8b72bd7289d5fcddc2eb03f20f80ad47b3e777cc58ad",
+      "baseline_config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+      "treatment_config_sha256": "29e9e0339bd581e5ef61628fd118b6ab41ad404674e2d5717738dc224082be3e",
+      "baseline_stats": {
+        "total_input_utterances": 12,
+        "renderable_cues": 14,
+        "srt_displayed_cues": 14,
+        "srt_unrenderable_cues": 0,
+        "ass_sequential_overlap_cues": 1,
+        "ass_displayed_cues": 14,
+        "ass_lane_1_top_cues": 1,
+        "ass_overflow_cues": 0,
+        "unrenderable_cues": 0,
+        "conflict_cues": 5,
+        "ass_placement_conflict_cues": 0
+      },
+      "treatment_stats": {
+        "total_input_utterances": 12,
+        "renderable_cues": 14,
+        "srt_displayed_cues": 14,
+        "srt_unrenderable_cues": 0,
+        "ass_sequential_overlap_cues": 1,
+        "ass_displayed_cues": 14,
+        "ass_lane_1_top_cues": 1,
+        "ass_overflow_cues": 0,
+        "unrenderable_cues": 0,
+        "conflict_cues": 7,
+        "ass_placement_conflict_cues": 0
+      },
+      "formats": {
+        "srt": {
+          "baseline_sha256": "948627953bc644a19ac813b2668ad9595f5edf7543ef2e0c00bd47bf715b9711",
+          "treatment_sha256": "e83466057b0a7c9bbc345bd934f797ee7ce2cdfead2bfbbc823950b2de37bf19",
+          "bytes_changed": true,
+          "above_20_cps": [
+            2,
+            2
+          ],
+          "above_22_cps": [
+            2,
+            2
+          ],
+          "above_25_cps": [
+            0,
+            0
+          ],
+          "under_1s": [
+            0,
+            0
+          ],
+          "under_1_2s": [
+            1,
+            1
+          ],
+          "high_simultaneous_pressure_seconds": [
+            0.0,
+            0.0
+          ],
+          "max_cps": [
+            23.08,
+            23.08
+          ],
+          "median_cps": [
+            16.54,
+            15.98
+          ]
+        },
+        "ass": {
+          "baseline_sha256": "610c1771c7b6c9394a64b7dce0f55811f2a901952e1f5c2a9ba2399f4cd7cd15",
+          "treatment_sha256": "424d16b29789959b570a46e2fb7d631086d093001a25494573da805c92c0204d",
+          "bytes_changed": true,
+          "above_20_cps": [
+            1,
+            1
+          ],
+          "above_22_cps": [
+            1,
+            1
+          ],
+          "above_25_cps": [
+            0,
+            0
+          ],
+          "under_1s": [
+            0,
+            0
+          ],
+          "under_1_2s": [
+            1,
+            1
+          ],
+          "high_simultaneous_pressure_seconds": [
+            0.0,
+            0.0
+          ],
+          "max_cps": [
+            22.94,
+            22.94
+          ],
+          "median_cps": [
+            16.54,
+            15.98
+          ]
+        }
+      },
+      "lineage": {
+        "srt": {
+          "extreme_constituent_onset_shift_s": [
+            2.83,
+            2.82
+          ],
+          "extreme_allocation_onset_shift_s": [
+            0.0024,
+            0.0031
+          ]
+        },
+        "ass": {
+          "extreme_constituent_onset_shift_s": [
+            2.83,
+            2.82
+          ],
+          "extreme_allocation_onset_shift_s": [
+            0.0024,
+            0.0031
+          ]
+        }
+      }
+    },
+    "ja-65": {
+      "contract_sha256": "d8a3d60e51efe5fcfaec1cc8142aee79411044e533d7f660a4533da74e66e132",
+      "baseline_config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+      "treatment_config_sha256": "29e9e0339bd581e5ef61628fd118b6ab41ad404674e2d5717738dc224082be3e",
+      "baseline_stats": {
+        "total_input_utterances": 68,
+        "renderable_cues": 70,
+        "srt_displayed_cues": 70,
+        "srt_unrenderable_cues": 0,
+        "ass_sequential_overlap_cues": 4,
+        "ass_displayed_cues": 70,
+        "ass_lane_1_top_cues": 4,
+        "ass_overflow_cues": 0,
+        "unrenderable_cues": 0,
+        "conflict_cues": 21,
+        "ass_placement_conflict_cues": 0
+      },
+      "treatment_stats": {
+        "total_input_utterances": 68,
+        "renderable_cues": 70,
+        "srt_displayed_cues": 70,
+        "srt_unrenderable_cues": 0,
+        "ass_sequential_overlap_cues": 7,
+        "ass_displayed_cues": 70,
+        "ass_lane_1_top_cues": 7,
+        "ass_overflow_cues": 0,
+        "unrenderable_cues": 0,
+        "conflict_cues": 34,
+        "ass_placement_conflict_cues": 0
+      },
+      "formats": {
+        "srt": {
+          "baseline_sha256": "29c18dbe8d6e45e37211301f1b71fba6d1fd4a33c543658f98dda0eeaaa108b4",
+          "treatment_sha256": "2a24223daf6c064c361bca27cd1488528846773923d60816bd5e81607f0173ac",
+          "bytes_changed": true,
+          "above_20_cps": [
+            11,
+            11
+          ],
+          "above_22_cps": [
+            6,
+            6
+          ],
+          "above_25_cps": [
+            4,
+            4
+          ],
+          "under_1s": [
+            4,
+            4
+          ],
+          "under_1_2s": [
+            5,
+            5
+          ],
+          "high_simultaneous_pressure_seconds": [
+            0.0,
+            0.0
+          ],
+          "max_cps": [
+            27.27,
+            27.27
+          ],
+          "median_cps": [
+            16.4,
+            16.0
+          ]
+        },
+        "ass": {
+          "baseline_sha256": "c6e0951321f5c27837e08de70544b074b6fe5fb33f9645ca72843b3a05fae747",
+          "treatment_sha256": "20c9677e197d5582c82256b0320d9c099fd902d08b48cc4e83e7cdd87172597c",
+          "bytes_changed": true,
+          "above_20_cps": [
+            10,
+            10
+          ],
+          "above_22_cps": [
+            5,
+            5
+          ],
+          "above_25_cps": [
+            4,
+            4
+          ],
+          "under_1s": [
+            2,
+            2
+          ],
+          "under_1_2s": [
+            3,
+            3
+          ],
+          "high_simultaneous_pressure_seconds": [
+            0.32,
+            0.52
+          ],
+          "max_cps": [
+            27.27,
+            27.27
+          ],
+          "median_cps": [
+            16.4,
+            15.98
+          ]
+        }
+      },
+      "lineage": {
+        "srt": {
+          "extreme_constituent_onset_shift_s": [
+            2.13,
+            2.14
+          ],
+          "extreme_allocation_onset_shift_s": [
+            0.0017,
+            0.0037
+          ]
+        },
+        "ass": {
+          "extreme_constituent_onset_shift_s": [
+            2.13,
+            2.14
+          ],
+          "extreme_allocation_onset_shift_s": [
+            0.0017,
+            0.0037
+          ]
+        }
+      }
+    },
+    "fr-67": {
+      "contract_sha256": "4ca002071914195c612d49953d2c24385b180749d4a1bde4add7521ebad7711c",
+      "baseline_config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+      "treatment_config_sha256": "29e9e0339bd581e5ef61628fd118b6ab41ad404674e2d5717738dc224082be3e",
+      "baseline_stats": {
+        "total_input_utterances": 12,
+        "renderable_cues": 14,
+        "srt_displayed_cues": 14,
+        "srt_unrenderable_cues": 0,
+        "ass_sequential_overlap_cues": 1,
+        "ass_displayed_cues": 14,
+        "ass_lane_1_top_cues": 1,
+        "ass_overflow_cues": 0,
+        "unrenderable_cues": 0,
+        "conflict_cues": 5,
+        "ass_placement_conflict_cues": 0
+      },
+      "treatment_stats": {
+        "total_input_utterances": 12,
+        "renderable_cues": 14,
+        "srt_displayed_cues": 14,
+        "srt_unrenderable_cues": 0,
+        "ass_sequential_overlap_cues": 1,
+        "ass_displayed_cues": 14,
+        "ass_lane_1_top_cues": 1,
+        "ass_overflow_cues": 0,
+        "unrenderable_cues": 0,
+        "conflict_cues": 8,
+        "ass_placement_conflict_cues": 0
+      },
+      "formats": {
+        "srt": {
+          "baseline_sha256": "5555f6831e473f4e9cd9c1093946086342ef9dd2225198f60e45791972a57a43",
+          "treatment_sha256": "4f150b3909fe773a9dfe2066a5a518f6e2f629fea4d2532c381ab32f6b4509f0",
+          "bytes_changed": true,
+          "above_20_cps": [
+            3,
+            3
+          ],
+          "above_22_cps": [
+            2,
+            2
+          ],
+          "above_25_cps": [
+            0,
+            0
+          ],
+          "under_1s": [
+            0,
+            0
+          ],
+          "under_1_2s": [
+            1,
+            1
+          ],
+          "high_simultaneous_pressure_seconds": [
+            0.0,
+            0.0
+          ],
+          "max_cps": [
+            23.08,
+            23.08
+          ],
+          "median_cps": [
+            17.05,
+            16.13
+          ]
+        },
+        "ass": {
+          "baseline_sha256": "c956e6075f25dd49bc301d160dffc3853364cc5263ffc63fe01d8f11abc38f1e",
+          "treatment_sha256": "f13f919c292d1b0b4cbca0dee476138300881be0f5dcf7160a94ea7fdd13c539",
+          "bytes_changed": true,
+          "above_20_cps": [
+            2,
+            2
+          ],
+          "above_22_cps": [
+            1,
+            1
+          ],
+          "above_25_cps": [
+            0,
+            0
+          ],
+          "under_1s": [
+            0,
+            0
+          ],
+          "under_1_2s": [
+            1,
+            1
+          ],
+          "high_simultaneous_pressure_seconds": [
+            0.0,
+            0.0
+          ],
+          "max_cps": [
+            22.94,
+            22.94
+          ],
+          "median_cps": [
+            17.05,
+            15.98
+          ]
+        }
+      },
+      "lineage": {
+        "srt": {
+          "extreme_constituent_onset_shift_s": [
+            2.76,
+            2.76
+          ],
+          "extreme_allocation_onset_shift_s": [
+            0.005,
+            0.005
+          ]
+        },
+        "ass": {
+          "extreme_constituent_onset_shift_s": [
+            2.76,
+            2.76
+          ],
+          "extreme_allocation_onset_shift_s": [
+            0.005,
+            0.005
+          ]
+        }
+      }
+    },
+    "zh-65": {
+      "contract_sha256": "e3da8a3c60e1f35766f2c80713ed3281a1e5bd0c8b754ad1c46ae1d2503568dd",
+      "baseline_config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+      "treatment_config_sha256": "29e9e0339bd581e5ef61628fd118b6ab41ad404674e2d5717738dc224082be3e",
+      "baseline_stats": {
+        "total_input_utterances": 24,
+        "renderable_cues": 26,
+        "srt_displayed_cues": 26,
+        "srt_unrenderable_cues": 0,
+        "ass_sequential_overlap_cues": 2,
+        "ass_displayed_cues": 26,
+        "ass_lane_1_top_cues": 2,
+        "ass_overflow_cues": 0,
+        "unrenderable_cues": 0,
+        "conflict_cues": 7,
+        "ass_placement_conflict_cues": 0
+      },
+      "treatment_stats": {
+        "total_input_utterances": 24,
+        "renderable_cues": 26,
+        "srt_displayed_cues": 26,
+        "srt_unrenderable_cues": 0,
+        "ass_sequential_overlap_cues": 4,
+        "ass_displayed_cues": 26,
+        "ass_lane_1_top_cues": 3,
+        "ass_overflow_cues": 0,
+        "unrenderable_cues": 0,
+        "conflict_cues": 11,
+        "ass_placement_conflict_cues": 0
+      },
+      "formats": {
+        "srt": {
+          "baseline_sha256": "b0e1a773790e38dd95ac2a9cc1c293d28b5e75206de1e630177cd0dd7c536a53",
+          "treatment_sha256": "fc4f7cd520f2fe2d5825f0f5b299649a754a2fb47e029b7f1357ccefa71c10b3",
+          "bytes_changed": true,
+          "above_20_cps": [
+            3,
+            3
+          ],
+          "above_22_cps": [
+            2,
+            2
+          ],
+          "above_25_cps": [
+            2,
+            2
+          ],
+          "under_1s": [
+            2,
+            2
+          ],
+          "under_1_2s": [
+            3,
+            3
+          ],
+          "high_simultaneous_pressure_seconds": [
+            0.0,
+            0.0
+          ],
+          "max_cps": [
+            42.53,
+            42.53
+          ],
+          "median_cps": [
+            15.92,
+            15.5
+          ]
+        },
+        "ass": {
+          "baseline_sha256": "7d461c9a92c1e8099699d684e6084f53090722950aed670cfc21d0766f169298",
+          "treatment_sha256": "0f70d7760c30a0b927c20764abc5c2383308e5bc55dd0895349954c1a84fa790",
+          "bytes_changed": true,
+          "above_20_cps": [
+            3,
+            3
+          ],
+          "above_22_cps": [
+            2,
+            2
+          ],
+          "above_25_cps": [
+            2,
+            2
+          ],
+          "under_1s": [
+            1,
+            2
+          ],
+          "under_1_2s": [
+            1,
+            2
+          ],
+          "high_simultaneous_pressure_seconds": [
+            0.4,
+            0.0
+          ],
+          "max_cps": [
+            42.53,
+            42.53
+          ],
+          "median_cps": [
+            15.41,
+            14.28
+          ]
+        }
+      },
+      "lineage": {
+        "srt": {
+          "extreme_constituent_onset_shift_s": [
+            2.31,
+            2.32
+          ],
+          "extreme_allocation_onset_shift_s": [
+            0.0008,
+            0.0028
+          ]
+        },
+        "ass": {
+          "extreme_constituent_onset_shift_s": [
+            2.31,
+            2.32
+          ],
+          "extreme_allocation_onset_shift_s": [
+            0.0008,
+            0.0028
+          ]
+        }
+      }
+    },
+    "zh-long-retained": {
+      "contract_sha256": "6c4e660a4dc148174cab0be70516115705e9455d8d52c2431e1728a06573bcee",
+      "baseline_config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+      "treatment_config_sha256": "29e9e0339bd581e5ef61628fd118b6ab41ad404674e2d5717738dc224082be3e",
+      "baseline_stats": {
+        "total_input_utterances": 425,
+        "renderable_cues": 407,
+        "srt_displayed_cues": 407,
+        "srt_unrenderable_cues": 0,
+        "ass_sequential_overlap_cues": 12,
+        "ass_displayed_cues": 407,
+        "ass_lane_1_top_cues": 11,
+        "ass_overflow_cues": 0,
+        "unrenderable_cues": 0,
+        "conflict_cues": 120,
+        "ass_placement_conflict_cues": 10
+      },
+      "treatment_stats": {
+        "total_input_utterances": 425,
+        "renderable_cues": 405,
+        "srt_displayed_cues": 405,
+        "srt_unrenderable_cues": 0,
+        "ass_sequential_overlap_cues": 17,
+        "ass_displayed_cues": 405,
+        "ass_lane_1_top_cues": 14,
+        "ass_overflow_cues": 0,
+        "unrenderable_cues": 0,
+        "conflict_cues": 173,
+        "ass_placement_conflict_cues": 15
+      },
+      "formats": {
+        "srt": {
+          "baseline_sha256": "d1e6da52cd73937de57047ad38ecfc39dae919d72a01e49fee6768c6945e1d47",
+          "treatment_sha256": "35a7505994747021b5784c2f0e2d0813383447bc11e1dc2e9056838408776b02",
+          "bytes_changed": true,
+          "above_20_cps": [
+            40,
+            39
+          ],
+          "above_22_cps": [
+            25,
+            25
+          ],
+          "above_25_cps": [
+            11,
+            11
+          ],
+          "under_1s": [
+            18,
+            18
+          ],
+          "under_1_2s": [
+            42,
+            42
+          ],
+          "high_simultaneous_pressure_seconds": [
+            1.26,
+            0.0
+          ],
+          "max_cps": [
+            34.36,
+            34.36
+          ],
+          "median_cps": [
+            16.43,
+            15.71
+          ]
+        },
+        "ass": {
+          "baseline_sha256": "bdd05a2b70a8f0fb299bdb7a8166532c01f6e03e7d84a0d9940c0ba80ca8b806",
+          "treatment_sha256": "9d345137adef299400a84fbe37dc354ae11fed7ea26b4561720c7ed88def5970",
+          "bytes_changed": true,
+          "above_20_cps": [
+            36,
+            34
+          ],
+          "above_22_cps": [
+            21,
+            20
+          ],
+          "above_25_cps": [
+            8,
+            8
+          ],
+          "under_1s": [
+            16,
+            16
+          ],
+          "under_1_2s": [
+            38,
+            38
+          ],
+          "high_simultaneous_pressure_seconds": [
+            1.26,
+            0.0
+          ],
+          "max_cps": [
+            34.36,
+            34.36
+          ],
+          "median_cps": [
+            16.43,
+            15.71
+          ]
+        }
+      },
+      "lineage": {
+        "srt": {
+          "extreme_constituent_onset_shift_s": [
+            1.16,
+            1.36
+          ],
+          "extreme_allocation_onset_shift_s": [
+            0.0049,
+            0.0049
+          ]
+        },
+        "ass": {
+          "extreme_constituent_onset_shift_s": [
+            1.16,
+            1.36
+          ],
+          "extreme_allocation_onset_shift_s": [
+            0.0049,
+            0.0049
+          ]
+        }
+      }
+    }
+  },
+  "paired_frames": [
+    {
+      "label": "pair_01_dense_overlap_ja65",
+      "alias": "ja-65",
+      "time_s": 1.04,
+      "size": [
+        1920,
+        1080
+      ],
+      "baseline_bbox": [
+        654,
+        525,
+        1268,
+        697
+      ],
+      "treatment_bbox": [
+        654,
+        525,
+        1268,
+        697
+      ],
+      "treatment_clipped": false,
+      "baseline_png_sha256": "2e71f77efa4a4a773860d323f303cefd54197dd7720a7df6628d2f8112f3d5e6",
+      "treatment_png_sha256": "2e71f77efa4a4a773860d323f303cefd54197dd7720a7df6628d2f8112f3d5e6",
+      "png_identical": true
+    },
+    {
+      "label": "pair_02_ultrawide_zh65",
+      "alias": "zh-65",
+      "time_s": 3.685,
+      "size": [
+        1920,
+        806
+      ],
+      "baseline_bbox": [
+        636,
+        594,
+        1282,
+        670
+      ],
+      "treatment_bbox": [
+        636,
+        594,
+        1282,
+        670
+      ],
+      "treatment_clipped": false,
+      "baseline_png_sha256": "3644b722cf3488f1d772b0df290be12f41b46f678b7c6431c0813ae8dcd63d99",
+      "treatment_png_sha256": "3644b722cf3488f1d772b0df290be12f41b46f678b7c6431c0813ae8dcd63d99",
+      "png_identical": true
+    },
+    {
+      "label": "pair_03_letterbox_zhlong",
+      "alias": "zh-long-retained",
+      "time_s": 1.96,
+      "size": [
+        1920,
+        1080
+      ],
+      "baseline_bbox": [
+        562,
+        1010,
+        1359,
+        1054
+      ],
+      "treatment_bbox": [
+        562,
+        1010,
+        1359,
+        1054
+      ],
+      "treatment_clipped": false,
+      "baseline_png_sha256": "13a1e7756e1f21e90967c0e6ddcf3fc4fdb11ca62a98aad5499d76423340f376",
+      "treatment_png_sha256": "13a1e7756e1f21e90967c0e6ddcf3fc4fdb11ca62a98aad5499d76423340f376",
+      "png_identical": true
+    },
+    {
+      "label": "pair_04_placement_conflict_zhlong",
+      "alias": "zh-long-retained",
+      "time_s": 5.415,
+      "size": [
+        1920,
+        1080
+      ],
+      "baseline_bbox": [
+        830,
+        1008,
+        1088,
+        1052
+      ],
+      "treatment_bbox": [
+        830,
+        1008,
+        1088,
+        1052
+      ],
+      "treatment_clipped": false,
+      "baseline_png_sha256": "db14e7f5ac62ee10471713fd6d00bebe0660140548620fadbc23d9da31d86498",
+      "treatment_png_sha256": "db14e7f5ac62ee10471713fd6d00bebe0660140548620fadbc23d9da31d86498",
+      "png_identical": true
+    }
+  ]
+}

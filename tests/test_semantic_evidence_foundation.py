@@ -162,6 +162,15 @@ def test_foundation_export_from_real_native_contract_and_fake_transports(tmp_pat
     assert len(client.calls) == calls
     report = json.loads((output / "decision-evidence.json").read_text())
     assert report["comparison"]["decision_count"] == 1
+    from nvidia_transcribe.studio_review import review_page
+    page = review_page(contract, json.loads(progress.read_text()), offset=0, limit=1)
+    assert page["state"] == "validated" and page["decision_count"] == 1
+    projected, = page["items"]
+    original, = report["comparison"]["decisions"]
+    assert projected["allocation"] == original["allocation"]
+    assert projected["findings"] == original["findings"]
+    assert "native_diagnostics" not in projected and "messages" not in projected
+    assert page["next_offset"] is None
     assert report["occurrences"][0]["observed"]["machine_translated_text"] == rows[0]["machine_translated_text"]
     assert report["render"]["formats"]["srt"]["state"] == "physical_events_reconciled"
     assert report["mt"]["state"] == "validated_with_checkpoint"
@@ -176,3 +185,56 @@ def test_export_source_admission_rejects_wrong_commit(tmp_path, monkeypatch):
     monkeypatch.setattr(semantic_evidence.subprocess, "check_output", lambda *a, **kw: "2"*40)
     with pytest.raises(ValueError, match="Wrong foundation execution source"):
         semantic_evidence.admit_source(tmp_path, "1"*40)
+
+
+def test_studio_review_keeps_atomic_allocations_and_rejects_tampered_receipts(monkeypatch):
+    from nvidia_transcribe.studio_review import review_page
+    from nvidia_transcribe.recording_context import digest
+    # This fixture exercises the actual keyed native wire contract, not a
+    # complete MOSS source envelope; that admission is covered above.
+    monkeypatch.setattr("nvidia_transcribe.moss_recording.validate_moss_contract", lambda _: None)
+    contract, checkpoint = comparison_fixture(True)
+    contract["translation_review"] = {"review_policy":{"wire_protocol":"ninfer_messages"}}
+    page = review_page(contract, checkpoint, offset=0, limit=1)
+    item, = page["items"]
+    assert item["atomic"] and len(item["allocation"]) == 2
+    assert page["decision_count"] == 1 and page["total"] == 1 and page["next_offset"] is None
+    broken = deepcopy(checkpoint)
+    record = broken["records"]["batch"]["record"]
+    next(iter(record["requests"].values()))["response"] = []
+    broken["records"]["batch"]["sha256"] = digest(record)
+    with pytest.raises(ValueError, match="request digest mismatch"):
+        review_page(contract, broken, offset=0, limit=1)
+    assert review_page(contract, {"schema":"old"}, offset=0, limit=1)["state"] == "incompatible"
+
+
+@pytest.mark.parametrize("status,reason", [
+    ("review_deferred_comparative_preserved_machine_translation", None),
+    ("review_rejected_unresolved_source_preserved_machine_translation", "unresolved_source"),
+    ("unchanged", None),
+])
+def test_studio_uncompared_projection_preserves_observed_proposal_and_veto(monkeypatch, status, reason):
+    from nvidia_transcribe.studio_review import review_page
+    # Exercise the current replay and projection, without asserting that this
+    # minimal synthetic occurrence is a complete MOSS recording envelope.
+    monkeypatch.setattr("nvidia_transcribe.moss_recording.validate_moss_contract", lambda _: None)
+    contract, checkpoint = comparison_fixture(True)
+    contract["translation_review"] = {"review_policy": {"wire_protocol": "ninfer_messages"}}
+    proposal = "Primary." if status == "unchanged" else "Alternative."
+    row = {"id": "uncompared", "source_text": "Source.", "source_start": 8, "source_end": 9,
+           "machine_translated_text": "Primary.", "translated_text": "Primary.",
+           "translation_reviewed_text": proposal, "translation_review_status": status,
+           "translation_review_rejection_reason": reason, "translation_review_reason": "Private diagnostic"}
+    contract["utterances"].append(row)
+    page = review_page(contract, checkpoint, offset=1, limit=1)
+    item, = page["items"]
+    allocation, = item["allocation"]
+    assert item["owner"] == "uncompared" and not item["atomic"]
+    assert item["comparison_state"] != "compared" and not item["findings"]
+    assert "request_sha256" not in item and "replayed_choice" not in item and "reason" not in item
+    assert allocation["proposal"] == proposal and allocation["selected"] == "Primary."
+    assert allocation["rejection_reason"] == reason
+    assert "translation_review_reason" not in allocation
+    row["translation_reviewed_text"] = {"raw_request": "not permitted"}
+    with pytest.raises(ValueError, match="Invalid retained review projection"):
+        review_page(contract, checkpoint, offset=1, limit=1)

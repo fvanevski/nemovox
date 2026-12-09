@@ -1,0 +1,33 @@
+{
+  "schema": "nemovox-70-slice1-admission/v1",
+  "observed_at_utc": "2026-12-08T21:52:52Z",
+  "repo_id": "fvanevski/nemovox",
+  "issue_number": 70,
+  "parent_issue": 64,
+  "slice": 1,
+  "branch": "issue/70",
+  "control_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+  "control_tree": "a6b3167d1a005e085f8a464b84a7d0c89a733604",
+  "staged_commit": "270739b7e422f15c7b2ef92b570baeca223095ce",
+  "staged_tree": "73b8fefcb37b2bfa55a79ea81e9c6bf39d41e9ee",
+  "instruction_path": ".handoff/issue-70/slice-1.md",
+  "instruction_blob": "b30df7de893c74dea58f8eefffcdbb0f37fa52fe",
+  "diff_from_control": [
+    "A\t.handoff/issue-70/slice-1.md"
+  ],
+  "runtime": {
+    "python_version": "3.13.15",
+    "candidate_imports_verified": true,
+    "ffmpeg_version": "N-129528-gc707d0ca31",
+    "libass_filters_available": [
+      "ass",
+      "subtitles"
+    ],
+    "font_family": "DejaVu Sans",
+    "font_style": "Book",
+    "font_version": 155320,
+    "gpu_snapshot_before": "NVIDIA GeForce RTX 5090, driver 620.85.02, 32607 MiB total, 3254 MiB used, 28873 MiB free, 21% util",
+    "gpu_used_by_campaign": false
+  },
+  "harness_note": "Executed under Antigravity CLI (build-equivalent bounded host execution intent; kickoff header listed Codex CLI)."
+}

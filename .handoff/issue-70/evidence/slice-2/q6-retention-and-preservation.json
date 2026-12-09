@@ -1,0 +1,33 @@
+{
+  "schema": "nemovox-70-slice2-q6/v1",
+  "observed_at_utc": "2026-12-08T23:09:09Z",
+  "retention_and_upload": {
+    "retention_parent_status": 200,
+    "retention_parent_auto_delete": false,
+    "retention_parent_delete_auth": false,
+    "retention_child_status": 200,
+    "retention_child_auto_delete": false,
+    "retention_child_delete_auth": false,
+    "retention_queued_status": 200,
+    "retention_queued_auto_delete": false,
+    "upload_small_wav_status": 200,
+    "upload_overcap_status": 413,
+    "upload_overcap_not_stored": true,
+    "upload_invalid_ext_status": 422,
+    "upload_invalid_ext_not_stored": true
+  },
+  "preservation": {
+    "owner_head_unchanged": true,
+    "owner_status_unchanged": true,
+    "production_studio_pid_and_state_unchanged": true,
+    "production_studio_job_count_before": 36,
+    "production_studio_job_count_after": 36,
+    "production_studio_job_ids_sha256_unchanged": true,
+    "owner_web_dist_index_unchanged": true,
+    "model_resources_local_unchanged": true,
+    "slice1_archive_unchanged": true,
+    "candidate_listener_port_18766_released": true,
+    "inference_executed": false,
+    "owned_unit_acquisitions": 0
+  }
+}

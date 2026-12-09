@@ -34,3 +34,20 @@ describe("local mutation admission", () => {
     expect(calls[3].has("Content-Type")).toBe(false); // browser sets multipart boundary
   });
 });
+
+
+describe("retained review and offline delivery", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("binds review pagination and submits only explicit presentation settings with mutation admission", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({}), {status: 200}));
+    vi.stubGlobal("fetch", fetchMock);
+    await studio.review("job", 10, "receipt");
+    await studio.rerender("job", "a".repeat(64), {target_cps:16, formats:["ass"]});
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/jobs/job/review?offset=10&receipt=receipt");
+    const init = fetchMock.mock.calls[1][1]!;
+    expect(new Headers(init.headers).get("X-Nemovox-Request")).toBe("1");
+    expect(JSON.parse(String(init.body))).toEqual({contract_sha256:"a".repeat(64),
+      options:{target_cps:16,formats:["ass"]}});
+  });
+});

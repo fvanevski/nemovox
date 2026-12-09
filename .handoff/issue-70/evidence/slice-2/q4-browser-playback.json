@@ -1,0 +1,60 @@
+{
+  "schema": "nemovox-70-slice2-q4/v1",
+  "observed_at_utc": "2026-12-08T23:09:09Z",
+  "browser_version": "158.0.8127.107",
+  "served_scripts": [
+    "/assets/index-YnXpnAgj.js"
+  ],
+  "served_html_matches_candidate_build": true,
+  "console_errors_count": 0,
+  "page_errors_count": 0,
+  "ja_ass_playback": {
+    "video": {
+      "readyState": 3,
+      "videoWidth": 1920,
+      "videoHeight": 1080,
+      "duration": 240.03146,
+      "currentTime": 12.53,
+      "error": null,
+      "canPlayMkv": "maybe",
+      "canPlayMp4": "maybe"
+    },
+    "mode_pill": "ASS \u00b7 libass",
+    "canvases": [
+      {
+        "width": 689,
+        "height": 388,
+        "rect": [
+          689,
+          388
+        ],
+        "alphaSampleNonZero": 0
+      }
+    ],
+    "active_timeline_cues": 1,
+    "total_timeline_cues": 70
+  },
+  "ja_ass_visual_verification": "Real 1920x1080 MKV video decoded in Chromium (readyState=3, error=null); JASSUB canvas mounted and rendered visible white-outlined ASS subtitle text at t=12.53s alongside ASS timeline with Lane 1/2 badges.",
+  "ja_review_incompatible_visible": true,
+  "ja_srt_only_ui_rerender": {
+    "child_id": "1f4f87aa893644a2984cba2833cf879a",
+    "child_has_srt": true,
+    "child_has_ass": false,
+    "mode_pill": "SRT text cues",
+    "active_timeline_cues": 1,
+    "parent_ja_unchanged": true
+  },
+  "ja_ass_blocked_fallback": {
+    "mode_pill": "HTML text fallback",
+    "fallback_observed": true
+  },
+  "fr_review_ui": {
+    "validated_visible": true,
+    "decisions_8_visible": true,
+    "atomic_or_occurrence_cards_page1": 10,
+    "next_allocations_visible": true,
+    "page2_cards": 1,
+    "receipt_bound_next_request_observed": true,
+    "review_request_count": 2
+  }
+}

@@ -1,0 +1,351 @@
+{
+  "schema": "nemovox-70-slice1-cohort/v1",
+  "observed_at_utc": "2026-12-08T21:52:52Z",
+  "admitted_count": 5,
+  "cases": [
+    {
+      "alias": "fr-65",
+      "language": "fr",
+      "target_language": "en",
+      "occurrence_count": 12,
+      "origin_class": "accepted_62_final_deployed_cli_reused_65",
+      "producer_commit": "0cf08c862b368b6804918fda2300f6d0239f03e4",
+      "exposure": "previously_exposed_62_65",
+      "config_provenance": "current_default_diagnostic_config (CLI run; metadata confirms layout=auto, play_res=[1920,1080], font=DejaVu Sans)",
+      "config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+      "review_checkpoint_schema": "native-review-progress/v5",
+      "observations": {
+        "status": "no_video",
+        "caption_status": "unknown",
+        "frame_size": null,
+        "active_picture": null,
+        "video_stream_index": null,
+        "sample_count": 0,
+        "caption_frame_observation_count": 0
+      },
+      "media": {
+        "format_name": "wav",
+        "duration_s": 39.0,
+        "attested_content_sha256": "954cbeb0f59d0cad438e43f41c5faed8764b51a4b377b99db7b04c47a1f6cfdf",
+        "available_on_host": true,
+        "host_sha256_matched": true
+      },
+      "reused_foundation_available": true,
+      "input_file_digests": {
+        "translated.contract.json": {
+          "bytes": 344671,
+          "sha256": "c5e1e660402a12543e7f8b72bd7289d5fcddc2eb03f20f80ad47b3e777cc58ad"
+        },
+        "subtitles.metadata.json": {
+          "bytes": 228836,
+          "sha256": "bf7deaad3b3ff5d6984b7948201b1f56e3b229cd7563e58fb45b3bac26467733"
+        },
+        "presentation.observations.json": {
+          "bytes": 567,
+          "sha256": "ca9e6a5a319155217afca85ef1a848e4426c9eb36e6f17951dc6f3d74fff3c68"
+        },
+        "translation-review.checkpoint.json": {
+          "bytes": 366265,
+          "sha256": "e69eb5a7bebd1b8ed76c01551e38562797af1091909781c8f78f14f90b11c239"
+        },
+        "translation.checkpoint.json": {
+          "bytes": 48577,
+          "sha256": "ca11d0b0d27bf03401d9e3368db00d1d75eae9937d86db316211c2d6010700d5"
+        }
+      },
+      "format_digests": {
+        "srt": {
+          "bytes": 1080,
+          "sha256": "948627953bc644a19ac813b2668ad9595f5edf7543ef2e0c00bd47bf715b9711"
+        },
+        "ass": {
+          "bytes": 2416,
+          "sha256": "610c1771c7b6c9394a64b7dce0f55811f2a901952e1f5c2a9ba2399f4cd7cd15"
+        }
+      }
+    },
+    {
+      "alias": "ja-65",
+      "language": "ja",
+      "target_language": "en",
+      "occurrence_count": 68,
+      "origin_class": "accepted_62_final_deployed_studio_reused_65",
+      "producer_commit": "0cf08c862b368b6804918fda2300f6d0239f03e4",
+      "exposure": "previously_exposed_62_65",
+      "config_provenance": "recorded_studio_job_request (ass_layout=auto, ass_max_lanes=3, formats=[srt,ass]; SubtitleConfig defaults)",
+      "config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+      "review_checkpoint_schema": "native-review-progress/v5",
+      "observations": {
+        "status": "sampled",
+        "caption_status": "candidate_regions_observed",
+        "frame_size": [
+          1920,
+          1080
+        ],
+        "active_picture": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "video_stream_index": 1,
+        "sample_count": 24,
+        "caption_frame_observation_count": 64
+      },
+      "media": {
+        "format_name": "matroska,webm",
+        "duration_s": 240.03146,
+        "attested_content_sha256": "f9c73596d3c386928e4704657af4755f71ee592f3089da7bea41dbbb9e59be94",
+        "available_on_host": true,
+        "host_sha256_matched": true
+      },
+      "reused_foundation_available": true,
+      "input_file_digests": {
+        "translated.contract.json": {
+          "bytes": 1933570,
+          "sha256": "d8a3d60e51efe5fcfaec1cc8142aee79411044e533d7f660a4533da74e66e132"
+        },
+        "subtitles.metadata.json": {
+          "bytes": 579877,
+          "sha256": "a2d0958d6a51a5d0535124510e42db08df8a2f38ee1f2613e75bd50e34db2519"
+        },
+        "presentation.observations.json": {
+          "bytes": 30208,
+          "sha256": "3338c4c6c4f33d8104830f89de2467a20f1db8a78ca160d87e9e25367adfbbc9"
+        },
+        "translation-review.checkpoint.json": {
+          "bytes": 1721256,
+          "sha256": "d9d77db72608f436bd3749477063ff3d208990ac73e17b53e6f78bb1fc501ece"
+        },
+        "translation.checkpoint.json": {
+          "bytes": 287965,
+          "sha256": "5667b8fe63f907f6061d937b5e812943b9881a1a885d23543225c0525525b3c9"
+        }
+      },
+      "format_digests": {
+        "srt": {
+          "bytes": 4947,
+          "sha256": "29c18dbe8d6e45e37211301f1b71fba6d1fd4a33c543658f98dda0eeaaa108b4"
+        },
+        "ass": {
+          "bytes": 8243,
+          "sha256": "c6e0951321f5c27837e08de70544b074b6fe5fb33f9645ca72843b3a05fae747"
+        }
+      }
+    },
+    {
+      "alias": "fr-67",
+      "language": "fr",
+      "target_language": "en",
+      "occurrence_count": 12,
+      "origin_class": "current_main_67_ordinary_public_job",
+      "producer_commit": "054831f4610cd2080c4039530d3658fab74537a9",
+      "exposure": "previously_exposed_67_current_main",
+      "config_provenance": "current_default_diagnostic_config (CLI run on exact control main; metadata confirms layout=auto, play_res=[1920,1080], font=DejaVu Sans)",
+      "config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+      "review_checkpoint_schema": "native-review-progress/v6",
+      "observations": null,
+      "media": {
+        "format_name": "wav",
+        "duration_s": 39.0,
+        "attested_content_sha256": "954cbeb0f59d0cad438e43f41c5faed8764b51a4b377b99db7b04c47a1f6cfdf",
+        "available_on_host": true,
+        "host_sha256_matched": true
+      },
+      "reused_foundation_available": true,
+      "input_file_digests": {
+        "translated.contract.json": {
+          "bytes": 166630,
+          "sha256": "4ca002071914195c612d49953d2c24385b180749d4a1bde4add7521ebad7711c"
+        },
+        "subtitles.metadata.json": {
+          "bytes": 30694,
+          "sha256": "0f232b871d2f45dedc3c81a1ec4e0e271d9d4d8eb7eb9cd69b473b40ea01ee4d"
+        },
+        "translation-review.checkpoint.json": {
+          "bytes": 110266,
+          "sha256": "b703213a06ee8450fbbc74a01a2cbc261aaaf97728450d4bb74a004b14bad37e"
+        },
+        "translation.checkpoint.json": {
+          "bytes": 48569,
+          "sha256": "629367d548c9c9e26bc505669e093d55cc6ebeee51565b424a464db0e08b2557"
+        }
+      },
+      "format_digests": {
+        "srt": {
+          "bytes": 1094,
+          "sha256": "5555f6831e473f4e9cd9c1093946086342ef9dd2225198f60e45791972a57a43"
+        },
+        "ass": {
+          "bytes": 2430,
+          "sha256": "c956e6075f25dd49bc301d160dffc3853364cc5263ffc63fe01d8f11abc38f1e"
+        }
+      }
+    },
+    {
+      "alias": "zh-65",
+      "language": "zh",
+      "target_language": "en",
+      "occurrence_count": 24,
+      "origin_class": "historical_issue60_ordinary_ninfer_diagnostic_admitted_65",
+      "producer_commit": "historical_issue60_unknown_exact_sha",
+      "exposure": "previously_exposed_60_65",
+      "config_provenance": "recorded_studio_job_request (ass_layout=auto, ass_max_lanes=3, formats=[srt,ass]; SubtitleConfig defaults)",
+      "config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+      "review_checkpoint_schema": "native-review-progress/v5",
+      "observations": {
+        "status": "sampled",
+        "caption_status": "unknown",
+        "frame_size": [
+          1922,
+          806
+        ],
+        "active_picture": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "video_stream_index": 0,
+        "sample_count": 24,
+        "caption_frame_observation_count": 20
+      },
+      "media": {
+        "format_name": "matroska,webm",
+        "duration_s": 120.0,
+        "attested_content_sha256": "fd9b014c48cf5c47e78587dbea3fe808990f8bfcb4957c9c2aa97f838b10f8c4",
+        "available_on_host": true,
+        "host_sha256_matched": true
+      },
+      "reused_foundation_available": false,
+      "input_file_digests": {
+        "translated.contract.json": {
+          "bytes": 378133,
+          "sha256": "e3da8a3c60e1f35766f2c80713ed3281a1e5bd0c8b754ad1c46ae1d2503568dd"
+        },
+        "subtitles.metadata.json": {
+          "bytes": 166897,
+          "sha256": "da82faeefa0aea89f48b09346df2b957296a040726159cba6c1e6973dde7e6be"
+        },
+        "presentation.observations.json": {
+          "bytes": 14035,
+          "sha256": "029420d5063d50e07e7a683a948fcb010e5bea4baaf6afa5951b5496b57f5dce"
+        },
+        "translation-review.checkpoint.json": {
+          "bytes": 367017,
+          "sha256": "901d98c78b1b7938969d0491c1efdf3ab3269e79f5f0ef5035884c80d398661b"
+        },
+        "translation.checkpoint.json": {
+          "bytes": 78639,
+          "sha256": "0cd6370cdd2b6c3964d9ff85ec00d727b200cb131806d4840bdb3feb61eb9b77"
+        }
+      },
+      "format_digests": {
+        "srt": {
+          "bytes": 1752,
+          "sha256": "b0e1a773790e38dd95ac2a9cc1c293d28b5e75206de1e630177cd0dd7c536a53"
+        },
+        "ass": {
+          "bytes": 3556,
+          "sha256": "7d461c9a92c1e8099699d684e6084f53090722950aed670cfc21d0766f169298"
+        }
+      }
+    },
+    {
+      "alias": "zh-long-retained",
+      "language": "zh",
+      "target_language": "en",
+      "occurrence_count": 425,
+      "origin_class": "separately_retained_studio_full_episode_letterbox",
+      "producer_commit": "historical_studio_unknown_exact_sha",
+      "exposure": "unknown_not_independent",
+      "config_provenance": "recorded_studio_job_request (ass_layout=auto, ass_max_lanes=3, formats=[srt,ass]; SubtitleConfig defaults)",
+      "config_sha256": "cbf63c65c8ae23ec7373db1d3519e5781fad002428791c1df2bb7789896927c9",
+      "review_checkpoint_schema": "native-review-progress/v3",
+      "observations": {
+        "status": "sampled",
+        "caption_status": "unknown",
+        "frame_size": [
+          1920,
+          1080
+        ],
+        "active_picture": [
+          0.0,
+          0.12962962962962962,
+          1.0,
+          0.8703703703703703
+        ],
+        "video_stream_index": 0,
+        "sample_count": 24,
+        "caption_frame_observation_count": 24
+      },
+      "media": {
+        "format_name": "matroska,webm",
+        "duration_s": 1541.503,
+        "attested_content_sha256": "cf7fa8f758ab6e75ca8249bcd672826ea8fc359c5db0988e9d28e0c486ee02a0",
+        "available_on_host": true,
+        "host_sha256_matched": true
+      },
+      "reused_foundation_available": false,
+      "input_file_digests": {
+        "translated.contract.json": {
+          "bytes": 4487189,
+          "sha256": "6c4e660a4dc148174cab0be70516115705e9455d8d52c2431e1728a06573bcee"
+        },
+        "subtitles.metadata.json": {
+          "bytes": 1623197,
+          "sha256": "0da507eec34bf7e0abf8aa2cb546bf449ce1db2933d2d5e5bf7bdaa39d0545be"
+        },
+        "presentation.observations.json": {
+          "bytes": 16098,
+          "sha256": "802b006ba265b3a8cc493c8b9bdfb7579a2cb87ca4c87b50fed36f59f3a2db34"
+        },
+        "translation-review.checkpoint.json": {
+          "bytes": 7376523,
+          "sha256": "28df72051a6af7ab0bde0e09f104478de2ec03f74e7d7675ac49a04b3f9188d0"
+        },
+        "translation.checkpoint.json": {
+          "bytes": 106125,
+          "sha256": "43e66462940dc7c23a293efdf15523fb935c54f8479f95320824996a171a7711"
+        }
+      },
+      "format_digests": {
+        "srt": {
+          "bytes": 24871,
+          "sha256": "d1e6da52cd73937de57047ad38ecfc39dae919d72a01e49fee6768c6945e1d47"
+        },
+        "ass": {
+          "bytes": 40222,
+          "sha256": "bdd05a2b70a8f0fb299bdb7a8166532c01f6e03e7d84a0d9940c0ba80ca8b806"
+        }
+      }
+    }
+  ],
+  "deduplications_and_exclusions": [
+    {
+      "candidate": "studio_job_5cda134d64fa4552b849b0c4d0a85601",
+      "disposition": "deduplicated_with_ja-65",
+      "reason": "Identical translated.contract.json SHA-256 (d8a3d60e51ef...); retained as Studio API read-only job witness in T4."
+    },
+    {
+      "candidate": "issue67_recovered_original_fr",
+      "disposition": "excluded_from_primary_cohort",
+      "reason": "Historical recovery diagnostic on same FR media as fr-65/fr-67; current ordinary public job fr-67 preferred per T2."
+    },
+    {
+      "candidate": "issue69_s2_s3_zh_research_cases",
+      "disposition": "excluded_incompatible_no_physical_render",
+      "reason": "Issue #69 s2/s3 live directories contain review/replay checkpoints only, without translated.contract.json or physical subtitle render inputs."
+    },
+    {
+      "candidate": "legacy_nemotron_recording_contract_v1_jobs",
+      "disposition": "excluded_legacy_schema",
+      "reason": "Older nemotron-recording-contract/v1 runs excluded in favor of current nemovox-recording-contract/v1 recordings."
+    }
+  ],
+  "accepted_historical_anchors": {
+    "issue67_delivery_archive_sha256": "dcd66a0c9462fe96f4c3a2542bf371859d5ab8d7af0ac391b91c0d1010275f9e",
+    "issue67_delivery_archive_bytes": 11470,
+    "issue67_archive_verified_on_host": true
+  }
+}

@@ -7,6 +7,8 @@ Run with one uvicorn worker bound to 127.0.0.1.
 from __future__ import annotations
 
 import fcntl
+from nvidia_transcribe.studio_review import (EvidenceTooLarge, MAX_CHECKPOINT, owned_path,
+    parse_document, read_owned, review_page, selected_snapshot, sha)
 import ipaddress
 import json
 import yaml
@@ -67,8 +69,11 @@ class StudioRequestGuard:
     Native loopback clients may omit Origin but must send the header.
     """
 
-    def __init__(self, app):
+    def __init__(self, app, upload_root=None, upload_budget=None):
         self.app = app
+        self.upload_root = upload_root
+        self.upload_budget = upload_budget
+        self.upload_lock = threading.Lock()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] not in {"GET", "HEAD", "OPTIONS"}:
@@ -115,6 +120,25 @@ class StudioRequestGuard:
                         raise MultiPartException("Upload body length differs from declared envelope.")
                 return message
             receive = bounded_receive
+            if not self.upload_lock.acquire(blocking=False):
+                await JSONResponse({"detail": "Another upload is active."}, status_code=429)(scope, receive, send)
+                return
+            try:
+                if self.upload_root is not None and self.upload_budget is not None:
+                    try:
+                        used = sum(p.stat().st_size for p in self.upload_root.iterdir()
+                                   if p.is_file() and not p.is_symlink())
+                        free = shutil.disk_usage(self.upload_root).free
+                    except OSError:
+                        await JSONResponse({"detail": "Upload storage unavailable."}, status_code=503)(scope, receive, send)
+                        return
+                    if used + declared > self.upload_budget or free < 2 * declared:
+                        await JSONResponse({"detail": "Upload storage budget exceeded."}, status_code=413)(scope, receive, send)
+                        return
+                await self.app(scope, receive, send)
+            finally:
+                self.upload_lock.release()
+            return
         await self.app(scope, receive, send)
 
 
@@ -228,7 +252,39 @@ class Source(BaseModel):
     value: str = Field(min_length=1, max_length=4096)
 
 
-class Options(BaseModel):
+class RenderOptions(BaseModel):
+    # Ordinary Options retains its prior additional-field handling; the
+    # dedicated offline request forbids non-presentation controls.
+    ass_layout: Literal["auto", "standard", "raised_main"] = "auto"
+    ass_max_lanes: Literal[2, 3] = 3
+    formats: list[Literal["srt", "ass"]] = Field(default_factory=lambda: ["srt", "ass"], min_length=1, max_length=2)
+    max_chars: int = Field(default=42, ge=16, le=100)
+    max_lines: int = Field(default=2, ge=1, le=4)
+    min_display: float = Field(default=1.2, ge=0.2, le=10)
+    max_display: float = Field(default=6.5, ge=0.2, le=20)
+    target_cps: float = Field(default=18.0, ge=8, le=40)
+    ass_margin_v: int = Field(default=150, ge=0, le=540)
+    ass_opaque_box: bool = False
+
+    @model_validator(mode="after")
+    def validate_render(self):
+        if self.min_display > self.max_display or len(set(self.formats)) != len(self.formats):
+            raise ValueError("Invalid display duration or format selection")
+        return self
+
+    def render_args(self):
+        return ["--max-chars", str(self.max_chars), "--max-lines", str(self.max_lines),
+                "--min-display", str(self.min_display), "--max-display", str(self.max_display),
+                "--target-cps", str(self.target_cps), "--ass-margin-v", str(self.ass_margin_v),
+                "--ass-layout", self.ass_layout, "--ass-max-lanes", str(self.ass_max_lanes),
+                *(["--ass-opaque-box"] if self.ass_opaque_box else [])]
+
+
+class OfflineRenderOptions(RenderOptions):
+    model_config = {"extra": "forbid"}
+
+
+class Options(RenderOptions):
     source_language: str = Field(default="auto", max_length=24)
     target_language: str = Field(default="en", max_length=24)
     audio_stream: int = Field(default=0, ge=0, le=15)
@@ -242,6 +298,7 @@ class Options(BaseModel):
         if self.semantic_processing is not None:
             semantic = SemanticProcessingConfig.from_mapping(self.semantic_processing)
             semantic.validate_route(translator=self.translator, review_profile=self.translation_review,
+                                    context_mode=self.review_context,
                                     same_language=is_english_source_to_english(self.source_language, self.target_language))
             self.semantic_processing = semantic.as_dict()
         return self
@@ -256,9 +313,10 @@ class Options(BaseModel):
         return values
     style: Literal["natural", "literal", "expressive"] = "natural"
     glossary: str | None = Field(default=None, max_length=512)
-    ass_layout: Literal["auto", "standard", "raised_main"] = "auto"
-    ass_max_lanes: Literal[2, 3] = 3
-    formats: list[Literal["srt", "ass"]] = Field(default_factory=lambda: ["srt", "ass"])
+    source_quality: Literal["auto", "on", "off"] = "auto"
+    review_evidence: Literal["auto", "off"] = "auto"
+    review_context: Literal["english", "bilingual"] = "bilingual"
+    review_evidence_per_batch: int = Field(default=3, ge=0, le=16)
 
 
 class ExportPlan(BaseModel):
@@ -278,6 +336,13 @@ class JobRequest(BaseModel):
     export: ExportPlan = Field(default_factory=ExportPlan)
 
 
+class RerenderRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    contract_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    options: OfflineRenderOptions = Field(default_factory=OfflineRenderOptions)
+    export: ExportPlan = Field(default_factory=ExportPlan)
+
+
 @dataclass(frozen=True)
 class StudioConfig:
     job_root: Path
@@ -285,6 +350,7 @@ class StudioConfig:
     media_roots: tuple[Path, ...]
     python: str = sys.executable
     export_roots: tuple[Path, ...] | None = None
+    upload_budget: int = 32 * 1024 ** 3
 
     @classmethod
     def from_env(cls) -> "StudioConfig":
@@ -303,6 +369,7 @@ class StudioConfig:
             media_roots=existing,
             python=os.environ.get("NEMOVOX_CLI_PYTHON", str(PROJECT / ".venv/bin/python") if (PROJECT / ".venv/bin/python").is_file() else sys.executable),
             export_roots=export_roots(PROJECT),
+            upload_budget=int(os.getenv("NEMOVOX_STUDIO_UPLOAD_BUDGET", str(32 * 1024 ** 3))),
         )
 
 
@@ -342,7 +409,7 @@ class JobRunner:
         """Only the admitted startup owner may classify previous incomplete jobs."""
         for path in self.config.job_root.glob("*/job.json"):
             try:
-                record = json.loads(path.read_text(encoding="utf-8"))
+                record = self.get(path.parent.name)
                 if record.get("state") in {"queued", "running"}:
                     record.update(
                         state="interrupted", stage="Previous Studio process stopped",
@@ -350,7 +417,7 @@ class JobRunner:
                         updated_at=time.time(),
                     )
                     _atomic_json(path, record)
-            except (OSError, ValueError):
+            except (OSError, ValueError, HTTPException):
                 continue
 
     @staticmethod
@@ -370,12 +437,19 @@ class JobRunner:
         if not JOB_ID.fullmatch(job_id):
             raise HTTPException(404, "Job not found.")
         dest = self.config.job_root / job_id
-        if not (dest / "job.json").is_file():
+        if (dest.is_symlink() or (dest / "job.json").is_symlink()
+                or not (dest / "job.json").is_file() or (dest / "job.json").stat().st_nlink != 1):
             raise HTTPException(404, "Job not found.")
         return dest
 
     def get(self, job_id: str) -> dict:
-        return json.loads((self.path(job_id) / "job.json").read_text(encoding="utf-8"))
+        try:
+            record = parse_document(read_owned(self.path(job_id), "job.json"))
+            if record.get("id") != job_id:
+                raise ValueError("Job record identity mismatch")
+            return record
+        except (ValueError, OSError, TypeError, RecursionError) as exc:
+            raise HTTPException(404, "Job not found.") from exc
 
     def update(self, job_id: str, **changes: object) -> None:
         with self._lock:
@@ -384,7 +458,7 @@ class JobRunner:
             value.update(changes, updated_at=time.time())
             _atomic_json(path, value)
 
-    def submit(self, request: JobRequest, source_path: Path | None) -> dict:
+    def submit(self, request: JobRequest, source_path: Path | None, *, snapshot=None) -> dict:
         job_id = uuid.uuid4().hex
         dest = self.config.job_root / job_id
         dest.mkdir(parents=True)
@@ -404,8 +478,35 @@ class JobRunner:
             ) else "disabled", "directory": None, "items": []},
             "stage_history": [],
         }
-        _atomic_json(dest / "job.json", record)
-        self.executor.submit(self._run, job_id)
+        try:
+            if snapshot is not None:
+                raw, observations, parent_id, checkpoint_sha = snapshot
+                output = dest / "output"
+                output.mkdir()
+                _atomic_bytes(output / "translated.contract.json", raw)
+                if observations is not None:
+                    _atomic_bytes(output / "presentation.observations.json", observations)
+                record["rerender"] = {"schema": "nemovox-studio-rerender/v1",
+                                      "parent_job_id": parent_id, "contract_sha256": sha(raw),
+                                      "observations_sha256": sha(observations) if observations is not None else None,
+                                      "parent_checkpoint_sha256": checkpoint_sha}
+            _atomic_json(dest / "job.json", record)
+        except OSError:
+            # Roll back only this newly allocated unsubmitted job's known
+            # files; never touch a parent, existing job or arbitrary tree.
+            if snapshot is not None:
+                for name in ("translated.contract.json", "presentation.observations.json"):
+                    (dest / "output" / name).unlink(missing_ok=True)
+                if (dest / "output").is_dir():
+                    (dest / "output").rmdir()
+            dest.rmdir()
+            raise
+        try:
+            self.executor.submit(self._run, job_id)
+        except RuntimeError:
+            self.update(job_id, state="failed", stage="Failed", error="Studio queue unavailable.",
+                        finished_at=time.time())
+            return self.get(job_id)
         return record
 
     @staticmethod
@@ -654,7 +755,8 @@ class JobRunner:
                     self._terminate_process_group(process)
                 finally:
                     try:
-                        self._reconcile_idle_models()
+                        if "--re-render" not in args:
+                            self._reconcile_idle_models()
                     finally:
                         with self._lock:
                             self._processes.pop(job_id, None)
@@ -662,6 +764,7 @@ class JobRunner:
     def _download(self, job_id: str, url: str) -> Path:
         if job_id in self._cancelled:
             raise InterruptedError("Cancelled")
+        _remote_url(url)  # Revalidate; redirect and re-resolution residual remains.
         if shutil.which("yt-dlp") is None:
             raise RuntimeError("Install yt-dlp to process remote media URLs.")
         root = self.config.job_root / job_id / "remote"
@@ -669,7 +772,7 @@ class JobRunner:
         self._stage_event(job_id, "download", "running")
         target = root / "source.%(ext)s"
         cmd = [
-            "yt-dlp", "--no-playlist", "--no-progress", "--restrict-filenames",
+            "yt-dlp", "--ignore-config", "--no-playlist", "--no-progress", "--restrict-filenames",
             "--max-filesize", "4G", "-o", str(target), url,
         ]
         log_path = self.config.job_root / job_id / "execution.log"
@@ -710,6 +813,29 @@ class JobRunner:
             spec = JobRequest.model_validate(value["request"])
             opt = spec.options
             root = self.config.job_root / job_id
+            if value.get("rerender") is not None:
+                binding = value["rerender"]
+                raw, _ = selected_snapshot(root)
+                if sha(raw) != binding["contract_sha256"]:
+                    raise ValueError("Queued selected-English snapshot changed")
+                obs = owned_path(root, "output/presentation.observations.json")
+                if (sha(read_owned(root, "output/presentation.observations.json")) if obs.exists() else None) != binding["observations_sha256"]:
+                    raise ValueError("Queued presentation snapshot changed")
+                self._stage_event(job_id, "asr", "skipped", "Offline selected-English render")
+                self._command(job_id, ["generate-subtitles", "--re-render",
+                    "--output-dir", str(root / "output"), "--episode-stem", "subtitles",
+                    "--translation-review", "off", "--formats", ",".join(opt.formats),
+                    *opt.render_args()], "Rendering retained English", 90)
+                from nvidia_transcribe.studio_review import verify_offline_delivery
+                verify_offline_delivery(root, binding, opt.formats)
+                if spec.export.destination and spec.export.artifacts:
+                    if job_id in self._cancelled:
+                        raise InterruptedError("Cancelled")
+                    self._stage_event(job_id, "export", "running")
+                    report = self._export(job_id)
+                    self._stage_event(job_id, "export", "failed" if report["status"] in ("failed", "partial") else "complete", report["status"])
+                self._complete_if_not_cancelled(job_id)
+                return
             if spec.source.kind == "url":
                 source = self._download(job_id, spec.source.value)
             else:
@@ -754,8 +880,10 @@ class JobRunner:
                     "--target-language", opt.target_language,
                     "--refinement", opt.refinement, "--translator", opt.translator,
                     "--translation-review", opt.translation_review,
-                    "--style", opt.style, "--ass-layout", opt.ass_layout,
-                    "--ass-max-lanes", str(opt.ass_max_lanes),
+                    "--style", opt.style, *opt.render_args(),
+                    "--source-quality", opt.source_quality, "--review-evidence", opt.review_evidence,
+                    "--review-context", opt.review_context,
+                    "--review-evidence-per-batch", str(opt.review_evidence_per_batch),
                     "--formats", ",".join(opt.formats if spec.task == "subtitles" else ["srt"]),
                 ]
                 if spec.source.kind != "contract":
@@ -822,7 +950,9 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
 
     app = FastAPI(title="Nemovox Studio", version="0.1.0", lifespan=lifespan)
     app.state.runner = runner
-    app.add_middleware(StudioRequestGuard)
+    if settings.upload_budget <= 0:
+        raise ValueError("Studio upload budget must be positive")
+    app.add_middleware(StudioRequestGuard, upload_root=settings.upload_root, upload_budget=settings.upload_budget)
     app.add_middleware(
         CORSMiddleware, allow_origins=list(STUDIO_DEV_ORIGINS),
         allow_credentials=False, allow_methods=["GET", "POST"],
@@ -1009,6 +1139,8 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                     raise HTTPException(422, str(exc)) from exc
                 if request.options.audio_stream >= len(tracks):
                     raise HTTPException(422, "Selected audio track is not present in this file.")
+        if request.source.kind == "contract" and request.options.source_quality == "on":
+            raise HTTPException(422, "Explicit acoustic assessment requires admitted original media.")
         if request.source.kind == "url" and request.options.audio_stream != 0:
             raise HTTPException(422, "Remote audio tracks are unknown until download; use track 0.")
         plan = request.export
@@ -1047,14 +1179,133 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                     raise HTTPException(422, f"Dedicated translation unavailable: {exc}") from exc
         return runner.submit(request, source)
 
+    @app.get("/api/jobs/{job_id}/review")
+    def review(job_id: str, offset: int = Query(0, ge=0, le=50000),
+               limit: int = Query(10, ge=1, le=50), receipt: str | None = Query(None, max_length=64)) -> dict:
+        root = runner.path(job_id)
+        record = runner.get(job_id)
+        if offset and receipt is None:
+            raise HTTPException(409, "Pagination requires the first-page receipt.")
+        result = {"state": "unavailable", "items": [], "total": None, "next_offset": None,
+                  "contract_sha256": None, "receipt": None}
+        if record.get("state") not in ("complete", "failed"):
+            if receipt:
+                raise HTTPException(409, "Job no longer terminal.")
+            return {**result, "state": "not_terminal"}
+        try:
+            raw, contract = selected_snapshot(root)
+            result["contract_sha256"] = sha(raw)
+            checkpoint_root = root
+            binding = record.get("rerender")
+            if binding:
+                if binding["contract_sha256"] != sha(raw):
+                    raise ValueError("Rerender snapshot mismatch")
+                parent = runner.get(binding["parent_job_id"])
+                checkpoint_root = runner.path(binding["parent_job_id"])
+                if parent.get("state") not in ("complete", "failed") or sha(selected_snapshot(checkpoint_root)[0]) != sha(raw):
+                    raise ValueError("Stale parent evidence")
+            checkpoint = read_owned(checkpoint_root, "output/translation-review.checkpoint.json", MAX_CHECKPOINT)
+            if binding and binding.get("parent_checkpoint_sha256") != sha(checkpoint):
+                raise ValueError("Stale parent checkpoint")
+            identity = sha((sha(raw) + sha(checkpoint)).encode("ascii"))
+            if receipt is not None and receipt != identity:
+                raise HTTPException(409, "Review receipt changed; reload first page.")
+            result.update(receipt=identity, **review_page(contract, parse_document(checkpoint), offset=offset, limit=limit))
+            return result
+        except FileNotFoundError:
+            if receipt:
+                raise HTTPException(409, "Review evidence no longer available.")
+            return {**result, "state": "missing"}
+        except EvidenceTooLarge:
+            if receipt:
+                raise HTTPException(409, "Review evidence no longer admitted.")
+            return {**result, "state": "too_large"}
+        except (ValueError, RuntimeError, OSError, KeyError, TypeError, IndexError, AttributeError, OverflowError, RecursionError):
+            if receipt:
+                raise HTTPException(409, "Review evidence no longer valid.")
+            return {**result, "state": "invalid"}
+
+    @app.post("/api/jobs/{job_id}/rerender", status_code=202)
+    def rerender(job_id: str, request: RerenderRequest) -> dict:
+        root = runner.path(job_id)
+        parent = runner.get(job_id)
+        if parent.get("state") != "complete":
+            raise HTTPException(409, "Only completed selected-English jobs may be rerendered in Studio.")
+        opt = request.options
+        if request.export.save_remote_media:
+            raise HTTPException(422, "Offline render does not export remote media.")
+        plan = request.export
+        if set(plan.artifacts) - {"srt", "ass", "translated_contract", "subtitle_metadata", "presentation_observations"}:
+            raise HTTPException(422, "Unsupported offline export artifact.")
+        if any(fmt in plan.artifacts and fmt not in opt.formats for fmt in ("srt", "ass")):
+            raise HTTPException(422, "Export format must be rendered.")
+        if plan.artifacts and not plan.destination:
+            raise HTTPException(422, "Select an explicit export destination.")
+        try:
+            if plan.destination:
+                validate_destination(plan.destination, settings.export_roots or export_roots(PROJECT))
+            raw, contract = selected_snapshot(root)
+            if (contract.get("translation_review") or {}).get("status") == "completed_with_errors":
+                raise ValueError("Required review remains failed")
+            if sha(raw) != request.contract_sha256:
+                raise HTTPException(409, "Selected English changed; reload the job.")
+            from nvidia_transcribe.studio_review import validate_physical_delivery, verify_offline_delivery
+            if parent.get("rerender"):
+                verify_offline_delivery(root, parent["rerender"], parent["request"]["options"]["formats"])
+            else:
+                validate_physical_delivery(root, raw, contract)
+            observations = None
+            if owned_path(root, "output/presentation.observations.json").exists():
+                from nvidia_transcribe.presentation import admit_observations
+                observations = read_owned(root, "output/presentation.observations.json")
+                admit_observations(parse_document(observations), contract.get("source") or {})
+            previous = parent.get("rerender")
+            evidence_parent = previous["parent_job_id"] if previous else job_id
+            checkpoint_sha = previous.get("parent_checkpoint_sha256") if previous else None
+            if not previous and owned_path(root, "output/translation-review.checkpoint.json").exists():
+                try:
+                    checkpoint_raw = read_owned(root, "output/translation-review.checkpoint.json", MAX_CHECKPOINT)
+                    checkpoint_sha = sha(checkpoint_raw)
+                    # If compatible native evidence is present, reject a
+                    # corrupted final comparator/selection binding as well.
+                    review_page(contract, parse_document(checkpoint_raw), offset=0, limit=1)
+                except EvidenceTooLarge:
+                    # Rendering depends on selected English, not the review
+                    # checkpoint. The inspection endpoint reports its own limit.
+                    checkpoint_sha = None
+            render_options = Options(translation_review="off", source_language="auto", **opt.model_dump())
+            spec = JobRequest(source=Source(kind="contract", value=str(root / "output/translated.contract.json")),
+                              options=render_options, export=plan)
+            source_path = Path(parent["source_path"]) if parent.get("source_path") else None
+            return runner.submit(spec, source_path, snapshot=(raw, observations, evidence_parent, checkpoint_sha))
+        except (ValueError, OSError, RuntimeError, KeyError, TypeError, AttributeError, IndexError, RecursionError) as exc:
+            raise HTTPException(422, "Selected-English render admission failed.") from exc
+
+    @app.get("/api/jobs/{job_id}/retention")
+    def retention(job_id: str) -> dict:
+        root = runner.path(job_id)
+        state = runner.get(job_id).get("state")
+        items = []
+        for item in artifacts(job_id):
+            rel = item["path"]
+            if not rel.startswith("output/") or Path(rel).suffix not in (".srt", ".ass"):
+                continue
+            path = owned_path(root, rel)
+            if path.is_file() and path.stat().st_nlink == 1:
+                items.append({"path": rel, "bytes": path.stat().st_size})
+        terminal = state in ("complete", "failed", "cancelled", "interrupted")
+        return {"state": state, "automatic_deletion": False, "deletion_authorized": False,
+                "eligible_for_review": terminal, "items": items if terminal else [],
+                "scope": "generated_subtitle_inventory_only"}
+
     @app.get("/api/job-history")
     def job_history(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)) -> dict:
         # Unlike the legacy /api/jobs, history covers all retained jobs.
         records = []
         for path in settings.job_root.glob("*/job.json"):
             try:
-                records.append(json.loads(path.read_text(encoding="utf-8")))
-            except (OSError, ValueError):
+                records.append(runner.get(path.parent.name))
+            except (OSError, ValueError, HTTPException):
                 continue
         records.sort(key=lambda record: record.get("created_at", 0), reverse=True)
         return {"items": records[offset:offset + limit], "total": len(records),
@@ -1065,8 +1316,8 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
         records = []
         for path in settings.job_root.glob("*/job.json"):
             try:
-                records.append(json.loads(path.read_text(encoding="utf-8")))
-            except (OSError, ValueError):
+                records.append(runner.get(path.parent.name))
+            except (OSError, ValueError, HTTPException):
                 continue
         return sorted(records, key=lambda r: r["created_at"], reverse=True)[:50]
 
@@ -1139,7 +1390,11 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
     @app.get("/api/jobs/{job_id}/preview")
     def preview(job_id: str) -> dict:
         root = runner.path(job_id)
-        output = root / "output"
+        try:
+            output = owned_path(root, "output")
+            owned_path(root, "output/subtitles.metadata.json")
+        except ValueError as exc:
+            raise HTTPException(404, "Unsafe job output.") from exc
         meta = read_render_manifest(output)
         emitted = rendered_artifact_paths(output, meta)
         srt_path = emitted.get("srt")
@@ -1170,14 +1425,21 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             return {"kind": "subtitles", "cues": ass_cues, "ass_cues": ass_cues,
                     "presentation": presentation, "display_stats": meta.get("subtitles")}
         if srt_path is not None:
-            return {"kind": "subtitles", "cues": _srt_cues(srt_path.read_text(encoding="utf-8")),
+            try:
+                text = read_owned(root, str(srt_path.relative_to(root))).decode("utf-8")
+            except (ValueError, OSError) as exc:
+                raise HTTPException(422, "Invalid or unsafe subtitle preview.") from exc
+            return {"kind": "subtitles", "cues": _srt_cues(text),
                     "ass_cues": ass_cues, "presentation": presentation, "display_stats": meta.get("subtitles")}
-        candidate = output / "translated.contract.json"
-        if not candidate.is_file():
-            candidate = root / "asr" / "recording.contract.json"
-        if not candidate.is_file():
+        try:
+            relative = "output/translated.contract.json"
+            if not owned_path(root, relative).is_file():
+                relative = "asr/recording.contract.json"
+            value = parse_document(read_owned(root, relative))
+        except FileNotFoundError:
             return {"kind": "pending", "cues": []}
-        value = json.loads(candidate.read_text(encoding="utf-8"))
+        except (ValueError, OSError, RecursionError) as exc:
+            raise HTTPException(422, "Invalid or unsafe job preview.") from exc
         cues = [{
             "start": u.get("source_start"), "end": u.get("source_end"),
             "text": u.get("translated_text") or u.get("refined_text") or u.get("source_text") or "",
@@ -1189,7 +1451,13 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
     @app.get("/api/jobs/{job_id}/artifacts")
     def artifacts(job_id: str) -> list[dict]:
         root = runner.path(job_id)
-        output = root / "output"
+        try:
+            output = owned_path(root, "output")
+            owned_path(root, "output/subtitles.metadata.json")
+            owned_path(root, "asr")
+            owned_path(root, "remote")
+        except ValueError as exc:
+            raise HTTPException(404, "Unsafe job output.") from exc
         emitted = rendered_artifact_paths(output, read_render_manifest(output))
         paths = [
             root / "asr/recording.contract.json",
@@ -1208,19 +1476,20 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
         return [{
             "name": p.name, "path": str(p.relative_to(root)),
             "url": "/api/jobs/" + job_id + "/artifact/" + quote(p.relative_to(root).as_posix(), safe="/"),
-        } for p in paths if p.is_file()]
+        } for p in paths if p.is_file() and not p.is_symlink()
+           and p.resolve().is_relative_to(root.resolve()) and p.stat().st_nlink == 1]
 
     @app.get("/api/jobs/{job_id}/artifact/{path:path}")
     def artifact(job_id: str, path: str):
         root = runner.path(job_id)
-        candidate = (root / path).resolve()
-        if not candidate.is_file() or not _within(candidate, (root / "asr", root / "output", root / "remote")):
+        try:
+            candidate = owned_path(root, path)
+            if path not in {item["path"] for item in artifacts(job_id)}:
+                raise ValueError("Unlisted job artifact")
+            if not candidate.is_file() or candidate.stat().st_nlink != 1:
+                raise ValueError("Unsafe job artifact")
+        except (ValueError, OSError):
             raise HTTPException(404, "Artifact not found.")
-        if candidate.is_relative_to((root / "remote").resolve()):
-            if candidate.suffix.lower() not in MEDIA_EXTENSIONS:
-                raise HTTPException(403, "Remote media artifact type not permitted.")
-        elif candidate.suffix not in {".json", ".txt", ".srt", ".ass"}:
-            raise HTTPException(403, "Artifact type not permitted.")
         return FileResponse(candidate, filename=candidate.name)
 
     @app.get("/api/jobs/{job_id}/media")
