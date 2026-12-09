@@ -432,15 +432,15 @@ def test_runtime_proof_requires_unchanged_effective_settings(monkeypatch):
     monkeypatch.setattr(cont, "OLD_EVIDENCE", digest(evidence))
     settings = {"model_id": spec["model_id"], "port": spec["port"],
                 "context_limit": spec["context_limit"], "model_artifact_sha256": spec["model_artifact_sha256"],
-                "backend_version": "ninfer-test", "quantization": "NVFP4",
+                "backend_identity": "ninfer-test", "quantization": "NVFP4",
                 "speculative_decoding": {"draft": 7}, "kv_cache": "k8v4",
                 "reasoning_and_generation_settings": {"temperature": 0},
                 "effective_launch_options": {"context": spec["context_limit"]}}
     proof = {"backend": "ninfer-serve", "prior_identity_evidence_sha256": digest(evidence),
              "model_artifact_sha256": spec["model_artifact_sha256"], "current_executable_sha256": "a"*64,
              "prior_effective_settings": settings, "current_effective_settings": deepcopy(settings),
-             "prior_observations": [{"observation": "prior receipt", "sha256": "b"*64}],
-             "current_observations": [{"observation": "current receipt", "sha256": "c"*64}]}
+             "prior_observations": [{"observation": "prior receipt", "path": "prior.json", "sha256": "b"*64}],
+             "current_observations": [{"observation": "current receipt", "path": "current.json", "sha256": "c"*64}]}
     process = {"port": spec["port"], "pid": 123}
     session = cont.make_session(spec, evidence, proof, process)
     assert session["spec"]["model_artifact_sha256"] == spec["model_artifact_sha256"]
@@ -460,3 +460,20 @@ def test_continuation_module_not_imported_by_production():
                 assert all(x.name!="continue_frozen_reference" for x in node.names)
             elif isinstance(node,ast.Import):
                 assert all("continue_frozen_reference" not in x.name for x in node.names)
+
+
+
+def test_runtime_observation_commitments(tmp_path):
+    prior = tmp_path / "prior"
+    current = tmp_path / "current"
+    prior.mkdir()
+    current.mkdir()
+    (prior / "observed.json").write_bytes(b"prior observation")
+    (current / "observed.json").write_bytes(b"current observation")
+    proof = {key: [{"path": "observed.json", "observation": key,
+                    "sha256": a.hash_bytes((root / "observed.json").read_bytes())}]
+             for key, root in (("prior_observations", prior), ("current_observations", current))}
+    cont.verify_runtime_observations(proof, prior, current)
+    (current / "observed.json").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="observation identity"):
+        cont.verify_runtime_observations(proof, prior, current)

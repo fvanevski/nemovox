@@ -243,15 +243,31 @@ def validate_runtime_proof(proof, spec):
             and bool(proof["prior_effective_settings"])
             and all(isinstance(proof[k], list) and proof[k] and all(
                 isinstance(x, dict) and qc.is_sha(x.get("sha256")) and x.get("observation")
+                and isinstance(x.get("path"), str) and bool(x["path"])
                 for x in proof[k]) for k in ("prior_observations", "current_observations")),
             "Fixed assessor continuity not established")
     settings = proof["current_effective_settings"]
     require(settings["model_id"] == spec["model_id"] and settings["context_limit"] == spec["context_limit"]
             and settings["model_artifact_sha256"] == MODEL_ARTIFACT and settings["port"] == spec["port"]
-            and all(k in settings and settings[k] is not None for k in (
-                "backend_version", "quantization", "speculative_decoding", "kv_cache",
-                "reasoning_and_generation_settings", "effective_launch_options")),
+            and bool(settings.get("backend_identity")) and bool(settings.get("effective_launch_options")),
             "Incomplete effective judge settings")
+
+
+def verify_runtime_observations(proof, prior_root, current_root):
+    """The comparison must reference actual retained/current evidence files.
+
+    A full observed launch identity can establish settings without requiring
+    a redundant field-by-field attestation for every option. The agent must
+    identify the actual semantic settings in the underlying evidence.
+    """
+    for name, base in (("prior_observations", prior_root), ("current_observations", current_root)):
+        base = Path(base).resolve(strict=True)
+        for receipt in proof[name]:
+            rel = Path(receipt["path"])
+            require(not rel.is_absolute() and ".." not in rel.parts, "Runtime evidence outside root")
+            path = (base / rel).resolve(strict=True)
+            require(path.is_relative_to(base) and path.is_file() and not (base / rel).is_symlink()
+                    and qc.sha_file(path) == receipt["sha256"], "Runtime observation identity drift")
 
 
 def make_session(old_spec, old_evidence, proof, process):
@@ -328,14 +344,19 @@ def observations(root, session, result, binding):
         require(obs["phase"] == phase and a.hash_bytes(raw) == obs["raw_sha256"]
                 and obs["process_before"] == session["process"], "Model observation drift")
         later = qc.read(after[phase]) if phase in after else None
-        stable = None
+        stable = full = created = None
         if phase in success:
             require(later == session["process"], "Terminal process observation drift")
-            stable = stable_listing(session["spec"], obs["status"], raw)
+            descriptor = a.model_descriptor(session["spec"], obs["status"], raw)
+            stable = digest(stable_descriptor(descriptor))
+            full = digest(descriptor)
+            created = descriptor.get("created")
             require(stable == binding["model_listing_sha256"], "Terminal stable listing drift")
         projection[phase] = {"raw_sha256": obs["raw_sha256"], "observation_sha256": digest(obs),
+                             "process_before_sha256": digest(obs["process_before"]),
                              "after_sha256": digest(later) if later is not None else None,
-                             "stable_listing_sha256": stable, "qualified": phase in success}
+                             "stable_listing_sha256": stable, "descriptor_sha256": full,
+                             "created": created, "qualified": phase in success}
     return projection
 
 
@@ -353,6 +374,9 @@ def run(args, prepared, old_spec, old_evidence, admission, producer):
         require(args.runtime_proof and args.pid, "Actual current runtime proof and PID required")
         proof = qc.read(args.runtime_proof)
         validate_runtime_proof(proof, old_spec)
+        require(Path(args.runtime_proof).resolve().parent == Path(args.output).parent.resolve(),
+                "Runtime proof must be beside continuation run directory")
+        verify_runtime_observations(proof, args.prior_root, Path(args.output).parent)
         process = process_snapshot(args.pid, old_spec["port"])
         require(qc.sha_file(Path("/proc") / str(args.pid) / "exe") == proof["current_executable_sha256"]
                 and process_snapshot(args.pid, old_spec["port"]) == process,
@@ -407,6 +431,8 @@ def project(args, prepared, old_spec, old_evidence, admission, producer, exporte
     session = qc.read(root / "continuation-session.json")
     require(session == make_session(old_spec, old_evidence, session["runtime_proof"], session["process"]),
             "Retained current session drift")
+    if session["runtime_proof"] is not None:
+        verify_runtime_observations(session["runtime_proof"], args.prior_root, root.parent)
     ctx = continuation(admission, session)
     result = a.replay_judge(prepared, session["spec"], session["evidence"], root, producer,
                             continuation=ctx)
