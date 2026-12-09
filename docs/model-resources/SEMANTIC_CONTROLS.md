@@ -50,3 +50,24 @@ A permitted explicit viewing-validation overlay remains separate operator displa
 ### NInfer serving envelope
 
 The selected NInfer successor retains the canonical stage defaults. Explicit positive reasoning budgets must leave the application answer reserve (`min(max(512, cap // 4), cap // 2)`) plus 16 closure tokens. Invalid envelopes fail without a request, not by implicit budget reduction. This is an application policy, not an asserted native automatic clamp. Correlated native model-thinking and thinking-control token counts are separate from requested budget and requested effort. See CONFIGURATION.md for bounded engine settings; changing them is not semantic qualification.
+
+## Optional source-only narrative context (issue #73 research candidate)
+
+Set `"narrative_context":"source"` in the same version-1 semantic configuration
+to request a recording-level source-cited advisory catalog before native
+review. Default/off is omitted from serialized controls, preserving existing
+request and checkpoint identities. Requires active specialist/native NInfer
+Messages review, bilingual context, an exact media SHA-256 and durable review
+checkpoint. The bounded source projection excludes primary English, proposals,
+destination references, labels and comparison reasons. The native catalog
+uses xhigh/1024/8192, one attempt, at most 24 arcs/24 citations each and a
+180,000-byte source envelope; accepted catalog is capped at 32,000 UTF-8 bytes.
+No truncation of source input or implicit fallback: unavailable capacity or
+unresolved attempts fail visibly; invalid individual arcs are unavailable.
+Literal citations do not establish the truth of the inferred arc. Catalog
+and exact receipt identity bind native progress; strict comparator findings,
+source uncertainty, owner/atomic selection and all downstream vetoes remain
+unchanged. The same catalog projects only to keyed comparison, including
+recovery subsets, never to proposal requests. This is research/opt-in
+engineering pending qualification, not a default change or semantic superiority
+claim. See [issue #73 qualification](../ISSUE_73_NARRATIVE_CONTEXT.md).

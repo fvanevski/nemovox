@@ -351,10 +351,14 @@ def extract_reference(media, track, *, ffprobe, ffmpeg):
     return parse_srt(out.stdout.decode("utf-8-sig"), sdh=track["sdh"]), eligibility, hashlib.sha256(out.stdout).hexdigest()
 
 
-def prepare(seal, expected, media, track, *, ffprobe, ffmpeg, anchors=None, allow_diagnostic=False):
+def prepare(seal, expected, media, track, *, ffprobe, ffmpeg, anchors=None, allow_diagnostic=False,
+            provenance_evidence=None):
     evaluation = verify_seal(seal, expected)
     eligibility = track_admission(track, evaluation["media_sha256"])
     require(eligibility != "diagnostic_only" or allow_diagnostic, "Unqualified reference requires diagnostic admission")
+    if eligibility != "diagnostic_only":
+        require(provenance_evidence is not None and sha_file(provenance_evidence)==track["provenance_evidence_sha256"],
+                "Professional provenance evidence file identity not established")
     events, actual_eligibility, extraction_sha = extract_reference(media, track, ffprobe=ffprobe, ffmpeg=ffmpeg)
     require(eligibility == actual_eligibility, "Reference eligibility mismatch")
     fit = calibration(anchors)
@@ -391,6 +395,15 @@ def summarize(seal, expected, prepared, labels):
     allowed = ("first", "second", "both_equivalent", "neither", "reference_divergent_or_condensed", "unalignable")
     require(isinstance(labels.get("labels"), dict) and set(labels["labels"]) <= set(prepared["mapping"]),
             "Invalid assessment keys")
+    owners={c["id"] for c in evaluation["cases"]}
+    require(set(prepared["alignment"])==owners, "Alignment denominator mismatch")
+    mapped=set()
+    for key,m in prepared["mapping"].items():
+        owner=m["owner"]
+        require(owner in owners and owner not in mapped and prepared["alignment"][owner]["status"]=="aligned"
+                and m["first_is"] in ("original","proposal")
+                and key==digest([expected,owner,prepared["extraction_sha256"]]), "Invalid blinded case binding")
+        mapped.add(owner)
     by_owner = {}
     for key, label in labels["labels"].items():
         require(label in allowed, "Invalid reference classification")
@@ -434,6 +447,7 @@ def summarize(seal, expected, prepared, labels):
                 queue.add(owner)
         counts[arm] = dict(tally)
     return {"scope": "reference_agreement_not_source_relative_accuracy",
+            "assessment_authority": "assessor_attestation_not_independently_verified",
             "eligibility": prepared["eligibility"], "assessor_kind": labels["assessor_kind"],
             "owner_count": len(evaluation["cases"]), "assessed": len(by_owner),
             "alignment": dict(Counter(v["status"] for v in prepared["alignment"].values())),
@@ -451,9 +465,10 @@ def main(argv=None):
     for arg in ("seal","seal-sha256","media","track","ffprobe","ffmpeg","output","questions-output"):
         prep.add_argument("--"+arg, required=True)
     prep.add_argument("--anchors")
+    prep.add_argument("--provenance-evidence")
     prep.add_argument("--allow-diagnostic", action="store_true")
     score = sub.add_parser("summarize")
-    for arg in ("seal","seal-sha256","prepared","labels","output"):
+    for arg in ("seal","seal-sha256","prepared","prepared-sha256","labels","output"):
         score.add_argument("--"+arg, required=True)
     a = p.parse_args(argv)
     if a.command == "seal":
@@ -464,13 +479,16 @@ def main(argv=None):
     elif a.command == "prepare":
         doc = prepare(read(a.seal), a.seal_sha256, a.media, read(a.track),
                       ffprobe=a.ffprobe, ffmpeg=a.ffmpeg,
-                      anchors=read(a.anchors) if a.anchors else None, allow_diagnostic=a.allow_diagnostic)
+                      anchors=read(a.anchors) if a.anchors else None, allow_diagnostic=a.allow_diagnostic,
+                      provenance_evidence=a.provenance_evidence)
         write_new(a.output, doc)
         write_new(a.questions_output, {"prepared_sha256": digest(doc), "questions": doc["questions"]})
         print(json.dumps({"prepared_sha256":digest(doc), "eligibility":doc["eligibility"],
                           "alignment":dict(Counter(v["status"] for v in doc["alignment"].values()))}))
     else:
-        doc = summarize(read(a.seal), a.seal_sha256, read(a.prepared), read(a.labels))
+        prepared = read(a.prepared)
+        require(digest(prepared)==a.prepared_sha256, "Prepared reference assessment digest mismatch")
+        doc = summarize(read(a.seal), a.seal_sha256, prepared, read(a.labels))
         write_new(a.output, doc)
         print(json.dumps({k:v for k,v in doc.items() if k != "prioritized_owner_ids"}))
     return 0

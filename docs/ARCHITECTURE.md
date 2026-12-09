@@ -170,7 +170,8 @@ CLI `--semantic-config PATH` or Studio `options.semantic_processing`. Versioned 
 | uncertainty_policy | advisory | preserve_primary_on_unresolved; needs adjudication, whole guarded allocation |
 | proposal_source_projection | standard | mask_targets, source_only |
 | meaning_policy | standard | meaning_contrast |
-| context_mode | null -> bilingual | english, bilingual; interpretation/source_only require bilingual |
+| context_mode | null -> bilingual | english, bilingual; interpretation/source_only/narrative source require bilingual |
+| narrative_context | off | source; optional source-only recording catalog, comparator-only advisory |
 | context_max_bytes | null -> 160000 | 1024–180000 integer |
 | context_before | null -> 5 | 0–64 integer |
 | context_after | null -> 4 | 0–64 integer |

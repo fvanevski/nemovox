@@ -164,6 +164,38 @@ def private_root(path):
     return p
 
 
+def cost_receipt(value):
+    keys=("session_id","client_request_id","response_id","http_request_id",
+          "request_sha256","response_sha256","native_log_sha256","max_tokens",
+          "thinking_budget_sent","reasoning_effort_sent","stop_reason",
+          "prompt_tokens","uncached_prompt_tokens","cached_prompt_tokens","output_tokens",
+          "computed_prefill_tokens","model_thinking_tokens","thinking_control_tokens",
+          "reported_thinking_tokens","wall_s")
+    required=set(keys)-{"reported_thinking_tokens"}
+    require(required <= set(value), "Incomplete native cost receipt")
+    return {k:value.get(k) for k in keys}
+
+
+def cost_comparison(cost,catalog):
+    a={v["batch"]:v for v in cost["A"]}
+    b={v["batch"]:v for v in cost["B"]}
+    common=sorted(set(a)&set(b))
+    if not common:
+        return {"status":"NOT_ESTABLISHED","matched_batches":0}
+    def work(receipt):
+        return receipt["uncached_prompt_tokens"]+receipt["output_tokens"]
+    baseline=sum(work(a[i]["receipt"]) for i in common)
+    treated=sum(work(b[i]["receipt"]) for i in common)+sum(work(x) for x in catalog)
+    base_wall=sum(a[i]["wall_s"] for i in common)
+    treated_wall=sum(b[i]["wall_s"] for i in common)+sum(x["wall_s"] for x in catalog)
+    return {"status":"MEASURED_DIAGNOSTIC","matched_batches":len(common),
+            "baseline_uncached_plus_output":baseline,"treated_plus_catalog_uncached_plus_output":treated,
+            "baseline_wall_s":base_wall,"treated_plus_catalog_wall_s":treated_wall,
+            "token_ratio":treated/baseline if baseline else None,
+            "wall_ratio":treated_wall/base_wall if base_wall else None,
+            "within_predeclared_cost_screen":bool(baseline and base_wall and treated<=2*baseline and treated_wall<=2*base_wall)}
+
+
 def live(args, frozen):
     root=private_root(args.output_dir)
     qc.write_new(root/"plan.json", frozen)
@@ -175,6 +207,7 @@ def live(args, frozen):
                 "plan_sha256":digest(frozen),"cases":cases,
                 "requested_arms":list(ARMS),"arms":{arm:{} for arm in ARMS}}
     start=time.monotonic()
+    cost={arm:[] for arm in ARMS}
     with managed_text_client(manager,resource,timeout_s=600.,reasoning_effort="xhigh",
                              wire_protocol="ninfer_messages") as client:
         require(client.execution_fingerprint == frozen["resource_fingerprint"],
@@ -186,6 +219,7 @@ def live(args, frozen):
         progress=ReviewProgress(checkpoint,False)
         t=time.monotonic()
         catalog, receipt, attempts=nc.acquire(client,progress,frozen["view"],client.execution_fingerprint)
+        require(len(attempts)==1,"Unexpected catalog physical request denominator")
         qc.write_new(root/"catalog-summary.json",{"receipt_sha256":receipt,
                      "catalog_sha256":digest(catalog),"admitted_arcs":len(catalog["arcs"]),
                      "rejected_arcs":catalog["rejected_arcs"],"elapsed_s":time.monotonic()-t,
@@ -213,6 +247,9 @@ def live(args, frozen):
                     strict_reasoning_effort=True,stop_on_whitespace_loop=True)
                 elapsed=time.monotonic()-t
                 qc.write_new(prefix.with_suffix(".response.json"),{"response":response,"elapsed_s":elapsed})
+                physical=response.get("_client_request_diagnostics",{}).get("completion_attempts",[])
+                require(len(physical)==1,"Unexpected physical request denominator")
+                cost[arm].append({"batch":i,"wall_s":elapsed,"receipt":cost_receipt(physical[0])})
                 try:
                     decisions=keyed_decisions(response,aliases)
                 except (ValueError,TypeError,KeyError,IndexError):
@@ -234,6 +271,10 @@ def live(args, frozen):
         stats[arm]["flips_from_A"]=sum(v["status"]=="complete"
             and evaluation["arms"]["A"][uid]["status"]=="complete"
             and v["choice"]!=evaluation["arms"]["A"][uid]["choice"] for uid,v in results.items())
+    catalog_cost=[cost_receipt(a) for a in attempts]
+    qc.write_new(root/"cost.json",{"arms":cost,"catalog":catalog_cost,
+        "scope":"native_correlated_physical_requests_not_latency_controlled",
+        "B_vs_A_matched_cost":cost_comparison(cost,catalog_cost)})
     qc.write_new(root/"summary.json",{"scope":"diagnostic_only_no_labels_no_delivery",
                 "seal_sha256":digest(seal),"owners":len(cases),"arms":stats,
                 "elapsed_s":time.monotonic()-start})

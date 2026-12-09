@@ -122,3 +122,24 @@ def test_no_production_import_of_qc():
                 assert "reference_qc" not in (node.module or "") and all(a.name!="reference_qc" for a in node.names)
             elif isinstance(node,ast.Import):
                 assert all("reference_qc" not in a.name for a in node.names)
+
+
+def test_actual_wrong_media_rejected_before_probe(tmp_path,monkeypatch):
+    path=tmp_path/"media.mkv"
+    path.write_bytes(b"not the expected media")
+    def forbidden(*a,**kw):
+        raise AssertionError("wrong media must not reach FFmpeg")
+    monkeypatch.setattr(qc.subprocess,"run",forbidden)
+    with pytest.raises(ValueError,match="Wrong reference media"):
+        qc.extract_reference(path,track(),ffprobe="ffprobe",ffmpeg="ffmpeg")
+
+
+def test_professional_provenance_requires_actual_evidence_file(monkeypatch):
+    seal=qc.freeze(evaluation())
+    admitted={**track(),"origin":"professional_documented",
+        "provenance_basis":"Documented publisher release record","provenance_evidence_sha256":"c"*64}
+    def forbidden(*a,**kw):
+        raise AssertionError("unbound provenance must not reach FFmpeg")
+    monkeypatch.setattr(qc,"extract_reference",forbidden)
+    with pytest.raises(ValueError,match="provenance evidence file"):
+        qc.prepare(seal,digest(seal),"unopened",admitted,ffprobe="ffprobe",ffmpeg="ffmpeg")
