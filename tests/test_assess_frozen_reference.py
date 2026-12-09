@@ -240,3 +240,223 @@ def test_pre_request_binding_drift_stops_without_post(tmp_path,monkeypatch):
     assert result["aborted"]["status"]=="PRE_REQUEST_BINDING_BLOCKED"
     assert not result["receipts"] and not list(root.glob("*.intent.json"))
     assert a.replay_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})==result
+
+
+
+# Slice 6 continuation regressions. Historical fixture and test contracts
+# remain in force; this exercises the successor identity and replay path.
+from scripts import continue_frozen_reference as cont
+
+
+def listing(spec, created=1, **kw):
+    return a.wire_json({"data": [{"id": spec["model_id"],
+                                 "max_model_len": spec["context_limit"],
+                                 "created": created, "owned_by": "ninfer", **kw}]})
+
+
+def control_labels():
+    return {"x1": {"attribution": "attributable", "grades": {
+        "k4": "adequate", "k2": "minor_defect", "k8": "critical_defect"}},
+        "x2": {"attribution": "attributable", "grades": {
+            "k3": "material_defect", "k9": "critical_defect"}}}
+
+
+def test_ninfer_timestamp_only_normalization():
+    spec, _ = spec_fixture()
+    first = listing(spec, 1, root="weights", permission=[{"id": "fixed"}])
+    later = listing(spec, 2, root="weights", permission=[{"id": "fixed"}])
+    assert a.hash_bytes(first) != a.hash_bytes(later)
+    assert cont.stable_listing(spec, 200, first) == cont.stable_listing(spec, 200, later)
+    assert cont.stable_listing(spec, 200, listing(spec, 2, root="other",
+        permission=[{"id": "fixed"}])) != cont.stable_listing(spec, 200, first)
+    assert cont.stable_listing(spec, 200, listing(spec, 2, root="weights",
+        permission=[{"id": "other"}])) != cont.stable_listing(spec, 200, first)
+    larger = {**spec, "context_limit": spec["context_limit"] + 1}
+    assert cont.stable_listing(spec, 200, listing(larger)) != cont.stable_listing(spec, 200, listing(spec))
+    with pytest.raises(ValueError, match="context"):
+        cont.stable_listing(larger, 200, listing(spec))
+    with pytest.raises(ValueError, match="not served"):
+        cont.stable_listing(spec, 200, listing({**spec, "model_id": "other"}))
+    for invalid in (True, -1, "now", None):
+        with pytest.raises(ValueError, match="created"):
+            cont.stable_listing(spec, 200, listing(spec, invalid))
+    with pytest.raises(ValueError, match="listing"):
+        cont.stable_listing(spec, 200, b'{"data":[null]}')
+
+
+def test_historical_control_recovery_pass_fail_and_missing(monkeypatch):
+    spec, _ = spec_fixture()
+    before, after = listing(spec, 1), listing(spec, 2)
+    prior = digest(a.model_descriptor(spec, 200, before))
+    labels = control_labels()
+    response_doc = response(labels)
+    response_doc.update(id="retained-control", model=spec["model_id"])
+    raw = a.wire_json(response_doc)
+    # Use real pinned production length for the fixture, padding outside JSON.
+    raw += b" " * (9873 - len(raw))
+    monkeypatch.setattr(cont, "OLD_RESPONSE", a.hash_bytes(raw))
+    missing = cont.recover_control(spec, None, None, raw, prior)
+    assert missing["status"] == "INSUFFICIENT_HISTORICAL_EVIDENCE"
+    assert missing["labels"] == {}
+    recovered = cont.recover_control(spec, before, after, raw, prior)
+    assert recovered["status"] == "RECOVERED_PASS" and recovered["labels"] == labels
+    drift = cont.recover_control(spec, before, listing(spec, 2, root="changed"), raw, prior)
+    assert drift["status"] == "INSUFFICIENT_HISTORICAL_EVIDENCE"
+    with pytest.raises(ValueError, match="original rejection"):
+        cont.recover_control(spec, after, before, raw, prior)
+    with pytest.raises(ValueError, match="response drift"):
+        cont.recover_control(spec, before, after, raw + b" ", prior)
+    labels["x1"]["grades"]["k8"] = "adequate"
+    response_doc = response(labels)
+    response_doc.update(id="retained-control", model=spec["model_id"])
+    failed = a.wire_json(response_doc)
+    failed += b" " * (9873 - len(failed))
+    monkeypatch.setattr(cont, "OLD_RESPONSE", a.hash_bytes(failed))
+    negative = cont.recover_control(spec, before, after, failed, prior)
+    assert negative["status"] == "RECOVERED_FAIL"
+    assert not a.controls_pass(negative["labels"])
+
+
+def test_historical_witness_uses_exact_retained_bytes(tmp_path):
+    raw = b"header\n" + b'{"data":[]}' + b"\ntrailer"
+    (tmp_path / "original.log").write_bytes(raw)
+    part = b'{"data":[]}'
+    receipt = {"path": "original.log", "offset": 7, "length": len(part),
+               "source_sha256": a.hash_bytes(raw), "span_sha256": a.hash_bytes(part)}
+    assert cont.witness_bytes(tmp_path, receipt) == part
+    with pytest.raises(ValueError, match="span drift"):
+        cont.witness_bytes(tmp_path, {**receipt, "offset": 6})
+    with pytest.raises(ValueError, match="outside"):
+        cont.witness_bytes(tmp_path, {**receipt, "path": "../outside"})
+    (tmp_path / "original.log").write_bytes(raw + b"changed")
+    with pytest.raises(ValueError, match="observation drift"):
+        cont.witness_bytes(tmp_path, receipt)
+
+
+def continuation_fixture(status):
+    labels = {} if status == "INSUFFICIENT_HISTORICAL_EVIDENCE" else control_labels()
+    if status == "RECOVERED_FAIL":
+        labels["x1"]["grades"]["k8"] = "adequate"
+    return {"control_recovery": {"status": status, "labels": labels}}
+
+
+@pytest.mark.parametrize("status,expected", [
+    ("RECOVERED_PASS", 4), ("INSUFFICIENT_HISTORICAL_EVIDENCE", 5), ("RECOVERED_FAIL", 0)])
+def test_continuation_control_paths_and_offline_replay(tmp_path, monkeypatch, status, expected):
+    spec, evidence = spec_fixture()
+    prepared = a.prepare_cases(fixture(), refs(), qc.calibration(None), "a"*64)
+    ctx = continuation_fixture(status)
+    process = {"pid": 123, "port": spec["port"], "start_ticks": "1234"}
+    monkeypatch.setattr(cont, "process_snapshot", lambda *args: process)
+    gets, posts = [], []
+    def exchange(sp, method, path, body=None):
+        assert sp == spec
+        if method == "GET":
+            gets.append(path)
+            return 200, listing(spec, len(gets))
+        posts.append(json.loads(body))
+        questions = json.loads(posts[-1]["messages"][-1]["content"])["cases"]
+        grades = control_labels() if questions[0]["id"] == "x1" else {
+            q["id"]: {"attribution": "attributable",
+                      "grades": {x["id"]: "adequate" for x in q["alternatives"]}}
+            for q in questions}
+        result = response(grades)
+        result.update(id=str(len(posts)), model=spec["model_id"], usage={"total_tokens": 20})
+        return 200, a.wire_json(result)
+    monkeypatch.setattr(a, "http_exchange", exchange)
+    root = tmp_path / "run"
+    producer = {"commit": "a"*40, "tree": "b"*40}
+    result = a.run_judge([prepared], spec, evidence, root, producer,
+                         continuation=ctx, observe=cont.Observer(root, process))
+    assert len(posts) == expected == cont.count_attempts(result)
+    assert result["controls_pass"] == (status != "RECOVERED_FAIL")
+    assert not result["aborted"]
+    assert len(gets) == (1 + 2 * expected if expected else 0)
+    if status == "RECOVERED_PASS":
+        assert not (root / "00-controls.intent.json").exists()
+    if status == "RECOVERED_FAIL":
+        assert result["failures"]["controls"] == "RECOVERED_CONTROL_NOT_PASSED"
+    session = {"spec": spec, "process": process}
+    binding = qc.read(root / "judge-binding.json")
+    obs = cont.observations(root, session, result, binding)
+    assert len(obs) == len(gets)
+    monkeypatch.setattr(a, "http_exchange", lambda *a, **kw: pytest.fail("Offline replay used HTTP"))
+    assert a.replay_judge([prepared], spec, evidence, root, producer, continuation=ctx) == result
+    if obs:
+        # Disallow an apparently successful receipt when its process binding changes.
+        path = root / "initial.process-after.json"
+        path.write_text(json.dumps({**process, "start_ticks": "other"}))
+        with pytest.raises(ValueError, match="process observation"):
+            cont.observations(root, session, result, binding)
+
+
+@pytest.mark.parametrize("boundary", ["listing", "process"])
+def test_real_post_response_drift_preserves_abort(tmp_path, monkeypatch, boundary):
+    spec, evidence = spec_fixture()
+    prepared = a.prepare_cases(fixture(), refs(), qc.calibration(None), "a"*64)
+    ctx = continuation_fixture("INSUFFICIENT_HISTORICAL_EVIDENCE")
+    process = {"pid": 123, "port": spec["port"], "start_ticks": "1234"}
+    gets, posts = [], []
+    def snapshot(*args):
+        if boundary == "process" and posts:
+            return {**process, "start_ticks": "different"}
+        return process
+    monkeypatch.setattr(cont, "process_snapshot", snapshot)
+    def exchange(sp, method, path, body=None):
+        if method == "GET":
+            gets.append(path)
+            return 200, listing(spec, len(gets), root="other" if posts and boundary == "listing" else "fixed")
+        posts.append(path)
+        r = response(control_labels())
+        r.update(id="one", model=spec["model_id"])
+        return 200, a.wire_json(r)
+    monkeypatch.setattr(a, "http_exchange", exchange)
+    root = tmp_path / "run"
+    producer = {"commit": "a"*40, "tree": "b"*40}
+    result = a.run_judge([prepared], spec, evidence, root, producer,
+                         continuation=ctx, observe=cont.Observer(root, process))
+    assert len(posts) == 1 and not result["receipts"] and not result["controls_pass"]
+    assert result["aborted"]["status"] == "UNVERIFIED_ATTEMPT_NO_REPLAY"
+    assert cont.count_attempts(result) == 1
+    obs = cont.observations(root, {"spec": spec, "process": process}, result,
+                            qc.read(root / "judge-binding.json"))
+    assert obs["initial"]["qualified"] and obs["pre-controls"]["qualified"]
+    if boundary == "listing":
+        assert not obs["post-controls"]["qualified"]
+    assert a.replay_judge([prepared], spec, evidence, root, producer, continuation=ctx) == result
+
+
+def test_runtime_proof_requires_unchanged_effective_settings(monkeypatch):
+    spec, evidence = spec_fixture()
+    monkeypatch.setattr(cont, "MODEL_ARTIFACT", spec["model_artifact_sha256"])
+    monkeypatch.setattr(cont, "OLD_EVIDENCE", digest(evidence))
+    settings = {"model_id": spec["model_id"], "port": spec["port"],
+                "context_limit": spec["context_limit"], "model_artifact_sha256": spec["model_artifact_sha256"],
+                "backend_version": "ninfer-test", "quantization": "NVFP4",
+                "speculative_decoding": {"draft": 7}, "kv_cache": "k8v4",
+                "reasoning_and_generation_settings": {"temperature": 0},
+                "effective_launch_options": {"context": spec["context_limit"]}}
+    proof = {"backend": "ninfer-serve", "prior_identity_evidence_sha256": digest(evidence),
+             "model_artifact_sha256": spec["model_artifact_sha256"], "current_executable_sha256": "a"*64,
+             "prior_effective_settings": settings, "current_effective_settings": deepcopy(settings),
+             "prior_observations": [{"observation": "prior receipt", "sha256": "b"*64}],
+             "current_observations": [{"observation": "current receipt", "sha256": "c"*64}]}
+    process = {"port": spec["port"], "pid": 123}
+    session = cont.make_session(spec, evidence, proof, process)
+    assert session["spec"]["model_artifact_sha256"] == spec["model_artifact_sha256"]
+    assert session["spec"]["runtime_identity_sha256"] != spec["runtime_identity_sha256"]
+    assert session["evidence"]["prior_identity_evidence_sha256"] == digest(evidence)
+    bad = deepcopy(proof)
+    bad["current_effective_settings"]["kv_cache"] = "different"
+    with pytest.raises(ValueError, match="continuity"):
+        cont.make_session(spec, evidence, bad, process)
+
+
+def test_continuation_module_not_imported_by_production():
+    for path in (Path(__file__).resolve().parents[1]/"src").rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node,ast.ImportFrom):
+                assert "continue_frozen_reference" not in (node.module or "")
+                assert all(x.name!="continue_frozen_reference" for x in node.names)
+            elif isinstance(node,ast.Import):
+                assert all("continue_frozen_reference" not in x.name for x in node.names)

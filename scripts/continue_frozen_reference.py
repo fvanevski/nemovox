@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 from collections import Counter
 import json
 import os
@@ -185,7 +186,7 @@ def admit(args):
 
 
 def process_snapshot(pid, port):
-    """Read actual local Linux serving process and IPv4 listener ownership.
+    """Read actual local Linux serving process and loopback listener ownership.
 
     Process epoch, executable identity and argv must stay unchanged during
     the single owned assessor session. Raw argv and paths are not exported.
@@ -208,13 +209,23 @@ def process_snapshot(pid, port):
             continue
         if link.startswith("socket:[") and link.endswith("]"):
             inodes.add(link[8:-1])
+    require(os.readlink(proc / "ns/net") == os.readlink("/proc/self/ns/net"),
+            "Judge is not in the client network namespace")
     listeners = set()
-    for line in (proc / "net/tcp").read_text().splitlines()[1:]:
-        fields = line.split()
-        addr, local_port = fields[1].split(":")
-        if fields[3] == "0A" and int(local_port, 16) == port and addr in ("0100007F", "00000000"):
-            listeners.add(fields[9])
-    require(listeners and listeners <= inodes, "Direct IPv4 judge listener not owned by PID")
+    # Actual localhost HTTP connectivity also checks a dual-stack bind.
+    # Do not require an IPv4-only server if it owns the applicable socket.
+    for filename, addresses in (
+            ("tcp", {"0100007F", "00000000"}),
+            ("tcp6", {"0" * 32, "0000000000000000FFFF00000100007F"})):
+        net = proc / "net" / filename
+        if not net.exists() and filename == "tcp6":
+            continue
+        for line in net.read_text().splitlines()[1:]:
+            fields = line.split()
+            addr, local_port = fields[1].split(":")
+            if fields[3] == "0A" and int(local_port, 16) == port and addr in addresses:
+                listeners.add(fields[9])
+    require(listeners and listeners <= inodes, "Direct judge listener not owned by PID")
     return {"pid": pid, "port": port, "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
             "start_ticks": tail[19], "executable": [st.st_dev, st.st_ino, st.st_size,
                                                   st.st_mtime_ns, st.st_ctime_ns],
@@ -249,10 +260,14 @@ def make_session(old_spec, old_evidence, proof, process):
         return {"spec": old_spec, "evidence": old_evidence, "process": None, "runtime_proof": None}
     validate_runtime_proof(proof, old_spec)
     require(process["port"] == old_spec["port"], "Judge process port drift")
-    evidence = {**old_evidence, "runtime_identity_sha256": digest(
-                    {"process": process, "runtime_proof_sha256": digest(proof)}),
-                "prior_identity_evidence_sha256": OLD_EVIDENCE,
-                "current_process": process, "runtime_proof_sha256": digest(proof)}
+    # Historical process evidence remains historical, not copied as current.
+    evidence = {k: old_spec[k] for k in ("port", "model_id", "model_family",
+                                        "model_artifact_sha256", "context_limit")}
+    evidence.update(host_local_only=True, distinct_from_comparator=True,
+                    runtime_identity_sha256=digest(
+                        {"process": process, "runtime_proof_sha256": digest(proof)}),
+                    prior_identity_evidence_sha256=OLD_EVIDENCE,
+                    current_process=process, runtime_proof_sha256=digest(proof))
     spec = {**old_spec, "runtime_identity_sha256": evidence["runtime_identity_sha256"],
             "identity_evidence_sha256": digest(evidence)}
     a.validate_judge(spec, evidence)
@@ -270,9 +285,9 @@ class Observer:
         require(before == self.process, "Judge process binding drift before listing")
         status, raw = a.http_exchange(spec, "GET", "/v1/models")
         # Save the raw body even if subsequent process/descriptor checks fail.
-        body = raw.decode("utf-8")
         qc.write_new(self.root / (phase + ".model-observation.json"),
-                     {"phase": phase, "status": status, "raw_utf8": body,
+                     {"phase": phase, "status": status,
+                      "raw_base64": base64.b64encode(raw).decode("ascii"),
                       "raw_sha256": a.hash_bytes(raw), "process_before": before})
         after = process_snapshot(self.process["pid"], spec["port"])
         qc.write_new(self.root / (phase + ".process-after.json"), after)
@@ -309,7 +324,7 @@ def observations(root, session, result, binding):
     projection = {}
     for phase, path in sorted(by_phase.items()):
         obs = qc.read(path)
-        raw = obs["raw_utf8"].encode("utf-8")
+        raw = base64.b64decode(obs["raw_base64"], validate=True)
         require(obs["phase"] == phase and a.hash_bytes(raw) == obs["raw_sha256"]
                 and obs["process_before"] == session["process"], "Model observation drift")
         later = qc.read(after[phase]) if phase in after else None
@@ -344,6 +359,10 @@ def run(args, prepared, old_spec, old_evidence, admission, producer):
                 "Current NInfer executable/process drift")
         session = make_session(old_spec, old_evidence, proof, process)
     ctx = continuation(admission, session)
+    work, _, _ = a.judge_work(prepared, ctx)
+    require(PRIOR_ATTEMPTS + len(work) <= CUMULATIVE_CAP and
+            len(work) <= (13 if admission["control_recovery"]["status"] == "RECOVERED_PASS" else 14),
+            "Prospective continuation budget exceeded")
     root = Path(args.output)
     observer = Observer(root, session["process"])
     result = a.run_judge(prepared, session["spec"], session["evidence"], root, producer,
@@ -443,7 +462,8 @@ def main(argv=None):
             p.add_argument("--producer-commit", required=True)
     args = parser.parse_args(argv)
     admit_source(args.source_root, args.expected_commit)
-    require(all(Path(m.__file__).resolve().is_relative_to(Path(args.source_root).resolve())
+    require(Path(__file__).resolve().is_relative_to(Path(args.source_root).resolve()) and
+            all(Path(m.__file__).resolve().is_relative_to(Path(args.source_root).resolve())
                 for m in (a, qc, a.q)), "Wrong continuation import root")
     exporter = {k: v for k, v in a.q.execution_identity(args, args.expected_commit).items()
                 if k in ("commit", "tree")}

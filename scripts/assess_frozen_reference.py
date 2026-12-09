@@ -404,7 +404,10 @@ def http_exchange(spec,method,path,body=None):
 
 def model_descriptor(spec,status,raw):
     require(status==200,"Local judge model listing unavailable")
-    data=json.loads(raw,object_pairs_hook=unique_object)
+    data=json.loads(raw,object_pairs_hook=unique_object,
+                    parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Nonfinite")))
+    require(isinstance(data,dict) and isinstance(data.get("data"),list) and
+            all(isinstance(m,dict) for m in data["data"]), "Invalid model listing envelope")
     found=[m for m in data["data"] if m.get("id")==spec["model_id"]]
     require(len(found)==1,"Requested judge model not served")
     limit=found[0].get("max_model_len")
