@@ -360,3 +360,29 @@ def test_wire_preserves_bounded_schema_and_exact_owner_cardinality():
                           {"type":"json_schema","schema":schema},0.)
     assert not images
     assert body["output_config"]["format"]["schema"]==schema
+
+
+def test_remaining_smoothing_control_is_one_fixed_request():
+    from scripts.qualify_staged_narrative import control_fixture,run_smoothing_control
+    _,v,_,_=control_fixture()
+    calls=[]
+    def fake(stage,prompt,payload,schema,budget=1024):
+        calls.append(stage)
+        assert stage=="control-smooth"
+        assert prompt==s.SMOOTHER
+        assert payload["decisions"][0]["ranked_candidates"]==[
+            {"candidate":"c1","allocation":["I already have the letter."]},
+            {"candidate":"original","allocation":["Then put it away."]}]
+        assert schema["properties"]["u14"]["properties"]["basis"]==s.text_schema()
+        return response({"u14":{"rejected_prefix":["c1"],"mismatch":"duplicate_meaning",
+                    "neighbor_id":"u13","basis":"Duplicated preceding line","unresolved":False}})
+    assert run_smoothing_control(fake,v)["u14"]["choice"]=="original"
+    assert calls==["control-smooth"]
+
+
+def test_prior_control_archive_cannot_be_substituted(tmp_path):
+    from scripts.qualify_staged_narrative import prior_control_projection
+    archive=tmp_path/"unrelated.tar.gz"
+    archive.write_bytes(b"not the admitted archive")
+    with pytest.raises(ValueError,match="identity mismatch"):
+        prior_control_projection(archive)

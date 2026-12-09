@@ -4,8 +4,10 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
+import tarfile
 import time
 
 from nvidia_transcribe import connected_units
@@ -14,6 +16,8 @@ from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
+from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes
+from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
 from scripts import staged_narrative_review as s, reference_qc as qc
 from scripts.qualify_narrative_context import cost_receipt
 from scripts.semantic_evidence import admit_source
@@ -490,6 +494,185 @@ def controls(args):
     return 0
 
 
+# Scope-specific immutable evidence admission for the interrupted Slice 3
+# controls. No compatibility execution route and no second trial of an
+# already observed control. The old failure remains a failure.
+PRIOR_CONTROL_SOURCE="d46e0829a0b185345c5d9b94b3822c8cab538378"
+PRIOR_CONTROL_ARCHIVE="a0dae5a35ecc72ed591ff12dfc84cabb8a957a961e1c349b4c8ffbf4ea91f163"
+PRIOR_CONTROL_MANIFEST="63ea417c9f0a06bebecd2ae98117350d5982611cbde1ef8622d0ad644c2d5133"
+PRIOR_CONTROL_PROJECTION="21b0fec56be325dd3ac1b6f34f1e2e5498352c269973d84e583cfc91c07d2a21"
+PRIOR_CONTROL_RUNTIME="0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598"
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def prior_control_projection(archive):
+    s.require(qc.sha_file(archive)==PRIOR_CONTROL_ARCHIVE,"Prior control archive identity mismatch")
+    with tarfile.open(archive,"r:gz") as tar:
+        members=tar.getmembers()
+        s.require(len(members)==7 and len({m.name for m in members})==7 and
+                  all(m.isfile() and Path(m.name).name==m.name for m in members),
+                  "Unsafe prior archive members")
+        data={m.name:tar.extractfile(m).read() for m in members}
+    s.require(_sha(data["manifest.json"])==PRIOR_CONTROL_MANIFEST,"Prior control manifest mismatch")
+    manifest=json.loads(data["manifest.json"])
+    s.require(manifest["effective_head_sha"]==PRIOR_CONTROL_SOURCE and
+              manifest["effective_tree"]=="eeeaaaa7f2794780eb791817a7ee860910b983b0",
+              "Prior control source identity mismatch")
+    s.require(set(data)-{"manifest.json"}=={m["name"] for m in manifest["members"]} and
+              all(len(data[m["name"]])==m["bytes"] and _sha(data[m["name"]])==m["sha256"]
+                  for m in manifest["members"]),"Prior control archive member mismatch")
+    s.require(_sha(data["e4-controls-projection.json"])==PRIOR_CONTROL_PROJECTION,
+              "Prior control projection mismatch")
+    projection=json.loads(data["e4-controls-projection.json"])
+    s.require(projection["disposition"]=="FAIL" and projection["physical_requests_executed"]==3
+              and projection["physical_requests_planned"]==4
+              and projection["runtime_fingerprint_during_controls"]==PRIOR_CONTROL_RUNTIME
+              and not projection["pending_native_attempt"],"Wrong prior control boundary")
+    return projection
+
+
+def retained_control_call(root,entry,payload):
+    name=f'{entry["call_index"]:03d}-{entry["stage"]}'
+    ip,rp,cp=(Path(root)/(name+suffix) for suffix in
+              (".intent.json",".response.json",".receipt.json"))
+    request=qc.read(ip)
+    reply=qc.read(rp)
+    receipt=qc.read(cp)
+    # Historical projection used an intent commitment without a representation
+    # tag. Bind it to either the exact original bytes or canonical object,
+    # and independently verify the original receipt and physical wire bytes.
+    binding=("raw_file" if qc.sha_file(ip)==entry["intent_sha256"] else
+             "canonical_object" if digest(request)==entry["intent_sha256"] else None)
+    s.require(binding is not None and qc.sha_file(rp)==entry["response_file_sha256"],
+              "Prior control raw intent/response identity mismatch")
+    s.require(receipt["stage"]==entry["stage"] and receipt["intent_sha256"]==digest(request)
+              and receipt["response_sha256"]==digest(reply) and
+              receipt["wall_s"]==entry["client_wall_s"],"Prior control receipt mismatch")
+    s.require(request["max_tokens"]==CAP and request["temperature"]==0.
+              and request["thinking_budget"]==BUDGET and request["reasoning_effort"]=="xhigh"
+              and request["strict_reasoning_effort"] is True
+              and request["stop_on_whitespace_loop"] is True and
+              len(request["messages"])==2 and request["messages"][0]["role"]=="system"
+              and request["messages"][1]["role"]=="user" and
+              json.loads(request["messages"][1]["content"])==payload,
+              "Prior control payload or controls mismatch")
+    body,images=wire_body(request["messages"],request["max_tokens"],request["thinking_budget"],
+                          request["reasoning_effort"],request["response_format"],request["temperature"])
+    attempts=reply["_client_request_diagnostics"]["completion_attempts"]
+    s.require(not images and len(attempts)==1,"Prior control physical denominator mismatch")
+    native=cost_receipt(attempts[0])
+    s.require(native==receipt["native"]==entry["native_receipt"]
+              and native["request_sha256"]==_sha(wire_bytes(body))
+              and native["stop_reason"]=="end_turn","Prior control native wire/receipt mismatch")
+    return reply,{"stage":entry["stage"],"intent_binding_kind":binding,
+                  "intent_raw_sha256":qc.sha_file(ip),"intent_canonical_sha256":digest(request),
+                  "response_raw_sha256":qc.sha_file(rp),"response_canonical_sha256":digest(reply),
+                  "receipt_raw_sha256":qc.sha_file(cp),"native":native}
+
+
+def recover_control_prefix(root,archive):
+    projection=prior_control_projection(archive)
+    root=Path(root).resolve(strict=True)
+    s.require(root.is_dir() and qc.read(root/"runtime.json")["fingerprint"]==PRIOR_CONTROL_RUNTIME,
+              "Prior control runtime identity mismatch")
+    journal=NInferAttemptJournal(root/"controls.checkpoint.json")
+    journal.check_clear()
+    s.require(qc.read(journal.terminal)==projection["terminal_journal_receipt"],
+              "Prior terminal journal mismatch")
+    entries=projection["calls"]
+    s.require([e["stage"] for e in entries]==["control-local","control-oracle","control-perturbed","control-smooth"]
+              and [e["validator_status"] for e in entries]==["PASS","PASS","FAIL","NOT_RUN"],
+              "Prior control status mismatch")
+    names={f'{e["call_index"]:03d}-{e["stage"]}' for e in entries[:3]}
+    for suffix in (".intent.json",".response.json",".receipt.json"):
+        s.require({p.name for p in root.glob("*"+suffix)}=={n+suffix for n in names},
+                  "Unexpected prior control request/response inventory")
+    s.require(not (root/"controls.json").exists(),"Prior controls unexpectedly completed")
+    _,view,arc,pools=control_fixture()
+    local=s.selector_payload(view,pools)
+    wrong=deepcopy(arc)
+    wrong["arc_id"]="synthetic_perturbed"
+    wrong["claims"][0]["claim"]="The owl is a code word for a person."
+    wrong["synopsis"]="Retrieve a person designated by the code."
+    results=[]
+    for entry,extra in zip(entries[:3],(None,arc,wrong),strict=True):
+        payload=deepcopy(local)
+        if extra is not None:
+            payload["arc"]=extra
+        reply,identity=retained_control_call(root,entry,payload)
+        raw=s.decode(reply)
+        for owner,expected in entry["owners"].items():
+            item=raw[owner]
+            s.require(item["ranking"]==expected["ranking"] and
+                      item["narrative_use"]==expected["narrative_use"] and
+                      item["claim_ids"]==expected["claim_ids"] and
+                      len(item["reason"])==expected["reason_len"] and
+                      [{"candidate":v["candidate"],"kind":v["kind"],"basis_len":len(v["basis"])}
+                       for v in item["vetoes"]]==
+                      [{k:v[k] for k in ("candidate","kind","basis_len")} for v in expected["vetoes"]],
+                      "Prior screened decision differs from original")
+        if entry["validator_status"]=="PASS":
+            decision=s.rankings(pools,reply,extra)
+            s.require(all(decision[o]["choice"]==entry["owners"][o]["top_choice"] for o in decision),
+                      "Previously admitted control changed under corrected validator")
+            status="REUSED_PASS_STRUCTURAL"
+        else:
+            # The old provider omitted a length bound. Do not trim, edit,
+            # reinterpret or admit its rejected output under the new source.
+            s.require(len(raw["u10"]["reason"])==632 and len(raw["u10"]["reason"])>s.MAX_TEXT,
+                      "Prior rejected explanation mismatch")
+            try:
+                s.rankings(pools,reply,extra)
+            except ValueError as exc:
+                s.require(str(exc)=="Invalid ranking reason length or content",
+                          "Unexpected prior failure boundary")
+            else:
+                raise ValueError("Prior rejected response was incorrectly admitted")
+            status="RETAINED_FAIL_LENGTH"
+        results.append({**identity,"historical_validator_status":entry["validator_status"],
+                        "reconstruction_status":status,"owners":entry["owners"]})
+    s.require(len({x["native"]["response_id"] for x in results})==3,"Duplicate prior physical response")
+    return {"scope":"original_control_prefix_not_new_inference","tested_source":PRIOR_CONTROL_SOURCE,
+            "archive_sha256":PRIOR_CONTROL_ARCHIVE,"projection_sha256":PRIOR_CONTROL_PROJECTION,
+            "physical_requests":3,"controls":results,
+            "oracle_selects_intended":False,"perturbed_admitted":False,
+            "smoothing_prior_status":"NOT_RUN"}
+
+
+def continue_controls(args):
+    # Authenticate original observations before acquiring any model. Exactly
+    # one not-yet-executed control is authorized; no reset of the old budget.
+    prior=recover_control_prefix(args.prior_controls,args.prior_archive)
+    root=Path(args.output_dir)
+    root.mkdir(mode=0o700,parents=False,exist_ok=False)
+    qc.write_new(root/"prior-control-prefix.json",prior)
+    _,view,_,_=control_fixture()
+    res=load_model_resources(args.model_resources).resolve("translation_review")
+    s.require(res.adapter=="ninfer_qwen4","Wrong native resource")
+    manager=ModelLifecycle()
+    with managed_text_client(manager,res,timeout_s=600.,reasoning_effort="xhigh",
+                             wire_protocol="ninfer_messages") as client:
+        s.require(client.execution_fingerprint==PRIOR_CONTROL_RUNTIME,"Control runtime drift")
+        client.bind_native_attempt_journal(root/"controls.checkpoint.json")
+        qc.write_new(root/"runtime.json",{"fingerprint":client.execution_fingerprint,
+                                          "receipt":client.execution_receipt})
+        call=Caller(client,root)
+        sm=run_smoothing_control(call,view)
+    s.require(len(call.receipts)==1,"Remaining control physical denominator mismatch")
+    result={"scope":"split_source_control_continuation_not_independent_quality",
+            "prior_prefix_sha256":digest(prior),"prior_physical_requests":3,
+            "new_physical_requests":1,"cumulative_physical_requests":4,
+            "oracle_selects_intended":False,"perturbed_original_status":"FAIL",
+            "smoothing":sm,"smoothing_restores_intended":sm["u14"]["choice"]=="original",
+            "receipts":call.receipts}
+    qc.write_new(root/"controls-continuation.json",result)
+    print(json.dumps({k:v for k,v in result.items() if k not in ("smoothing","receipts")}))
+    return 0
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="command",required=True)
@@ -506,12 +689,18 @@ def main(argv=None):
     for arg in ("source-root","expected-commit","model-resources","output-dir"):
         p.add_argument("--"+arg,required=True)
     p.add_argument("--confirm-live",action="store_true",required=True)
+    p=sub.add_parser("continue-controls")
+    for arg in ("source-root","expected-commit","model-resources","output-dir","prior-controls","prior-archive"):
+        p.add_argument("--"+arg,required=True)
+    p.add_argument("--confirm-live",action="store_true",required=True)
     a=parser.parse_args(argv)
     admit_source(a.source_root,a.expected_commit)
     for m in (s,qc):
         s.require(Path(m.__file__).resolve().is_relative_to(Path(a.source_root).resolve()),"Wrong import")
     if a.command=="controls":
         return controls(a)
+    if a.command=="continue-controls":
+        return continue_controls(a)
     s.require(qc.sha_file(a.contract)==a.contract_sha256 and qc.sha_file(a.provenance)==a.provenance_sha256
               and qc.sha_file(a.retained_checkpoint)==a.retained_checkpoint_sha256,
               "Frozen input or provenance bytes changed")
