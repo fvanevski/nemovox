@@ -402,8 +402,7 @@ def http_exchange(spec,method,path,body=None):
         conn.close()
 
 
-def models_identity(spec):
-    status,raw=http_exchange(spec,"GET","/v1/models")
+def model_descriptor(spec,status,raw):
     require(status==200,"Local judge model listing unavailable")
     data=json.loads(raw,object_pairs_hook=unique_object)
     found=[m for m in data["data"] if m.get("id")==spec["model_id"]]
@@ -411,7 +410,15 @@ def models_identity(spec):
     limit=found[0].get("max_model_len")
     require(limit is None or (type(limit) is int and limit>=spec["context_limit"]),
             "Observed judge context smaller than declared")
-    return digest(found[0])
+    return found[0]
+
+
+def models_identity(spec):
+    # Legacy Slice 6 descriptor digest, kept for the original execution
+    # contract and its tests. The authorized continuation uses the
+    # provider-aware observer; historical replay remains exact.
+    status,raw=http_exchange(spec,"GET","/v1/models")
+    return digest(model_descriptor(spec,status,raw))
 
 
 def request_for(spec,questions):
@@ -442,15 +449,43 @@ def validate_prepared(p,expected,frozen,frozen_expected):
     require(rebuilt==p,"Exact prepared reference reconstruction mismatch")
 
 
-def run_judge(prepared,spec,evidence,root,producer):
+def judge_work(prepared,continuation):
+    """Keep the original batch numbering; recovery is not another POST."""
+    items=list(enumerate(schedule(prepared)))
+    if continuation is None:
+        return items,{},{}
+    recovery=continuation["control_recovery"]
+    status=recovery["status"]
+    require(status in ("RECOVERED_PASS","RECOVERED_FAIL","INSUFFICIENT_HISTORICAL_EVIDENCE"),
+            "Invalid control recovery disposition")
+    labels=recovery["labels"]
+    if status=="RECOVERED_PASS":
+        require(controls_pass(labels),"Recovered control did not pass")
+        return items[1:],dict(labels),{}
+    if status=="RECOVERED_FAIL":
+        require(not controls_pass(labels),"Contradictory recovered failure")
+        return [],dict(labels),{"controls":"RECOVERED_CONTROL_NOT_PASSED"}
+    require(not labels,"Unqualified historical labels")
+    return items,{},{}
+
+
+def run_judge(prepared,spec,evidence,root,producer,*,continuation=None,observe=None):
     validate_judge(spec,evidence)
+    require((continuation is None)==(observe is None),"Continuation requires identity observer")
     root=Path(root);root.mkdir(mode=0o700,exist_ok=False)
-    model_identity=models_identity(spec)
-    qc.write_new(root/"judge-binding.json",{"spec":spec,"model_listing_sha256":model_identity,
-                "prepared_sha256":[digest(p) for p in prepared],"prompt_sha256":digest(JUDGE_PROMPT),
-                "producer":producer})
-    labels={};receipts=[];failures={};aborted=None
-    for i,(name,questions) in enumerate(schedule(prepared)):
+    identity=lambda name: models_identity(spec) if observe is None else observe(spec,name)
+    work,labels,failures=judge_work(prepared,continuation)
+    # A recovered semantic failure is projected without even acquiring
+    # the assessor. No replacement control or natural request follows.
+    model_identity=identity("initial") if work else None
+    binding={"spec":spec,"model_listing_sha256":model_identity,
+             "prepared_sha256":[digest(p) for p in prepared],"prompt_sha256":digest(JUDGE_PROMPT),
+             "producer":producer}
+    if continuation is not None:
+        binding["continuation"]=continuation
+    qc.write_new(root/"judge-binding.json",binding)
+    receipts=[];aborted=None
+    for i,(name,questions) in work:
         req=request_for(spec,questions);wire=wire_json(req)
         if len(wire)+MAX_TOKENS+4096>spec["context_limit"]:
             failures[name]="CONTEXT_CAPACITY_BLOCKED"
@@ -458,7 +493,7 @@ def run_judge(prepared,spec,evidence,root,producer):
                 break
             continue
         try:
-            require(models_identity(spec)==model_identity,"Judge model listing drift")
+            require(identity("pre-"+name)==model_identity,"Judge model listing drift")
         except (OSError,ValueError,KeyError,TypeError,http.client.HTTPException) as exc:
             # No POST occurred; earlier terminal results remain usable.
             aborted={"name":name,"status":"PRE_REQUEST_BINDING_BLOCKED",
@@ -483,7 +518,7 @@ def run_judge(prepared,spec,evidence,root,producer):
                     len(reply.get("choices",[]))==1 and
                     reply["choices"][0].get("finish_reason") in ("stop","length"),
                     "Unverified judge terminal identity")
-            require(models_identity(spec)==model_identity,"Judge model drift after response")
+            require(identity("post-"+name)==model_identity,"Judge model drift after response")
             require(reply["id"] not in {x["response_id"] for x in receipts},"Duplicate judge response ID")
         except (OSError,ValueError,KeyError,TypeError,http.client.HTTPException) as exc:
             # No successful terminal authority for this attempt. Preserve
@@ -515,16 +550,18 @@ def run_judge(prepared,spec,evidence,root,producer):
     return result
 
 
-def replay_judge(prepared,spec,evidence,root,producer):
+def replay_judge(prepared,spec,evidence,root,producer,*,continuation=None):
     validate_judge(spec,evidence)
     root=Path(root);binding=qc.read(root/"judge-binding.json")
     require(binding["spec"]==spec and binding["prepared_sha256"]==[digest(p) for p in prepared]
             and binding["prompt_sha256"]==digest(JUDGE_PROMPT) and binding["producer"]==producer,
             "Judge binding mismatch")
-    labels={};receipts=[];failures={};names=set()
+    require(binding.get("continuation")==continuation,"Judge continuation binding mismatch")
+    work,labels,failures=judge_work(prepared,continuation)
+    receipts=[];names=set()
     aborted=qc.read(root/"aborted-attempt.json") if (root/"aborted-attempt.json").is_file() else None
     aborted_name=None
-    for i,(name,questions) in enumerate(schedule(prepared)):
+    for i,(name,questions) in work:
         req=request_for(spec,questions);wire=wire_json(req)
         if len(wire)+MAX_TOKENS+4096>spec["context_limit"]:
             failures[name]="CONTEXT_CAPACITY_BLOCKED"
@@ -558,6 +595,7 @@ def replay_judge(prepared,spec,evidence,root,producer):
                 receipt["response_id"] not in {x["response_id"] for x in receipts} and
                 receipt["http_status"]==200 and reply["model"]==spec["model_id"] and
                 receipt["finish_reason"]==reply["choices"][0]["finish_reason"] and
+                receipt["finish_reason"] in ("stop","length") and len(reply["choices"])==1 and
                 receipt["usage"]==reply.get("usage") and
                 receipt["model_listing_sha256"]==binding["model_listing_sha256"],
                 "Judge receipt mismatch")
