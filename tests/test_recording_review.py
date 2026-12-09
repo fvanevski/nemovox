@@ -2598,7 +2598,7 @@ def test_budget_limit_is_whole_connected_allocation_not_partial(tmp_path, budget
     validate_deferred_review(out,report,{})
 
 
-def test_budget_limited_review_cannot_bypass_canonical_uncertainty_veto(tmp_path):
+def test_budget_limited_review_material_uncertainty_still_blocks_selection(tmp_path):
     from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
     rows = [row(0,"甲。","A."),row(1,"乙。","B.")]
     rows[1]["source_quality_status"] = "unresolved_wording"
@@ -2609,11 +2609,17 @@ def test_budget_limited_review_cannot_bypass_canonical_uncertainty_veto(tmp_path
         return {"corrected_text":"A." if uid==a else "Different lexical meaning.",
                 **({} if "supplementary_observations" in p else
                    {"evidence_request":evidence_request(uid)})}
-    out,report=run(rows,Model(propose),cfg=config(max_evidence_requests_per_batch=1),
+    def compare(payload, kwargs):
+        return reply({"decisions":{c["key"]:{"reason":"Missing evidence cannot establish the new meaning.",
+            "findings":[{"dimension":"meaning","criterion":"Unresolved lexical replacement",
+            "source_basis":"Source uncertainty remains; nominated evidence was not acquired.",
+            "materiality":"consequential","original":"supported","proposal":"uncertain"}]}
+            for c in owned_blocks(payload)}})
+    out,report=run(rows,Model(propose, compare),cfg=config(max_evidence_requests_per_batch=1),
                    evidence_provider=Provider(),checkpoint_path=tmp_path/"review.json")
     assert report["budget_limited_groups"][0]["exhausted_ids"] == [b]
-    assert out[1]["translation_comparative_review"]["choice"] == "proposal"
-    assert out[1]["translation_review_status"] == "review_rejected_unresolved_source_preserved_machine_translation"
+    assert out[1]["translation_comparative_review"]["choice"] == "original"
+    assert out[1]["translation_review_status"] == "review_rejected_comparative_preserved_machine_translation"
     assert out[1]["translated_text"] == "B."
 
 
@@ -2694,3 +2700,76 @@ def test_budget_limited_specialist_overlay_roundtrip(tmp_path, monkeypatch, acce
     with pytest.raises((ValueError,RuntimeError),match="budget-limited"):
         pipeline.generate_subtitles(output_dir=outdir,config=rerender)
     assert all((outdir/f"clip.en.{fmt}").read_bytes()==data for fmt,data in files.items())
+
+
+def test_material_repair_not_blocked_by_immaterial_difference():
+    from nvidia_transcribe.review_execution import evaluate_findings
+    repair = {"dimension":"meaning","criterion":"Recover the speech act",
+              "source_basis":"Earlier reliable dialogue identifies the object",
+              "original":"deficient","proposal":"supported","materiality":"consequential"}
+    detail = {"dimension":"meaning","criterion":"Redundant incidental description",
+              "source_basis":"Description omitted without changing the event",
+              "original":"supported","proposal":"deficient","materiality":"minor"}
+    value = {"reason":"Resolve the material ambiguity without redundant detail.",
+             "findings":[repair,detail]}
+    assert evaluate_findings(value)["choice"] == "proposal"
+    detail["materiality"] = "consequential"
+    assert evaluate_findings(value)["choice"] == "original"
+    del detail["materiality"]
+    assert evaluate_findings(value)["choice"] == "original"
+    detail["materiality"] = "unknown"
+    with pytest.raises(ValueError,match="invalid_keyed_comparison_finding"):
+        evaluate_findings(value)
+
+
+def test_ordinary_native_uses_contextual_policy_and_not_lexical_negation_veto(tmp_path):
+    from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
+    rows = [row(0,"Il n'est jamais revenu.","He never came back.")]
+    prompts=[]
+    class Inspect(Model):
+        def complete(self, *, messages, **kwargs):
+            prompts.append(messages[0]["content"])
+            return super().complete(messages=messages, **kwargs)
+    def compare(payload, kwargs):
+        assert len(owned_blocks(payload)) == 1
+        finding = {"dimension":"readability","criterion":"Natural narrative register",
+                   "source_basis":"Both renderings convey continued absence.",
+                   "original":"deficient","proposal":"supported","materiality":"consequential"}
+        return reply({"decisions":{c["key"]:{"reason":"Equivalent polarity; natural rendering.",
+            "findings":[finding]} for c in owned_blocks(payload)}})
+    cp=tmp_path/"review.json"
+    client=Inspect(lambda t,p:{"corrected_text":"He stayed away for good."},compare)
+    out, report=review_translated_utterances(rows,source_language="fr",config=config(),
+                                           text_client=client,checkpoint_path=cp)
+    assert SOURCE_FIRST in prompts[0] and COMPARISON in prompts[1]
+    assert out[0]["translated_text"] == "He stayed away for good."
+    assert out[0]["translation_review_polarity_nomination"] == "lexical_negative_changed"
+    assert report["rejected_polarity"] == 0 and report["polarity_nominations"] == 1
+    assert out[0]["source_text"] == rows[0]["source_text"]
+    assert out[0]["machine_translated_text"] == rows[0]["machine_translated_text"]
+    replay=Inspect(lambda t,p:pytest.fail("unexpected model call"),compare)
+    again, summary=review_translated_utterances(rows,source_language="fr",config=config(),
+                                              text_client=replay,checkpoint_path=cp)
+    assert again==out and not replay.calls and summary["cache_hits"]==1
+
+
+def test_ordinary_native_uncertainty_does_not_freeze_primary_lexical_tokens(tmp_path):
+    from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
+    rows=[row(0,"明天出发。","We depart for Northport tomorrow.")]
+    rows[0]["source_quality_status"]="unresolved_wording"
+    rows=bind_review_uncertainty(rows,{"schema":"nemovox-current-source-quality/v1"})
+    def compare(payload,kwargs):
+        block,=owned_blocks(payload)
+        assert block["constituents"][0]["unresolved_source_evidence"]
+        return reply({"decisions":{block["key"]:{"reason":"Avoid an unsupported destination.",
+            "findings":[{"dimension":"meaning","criterion":"Do not invent a destination",
+            "source_basis":"Source establishes departure tomorrow, not Northport.",
+            "original":"deficient","proposal":"supported","materiality":"consequential"}]}}})
+    out,report=run(rows,Model(lambda t,p:{"corrected_text":"We leave tomorrow."},compare),
+                   checkpoint_path=tmp_path/"review.json")
+    assert out[0]["translated_text"]=="We leave tomorrow."
+    assert out[0]["translation_review_uncertainty_nomination"]=="unresolved_source_material_lexical_change"
+    assert report["uncertainty_nominations"]==1 and report["unresolved_source_rejections"]==0
+    assert out[0]["review_source_uncertainty"]==rows[0]["review_source_uncertainty"]
+    assert out[0]["source_text"]==rows[0]["source_text"]
+    assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]

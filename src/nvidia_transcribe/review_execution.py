@@ -28,15 +28,21 @@ FINDINGS_BINDING = (
     "criteria, using original for machine_translation and proposal for proposed_translation. "
     "Return findings with dimension (meaning or readability), a distinct criterion, specific "
     "source_basis, and original and proposal statuses (supported, deficient, uncertain). "
-    "Supported means the exact rendering satisfies this criterion; deficient means a concrete "
-    "error, loss or readability defect; uncertain means evidence is insufficient to judge. "
-    "Include every consequential contrast, including any new defect introduced by the proposal. "
-    "Use separate criteria for distinct omissions, invented details, agency, polarity, scope, "
-    "or malformed joined English; do not hide different errors under one broad deficiency. "
+    "Supported means adequate for this criterion, not literally exhaustive or unique. "
+    "Deficient means an actual error, loss or readability defect; uncertain means evidence is insufficient "
+    "to judge that criterion. Mark materiality consequential when the contrast affects the best defensible "
+    "coherent, cogent, comprehensible rendering of the story, and minor only for genuinely immaterial "
+    "detail or stylistic variation. Omitted materiality is treated conservatively as consequential. "
+    "Assess meaningful improvements in contextual interpretation, continuity, readability and natural "
+    "condensation, not lexical similarity to ASR or primary MT. Include every consequential contrast, "
+    "including new unsupported specificity or a material contradiction with reliable evidence. "
+    "Use separate criteria for distinct consequential defects, without inventing bookkeeping criteria. "
     "For atomic=true assess the complete allocation and constituent meaning. "
     "Uncertain details do not erase clear supported meaning elsewhere. "
-    "The application selects proposal only for at least one supported improvement and no "
-    "assessed worsening or newly unresolved criterion; otherwise it preserves original. "
+    "A changed form, omitted immaterial detail or context-supported explicit referent is not itself a defect. "
+    "The application selects proposal for a consequential supported improvement and no consequential "
+    "worsening or newly unresolved consequential criterion. Explicitly minor differences are diagnostic "
+    "and do not veto a useful repair; otherwise preserve original. "
     "Do not return a choice, preference, score, or a third rendering. "
     "Provide a concise reason describing the decisive contrast; the reason is not selection authority. "
 )
@@ -56,6 +62,7 @@ BUDGET_LIMIT_GUIDANCE = (
 
 FINDING_STATUSES = ("supported", "deficient", "uncertain")
 FINDING_DIMENSIONS = ("meaning", "readability")
+FINDING_MATERIALITY = ("consequential", "minor")
 MAX_FINDINGS = 12
 MAX_FINDING_TEXT = 1000
 
@@ -65,12 +72,12 @@ def _finding_text(value):
 
 
 def evaluate_findings(item):
-    """Derive a conservative dominance decision from shared, fallible assessments.
+    """Choose a meaningful repair without an introduced consequential defect.
 
-    A proposal must improve at least one criterion to supported. Equal
-    deficiencies or uncertainties do not themselves veto a separate supported
-    improvement. Any changed criterion ending deficient or uncertain blocks.
-    This is decision consistency, not a deterministic linguistic oracle.
+    Explicitly minor findings are retained as diagnostics, not hard vetoes.
+    Missing materiality remains consequential rather than guessing it is minor.
+    Equal deficiencies or uncertainty do not veto an independent repair.
+    This is decision consistency, not a deterministic semantic oracle.
     """
     if not isinstance(item, dict) or set(item) != {"findings", "reason"} or not _finding_text(item["reason"]):
         raise ValueError("invalid_keyed_comparison_value")
@@ -82,8 +89,10 @@ def evaluate_findings(item):
     regressions = 0
     for finding in findings:
         if (not isinstance(finding, dict)
-                or set(finding) != {"dimension", "criterion", "source_basis", "original", "proposal"}
+                or set(finding) - {"dimension", "criterion", "source_basis", "original", "proposal", "materiality"}
+                or not {"dimension", "criterion", "source_basis", "original", "proposal"} <= set(finding)
                 or finding["dimension"] not in FINDING_DIMENSIONS
+                or finding.get("materiality", "consequential") not in FINDING_MATERIALITY
                 or not _finding_text(finding["criterion"])
                 or not _finding_text(finding["source_basis"])
                 or finding["original"] not in FINDING_STATUSES
@@ -93,7 +102,8 @@ def evaluate_findings(item):
         if identity in seen:
             raise ValueError("duplicate_keyed_comparison_criterion")
         seen.add(identity)
-        if finding["original"] != finding["proposal"]:
+        if (finding.get("materiality", "consequential") != "minor"
+                and finding["original"] != finding["proposal"]):
             if finding["proposal"] == "supported":
                 improvements += 1
             else:
@@ -235,6 +245,7 @@ def keyed_schema(ids):
     finding = {"type": "object", "properties": {
         "dimension": {"type": "string", "enum": list(FINDING_DIMENSIONS)},
         "criterion": {"type": "string"}, "source_basis": {"type": "string"},
+        "materiality": {"type": "string", "enum": list(FINDING_MATERIALITY)},
         "original": {"type": "string", "enum": list(FINDING_STATUSES)},
         "proposal": {"type": "string", "enum": list(FINDING_STATUSES)}},
         "required": ["dimension", "criterion", "source_basis", "original", "proposal"],
