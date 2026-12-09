@@ -1,0 +1,343 @@
+{
+  "schema": "nemovox-73-slice5-checks/v1",
+  "generated_at_utc": "2026-12-09T18:30:35Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_5",
+  "starting_head_sha": "015ffa7cba6551455662d75dfd9b0acc8d05a288",
+  "starting_tree_identity": "900d4c347128d45a3b1d4785c5c79b6c2c8b1a9b",
+  "effective_head_sha": "015ffa7cba6551455662d75dfd9b0acc8d05a288",
+  "effective_tree_identity": "900d4c347128d45a3b1d4785c5c79b6c2c8b1a9b",
+  "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "contract_refresh_head": "bee216c9b0d738f32aeccf82a2783e6f6a08205b",
+  "prior_producer_sha": "327550293972190646a5f64fba69b6bd748666c1",
+  "prior_evidence_commit": "ecb62ee95bf5594c7e3ef396d4f33510bbb4c00a",
+  "E1_deterministic_verify": {
+    "schema": "nemovox-73-slice5-e1-verify-receipts/v1",
+    "generated_at_utc": "2026-12-09T18:30:35Z",
+    "disposition": "PASS",
+    "starting_head_sha": "015ffa7cba6551455662d75dfd9b0acc8d05a288",
+    "starting_tree_identity": "900d4c347128d45a3b1d4785c5c79b6c2c8b1a9b",
+    "effective_head_sha": "015ffa7cba6551455662d75dfd9b0acc8d05a288",
+    "effective_tree_identity": "900d4c347128d45a3b1d4785c5c79b6c2c8b1a9b",
+    "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "control_main_tree": "08f996eb2c4918b6f52d58c1fbf6def4fe0d0bc3",
+    "contract_refresh_head": "bee216c9b0d738f32aeccf82a2783e6f6a08205b",
+    "prior_producer_sha": "327550293972190646a5f64fba69b6bd748666c1",
+    "prior_evidence_commit": "ecb62ee95bf5594c7e3ef396d4f33510bbb4c00a",
+    "verify_authority": "repository_native_local_fallback",
+    "s6_mechanical_remediation_applied": false,
+    "delta_from_contract_refresh_head": [
+      "A scripts/proportionate_narrative.py",
+      "A scripts/qualify_proportionate_narrative.py",
+      "A tests/test_proportionate_narrative.py"
+    ],
+    "checks": {
+      "git_diff_check_exit": 0,
+      "git_diff_check_log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "import_isolation_py_exit": 0,
+      "import_isolation_py_log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "import_isolation_studio_py_exit": 0,
+      "import_isolation_studio_py_log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "compileall_exit": 0,
+      "compileall_log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pytest_focused_exit": 0,
+      "pytest_focused_passed": 74,
+      "pytest_focused_warnings": 1,
+      "pytest_focused_log": {
+        "bytes": 814,
+        "sha256": "fb9cfacc3a7a9422b964a83fe476e1957ba75ff779e969ff39f3a849f9ffff25"
+      },
+      "pytest_backend_non_gpu_exit": 0,
+      "pytest_backend_non_gpu_passed": 947,
+      "pytest_backend_non_gpu_warnings": 1,
+      "pytest_backend_non_gpu_log": {
+        "bytes": 5246,
+        "sha256": "2abb1305c551140c4bc981d0148f7e63ece76264d0357fdc3ef52dfbbe458d86"
+      },
+      "pytest_studio_non_gpu_exit": 0,
+      "pytest_studio_non_gpu_passed": 88,
+      "pytest_studio_non_gpu_log": {
+        "bytes": 666,
+        "sha256": "9f0aeac5acd64f96d8ba2b4a5b109a0d49cedbdefec6a425aa891ae640703e64"
+      }
+    },
+    "reused_evidence_by_changed_path_exclusion": {
+      "frontend_tests_and_build": "REUSED_PASS (zero changes to web/ or package files since CONTRACT_REFRESH_HEAD)",
+      "disabled_path_parity_five_artifacts": "REUSED_PASS (zero changes to src/, configs/, or workflows since CONTRACT_REFRESH_HEAD)"
+    }
+  },
+  "E2_prior_history": {
+    "disposition": "REUSED_PASS",
+    "prior_slice3_contract_archive": {
+      "bytes": 13854,
+      "sha256": "f654b3d09017dba114cd8f966ec4eecaf483b22efef8638e37b19712286f8cd5"
+    },
+    "prior_slice4_archive": {
+      "bytes": 122369,
+      "sha256": "023f45384686dc428108f2722705b6ea94023bb9193692031735235cfd181a47"
+    },
+    "prior_slice4_producer_sha": "327550293972190646a5f64fba69b6bd748666c1",
+    "prior_slice4_producer_tree": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+    "prior_slice4_manifest_sha256": "e829b8a421421235fe6efb13a0615dd4bb0a2bbd21ef4743d8168bbc14f2e8e6",
+    "rec_04_plan_canonical_sha256": "10f1bfbd18a57819df8e40cd184c8a0b2946145a7c0c715d696a6e7a6a98f3b9",
+    "rec_11_plan_canonical_sha256": "d73124eef536bad1fd42e1b5d5c3c7e83443e7d38bc3446dab49ff14c05936f4"
+  },
+  "E3_offline_diagnosis": {
+    "disposition": "PASS",
+    "rec_04": {
+      "diagnose_exit": 0,
+      "diagnosis_sha256": "5ba0fad147b36bab4ab0d721443c951830a97c6ef1336391242f37997b5e5cd9",
+      "prior_failure_count": 6,
+      "complete_unique_json_count": 6,
+      "prospectively_recoverable_stages": 6,
+      "frozen_owners": 12,
+      "final_bound_comparisons": 12,
+      "unbound_frozen_members": [],
+      "historical_outcomes_unchanged": true
+    },
+    "rec_11": {
+      "diagnose_exit": 0,
+      "diagnosis_sha256": "f479f8e974dbab752a33a7b04d2bbd350a7e4591155c11a980082338dcadcfc4",
+      "prior_failure_count": 4,
+      "complete_unique_json_count": 4,
+      "prospectively_recoverable_selector_stages": 2,
+      "frozen_owners": 12,
+      "final_bound_comparisons": 11,
+      "unbound_frozen_members": [
+        {
+          "id": "event-00266",
+          "status_sha256": "0063dcfbe80c5e4bda424d8d9a7a5e584d6d75e2bd54a57feeae535880a2f075",
+          "status": "unchanged",
+          "comparison_state": "no_final_contract_reference"
+        },
+        {
+          "id": "event-00267",
+          "status_sha256": "0063dcfbe80c5e4bda424d8d9a7a5e584d6d75e2bd54a57feeae535880a2f075",
+          "status": "unchanged",
+          "comparison_state": "no_final_contract_reference"
+        }
+      ],
+      "historical_outcomes_unchanged": true
+    }
+  },
+  "E4_revised_natural_continuation": {
+    "disposition": "COMPLETE_TRACKS",
+    "rec_04": {
+      "run_exit": 0,
+      "project_exit": 0,
+      "producer_commit": "015ffa7cba6551455662d75dfd9b0acc8d05a288",
+      "status": "COMPLETE_TRACKS",
+      "observation_sha256": "7fe01b23d574be3383eaf1926bf6922e431d1f75c8f46f80ac058fe4b7e1555b",
+      "complete_tracks": [
+        "A",
+        "B",
+        "C2",
+        "D2"
+      ],
+      "physical_calls": 18,
+      "budget_cap": 20,
+      "exact_request_reuses": 0,
+      "failures": [
+        "revision-generate-0"
+      ],
+      "matched_comparisons": {
+        "B_to_C2": {
+          "owners": [
+            "event-00099",
+            "event-00100",
+            "event-00102",
+            "event-00103",
+            "event-00104",
+            "event-00202",
+            "event-00203",
+            "event-00204",
+            "event-00205",
+            "event-00206",
+            "event-00207"
+          ],
+          "matched": 11,
+          "flips": 2
+        },
+        "C2_to_D2": {
+          "owners": [
+            "event-00099",
+            "event-00100",
+            "event-00101",
+            "event-00102",
+            "event-00103",
+            "event-00104",
+            "event-00202",
+            "event-00203",
+            "event-00204",
+            "event-00205",
+            "event-00206",
+            "event-00207"
+          ],
+          "matched": 12,
+          "flips": 0
+        }
+      },
+      "smoothing_flips": 0,
+      "smoothing_length_admitted_stages": [
+        "D2-smooth-1"
+      ],
+      "revision_exposed_evaluated": 1,
+      "revision_exposed_targets": 2,
+      "cost": {
+        "A": {
+          "calls": 4,
+          "uncached_plus_output": 83235,
+          "native_wall_s": 23.924972968990915
+        },
+        "prior_slice4_recording": {
+          "calls": 31,
+          "uncached_plus_output": 238319,
+          "native_wall_s": 191.91859097301494
+        },
+        "new_campaign": {
+          "calls": 18,
+          "uncached_plus_output": 101403,
+          "native_wall_s": 99.85070976699353
+        },
+        "prospective_integrated": {
+          "calls": 13,
+          "uncached_plus_output": 139823,
+          "native_wall_s": 88.60458256403217,
+          "status": "MEASURED_DIAGNOSTIC",
+          "work_ratio": 1.6798582327146032,
+          "wall_ratio": 3.7034350123978115,
+          "within_3x_screen": false
+        }
+      }
+    },
+    "rec_11": {
+      "run_exit": 0,
+      "project_exit": 0,
+      "producer_commit": "015ffa7cba6551455662d75dfd9b0acc8d05a288",
+      "status": "COMPLETE_TRACKS",
+      "observation_sha256": "b65fa43beba251be4dd642cf6e6a9bfdc99ad8d41e186ef41fee1b5da6926347",
+      "complete_tracks": [
+        "A",
+        "B",
+        "C1",
+        "D1"
+      ],
+      "physical_calls": 15,
+      "budget_cap": 15,
+      "exact_request_reuses": 0,
+      "failures": [],
+      "n1_explicit_intervals": {
+        "complete": true,
+        "units": 19,
+        "rejected": 0,
+        "uncovered_owners": 0
+      },
+      "matched_comparisons": {
+        "B_to_C1": {
+          "owners": [
+            "event-00130",
+            "event-00131",
+            "event-00132",
+            "event-00134",
+            "event-00135",
+            "event-00262",
+            "event-00263",
+            "event-00264",
+            "event-00265",
+            "event-00268"
+          ],
+          "matched": 10,
+          "flips": 2
+        },
+        "C1_to_D1": {
+          "owners": [
+            "event-00130",
+            "event-00131",
+            "event-00132",
+            "event-00134",
+            "event-00135",
+            "event-00137",
+            "event-00262",
+            "event-00263",
+            "event-00264",
+            "event-00265",
+            "event-00267",
+            "event-00268"
+          ],
+          "matched": 12,
+          "flips": 0
+        }
+      },
+      "smoothing_flips": 0,
+      "smoothing_length_admitted_stages": [
+        "D1-smooth-1"
+      ],
+      "cost": {
+        "A": {
+          "calls": 4,
+          "uncached_plus_output": 92657,
+          "native_wall_s": 25.715183473017532
+        },
+        "prior_slice4_recording": {
+          "calls": 10,
+          "uncached_plus_output": 117127,
+          "native_wall_s": 95.89500441000564
+        },
+        "new_campaign": {
+          "calls": 15,
+          "uncached_plus_output": 61049,
+          "native_wall_s": 84.69861830997979
+        },
+        "prospective_integrated": {
+          "calls": 11,
+          "uncached_plus_output": 93070,
+          "native_wall_s": 87.01888434198918,
+          "status": "MEASURED_DIAGNOSTIC",
+          "work_ratio": 1.004457299502466,
+          "wall_ratio": 3.383949581121849,
+          "within_3x_screen": false
+        }
+      }
+    }
+  },
+  "E5_assessment_readiness": {
+    "disposition": "BLOCKED",
+    "independent_human_labels": "ABSENT_BLOCKED",
+    "rec_04_package_hashes": {
+      "assessment-questions.json": "2abeb5f2b2a3c156055f1728b40a25b9c246095af202ac028308425e6f13616e",
+      "assessment-mapping.json": "b3a7a000beaa8989818725290c4772e121648520f82793e104a1ecc3a886a701",
+      "narrative-assessment-questions.json": "40737ee343aec7e29f81300e9c96c9d954c62b641bd480620e05cc21195bfb99",
+      "narrative-assessment-mapping.json": "f951d2ed2cf0551f8527c55557e559573ddebbefd1946dc5fdf69df903f49472"
+    },
+    "rec_11_package_hashes": {
+      "assessment-questions.json": "d3ad7b0b43a42f64c7714a96266fe5fc4742f43953db2b6bb3b55d34792cb0f7",
+      "assessment-mapping.json": "6172e19cc1fbb55429096e64f5c24544f958f956ef91ee3d8e08c5ba5b528043",
+      "narrative-assessment-questions.json": "bc4b8f3918d5d4eeb111e9822d7e52f5333cf5905c7673aaa8c5426c1d5834d1",
+      "narrative-assessment-mapping.json": "bc343d85351fbd31e3f3094fe7de82591cb304994141c23a31994fc2aaa579b5"
+    }
+  },
+  "E6_runtime_and_preservation": {
+    "disposition": "PASS",
+    "vram_peak_sampled_mib_3s_cadence": {
+      "rec_04": 29002,
+      "rec_11": 29002
+    },
+    "post_run_gpu_released": true,
+    "pending_native_attempts_anywhere": false,
+    "cumulative_physical_calls": 92,
+    "campaign_ceiling": 96
+  }
+}
