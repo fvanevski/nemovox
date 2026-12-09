@@ -4,7 +4,7 @@ import json
 
 from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions
+from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema
 
 
 def replay_comparisons(contract, checkpoint):
@@ -70,6 +70,8 @@ def replay_comparisons(contract, checkpoint):
                 or request.get("transport_error")):
             raise ValueError("Invalid referenced comparison request")
         payload = json.loads(request["messages"][-1]["content"])
+        if preferred_schema(request["schema"]) != semantic.get("staged_selection",False):
+            raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
         active = record.get("narrative_catalog_sha256")
         if active != catalog_receipt:

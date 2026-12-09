@@ -1,211 +1,176 @@
-"""Deterministic narrative-catalog authority and checkpoint boundaries."""
+"""Deterministic operational #73 tests, including actual canonical integration."""
 from copy import deepcopy
+from dataclasses import replace
 import json
 
 import pytest
 
-from nvidia_transcribe import narrative_context as nc
+from nvidia_transcribe import narrative_context as nc, preferred_selection as ps, continuity_smoothing as sm
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.review_execution import ReviewProgress
+from nvidia_transcribe.review_execution import ReviewProgress, evaluate_findings
+from nvidia_transcribe.review_projection import replay_comparisons
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+from test_recording_review import Model, config, row, reply, owned_blocks, run
 
-MEDIA = "a" * 64
-
-
+MEDIA="a"*64
 def rows():
-    return [{"id": "a", "source_text": "La clé est sous le tapis.", "speaker_id": "s",
-             "source_start": 0., "source_end": 1., "machine_translated_text": "PRIVATE_MT",
-             "translated_text": "PRIVATE_PROPOSAL", "reference": "PRIVATE_REFERENCE"},
-            {"id": "b", "source_text": "Elle a retrouvé la clé.", "source_start": 5.,
-             "source_end": 6.}]
+    return [row(0,"钥匙在垫子下面。","The key is on the mat."),
+            row(1,"她找到了钥匙。","She found the key."),
+            row(2,"别打开门。","Don't open the door.")]
 
+def unit(a,b,text="A coherent situation.",refs=None):
+    return {"first_owner":f"o{a}","last_owner":f"o{b}","narrative":text,
+            "supporting_occurrences":["r1"] if refs is None else refs}
 
-def answer(arcs):
-    return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"arcs": arcs})}}]}
+class CatalogClient:
+    def __init__(self,revise=False):
+        self.calls=[];self.revise=revise
+    def complete(self,**kw):
+        p=json.loads(kw["messages"][-1]["content"])
+        self.calls.append(p)
+        if "required_start" in p:
+            u={"first_owner":p["required_start"],"last_owner":p["allowed_group_end"][1],
+               "narrative":"A situation in sequence.","supporting_occurrences":["r1"]}
+            return reply({"units":[u]})
+        if "units" in p:
+            return reply({"units":[unit(1,1,"A revised situation.")] if self.revise else []})
+        return reply({"units":[unit(1,len(p["owners"]))]})
 
+def test_source_only_and_partial_boundaries():
+    data=rows();data[0]["reference"]="PRIVATE_REFERENCE"
+    data[0]["machine_translated_text"]="PRIVATE_MT"
+    view=nc.source_input(data,"zh",MEDIA)
+    assert "PRIVATE" not in json.dumps(view)
+    units,rejected=nc._parse(view,reply({"units":[unit(1,1,refs=["r1","r99"]),
+        unit(2,2),unit(2,3)]}))
+    assert len(units)==1 and len(rejected)==2
+    assert units[0]["members"]==[data[0]["id"]]
+    assert units[0]["supporting_occurrences"]==["r1"]
+    assert units[0]["support_status"]=="partial"
+    units,rejected=nc._parse(view,reply({"units":[unit(1,3,refs=[])]}))
+    assert len(units)==1 and not rejected and units[0]["support_status"]=="unattributed"
 
-def arc():
-    return {"meaning": "The key is hidden and recovered.", "function": "setup and callback",
-            "citations": [{"id": "a", "quote": "sous le tapis"}, {"id": "b", "quote": "retrouvé"}]}
-
-
-class Client:
-    def __init__(self):
-        self.calls = []
-
-    def complete(self, **kwargs):
-        self.calls.append(kwargs)
-        return answer([arc()])
-
-
-def test_source_only_and_exact_citations():
-    view = nc.source_input(rows(), "fr", MEDIA)
-    assert "PRIVATE" not in json.dumps(nc.request(view))
-    result = nc.parse(view, answer([arc()]))
-    assert len(result["arcs"]) == 1
-    for cite in result["arcs"][0]["citations"]:
-        row = next(r for r in view["rows"] if r["id"] == cite["id"])
-        assert row["source"][cite["start"]:cite["end"]] == cite["quote"]
-        assert digest(row) == cite["row_sha256"]
-    assert result["arcs"][0]["status"] == nc.STATUS
-
-
-@pytest.mark.parametrize("bad", ["foreign", "changed", "uncited", "duplicate"])
-def test_invalid_arcs_unavailable(bad):
-    view = nc.source_input(rows(), "fr", MEDIA)
-    item = arc()
-    if bad == "foreign":
-        item["citations"][0]["id"] = "retired"
-    elif bad == "changed":
-        item["citations"][0]["quote"] = "sur le tapis"
-    elif bad == "uncited":
-        item["citations"] = []
-    else:
-        item["citations"].append(deepcopy(item["citations"][0]))
-    result = nc.parse(view, answer([item]))
-    assert result["arcs"] == [] and result["rejected_arcs"] == 1
-
-
-def test_durable_catalog_and_cross_recording_rejection(tmp_path):
-    path = tmp_path / "review.json"
-    view = nc.source_input(rows(), "fr", MEDIA)
-    client = Client()
-    first = ReviewProgress(path, False)
-    catalog, sha, _ = nc.acquire(client, first, view, {"runtime": "fake"})
-    assert len(client.calls) == 1
-    second = ReviewProgress(path, True)
-    assert nc.acquire(client, second, view, {"runtime": "fake"}) == (catalog, sha, [])
-    assert len(client.calls) == 1
-    with pytest.raises(ValueError, match="Stale"):
-        nc.acquire(client, second, nc.source_input(rows(), "fr", "b" * 64), {"runtime": "fake"})
-    changed = rows()
-    changed[0]["source_text"] = "changed"
-    with pytest.raises(ValueError, match="Stale"):
-        nc.acquire(client, second, nc.source_input(changed, "fr", MEDIA), {"runtime": "fake"})
-    doc = json.loads(path.read_text())
-    doc["narrative_catalog"]["record"]["catalog"]["arcs"][0]["meaning"] = "tampered"
-    doc["narrative_catalog"]["sha256"] = digest(doc["narrative_catalog"]["record"])
-    with pytest.raises(ValueError, match="receipt mismatch"):
-        nc.acquire(client, _load(doc, path),
-                   view, {"runtime": "fake"})
-
-
-def _load(doc, path):
-    path.write_text(json.dumps(doc))
-    return ReviewProgress(path, True)
-
+@pytest.mark.parametrize("mode,reconcile,calls",[("global",False,1),("progressive",False,3),("progressive",True,4)])
+def test_catalog_progress_replay_and_identity(tmp_path,mode,reconcile,calls):
+    path=tmp_path/"review.json";view=nc.source_input(rows(),"zh",MEDIA)
+    client=CatalogClient(revise=True)
+    cat,sha,_,n=nc.acquire(client,ReviewProgress(path,False),view,{"runtime":"test"},mode,reconcile)
+    assert cat["complete"] and n==calls==len(client.calls)
+    if reconcile:
+        assert cat["reconciliation_status"]=="reconciled" and len(cat["revisions"])==1
+        assert cat["units"][1:]==cat["initial_progressive"][1:]
+    before=path.read_bytes()
+    result=nc.acquire(client,ReviewProgress(path,True),view,{"runtime":"test"},mode,reconcile)
+    assert result==(cat,sha,[],0) and len(client.calls)==calls and path.read_bytes()==before
+    assert nc.validate_retained(json.loads(before),rows(),"zh",MEDIA,mode=mode,reconcile=reconcile)==(cat,sha)
+    changed=nc.source_input(rows(),"zh","b"*64)
+    with pytest.raises(ValueError,match="Stale"):
+        nc.acquire(client,ReviewProgress(path,True),changed,{"runtime":"test"},mode,reconcile)
 
 def test_pending_never_replayed(tmp_path):
-    p = ReviewProgress(tmp_path / "review.json", False)
-    p.narrative_catalog = {"status": "pending"}
-    p.save()
-    client = Client()
-    with pytest.raises(ValueError, match="unresolved"):
-        nc.acquire(client, ReviewProgress(p.path, True), nc.source_input(rows(), "fr", MEDIA), {})
+    class Broken:
+        def complete(self,**kw):
+            raise RuntimeError("unknown attempt")
+    path=tmp_path/"review.json";view=nc.source_input(rows(),"zh",MEDIA)
+    with pytest.raises(RuntimeError):
+        nc.acquire(Broken(),ReviewProgress(path,False),view,{},"global")
+    client=CatalogClient()
+    with pytest.raises(ValueError,match="unresolved"):
+        nc.acquire(client,ReviewProgress(path,True),view,{},"global")
     assert not client.calls
 
-
-def test_owner_projection_and_disabled_identity():
-    catalog = nc.parse(nc.source_input(rows(), "fr", MEDIA), answer([arc()]))
-    payload = {"ordered_passage": [
-        {"key": "k0", "atomic": True, "constituents": [{"utterance_id": "a"}, {"utterance_id": "b"}]},
-        {"context_only": True, "row": {"utterance_id": "c"}}]}
-    messages = [{"role": "system", "content": "strict findings"},
-                {"role": "user", "content": json.dumps(payload)}]
-    assert nc.condition(messages, None, None) is messages
-    augmented = nc.condition(messages, catalog, "receipt")
-    data = json.loads(augmented[-1]["content"])
-    assert data.pop("narrative_context")["owned_arcs"] == {"k0": [catalog["arcs"][0]["arc_id"]]}
-    assert data == payload
-    nc.validate_projection(augmented, catalog, "receipt")
-    tampered = json.loads(augmented[-1]["content"])
-    tampered["narrative_context"]["owned_arcs"] = {}
-    augmented[-1]["content"] = json.dumps(tampered)
-    with pytest.raises(ValueError, match="projection"):
-        nc.validate_projection(augmented, catalog, "receipt")
-
-
-def test_config_admission():
-    assert "narrative_context" not in SemanticProcessingConfig().as_dict()
-    cfg = SemanticProcessingConfig.from_mapping({"narrative_context": "source"})
-    assert cfg.active and cfg.as_dict()["narrative_context"] == "source"
+def test_config_admission_and_default_off():
+    default=SemanticProcessingConfig()
+    off=SemanticProcessingConfig.from_mapping({"narrative_context":"off","staged_selection":False,
+            "continuity_smoothing":False,"narrative_reconcile":False,"comparison_context":"recording"})
+    assert off.as_dict()==default.as_dict() and not off.active
+    for bad in ({"narrative_context":"source"},{"narrative_reconcile":True},
+                {"continuity_smoothing":True},{"narrative_context":"global","comparison_context":"local"},
+                {"context_mode":"english","comparison_context":"source"}):
+        with pytest.raises(ValueError):
+            SemanticProcessingConfig.from_mapping(bad)
+    active=SemanticProcessingConfig.from_mapping({"narrative_context":"progressive","narrative_reconcile":True,
+                 "staged_selection":True,"continuity_smoothing":True,"comparison_context":"source"})
+    assert active.active
     with pytest.raises(ValueError):
-        cfg.validate_route(translator="specialist", review_profile="balanced", native=False)
-    with pytest.raises(ValueError):
-        SemanticProcessingConfig.from_mapping({"narrative_context": "source", "context_mode": "english"})
+        active.validate_route(translator="specialist",review_profile="balanced",native=False)
 
-def test_canonical_native_catalog_integration_and_resume(tmp_path):
-    from test_recording_review import Model, config, row
-    from dataclasses import replace
-    from nvidia_transcribe.translation_review import review_translated_utterances
-    from nvidia_transcribe.review_projection import replay_comparisons
-    data = [row(0, "La clé est sous le tapis.", "The key is on the mat."),
-            row(1, "Elle a retrouvé la clé.", "She found the key.")]
-    base = config(max_evidence_requests_per_batch=0)
-    enabled = replace(base, semantic_processing=SemanticProcessingConfig(narrative_context="source"))
+def test_preference_admission():
+    assert ps.admit({"preferred":"proposal","fallbacks":[],"vetoes":[]},[])["eligible_fallbacks"]==[]
+    assert ps.admit({"preferred":"none"},[])["selection_status"]=="unresolved_preserved_primary"
+    receipt=ps.admit({"preferred":"proposal","fallbacks":["original"],"vetoes":[
+        {"candidate":"original","kind":"material_source_contradiction","basis":"contradiction","source_ids":["foreign"]}]},[])
+    assert receipt["choice"]=="proposal" and receipt["eligible_fallbacks"]==[]
+    assert receipt["vetoes"][0]["binding"]=="unqualified_quarantine"
+    assert ps.validate_receipt(receipt)==receipt
+    conflicted=ps.admit({"preferred":"proposal","vetoes":[{"candidate":"proposal"}]},[])
+    assert conflicted["selection_status"]=="unresolved_preserved_primary"
+    payload={"ordered_passage":[{"key":"d1","constituents":[{"utterance_id":"u","source_text":"x"}]}]}
+    admitted=ps.decode(reply({"decisions":{"d1":{"preferred":"proposal"}}}),{"d1":"u","d2":"v"},payload)
+    assert set(admitted)=={"u"}
 
-    class NarrativeModel(Model):
-        def complete(self, *, messages, **kw):
-            payload = json.loads(messages[-1]["content"])
-            if payload.get("schema") == nc.SCHEMA:
-                self.calls.append(payload)
-                item = arc()
-                for c, r in zip(item["citations"], data):
-                    c["id"] = r["id"]
-                return answer([item])
-            return super().complete(messages=messages, **kw)
+def test_default_disabled_parity(tmp_path):
+    def propose(t,p):
+        return {"corrected_text":"The key is under the mat." if t["utterance_id"]==rows()[0]["id"] else
+                next(r["machine_translated_text"] for r in rows() if r["id"]==t["utterance_id"])}
+    results=[]
+    for name,controls in (("default",SemanticProcessingConfig()),("off",SemanticProcessingConfig.from_mapping({
+        "narrative_context":"off","narrative_reconcile":False,"staged_selection":False,
+        "continuity_smoothing":False,"comparison_context":"recording"}))):
+        client=Model(propose);path=tmp_path/(name+".json")
+        out,report=run(rows(),client,cfg=config(semantic_processing=controls),checkpoint_path=path)
+        assert report["status"]=="completed",report["errors"]
+        results.append((out,client.calls,path.read_bytes()))
+    assert results[0]==results[1]
 
-    # Fixed fixture outputs are independent of the model-visible payload.
-    # Native source-first proposals deliberately withhold detailed target MT.
-    proposals = {data[0]["id"]: "The key is under the mat.",
-                 data[1]["id"]: "She found the key."}
+@pytest.mark.parametrize("mode,reconcile,smooth",[("off",False,True),("global",False,False),("progressive",True,True)])
+def test_canonical_optional_paths_and_replay(tmp_path,mode,reconcile,smooth):
+    data=rows();catalog=CatalogClient(revise=True)
+    class Combined(Model):
+        def complete(self,*,messages,**kw):
+            p=json.loads(messages[-1]["content"])
+            if p.get("schema")==nc.SCHEMA or "required_start" in p or "units" in p:
+                return catalog.complete(messages=messages,**kw)
+            if p.get("schema")==sm.SCHEMA:
+                self.calls.append(p)
+                return reply({"decisions":{k:{"choice":"original","mismatch":"continuity",
+                    "neighbor_id":data[1]["id"],"basis":"Synthetic admitted rollback control."} for k in p["owned"]}})
+            return super().complete(messages=messages,**kw)
+    def propose(t,p):
+        assert "narrative_context" not in p
+        return {"corrected_text":"The key is under the mat." if t["utterance_id"]==data[0]["id"] else
+                next(r["machine_translated_text"] for r in data if r["id"]==t["utterance_id"])}
+    def compare(p,kw):
+        assert p["recording_context"]["representation"]=="source"
+        assert ("narrative_context" in p)==(mode!="off")
+        return reply({"decisions":{b["key"]:{"preferred":"proposal","fallbacks":["original"],"vetoes":[]}
+                                  for b in owned_blocks(p)}})
+    controls=SemanticProcessingConfig(narrative_context=mode,narrative_reconcile=reconcile,
+        staged_selection=True,comparison_context="source",continuity_smoothing=smooth)
+    cfg=config(semantic_processing=controls);client=Combined(propose,compare)
+    path=tmp_path/"review.json"
+    out,report=run(data,client,cfg=cfg,checkpoint_path=path,recording_media_sha256=MEDIA)
+    assert report["status"]=="completed",report["errors"]
+    assert out[0]["translated_text"]==("The key is on the mat." if smooth else "The key is under the mat.")
+    if smooth:
+        assert report["continuity_smoothing"]["rollback"]==1
+    assert all(r["source_text"]==s["source_text"] and r["machine_translated_text"]==s["machine_translated_text"]
+               for r,s in zip(out,data,strict=True))
+    contract={"utterances":out,"source_language":"zh","source":{"content_sha256":MEDIA},"translation_review":report}
+    before=path.read_bytes()
+    assert replay_comparisons(contract,json.loads(before))["decision_count"]==1
+    calls=len(client.calls)+len(catalog.calls)
+    replay,rep=run(data,client,cfg=cfg,checkpoint_path=path,recording_media_sha256=MEDIA)
+    assert replay==out and rep["api_calls"]==0 and len(client.calls)+len(catalog.calls)==calls
+    assert path.read_bytes()==before
 
-    def propose(target, payload):
-        assert "machine_translation" not in target
-        return {"corrected_text": proposals[target["utterance_id"]]}
-
-    def run(rows, client, *, cfg, **kw):
-        return review_translated_utterances(rows, source_language="fr",
-                                            config=cfg, text_client=client, **kw)
-
-    control = Model(propose)
-    a, report_a = run(data,control,cfg=base,checkpoint_path=tmp_path/"a.json")
-    assert report_a["status"] == "completed", report_a["errors"]
-    assert len(control.calls) == 2
-    assert [r["translated_text"] for r in a] == list(proposals.values())
-    explicit_off = Model(propose)
-    a2, report_a2 = run(data,explicit_off,cfg=replace(base,semantic_processing=
-             SemanticProcessingConfig.from_mapping({"narrative_context":"off"})),checkpoint_path=tmp_path/"a2.json")
-    assert report_a2["status"] == "completed", report_a2["errors"]
-    assert a == a2
-    assert (tmp_path/"a.json").read_bytes() == (tmp_path/"a2.json").read_bytes()
-    assert control.calls == explicit_off.calls
-    active = NarrativeModel(propose)
-    path = tmp_path/"b.json"
-    b, report_b = run(data,active,cfg=enabled,checkpoint_path=path,recording_media_sha256=MEDIA)
-    assert report_b["status"] == "completed", report_b["errors"]
-    assert report_b["narrative_catalog"]["admitted_arcs"] == 1
-    assert [r["translated_text"] for r in b] == list(proposals.values())
-    for original, selected in zip(data, b, strict=True):
-        assert all(original[k] == selected[k] for k in ("id", "source_text", "source_start",
-                   "source_end", "speaker_id", "machine_translated_text"))
-    assert len(active.calls) == len(control.calls)+1
-    assert active.calls[1] == control.calls[0]
-    comparable = deepcopy(active.calls[2])
-    narrative = comparable.pop("narrative_context")
-    assert len(narrative["arcs"]) == 1
-    assert list(narrative["owned_arcs"].values()) == [[narrative["arcs"][0]["arc_id"]]]
-    assert comparable == control.calls[1]
-    before = path.read_bytes()
-    contract = {"source": {"content_sha256": MEDIA}, "source_language": "fr",
-                "utterances": b, "translation_review": report_b}
-    replay = replay_comparisons(contract, json.loads(before))
-    assert replay["decision_count"] == 1
-    assert replay["decisions"][0]["owner"] == data[0]["id"]
-    assert replay["decisions"][0]["replayed_choice"] == "proposal"
-    second = NarrativeModel(propose)
-    b2, report2 = run(data,second,cfg=enabled,checkpoint_path=path,recording_media_sha256=MEDIA)
-    assert report2["status"] == "completed", report2["errors"]
-    assert not second.calls and b2 == b and report2["api_calls"] == 0
-    assert path.read_bytes() == before
-    assert report2["narrative_catalog"] == report_b["narrative_catalog"]
+def test_smoothing_invalid_and_neighbor_dependency():
+    payload={"owned":{"s01":{"members":["a"]},"s02":{"members":["b"]}},
+             "context":[{"id":"a"},{"id":"b"}]}
+    assert sm.decode(reply({"decisions":{"s01":{"choice":"original","mismatch":"continuity",
+             "neighbor_id":"foreign","basis":"test"}}}),payload)=={"s01":None,"s02":None}
+    r=reply({"decisions":{"s01":{"choice":"original","mismatch":"continuity","neighbor_id":"b","basis":"test"},
+                          "s02":{"choice":"original","mismatch":"continuity","neighbor_id":"a","basis":"test"}}})
+    stage={"request":sm.request(payload),"status":"received","response":r,"response_sha256":digest(r)}
+    assert all(x["status"]=="unresolved_dependency" for x in
+               sm._result({"plan":{"batches":[payload]},"stages":[stage]}))

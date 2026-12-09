@@ -33,7 +33,7 @@ from nvidia_transcribe.source_interpretation import (
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
-    retryable_review_transport, comparison_ownership, BUDGET_LIMIT_GUIDANCE)
+    retryable_review_transport, comparison_ownership, preferred_schema, BUDGET_LIMIT_GUIDANCE)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
@@ -775,6 +775,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             validate_advisory_payload(payload, advisories,
                                       [uid for members in members_by_owner.values() for uid in members],
                                       enabled=semantic.comparison_use_interpretation)
+            if preferred_schema(record["schema"]) != semantic.staged_selection:
+                raise ValueError("Native progress comparison policy mismatch")
             narrative_context.validate_projection(record["messages"], narrative, narrative_receipt)
             actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
             if (any(expected_owners.get(owner) != members
@@ -2220,6 +2222,8 @@ def review_translated_utterances(
                     changed_count-=1
     smoothing_report=None
     if native_review and semantic.continuity_smoothing:
+        if ckpt is None:
+            raise ValueError("Continuity smoothing requires a durable review checkpoint")
         if errors or deferred_comparison_ids or supplementary_proposal_errors or blocked_reason:
             smoothing_report={"status":"blocked_incomplete_review"}
         else:
