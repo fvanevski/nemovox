@@ -56,10 +56,14 @@ historical evidence documents.
   experiments forever. Current-version resume/rerender can remain useful;
   cross-version job/checkpoint compatibility is not required. Incompatible
   cached state must be invalidated or regenerated, not silently reused.
-- Qualify the actual current code/config/model state from fresh inputs in a
-  clean workspace after substantive consolidation. Historical runs may explain
-  failure mechanisms, but are not current acceptance evidence, mandatory
-  golden output, or a basis for continued design without fresh confirmation.
+- Qualify the actual current code/config/model state in a clean workspace
+  after substantive consolidation. Reuse original criterion-valid evidence
+  only after authenticating its identity, scope, completeness and equivalence
+  for the unaffected boundary; requalify invalidated behavior and any gate
+  that requires fresh exact-head execution. Historical results are not
+  evidence that changed behavior passes, mandatory golden output or a
+  substitute for a required independent/novel assessment. Avoid repeated
+  inference merely to regenerate valid unchanged observations.
   Remove superseded development evidence from the active working tree and
   evaluation corpus; no requirement to maintain a parallel historical archive.
   Do not rewrite shared Git history. Scope physical deletion to identified
@@ -199,11 +203,15 @@ otherwise imply automatic mechanism rejection.
   to independently reconstruct the outcome. In the private evaluation record,
   assess source meaning and alternatives separately before inspecting model
   explanations where practical. Record explicit intended choice if established,
-  final categorical decision and rationale, agreement/disagreement/unknown,
-  mapped and selected output, veto/rollback, terminology or other derived
-  admissions, actual delivered output and lineage where exercised, materiality,
-  first demonstrated failure boundary, competing explanations and uncertainty.
-  Distinguish missing evidence from negative evidence. Provider reasoning is
+  final categorical decision and available rationale, agreement/disagreement/
+  unknown, mapped and selected output, veto/rollback, terminology or other
+  derived admissions, actual delivered output and lineage where exercised,
+  materiality, first demonstrated failure boundary, competing explanations
+  and uncertainty. Mark unavailable diagnostic fields explicitly; do not
+  require redundant model-facing explanations or invent missing semantics
+  solely to populate the evaluation record. Missing evidence still blocks
+  a claim or required criterion that actually depends on it. Distinguish
+  missing evidence from negative evidence. Provider reasoning is
   not independent source evidence or privileged knowledge of internal
   computation; do not infer intention from ambiguous text or edit observations
   to fit an explanation. The diagnostic record is separate from production

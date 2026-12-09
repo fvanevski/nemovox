@@ -466,7 +466,9 @@ Code-level design surfaces include MOSS capacity and grammar, source-recovery th
 
 ## 10. Failure and measurement boundaries
 
-| Failure / observation | Required response |
+The table describes the accepted implementation and nonnegotiable safety boundaries. For future model-facing response-contract changes, apply [functional requirements and proportionate admission](../AGENTS.md#development-contract-functional-requirements-and-proportionate-admission): distinguish required work, independently admissible results, unambiguous normalization, optional diagnostics and genuinely unsafe or unresolved outcomes. Do not interpret current whole-response rejection or historical recovery rules as permanent design objectives. A changed admission policy must be prospectively specified and qualified; do not bypass the existing implementation.
+
+| Failure / observation | Current required response |
 |---|---|
 | Invalid native grammar or capacity | Reject required source; supplementary rejected observation remains diagnostic |
 | Insufficient GPU / uncertain ownership | Block, no eviction/substitution |
