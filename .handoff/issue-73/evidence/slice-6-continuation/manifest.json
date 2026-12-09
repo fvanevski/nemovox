@@ -1,0 +1,132 @@
+{
+  "schema": "nemovox-evidence-manifest/v1",
+  "packet": "issue-73-slice-6-continuation-public",
+  "producer": {
+    "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+    "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+  },
+  "exporter": {
+    "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+    "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+  },
+  "private_archive": {
+    "filename": "nemovox-73-slice6-continuation-private-evidence.tar.gz",
+    "bytes": 24080,
+    "sha256": "fc95143e91a9d1f294cfa77296cc338f3f2389e2fb52909bfe2eca638f3b103b",
+    "manifest_sha256": "6db76c782925e32e46f2663b27ac0a461399eccf5bf20fe5139b577c516f6072",
+    "member_names": [
+      "verify-receipts.json",
+      "continuation-admission.json",
+      "historical-control.json",
+      "judge-runtime.json",
+      "reference-assessment-projection.json",
+      "manifest.json"
+    ]
+  },
+  "members": [
+    {
+      "name": "summary.json",
+      "criterion": "E1_E7",
+      "description": "Consolidated screened continuation summary, dispositions, coverage, B/C changed choices, and cohort metrics",
+      "bytes": 31567,
+      "sha256": "1614c2743b698451d5007ee9dcf03cc0146f47831ec3c283c62b32653a555746",
+      "producer": {
+        "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+        "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+      },
+      "exporter": {
+        "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+        "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+      },
+      "privacy": "screened_public_no_raw_text_prompts_paths_secrets",
+      "limitations": [
+        "operator_assumed_reference",
+        "model_mediated_exposed",
+        "not_held_out",
+        "not_source_truth",
+        "not_human_calibrated",
+        "equal_grade_not_exact_semantic_equivalence",
+        "identical_text_not_incremental_benefit",
+        "historical_timestamp_only_root_cause_not_independently_proved"
+      ]
+    },
+    {
+      "name": "checks.json",
+      "criterion": "E1",
+      "description": "Exact-source deterministic Verify receipts and unaffected-gate exclusion",
+      "bytes": 3261,
+      "sha256": "a40552304719f67c37135c8df518f4fb5195408454d0b406aa0afa6d3542d32c",
+      "producer": {
+        "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+        "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+      },
+      "exporter": {
+        "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+        "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+      },
+      "privacy": "screened_public_no_raw_text_prompts_paths_secrets",
+      "limitations": [
+        "operator_assumed_reference",
+        "model_mediated_exposed",
+        "not_held_out",
+        "not_source_truth",
+        "not_human_calibrated",
+        "equal_grade_not_exact_semantic_equivalence",
+        "identical_text_not_incremental_benefit",
+        "historical_timestamp_only_root_cause_not_independently_proved"
+      ]
+    },
+    {
+      "name": "preservation.json",
+      "criterion": "E6",
+      "description": "Host, owner checkout, prior archive/root, service/GPU lifecycle, and request-budget preservation",
+      "bytes": 1785,
+      "sha256": "1e523afd8c8a969135d4f2eea972b499c16c10e56523159b7746dbffd573c1e3",
+      "producer": {
+        "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+        "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+      },
+      "exporter": {
+        "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+        "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+      },
+      "privacy": "screened_public_no_raw_text_prompts_paths_secrets",
+      "limitations": [
+        "operator_assumed_reference",
+        "model_mediated_exposed",
+        "not_held_out",
+        "not_source_truth",
+        "not_human_calibrated",
+        "equal_grade_not_exact_semantic_equivalence",
+        "identical_text_not_incremental_benefit",
+        "historical_timestamp_only_root_cause_not_independently_proved"
+      ]
+    },
+    {
+      "name": "friction.yaml",
+      "criterion": "E7",
+      "description": "Canonical COMMAND_SHAPE_FRICTION report",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b",
+      "producer": {
+        "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+        "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+      },
+      "exporter": {
+        "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+        "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+      },
+      "privacy": "screened_public_no_raw_text_prompts_paths_secrets",
+      "limitations": [
+        "operator_assumed_reference",
+        "model_mediated_exposed",
+        "not_held_out",
+        "not_source_truth",
+        "not_human_calibrated",
+        "equal_grade_not_exact_semantic_equivalence",
+        "identical_text_not_incremental_benefit",
+        "historical_timestamp_only_root_cause_not_independently_proved"
+      ]
+    }
+  ]
+}

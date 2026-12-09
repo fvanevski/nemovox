@@ -1,0 +1,107 @@
+{
+  "schema": "nemovox-verify-receipts/v1",
+  "criterion": "E1",
+  "verify_authority": "repository_native_local_fallback",
+  "producer": {
+    "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+    "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+  },
+  "exporter": {
+    "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+    "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+  },
+  "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "prior_evidence_commit": "5407fcaf01c590c460dc9dff88936537d573d0ca",
+  "prior_tested_source_sha": "383116d32faed3d153c0a9e5c4970167560cab46",
+  "delta_from_prior": [
+    {
+      "status": "A",
+      "path": ".handoff/issue-73/slice-6-continuation.md"
+    },
+    {
+      "status": "A",
+      "path": "docs/ISSUE_73_REFERENCE_CONTINUATION.md"
+    },
+    {
+      "status": "M",
+      "path": "scripts/assess_frozen_reference.py"
+    },
+    {
+      "status": "A",
+      "path": "scripts/continue_frozen_reference.py"
+    },
+    {
+      "status": "M",
+      "path": "tests/test_assess_frozen_reference.py"
+    }
+  ],
+  "reused_unaffected_gates": {
+    "frontend_and_disabled_parity": {
+      "status": "REUSED_BY_EXACT_CHANGED_PATH_EXCLUSION",
+      "source_commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+      "reason": "No src/, web/, config, workflow, or dependency changes in 5-file delta from prior evidence commit."
+    }
+  },
+  "mechanical_remediation_applied": false,
+  "checks": [
+    {
+      "name": "git_diff_check",
+      "command": "git diff --check <MAIN> HEAD",
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    {
+      "name": "import_isolation_py",
+      "command": "<PY> -c import nvidia_transcribe, scripts.assess_frozen_reference, scripts.continue_frozen_reference (verified under candidate root)",
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    {
+      "name": "import_isolation_studio_py",
+      "command": "<STUDIO_PY> -c import nvidia_transcribe, scripts.assess_frozen_reference, scripts.continue_frozen_reference (verified under candidate root)",
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    {
+      "name": "compileall",
+      "command": "<PY> -m compileall -q src scripts tests",
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    {
+      "name": "pytest_focused",
+      "command": "<PY> -m pytest -q tests/test_assess_frozen_reference.py tests/test_reference_qc.py tests/test_proportionate_narrative.py tests/test_narrative_situation.py tests/test_staged_narrative_review.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "passed": 104,
+      "warnings": 1,
+      "duration_s": 1.23
+    },
+    {
+      "name": "pytest_cpu_non_gpu",
+      "command": "<PY> -m pytest -m 'not gpu' -ra",
+      "exit_code": 0,
+      "status": "PASS",
+      "passed": 969,
+      "warnings": 1,
+      "duration_s": 10.77
+    },
+    {
+      "name": "pytest_studio_non_gpu",
+      "command": "<STUDIO_PY> -m pytest -m 'not gpu' -ra tests/*studio*",
+      "exit_code": 0,
+      "status": "PASS",
+      "passed": 88,
+      "warnings": 0,
+      "duration_s": 4.57
+    },
+    {
+      "name": "git_status_clean",
+      "command": "git status --porcelain",
+      "exit_code": 0,
+      "status": "PASS",
+      "output_lines": 0
+    }
+  ],
+  "overall_status": "PASS"
+}

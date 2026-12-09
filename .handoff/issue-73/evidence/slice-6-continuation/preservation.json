@@ -1,0 +1,59 @@
+{
+  "schema": "nemovox-preservation/v1",
+  "criterion": "E6",
+  "producer": {
+    "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+    "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+  },
+  "exporter": {
+    "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+    "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+  },
+  "owner_checkout_unchanged": true,
+  "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "prior_slice6_archive_verified_unchanged": {
+    "bytes": 7346,
+    "sha256": "368e730d11b0db3279cf68114a04e2407baad5a2468899cff6d2d949477f7479"
+  },
+  "prior_roots_and_media_unchanged": true,
+  "service_and_gpu_lifecycle": {
+    "initial_state": {
+      "port_8001_listening": false,
+      "ninfer_running": false,
+      "gpu_memory_used_mib": 1940,
+      "gpu_memory_free_mib": 30187,
+      "unrelated_workloads_displaced": false
+    },
+    "active_state": {
+      "port_8001_listening": true,
+      "ninfer_running": true,
+      "vram_samples_count": 94,
+      "vram_used_mib_min": 1941,
+      "vram_used_mib_max": 30948,
+      "vram_free_mib_min": 1179,
+      "vram_cadence_s": 3
+    },
+    "final_restored_state": {
+      "port_8001_listening": false,
+      "ninfer_running": false,
+      "gpu_memory_used_mib": 1944,
+      "gpu_memory_free_mib": 30183,
+      "pending_owned_attempts": 0,
+      "unrelated_workloads_displaced": false
+    }
+  },
+  "generation_accounting": {
+    "historical_generation": 92,
+    "new_generation": 0
+  },
+  "assessment_accounting": {
+    "historical_attempts": 1,
+    "historical_qualified_terminal_receipts": 0,
+    "new_attempts": 14,
+    "new_qualified_terminal_receipts": 14,
+    "cumulative_attempts": 15,
+    "cumulative_ceiling": 15
+  },
+  "prior_wall_screen": "FAIL_NOT_WAIVED",
+  "overall_status": "PASS"
+}
