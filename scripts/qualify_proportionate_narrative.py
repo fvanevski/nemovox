@@ -365,10 +365,6 @@ def projection(result,proof,prior_receipts,receipts,identity,packs,diagnosis):
     # Actual prospective integrated cost uses reused generation/catalog
     # observations, corresponding new C/D, not research-only B or targeted
     # cells. Failed included required stages are counted, not erased.
-    selected=[r["native"] for r in prior_receipts if r["stage"].startswith("generate-") or
-              (result["alias"]=="rec_04" and r["stage"].startswith("N2-"))]
-    selected +=[r["native"] for r in receipts if r["stage"].startswith(
-        (arm+"-select-",d_arm+"-smooth-","N1-explicit-intervals"))]
     # Exact reuse may bind a corresponding physical call to another stage.
     origins={x["origin"] for k,x in result["call_ledger"].items()
              if k.startswith((arm+"-select-",d_arm+"-smooth-","N1-explicit-intervals"))
@@ -377,7 +373,8 @@ def projection(result,proof,prior_receipts,receipts,identity,packs,diagnosis):
               (result["alias"]=="rec_04" and r["stage"].startswith("N2-"))]+[
               r["native"] for r in receipts if r["stage"] in origins]
     control=measure(proof["baseline_receipts"]);integrated=measure(selected)
-    complete=d_arm in result["tracks"]
+    complete=(d_arm in result["tracks"] and
+              result["catalogs"].get("N"+arm[1:],{}).get("complete",True))
     integrated.update(status="MEASURED_DIAGNOSTIC" if complete else "NOT_COMPUTABLE_INCOMPLETE_ARM",
                       work_ratio=integrated["uncached_plus_output"]/control["uncached_plus_output"] if complete else None,
                       wall_ratio=integrated["native_wall_s"]/control["native_wall_s"] if complete else None)

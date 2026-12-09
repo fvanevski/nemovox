@@ -112,3 +112,52 @@ def test_smoothing_cannot_choose_unassessed_or_vetoed():
     good=reply({"u0":{"choice":"original","unresolved":False,"mismatch":"duplicate_meaning",
                         "neighbor_id":"u1","basis":"Repeated meaning."}})
     assert p.smooth_result(v,pool,ranks,provisional,good)["decisions"]["u0"]["choice"]=="original"
+
+
+def test_unknown_non_narrative_evidence_not_transferred():
+    pool={"original":["a"],"c1":["b"]}
+    item={"preferred":"c1","fallbacks":[],"vetoes":[
+        {"candidate":"original","kind":"clear_source_contradiction","basis":"contradiction",
+         "evidence_ids":["PRIVATE_UNBOUND_TEXT"]}]}
+    result=p.admit_owner(pool,item,None)
+    assert result["choice"]=="c1"
+    assert result["vetoes"][0]["evidence_ids"]==[]
+
+
+def test_invalid_prose_interval_still_blocks_conflicting_membership():
+    _,v=fixture()
+    result=p.catalog_result(v,reply({"units":[
+        {"first_owner":"o1","last_owner":"o4","narrative":"Valid.","supporting_occurrences":[]},
+        {"first_owner":"o3","last_owner":"o7","narrative":"","supporting_occurrences":[]}]}))
+    assert not result["units"] and not result["complete"]
+
+
+def test_revision_targets_and_bounded_runner():
+    from scripts import qualify_proportionate_narrative as run
+    rows,v=fixture()
+    before=n.global_catalog(v,reply({"units":[unit(6),unit(12),unit(18)]}))
+    after=n.global_catalog(v,reply({"units":[unit(6,"Revised first."),unit(12),unit(18,"Revised last.")]}))
+    windows=[["u6","u7","u8","u9","u10","u11"]]
+    assert run.revision_targets(v,windows,{"N2":before,"N3":after})==["u0","u12"]
+    assert run.HISTORICAL_CALLS+sum(run.LIMITS.values())==94
+    pools={o:{"original":[o],"c1":["correction"]} for o in windows[0]}
+    baseline={r["id"]:r["primary"] for r in v["rows"]}
+    # The fixture has one three-pair window; independent targeted requests.
+    calls=[]
+    def fake(stage,prompt,payload,schema,budget=1024):
+        calls.append(stage)
+        if "generate-" in stage:
+            return reply({o:[{"allocation":["better"],"interpretation":"valid"}]
+                          for o in schema["properties"]})
+        if "-smooth-" in stage:
+            return reply({o:{"choice":"c1","mismatch":"none","neighbor_id":"","basis":"","unresolved":False}
+                          for o in schema["properties"]})
+        return reply({o:{"preferred":"c1","fallbacks":[],"vetoes":[]} for o in schema["properties"]})
+    # Structural synthetic pools use singleton exact ownership, not new source evidence.
+    prior={"pools":pools,"catalogs":{"N2":before,"N3":after}}
+    result=run.execute(fake,"rec_04",v,rows,windows,baseline,prior)
+    assert set(result["tracks"])=={"A","B","C2","D2"}
+    assert len(calls)==13
+    assert all(entry["actual_context_changed"] for entry in
+               run.projection(result,{"baseline_receipts":[{"uncached_prompt_tokens":1,"output_tokens":1,"wall_s":1}]},
+               [],[], "test",{}, {})["revision_exposed"].values())

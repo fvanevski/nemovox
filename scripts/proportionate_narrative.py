@@ -87,7 +87,7 @@ def catalog_result(view,reply):
                        "Missing narrative units")
     owners={"o"+str(i):i for i in range(1,len(view["owners"])+1)}
     refs={"r"+str(i):i for i in range(1,len(view["rows"])+1)}
-    pending=[]; rejected=[]
+    pending=[]; rejected=[]; intervals=[]
     for i,item in enumerate(data["units"],1):
         if not isinstance(item,dict):
             rejected.append({"index":i,"kind":"shape"})
@@ -99,6 +99,7 @@ def catalog_result(view,reply):
             rejected.append({"index":i,"kind":"unbound_boundary","boundary_sha256":digest(
                 [item.get("first_owner"),item.get("last_owner")])})
             continue
+        intervals.append((i,lo,hi))
         if not isinstance(prose,str) or not prose.strip():
             rejected.append({"index":i,"kind":"empty_description"})
             continue
@@ -123,7 +124,7 @@ def catalog_result(view,reply):
     # extent of rejected units. Any overlap is ambiguous for both records.
     units=[]
     for i,lo,hi,prose,valid,invalid in pending:
-        if any(j!=i and a<=hi and lo<=b for j,a,b,*_ in pending):
+        if any(j!=i and a<=hi and lo<=b for j,a,b in intervals):
             rejected.append({"index":i,"kind":"overlapping_membership"})
             continue
         unit=n.make_unit(view,i,lo,hi,"placeholder",[valid[0]] if valid else [1])
@@ -202,7 +203,7 @@ def admit_owner(pool,item,ctx,*,legacy=False):
                     (not legacy or item.get("narrative_use")=="used")))
         if valid:
             vrec={"candidate":c,"kind":v["kind"],"basis":basis,
-                  "evidence_ids":list(dict.fromkeys(evidence))}
+                  "evidence_ids":list(dict.fromkeys(x for x in evidence if x in allowed))}
             if vrec not in vetoes:
                 vetoes.append(vrec)
             else:
