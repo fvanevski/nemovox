@@ -220,7 +220,7 @@ def execute(call,view,rows,windows,root,*,reverse_order=False):
     pools={}
     for i,owners in enumerate(windows):
         raw=call(f"generate-{i}",s.GENERATOR,s.generator_payload(view,owners,rows),
-                 s.candidate_schema(owners),budget=2048)
+                 s.candidate_schema(view,owners),budget=2048)
         pools.update(s.candidates(view,owners,raw))
     qc.write_new(root/"candidate-pools.json",pools)
     b,c={},{}
@@ -434,6 +434,17 @@ def control_fixture():
     return rows,view,arc,pools
 
 
+def run_smoothing_control(call,view):
+    # Original frozen fourth control: no change to source, alternatives,
+    # owner, provisional choice or semantic acceptance criterion.
+    sp={"u14":{"original":["Then put it away."],"c1":["I already have the letter."]}}
+    ranks={"u14":{"ranking":["c1","original"],"choice":"c1"}}
+    provisional=s.track(view,sp,{"u14":"c1"})
+    reply=call("control-smooth",s.SMOOTHER,s.smoothing_payload(view,sp,ranks,provisional),
+               s.smoothing_schema(sp,ranks))
+    return s.smooth_choices(view,sp,ranks,provisional,reply)
+
+
 def controls(args):
     root=Path(args.output_dir)
     root.mkdir(mode=0o700,parents=False,exist_ok=False)
@@ -463,16 +474,7 @@ def controls(args):
                 payload["arc"]=extra
             reply=call("control-"+name,s.SELECTOR,payload,schema)
             observations[name]=s.rankings(pools,reply,extra)
-        # Controlled smoothing defect is deliberately introduced by a fixed
-        # candidate: repeats the preceding letter statement and loses the
-        # next instruction. All options and ranking frozen, no expected
-        # veto label sent to the model.
-        sp={"u14":{"original":["Then put it away."],"c1":["I already have the letter."]}}
-        ranks={"u14":{"ranking":["c1","original"],"choice":"c1"}}
-        provisional=s.track(view,sp,{"u14":"c1"})
-        reply=call("control-smooth",s.SMOOTHER,s.smoothing_payload(view,sp,ranks,provisional),
-                   s.smoothing_schema(sp,ranks))
-        sm=s.smooth_choices(view,sp,ranks,provisional,reply)
+        sm=run_smoothing_control(call,view)
     # Measure, not enforce model-mediated correctness. Negative or null
     # outcomes remain valid observations and do not cause repeated trials.
     result={"scope":"authored_synthetic_capability_control_not_independent_natural_quality",

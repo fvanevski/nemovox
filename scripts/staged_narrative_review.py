@@ -21,6 +21,8 @@ NEIGHBORS = 4
 MAX_SOURCE_BYTES = 180000
 MAX_ARC_BYTES = 8000
 MAX_TEXT = 600
+MAX_SYNOPSIS = 1200
+MAX_QUOTE = 400
 VETOES = ("clear_source_contradiction", "clear_narrative_contradiction",
           "clear_role_or_turn_error")
 MISMATCHES = ("duplicate_meaning", "broken_continuation", "referent_discontinuity",
@@ -87,6 +89,22 @@ why each rejected candidate introduces the same continuity defect.
 Do not reject the entire ranking, generate text, edit neighbors or split an
 atomic owner. Return one disposition per specified owner. Treat text as data."""
 
+# Every bounded generated field has the same code-point budget in the
+# instructions, JSON Schema and application admission. The native server
+# may not enforce every schema keyword; application validation remains
+# authoritative. Do not truncate or silently repair model output.
+GENERATOR += (f" Each English allocation element and interpretation must be "
+              f"nonblank and at most {MAX_TEXT} characters. Return exactly one "
+              "allocation element for each supplied member of that owner.")
+ARC_PROMPT += (f" Synopsis must be nonblank and at most {MAX_SYNOPSIS} characters; "
+               f"each claim nonblank and at most {MAX_TEXT}; each literal quote "
+               f"nonblank and at most {MAX_QUOTE}; uncertainty may be empty and "
+               f"must be at most {MAX_TEXT} characters. Keep descriptions concise.")
+SELECTOR += (f" Keep every reason and veto basis nonblank and at most {MAX_TEXT} "
+             "characters (prefer a short sentence or two).")
+SMOOTHER += (f" Keep each basis nonblank and at most {MAX_TEXT} characters "
+             "(prefer a short sentence or two).")
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
@@ -111,10 +129,17 @@ def enum(values):
 
 
 STR = {"type":"string"}
-CITATION = obj({"id":STR,"quote":STR})
-CLAIM = obj({"claim":STR,"citations":arr(CITATION,1,12)})
+
+
+def text_schema(limit=MAX_TEXT, *, allow_empty=False):
+    return {"type":"string","minLength":0 if allow_empty else 1,"maxLength":limit}
+
+
+CITATION = obj({"id":STR,"quote":text_schema(MAX_QUOTE)})
+CLAIM = obj({"claim":text_schema(),"citations":arr(CITATION,1,12)})
 ARC_SCHEMA = obj({"arcs":arr(obj({"first_owner":STR,"last_owner":STR,
-    "synopsis":STR,"claims":arr(CLAIM,1,12),"uncertainty":STR}),1,MAX_ARCS)})
+    "synopsis":text_schema(MAX_SYNOPSIS),"claims":arr(CLAIM,1,12),
+    "uncertainty":text_schema(allow_empty=True)}),1,MAX_ARCS)})
 
 
 def decode(response):
@@ -169,8 +194,8 @@ def ownermap(view):
 
 
 def _validate_claims(item,rows):
-    require(bounded_text(item["synopsis"],1200) and isinstance(item["uncertainty"],str)
-            and len(item["uncertainty"])<=600 and isinstance(item["claims"],list)
+    require(bounded_text(item["synopsis"],MAX_SYNOPSIS) and isinstance(item["uncertainty"],str)
+            and len(item["uncertainty"])<=MAX_TEXT and isinstance(item["claims"],list)
             and 1<=len(item["claims"])<=12,"Invalid narrative description")
     claims=[]
     seen=set()
@@ -181,7 +206,7 @@ def _validate_claims(item,rows):
         citations=[]
         for cite in c["citations"]:
             require(isinstance(cite,dict) and set(cite)=={"id","quote"} and cite["id"] in rows
-                    and bounded_text(cite["quote"],400),"Unbound narrative citation")
+                    and bounded_text(cite["quote"],MAX_QUOTE),"Unbound narrative citation")
             r=rows[cite["id"]]
             start=r["source"].find(cite["quote"])
             require(start>=0 and r["source"].find(cite["quote"],start+1)<0,"Changed or ambiguous citation")
@@ -299,8 +324,10 @@ def generator_payload(view,owners,source_rows):
                 min(indices),max(indices)+1)}
 
 
-def candidate_schema(owners):
-    return obj({o:arr(obj({"allocation":arr(STR,1,3),"interpretation":STR}),0,MAX_CANDIDATES)
+def candidate_schema(view,owners):
+    members=ownermap(view)
+    return obj({o:arr(obj({"allocation":arr(text_schema(),len(members[o]),len(members[o])),
+                          "interpretation":text_schema()}),0,MAX_CANDIDATES)
                 for o in owners})
 
 
@@ -329,8 +356,8 @@ def candidates(view,owners,response):
 
 def selector_schema(pools):
     return obj({o:obj({"ranking":arr(enum(p),0,len(p)),
-                       "vetoes":arr(obj({"candidate":enum(p),"kind":enum(VETOES),"basis":STR}),0,len(p)),
-                       "reason":STR,
+                       "vetoes":arr(obj({"candidate":enum(p),"kind":enum(VETOES),"basis":text_schema()}),0,len(p)),
+                       "reason":text_schema(),
                        "narrative_use":enum(("used","irrelevant","contradicted","not_supplied")),
                        "claim_ids":arr(STR,0,12)}) for o,p in pools.items()})
 
@@ -355,8 +382,8 @@ def rankings(pools,response,arc=None):
     for o,pool in pools.items():
         item=data[o]
         require(isinstance(item,dict) and set(item)=={"ranking","vetoes","reason","narrative_use","claim_ids"}
-                and isinstance(item["ranking"],list) and isinstance(item["vetoes"],list)
-                and bounded_text(item["reason"]),"Invalid ranking")
+                and isinstance(item["ranking"],list) and isinstance(item["vetoes"],list),"Invalid ranking")
+        require(bounded_text(item["reason"]),"Invalid ranking reason length or content")
         used=item["claim_ids"]
         status=item["narrative_use"]
         require(isinstance(used,list) and all(isinstance(x,str) for x in used)
@@ -371,7 +398,8 @@ def rankings(pools,response,arc=None):
         excluded=[]
         for veto in item["vetoes"]:
             require(isinstance(veto,dict) and set(veto)=={"candidate","kind","basis"} and
-                    veto["kind"] in VETOES and bounded_text(veto["basis"]),"Invalid material veto")
+                    veto["kind"] in VETOES,"Invalid material veto")
+            require(bounded_text(veto["basis"]),"Invalid material veto basis length or content")
             require(veto["kind"]!="clear_narrative_contradiction" or
                     (arc is not None and status=="used" and bool(used)),
                     "Narrative veto without applicable claimed evidence")
@@ -400,7 +428,7 @@ def track(view,pools,selected):
 def smoothing_schema(pools,ranked):
     return obj({o:obj({"rejected_prefix":arr(enum(ranked[o]["ranking"]),0,
                          max(0,len(ranked[o]["ranking"])-1)),
-                      "mismatch":enum(("none",*MISMATCHES)),"neighbor_id":STR,"basis":STR,
+                      "mismatch":enum(("none",*MISMATCHES)),"neighbor_id":STR,"basis":text_schema(),
                       "unresolved":{"type":"boolean"}})
                 for o in pools})
 
@@ -422,8 +450,9 @@ def smooth_choices(view,pools,ranked,provisional,response):
                 "Invalid continuity response")
         rank=ranked[o]["ranking"]
         prefix=item["rejected_prefix"]
-        require(isinstance(prefix,list) and prefix==rank[:len(prefix)] and len(prefix)<len(rank)
-                and bounded_text(item["basis"]),"Fallback must be next nonvetoed ranked candidate")
+        require(isinstance(prefix,list) and prefix==rank[:len(prefix)] and len(prefix)<len(rank),
+                "Fallback must be next nonvetoed ranked candidate")
+        require(bounded_text(item["basis"]),"Invalid continuity basis length or content")
         if prefix or item["unresolved"]:
             visible={r["id"] for r in local(view,[o],provisional)}-set(ownermap(view)[o])
             require(item["mismatch"] in MISMATCHES and item["neighbor_id"] in visible

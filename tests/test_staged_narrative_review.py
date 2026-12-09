@@ -284,3 +284,79 @@ def test_blinded_assessment_binds_exact_pool_and_reports_tradeoffs():
     wrong["tracks"].pop(next(iter(wrong["tracks"])))
     with pytest.raises(ValueError,match="Blinded mapping"):
         assess(seal,sh,plan,questions,wrong,ratings)
+
+
+@pytest.mark.parametrize("n",[599,600,601,632])
+def test_selector_length_contract_at_boundary(n):
+    p={"5":pools()["5"]}
+    schema=s.selector_schema(p)["properties"]["5"]["properties"]
+    assert schema["reason"]==s.text_schema()
+    assert schema["vetoes"]["items"]["properties"]["basis"]==s.text_schema()
+    for field in ("reason","basis"):
+        item={"ranking":["c1","original"],"vetoes":[{"candidate":"c2",
+              "kind":"clear_source_contradiction","basis":"clear defect"}],
+              "reason":"plausible","narrative_use":"not_supplied","claim_ids":[]}
+        if field=="reason":
+            item["reason"]="é"*n
+        else:
+            item["vetoes"][0]["basis"]="é"*n
+        if n<=600:
+            assert s.rankings(p,response({"5":item}))["5"]["choice"]=="c1"
+        else:
+            with pytest.raises(ValueError,match="length or content"):
+                s.rankings(p,response({"5":item}))
+
+
+def test_all_generated_text_bounds_match_wire_and_prompt():
+    arc=s.ARC_SCHEMA["properties"]["arcs"]["items"]["properties"]
+    claim=arc["claims"]["items"]["properties"]
+    assert arc["synopsis"]==s.text_schema(s.MAX_SYNOPSIS)
+    assert arc["uncertainty"]==s.text_schema(allow_empty=True)
+    assert claim["claim"]==s.text_schema()
+    assert claim["citations"]["items"]["properties"]["quote"]==s.text_schema(s.MAX_QUOTE)
+    v=view()
+    schema=s.candidate_schema(v,["5"])["properties"]["5"]["items"]["properties"]
+    assert schema["interpretation"]==s.text_schema()
+    assert schema["allocation"]==s.arr(s.text_schema(),1,1)
+    for prompt in (s.GENERATOR,s.ARC_PROMPT,s.SELECTOR,s.SMOOTHER):
+        assert str(s.MAX_TEXT) in prompt
+    assert str(s.MAX_SYNOPSIS) in s.ARC_PROMPT and str(s.MAX_QUOTE) in s.ARC_PROMPT
+    for bad in (""," ","x"*601):
+        with pytest.raises(ValueError,match="candidate allocation"):
+            s.candidates(v,["5"],response({"5":[{"allocation":[bad],"interpretation":"ok"}]}))
+        with pytest.raises(ValueError,match="candidate allocation"):
+            s.candidates(v,["5"],response({"5":[{"allocation":["ok"],"interpretation":bad}]}))
+    assert s.candidates(v,["5"],response({"5":[{"allocation":["x"*600],"interpretation":"é"*600}]}))["5"]["c1"]==["x"*600]
+    for field,limit in (("synopsis",s.MAX_SYNOPSIS),("uncertainty",s.MAX_TEXT)):
+        data=arcs();data["arcs"][0][field]="x"*(limit+1)
+        assert s.arc_for(s.parse_catalog(v,response(data)),"0") is None
+    data=arcs();data["arcs"][0]["claims"][0]["claim"]="x"*601
+    assert s.arc_for(s.parse_catalog(v,response(data)),"0") is None
+    data=arcs();data["arcs"][0]["claims"][0]["citations"][0]["quote"]="x"*401
+    assert s.arc_for(s.parse_catalog(v,response(data)),"0") is None
+
+
+@pytest.mark.parametrize("n",[600,601,632])
+def test_continuity_basis_bound_matches_schema(n):
+    v=view();p={"5":pools()["5"]}
+    r={"5":{"ranking":["c1","original"],"choice":"c1"}}
+    provisional=s.track(v,p,{"5":"c1"})
+    assert s.smoothing_schema(p,r)["properties"]["5"]["properties"]["basis"]==s.text_schema()
+    verdict={"5":{"rejected_prefix":["c1"],"mismatch":"duplicate_meaning","neighbor_id":"4",
+                  "basis":"é"*n,"unresolved":False}}
+    if n<=600:
+        assert s.smooth_choices(v,p,r,provisional,response(verdict))["5"]["choice"]=="original"
+    else:
+        with pytest.raises(ValueError,match="continuity basis"):
+            s.smooth_choices(v,p,r,provisional,response(verdict))
+
+
+def test_wire_preserves_bounded_schema_and_exact_owner_cardinality():
+    from nvidia_transcribe.ninfer_messages_client import wire_body
+    v={"owners":[{"id":"a","members":["a","b"]}]}
+    schema=s.candidate_schema(v,["a"])
+    assert schema["properties"]["a"]["items"]["properties"]["allocation"]==s.arr(s.text_schema(),2,2)
+    body,images=wire_body(s.message(s.GENERATOR,{"fixture":True}),8192,2048,"xhigh",
+                          {"type":"json_schema","schema":schema},0.)
+    assert not images
+    assert body["output_config"]["format"]["schema"]==schema
