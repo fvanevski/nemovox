@@ -1,0 +1,118 @@
+{
+  "schema": "nemovox-slice7-runtime-lifecycle/v1",
+  "model_authority": {
+    "runtime_fingerprint": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "resource_config_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+    "policy": "ninfer_qwen4_rolling/v2",
+    "model_family": "neroued/Qwen4-35B-A3B-NInfer",
+    "binding_sha256": "5474733b116557ae10f4928466ada052d76d9266d507d157e6a8ea8d84b73a56",
+    "asset_commitments": {
+      "engine": {
+        "bytes": 23997928,
+        "sha256": "d6937ec4494504271832f45ed94e07230dcc6cfb43d1fab55da2936795913184"
+      },
+      "config": {
+        "bytes": 789,
+        "sha256": "3e0fa315796ea0874836ff4d745d900af0026907b616a81cd234a11528cc4332"
+      },
+      "checkpoint": {
+        "bytes": 34205684228,
+        "sha256": "7bc003cc38e087cd948caba1e297236577c14c076fbd853503aee3589530c072"
+      }
+    },
+    "declared_context_limit": 262144,
+    "requested_engine": {
+      "device": 0,
+      "max_context": 262144,
+      "kv_dtype": "int8",
+      "linear_state_dtype": "fp32",
+      "ple_placement": "disk",
+      "context_capacity": "auto",
+      "memory_headroom": "3GiB",
+      "prefill_chunk": 2048,
+      "cuda_graph": true,
+      "max_concurrency": 1
+    },
+    "requested_speculative": {
+      "backend": "dflash2",
+      "draft_tokens": 7,
+      "proposal_head": "full",
+      "length_policy": "adaptive"
+    },
+    "observed_source": {
+      "commit": "dc60e8e94c3562386389b3ded024223e7000ffd1",
+      "tree": "ef2251a80380402970e2b5b63dbd22d453d953fb",
+      "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "binary_source_binding": "UNVERIFIED"
+    },
+    "publisher_revision_binding": "UNVERIFIED_OPERATOR_MANAGED",
+    "binary_source_binding": "UNVERIFIED"
+  },
+  "gpu_observations": {
+    "device": "NVIDIA GeForce RTX 5090",
+    "total_vram_mib": 32607,
+    "pre_run": {
+      "timestamp_utc": "2026-12-09T22:11:09Z",
+      "used_mib": 1942,
+      "free_mib": 30185,
+      "utilization_gpu_pct": 28,
+      "temperature_c": 41.62,
+      "owned_ninfer_running": false,
+      "unrelated_services_active": [
+        "nemovox-studio.service"
+      ]
+    },
+    "active_sampling_3s": {
+      "start_utc": "2026-12-09T22:11:20Z",
+      "end_utc": "2026-12-09T22:20:00Z",
+      "sample_count": 174,
+      "used_mib_min": 1942.0,
+      "used_mib_max": 29146.0,
+      "free_mib_min": 2981.0,
+      "free_mib_max": 30185.0,
+      "utilization_gpu_max_pct": 97.0,
+      "temperature_max_c": 73.24
+    },
+    "post_run": {
+      "timestamp_utc": "2026-12-09T22:20:13Z",
+      "used_mib": 1606,
+      "free_mib": 30521,
+      "utilization_gpu_pct": 7,
+      "temperature_c": 61.19,
+      "owned_ninfer_running": false,
+      "owned_service_released": true,
+      "unrelated_services_active": [
+        "nemovox-studio.service"
+      ]
+    }
+  },
+  "request_accounting": {
+    "historical_natural_generation_stopped": 92,
+    "historical_natural_generation_cap": 96,
+    "historical_reference_assessment_stopped": 15,
+    "historical_reference_assessment_cap": 15,
+    "new_natural_generation_requests": 0,
+    "new_reference_assessor_requests": 0,
+    "new_synthetic_physical_requests": 186,
+    "new_synthetic_physical_cap": 186,
+    "new_synthetic_phase1_physical": 80,
+    "new_synthetic_phase1_cap": 80,
+    "new_synthetic_phase2_physical": 106,
+    "new_synthetic_phase2_cap": 106,
+    "new_synthetic_exact_reuse": 16,
+    "new_synthetic_uncached_plus_output_tokens": 347328,
+    "new_synthetic_work_stop_limit": 2000000,
+    "new_synthetic_native_wall_s": 382.4111122500035,
+    "new_synthetic_wall_stop_limit_s": 3600,
+    "cost_stop_triggered": false,
+    "unknown_native_attempts": 0
+  },
+  "host_preservation": {
+    "owner_checkout_head_before": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "owner_checkout_head_after": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "owner_checkout_unchanged": true,
+    "prior_evidence_and_media_untouched": true,
+    "no_production_migration": true
+  },
+  "criterion_disposition": "PASS"
+}

@@ -1,0 +1,102 @@
+{
+  "schema": "nemovox-slice7-verify-receipts/v1",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_7",
+  "verify_authority": "repository_native_local_fallback",
+  "tested_source_sha": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+  "expected_tree": "d32e0589b40a403f9abe98899ed96a7823c690f5",
+  "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "prior_design_head": "e68c721fd7088fc87f89a7dfd9bef67fcd6c8ea8",
+  "prior_tested_source_sha": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+  "prior_evidence_commit": "6ed8d91a910ca9d48cb6e6c21b31a221d3de6ad6",
+  "authenticated_blobs": {
+    ".handoff/issue-73/slice-7.md": "179a985a8911500eba9f0b20680452231390a294",
+    "docs/ISSUE_73_SYNTHETIC_MECHANISM_PROTOCOL.md": "e62d1d0976d87f3419843f3c447d0645784ada9f",
+    "tests/fixtures/narrative_ambiguity/corpus.json": "67373aa4ba839cf72a54f978a7a872401073ce89",
+    "tests/fixtures/narrative_ambiguity/answer_keys.json": "c0780eb3bd3f17317d59dcc0627989f058ef29fa"
+  },
+  "changed_paths_from_prior_design_head": [
+    {
+      "status": "A",
+      "path": ".handoff/issue-73/slice-7.md"
+    },
+    {
+      "status": "M",
+      "path": "docs/ISSUE_73_SYNTHETIC_MECHANISM_PROTOCOL.md"
+    },
+    {
+      "status": "M",
+      "path": "scripts/qualify_narrative_situation.py"
+    },
+    {
+      "status": "A",
+      "path": "scripts/qualify_synthetic_narrative.py"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/narrative_ambiguity/answer_keys.json"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/narrative_ambiguity/corpus.json"
+    },
+    {
+      "status": "A",
+      "path": "tests/test_synthetic_narrative.py"
+    }
+  ],
+  "unaffected_gate_reuse": {
+    "frontend_and_disabled_parity": "reused_by_exact_changed_path_exclusion",
+    "rationale": "Zero changes under src/, web/, runtime configs, or workflows between prior_design_head and tested_source_sha."
+  },
+  "mechanical_remediation_applied": false,
+  "checks": {
+    "git_diff_check": {
+      "exit_code": 0,
+      "disposition": "PASS"
+    },
+    "import_isolation_py": {
+      "exit_code": 0,
+      "disposition": "PASS"
+    },
+    "import_isolation_studio": {
+      "exit_code": 0,
+      "disposition": "PASS"
+    },
+    "compileall": {
+      "exit_code": 0,
+      "disposition": "PASS"
+    },
+    "pytest_focused": {
+      "exit_code": 0,
+      "passed": 115,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 1,
+      "disposition": "PASS"
+    },
+    "pytest_backend_non_gpu": {
+      "exit_code": 0,
+      "passed": 980,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 1,
+      "disposition": "PASS"
+    },
+    "pytest_studio_non_gpu": {
+      "exit_code": 0,
+      "passed": 88,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 0,
+      "disposition": "PASS"
+    },
+    "git_status_clean": {
+      "exit_code": 0,
+      "dirty_entries": 0,
+      "disposition": "PASS"
+    }
+  },
+  "criterion_disposition": "PASS"
+}
