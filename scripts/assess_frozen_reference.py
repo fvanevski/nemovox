@@ -297,7 +297,11 @@ def prepare(frozen,expected,media,ffprobe,ffmpeg,anchors=None):
     track=track_for(frozen["alias"])
     events,eligibility,extraction=qc.extract_reference(media,track,ffprobe=ffprobe,ffmpeg=ffmpeg)
     require(eligibility=="diagnostic_only" and events,"Expected nonempty unknown-origin embedded reference")
-    return prepare_cases(frozen,events,qc.calibration(anchors),extraction)
+    value=prepare_cases(frozen,events,qc.calibration(anchors),extraction)
+    # Keep the complete extraction preimage private; never publish this file.
+    value["reference_events"]=events
+    value["alignment_anchors"]=anchors
+    return value
 
 
 def decode_grades(questions,response):
@@ -424,10 +428,16 @@ def schedule(prepared):
     return out
 
 
-def validate_prepared(p,expected):
+def validate_prepared(p,expected,frozen,frozen_expected):
+    verify_frozen(frozen,frozen_expected)
     require(p["schema"]==SCHEMA and digest(p)==expected and
+            p["freeze_sha256"]==frozen_expected and p["alias"]==frozen["alias"] and
             p["reference"]["media_sha256"]==MEDIA[p["alias"]] and
             p["reference"]["adequacy_basis"]=="operator_assumed","Prepared identity drift")
+    events=p["reference_events"];anchors=p["alignment_anchors"]
+    rebuilt=prepare_cases(frozen,events,qc.calibration(anchors),p["reference"]["extraction_sha256"])
+    rebuilt.update(reference_events=events,alignment_anchors=anchors)
+    require(rebuilt==p,"Exact prepared reference reconstruction mismatch")
 
 
 def run_judge(prepared,spec,evidence,root):
@@ -444,7 +454,16 @@ def run_judge(prepared,spec,evidence,root):
             if i==0:
                 break
             continue
-        require(models_identity(spec)==model_identity,"Judge model listing drift")
+        try:
+            require(models_identity(spec)==model_identity,"Judge model listing drift")
+        except (OSError,ValueError,KeyError,TypeError,http.client.HTTPException) as exc:
+            # No POST occurred; earlier terminal results remain usable.
+            aborted={"name":name,"status":"PRE_REQUEST_BINDING_BLOCKED",
+                     "request_sha256":hash_bytes(wire),"error_sha256":digest(str(exc)),
+                     "response_sha256":None}
+            qc.write_new(root/"aborted-attempt.json",aborted)
+            failures[name]="PRE_REQUEST_BINDING_BLOCKED"
+            break
         stem=f"{i:02d}-{name}"
         qc.write_new(root/(stem+".intent.json"),req)
         # An intent without terminal receipt is an unresolved attempt;
@@ -509,6 +528,12 @@ def replay_judge(prepared,spec,evidence,root):
                 break
             continue
         stem=f"{i:02d}-{name}"
+        if aborted and aborted["name"]==name and aborted["status"]=="PRE_REQUEST_BINDING_BLOCKED":
+            require(aborted["request_sha256"]==hash_bytes(wire) and qc.is_sha(aborted["error_sha256"]) and
+                    aborted["response_sha256"] is None,"Blocked admission identity drift")
+            aborted_name=stem
+            failures[name]="PRE_REQUEST_BINDING_BLOCKED"
+            break
         require(qc.read(root/(stem+".intent.json"))==req,"Judge intent mismatch")
         if aborted and aborted["name"]==name:
             require(aborted["status"]=="UNVERIFIED_ATTEMPT_NO_REPLAY" and
@@ -542,8 +567,8 @@ def replay_judge(prepared,spec,evidence,root):
     require(bool(aborted)==bool(aborted_name),"Unbound aborted attempt")
     for suffix in (".intent.json",".response.raw",".receipt.json"):
         expected={n+suffix for n in names}
-        if aborted_name and (suffix==".intent.json" or
-                             suffix==".response.raw" and aborted["response_sha256"] is not None):
+        if aborted_name and aborted["status"]=="UNVERIFIED_ATTEMPT_NO_REPLAY" and (
+                suffix==".intent.json" or suffix==".response.raw" and aborted["response_sha256"] is not None):
             expected.add(aborted_name+suffix)
         require({p.name for p in root.glob("[0-9][0-9]-*"+suffix)}==expected,
                 "Missing/extra/unresolved judge attempt")
@@ -680,6 +705,8 @@ def main(argv=None):
         else:
             x.add_argument("--prepared",action="append",required=True)
             x.add_argument("--prepared-sha256",action="append",required=True)
+            x.add_argument("--frozen",action="append",required=True)
+            x.add_argument("--frozen-sha256",action="append",required=True)
             x.add_argument("--judge-spec",required=True)
             x.add_argument("--judge-evidence",required=True)
             if cmd=="judge":
@@ -706,13 +733,14 @@ def main(argv=None):
                           "alignment":dict(Counter(x["alignment"]["status"]
                                                    for x in value["mapping"].values()))}))
     else:
-        require(1<=len(args.prepared)<=2 and len(args.prepared)==len(args.prepared_sha256),
-                "Invalid prepared cohort")
+        require(1<=len(args.prepared)<=2 and len(args.prepared)==len(args.prepared_sha256)==
+                len(args.frozen)==len(args.frozen_sha256),"Invalid prepared cohort")
         prepared=[qc.read(p) for p in args.prepared]
         require([p["alias"] for p in prepared]==sorted({p["alias"] for p in prepared}),
                 "Duplicate or unordered prepared recordings")
-        for p,h in zip(prepared,args.prepared_sha256,strict=True):
-            validate_prepared(p,h)
+        for p,h,f,fh in zip(prepared,args.prepared_sha256,args.frozen,args.frozen_sha256,strict=True):
+            validate_prepared(p,h,qc.read(f),fh)
+        require(any(p["questions"] for p in prepared),"No aligned or contextual reference questions")
         spec=qc.read(args.judge_spec);evidence=qc.read(args.judge_evidence)
         if args.command=="judge":
             result=run_judge(prepared,spec,evidence,args.output)
@@ -721,6 +749,11 @@ def main(argv=None):
             return 0 if result["controls_pass"] and not result["aborted"] else 3
         result=replay_judge(prepared,spec,evidence,args.run_root)
         reports=[summarize(p,result) for p in prepared] if result["controls_pass"] else []
+        readiness=[{"alias":p["alias"],"freeze_sha256":p["freeze_sha256"],
+                    "prepared_sha256":digest(p),"reference":p["reference"],
+                    "case_count":len(p["mapping"]),"question_count":len(p["questions"]),
+                    "alignment":dict(Counter(m["alignment"]["status"] for m in p["mapping"].values())),
+                    "unavailable_targets":p["unavailable_targets"]} for p in prepared]
         # Usage is provider metadata; only recognized numeric fields leave host.
         receipts=[{**{k:v for k,v in r.items() if k!="usage" and k!="response_id"},
                    "response_id_sha256":digest(r["response_id"]),
@@ -729,15 +762,17 @@ def main(argv=None):
                   for r in result["receipts"]]
         projection={"schema":SCHEMA,"judge_spec_sha256":digest(spec),
             "judge_model_family_sha256":digest(spec["model_family"]),
+            "judge_model_id_sha256":digest(spec["model_id"]),
             "judge_model_artifact_sha256":spec["model_artifact_sha256"],
             "judge_runtime_identity_sha256":spec["runtime_identity_sha256"],
             "judge_identity_evidence_sha256":spec["identity_evidence_sha256"],
             "binding_sha256":result["binding_sha256"],"assessment_terminal_calls":len(receipts),
-            "assessment_attempts":len(receipts)+int(result["aborted"] is not None),
+            "assessment_attempts":len(receipts)+int(result["aborted"] is not None and
+                       result["aborted"]["status"]=="UNVERIFIED_ATTEMPT_NO_REPLAY"),
             "aborted":result["aborted"],"generation_calls":0,"historical_generation_campaign_calls":92,
             "controls_pass":result["controls_pass"],"synthetic_labels":{
                 k:v for k,v in result["labels"].items() if k in ("x1","x2")},
-            "failures":result["failures"],"receipts":receipts,"reports":reports}
+            "failures":result["failures"],"receipts":receipts,"readiness":readiness,"reports":reports}
         qc.write_new(args.output,projection)
         print(json.dumps({"calls":len(receipts),"reports":len(reports),"controls_pass":result["controls_pass"]}))
         return 0 if result["controls_pass"] and not result["aborted"] else 3

@@ -209,3 +209,34 @@ def test_reference_assessment_not_imported_by_production():
                 assert all(x.name!="assess_frozen_reference" for x in node.names)
             elif isinstance(node,ast.Import):
                 assert all("assess_frozen_reference" not in x.name for x in node.names)
+
+
+def test_prepared_replay_includes_all_reference_events(monkeypatch):
+    f=fixture()
+    monkeypatch.setattr(qc,"extract_reference",lambda *a,**k:(refs(),"diagnostic_only","b"*64))
+    p=a.prepare(f,digest(f),"unused","ffprobe","ffmpeg")
+    a.validate_prepared(p,digest(p),f,digest(f))
+    tampered=deepcopy(p)
+    tampered["reference_events"][0]["text"]="changed"
+    with pytest.raises(ValueError,match="reconstruction"):
+        a.validate_prepared(tampered,digest(tampered),f,digest(f))
+    tampered=deepcopy(p)
+    tampered["questions"][next(iter(tampered["questions"]))]["alternatives"][0]["allocation"]=["changed"]
+    with pytest.raises(ValueError,match="reconstruction"):
+        a.validate_prepared(tampered,digest(tampered),f,digest(f))
+
+
+def test_pre_request_binding_drift_stops_without_post(tmp_path,monkeypatch):
+    spec,evidence=spec_fixture()
+    p=a.prepare_cases(fixture(),refs(),qc.calibration(None),"a"*64)
+    gets=[]
+    def fake(sp,method,path,body=None):
+        assert method=="GET"
+        gets.append(path)
+        return 200,a.wire_json({"data":[{"id":spec["model_id"] if len(gets)==1 else "other"}]})
+    monkeypatch.setattr(a,"http_exchange",fake)
+    root=tmp_path/"run"
+    result=a.run_judge([p],spec,evidence,root)
+    assert result["aborted"]["status"]=="PRE_REQUEST_BINDING_BLOCKED"
+    assert not result["receipts"] and not list(root.glob("*.intent.json"))
+    assert a.replay_judge([p],spec,evidence,root)==result
