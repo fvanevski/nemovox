@@ -163,6 +163,33 @@ def ownermap(view):
     return {r["id"]:r["members"] for r in view["owners"]}
 
 
+def _validate_claims(item,rows):
+    require(bounded_text(item["synopsis"],1200) and isinstance(item["uncertainty"],str)
+            and len(item["uncertainty"])<=600 and isinstance(item["claims"],list)
+            and 1<=len(item["claims"])<=12,"Invalid narrative description")
+    claims=[]
+    seen=set()
+    for c in item["claims"]:
+        require(isinstance(c,dict) and set(c)=={"claim","citations"} and bounded_text(c["claim"])
+                and isinstance(c["citations"],list) and 1<=len(c["citations"])<=12,
+                "Invalid claim")
+        citations=[]
+        for cite in c["citations"]:
+            require(isinstance(cite,dict) and set(cite)=={"id","quote"} and cite["id"] in rows
+                    and bounded_text(cite["quote"],400),"Unbound narrative citation")
+            r=rows[cite["id"]]
+            start=r["source"].find(cite["quote"])
+            require(start>=0 and r["source"].find(cite["quote"],start+1)<0,"Changed or ambiguous citation")
+            anchor={**cite,"start":start,"end":start+len(cite["quote"]),"row_sha256":digest(r)}
+            require(anchor not in citations,"Duplicate narrative citation")
+            citations.append(anchor)
+        claim={"claim":c["claim"],"citations":citations}
+        require(digest(claim) not in seen,"Duplicate narrative claim")
+        seen.add(digest(claim))
+        claims.append(claim)
+    return claims
+
+
 def parse_catalog(view, response):
     src=source_view(view)
     rows=rowmap(src)
@@ -181,37 +208,28 @@ def parse_catalog(view, response):
                 positions[last]>=cursor,"Noncontiguous, overlapping or missing arc membership")
         members=ids[cursor:positions[last]+1]
         cursor=positions[last]+1
-        require(bounded_text(item["synopsis"],1200) and isinstance(item["uncertainty"],str)
-                and len(item["uncertainty"])<=600 and isinstance(item["claims"],list)
-                and 1<=len(item["claims"])<=12,"Invalid narrative description")
-        claims=[]
-        seen=set()
-        for c in item["claims"]:
-            require(isinstance(c,dict) and set(c)=={"claim","citations"} and bounded_text(c["claim"])
-                    and isinstance(c["citations"],list) and 1<=len(c["citations"])<=12,
-                    "Invalid claim")
-            citations=[]
-            for cite in c["citations"]:
-                require(isinstance(cite,dict) and set(cite)=={"id","quote"} and cite["id"] in rows
-                        and bounded_text(cite["quote"],400),"Unbound narrative citation")
-                r=rows[cite["id"]]
-                start=r["source"].find(cite["quote"])
-                require(start>=0 and r["source"].find(cite["quote"],start+1)<0,"Changed or ambiguous citation")
-                anchor={**cite,"start":start,"end":start+len(cite["quote"]),"row_sha256":digest(r)}
-                require(anchor not in citations,"Duplicate narrative citation")
-                citations.append(anchor)
-            claim={"claim":c["claim"],"citations":citations}
-            require(digest(claim) not in seen,"Duplicate narrative claim")
-            seen.add(digest(claim))
-            claims.append(claim)
+        try:
+            claims=_validate_claims(item,rows)
+            available=True
+            unavailable_reason=None
+        except (ValueError,TypeError,KeyError):
+            # Membership still binds to the complete ledger. Never inject
+            # an unverified synopsis when any claim in its record is invalid.
+            claims=[]
+            available=False
+            unavailable_reason="invalid_claim_or_description"
         member_ids=[uid for owner in members for uid in ownermap(src)[owner]]
         intervals=[(rows[i]["start"],rows[i]["end"]) for i in member_ids if rows[i]["start"] is not None]
         body={"status":"advisory_narrative_interpretation","owners":members,
               "member_ids":member_ids,"interval":[min(s for s,e in intervals),max(e for s,e in intervals)]
-              if intervals else None,"synopsis":item["synopsis"],"claims":claims,
-              "uncertainty":item["uncertainty"]}
+              if intervals else None,"synopsis":item["synopsis"] if available else None,
+              "claims":claims,"uncertainty":item["uncertainty"] if available else None,
+              "available":available,"unavailable_reason":unavailable_reason}
         arc={"arc_id":digest(body),**body}
-        require(len(encode(arc).encode())<=MAX_ARC_BYTES,"Arc exceeds evidence envelope")
+        if len(encode(arc).encode())>MAX_ARC_BYTES:
+            body.update(synopsis=None,claims=[],uncertainty=None,available=False,
+                        unavailable_reason="arc_envelope_exceeded")
+            arc={"arc_id":digest(body),**body}
         result.append(arc)
     require(cursor==len(ids),"Incomplete primary arc coverage")
     return {"source_sha256":digest(src),"arcs":result}
@@ -221,6 +239,8 @@ def arc_for(catalog,owner):
     arcs=[a for a in catalog["arcs"] if owner in a["owners"]]
     require(len(arcs)==1,"Owner must have exactly one primary arc")
     a=arcs[0]
+    if not a["available"]:
+        return None
     # No unrelated arcs or entire member-ID ledger in selector payload.
     return {**{k:deepcopy(a[k]) for k in ("arc_id","status","interval","synopsis","uncertainty")},
             "claims":[{"claim_id":f"p{i+1}","claim":claim["claim"],
@@ -317,7 +337,8 @@ def selector_payload(view,pools,catalog=None):
           "decisions":[{"owner":o,"members":ownermap(view)[o],"candidates":pools[o]} for o in owners]}
     if catalog is not None:
         arcs=[arc_for(catalog,o) for o in owners]
-        require(all(a==arcs[0] for a in arcs),"Mixed narrative arcs in selector request")
+        require(arcs[0] is not None and all(a==arcs[0] for a in arcs),
+                "Mixed or unavailable narrative arcs in selector request")
         data["arc"]=arcs[0]
     return data
 
@@ -346,8 +367,9 @@ def rankings(pools,response,arc=None):
         for veto in item["vetoes"]:
             require(isinstance(veto,dict) and set(veto)=={"candidate","kind","basis"} and
                     veto["kind"] in VETOES and bounded_text(veto["basis"]),"Invalid material veto")
-            require(arc is not None or veto["kind"]!="clear_narrative_contradiction",
-                    "Narrative veto without narrative evidence")
+            require(veto["kind"]!="clear_narrative_contradiction" or
+                    (arc is not None and status=="used" and bool(used)),
+                    "Narrative veto without applicable claimed evidence")
             excluded.append(veto["candidate"])
         all_ids=item["ranking"]+excluded
         require(all(isinstance(x,str) for x in all_ids) and len(all_ids)==len(set(all_ids))
@@ -410,7 +432,8 @@ def catalog_metrics(view,catalog):
     result=[]
     for a in catalog["arcs"]:
         anchors=[c for claim in a["claims"] for c in claim["citations"]]
-        result.append({"arc_id":a["arc_id"],"owner_count":len(a["owners"]),
+        result.append({"arc_id":a["arc_id"],"available":a["available"],
+                       "unavailable_reason":a["unavailable_reason"],"owner_count":len(a["owners"]),
                        "occurrence_count":len(a["member_ids"]),"interval":a["interval"],
                        "claim_count":len(a["claims"]),"citation_count":len(anchors),
                        "remote_citations":sum(c["id"] not in a["member_ids"] for c in anchors),

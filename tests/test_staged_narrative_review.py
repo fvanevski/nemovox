@@ -54,8 +54,14 @@ def test_invalid_catalog(kind):
     if kind=="changed": data["arcs"][0]["claims"][0]["citations"][0]["quote"]="never promised"
     if kind=="uncited": data["arcs"][0]["claims"][0]["citations"]=[]
     if kind=="short": data["arcs"][1]["last_owner"]="6"
-    with pytest.raises(ValueError):
-        s.parse_catalog(view(),response(data))
+    if kind in ("foreign","changed","uncited"):
+        cat=s.parse_catalog(view(),response(data))
+        assert s.arc_for(cat,"0") is None
+        assert cat["arcs"][0]["available"] is False and cat["arcs"][0]["claims"]==[]
+        assert s.arc_for(cat,"4") is not None
+    else:
+        with pytest.raises(ValueError):
+            s.parse_catalog(view(),response(data))
 
 
 def pools():
@@ -197,3 +203,10 @@ def test_control_antecedent_is_remote():
     _,v,arc,p=control_fixture()
     assert "u00" not in {r["id"] for r in s.selector_payload(v,p)["local"]}
     assert arc["claims"][0]["citations"][0]["id"]=="u00"
+
+
+def test_old_audit_bound_to_known_originals():
+    from scripts.staged_narrative_evidence import OLD, recover
+    assert set(OLD)=={"fr-full","fr-bounded-1024"}
+    with pytest.raises((OSError,ValueError)):
+        recover("/nonexistent/73-evidence","fr-full")

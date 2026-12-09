@@ -206,13 +206,22 @@ def execute(call,view,rows,windows,root,*,reverse_order=False):
         groups={}
         for o in owners:
             if len(pools[o])>1:
-                groups.setdefault(s.arc_for(catalog,o)["arc_id"],{})[o]=pools[o]
+                arc=s.arc_for(catalog,o)
+                groups.setdefault(arc["arc_id"] if arc else "unavailable",{})[o]=pools[o]
             else:
                 for result in (b,c):
                     result[o]={"ranking":["original"],"vetoes":[],"reason":"No distinct correction",
                                "choice":"original","all_vetoed":False,
                                "narrative_use":"not_evaluated_no_candidate","claim_ids":[]}
-        for j,group in enumerate(groups.values()):
+        for j,(arc_key,group) in enumerate(groups.items()):
+            if arc_key=="unavailable":
+                payload=s.selector_payload(view,group)
+                raw=call(f"B-{i}-{j}",s.SELECTOR,payload,s.selector_schema(group))
+                baseline_ranks=s.rankings(group,raw)
+                b.update(baseline_ranks)
+                c.update({o:{**deepcopy(x),"narrative_use":"not_evaluated_unavailable_arc"}
+                          for o,x in baseline_ranks.items()})
+                continue
             # Hold batching, local evidence, candidate order, schema, controls
             # and prompt fixed; C adds exactly one primary arc. Alternate order
             # across actual groups and reverse first order for second recording.
@@ -314,9 +323,18 @@ def run(args,contract,frozen):
     questions,mapping=blind_package(view,result,seal_sha)
     qc.write_new(root/"assessment-questions.json",questions)
     qc.write_new(root/"assessment-mapping.json",mapping)
+    arc_sample=sorted(result["catalog"]["arcs"],
+                      key=lambda a:digest([seal_sha,a["arc_id"]]))[:4]
+    qc.write_new(root/"arc-assessment-questions.json",
+        {"seal_sha256":seal_sha,"source":s.source_view(view),"arcs":arc_sample,
+         "instruction":"Assess synopsis and each cited claim against transcript evidence; "
+         "identify unsupported or contradictory claims, unresolved uncertainty, "
+         "redundancy, and coherence of the assigned narrative unit. Do not inspect choices or reasons."})
     stats={"scope":seal["scope"],"alias":frozen["alias"],"seal_sha256":seal_sha,
            "owners":len(owners),"nominated":sum(len(p)>1 for p in result["pools"].values()),
            "pool_sizes":dict(Counter(len(p) for p in result["pools"].values())),
+           "B_vs_C_eligible":sum(len(result["pools"][o])>1 and s.arc_for(result["catalog"],o) is not None
+                                 for o in owners),
            "B_vs_C_flips":sum(result["choices"]["B"][o]!=result["choices"]["C"][o] for o in owners),
            "C_vs_D_flips":sum(result["choices"]["C"][o]!=result["choices"]["D"][o] for o in owners),
            "smoothing_considered":len(result["smoothing"]),
@@ -326,6 +344,7 @@ def run(args,contract,frozen):
            "all_vetoed_counts":{k:sum(x["all_vetoed"] for x in ranks.values())
                                for k,ranks in result["rankings"].items()},
            "arcs":len(result["catalog"]["arcs"]),
+           "available_arcs":sum(a["available"] for a in result["catalog"]["arcs"]),
            "arc_metrics_sha256":digest(s.catalog_metrics(view,result["catalog"])),
            "candidate_pool_sha256":digest(result["pools"]),
            "tracks_sha256":{k:digest(v) for k,v in result["tracks"].items()},
