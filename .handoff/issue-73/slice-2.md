@@ -21,14 +21,17 @@ Accepted control main a82103d8b38616b556eb6049073f96ccbf55c69c.
 Prior evidence 9534f49495582674aff7728a786a71d3bd7755a5 and
 b544e4af18e59e7b84689a4092ef5ec33bd79854. Implementation parent of kickoff
 db14e4355bc090ac3e34f1c8ed14f76e29c16167. Exact final kickoff SHA/tree/blob
-and trusted Verify run are in the controlling local-agent kickoff.
+are in the controlling local-agent kickoff. Central exact-target Verify
+workflow dispatch was refused by MCP_GH_ALLOWED_WORKFLOW_DISPATCH_TARGETS;
+no run was created. Use the unchanged workflow's local verification fallback
+below, not a new dispatch or permission change.
 Prior corpus and discovery dispositions accepted; do not repeat them.
 No primary professional reference or independent human comparative label
 admitted. Old v5 and #69 labels are not current labels; no self-grading.
 Do not represent diagnostic comparison-only choices as final subtitle output.
 Retain unresolved gates and conclude this bounded campaign.
 
-## T1. Exact source, trusted Verify and disabled parity
+## T1. Exact source, full local Verify fallback and disabled parity
 
 From /workspace/nvidia-transcribe (OWNER), check origin is the named repo,
 status and exact HEAD/tree; preserve owner checkout even if dirty. Fetch
@@ -57,15 +60,23 @@ set from kickoff; quote every path. Do not delete or reuse a scratch root.
     export PYTHONPATH=src:. PYTHONDONTWRITEBYTECODE=1
     "$PY" -c 'import nvidia_transcribe, scripts.qualify_narrative_context as r; from pathlib import Path; print(nvidia_transcribe.__file__,r.__file__); assert Path(nvidia_transcribe.__file__).resolve().is_relative_to(Path.cwd()/"src"); assert Path(r.__file__).resolve().is_relative_to(Path.cwd()/"scripts")'
     "$PY" -m pytest -q tests/test_narrative_context.py tests/test_narrative_experiment.py tests/test_reference_qc.py tests/test_corpus_source_check.py
-    gh run view "$VERIFY_RUN" --repo fvanevski/nemovox --json headSha,status,conclusion,jobs,event
+    "$PY" -m compileall -q src scripts tests
+    "$PY" -m pytest -m "not gpu" -ra
+    (cd "$CAND/web" && node --version && npm --version && npm ci --offline && npm test && npm run build)
 
-Trusted Verify must be exact kickoff head, workflow_dispatch, successful
-backend and frontend jobs and overall success before any live model work.
-If still pending, perform T1 parity, T2 source diagnostics and T3 offline
-plan admission first; check current run again before live. If failed or
-unavailable, no live work; provide exact jobs and failure evidence. No
-duplicate full suite if trusted Verify establishes it; no new workflow
-dispatch or candidate source changes. Capture all command exits.
+Full fallback matches unchanged .github/workflows/verify.yml backend and
+frontend verification commands, using the existing host Python environment
+and offline cached lockfile dependencies. Record actual versions and
+dependency/toolchain differences (workflow Python 3.13 / Node 22), command
+exits and complete logs. npm ci --offline is a disposable-worktree
+dependency setup, no source or lockfile updates; no install of new model
+assets or environment upgrades. If existing dependencies unavailable or
+version/command drift invalidates verification, report BLOCKED; do not
+change accepted requirements. A successful local suite is local evidence,
+not a GitHub Actions result. All full fallback checks must pass before
+any live work; T2/T3 offline tasks may continue independently. Any actual
+source defect stops live work and is returned to Central; no new workflow
+dispatch, permissions changes, source/test edits or gate bypass.
 
 Use identical Central-authored parity script from candidate, import each
 checkout's actual code, and compare bytes of all five named files.
@@ -172,7 +183,7 @@ positive count if no plan meets all gates.
 
 ## T4. Live engineering and bounded comparator diagnostics
 
-Require T1 focused/parity/Verify pass, correct runtime/resource config,
+Require T1 focused/parity/full local Verify fallback pass, correct runtime/resource config,
 measured available VRAM meeting actual owned resource admission, verified
 owner service/lease state and sufficient disk. Snapshot config digest,
 nvidia-smi --query-gpu=timestamp,name,memory.total,memory.used,memory.free
@@ -240,8 +251,10 @@ fixture engineering remains separately assessable.
 Evidence matrix (each row PASS/FAIL/BLOCKED/NOT_RUN plus decisive original
 receipt and missing evidence; PASS means actual criterion, not merely
 command exited zero):
-E1 exact source/trusted Verify/CPU parity: run ID/head/jobs, import,
-pytest original exit/output, five exact paired file hashes and cmp exits.
+E1 exact source/full local Verify fallback/CPU parity: exact head, command
+exits, import/compile, complete non-GPU backend and frontend logs, versions,
+five exact paired file hashes and cmp exits. No GitHub run exists for this
+candidate; report fallback as local qualification only.
 E2 corpus: roster+archive+member hashes, projection hash, split/alias
 reconciliation, source checks counts and safe detailed readiness, exact
 tool/library receipts, protected holdout preservation.
