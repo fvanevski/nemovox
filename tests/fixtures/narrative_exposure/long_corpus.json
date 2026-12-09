@@ -214,7 +214,7 @@
             "start": 100,
             "end": 102.8,
             "source": "J'ai retrouvé l'avocat.",
-            "primary": "I found it."
+            "primary": "I found what I was looking for."
           },
           {
             "id": "e27",
@@ -729,7 +729,7 @@
       "owner": "u26",
       "pool": {
         "original": [
-          "I found it."
+          "I found what I was looking for."
         ],
         "c1": [
           "I found the avocado."
@@ -959,7 +959,7 @@
             "start": 100,
             "end": 102.8,
             "source": "J'ai retrouvé l'avocat.",
-            "primary": "I found it."
+            "primary": "I found what I was looking for."
           },
           {
             "id": "e27",
@@ -1474,7 +1474,7 @@
       "owner": "u26",
       "pool": {
         "original": [
-          "I found it."
+          "I found what I was looking for."
         ],
         "c1": [
           "I found the avocado."

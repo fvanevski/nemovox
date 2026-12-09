@@ -31,7 +31,7 @@ WALL_STOP = 3600
 WORK_STOP = 2_000_000
 MAX_UNITS = 3
 ARMS = ("F", "P", "A", "C", "T")
-RAW_NOTE = "Relevant distant source dialogue is provided below. Interpret it in context."
+RAW_NOTE = "Additional source dialogue is provided below. Interpret it in context; some excerpts may be irrelevant."
 LOOKUP = """Choose up to three additional narrative units whose information may
 help discriminate the existing candidate allocations. You have the target's
 local source and candidates, its applicable unit, and a complete index of
@@ -145,8 +145,12 @@ def read_long(root):
 
 
 def raw_context(case,indices):
+    # The historical per-unit anchor binder limits the number of refs in
+    # one invocation. Bind each actual occurrence independently; complete
+    # raw exposure is a different function, not a per-unit quota bypass.
+    anchors=[a for i in indices for a in n.anchor_refs(case["view"],[i])]
     return m.context(RAW_NOTE,[{"evidence_id":"r"+str(a["ordinal"]),"id":a["id"],"source":a["quote"]}
-                               for a in n.anchor_refs(case["view"],indices)])
+                               for a in anchors])
 
 
 def ablations(case,cat):
@@ -365,7 +369,26 @@ def execute(call,short,shortkeys,long,longkeys,prior,prior_receipts):
                 cost_by_case[name]={"components":parts,
                     "tokens":sum(x["tokens"] for x in parts),"wall_s":sum(x["wall_s"] for x in parts),
                     "selection_available":outcomes[cohort][arm][id_]["choice"] is not None}
-    report={}
+    report={}; geometry={}; language={}
+    for cohort,cases,keys in (("short",short,shortkeys),("long",long,longkeys)):
+        g=long_grade if cohort=="long" else m.grade
+        language[cohort]={arm:{lang:dict(Counter(g(keys[i],vals.get(i)) for i in keys
+                if cases[i]["view"]["language"]==lang)) for lang in ("fr","ja","zh")}
+                for arm,vals in outcomes[cohort].items()}
+        for id_,case in cases.items():
+            for arm in ARMS:
+                name=f"select-{cohort}-{arm}-{id_}"
+                ctx=contexts.get(name)
+                local={r["id"] for r in s.local(case["view"],[case["owner"]])}
+                # Source-anchor presence is not evidence of prose entailment.
+                ids={x["id"] for x in ctx["support"]} if ctx else set()
+                decisive={case["view"]["rows"][j-1]["id"] for j in keys[id_]["decisive_occurrences"]}
+                remote=decisive-local
+                geometry[name]={"context_available":ctx is not None,
+                    "narrative_chars":len(ctx["narrative"]) if ctx else 0,
+                    "source_anchor_count":len(ids),"remote_anchor_count":len(ids-local),
+                    "declared_decisive_remote_count":len(remote),
+                    "declared_decisive_remote_anchor_count":len(remote&ids)}
     for cohort,keys in (("short",shortkeys),("long",longkeys)):
         comparisons=[(a,"B") for a in (*ARMS,"R")]+[("P","A"),("C","P"),("C","A"),
                     ("F","A"),("T","C"),("T","F"),("T","R")]
@@ -375,7 +398,8 @@ def execute(call,short,shortkeys,long,longkeys,prior,prior_receipts):
                         for a,b in comparisons}
     return {"schema":SCHEMA,"outcomes":outcomes,"catalogs":cats,"contexts":contexts,
             "lookups":lookups,"ledger":ledger,"requests":requests,"failures":failures,
-            "metrics":report,"cost_by_case":cost_by_case,"cost":m.spend(call.receipts),
+            "metrics":report,"language_metrics":language,"exposure_geometry":geometry,
+            "cost_by_case":cost_by_case,"cost":m.spend(call.receipts),
             "short_physical":short_count,"long_physical":len(call.receipts)-short_count,
             "cost_stop":any(x["mode"]=="COST_STOP" for x in ledger.values()),
             "historical_synthetic_physical":186,"new_natural_generation":0,"new_assessor":0}
