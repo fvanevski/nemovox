@@ -102,7 +102,7 @@ def test_selection_and_smoothing_never_generate():
     before=deepcopy(provisional)
     group={"5":p["5"]}
     good={"5":{"rejected_prefix":["c1"],"mismatch":"incompatible_exchange",
-               "neighbor_id":"4","basis":"concrete contradiction with prior exchange"}}
+               "neighbor_id":"4","basis":"concrete contradiction with prior exchange","unresolved":False}}
     d=s.smooth_choices(v,group,r,provisional,response(good))
     assert d["5"]["choice"]=="original" and provisional==before
     for bad in ({"rejected_prefix":["c2"]},{"neighbor_id":"absent"},{"rejected_prefix":["c1","original"]}):
@@ -184,7 +184,7 @@ def test_complete_staged_path_with_frozen_pools(tmp_path):
         assert stage=="smooth-0"
         assert next(r for r in payload["local"] if r["id"]=="5")["english"]=="Keep your promise."
         return response({"5":{"rejected_prefix":["c1"],"mismatch":"duplicate_meaning",
-                              "neighbor_id":"4","basis":"Controlled continuity defect"}})
+                              "neighbor_id":"4","basis":"Controlled continuity defect","unresolved":False}})
     tmp_path.chmod(0o700)
     result=execute(fake,v,rows(),[["5","6"]],tmp_path)
     assert result["choices"]=={"B":{"5":"original","6":"original"},
@@ -210,3 +210,36 @@ def test_old_audit_bound_to_known_originals():
     assert set(OLD)=={"fr-full","fr-bounded-1024"}
     with pytest.raises((OSError,ValueError)):
         recover("/nonexistent/73-evidence","fr-full")
+
+
+def test_smoothing_retains_unresolvable_candidate_explicitly():
+    v=view();p={"5":pools()["5"]}
+    r={"5":{"ranking":["c1"],"choice":"c1"}}
+    provisional=s.track(v,p,{"5":"c1"})
+    verdict={"5":{"rejected_prefix":[],"mismatch":"referent_discontinuity",
+                  "neighbor_id":"4","basis":"No admissible alternative resolves it","unresolved":True}}
+    assert s.smooth_choices(v,p,r,provisional,response(verdict))["5"]["choice"]=="c1"
+    verdict["5"]["unresolved"]=False
+    with pytest.raises(ValueError):
+        s.smooth_choices(v,p,r,provisional,response(verdict))
+
+
+def test_connected_allocation_is_one_owner():
+    from nvidia_transcribe import connected_units as cu
+    data=rows()
+    data[0]["source_text"]="Si tu viens"
+    data[1]["source_text"]="nous partirons."
+    data[1]["speaker_id"]=data[0]["speaker_id"]
+    data[1]["source_start"]=1.1
+    data[1]["source_end"]=2.0
+    joint=cu.request_record(data[:2],[])
+    joint.update(joint_mt="If you come, we will leave.",joint_input_tokens=12)
+    for row in data[:2]:
+        row["translation_unit_candidate"]=deepcopy(joint)
+    v=s.project(data,"fr","a"*64)
+    assert s.ownermap(v)["0"]==["0","1"] and "1" not in s.ownermap(v)
+    with pytest.raises(ValueError):
+        s.candidates(v,["0"],response({"0":[{"allocation":["incomplete"],"interpretation":"bad"}]}))
+    pool=s.candidates(v,["0"],response({"0":[{"allocation":["If you come,","we'll leave."],"interpretation":"conditional"}]}))
+    track=s.track(v,pool,{"0":"c1"})
+    assert (track["0"],track["1"],track["2"])==("If you come,","we'll leave.","PRIMARY 2")

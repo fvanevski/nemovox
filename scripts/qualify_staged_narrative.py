@@ -216,7 +216,7 @@ def execute(call,view,rows,windows,root,*,reverse_order=False):
         for j,(arc_key,group) in enumerate(groups.items()):
             if arc_key=="unavailable":
                 payload=s.selector_payload(view,group)
-                raw=call(f"B-{i}-{j}",s.SELECTOR,payload,s.selector_schema(group))
+                raw=call(f"B-fallback-{i}-{j}",s.SELECTOR,payload,s.selector_schema(group))
                 baseline_ranks=s.rankings(group,raw)
                 b.update(baseline_ranks)
                 c.update({o:{**deepcopy(x),"narrative_use":"not_evaluated_unavailable_arc"}
@@ -247,7 +247,7 @@ def execute(call,view,rows,windows,root,*,reverse_order=False):
     d=deepcopy(choices_c)
     smooth={}
     for i,owners in enumerate(windows):
-        group={o:pools[o] for o in owners if choices_c[o]!="original" and len(c[o]["ranking"])>1}
+        group={o:pools[o] for o in owners if choices_c[o]!="original"}
         if not group:
             continue
         payload=s.smoothing_payload(view,group,c,track_c)
@@ -340,6 +340,7 @@ def run(args,contract,frozen):
            "smoothing_considered":len(result["smoothing"]),
            "smoothing_no_admissible_fallback":sum(result["choices"]["C"][o]!="original"
                    and len(result["rankings"]["C"][o]["ranking"])==1 for o in owners),
+           "smoothing_unresolved":sum(x["unresolved"] for x in result["smoothing"].values()),
            "narrative_use_counts":dict(Counter(x["narrative_use"] for x in result["rankings"]["C"].values())),
            "all_vetoed_counts":{k:sum(x["all_vetoed"] for x in ranks.values())
                                for k,ranks in result["rankings"].items()},
@@ -356,7 +357,8 @@ def run(args,contract,frozen):
     def work(receipts):
         return sum(x["uncached_prompt_tokens"]+x["output_tokens"] for x in receipts)
     aa=stats["native_baseline"]
-    dd=[x["native"] for x in call.receipts if not x["stage"].startswith("B-")]
+    dd=[x["native"] for x in call.receipts if not x["stage"].startswith("B-")
+        or x["stage"].startswith("B-fallback-")]
     base_work,new_work=work(aa),work(dd)
     base_wall=sum(x["wall_s"] for x in aa)
     new_wall=sum(x["wall_s"] for x in dd)
