@@ -126,6 +126,7 @@ class ReviewProgress:
         self.path = Path(path) if path else None
         self.records = {}
         self.narrative_catalog = None
+        self.continuity_smoothing = None
         if resume and self.path and self.path.is_file():
             document = json.loads(self.path.read_text(encoding="utf-8"))
             # Clean-forward: do not silently promote old batch-cache records.
@@ -136,6 +137,12 @@ class ReviewProgress:
                             or digest(wrapped_catalog["record"]) != wrapped_catalog["sha256"]):
                         raise ValueError("Native narrative catalog digest mismatch")
                     self.narrative_catalog = wrapped_catalog["record"]
+                wrapped_smoothing = document.get("continuity_smoothing")
+                if wrapped_smoothing is not None:
+                    if (not isinstance(wrapped_smoothing,dict) or set(wrapped_smoothing)!={"record","sha256"}
+                            or digest(wrapped_smoothing["record"])!=wrapped_smoothing["sha256"]):
+                        raise ValueError("Native smoothing digest mismatch")
+                    self.continuity_smoothing=wrapped_smoothing["record"]
                 records = document.get("records")
                 if not isinstance(records,dict):
                     raise ValueError("Invalid native review progress envelope")
@@ -169,6 +176,9 @@ class ReviewProgress:
         if self.narrative_catalog is not None:
             document["narrative_catalog"] = {"record": self.narrative_catalog,
                                              "sha256": digest(self.narrative_catalog)}
+        if self.continuity_smoothing is not None:
+            document["continuity_smoothing"]={"record":self.continuity_smoothing,
+                                             "sha256":digest(self.continuity_smoothing)}
         tmp = None
         try:
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent,

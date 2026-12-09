@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions
 
@@ -30,6 +30,10 @@ def replay_comparisons(contract, checkpoint):
         if active_catalog else (None, None))
     if active_catalog and (catalog is None or (report.get("narrative_catalog") or {}).get("receipt_sha256") != catalog_receipt):
         raise ValueError("Missing or mismatched final narrative catalog")
+    if semantic.get("continuity_smoothing",False):
+        continuity_smoothing.validate_retained(checkpoint,rows,report.get("continuity_smoothing") or {})
+    elif any("translation_review_smoothing" in r for r in rows):
+        raise ValueError("Unexpected smoothing allocation")
     records = checkpoint["records"]
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")

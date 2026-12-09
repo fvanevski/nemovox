@@ -21,7 +21,7 @@ from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaw
 from nvidia_transcribe.refinement import GlossaryConfig, OpenAIChatTextClient
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
-from nvidia_transcribe import connected_units, narrative_context
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
@@ -2218,6 +2218,17 @@ def review_translated_utterances(
                         out[i]["translation_review_status"]="review_rejected_dependent_passage_preserved_machine_translation"
                         dependent_rejections+=1
                     changed_count-=1
+    smoothing_report=None
+    if native_review and semantic.continuity_smoothing:
+        if errors or deferred_comparison_ids or supplementary_proposal_errors or blocked_reason:
+            smoothing_report={"status":"blocked_incomplete_review"}
+        else:
+            smoothing_report,rolled_back,smoothing_attempts,smoothing_calls=continuity_smoothing.acquire(
+                client,progress,out,selected,batch,cfg.context_utterances_before,
+                cfg.context_utterances_after,signature)
+            changed_count-=rolled_back
+            native_attempts.extend({"stage":"continuity_smoothing",**a} for a in smoothing_attempts)
+            calls+=smoothing_calls
     if native_review:
         for i,row in enumerate(out):
             if all_ids[i] in selected and row.get("translation_review_caption_interpretation"):
@@ -2276,6 +2287,7 @@ def review_translated_utterances(
                 "rejected_units": narrative["rejected"], "reconciliation_status": narrative["reconciliation_status"],
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": semantic.as_dict(),
+        **({"continuity_smoothing":smoothing_report} if smoothing_report is not None else {}),
         "interpretation_receipts": interpretation_receipts,
         "interpretation_policy_rejections": interpretation_rejections,
         **({"effective_proposal": _proposal_controls(cfg).wire() | {"max_tokens": _proposal_controls(cfg).max_tokens},
