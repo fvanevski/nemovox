@@ -135,8 +135,10 @@ def test_config_admission():
         SemanticProcessingConfig.from_mapping({"narrative_context": "source", "context_mode": "english"})
 
 def test_canonical_native_catalog_integration_and_resume(tmp_path):
-    from test_recording_review import Model, config, row, run
+    from test_recording_review import Model, config, row
     from dataclasses import replace
+    from nvidia_transcribe.translation_review import review_translated_utterances
+    from nvidia_transcribe.review_projection import replay_comparisons
     data = [row(0, "La clé est sous le tapis.", "The key is on the mat."),
             row(1, "Elle a retrouvé la clé.", "She found the key.")]
     base = config(max_evidence_requests_per_batch=0)
@@ -153,29 +155,57 @@ def test_canonical_native_catalog_integration_and_resume(tmp_path):
                 return answer([item])
             return super().complete(messages=messages, **kw)
 
-    def propose(target,payload):
-        return {"corrected_text": "The key is under the mat." if target["utterance_id"]==data[0]["id"]
-                else target["machine_translation"]}
+    # Fixed fixture outputs are independent of the model-visible payload.
+    # Native source-first proposals deliberately withhold detailed target MT.
+    proposals = {data[0]["id"]: "The key is under the mat.",
+                 data[1]["id"]: "She found the key."}
+
+    def propose(target, payload):
+        assert "machine_translation" not in target
+        return {"corrected_text": proposals[target["utterance_id"]]}
+
+    def run(rows, client, *, cfg, **kw):
+        return review_translated_utterances(rows, source_language="fr",
+                                            config=cfg, text_client=client, **kw)
 
     control = Model(propose)
     a, report_a = run(data,control,cfg=base,checkpoint_path=tmp_path/"a.json")
+    assert report_a["status"] == "completed", report_a["errors"]
+    assert len(control.calls) == 2
+    assert [r["translated_text"] for r in a] == list(proposals.values())
     explicit_off = Model(propose)
-    a2, _ = run(data,explicit_off,cfg=replace(base,semantic_processing=
+    a2, report_a2 = run(data,explicit_off,cfg=replace(base,semantic_processing=
              SemanticProcessingConfig.from_mapping({"narrative_context":"off"})),checkpoint_path=tmp_path/"a2.json")
+    assert report_a2["status"] == "completed", report_a2["errors"]
     assert a == a2
     assert (tmp_path/"a.json").read_bytes() == (tmp_path/"a2.json").read_bytes()
     assert control.calls == explicit_off.calls
     active = NarrativeModel(propose)
     path = tmp_path/"b.json"
     b, report_b = run(data,active,cfg=enabled,checkpoint_path=path,recording_media_sha256=MEDIA)
-    assert report_b["status"] == "completed" and report_b["narrative_catalog"]["admitted_arcs"]==1
-    assert a == b or all(x["translated_text"]==y["translated_text"] for x,y in zip(a,b))
+    assert report_b["status"] == "completed", report_b["errors"]
+    assert report_b["narrative_catalog"]["admitted_arcs"] == 1
+    assert [r["translated_text"] for r in b] == list(proposals.values())
+    for original, selected in zip(data, b, strict=True):
+        assert all(original[k] == selected[k] for k in ("id", "source_text", "source_start",
+                   "source_end", "speaker_id", "machine_translated_text"))
     assert len(active.calls) == len(control.calls)+1
     assert active.calls[1] == control.calls[0]
     comparable = deepcopy(active.calls[2])
-    assert comparable.pop("narrative_context")["owned_arcs"]
+    narrative = comparable.pop("narrative_context")
+    assert len(narrative["arcs"]) == 1
+    assert list(narrative["owned_arcs"].values()) == [[narrative["arcs"][0]["arc_id"]]]
     assert comparable == control.calls[1]
+    before = path.read_bytes()
+    contract = {"source": {"content_sha256": MEDIA}, "source_language": "fr",
+                "utterances": b, "translation_review": report_b}
+    replay = replay_comparisons(contract, json.loads(before))
+    assert replay["decision_count"] == 1
+    assert replay["decisions"][0]["owner"] == data[0]["id"]
+    assert replay["decisions"][0]["replayed_choice"] == "proposal"
     second = NarrativeModel(propose)
     b2, report2 = run(data,second,cfg=enabled,checkpoint_path=path,recording_media_sha256=MEDIA)
-    assert not second.calls and b2==b
+    assert report2["status"] == "completed", report2["errors"]
+    assert not second.calls and b2 == b and report2["api_calls"] == 0
+    assert path.read_bytes() == before
     assert report2["narrative_catalog"] == report_b["narrative_catalog"]
