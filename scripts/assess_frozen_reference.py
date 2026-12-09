@@ -145,6 +145,10 @@ def make_frozen(alias,plan,baseline,old,new,proof):
                 if owner not in choices:
                     continue
                 candidate=choices[owner]
+                # A no-distinct-candidate original in an unavailable historical
+                # treatment is not evidence that the treatment was delivered.
+                if phase=="S4" and arm.startswith("C") and len(pool)==1 and "N"+arm[1:] not in result["catalogs"]:
+                    continue
                 require(candidate in pool,"Unbound historical choice")
                 actual=pool[candidate]
                 if arm in result["tracks"]:
@@ -201,12 +205,17 @@ def geometry(view,groups):
 
 def prepare_cases(frozen,events,fit,extraction):
     view=frozen["view"];members=s.ownermap(view);rows=s.rowmap(view)
+    events=sorted(events,key=lambda r:(r["start"],r["end"],r["id"]))
     full=geometry(view,members)
     aligned=qc.align(full,events,fit)
     by_ref={e["id"]:e for e in events}
     positions={r["id"]:i for i,r in enumerate(view["rows"])}
     identity=digest(frozen)
     questions={};mapping={};batches=[]
+    require(len({r["id"] for r in events})==len(events),"Duplicate reference occurrence")
+    revised_arm="C2" if frozen["alias"]=="rec_04" else "C1"
+    frozen_arms=["P","A","S4_B","S4_C1","S4_C2","S4_C3",
+                 "S5_B","S5_"+revised_arm,"S5_D"+revised_arm[1:]]
 
     def add(key,item,alignment):
         ids=item["members"]
@@ -225,6 +234,8 @@ def prepare_cases(frozen,events,fit,extraction):
             selected[name]=bind(v)
         mapping[case]={"key":key,"cohort":item["cohort"],"members":ids,
             "pool":pool,"selected":selected,"alignment":alignment,
+            "expected_arms":(["P","S5_C2","S5_C3"] if item["cohort"]=="revision_exposed"
+                             else frozen_arms),
             "allocations":{k:digest(v) for k,v in alternatives.items()}}
         if not alignment["reference_ids"]:
             return None
@@ -425,7 +436,7 @@ def run_judge(prepared,spec,evidence,root):
     model_identity=models_identity(spec)
     qc.write_new(root/"judge-binding.json",{"spec":spec,"model_listing_sha256":model_identity,
                 "prepared_sha256":[digest(p) for p in prepared],"prompt_sha256":digest(JUDGE_PROMPT)})
-    labels={};receipts=[];failures={}
+    labels={};receipts=[];failures={};aborted=None
     for i,(name,questions) in enumerate(schedule(prepared)):
         req=request_for(spec,questions);wire=wire_json(req)
         if len(wire)+MAX_TOKENS+4096>spec["context_limit"]:
@@ -439,18 +450,30 @@ def run_judge(prepared,spec,evidence,root):
         # An intent without terminal receipt is an unresolved attempt;
         # no automatic replay, including on timeout/HTTP ambiguity.
         start=time.monotonic()
-        status,raw=http_exchange(spec,"POST","/v1/chat/completions",wire)
-        fd=os.open(root/(stem+".response.raw"),os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
-        with os.fdopen(fd,"wb") as f:
-            f.write(raw);f.flush();os.fsync(f.fileno())
-        require(status==200,"Judge HTTP failure; preserve attempted request")
-        reply=json.loads(raw,object_pairs_hook=unique_object)
-        require(reply.get("model")==spec["model_id"] and isinstance(reply.get("id"),str) and
-                len(reply.get("choices",[]))==1 and
-                reply["choices"][0].get("finish_reason") in ("stop","length"),
-                "Unverified judge terminal identity")
-        require(models_identity(spec)==model_identity,"Judge model drift after response")
-        require(reply["id"] not in {x["response_id"] for x in receipts},"Duplicate judge response ID")
+        try:
+            status,raw=http_exchange(spec,"POST","/v1/chat/completions",wire)
+            fd=os.open(root/(stem+".response.raw"),os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+            with os.fdopen(fd,"wb") as f:
+                f.write(raw);f.flush();os.fsync(f.fileno())
+            require(status==200,"Judge HTTP failure; preserve attempted request")
+            reply=json.loads(raw,object_pairs_hook=unique_object)
+            require(reply.get("model")==spec["model_id"] and isinstance(reply.get("id"),str) and
+                    len(reply.get("choices",[]))==1 and
+                    reply["choices"][0].get("finish_reason") in ("stop","length"),
+                    "Unverified judge terminal identity")
+            require(models_identity(spec)==model_identity,"Judge model drift after response")
+            require(reply["id"] not in {x["response_id"] for x in receipts},"Duplicate judge response ID")
+        except (OSError,ValueError,KeyError,TypeError,http.client.HTTPException) as exc:
+            # No successful terminal authority for this attempt. Preserve
+            # any response bytes, stop live work, allow prior labels to replay.
+            response_path=root/(stem+".response.raw")
+            aborted={"name":name,"request_sha256":hash_bytes(wire),
+                     "status":"UNVERIFIED_ATTEMPT_NO_REPLAY",
+                     "error_sha256":digest(str(exc)),
+                     "response_sha256":qc.sha_file(response_path) if response_path.exists() else None}
+            qc.write_new(root/"aborted-attempt.json",aborted)
+            failures[name]="UNVERIFIED_ATTEMPT_NO_REPLAY"
+            break
         record={"name":name,"request_sha256":hash_bytes(wire),"response_sha256":hash_bytes(raw),
                 "response_id":reply["id"],"finish_reason":reply["choices"][0]["finish_reason"],
                 "wall_s":time.monotonic()-start,"usage":reply.get("usage"),"http_status":status,
@@ -464,7 +487,7 @@ def run_judge(prepared,spec,evidence,root):
             failures[name]="CONTROL_NOT_PASSED"
             break
     result={"schema":SCHEMA,"binding_sha256":digest(qc.read(root/"judge-binding.json")),
-            "labels":labels,"receipts":receipts,"failures":failures,
+            "labels":labels,"receipts":receipts,"failures":failures,"aborted":aborted,
             "controls_pass":controls_pass(labels)}
     qc.write_new(root/"judgement.json",result)
     return result
@@ -476,6 +499,8 @@ def replay_judge(prepared,spec,evidence,root):
     require(binding["spec"]==spec and binding["prepared_sha256"]==[digest(p) for p in prepared]
             and binding["prompt_sha256"]==digest(JUDGE_PROMPT),"Judge binding mismatch")
     labels={};receipts=[];failures={};names=set()
+    aborted=qc.read(root/"aborted-attempt.json") if (root/"aborted-attempt.json").is_file() else None
+    aborted_name=None
     for i,(name,questions) in enumerate(schedule(prepared)):
         req=request_for(spec,questions);wire=wire_json(req)
         if len(wire)+MAX_TOKENS+4096>spec["context_limit"]:
@@ -484,8 +509,18 @@ def replay_judge(prepared,spec,evidence,root):
                 break
             continue
         stem=f"{i:02d}-{name}"
-        names.add(stem)
         require(qc.read(root/(stem+".intent.json"))==req,"Judge intent mismatch")
+        if aborted and aborted["name"]==name:
+            require(aborted["status"]=="UNVERIFIED_ATTEMPT_NO_REPLAY" and
+                    aborted["request_sha256"]==hash_bytes(wire) and qc.is_sha(aborted["error_sha256"]),
+                    "Aborted attempt identity drift")
+            raw_path=root/(stem+".response.raw")
+            require(aborted["response_sha256"]==(qc.sha_file(raw_path) if raw_path.exists() else None),
+                    "Aborted response commitment drift")
+            aborted_name=stem
+            failures[name]="UNVERIFIED_ATTEMPT_NO_REPLAY"
+            break
+        names.add(stem)
         raw=(root/(stem+".response.raw")).read_bytes()
         receipt=qc.read(root/(stem+".receipt.json"))
         reply=json.loads(raw,object_pairs_hook=unique_object)
@@ -504,11 +539,16 @@ def replay_judge(prepared,spec,evidence,root):
         if i==0 and not controls_pass(got):
             failures[name]="CONTROL_NOT_PASSED"
             break
+    require(bool(aborted)==bool(aborted_name),"Unbound aborted attempt")
     for suffix in (".intent.json",".response.raw",".receipt.json"):
-        require({p.name for p in root.glob("[0-9][0-9]-*"+suffix)}=={n+suffix for n in names},
+        expected={n+suffix for n in names}
+        if aborted_name and (suffix==".intent.json" or
+                             suffix==".response.raw" and aborted["response_sha256"] is not None):
+            expected.add(aborted_name+suffix)
+        require({p.name for p in root.glob("[0-9][0-9]-*"+suffix)}==expected,
                 "Missing/extra/unresolved judge attempt")
     result={"schema":SCHEMA,"binding_sha256":digest(binding),"labels":labels,
-            "receipts":receipts,"failures":failures,"controls_pass":controls_pass(labels)}
+            "receipts":receipts,"failures":failures,"aborted":aborted,"controls_pass":controls_pass(labels)}
     require(result==qc.read(root/"judgement.json"),"Judge replay mismatch")
     return result
 
@@ -540,10 +580,13 @@ def summarize(prepared,judgement):
             for v in subset:
                 alignment[v["alignment"]["status"]]+=1
                 pool=v["pool"];selected=v["selected"]
-                for arm,k in selected.items():
-                    g=grade(v,k)
+                for arm in v["expected_arms"]:
                     counts=arm_tallies.setdefault(arm,Counter())
                     counts["requested"]+=1
+                    if arm not in selected:
+                        counts["unavailable"]+=1
+                        continue
+                    g=grade(v,selected[arm])
                     counts[GRADES[g] if g is not None else "unscored"]+=1
                 if pool:
                     pg={c:grade(v,k) for c,k in pool.items()}
@@ -565,17 +608,23 @@ def summarize(prepared,judgement):
                 # All arm pairs are deterministic descriptive comparisons;
                 # only declared B/C matching and actual revision exposure
                 # may support a mechanism claim, not across-version pairs.
-                names=sorted(selected)
-                for a in names:
-                    for b in names:
-                        if a==b:
-                            continue
-                        if not (a in ("P","A") or a.startswith("S4_B") or a=="S5_B" or
-                                (a=="S5_C2" and b in ("S5_C3","S5_D2")) or
-                                (a=="S5_C1" and b=="S5_D1")):
-                            continue
+                names=v["expected_arms"]
+                comparisons=[(a,b) for a in ("P","A") if a in names for b in names
+                             if b!=a and b!="P"]
+                if "S4_B" in names:
+                    comparisons.extend(("S4_B","S4_C"+str(j)) for j in (1,2,3))
+                if "S5_B" in names:
+                    c="S5_C2" if prepared["alias"]=="rec_04" else "S5_C1"
+                    comparisons.extend([("S5_B",c),(c,"S5_D"+c[-1])])
+                if cohort=="revision_exposed":
+                    comparisons.append(("S5_C2","S5_C3"))
+                for a,b in comparisons:
                         k=a+"->"+b
                         t=pairs.setdefault(k,Counter())
+                        t["requested_cases"]+=1
+                        if a not in selected or b not in selected:
+                            t["unavailable"]+=1
+                            continue
                         t["matched_allocations"]+=1
                         t["distinct_text"]+=selected[a]!=selected[b]
                         if pool and len(pool)>1:
@@ -592,10 +641,16 @@ def summarize(prepared,judgement):
                         t["material_repair"]+=ga>=2 and gb<2
                         t["introduced_material_defect"]+=ga<2 and gb>=2
                         t["new_critical_defect"]+=ga!=3 and gb==3
+                        disposition="improved" if gb<ga else "regressed" if gb>ga else "same_grade"
                         if pool and len(pool)>1:
                             t["candidate_opportunity_scored"]+=1
+                            t["candidate_opportunity_"+disposition]+=1
                         if active:
                             t["before_nonprimary_scored"]+=1
+                            t["before_nonprimary_"+disposition]+=1
+                        if selected[a]!=selected[b]:
+                            t["distinct_text_scored"]+=1
+                            t["distinct_text_"+disposition]+=1
             cohort_reports[cohort+"/"+scope]={"cases":len(subset),"alignment":dict(alignment),
                 "arms":{a:dict(v) for a,v in arm_tallies.items()},
                 "pairs":{a:dict(v) for a,v in pairs.items()},"opportunity":dict(opportunity)}
@@ -663,7 +718,7 @@ def main(argv=None):
             result=run_judge(prepared,spec,evidence,args.output)
             print(json.dumps({"calls":len(result["receipts"]),"controls_pass":result["controls_pass"],
                               "failures":result["failures"]}))
-            return 0 if result["controls_pass"] else 3
+            return 0 if result["controls_pass"] and not result["aborted"] else 3
         result=replay_judge(prepared,spec,evidence,args.run_root)
         reports=[summarize(p,result) for p in prepared] if result["controls_pass"] else []
         # Usage is provider metadata; only recognized numeric fields leave host.
@@ -677,14 +732,15 @@ def main(argv=None):
             "judge_model_artifact_sha256":spec["model_artifact_sha256"],
             "judge_runtime_identity_sha256":spec["runtime_identity_sha256"],
             "judge_identity_evidence_sha256":spec["identity_evidence_sha256"],
-            "binding_sha256":result["binding_sha256"],"assessment_calls":len(receipts),
-            "generation_calls":0,"historical_generation_campaign_calls":92,
+            "binding_sha256":result["binding_sha256"],"assessment_terminal_calls":len(receipts),
+            "assessment_attempts":len(receipts)+int(result["aborted"] is not None),
+            "aborted":result["aborted"],"generation_calls":0,"historical_generation_campaign_calls":92,
             "controls_pass":result["controls_pass"],"synthetic_labels":{
                 k:v for k,v in result["labels"].items() if k in ("x1","x2")},
             "failures":result["failures"],"receipts":receipts,"reports":reports}
         qc.write_new(args.output,projection)
         print(json.dumps({"calls":len(receipts),"reports":len(reports),"controls_pass":result["controls_pass"]}))
-        return 0 if result["controls_pass"] else 3
+        return 0 if result["controls_pass"] and not result["aborted"] else 3
     return 0
 
 
