@@ -386,3 +386,26 @@ def test_prior_control_archive_cannot_be_substituted(tmp_path):
     archive.write_bytes(b"not the admitted archive")
     with pytest.raises(ValueError,match="identity mismatch"):
         prior_control_projection(archive)
+
+
+def test_model_output_rejection_is_distinct_from_source_or_adapter_failure():
+    p={"5":pools()["5"]}
+    item={"ranking":["c1","original","c2"],"vetoes":[],"reason":"x"*632,
+          "narrative_use":"not_supplied","claim_ids":[]}
+    with pytest.raises(s.ModelResponseError,match="ranking reason"):
+        s.rankings(p,response({"5":item}))
+    bad=arcs()
+    bad["arcs"][0]["first_owner"]=[]
+    with pytest.raises(s.ModelResponseError,match="membership"):
+        s.parse_catalog(view(),response(bad))
+    broken=arcs()
+    broken["arcs"][0]["claims"][0]["citations"][0]["id"]=[]
+    assert s.arc_for(s.parse_catalog(view(),response(broken)),"0") is None
+    with pytest.raises(s.ModelResponseError,match="stage JSON"):
+        s.decode({"choices":[{"finish_reason":"stop","message":{"content":"not json"}}]})
+    with pytest.raises(ValueError,match="native response envelope") as err:
+        s.decode({"choices":[]})
+    assert not isinstance(err.value,s.ModelResponseError)
+    with pytest.raises(ValueError,match="Invented selected") as err:
+        s.track(view(),p,{"5":"nonexistent"})
+    assert not isinstance(err.value,s.ModelResponseError)

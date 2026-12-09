@@ -317,6 +317,34 @@ def blind_package(view,result,seal_sha):
     return questions,{"tracks":mapping,"candidates":candidate_mapping,"questions_sha256":digest(questions)}
 
 
+MODEL_OUTPUT_REJECTED_EXIT=3
+
+
+def record_model_rejection(root,call,exc,*,scope,checkpoint,extra=None):
+    # Invoked only after the managed resource scope exits. Do not convert
+    # transport, lifecycle, source, projection or programmer errors to a
+    # model-output disposition; fail closed on missing terminal proof.
+    journal=NInferAttemptJournal(checkpoint)
+    journal.check_clear()
+    s.require(bool(call.receipts),"Missing rejected model stage receipt")
+    last=call.receipts[-1]
+    terminal=qc.read(journal.terminal)
+    native=last["native"]
+    s.require(all(terminal["receipt"][key]==native[key] for key in
+        ("session_id","client_request_id","request_sha256","max_tokens","stop_reason",
+         "response_id","http_request_id","response_sha256","native_log_sha256")),
+        "Rejected model stage terminal mismatch")
+    record={"scope":scope,"status":"MODEL_OUTPUT_CONTRACT_REJECTED",
+            "failed_stage":last["stage"],"failure":str(exc),
+            "native_stages":call.receipts,"physical_stage_requests":len(call.receipts),
+            "terminal":terminal,"quality_authority":"NOT_ESTABLISHED",
+            **(extra or {})}
+    qc.write_new(Path(root)/"model-output-rejection.json",record)
+    print(json.dumps({k:v for k,v in record.items() if k not in
+                      ("native_stages","terminal","native_baseline")}))
+    return MODEL_OUTPUT_REJECTED_EXIT
+
+
 def run(args,contract,frozen):
     root=Path(args.output_dir)
     root.mkdir(mode=0o700,parents=False,exist_ok=False)
@@ -330,13 +358,19 @@ def run(args,contract,frozen):
     manager=ModelLifecycle()
     started=time.monotonic()
     a,report,fp=baseline(res,manager,root,rows,view,owners)
-    with managed_text_client(manager,res,timeout_s=600.,reasoning_effort="xhigh",
-                             wire_protocol="ninfer_messages") as client:
-        s.require(client.execution_fingerprint==fp,"Runtime changed between arms")
-        qc.write_new(root/"runtime.json",{"fingerprint":fp,"receipt":client.execution_receipt})
-        client.bind_native_attempt_journal(root/"stages.checkpoint.json")
-        call=Caller(client,root)
-        result=execute(call,view,rows,windows,root,reverse_order=frozen["alias"]!="rec_04")
+    checkpoint=root/"stages.checkpoint.json"
+    try:
+        with managed_text_client(manager,res,timeout_s=600.,reasoning_effort="xhigh",
+                                 wire_protocol="ninfer_messages") as client:
+            s.require(client.execution_fingerprint==fp,"Runtime changed between arms")
+            qc.write_new(root/"runtime.json",{"fingerprint":fp,"receipt":client.execution_receipt})
+            client.bind_native_attempt_journal(checkpoint)
+            call=Caller(client,root)
+            result=execute(call,view,rows,windows,root,reverse_order=frozen["alias"]!="rec_04")
+    except s.ModelResponseError as exc:
+        return record_model_rejection(root,call,exc,scope="natural_recording",
+                   checkpoint=checkpoint,extra={"alias":frozen["alias"],
+                   "plan_sha256":digest(frozen),"native_baseline":[cost_receipt(r) for r in report["native_attempts"]]})
     result["tracks"]["A"]=a
     # Exact selected text arrays and all candidate/selection records sealed
     # after owned release. No rendering or production contract mutation.
@@ -653,14 +687,21 @@ def continue_controls(args):
     res=load_model_resources(args.model_resources).resolve("translation_review")
     s.require(res.adapter=="ninfer_qwen4","Wrong native resource")
     manager=ModelLifecycle()
-    with managed_text_client(manager,res,timeout_s=600.,reasoning_effort="xhigh",
-                             wire_protocol="ninfer_messages") as client:
-        s.require(client.execution_fingerprint==PRIOR_CONTROL_RUNTIME,"Control runtime drift")
-        client.bind_native_attempt_journal(root/"controls.checkpoint.json")
-        qc.write_new(root/"runtime.json",{"fingerprint":client.execution_fingerprint,
-                                          "receipt":client.execution_receipt})
-        call=Caller(client,root)
-        sm=run_smoothing_control(call,view)
+    checkpoint=root/"controls.checkpoint.json"
+    try:
+        with managed_text_client(manager,res,timeout_s=600.,reasoning_effort="xhigh",
+                                 wire_protocol="ninfer_messages") as client:
+            s.require(client.execution_fingerprint==PRIOR_CONTROL_RUNTIME,"Control runtime drift")
+            client.bind_native_attempt_journal(checkpoint)
+            qc.write_new(root/"runtime.json",{"fingerprint":client.execution_fingerprint,
+                                              "receipt":client.execution_receipt})
+            call=Caller(client,root)
+            sm=run_smoothing_control(call,view)
+    except s.ModelResponseError as exc:
+        return record_model_rejection(root,call,exc,scope="remaining_smoothing_control",
+                   checkpoint=checkpoint,extra={"prior_prefix_sha256":digest(prior),
+                   "prior_physical_requests":3,"oracle_selects_intended":False,
+                   "perturbed_original_status":"FAIL"})
     s.require(len(call.receipts)==1,"Remaining control physical denominator mismatch")
     result={"scope":"split_source_control_continuation_not_independent_quality",
             "prior_prefix_sha256":digest(prior),"prior_physical_requests":3,

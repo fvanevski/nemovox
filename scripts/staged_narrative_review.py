@@ -110,6 +110,15 @@ def require(ok, message):
         raise ValueError(message)
 
 
+class ModelResponseError(ValueError):
+    """An actual received model output failed the declared response contract."""
+
+
+def require_response(ok,message):
+    if not ok:
+        raise ModelResponseError(message)
+
+
 def bounded_text(value, limit=MAX_TEXT):
     return isinstance(value, str) and bool(value.strip()) and len(value) <= limit
 
@@ -143,11 +152,18 @@ ARC_SCHEMA = obj({"arcs":arr(obj({"first_owner":STR,"last_owner":STR,
 
 
 def decode(response):
-    choices = response["choices"]
-    require(isinstance(choices,list) and len(choices)==1 and choices[0]["finish_reason"]=="stop",
-            "Incomplete stage response")
-    return json.loads(choices[0]["message"]["content"],object_pairs_hook=unique_object,
-                      parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Nonfinite JSON")))
+    # Native adapter envelope defects are not ordinary model output failures.
+    choices=response["choices"]
+    require(isinstance(choices,list) and len(choices)==1 and isinstance(choices[0],dict)
+            and isinstance(choices[0].get("message"),dict)
+            and isinstance(choices[0]["message"].get("content"),str),
+            "Invalid native response envelope")
+    require_response(choices[0]["finish_reason"]=="stop","Incomplete stage response")
+    try:
+        return json.loads(choices[0]["message"]["content"],object_pairs_hook=unique_object,
+                          parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Nonfinite JSON")))
+    except ValueError as exc:
+        raise ModelResponseError("Invalid stage JSON") from exc
 
 
 def message(system,payload):
@@ -194,27 +210,28 @@ def ownermap(view):
 
 
 def _validate_claims(item,rows):
-    require(bounded_text(item["synopsis"],MAX_SYNOPSIS) and isinstance(item["uncertainty"],str)
+    require_response(bounded_text(item["synopsis"],MAX_SYNOPSIS) and isinstance(item["uncertainty"],str)
             and len(item["uncertainty"])<=MAX_TEXT and isinstance(item["claims"],list)
             and 1<=len(item["claims"])<=12,"Invalid narrative description")
     claims=[]
     seen=set()
     for c in item["claims"]:
-        require(isinstance(c,dict) and set(c)=={"claim","citations"} and bounded_text(c["claim"])
+        require_response(isinstance(c,dict) and set(c)=={"claim","citations"} and bounded_text(c["claim"])
                 and isinstance(c["citations"],list) and 1<=len(c["citations"])<=12,
                 "Invalid claim")
         citations=[]
         for cite in c["citations"]:
-            require(isinstance(cite,dict) and set(cite)=={"id","quote"} and cite["id"] in rows
+            require_response(isinstance(cite,dict) and set(cite)=={"id","quote"} and isinstance(cite["id"],str)
+                    and cite["id"] in rows
                     and bounded_text(cite["quote"],MAX_QUOTE),"Unbound narrative citation")
             r=rows[cite["id"]]
             start=r["source"].find(cite["quote"])
-            require(start>=0 and r["source"].find(cite["quote"],start+1)<0,"Changed or ambiguous citation")
+            require_response(start>=0 and r["source"].find(cite["quote"],start+1)<0,"Changed or ambiguous citation")
             anchor={**cite,"start":start,"end":start+len(cite["quote"]),"row_sha256":digest(r)}
-            require(anchor not in citations,"Duplicate narrative citation")
+            require_response(anchor not in citations,"Duplicate narrative citation")
             citations.append(anchor)
         claim={"claim":c["claim"],"citations":citations}
-        require(digest(claim) not in seen,"Duplicate narrative claim")
+        require_response(digest(claim) not in seen,"Duplicate narrative claim")
         seen.add(digest(claim))
         claims.append(claim)
     return claims
@@ -226,15 +243,16 @@ def parse_catalog(view, response):
     ids=list(ownermap(src))
     positions={uid:i for i,uid in enumerate(ids)}
     data=decode(response)
-    require(isinstance(data,dict) and set(data)=={"arcs"} and isinstance(data["arcs"],list)
+    require_response(isinstance(data,dict) and set(data)=={"arcs"} and isinstance(data["arcs"],list)
             and 1<=len(data["arcs"])<=MAX_ARCS,"Invalid arc envelope")
     result=[]
     cursor=0
     for item in data["arcs"]:
-        require(isinstance(item,dict) and set(item)=={"first_owner","last_owner","synopsis","claims","uncertainty"},
+        require_response(isinstance(item,dict) and set(item)=={"first_owner","last_owner","synopsis","claims","uncertainty"},
                 "Invalid arc shape")
         first,last=item["first_owner"],item["last_owner"]
-        require(first in positions and last in positions and positions[first]==cursor and
+        require_response(isinstance(first,str) and isinstance(last,str) and first in positions
+                and last in positions and positions[first]==cursor and
                 positions[last]>=cursor,"Noncontiguous, overlapping or missing arc membership")
         members=ids[cursor:positions[last]+1]
         cursor=positions[last]+1
@@ -242,7 +260,7 @@ def parse_catalog(view, response):
             claims=_validate_claims(item,rows)
             available=True
             unavailable_reason=None
-        except (ValueError,TypeError,KeyError):
+        except ModelResponseError:
             # Membership still binds to the complete ledger. Never inject
             # an unverified synopsis when any claim in its record is invalid.
             claims=[]
@@ -261,7 +279,7 @@ def parse_catalog(view, response):
                         unavailable_reason="arc_envelope_exceeded")
             arc={"arc_id":digest(body),**body}
         result.append(arc)
-    require(cursor==len(ids),"Incomplete primary arc coverage")
+    require_response(cursor==len(ids),"Incomplete primary arc coverage")
     return {"source_sha256":digest(src),"arcs":result}
 
 
@@ -333,17 +351,17 @@ def candidate_schema(view,owners):
 
 def candidates(view,owners,response):
     data=decode(response)
-    require(isinstance(data,dict) and set(data)==set(owners),"Candidate owner mismatch")
+    require_response(isinstance(data,dict) and set(data)==set(owners),"Candidate owner mismatch")
     rows=rowmap(view)
     members=ownermap(view)
     result={}
     for owner in owners:
         original=[rows[i]["primary"] for i in members[owner]]
         raw=data[owner]
-        require(isinstance(raw,list) and len(raw)<=MAX_CANDIDATES,"Candidate limit")
+        require_response(isinstance(raw,list) and len(raw)<=MAX_CANDIDATES,"Candidate limit")
         pool={"original":original}
         for c in raw:
-            require(isinstance(c,dict) and set(c)=={"allocation","interpretation"}
+            require_response(isinstance(c,dict) and set(c)=={"allocation","interpretation"}
                     and bounded_text(c["interpretation"]) and isinstance(c["allocation"],list)
                     and len(c["allocation"])==len(original)
                     and all(bounded_text(x) for x in c["allocation"]),"Invalid exact candidate allocation")
@@ -377,35 +395,35 @@ def selector_payload(view,pools,catalog=None):
 
 def rankings(pools,response,arc=None):
     data=decode(response)
-    require(isinstance(data,dict) and set(data)==set(pools),"Selection owner mismatch")
+    require_response(isinstance(data,dict) and set(data)==set(pools),"Selection owner mismatch")
     result={}
     for o,pool in pools.items():
         item=data[o]
-        require(isinstance(item,dict) and set(item)=={"ranking","vetoes","reason","narrative_use","claim_ids"}
+        require_response(isinstance(item,dict) and set(item)=={"ranking","vetoes","reason","narrative_use","claim_ids"}
                 and isinstance(item["ranking"],list) and isinstance(item["vetoes"],list),"Invalid ranking")
-        require(bounded_text(item["reason"]),"Invalid ranking reason length or content")
+        require_response(bounded_text(item["reason"]),"Invalid ranking reason length or content")
         used=item["claim_ids"]
         status=item["narrative_use"]
-        require(isinstance(used,list) and all(isinstance(x,str) for x in used)
+        require_response(isinstance(used,list) and all(isinstance(x,str) for x in used)
                 and len(used)==len(set(used)),"Invalid narrative-use receipt")
         if arc is None:
-            require(status=="not_supplied" and not used,"Invented narrative evidence")
+            require_response(status=="not_supplied" and not used,"Invented narrative evidence")
         else:
             allowed={c["claim_id"] for c in arc["claims"]}
-            require(status in ("used","irrelevant","contradicted") and set(used)<=allowed
+            require_response(status in ("used","irrelevant","contradicted") and set(used)<=allowed
                     and (bool(used) if status in ("used","contradicted") else True),
                     "Unbound narrative-use claim")
         excluded=[]
         for veto in item["vetoes"]:
-            require(isinstance(veto,dict) and set(veto)=={"candidate","kind","basis"} and
+            require_response(isinstance(veto,dict) and set(veto)=={"candidate","kind","basis"} and
                     veto["kind"] in VETOES,"Invalid material veto")
-            require(bounded_text(veto["basis"]),"Invalid material veto basis length or content")
-            require(veto["kind"]!="clear_narrative_contradiction" or
+            require_response(bounded_text(veto["basis"]),"Invalid material veto basis length or content")
+            require_response(veto["kind"]!="clear_narrative_contradiction" or
                     (arc is not None and status=="used" and bool(used)),
                     "Narrative veto without applicable claimed evidence")
             excluded.append(veto["candidate"])
         all_ids=item["ranking"]+excluded
-        require(all(isinstance(x,str) for x in all_ids) and len(all_ids)==len(set(all_ids))
+        require_response(all(isinstance(x,str) for x in all_ids) and len(all_ids)==len(set(all_ids))
                 and set(all_ids)==set(pool),"Ranking is not a complete candidate partition")
         result[o]={**deepcopy(item),"choice":item["ranking"][0] if item["ranking"] else "original",
                    "all_vetoed":not item["ranking"]}
@@ -442,24 +460,25 @@ def smoothing_payload(view,pools,ranked,provisional):
 
 def smooth_choices(view,pools,ranked,provisional,response):
     data=decode(response)
-    require(isinstance(data,dict) and set(data)==set(pools),"Smoothing owner mismatch")
+    require_response(isinstance(data,dict) and set(data)==set(pools),"Smoothing owner mismatch")
     result={}
     for o,item in data.items():
-        require(isinstance(item,dict) and set(item)=={"rejected_prefix","mismatch","neighbor_id","basis","unresolved"}
+        require_response(isinstance(item,dict) and set(item)=={"rejected_prefix","mismatch","neighbor_id","basis","unresolved"}
                 and type(item["unresolved"]) is bool,
                 "Invalid continuity response")
         rank=ranked[o]["ranking"]
         prefix=item["rejected_prefix"]
-        require(isinstance(prefix,list) and prefix==rank[:len(prefix)] and len(prefix)<len(rank),
+        require_response(isinstance(prefix,list) and prefix==rank[:len(prefix)] and len(prefix)<len(rank),
                 "Fallback must be next nonvetoed ranked candidate")
-        require(bounded_text(item["basis"]),"Invalid continuity basis length or content")
+        require_response(bounded_text(item["basis"]),"Invalid continuity basis length or content")
         if prefix or item["unresolved"]:
             visible={r["id"] for r in local(view,[o],provisional)}-set(ownermap(view)[o])
-            require(item["mismatch"] in MISMATCHES and item["neighbor_id"] in visible
+            require_response(item["mismatch"] in MISMATCHES and isinstance(item["neighbor_id"],str)
+                    and item["neighbor_id"] in visible
                     and not (prefix and item["unresolved"]),
                     "Continuity veto or residual requires concrete neighboring occurrence")
         else:
-            require(item["mismatch"]=="none" and item["neighbor_id"]=="","Unbound continuity veto")
+            require_response(item["mismatch"]=="none" and item["neighbor_id"]=="","Unbound continuity veto")
         result[o]={**deepcopy(item),"choice":rank[len(prefix)]}
     return result
 
