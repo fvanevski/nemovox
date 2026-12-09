@@ -165,6 +165,51 @@ behavior or permission to disregard a current validator.
   cancellation. No implicit default budget increase, retry, new inference or
   lifecycle/receipt bypass follows from this principle.
 
+## Development Contract: One General-Purpose Reasoning Resource
+
+Operator clarification, 2026-12-09; prospective architectural requirement.
+The promoted Qwen4-35B-A3B NInfer setup is the single general-purpose
+text-generation reasoning resource for Nemovox, not merely the review
+model. Use one canonical configured resource identity and owned native
+client/lifecycle implementation for general-purpose reasoning wherever
+needed, including active production, optional mechanisms and new research
+tools. Functional roles and stage-specific prompts, schemas, thinking
+budgets, completion bounds and modality controls may differ without
+creating a separate model setup. Vision shares the same admitted resource
+when needed. No hidden fallback, legacy endpoint/model overrides, parallel
+generic client or silent model substitution. Retire unsupported routes
+and their consumers or migrate genuinely useful functions to the shared
+resource; do not simply alias an endpoint while retaining a distinct
+unowned adapter/lifecycle.
+
+Specialist ASR, dedicated primary/failure-only MT, acoustic/embedding
+and deterministic processing retain their independently justified roles.
+This does not authorize replacing a specialist with a general reasoner.
+Do not remove user-owned model files or unrelated services. Existing
+configured optional generic source refinement and text translation paths
+require an explicit consumer/necessity audit before clean-forward
+retirement or migration; preserve functional invariants and validate all
+affected CLI/Studio/API/config/resume consumers. Record actual runtime
+binding, not an assumed model based on endpoint or alias. No production
+change, deployment or reopening of accepted #67/#70 solely from this
+architectural requirement.
+
+Evaluation independence is an evidence property, not a default second
+application model. Prefer authored frozen acceptable-answer sets and
+deterministic scoring when the semantic answer is known. Reference-only
+external assessment, if a separate model is genuinely required for
+independent evidence, is a separately authorized research instrument,
+not another application inference role. Explicitly explain necessity,
+identity, isolation, cost and authority before use; do not substitute
+same-model self-grading for independent evidence. The completed #73
+Qwen3.8-27B blinded reference-assessment experiment is historical,
+accepted within its scope, not authority to retain an active legacy
+assessor or provision it for future runs. Its immutable evidence and
+producer source may be used for offline reconstruction; no live replay
+or migration of its grades to Qwen4. The next synthetic mechanism study
+uses only the promoted owned Qwen4 resource for inference and exact
+frozen answer keys for scoring.
+
 ## Development Contract: Evidence-Driven Experimental Refinement
 
 This contract applies to all empirical mechanism and model-quality development
