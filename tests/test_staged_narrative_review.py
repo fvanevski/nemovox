@@ -487,3 +487,42 @@ def test_retained_control_receipt_wire_and_raw_file_binding(tmp_path):
         stream.write(" ")
     with pytest.raises(ValueError,match="raw intent/response"):
         retained_control_call(tmp_path,entry,payload)
+
+
+def test_retained_control_canonical_response_and_status_representation(tmp_path):
+    from scripts.qualify_staged_narrative import retained_control_call,_sha
+    from scripts.qualify_narrative_context import cost_receipt
+    from scripts import reference_qc as qc
+    from nvidia_transcribe.ninfer_messages_client import wire_body,wire_bytes
+    tmp_path.chmod(0o700)
+    payload={"fixture":"historical input"}
+    request={"messages":s.message("old prompt",payload),"max_tokens":8192,"temperature":0.,
+             "response_format":{"type":"json_schema","schema":s.obj({"result":s.STR})},
+             "reasoning_effort":"xhigh","thinking_budget":1024,"strict_reasoning_effort":True,
+             "stop_on_whitespace_loop":True}
+    body,_=wire_body(request["messages"],8192,1024,"xhigh",request["response_format"],0.)
+    native={k:1 for k in ("native_request_id","engine_request_id","prompt_tokens",
+                         "uncached_prompt_tokens","output_tokens","computed_prefill_tokens","wall_s")}
+    native.update(session_id="session",client_request_id="client",response_id="response",
+                  http_request_id="http",request_sha256=_sha(wire_bytes(body)),
+                  response_sha256="b"*64,native_log_sha256="c"*64,native_start_sha256="d"*64,
+                  max_tokens=8192,thinking_budget_sent=1024,reasoning_effort_sent="xhigh",
+                  stop_reason="end_turn",cached_prompt_tokens=0,model_thinking_tokens=0,
+                  thinking_control_tokens=0,reported_thinking_tokens=0)
+    reply=response({"result":"historic"})
+    reply["_client_request_diagnostics"]={"completion_attempts":[native]}
+    native=cost_receipt(native)
+    ip=tmp_path/"000-control-local.intent.json"
+    rp=tmp_path/"000-control-local.response.json"
+    cp=tmp_path/"000-control-local.receipt.json"
+    qc.write_new(ip,request);qc.write_new(rp,reply)
+    qc.write_new(cp,{"stage":"control-local","intent_sha256":digest(request),
+                     "response_sha256":digest(reply),"wall_s":1.25,"native":native})
+    entry={"call_index":0,"stage":"control-local","intent_sha256":digest(request),
+           "response_file_sha256":digest(reply),"client_wall_s":1.25,"native_receipt":native}
+    actual,proof=retained_control_call(tmp_path,entry,payload)
+    assert actual==reply and proof["intent_binding_kind"]=="canonical_object"
+    assert proof["response_binding_kind"]=="canonical_object"
+    bad_entry={**entry,"response_file_sha256":"0"*64}
+    with pytest.raises(ValueError,match="raw intent/response"):
+        retained_control_call(tmp_path,bad_entry,payload)

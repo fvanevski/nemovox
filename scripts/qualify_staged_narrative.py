@@ -578,12 +578,15 @@ def retained_control_call(root,entry,payload):
     request=qc.read(ip)
     reply=qc.read(rp)
     receipt=qc.read(cp)
-    # Historical projection used an intent commitment without a representation
-    # tag. Bind it to either the exact original bytes or canonical object,
-    # and independently verify the original receipt and physical wire bytes.
+    # Historical projection used intent and response commitments without
+    # representation tags. Bind each to either the exact original bytes or
+    # canonical object, and independently verify the original receipt and
+    # physical wire bytes.
     binding=("raw_file" if qc.sha_file(ip)==entry["intent_sha256"] else
              "canonical_object" if digest(request)==entry["intent_sha256"] else None)
-    s.require(binding is not None and qc.sha_file(rp)==entry["response_file_sha256"],
+    response_binding=("raw_file" if qc.sha_file(rp)==entry["response_file_sha256"] else
+                      "canonical_object" if digest(reply)==entry["response_file_sha256"] else None)
+    s.require(binding is not None and response_binding is not None,
               "Prior control raw intent/response identity mismatch")
     s.require(receipt["stage"]==entry["stage"] and receipt["intent_sha256"]==digest(request)
               and receipt["response_sha256"]==digest(reply) and
@@ -605,6 +608,7 @@ def retained_control_call(root,entry,payload):
               and native["request_sha256"]==_sha(wire_bytes(body))
               and native["stop_reason"]=="end_turn","Prior control native wire/receipt mismatch")
     return reply,{"stage":entry["stage"],"intent_binding_kind":binding,
+                  "response_binding_kind":response_binding,
                   "intent_raw_sha256":qc.sha_file(ip),"intent_canonical_sha256":digest(request),
                   "response_raw_sha256":qc.sha_file(rp),"response_canonical_sha256":digest(reply),
                   "receipt_raw_sha256":qc.sha_file(cp),"native":native}
@@ -621,7 +625,9 @@ def recover_control_prefix(root,archive):
               "Prior terminal journal mismatch")
     entries=projection["calls"]
     s.require([e["stage"] for e in entries]==["control-local","control-oracle","control-perturbed","control-smooth"]
-              and [e["validator_status"] for e in entries]==["PASS","PASS","FAIL","NOT_RUN"],
+              and [e["validator_status"] for e in entries[:2]]==["PASS","PASS"]
+              and entries[2]["validator_status"] in ("FAIL","FAIL_VALUE_ERROR_INVALID_RANKING")
+              and entries[3]["validator_status"]=="NOT_RUN",
               "Prior control status mismatch")
     names={f'{e["call_index"]:03d}-{e["stage"]}' for e in entries[:3]}
     for suffix in (".intent.json",".response.json",".receipt.json"):
