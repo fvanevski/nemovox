@@ -1,0 +1,96 @@
+{
+  "schema": "nemovox-slice6-public-manifest/v1",
+  "issue": 73,
+  "slice": "SLICE_6",
+  "starting_head_sha": "91fa03fef93dc0536dac1e1c8a8b44f44511ec7f",
+  "effective_head_sha": "383116d32faed3d153c0a9e5c4970167560cab46",
+  "effective_tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac",
+  "producer": {
+    "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+    "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+  },
+  "exporter": {
+    "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+    "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+  },
+  "members": [
+    {
+      "name": "summary.json",
+      "criterion": "E1-E7",
+      "bytes": 5293,
+      "sha256": "688f115579538feccdbd7c744f78d2f5ad45675ddbb6a6b59e93239961273ca9",
+      "producer": {
+        "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+        "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+      },
+      "exporter": {
+        "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+        "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+      },
+      "privacy": "public_screened_aggregates_and_digests_only",
+      "limitations": "Top-level Slice 6 summary, identities, criterion dispositions, and provider-integration blocker."
+    },
+    {
+      "name": "checks.json",
+      "criterion": "E1",
+      "bytes": 3483,
+      "sha256": "f660e0bbf2aeb629369306793a45e2b21ac24f00cdbed1a2289141b03fa99cbf",
+      "producer": {
+        "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+        "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+      },
+      "exporter": {
+        "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+        "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+      },
+      "privacy": "public_screened_aggregates_and_digests_only",
+      "limitations": "Exact-head deterministic Verify receipts (initial S6 fixture failure + post-fix reverify PASS)."
+    },
+    {
+      "name": "preservation.json",
+      "criterion": "E6",
+      "bytes": 2002,
+      "sha256": "0c115d06338ac5717f2b02e859d684cf5a0ff8a6fa7194ef61d6f1549a4b26d3",
+      "producer": {
+        "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+        "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+      },
+      "exporter": {
+        "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+        "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+      },
+      "privacy": "public_screened_aggregates_and_digests_only",
+      "limitations": "Owner checkout, prior archives, media, GPU VRAM, and local service restoration proof."
+    },
+    {
+      "name": "friction.yaml",
+      "criterion": "E7",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b",
+      "producer": {
+        "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+        "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+      },
+      "exporter": {
+        "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+        "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+      },
+      "privacy": "public_screened_aggregates_and_digests_only",
+      "limitations": "Canonical COMMAND_SHAPE_FRICTION record."
+    }
+  ],
+  "private_archive": {
+    "name": "nemovox-73-slice6-private-evidence.tar.gz",
+    "bytes": 7346,
+    "sha256": "368e730d11b0db3279cf68114a04e2407baad5a2468899cff6d2d949477f7479",
+    "private_manifest_sha256": "acfa29fc957c8131e90d87cf3661f1ec54115c1f5e4f70c8725b7b4adc6741b5",
+    "member_names": [
+      "verify-receipts.json",
+      "freeze-admission.json",
+      "reference-readiness.json",
+      "judge-runtime.json",
+      "reference-assessment-projection.json",
+      "manifest.json"
+    ]
+  }
+}

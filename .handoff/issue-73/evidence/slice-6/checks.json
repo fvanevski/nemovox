@@ -1,0 +1,81 @@
+{
+  "schema": "nemovox-slice6-checks/v1",
+  "verify_authority": "repository_native_local_fallback",
+  "starting_head_sha": "91fa03fef93dc0536dac1e1c8a8b44f44511ec7f",
+  "starting_tree_sha": "ebe54ba4938dfac3ea0fa256ed2e836ed6b5657a",
+  "effective_head_sha": "383116d32faed3d153c0a9e5c4970167560cab46",
+  "effective_tree_sha": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac",
+  "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "prior_evidence_commit": "6c1c41877ecb1ba281d007456f7c6ea1b89ae910",
+  "instruction_blob": "fdec3205dd4966447997642e5a220f7f3c0ad217",
+  "protocol_blob": "bd69476ff1c33a92cf9044ce6cc8c302942b053c",
+  "delta_from_prior_evidence": [
+    {
+      "status": "A",
+      "path": ".handoff/issue-73/slice-6.md"
+    },
+    {
+      "status": "A",
+      "path": "docs/ISSUE_73_REFERENCE_ASSESSMENT.md"
+    },
+    {
+      "status": "A",
+      "path": "scripts/assess_frozen_reference.py"
+    },
+    {
+      "status": "A",
+      "path": "tests/test_assess_frozen_reference.py"
+    }
+  ],
+  "unaffected_gate_exclusion": {
+    "frontend_and_disabled_parity_reused": true,
+    "basis": "Exact changed-path exclusion from prior tested Slice 5 commit: no edits under src/, web/, configs/, .github/workflows/, or pyproject.toml.",
+    "prior_tested_source_sha": "015ffa7cba6551455662d75dfd9b0acc8d05a288"
+  },
+  "initial_starting_head_verify": {
+    "commit": "91fa03fef93dc0536dac1e1c8a8b44f44511ec7f",
+    "tree": "ebe54ba4938dfac3ea0fa256ed2e836ed6b5657a",
+    "diff_check_exit": 0,
+    "import_isolation_py_exit": 0,
+    "import_isolation_studio_exit": 0,
+    "compileall_exit": 0,
+    "focused_pytest_exit": 1,
+    "focused_summary": "1 failed, 92 passed, 1 warning",
+    "nongpu_pytest_exit": 1,
+    "nongpu_summary": "1 failed, 957 passed, 1 warning",
+    "studio_pytest_exit": 0,
+    "studio_summary": "88 passed",
+    "failed_test": "tests/test_assess_frozen_reference.py::test_frozen_actual_outside_pool_and_partial_not_imputed",
+    "failure_classification": "S6_bounded_nonsemantic_fixture_defect",
+    "failure_reason": "Synthetic Arm A fixture text contained the literal word 'pool', colliding with the blinded-prompt substring assertion checking that 'pool' does not appear in serialized questions."
+  },
+  "s6_mechanical_remediation": {
+    "applied": true,
+    "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+    "parent": "91fa03fef93dc0536dac1e1c8a8b44f44511ec7f",
+    "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac",
+    "remote_readback_verified": true,
+    "files_modified": [
+      "tests/test_assess_frozen_reference.py"
+    ],
+    "diff_stat": "1 file changed, 3 insertions(+), 3 deletions(-)",
+    "semantic_change": false,
+    "description": "Replaced synthetic Arm A fixture string in 3 places inside tests/test_assess_frozen_reference.py so it no longer contains the forbidden blinded-prompt metadata token; preserved outside-pool invariant and all blinded-prompt assertions."
+  },
+  "effective_head_verify": {
+    "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+    "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac",
+    "diff_check_exit": 0,
+    "import_isolation_py_exit": 0,
+    "import_isolation_studio_exit": 0,
+    "compileall_exit": 0,
+    "focused_pytest_exit": 0,
+    "focused_summary": "93 passed, 1 warning",
+    "nongpu_pytest_exit": 0,
+    "nongpu_summary": "958 passed, 1 warning",
+    "studio_pytest_exit": 0,
+    "studio_summary": "88 passed",
+    "worktree_clean": true
+  },
+  "disposition": "PASS"
+}

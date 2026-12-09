@@ -1,0 +1,106 @@
+{
+  "schema": "nemovox-slice6-summary/v1",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_6",
+  "disposition": "BLOCKED",
+  "disposition_reason": "Offline verification (after bounded S6 fixture fix), archive authentication, freeze, and reference extraction/alignment all passed (15/15 rec_04, 14/14 rec_11 strictly aligned). Live local judging with distinct operator-configured Qwen3.8-27B (ninfer-serve) completed the synthetic control HTTP POST cleanly on the server (req#1 stop, 7.8s, 635 prompt / 1930 output tokens), but scripts/assess_frozen_reference.py::models_identity rejected the post-response GET /v1/models check ('Judge model drift after response') because ninfer-serve emits a per-request current-epoch 'created' timestamp. Per S6 contract, no model-identity code change or post-live retry was performed; original aborted attempt was preserved and projected offline, stopping at Central adjudication.",
+  "identities": {
+    "starting_head_sha": "91fa03fef93dc0536dac1e1c8a8b44f44511ec7f",
+    "starting_tree_sha": "ebe54ba4938dfac3ea0fa256ed2e836ed6b5657a",
+    "effective_head_sha": "383116d32faed3d153c0a9e5c4970167560cab46",
+    "effective_tree_sha": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac",
+    "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "prior_tested_source_sha": "015ffa7cba6551455662d75dfd9b0acc8d05a288",
+    "prior_evidence_commit": "6c1c41877ecb1ba281d007456f7c6ea1b89ae910",
+    "prior_evidence_tree": "4ce39b73a229879bf35dd16293eca799189f1908",
+    "instruction_blob": "fdec3205dd4966447997642e5a220f7f3c0ad217",
+    "protocol_blob": "bd69476ff1c33a92cf9044ce6cc8c302942b053c",
+    "producer": {
+      "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+      "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+    },
+    "exporter": {
+      "commit": "383116d32faed3d153c0a9e5c4970167560cab46",
+      "tree": "660b730d347cc2d2e204fc849d8c5cbbc67f32ac"
+    }
+  },
+  "criteria": {
+    "E1_exact_source_verify": "PASS",
+    "E2_frozen_reuse": "PASS",
+    "E3_reference_extraction_alignment": "PASS",
+    "E4_fixed_independent_judge": "BLOCKED",
+    "E5_scored_quality": "BLOCKED",
+    "E6_preservation_and_resource": "PASS",
+    "E7_delivery_and_friction": "PASS"
+  },
+  "frozen_and_prepared": {
+    "rec_04": {
+      "freeze_sha256": "4a539cdc265db5f3696ef5e482c754e2c44bbeb5a30042d9dca5903dddaf9955",
+      "prepared_sha256": "07163281070b36be71f5fcf50d97c3a4fb20277f89828bedc1ddabd4d29e84df",
+      "actual_track_variants": 4,
+      "prior_reported_track_variants": 0,
+      "cases": 15,
+      "strictly_aligned": 15,
+      "ambiguous_alignment": 0,
+      "unaligned": 0,
+      "reference_events": 330,
+      "unavailable_targets": 1
+    },
+    "rec_11": {
+      "freeze_sha256": "a99708385b3e1102c0e0df222384f6dd70c571f2b125bf51159ed3d0c539b516",
+      "prepared_sha256": "efe91fa84882652c054d6f890efb5a459b8dd014f1b022877b7010ad01429193",
+      "actual_track_variants": 4,
+      "prior_reported_track_variants": 0,
+      "cases": 14,
+      "strictly_aligned": 14,
+      "ambiguous_alignment": 0,
+      "unaligned": 0,
+      "reference_events": 431,
+      "unavailable_targets": 0
+    }
+  },
+  "judge": {
+    "model_family": "Qwen3.8-27B",
+    "model_variant": "Qwen3.8-27B-swift15-uncensored-ajgazin-nvfp4full-dflash2-NInfer-v3",
+    "selection_rationale": "No eligible local reasoning service was already running (port 8002 is LiteLLM proxy; port 8004 is local embedding/reranker/remote-proxy). Followed protocol priority to existing operator-configured Qwen3.8-27B local NInfer service with on-disk verified weights, distinct from Qwen4-35B-A3B comparator.",
+    "judge_spec_sha256": "4940bf97b17fb82a7b08091342bd49a3efbcb78ed18d2400666baa6e4ad4a1cb",
+    "model_artifact_sha256": "65f9d2ab1161e95d65ecdb20858b42ae937bb40c92d3dabf969fd47bfd03c0cb",
+    "runtime_identity_sha256": "4cdcae71886958ed3216b4fb47025566ea7c2e050d2105c8e4e778eeba6aeffe",
+    "identity_evidence_sha256": "58183c7c2c914fbf0e330bdc2553160cfb148e40e8bc950b1f9a2ec769019f50",
+    "context_limit": 262144,
+    "controls_pass": false,
+    "assessment_attempts": 1,
+    "assessment_terminal_calls": 0,
+    "aborted_status": "UNVERIFIED_ATTEMPT_NO_REPLAY",
+    "aborted_error_sha256": "9051ee4ab19dc1bc6138c3518154b4d2a4cebc0af4bc322c78a8165e773d3b40"
+  },
+  "request_accounting": {
+    "historical_generation_campaign_calls": 92,
+    "new_generation_calls": 0,
+    "assessment_http_attempts": 1,
+    "assessment_terminal_calls": 0,
+    "assessment_budget_max_posts": 14
+  },
+  "scored_denominators": {
+    "strict_timing_scored": 0,
+    "contextual_timing_scored": 0,
+    "unscored_prepared_cases": 29,
+    "bc_changed_choices_scored": 0,
+    "bc_changed_choices_total": 4,
+    "unscored_reason": "Aborted at synthetic controls before natural calls due to ninfer-serve /v1/models dynamic 'created' timestamp mismatch in models_identity."
+  },
+  "preserved_prior_findings": {
+    "wall_time_3x_screen": "FAIL",
+    "wall_time_3x_waived": false,
+    "reference_origin": "unknown",
+    "reference_adequacy_basis": "operator_assumed"
+  },
+  "limitations": [
+    "no_natural_cases_scored_due_to_provider_models_created_timestamp_drift",
+    "not_source_truth",
+    "not_held_out",
+    "not_judge_calibration",
+    "prior_3x_wall_screen_fail_preserved"
+  ]
+}

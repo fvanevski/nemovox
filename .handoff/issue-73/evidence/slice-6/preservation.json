@@ -1,0 +1,65 @@
+{
+  "schema": "nemovox-slice6-preservation/v1",
+  "owner_checkout": {
+    "branch": "main",
+    "head_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "matches_control_main": true,
+    "mutated": false
+  },
+  "prior_roots_and_archives_preserved_readonly": {
+    "slice3": {
+      "bytes": 13854,
+      "sha256": "f654b3d09017dba114cd8f966ec4eecaf483b22efef8638e37b19712286f8cd5",
+      "unchanged": true
+    },
+    "slice4": {
+      "bytes": 122369,
+      "sha256": "023f45384686dc428108f2722705b6ea94023bb9193692031735235cfd181a47",
+      "unchanged": true
+    },
+    "slice5": {
+      "bytes": 121947,
+      "sha256": "9b2df516f1c94c4469526bcb178457da52ac26fae85d28c5b818fbdebcc62e51",
+      "unchanged": true
+    }
+  },
+  "media_preserved_readonly": {
+    "rec_04_sha256": "5d2fc0564eaddfc58224b61b34794cb9a86ebf133d3f69597da307af3d584e04",
+    "rec_11_sha256": "cf7fa8f758ab6e75ca8249bcd672826ea8fc359c5db0988e9d28e0c486ee02a0",
+    "mutated": false
+  },
+  "service_and_gpu_state": {
+    "initial_state": {
+      "port_8001_listening": false,
+      "ninfer_running": false,
+      "litellm_proxy_active": true,
+      "gpu_memory_used_mib": 1602,
+      "gpu_memory_free_mib": 30525
+    },
+    "during_run_sampled_3s": {
+      "sample_count": 22,
+      "peak_memory_used_mib": 30979,
+      "min_memory_free_mib": 1148,
+      "note": "Sampled at 3s cadence, not continuous hardware maximum."
+    },
+    "final_restored_state": {
+      "port_8001_listening": false,
+      "ninfer_running": false,
+      "litellm_proxy_active": true,
+      "gpu_memory_used_mib": 1602,
+      "gpu_memory_free_mib": 30525,
+      "restored_to_initial": true,
+      "pending_owned_attempts": 0
+    }
+  },
+  "request_accounting": {
+    "historical_generation_campaign_calls": 92,
+    "new_generation_calls": 0,
+    "assessment_http_attempts": 1,
+    "assessment_terminal_receipts": 0,
+    "assessment_aborted_attempts": 1,
+    "retries_performed": 0
+  },
+  "config_and_runtime_changes": false,
+  "disposition": "PASS"
+}
