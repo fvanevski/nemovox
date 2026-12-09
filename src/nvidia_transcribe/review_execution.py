@@ -114,10 +114,17 @@ class ReviewProgress:
     def __init__(self, path, resume):
         self.path = Path(path) if path else None
         self.records = {}
+        self.narrative_catalog = None
         if resume and self.path and self.path.is_file():
             document = json.loads(self.path.read_text(encoding="utf-8"))
             # Clean-forward: do not silently promote old batch-cache records.
             if document.get("schema") == SCHEMA:
+                wrapped_catalog = document.get("narrative_catalog")
+                if wrapped_catalog is not None:
+                    if (not isinstance(wrapped_catalog, dict) or set(wrapped_catalog) != {"record", "sha256"}
+                            or digest(wrapped_catalog["record"]) != wrapped_catalog["sha256"]):
+                        raise ValueError("Native narrative catalog digest mismatch")
+                    self.narrative_catalog = wrapped_catalog["record"]
                 records = document.get("records")
                 if not isinstance(records,dict):
                     raise ValueError("Invalid native review progress envelope")
@@ -148,6 +155,9 @@ class ReviewProgress:
         self.path.parent.mkdir(parents=True,exist_ok=True)
         document={"schema":SCHEMA,"records":{k:{"record":v,"sha256":digest(v)}
                                                for k,v in self.records.items()}}
+        if self.narrative_catalog is not None:
+            document["narrative_catalog"] = {"record": self.narrative_catalog,
+                                             "sha256": digest(self.narrative_catalog)}
         tmp = None
         try:
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent,

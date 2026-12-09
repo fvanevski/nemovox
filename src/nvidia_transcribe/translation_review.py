@@ -21,7 +21,7 @@ from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaw
 from nvidia_transcribe.refinement import GlossaryConfig, OpenAIChatTextClient
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
-from nvidia_transcribe import connected_units
+from nvidia_transcribe import connected_units, narrative_context
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
@@ -683,7 +683,7 @@ def _completed_unit(ids, entries, state):
 
 
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
-                               advisories, semantic, groups):
+                               advisories, semantic, groups, narrative=None, narrative_receipt=None):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     ids=[t["utterance_id"] for t in targets]
     if set(entries)!=set(ids):
@@ -775,6 +775,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             validate_advisory_payload(payload, advisories,
                                       [uid for members in members_by_owner.values() for uid in members],
                                       enabled=semantic.comparison_use_interpretation)
+            narrative_context.validate_projection(record["messages"], narrative, narrative_receipt)
             actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
             if (any(expected_owners.get(owner) != members
                     for owner, members in members_by_owner.items())
@@ -819,7 +820,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
 
 
 def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_checks,
-                        entries, cfg, progress, state, native_attempts, recoveries):
+                        entries, cfg, progress, state, native_attempts, recoveries,
+                        narrative=None, narrative_receipt=None):
     """First keyed batch, then smaller keyed groups, never accept partial JSON."""
     counts={"calls":0,"comparative":0,"retries":0,"initial":0,"recovery":0}
     def owned(decision):
@@ -829,6 +831,7 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
              and not all(entries[uid].get("comparison_request_sha256") for uid in owned(d))]
     def attempt(ids,recovery=False):
         alternate,aliases,schema=keyed_messages(messages,ids,recovery=recovery)
+        alternate = narrative_context.condition(alternate, narrative, narrative_receipt)
         try:
             controls = _comparison_controls(cfg)
             response=client.complete(messages=alternate,max_tokens=controls.max_tokens,temperature=0.,
@@ -1131,6 +1134,7 @@ def review_translated_utterances(
     resume: bool = True,
     target_utterance_ids: set[str] | None = None,
     evidence_provider: Any = None,
+    recording_media_sha256: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
@@ -1292,6 +1296,15 @@ def review_translated_utterances(
     proposal_recoveries = []
     deferred_comparison_ids: list[str] = []
     started = time.perf_counter()
+    narrative = narrative_receipt = None
+    if semantic.narrative_context == "source" and selected:
+        view = narrative_context.source_input(out, source_language, recording_media_sha256)
+        narrative, narrative_receipt, catalog_attempts = narrative_context.acquire(
+            client, progress, view, signature)
+        signature["narrative_catalog_sha256"] = narrative_receipt
+        # Native attempt telemetry counts physical calls, not resumed catalogs.
+        native_attempts.extend({"stage": "narrative_catalog", **x} for x in catalog_attempts)
+        calls += len(catalog_attempts)
     n = len(out)
     batch = max(1, int(cfg.batch_size))
     # Only consecutive selected rows become targets. Other rows remain
@@ -1345,6 +1358,10 @@ def review_translated_utterances(
         if native_review:
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
             state=progress.admit(base,terms,scenes,caption_context)
+            if narrative is not None:
+                if state.get("narrative_catalog_sha256", narrative_receipt) != narrative_receipt:
+                    raise ValueError("Native narrative batch identity mismatch")
+                state["narrative_catalog_sha256"] = narrative_receipt
             if state["split"]:
                 subdivide(start,end,range_index,"checkpointed_proposal_split")
                 continue
@@ -1574,6 +1591,7 @@ def review_translated_utterances(
                     _validate_progress_entries(entries, targets, state, evidence_provider,
                                                reference_ids=reference_ids,
                                                advisories=advisories, semantic=semantic,
+                                               narrative=narrative, narrative_receipt=narrative_receipt,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
@@ -1822,7 +1840,8 @@ def review_translated_utterances(
                             comparison_messages = condition_messages(comparison_messages, advisories, ids)
                         if native_review:
                             counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
-                                entries,cfg,progress,state,native_attempts,comparison_recoveries)
+                                entries,cfg,progress,state,native_attempts,comparison_recoveries,
+                                narrative=narrative,narrative_receipt=narrative_receipt)
                             calls+=counts["calls"]
                             comparative_calls+=counts["comparative"]
                             completion_retries+=counts["retries"]
@@ -2206,6 +2225,10 @@ def review_translated_utterances(
         "unresolved_source_rejections":uncertainty_rejections,
         "direction_grammar_rejections":direction_rejections,
         "native_attempts":native_attempts,
+        **({"narrative_catalog": {"receipt_sha256": narrative_receipt,
+                "catalog_sha256": digest(narrative), "source_sha256": narrative["source_sha256"],
+                "proposed_arcs": narrative["proposed_arcs"], "admitted_arcs": len(narrative["arcs"]),
+                "rejected_arcs": narrative["rejected_arcs"]}} if narrative is not None else {}),
         "semantic_processing": semantic.as_dict(),
         "interpretation_receipts": interpretation_receipts,
         "interpretation_policy_rejections": interpretation_rejections,

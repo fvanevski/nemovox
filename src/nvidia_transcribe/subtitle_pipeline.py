@@ -577,6 +577,8 @@ def generate_subtitles(
                     glossary=gl, text_client=stage_client,
                     checkpoint_path=out_dir / "translation-review.checkpoint.json",
                     resume=cfg.resume_translation_review,
+                    **({"recording_media_sha256": contract["source"]["content_sha256"]}
+                       if cfg.translation_review.semantic_processing.narrative_context == "source" else {}),
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
                 )
             if presentation_observations is not None and evidence_provider is not None:

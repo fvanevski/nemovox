@@ -97,6 +97,7 @@ class SemanticProcessingConfig:
     comparison: StageInference | None = None
     interpretation_inference: StageInference | None = None
     adjudication_inference: StageInference | None = None
+    narrative_context: str = "off"
 
     def __post_init__(self):
         _require(type(self.version) is int and self.version == SCHEMA_VERSION,
@@ -108,6 +109,7 @@ class SemanticProcessingConfig:
             ("proposal_source_projection", ("standard", "mask_targets", "source_only")),
             ("meaning_policy", ("standard", "meaning_contrast")),
             ("context_mode", (None, "english", "bilingual")),
+            ("narrative_context", ("off", "source")),
         ):
             _require(getattr(self, name) in choices, f"Unsupported {name}")
         _integer(self.hypotheses, 1, 2, "hypotheses")
@@ -135,7 +137,8 @@ class SemanticProcessingConfig:
             _require(self.uncertainty_policy == "advisory" and self.adjudication_inference is None,
                      "Adjudication-dependent controls require source_supported adjudication")
         _require(not (self.context_mode == "english" and
-                      (self.interpretation == "source" or self.proposal_source_projection == "source_only")),
+                      (self.interpretation == "source" or self.proposal_source_projection == "source_only"
+                       or self.narrative_context == "source")),
                  "Source-only processing requires bilingual recording context")
 
     @classmethod
@@ -156,7 +159,11 @@ class SemanticProcessingConfig:
         return cls.from_mapping(json.loads(raw, object_pairs_hook=unique_object))
 
     def as_dict(self):
-        return asdict(self)
+        data = asdict(self)
+        # Disabled feature must not change existing native checkpoint identities.
+        if self.narrative_context == "off":
+            del data["narrative_context"]
+        return data
 
     @property
     def active(self):
@@ -173,7 +180,8 @@ class SemanticProcessingConfig:
         if native is not None:
             _require(native, "Semantic controls require native source occurrence ownership")
         mode = self.context_mode or context_mode
-        if self.interpretation == "source" or self.proposal_source_projection == "source_only":
+        if (self.interpretation == "source" or self.proposal_source_projection == "source_only"
+                or self.narrative_context == "source"):
             _require(mode != "english", "Source-only processing requires bilingual recording context")
 
     def interpretation_controls(self):

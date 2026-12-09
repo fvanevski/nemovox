@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units
+from nvidia_transcribe import connected_units, narrative_context
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions
 
@@ -20,6 +20,8 @@ def replay_comparisons(contract, checkpoint):
     by_id = {connected_units.uid(row): row for row in rows}
     if len(by_id) != len(rows) or any(not uid for uid in by_id):
         raise ValueError("Invalid contract occurrence identity")
+    catalog, catalog_receipt = narrative_context.validate_retained(
+        checkpoint, rows, contract.get("source_language"), (contract.get("source") or {}).get("content_sha256"))
     records = checkpoint["records"]
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")
@@ -57,6 +59,10 @@ def replay_comparisons(contract, checkpoint):
             raise ValueError("Invalid referenced comparison request")
         payload = json.loads(request["messages"][-1]["content"])
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
+        active = record.get("narrative_catalog_sha256")
+        if active is not None and active != catalog_receipt:
+            raise ValueError("Comparison narrative receipt mismatch")
+        narrative_context.validate_projection(request["messages"], catalog if active else None, active)
         decisions = keyed_decisions({"choices": request["response"]}, aliases)
         owner, = [owner for owner, members in members_by_owner.items() if uid in members]
         members = members_by_owner[owner]
