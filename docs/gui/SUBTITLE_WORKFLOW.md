@@ -53,7 +53,7 @@ Native libass measures rendered text, wrapping, outline and shadow at the presen
 
 Retained positively known scene boundaries constrain scheduling for SRT and manual ASS as well as automatic ASS. Only acquisition of new picture samples is specific to automatic ASS. Per-format lineage and counts refer to emitted formats; a hypothetical unrequested track is not an output.
 
-For the complete supported control inventory, opt-in dependencies and fixed policies see [application architecture](../ARCHITECTURE.md). [#67 NInfer acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263) and [#70 Studio/delivery acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677) establish the accepted baseline; the combined 16 CPS / 1.4 s treatment was nonpromoted. Current #73 narrative situation-model work is research only, not an additional Studio stage or public control.
+For the complete supported control inventory, opt-in dependencies and fixed policies see [application architecture](../ARCHITECTURE.md). [#67 NInfer acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263) and [#70 Studio/delivery acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677) establish the accepted baseline; the combined 16 CPS / 1.4 s treatment was nonpromoted. Current #73 narrative mechanisms are not yet deployed. The operator has selected [default-off opt-in operational integration](../ISSUE_73_OPT_IN_INTEGRATION.md), including independently configurable construction, reconciliation and continuity smoothing. No new Studio stage or public control exists until implementation and qualification.
 
 ### Delivery controls
 

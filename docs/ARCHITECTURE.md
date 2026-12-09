@@ -226,6 +226,8 @@ and [AGENTS.md](../AGENTS.md) for governing functional requirements. The
 accepted production comparator described in §6 remains unchanged. The earlier
 flat-catalog integration candidate on issue/73 is not the intended final route.
 
+**Post-Slice-8 operational target:** [default-off opt-in integration](ISSUE_73_OPT_IN_INTEGRATION.md) is now the remaining #73 objective, not research-only closure. Retain global/progressive construction, broader contextual exposure, optional N2 reconciliation, independent continuity smoothing and staged selection in the canonical review workflow. Single applicable-unit exposure is not a sufficient relevance boundary. Keep the separate model-assisted lookup as an evaluation comparator, not a required stage. No new mechanism is yet deployed; earlier design rationale below remains historical, not a mandatory application design. Preserve failed quality/cost findings.
+
 - Construct natural-language descriptions of unfolding narrative situations
   from source-language dialogue alone. Infer relevant participants,
   relationships, intentions, obstacles, stakes, chronology and developments

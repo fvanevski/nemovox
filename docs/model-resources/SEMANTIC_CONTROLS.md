@@ -77,7 +77,9 @@ recovery subsets, never to proposal requests. This is the historical
 candidate contract, not a default change or semantic superiority claim. See
 [initial protocol at its preserved identity](https://github.com/fvanevski/nemovox/blob/ecb62ee95bf5594c7e3ef396d4f33510bbb4c00a/docs/ISSUE_73_NARRATIVE_CONTEXT.md).
 
-### Current #73 research direction (not a configuration option)
+### Current #73 opt-in operational target (not yet a configuration option)
+
+The operator directs engineering qualification of the best-supported mechanisms as independently configurable default-off stages. See [opt-in integration target](../ISSUE_73_OPT_IN_INTEGRATION.md). No new configuration keys or values are implied until implementation and qualification; do not substitute the superseded flat-catalog candidate.
 
 The subsequent work uses narrative prose, adaptive scene-like situation
 units, global-aware progressive context and nonmonotonic retrospective
