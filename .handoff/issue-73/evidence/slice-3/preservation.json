@@ -1,0 +1,33 @@
+{
+  "schema": "nemovox-73-slice3-preservation/v1",
+  "generated_at_utc": "2026-12-09T05:41:43Z",
+  "owner_checkout_unchanged": true,
+  "owner_head_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "owner_tree_sha": "08f996eb2c4918b6f52d58c1fbf6def4fe0d0bc3",
+  "model_resources_config_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+  "model_resources_unchanged": true,
+  "prior_slice1_archive_verified_unchanged": true,
+  "prior_slice1_archive_sha256": "45d177be977fe9551d375f42f5bdb60014f9925f72ee444ea1346c976f374c63",
+  "prior_slice2_continuation_archive_verified_unchanged": true,
+  "prior_slice2_continuation_archive_sha256": "d6117afa676951456f999e02f053e08c3b1d7f2ab7609d7ecb78ec68b0af90fd",
+  "prior_evidence_dirs_unchanged": true,
+  "prior_scratch_roots_preserved_readonly": true,
+  "gpu_observations": {
+    "before_utc": "2026-12-09T05:36:58Z",
+    "before_used_mib": 1316,
+    "before_free_mib": 30812,
+    "peak_sampled_used_mib": 1316,
+    "after_utc": "2026-12-09T05:40:51Z",
+    "after_used_mib": 1315,
+    "after_free_mib": 30813,
+    "live_model_acquisitions": 0,
+    "peak_note": "Point-in-time sampled nvidia-smi readings; no live GPU model acquired."
+  },
+  "external_services_evicted": 0,
+  "model_downloads": 0,
+  "source_or_test_edits": 0,
+  "config_or_dependency_edits": 0,
+  "protected_c10_holdouts_accessed": 0,
+  "destination_references_accessed": 0,
+  "new_asr_mt_or_media_extractions": 0
+}

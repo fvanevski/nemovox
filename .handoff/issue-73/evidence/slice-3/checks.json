@@ -1,0 +1,154 @@
+{
+  "schema": "nemovox-73-slice3-public-checks/v1",
+  "generated_at_utc": "2026-12-09T05:41:43Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_3_REVISED_NARRATIVE_MECHANISM",
+  "tested_source_commit": "f9faa165240b95386f61f61eec47efe48dbcd5e2",
+  "tested_source_tree": "f4c7720592d1a8d278a02df385a0ec531194b442",
+  "instruction_path": ".handoff/issue-73/slice-3.md",
+  "instruction_blob": "f63430d525f1a0c7828e4d6cdf533c202d27cfbc",
+  "protocol_path": "docs/ISSUE_73_STAGED_NARRATIVE.md",
+  "protocol_blob": "be89e0727ef6f763c4f9eac64282633f603682e7",
+  "control_main_commit": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "prior_evidence_commit": "eac438fb76e4628c12317d3752ea1450e52e340a",
+  "prior_evidence_tree": "e0c4a811a6c400eff9748d6701b289477302ac96",
+  "evidence_matrix": {
+    "E1_deterministic_verify": {
+      "disposition": "FAIL",
+      "blocking_defect": "git diff --check a82103d8b38616b556eb6049073f96ccbf55c69c HEAD exited 2: scripts/staged_narrative_review.py:89: trailing whitespace.",
+      "local_verify_fallback_only": true,
+      "github_actions_run": null,
+      "diff_from_prior_evidence_commit": [
+        "A\t.handoff/issue-73/slice-3.md",
+        "A\tdocs/ISSUE_73_STAGED_NARRATIVE.md",
+        "A\tscripts/qualify_staged_narrative.py",
+        "A\tscripts/staged_narrative_evidence.py",
+        "A\tscripts/staged_narrative_review.py",
+        "A\ttests/test_staged_narrative_review.py"
+      ],
+      "production_src_web_workflows_unchanged": true,
+      "git_status_porcelain": "PASS (exit 0)",
+      "git_diff_check": "FAIL (exit 2: scripts/staged_narrative_review.py:89 trailing whitespace)",
+      "import_isolation_backend": "PASS (exit 0)",
+      "import_isolation_studio": "PASS (exit 0)",
+      "compileall": "PASS (exit 0)",
+      "focused_pytest": "PASS (20/20 passed: tests/test_staged_narrative_review.py)",
+      "full_non_gpu_pytest": "PASS (893/893 passed including Studio)",
+      "studio_venv_pytest": "PASS (88/88 passed in .venv-studio)",
+      "frontend_verify": "REUSED_PASS (from PRIOR; web/ unchanged; Node26 vs workflow Node22 caveat retained)",
+      "disabled_parity": "REUSED_PASS (from PRIOR; src/ unchanged; 5 artifacts retained by exact changed-path exclusion)"
+    },
+    "E2_prior_slice2_recovery": {
+      "disposition": "PASS",
+      "prior_archive_sha256": "d6117afa676951456f999e02f053e08c3b1d7f2ab7609d7ecb78ec68b0af90fd",
+      "prior_archive_bytes": 15039,
+      "prior_manifest_sha256": "7099380c1dfe315c8dbd7f479fb4c89f69e796dbf81033f20bc9a0f3b7b668ed",
+      "recover_exit": 0,
+      "recovery_json_sha256": "5d8256fe20a01a75a4af8af743bc63830f2058b27f0c5b589a22663eae968ec2",
+      "strata": {
+        "fr-full": {
+          "plan_sha256": "ab0d81b246acf6cecc6afbe66a51404135ee14150e377f920d309e056a59200a",
+          "seal_sha256": "4ee7794db2026a0a00438abc8f669f453f01ce9e8ef6c762565c260fc87a05d1",
+          "catalog_sha256": "52dc421210785959868d9aa6fd9ea7dae33d3e3a71a36a215c984023f17f7b6a",
+          "catalog_receipt_sha256": "18ade096d2ca0bf5fabedff12e70ffdf7cb28fa47e4990ff1c8869a39dc34a12",
+          "arc_count": 9,
+          "owner_link_count": 2,
+          "finding_count": 3,
+          "distinct_cited_occurrences": 12,
+          "overlapping_arc_pairs": 4,
+          "semantic_accuracy": "NOT_ESTABLISHED",
+          "actual_narrative_use": "NOT_ESTABLISHED_BY_REASON_HASH"
+        },
+        "fr-bounded-1024": {
+          "plan_sha256": "6f9f74ce098c41d28cf8ff97f837af664a733bd888e334b38edb734536b16bce",
+          "seal_sha256": "5ab495b42c55895fd662bfbfb484f37f4db39040f9ec3b7bec7d443be07d6dfd",
+          "catalog_sha256": "57b00f63251c7337c1c92564cc2d929d603e7258db5065b647e9dc445518e783",
+          "catalog_receipt_sha256": "5cd8feeaaa69eef4a96430a7fcfe3d70726a23824d187b667891041542172068",
+          "arc_count": 6,
+          "owner_link_count": 2,
+          "finding_count": 3,
+          "distinct_cited_occurrences": 12,
+          "overlapping_arc_pairs": 2,
+          "semantic_accuracy": "NOT_ESTABLISHED",
+          "actual_narrative_use": "NOT_ESTABLISHED_BY_REASON_HASH"
+        }
+      },
+      "new_inference": false
+    },
+    "E3_input_admission_and_freeze": {
+      "disposition": "PASS",
+      "prior_slice1_archive_sha256": "45d177be977fe9551d375f42f5bdb60014f9925f72ee444ea1346c976f374c63",
+      "prior_slice1_manifest_sha256": "a9b0e2637b5c2a4e5c818e8dd89d922136d2d5da0a8d0126272f3b1ee275d378",
+      "retained_inventory_sha256": "0ecddb3c284374f3ce320d8d95afe2bf73d9bfb24269eb45e12a8be8734725f6",
+      "reference_admission_sha256": "11371cfb8ebc33e27e792858bf73d3ee66d50efe1e4305ff0f2c4994713e9e71",
+      "selected_recordings": [
+        {
+          "alias": "rec_04",
+          "language": "ja",
+          "occurrences": 308,
+          "owners": 308,
+          "window_owners": 12,
+          "duration_s": 1417.84,
+          "script_status": "compatible_script",
+          "plan_canonical_sha256": "10f1bfbd18a57819df8e40cd184c8a0b2946145a7c0c715d696a6e7a6a98f3b9",
+          "retained_checkpoint_sha256": "599031953d6268f38837e0b7ac14f01eecd2680b35d2da741ed47ea67f98ee2f",
+          "contract_sha256": "9d5bf0a5c1893dd870967ff26d86de234e839ed67938efb7a045ff3787719900",
+          "prepare_exit": 0
+        },
+        {
+          "alias": "rec_11",
+          "language": "zh",
+          "occurrences": 425,
+          "owners": 302,
+          "window_owners": 12,
+          "duration_s": 1440.44,
+          "script_status": "compatible_script",
+          "plan_canonical_sha256": "d73124eef536bad1fd42e1b5d5c3c7e83443e7d38bc3446dab49ff14c05936f4",
+          "retained_checkpoint_sha256": "28df72051a6af7ab0bde0e09f104478de2ec03f74e7d7675ac49a04b3f9188d0",
+          "contract_sha256": "6c4e660a4dc148174cab0be70516115705e9455d8d52c2431e1728a06573bcee",
+          "prepare_exit": 0
+        }
+      ],
+      "not_evaluated_candidates": [
+        "rec_12",
+        "rec_13"
+      ],
+      "missing_cells": [
+        "fr_full_episode"
+      ],
+      "total_selected_owners": 24
+    },
+    "E4_native_capability_controls": {
+      "disposition": "BLOCKED",
+      "reason": "Blocked by R1 git diff --check exit 2 (R4 requires R1 PASS; no source/mechanical fixes permitted).",
+      "runtime_precheck_readonly_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+      "runtime_precheck_matches_prior": true,
+      "physical_requests": 0
+    },
+    "E5_natural_experiments_and_replay": {
+      "disposition": "BLOCKED",
+      "reason": "Blocked by R1 git diff --check exit 2; 0 live recordings executed, 0 offline replays run.",
+      "physical_requests": 0
+    },
+    "E6_blinded_assessment": {
+      "disposition": "BLOCKED",
+      "reason": "No live blinded packages generated (R4 blocked); prior 0 primary professional references and 0 independent human comparative labels remain BLOCKED.",
+      "destination_references_accessed": 0,
+      "self_grades_created": 0
+    },
+    "E7_preservation_and_lifecycle": {
+      "disposition": "PASS",
+      "gpu_before_used_mib": 1316,
+      "gpu_after_used_mib": 1315,
+      "live_model_acquisitions": 0,
+      "unauthorized_mutations": 0
+    },
+    "E8_friction_privacy_integrity": {
+      "disposition": "PASS",
+      "command_shape_friction_encountered": false,
+      "privacy_screen_passed": true,
+      "archive_integrity_verified": true
+    }
+  }
+}
