@@ -396,9 +396,40 @@ def execute(call,short,shortkeys,long,longkeys,prior,prior_receipts):
             comparisons.extend((a,"N1") for a in ARMS)
         report[cohort]={f"{a}_vs_{b}":metrics(keys,outcomes[cohort],a,b,cohort=="long")
                         for a,b in comparisons}
+    # These are prospective diagnostic screens, not promotion gates.
+    # Compare actual coverage before estimating a component-cost advantage.
+    long_t=report["long"]["T_vs_B"]; long_f=report["long"]["T_vs_F"]
+    long_r=report["long"]["T_vs_R"]; controls=[i for i,k in longkeys.items() if k["control"]]
+    target_complete=long_t["matched"]==len(longkeys) and long_f["matched"]==len(longkeys)
+    all_controls=all(long_grade(longkeys[i],outcomes["long"]["T"].get(i))=="acceptable"
+                     for i in controls)
+    near_oracles=(long_t["pair_success"]>=3 and all(
+        long_t["pair_success"]>=sum(v["before"] is True for v in item["pairs"].values())-1
+        and long_t["counts"].get("acceptable",0)>=sum(
+            v["before"]=="acceptable" for v in item["per_case"].values())-1
+        for item in (long_f,long_r)))
+    costs={}
+    for cohort,cases in (("short",short),("long",long)):
+        costs[cohort]={}
+        for arm in ARMS:
+            vals=[cost_by_case[f"select-{cohort}-{arm}-{i}"] for i in cases]
+            costs[cohort][arm]={"component_sum_tokens":sum(v["tokens"] for v in vals),
+                "component_sum_wall_s":sum(v["wall_s"] for v in vals),
+                "complete_selection":all(v["selection_available"] for v in vals)}
+    screens={"prose_short":report["short"]["P_vs_B"]["pilot_pass"],
+             "prose_long":report["long"]["P_vs_B"]["pilot_pass"],
+             "raw_long":report["long"]["F_vs_B"]["pilot_pass"],
+             "target_near_oracles":target_complete and all_controls and near_oracles
+                and not any(v["new_critical"] or v["usable_regressions"]
+                            for v in (long_t,long_f)),
+             "target_component_work_below_full_raw":(
+                costs["long"]["T"]["component_sum_tokens"]<costs["long"]["F"]["component_sum_tokens"]
+                if costs["long"]["T"]["complete_selection"] and
+                   costs["long"]["F"]["complete_selection"] else None)}
     return {"schema":SCHEMA,"outcomes":outcomes,"catalogs":cats,"contexts":contexts,
             "lookups":lookups,"ledger":ledger,"requests":requests,"failures":failures,
             "metrics":report,"language_metrics":language,"exposure_geometry":geometry,
+            "diagnostic_screens":screens,"component_cost_summary":costs,
             "cost_by_case":cost_by_case,"cost":m.spend(call.receipts),
             "short_physical":short_count,"long_physical":len(call.receipts)-short_count,
             "cost_stop":any(x["mode"]=="COST_STOP" for x in ledger.values()),
