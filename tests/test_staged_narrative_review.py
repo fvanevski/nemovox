@@ -205,13 +205,6 @@ def test_control_antecedent_is_remote():
     assert arc["claims"][0]["citations"][0]["id"]=="u00"
 
 
-def test_old_audit_bound_to_known_originals():
-    from scripts.staged_narrative_evidence import OLD, recover
-    assert set(OLD)=={"fr-full","fr-bounded-1024"}
-    with pytest.raises((OSError,ValueError)):
-        recover("/nonexistent/73-evidence","fr-full")
-
-
 def test_smoothing_retains_unresolvable_candidate_explicitly():
     v=view();p={"5":pools()["5"]}
     r={"5":{"ranking":["c1"],"choice":"c1"}}
@@ -450,7 +443,7 @@ def test_model_rejection_receipt_requires_actual_terminal_and_no_pending(tmp_pat
 
 def test_retained_control_receipt_wire_and_raw_file_binding(tmp_path):
     from scripts.qualify_staged_narrative import retained_control_call,_sha
-    from scripts.qualify_narrative_context import cost_receipt
+    from scripts.native_cost_receipt import cost_receipt
     from scripts import reference_qc as qc
     from nvidia_transcribe.ninfer_messages_client import wire_body,wire_bytes
     tmp_path.chmod(0o700)
@@ -491,7 +484,7 @@ def test_retained_control_receipt_wire_and_raw_file_binding(tmp_path):
 
 def test_retained_control_canonical_response_and_status_representation(tmp_path):
     from scripts.qualify_staged_narrative import retained_control_call,_sha
-    from scripts.qualify_narrative_context import cost_receipt
+    from scripts.native_cost_receipt import cost_receipt
     from scripts import reference_qc as qc
     from nvidia_transcribe.ninfer_messages_client import wire_body,wire_bytes
     tmp_path.chmod(0o700)

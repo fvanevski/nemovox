@@ -24,7 +24,7 @@ from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
 from nvidia_transcribe.review_projection import replay_comparisons
 from scripts import narrative_situation as n,staged_narrative_review as s
 from scripts import qualify_staged_narrative as q,reference_qc as qc
-from scripts.qualify_narrative_context import cost_receipt
+from scripts.native_cost_receipt import cost_receipt
 from scripts.semantic_evidence import admit_source
 from scripts.staged_narrative_evidence import DIMENSIONS,GRADES
 

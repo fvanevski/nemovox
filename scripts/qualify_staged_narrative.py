@@ -19,7 +19,7 @@ from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, Stag
 from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes
 from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
 from scripts import staged_narrative_review as s, reference_qc as qc
-from scripts.qualify_narrative_context import cost_receipt
+from scripts.native_cost_receipt import cost_receipt
 from scripts.semantic_evidence import admit_source
 from scripts.corpus_source_check import source_diagnostic
 

@@ -292,7 +292,7 @@ def test_historical_archive_wrong_bytes_fail_closed(tmp_path):
 
 def test_exact_receipt_binding_rejects_wrong_wire_and_finish_reason():
     req=q.request("N1-global","test",{"source":"authored"},s.obj({"units":s.arr(s.STR)}),2048)
-    from scripts.qualify_narrative_context import cost_receipt
+    from scripts.native_cost_receipt import cost_receipt
     keys=("session_id","client_request_id","response_id","http_request_id","response_sha256",
           "native_log_sha256","native_start_sha256","native_request_id","engine_request_id")
     native={k:"identity" for k in keys}
