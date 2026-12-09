@@ -1,6 +1,6 @@
 # Selective source recovery: current contract and historical qualification
 
-The current end-to-end application is described in [application architecture](../ARCHITECTURE.md). The #67 selected downstream successor is owned NInfer; activation remains pending. Earlier policy versions, NInfer/Riva paths and qualification commands below are historical where marked. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213).
+The current end-to-end application is described in [application architecture](../ARCHITECTURE.md). The downstream owned NInfer route was deployed and accepted under [#67 final acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263); earlier #62 Basalt and NInfer/Riva paths and qualification commands are historical where marked. Pragmatic English reconstruction from imperfect dialogue does not change the immutable native observation ledger or the separate positive-evidence requirements for canonical source recovery.
 
 ## Current contract
 

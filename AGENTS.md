@@ -19,11 +19,23 @@ historical evidence documents.
   operator explicitly chooses it. Existing tests for valid current behavior
   remain requirements; replace obsolete tests with coverage of the successor's
   actual invariants, never weaken tests to conceal a regression.
-- Optimize for fluent, concise, readable target-language subtitles preserving
-  intended meaning, consequential polarity, facts, narrative chronology and
-  meaningful speaker distinctions. Verbatim source-word fidelity, exact
-  word-level timing and complete recovery of immaterial background speech are
-  not objectives. Natural restructuring and condensation are legitimate.
+- Optimize for the best defensible, comprehensible, coherent and cogent
+  rendering of the story that incomplete and imperfect source evidence
+  reasonably supports. Fluent, concise, readable target-language subtitles,
+  recoverable material meaning, consequential polarity, events, narrative
+  chronology and meaningful speaker distinctions are joint quality objectives.
+  Exhaustive or uniquely correct source fidelity is not attainable within
+  this project's scope. Reasonable inference, contextual reconstruction,
+  natural linguistic adaptation and condensation are integral, not exceptional
+  concessions. Do not reject a plausible rendering merely because it differs
+  from another plausible rendering or loses immaterial detail. Avoid material
+  contradictions with reliable source evidence, unjustified specificity and
+  introduced continuity defects. A transcript or prior model interpretation
+  is not infallible source truth. Preserve native observations, actual timing,
+  ownership and the distinct positive-evidence requirement for canonical source
+  changes; pragmatic English reconstruction does not authorize rewriting ASR,
+  inventing acoustic evidence or changing speaker/time identity. Exact word
+  timing and complete recovery of immaterial background speech are not goals.
 - Converge on one normal CLI/Studio workflow: ASR with source/timing evidence,
   cheap detection of material uncertainty, bounded contextual reasoning and
   selective independently supported acoustic (and when useful audiovisual)
@@ -74,6 +86,81 @@ historical evidence documents.
   reviewed inventory. No serial historical replay campaign, artificial
   exact-output preservation gate, or test-count target.
 
+## Development Contract: Functional Requirements and Proportionate Admission
+
+Operator-approved prospective clarification, 2026-12-09. This complements
+Clean Forward Development and applies across ASR, translation, semantic review,
+narrative construction, evidence acquisition, response recovery and delivery.
+It governs requirement design, not an immediate change to existing runtime
+behavior or permission to disregard a current validator.
+
+- Justify model-facing constraints, validators, tests and resource limits by
+  the functional invariant or meaningful risk they protect. Historical use
+  or a green test does not establish that its requirement remains appropriate.
+  Identify the consequence of violation, whether the application can enforce
+  or derive the property deterministically, the legitimate output lost to
+  rejection and the cost of inference, repair, latency and maintenance.
+  Prefer simple general contracts over redundant model bookkeeping, needless
+  exhaustive rankings, mandatory explanatory fields or formatting burdens.
+  A schema-valid response is neither necessarily useful nor semantically correct.
+- Classify essential integrity/security/authority invariants, consequential
+  semantic safeguards, recoverable structural defects, diagnostic metadata and
+  incidental implementation restrictions separately. Retain strict source,
+  owner/atomic allocation, valid references, actual timing, privacy, security,
+  resource ownership, execution/receipt/checkpoint identity and unknown-attempt
+  protections. Preserve actual material vetoes and explicit unresolved states.
+  A fallible interpretation or imperfect ASR alone is not reliable contrary
+  evidence.
+- Central should prospectively revise or retire restrictions whose functional
+  value does not justify their cost or collateral failure propagation. Preserve
+  the actual invariant, update all affected consumers and replace superseded
+  tests with coverage of intended behavior, positive and negative boundaries,
+  and regression risk. Never disable safety, bypass an active gate, modify
+  an empirical threshold after observing results, or loosen a test merely to
+  obtain a pass. Requirement revision is a Central design decision under
+  operator authorization, not a local mechanical-remediation permission.
+- Favor deterministic normalization of unambiguously recoverable structure
+  without inventing semantic choices. Admit independently valid parts of a
+  positively identified, terminal response when owner binding and semantics
+  can be established independently; reject only the affected decision or
+  inseparable dependency. Never split an atomic allocation, guess ambiguous
+  membership, manufacture missing decisions, label missing evidence acquired
+  or mark incomplete required work complete. Distinguish admitted, normalized,
+  partial, unavailable, rejected and explicit fallback outcomes. A malformed
+  or truncated response needs a separately qualified recovery method; unknown
+  transport/native/ownership outcome remains fail-closed, never replayed.
+- A selected candidate must be an actual eligible allocation, and an explicit
+  material veto must remain binding. Exhaustive ranking or separate complete
+  veto accounting is not an inherent functional requirement. A design may
+  use a preferred candidate and enough explicitly admissible fallbacks to
+  support continuity assessment. Omitted/unassessed candidates are not
+  implicitly admissible, vetoed or selectable; contradictory candidate
+  dispositions must not authorize promotion. If retaining primary because no
+  valid choice survives, record the fallback and residual defect/uncertainty,
+  not evidence that primary was judged adequate. Diagnostic omissions should
+  not by themselves block an otherwise valid decision; they cannot support a
+  claim or veto that requires the missing evidence.
+- Separate structural provenance from semantic entailment. Narrative and
+  contextual descriptions are defeasible advisory interpretations, not source
+  observations or independent evidence. Reference identity and exact spans
+  must be checked when claimed; invalid/unavailable support must not be
+  fabricated or used to establish a material veto, source correction or
+  evidence-dependent qualification. An optional advisory design may preserve
+  independently valid units while explicitly withholding unsupported
+  membership, attribution or revision. Coherence may resolve underdetermined
+  source-compatible interpretations without proving factual correctness.
+- Size stage-specific completion allowances for legitimate expected output
+  under actual prompt/context/backend/resource admission, including bounded
+  thinking and answer reserve. Avoid arbitrary conservative caps that truncate
+  useful generation when capacity is available. A budget reach alone does not
+  establish inadequate reasoning, and a larger cap does not fix invalid
+  structure or degenerate output. Measure actual tokens, wall time, failures
+  and resource use; bound request count and recovery. Distinguish legitimate
+  long completion from runaway whitespace and investigate actual backend
+  generation control. A post-completion whitespace detector is not active
+  cancellation. No implicit default budget increase, retry, new inference or
+  lifecycle/receipt bypass follows from this principle.
+
 ## Development Contract: Evidence-Driven Experimental Refinement
 
 This contract applies to all empirical mechanism and model-quality development
@@ -96,9 +183,16 @@ otherwise imply automatic mechanism rejection.
   alternatives, model/runtime settings and decision ownership except for the
   declared intervention. Distinguish exposed specimens from independent
   controls, repeated observations from independent support, and reference
-  witnesses from source truth. Freeze generation outputs before reference
-  assessment; never feed destination references or case-specific answer keys
-  into generation.
+  witnesses from source truth. Compare actual interventions, not merely arm
+  names: prove that the effective decision input differs where claiming a
+  treatment effect. Identical complete request semantics can support an
+  explicitly bound diagnostic reuse; separate historical observations of
+  identical requests remain repeatability evidence, not treatment effects.
+  Do not impute a decision from an unavailable treatment. Freeze general
+  evaluation cohorts before outcomes; any prospectively defined targeted
+  exposure cohort is reported separately, not a substitute for held-out
+  qualification. Freeze generation outputs before reference assessment; never
+  feed destination references or case-specific answer keys into generation.
 - For each owned decision or complete atomic allocation, retain enough
   original request/schema/response, provider-reported reasoning when available,
   decoded response, exact inputs, observation/ownership and receipt identities
@@ -195,6 +289,8 @@ MOSS is the normal recording backend. Assess event coverage, including both reco
 
 ### Selected translation architecture
 
-The #67 operator-selected successor retains Hy-MT3 FP8 for fr/ja/zh -> en, one batched PLaMo NVFP4 fallback only for objectively failed required generation, and one owned NInfer D7-VL native Messages route. #62 Basalt B0 remains the accepted deployed baseline until separately qualified activation. The scoped #67 comparison did not establish platform superiority; D failed its application-only cross-field invariant. Ordinary strict selection and chronological owner binding remain production policy; corrected D is research-only. Bind actual executable, configuration, pack, owned session, exact request/response and native log identity. Keep unresolved native intents blocking across backend change. Preserve source/MT authority and reject incompatible review checkpoints. No production data or external installations are retirement targets.
+The #67 operator-selected architecture retains Hy-MT3 FP8 for fr/ja/zh -> en, one batched PLaMo NVFP4 fallback only for objectively failed required generation, and one owned NInfer D7-VL native Messages route. The NInfer transition was engineering-qualified, deployed and operator-accepted at 054831f4610cd2080c4039530d3658fab74537a9 ([#67 final acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263)); #70 subsequently accepted the Studio/delivery update at a82103d8b38616b556eb6049073f96ccbf55c69c ([#70 final acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677)). #62 Basalt B0 is historical, not the current serving baseline. No independent multilingual superiority/noninferiority established; original structured D failure remains, corrected D research-only. Ordinary strict selection and chronological owner binding describe the accepted production implementation, not a permanent restriction on prospectively authorized selection-policy research. #68 and #69 closed as completed research with nonpromoted/deferred treatments; preserve operational cache/control/budget settings. Bind actual executable, configuration, pack, owned session, exact request/response and native log identity. Keep unresolved native intents blocking across backend change. Preserve source/MT authority and reject incompatible review checkpoints. No production data or external installations are retirement targets.
+
+For future work, [roadmap #64](https://github.com/fvanevski/nemovox/issues/64) and [active #73](https://github.com/fvanevski/nemovox/issues/73) govern prospective scope; [architecture §6.3](docs/ARCHITECTURE.md#63-narrative-situation-model-research-direction-not-production) records the current narrative research direction. Earlier frozen protocols, test contracts and handoffs are evidence of their original experiments, not authorization to repeat them or reinstate superseded objectives. Refresh exact live source and issue authority before consequential work.
 
 Keep accepted main and deployed configuration untouched through candidate qualification. Merge, deployment, fresh-process acceptance and issue closure are separate gates. At authorized activation reconcile only verified application-owned settings and paths. Do not remove external shared models, environments, unrelated services, original media, user outputs or history.

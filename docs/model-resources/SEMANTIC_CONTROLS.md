@@ -1,6 +1,6 @@
 # Canonical semantic controls (version 1)
 
-The selected #67 successor is Hy-MT3 with bounded failure-only PLaMo recovery, plus balanced contextual review through owned NInfer native Messages. Exact-head qualification and deployment are pending. New optional semantic stages are disabled by default. No model download, alternate reviewer, source rewrite or experimental mode is implied by configuration.
+The accepted ordinary architecture is Hy-MT3 with bounded failure-only PLaMo recovery, plus balanced contextual review through owned NInfer native Messages ([#67 final deployment acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263)). #70 accepted subsequent Studio/delivery changes. Optional semantic stages are disabled by default. No model download, alternate reviewer, source rewrite or experimental mode is implied by configuration.
 
 CLI: `generate-subtitles --semantic-config PATH ...`. Studio: advanced semantic JSON, passed through the same validated configuration to its child CLI. Both use the same dependency validation. Offline rerender uses the admitted translated contract, not newly supplied semantic controls.
 
@@ -29,7 +29,7 @@ Example (explicit opt-in):
 {"version":1,"interpretation":"source","hypotheses":2,"adjudication":"source_supported","realization_use_interpretation":true,"comparison_use_interpretation":true,"proposal":{"effort":"low","thinking_budget":2048,"max_tokens":8192},"comparison":{"effort":"low","thinking_budget":1024,"max_tokens":8192}}
 ```
 
-Do not infer a semantic improvement from accepted JSON, valid receipts or successful model execution. Required semantic failures preserve actual primary MT and block successful ordinary delivery. Incomplete interpretation attempts cannot silently become valid advisories. Known incompatible progress may require explicit fresh translation; an unknown native POST preserves a durable unresolved intent blocking same-directory execution, including fresh flags. Incompatible semantic or observed runtime identity invalidates dependent review state, not compatible independent primary MT. The current integration has completed #62 operational qualification; future changed controls and mechanisms require appropriately scoped deterministic and fresh operational/semantic qualification.
+Do not infer a semantic improvement from accepted JSON, valid receipts or successful model execution. Required semantic failures preserve actual primary MT and block successful ordinary delivery. Incomplete interpretation attempts cannot silently become valid advisories. Known incompatible progress may require explicit fresh translation; an unknown native POST preserves a durable unresolved intent blocking same-directory execution, including fresh flags. Incompatible semantic or observed runtime identity invalidates dependent review state, not compatible independent primary MT. The current integration has completed #67 scoped operational qualification; #62 is historical. Future changed controls and mechanisms require appropriately scoped deterministic and fresh operational/semantic qualification. The existing strict comparison contract below describes current behavior. It is not an immutable requirement for future mechanisms; prospectively revised requirements must follow [AGENTS.md](../../AGENTS.md#development-contract-functional-requirements-and-proportionate-admission), preserving actual integrity and meaningful semantic safeguards.
 
 ## Native shared-fidelity comparison
 
@@ -43,15 +43,20 @@ A batch-budget skip is not an acquired observation. When every nominated acquisi
 
 ## Release disposition and explicit viewing overlays
 
-The historical [#60 disposition](https://github.com/fvanevski/nemovox/issues/60#issuecomment-7466515320) and [PR #61](https://github.com/fvanevski/nemovox/pull/61) establish the inherited semantic policy. #62's strategic Basalt B0 transition is now deployed; see [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213). Original strict empirical gates did not pass. The canonical default and engineering-qualified opt-ins remain available; positive incremental budget-limited utility and general noninferiority remain unestablished. Further semantic optimization is a separate prospective development objective.
+The historical [#60 disposition](https://github.com/fvanevski/nemovox/issues/60#issuecomment-7466515320) and [PR #61](https://github.com/fvanevski/nemovox/pull/61) establish the inherited semantic policy. #62's Basalt B0 transition is historical; the [#67 NInfer route](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263) is accepted. Original strict empirical gates did not pass; independent multilingual quality remains unestablished. The canonical default and engineering-qualified opt-ins remain available. [#69](https://github.com/fvanevski/nemovox/issues/69#issuecomment-7531113976) accepted nonpromotion of tested budget alternatives; ordinary budgets remain fixed until separately qualified change. Further semantic optimization is a prospective objective.
 
 A permitted explicit viewing-validation overlay remains separate operator display authority. For an overlaid specialist contract, validate the original source/MT order and retained historical selected allocation, including budget-limited and deferred review receipts, before rendering the operator's effective rows. Do not reinterpret the overlay wording or timing as an admitted model decision or newly acquired evidence. Validate again before publishing an overlay; subsequent offline rerender retains the original limitation and historical allocation. Evidence-bound source interpretation still prohibits viewing overlays.
 
 ### NInfer serving envelope
 
-The selected NInfer successor retains the canonical stage defaults. Explicit positive reasoning budgets must leave the application answer reserve (`min(max(512, cap // 4), cap // 2)`) plus 16 closure tokens. Invalid envelopes fail without a request, not by implicit budget reduction. This is an application policy, not an asserted native automatic clamp. Correlated native model-thinking and thinking-control token counts are separate from requested budget and requested effort. See CONFIGURATION.md for bounded engine settings; changing them is not semantic qualification.
+The accepted NInfer route retains the canonical stage defaults. Explicit positive reasoning budgets must leave the application answer reserve (`min(max(512, cap // 4), cap // 2)`) plus 16 closure tokens. Invalid envelopes fail without a request, not by implicit budget reduction. This is an application policy, not an asserted native automatic clamp. Correlated native model-thinking and thinking-control token counts are separate from requested budget and requested effort. See CONFIGURATION.md for bounded engine settings; changing them is not semantic qualification.
 
-## Optional source-only narrative context (issue #73 research candidate)
+## Earlier optional source-only narrative context (issue/73 branch candidate)
+
+This subsection documents the earlier flat-catalog implementation on the
+research branch only, not an available deployed main feature or the current
+research objective. Do not activate it as a substitute for the prospective
+narrative situation-model design.
 
 Set `"narrative_context":"source"` in the same version-1 semantic configuration
 to request a recording-level source-cited advisory catalog before native
@@ -68,6 +73,22 @@ Literal citations do not establish the truth of the inferred arc. Catalog
 and exact receipt identity bind native progress; strict comparator findings,
 source uncertainty, owner/atomic selection and all downstream vetoes remain
 unchanged. The same catalog projects only to keyed comparison, including
-recovery subsets, never to proposal requests. This is research/opt-in
-engineering pending qualification, not a default change or semantic superiority
-claim. See [issue #73 qualification](../ISSUE_73_NARRATIVE_CONTEXT.md).
+recovery subsets, never to proposal requests. This is the historical
+candidate contract, not a default change or semantic superiority claim. See
+[initial protocol at its preserved identity](https://github.com/fvanevski/nemovox/blob/ecb62ee95bf5594c7e3ef396d4f33510bbb4c00a/docs/ISSUE_73_NARRATIVE_CONTEXT.md).
+
+### Current #73 research direction (not a configuration option)
+
+The subsequent work uses narrative prose, adaptive scene-like situation
+units, global-aware progressive context and nonmonotonic retrospective
+reconsideration, independently generated fixed candidate pools and
+matched selection with bounded continuity veto/fallback. See the current
+[architecture §6.3](../ARCHITECTURE.md#63-narrative-situation-model-research-direction-not-production)
+and [issue #73](https://github.com/fvanevski/nemovox/issues/73).
+The staged research runner's 32768 narrative and 16384 other-stage
+completion ceilings are experimental allowances, not production settings.
+Future response contracts should prefer deterministic bookkeeping and
+independent valid decisions over unnecessary whole-batch rejection;
+unassessed alternatives are not automatically selectable. Preserve
+material vetoes, source/owner/atomicity and exact native evidence. No
+implicit activation, validator bypass or new experiment authorization.
