@@ -1,0 +1,41 @@
+{
+  "schema": "nemovox-73-slice3-contract-continuation-public-manifest/v1",
+  "generated_at_utc": "2026-12-09T16:20:14Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_3_CONTRACT_CONTINUATION",
+  "original_starting_head_sha": "6cf3e2d0faf6bb978980620b830f4af997bda5a1",
+  "effective_head_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+  "effective_tree": "ac25096c798c5b23d205832b3549689856e3b5a8",
+  "instruction_blob": "93619fc4a6963d74ea4a570be31ccd0c3475a6f3",
+  "protocol_blob": "cfde298c90ef130183840680f2156fc7c96f54b5",
+  "prior_evidence_commit": "6b1db4644d6c619100f5dee048a16d99913083af",
+  "artifacts": [
+    {
+      "path": ".handoff/issue-73/evidence/slice-3-contract-continuation/checks.json",
+      "bytes": 7184,
+      "sha256": "5bcd5bb5c396434ebb643a1e0121a06898606443ed0e314cc2415345eb9b302a"
+    },
+    {
+      "path": ".handoff/issue-73/evidence/slice-3-contract-continuation/friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "path": ".handoff/issue-73/evidence/slice-3-contract-continuation/preservation.json",
+      "bytes": 994,
+      "sha256": "ca138c062669de74b6c1f25c6a30e98629a9bb3bc833c770faf287d96074b1e8"
+    },
+    {
+      "path": ".handoff/issue-73/evidence/slice-3-contract-continuation/summary.json",
+      "bytes": 3445,
+      "sha256": "3e819c9abe47f7d74ba951ff07d2bc86582ea820421297da4028368afd09e3fc"
+    }
+  ],
+  "private_archive_commitment": {
+    "archive_filename": "nemovox-73-slice3-contract-continuation-private-evidence.tar.gz",
+    "archive_bytes": 13854,
+    "archive_sha256": "f654b3d09017dba114cd8f966ec4eecaf483b22efef8638e37b19712286f8cd5",
+    "private_manifest_sha256": "936e15fa9d39047f25833fe0380dbc2a8986c1352c11c559bd72d04fa8704bc3"
+  }
+}

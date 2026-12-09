@@ -1,0 +1,174 @@
+{
+  "schema": "nemovox-73-slice3-contract-continuation-checks/v1",
+  "generated_at_utc": "2026-12-09T16:20:14Z",
+  "e1": {
+    "schema": "nemovox-73-slice3-contract-continuation-e1/v1",
+    "generated_at_utc": "2026-12-09T16:20:14Z",
+    "disposition": "PASS",
+    "starting_head_sha": "6cf3e2d0faf6bb978980620b830f4af997bda5a1",
+    "starting_tree_identity": "d8351a557bcd9a25624a328f3d477359dfc37bc4",
+    "effective_head_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+    "effective_tree_identity": "ac25096c798c5b23d205832b3549689856e3b5a8",
+    "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "instruction_path": ".handoff/issue-73/slice-3-contract-continuation.md",
+    "instruction_blob": "93619fc4a6963d74ea4a570be31ccd0c3475a6f3",
+    "protocol_path": "docs/ISSUE_73_STAGED_NARRATIVE.md",
+    "protocol_blob": "cfde298c90ef130183840680f2156fc7c96f54b5",
+    "verify_authority": "repository_native_local_fallback",
+    "delta_from_prior_evidence_to_starting_head": [
+      "A .handoff/issue-73/slice-3-contract-continuation.md",
+      "M docs/ISSUE_73_STAGED_NARRATIVE.md",
+      "M scripts/qualify_staged_narrative.py",
+      "M scripts/staged_narrative_review.py",
+      "M tests/test_staged_narrative_review.py"
+    ],
+    "d5_mechanical_remediation": {
+      "applied": true,
+      "parent_sha": "6cf3e2d0faf6bb978980620b830f4af997bda5a1",
+      "commit_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+      "tree_sha": "ac25096c798c5b23d205832b3549689856e3b5a8",
+      "changed_paths": [
+        "M scripts/qualify_staged_narrative.py",
+        "M tests/test_staged_narrative_review.py"
+      ],
+      "defect_summary": "recover_control_prefix expected validator_status=='FAIL' where authenticated prior e4-controls-projection.json recorded 'FAIL_VALUE_ERROR_INVALID_RANKING', and retained_control_call checked response_file_sha256 only against raw file bytes whereas prior e4-controls-projection.json recorded canonical object digest matching receipt.",
+      "semantic_or_wire_changes": false,
+      "remote_readback_verified": true
+    },
+    "starting_head_checks": {
+      "git_diff_check_exit": 0,
+      "py_import_check_exit": 0,
+      "studio_import_check_exit": 0,
+      "compileall_exit": 0,
+      "compileall_log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pytest_focused_exit": 0,
+      "pytest_focused_passed": 34,
+      "pytest_focused_log": {
+        "bytes": 734,
+        "sha256": "49bcb8204a824a9b9ed159f350c1a9b558d77116377d35512bd912507836f915"
+      },
+      "pytest_cpu_exit": 0,
+      "pytest_cpu_passed": 907,
+      "pytest_cpu_log": {
+        "bytes": 5095,
+        "sha256": "f52240a939f03f56e1a87042d9b668cb6f9f1977a29606febe190a538c90c962"
+      },
+      "pytest_studio_exit": 0,
+      "pytest_studio_passed": 88,
+      "pytest_studio_log": {
+        "bytes": 675,
+        "sha256": "0688bc6bf455f04c1e1136d499db879be616c0394a686813949cd03a46e7a1ac"
+      }
+    },
+    "effective_head_checks": {
+      "git_diff_check_exit": 0,
+      "compileall_exit": 0,
+      "compileall_log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pytest_focused_exit": 0,
+      "pytest_focused_passed": 35,
+      "pytest_focused_log": {
+        "bytes": 734,
+        "sha256": "b47919b49934f9c57bdc1fe2d3f1778b05c66d07ef036c59323516252a4b7a52"
+      },
+      "pytest_cpu_exit": 0,
+      "pytest_cpu_passed": 908,
+      "pytest_cpu_log": {
+        "bytes": 5095,
+        "sha256": "e75a31e6fbd62a520a6eb9926781af1f2317ec945e181a7bf32c41b7624c3ad3"
+      },
+      "pytest_studio_exit": 0,
+      "pytest_studio_passed": 88,
+      "pytest_studio_log": {
+        "bytes": 675,
+        "sha256": "30698551a53554edbb132e9d56db46615e8413b427ac196e6e27aefe6dd1e9d7"
+      }
+    },
+    "reused_evidence_by_changed_path_exclusion": {
+      "frontend_tests_and_build": "REUSED_PASS (zero changes to web/ or package files since PRIOR)",
+      "disabled_path_parity_five_artifacts": "REUSED_PASS (zero changes to src/ or workflows since PRIOR)"
+    }
+  },
+  "e2_e3_commitments": {
+    "e2_disposition": "REUSED_PASS",
+    "e3_disposition": "REUSED_PASS",
+    "rec_04_plan_canonical_sha256": "10f1bfbd18a57819df8e40cd184c8a0b2946145a7c0c715d696a6e7a6a98f3b9",
+    "rec_11_plan_canonical_sha256": "d73124eef536bad1fd42e1b5d5c3c7e83443e7d38bc3446dab49ff14c05936f4",
+    "rec_04_q_plan_equivalence": "PASS",
+    "rec_11_q_plan_equivalence": "PASS"
+  },
+  "e4_summary": {
+    "disposition": "PARTIAL_SPLIT_SOURCE",
+    "historical_source_sha": "d46e0829a0b185345c5d9b94b3822c8cab538378",
+    "historical_physical_requests": 3,
+    "historical_dispositions": {
+      "control-local": "PASS_STRUCTURAL",
+      "control-oracle": "PASS_STRUCTURAL_NEGATIVE_CHOICE",
+      "control-perturbed": "FAIL_LENGTH",
+      "control-smooth": "NOT_RUN"
+    },
+    "new_source_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+    "new_physical_requests": 1,
+    "new_control_smooth_exit": 0,
+    "new_control_smooth_stop_reason": "end_turn",
+    "new_control_smooth_restores_intended": true,
+    "new_control_smooth_response_id": "msg_1104be3c57dcc4ec"
+  },
+  "e5_summary": {
+    "disposition": "FAIL",
+    "rec_04": {
+      "producer_source_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+      "producer_exit": 3,
+      "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+      "failed_stage": "catalog",
+      "failure": "Incomplete stage response",
+      "baseline_a_requests": 4,
+      "baseline_a_reviewed": 12,
+      "baseline_a_changed": 7,
+      "catalog_requests": 1,
+      "catalog_stop_reason": "max_tokens",
+      "catalog_output_tokens": 8192,
+      "catalog_reported_thinking_tokens": 2071,
+      "catalog_response_id": "msg_32781ee27cadce6c",
+      "seal_written": false
+    },
+    "rec_11": {
+      "producer_source_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+      "producer_exit": 3,
+      "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+      "failed_stage": "catalog",
+      "failure": "Incomplete stage response",
+      "baseline_a_requests": 4,
+      "baseline_a_reviewed": 15,
+      "baseline_a_changed": 4,
+      "catalog_requests": 1,
+      "catalog_stop_reason": "max_tokens",
+      "catalog_output_tokens": 8192,
+      "catalog_reported_thinking_tokens": 2071,
+      "catalog_response_id": "msg_844c396a0a6288cc",
+      "seal_written": false
+    }
+  },
+  "e6_summary": {
+    "schema": "nemovox-73-slice3-contract-continuation-e6/v1",
+    "generated_at_utc": "2026-12-09T16:20:14Z",
+    "disposition": "BLOCKED",
+    "blinded_assessment_packages": "NOT_BUILT_INCOMPLETE_NATURAL_RUNS",
+    "independent_human_labels": "ABSENT_BLOCKED",
+    "self_grading_performed": false,
+    "destination_reference_accessed": false,
+    "protected_holdout_accessed": false,
+    "full_rendered_delivery_exercised": false,
+    "limitations": [
+      "No natural recording completed catalog/B/C/D stages or final seal",
+      "No independent human assessor labels supplied",
+      "Exposed development cohort only; no protected holdout qualification",
+      "No SRT/ASS delivery rendering exercised"
+    ]
+  }
+}
