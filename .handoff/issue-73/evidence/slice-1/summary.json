@@ -1,0 +1,113 @@
+{
+  "schema": "nemovox-73-s1-public-summary/v1",
+  "generated_at_utc": "2026-12-09T02:04:15Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "slice": 1,
+  "disposition": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "source_identity": {
+    "control_main_commit": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "control_main_tree": "08f996eb2c4918b6f52d58c1fbf6def4fe0d0bc3",
+    "kickoff_commit": "8daecd7eea4a19254e94a10d0c8b2e11336c3c92",
+    "kickoff_tree": "765606b9688869e5a1a7488402177f89aea25207",
+    "instruction_blob": "41a71376347035e4b152437e95a09c862171a9ec",
+    "source_edits": 0
+  },
+  "criteria": {
+    "Q1": "PASS",
+    "Q2": "PASS",
+    "Q3": "PASS",
+    "Q4": "PASS",
+    "Q5": "PASS",
+    "Q6": "PASS",
+    "Q7": "PASS"
+  },
+  "retained_inventory_counts": {
+    "admitted_roots_searched": 25,
+    "total_review_checkpoint_files_discovered": 74,
+    "pytest_synthetic_excluded": 19,
+    "non_pytest_review_checkpoint_files": 55,
+    "distinct_non_pytest_review_checkpoint_hashes": 42,
+    "max_distinct_checkpoints_cap": 64,
+    "truncated": false,
+    "issue69_s3_new_alternative_checkpoints_excluded": 12,
+    "distinct_proposal_checkpoints": 3,
+    "distinct_recording_families_non_v1_non_69s3": 18,
+    "current_v6_production_compatible_checkpoints": 2,
+    "current_v6_fixed_alternative_cases_by_language": {
+      "fr": 15,
+      "ja": 0,
+      "zh": 0
+    },
+    "issue67_novel_fixed_alternative_cases_by_language": {
+      "fr": 0,
+      "ja": 12,
+      "zh": 11
+    },
+    "issue67_exposed_v5_fixed_alternative_cases_by_language": {
+      "fr": 7,
+      "ja": 37,
+      "zh": 0
+    },
+    "historical_full_episodes_v3_v1_by_language": {
+      "fr": 0,
+      "ja": 1,
+      "zh": 3
+    }
+  },
+  "context_coverage_counts": {
+    "distinct_non_69s3_native_checkpoints_inspected": 26,
+    "complete_coverage_checkpoints": 26,
+    "bounded_coverage_checkpoints": 0,
+    "max_observed_total_occurrences": 425,
+    "max_observed_duration_s": 1485.68
+  },
+  "label_readiness": {
+    "independent_human_labels_available": false,
+    "independent_human_label_count": 0,
+    "developmental_model_mediated_labels_count": 23,
+    "developmental_labels_by_language": {
+      "fr": 0,
+      "ja": 12,
+      "zh": 11
+    },
+    "current_main_validator_established": false,
+    "promotion_grade_labels_available": false
+  },
+  "reference_readiness": {
+    "total_recording_families_assessed": 18,
+    "media_present_and_hash_verified": 10,
+    "media_absent": 8,
+    "primary_eligible_professional_reference_recordings": 0,
+    "excluded_unknown_origin_embedded_english_recordings": 4,
+    "no_subtitle_stream_or_sidecar_recordings": 6,
+    "plex_membership": "UNKNOWN",
+    "subtitle_text_accessed": 0,
+    "alignment_status": "NOT_RUN"
+  },
+  "missing_strata": [
+    "current_v6_ja_recording_with_fixed_alternatives",
+    "current_v6_zh_recording_with_fixed_alternatives",
+    "bounded_context_recording_any_language_any_schema",
+    "documented_independent_heldout_recording_family_any_language",
+    "independent_human_labeled_cases_any_language",
+    "primary_eligible_professional_reference_any_language"
+  ],
+  "private_archive": {
+    "status": "READY",
+    "bytes": 16247,
+    "sha256": "45d177be977fe9551d375f42f5bdb60014f9925f72ee444ea1346c976f374c63",
+    "manifest_sha256": "a9b0e2637b5c2a4e5c818e8dd89d922136d2d5da0a8d0126272f3b1ee275d378",
+    "members": 9,
+    "archive_mode": "0o600",
+    "scratch_mode": "0o700",
+    "delivery": "host_private_operator_attachment_required"
+  },
+  "omissions": [
+    "raw_source_dialogue_and_contracts",
+    "raw_media_paths_and_work_titles_in_host_only_media_map.json",
+    "raw_ffprobe_stream_title_tags_in_ref-streams-*.json",
+    "blinded_assessor_packages_and_developmental_label_files",
+    "issue69_s2_token_bearing_archive_not_retransferred"
+  ]
+}

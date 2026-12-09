@@ -1,0 +1,17 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: "export-foundation_contract_input_selection"
+      requested_shape: "$PY -m scripts.evaluate_semantic_review export-foundation --contract <refined.contract.json> --checkpoint <20ca2c61...>"
+      effective_shape: "same-as-requested"
+      rewrite_provenance: "none"
+      event_kind: "interface_discovery"
+      execution_effect: "recovered_after_retry"
+      correction_or_annotation: "KeyError: 'translation_review' because smoke_out_native retained only refined.contract.json without translated.contract.json"
+      replacement_shape: "$PY -m scripts.evaluate_semantic_review export-foundation --contract <recovered-original/translated.contract.json> --checkpoint <recovered-original/translation-review.checkpoint.json> --mt-checkpoint ... --metadata ... --srt ... --ass ..."
+      recipe_reference: "none"
+      resource_reference: "scripts/semantic_evidence.py"
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "yes"

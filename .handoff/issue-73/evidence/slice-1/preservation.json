@@ -1,0 +1,46 @@
+{
+  "schema": "nemovox-73-s1-preservation/v1",
+  "generated_at_utc": "2026-12-09T02:04:15Z",
+  "owner_repository": {
+    "head_before": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "head_after": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "tree_before": "08f996eb2c4918b6f52d58c1fbf6def4fe0d0bc3",
+    "tree_after": "08f996eb2c4918b6f52d58c1fbf6def4fe0d0bc3",
+    "status_before": [
+      "?? codex-session-01a20bcf-1c6a-7101-8b36-ca25f668bcd3.md",
+      "?? web/.issue70-dist-rollback.PTLuiS9e/"
+    ],
+    "status_after": [
+      "?? codex-session-01a20bcf-1c6a-7101-8b36-ca25f668bcd3.md",
+      "?? web/.issue70-dist-rollback.PTLuiS9e/"
+    ],
+    "owner_unchanged": true
+  },
+  "production_configs_and_services": {
+    "configs_model_resources_local_sha256_before": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+    "configs_model_resources_local_sha256_after": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+    "configs_model_resources_example_sha256_before": "234d15daf5a5374090ee2730c2d98d97c04d5ffe6a535a9eefa0449a1c9f8281",
+    "configs_model_resources_example_sha256_after": "234d15daf5a5374090ee2730c2d98d97c04d5ffe6a535a9eefa0449a1c9f8281",
+    "configs_unchanged": true,
+    "nemovox_studio_service_before": "active",
+    "nemovox_studio_service_after": "active",
+    "pyannote_modified": false
+  },
+  "retained_originals_unchanged": {
+    "issue68_s3_archive_sha256_verified": true,
+    "issue69_s3_archive_sha256_verified": true,
+    "issue67_novel_preparation_digests_verified": true,
+    "admitted_existing_media_hashes_verified_count": 10
+  },
+  "zero_side_effect_counters": {
+    "model_resources_acquired": 0,
+    "http_posts": 0,
+    "asr_mt_proposal_arc_comparator_assessor_inferences": 0,
+    "scored_executions": 0,
+    "subtitle_text_reads_or_extractions": 0,
+    "plex_writes_or_scans": 0,
+    "downloads": 0,
+    "source_files_modified": 0,
+    "tests_or_ci_modified": 0
+  }
+}
