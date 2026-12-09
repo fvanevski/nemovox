@@ -330,7 +330,10 @@ def record_model_rejection(root,call,exc,*,scope,checkpoint,extra=None):
     last=call.receipts[-1]
     terminal=qc.read(journal.terminal)
     native=last["native"]
-    s.require(all(terminal["receipt"][key]==native[key] for key in
+    s.require(terminal["schema"]=="ninfer-native-terminal/v1" and
+        terminal["intent"]=={"schema":"ninfer-native-intent/v1",**{key:native[key] for key in
+            ("session_id","client_request_id","request_sha256","max_tokens")}} and
+        all(terminal["receipt"][key]==native[key] for key in
         ("session_id","client_request_id","request_sha256","max_tokens","stop_reason",
          "response_id","http_request_id","response_sha256","native_log_sha256")),
         "Rejected model stage terminal mismatch")

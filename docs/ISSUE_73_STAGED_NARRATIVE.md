@@ -198,3 +198,58 @@ independent multilingual holdout qualification and exact-head review/
 trusted CI remain separate before operational integration/activation.
 Return implementation, mechanism and research direction separately.
 No required shipping PR.
+
+
+## 2026-12-09 — response-contract correction and continuation (not a new campaign)
+
+The original corrected-head control run at d46e0829a0b185345c5d9b94b3822c8cab538378
+passed local deterministic Verify but failed on its third physical request:
+the provider-facing string schema and prompt omitted the application
+600-character reason limit, and the actual reason was 632 characters.
+All three native attempts had clean terminal receipts. Preserve historical
+local/oracle PASS_STRUCTURAL, perturbed FAIL_LENGTH and smoothing NOT_RUN;
+do not repeat, shorten or retroactively admit the rejected response.
+The oracle did not select the intended candidate; the observed change
+from vetoed to admissible is diagnostic only, not a positive selection result.
+
+Correction: all generated bounded text fields use shared minLength/maxLength
+schema and matching explicit prompt budgets, without changing existing
+600/1200/400 character, citation, arc byte, candidate count, semantic or
+allocation acceptance limits. Candidate allocation cardinality is now
+exact on the wire. Whitespace-only required strings remain rejected by
+the application. Native keyword enforcement is not assumed: exact
+application validation remains authoritative. No response truncation,
+auto-repair, extra inference, new answers, or quality-policy change.
+
+Authenticate the original archive and exact prior intent/response/receipt
+files, native wire hashes, physical response identities, prior journal,
+and frozen controls offline. The historical perturbed rejection remains
+rejected. Execute only the unattempted smoothing control, with the same
+source, pool and acceptance condition and the corrected bounded contract.
+Report controls split by actual producer SHA; no claim the old selector
+calls are fresh evidence of the corrected provider-facing schema.
+
+The same rec_04 and rec_11 frozen source plans, windows and A-D protocol
+remain. Cumulative cap96; three physical requests consumed, at most 93
+new (one smoothing control, 46 per recording). The corrected interface
+will be exercised on the fresh natural cases. No protected holdouts,
+new ASR/MT or additional corpus admission. Same runtime, temperatures,
+thinking/completion caps and provisional 3x cost screen.
+
+Distinguish a received, contract-invalid model output from implementation,
+source, receipt, transport, resource or ownership-integrity failure.
+A typed MODEL_OUTPUT_CONTRACT_REJECTED (exit3) is a failed affected
+stage/recording, never a PASS or a final seal. Require original response,
+one actual terminal receipt, no unresolved pending intent and verified
+owned release; retain all partial results and do not retry. Only after
+these facts are independently established, an already frozen independent
+recording can still execute. Unexpected producer/adapter/identity/
+lifecycle failures stop affected live work. If corrected-schema support
+is rejected by the actual provider, do not silently remove constraints,
+clear pending intents or bypass the owned native contract. Offline
+evidence recovery or narrowly authorized projection fixes never require
+new inference.
+
+No change to quality thresholds, comparison arms, source authority,
+candidate choices, research-only status, production defaults or prior
+failed gate. Independent quality and promotion remain separately gated.
