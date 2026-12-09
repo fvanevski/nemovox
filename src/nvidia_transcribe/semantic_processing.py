@@ -98,6 +98,7 @@ class SemanticProcessingConfig:
     interpretation_inference: StageInference | None = None
     adjudication_inference: StageInference | None = None
     narrative_context: str = "off"
+    narrative_reconcile: bool = False
 
     def __post_init__(self):
         _require(type(self.version) is int and self.version == SCHEMA_VERSION,
@@ -109,11 +110,11 @@ class SemanticProcessingConfig:
             ("proposal_source_projection", ("standard", "mask_targets", "source_only")),
             ("meaning_policy", ("standard", "meaning_contrast")),
             ("context_mode", (None, "english", "bilingual")),
-            ("narrative_context", ("off", "source")),
+            ("narrative_context", ("off", "global", "progressive")),
         ):
             _require(getattr(self, name) in choices, f"Unsupported {name}")
         _integer(self.hypotheses, 1, 2, "hypotheses")
-        for name in ("realization_use_interpretation", "comparison_use_interpretation"):
+        for name in ("realization_use_interpretation", "comparison_use_interpretation", "narrative_reconcile"):
             _require(type(getattr(self, name)) is bool, f"{name} must be boolean")
         for name, low, high in (("context_max_bytes", 1024, 180000),
                                 ("context_before", 0, 64), ("context_after", 0, 64),
@@ -136,9 +137,11 @@ class SemanticProcessingConfig:
         if self.adjudication == "off":
             _require(self.uncertainty_policy == "advisory" and self.adjudication_inference is None,
                      "Adjudication-dependent controls require source_supported adjudication")
+        _require(not self.narrative_reconcile or self.narrative_context == "progressive",
+                 "Narrative reconciliation requires progressive construction")
         _require(not (self.context_mode == "english" and
                       (self.interpretation == "source" or self.proposal_source_projection == "source_only"
-                       or self.narrative_context == "source")),
+                       or self.narrative_context != "off")),
                  "Source-only processing requires bilingual recording context")
 
     @classmethod
@@ -163,6 +166,8 @@ class SemanticProcessingConfig:
         # Disabled feature must not change existing native checkpoint identities.
         if self.narrative_context == "off":
             del data["narrative_context"]
+        if not self.narrative_reconcile:
+            del data["narrative_reconcile"]
         return data
 
     @property
@@ -181,7 +186,7 @@ class SemanticProcessingConfig:
             _require(native, "Semantic controls require native source occurrence ownership")
         mode = self.context_mode or context_mode
         if (self.interpretation == "source" or self.proposal_source_projection == "source_only"
-                or self.narrative_context == "source"):
+                or self.narrative_context != "off"):
             _require(mode != "english", "Source-only processing requires bilingual recording context")
 
     def interpretation_controls(self):

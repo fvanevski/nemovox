@@ -1297,17 +1297,15 @@ def review_translated_utterances(
     deferred_comparison_ids: list[str] = []
     started = time.perf_counter()
     narrative = narrative_receipt = None
-    if semantic.narrative_context == "source" and selected:
+    if semantic.narrative_context != "off" and selected:
         if ckpt is None:
             raise ValueError("Narrative context requires a durable review checkpoint")
-        fresh_catalog = progress.narrative_catalog is None
         view = narrative_context.source_input(out, source_language, recording_media_sha256)
-        narrative, narrative_receipt, catalog_attempts = narrative_context.acquire(
-            client, progress, view, signature)
+        narrative, narrative_receipt, catalog_attempts, catalog_calls = narrative_context.acquire(
+            client, progress, view, signature, semantic.narrative_context, semantic.narrative_reconcile)
         signature["narrative_catalog_sha256"] = narrative_receipt
-        # Native attempt telemetry counts physical calls, not resumed catalogs.
         native_attempts.extend({"stage": "narrative_catalog", **x} for x in catalog_attempts)
-        calls += max(1, len(catalog_attempts)) if fresh_catalog else 0
+        calls += catalog_calls
     n = len(out)
     batch = max(1, int(cfg.batch_size))
     # Only consecutive selected rows become targets. Other rows remain
@@ -2247,8 +2245,10 @@ def review_translated_utterances(
         "native_attempts":native_attempts,
         **({"narrative_catalog": {"receipt_sha256": narrative_receipt,
                 "catalog_sha256": digest(narrative), "source_sha256": narrative["source_sha256"],
-                "proposed_arcs": narrative["proposed_arcs"], "admitted_arcs": len(narrative["arcs"]),
-                "rejected_arcs": narrative["rejected_arcs"]}} if narrative is not None else {}),
+                "mode": narrative["mode"], "complete": narrative["complete"],
+                "admitted_units": len(narrative["units"]), "uncovered_owners": narrative["uncovered_owners"],
+                "rejected_units": narrative["rejected"], "reconciliation_status": narrative["reconciliation_status"],
+                "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": semantic.as_dict(),
         "interpretation_receipts": interpretation_receipts,
         "interpretation_policy_rejections": interpretation_rejections,

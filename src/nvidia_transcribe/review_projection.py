@@ -21,9 +21,12 @@ def replay_comparisons(contract, checkpoint):
     if len(by_id) != len(rows) or any(not uid for uid in by_id):
         raise ValueError("Invalid contract occurrence identity")
     report = contract.get("translation_review") or {}
-    active_catalog = (report.get("semantic_processing") or {}).get("narrative_context") == "source"
+    semantic=report.get("semantic_processing") or {}
+    mode=semantic.get("narrative_context","off")
+    active_catalog=mode!="off"
     catalog, catalog_receipt = (narrative_context.validate_retained(
-        checkpoint, rows, contract.get("source_language"), (contract.get("source") or {}).get("content_sha256"))
+        checkpoint, rows, contract.get("source_language"), (contract.get("source") or {}).get("content_sha256"),
+        mode=mode,reconcile=semantic.get("narrative_reconcile",False))
         if active_catalog else (None, None))
     if active_catalog and (catalog is None or (report.get("narrative_catalog") or {}).get("receipt_sha256") != catalog_receipt):
         raise ValueError("Missing or mismatched final narrative catalog")
