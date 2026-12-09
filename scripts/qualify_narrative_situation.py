@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import tarfile
 import time
+import subprocess
 
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.recording_context import digest
@@ -526,7 +527,16 @@ def screened(view,result,proof,receipts,identity,packages):
         comparisons[a+"_to_"+b]={"matched":len(common),
             "flips":sum(result["choices"][a][o]!=result["choices"][b][o] for o in common),
             "owners":sorted(common)}
+    boundaries={arm:{u["end_owner"] for u in cat["units"][:-1]} for arm,cat in result["catalogs"].items()}
+    geometry={}
+    for a,b in (("N1","N2"),("N2","N3")):
+        if a in boundaries and b in boundaries:
+            geometry[a+"_to_"+b]={"exact_shared_boundaries":len(boundaries[a]&boundaries[b]),
+                "left_boundaries":len(boundaries[a]),"right_boundaries":len(boundaries[b])}
+    use_counts={a:dict(Counter(v["narrative_use"] for v in ranks.values()))
+                for a,ranks in result["rankings"].items()}
     return {"scope":"exposed_development_not_independent_quality","status":result["status"],
+            "boundary_comparisons":geometry,"narrative_use_counts":use_counts,
             "observation_sha256":identity,"baseline_proof":proof,"catalogs":cats,
             "progressive_prefix_sha256":digest(result["progressive_prefix"]),
             "progressive_prefix_units":[{"unit":u["unit"],"first_owner":u["first_owner"],
@@ -544,9 +554,28 @@ def screened(view,result,proof,receipts,identity,packages):
             "quality_authority":"NOT_ESTABLISHED"}
 
 
-def seal_result(plan,result,proof,receipts):
+def execution_identity(args,commit):
+    tree=subprocess.check_output(["git","-C",args.source_root,"rev-parse",commit+"^{tree}"],
+                                 text=True).strip()
+    s.require(len(tree)==40 and all(c in "0123456789abcdef" for c in tree),"Missing producer tree")
+    return {"commit":commit,"tree":tree,"runtime_fingerprint":RUNTIME}
+
+
+def retained_execution(args,root):
+    expected=args.producer_commit or args.expected_commit
+    s.require(len(expected)==40 and all(c in "0123456789abcdef" for c in expected),
+              "Exact historical producer SHA required")
+    identity=execution_identity(args,expected)
+    s.require(qc.read(root/"run-identity.json")==identity and
+              qc.read(root/"runtime.json")["fingerprint"]==RUNTIME,
+              "Run source or runtime identity mismatch")
+    return identity
+
+
+def seal_result(plan,result,proof,receipts,producer):
     return {"schema":n.SCHEMA,"scope":"research_observation_not_delivered_subtitles",
             "plan_sha256":digest(plan),"baseline_proof_sha256":digest(proof),"runtime":RUNTIME,
+            "producer":producer,
             "result":result,"stage_receipts_sha256":digest(receipts)}
 
 
@@ -563,32 +592,36 @@ def run_recording(args):
         return 0
     if args.command=="project":
         root=Path(args.run_root)
-        runtime=qc.read(root/"runtime.json")
-        s.require(runtime["fingerprint"]==RUNTIME and qc.read(root/"baseline-proof.json")==proof and
+        producer=retained_execution(args,root)
+        s.require(qc.read(root/"baseline-proof.json")==proof and
                   qc.read(root/"plan.json")==plan,"Recorded run admission mismatch")
         replay=Replay(root,RECORDING_CAP)
         result=execute(replay,plan["view"],rows,plan["windows"],track,reverse_order=args.alias=="rec_11")
         replay.finish()
-        seal=seal_result(plan,result,proof,replay.receipts)
+        seal=seal_result(plan,result,proof,replay.receipts,producer)
         s.require(qc.read(root/"observation.json")==seal,"Exact observation replay mismatch")
         packs=packages_for(plan["view"],result,digest(seal))
         s.require(all(qc.read(root/k)==v for k,v in packs.items()),"Assessment package mismatch")
         proj=screened(plan["view"],result,proof,replay.receipts,digest(seal),packs)
+        proj["producer"]=producer
         s.require(qc.read(root/"screened-projection.json")==proj,"Screened projection mismatch")
         qc.write_new(args.output,proj)
         return 0
     root=private_dir(args.output)
+    producer=execution_identity(args,args.expected_commit)
+    qc.write_new(root/"run-identity.json",producer)
     qc.write_new(root/"plan.json",plan)
     qc.write_new(root/"baseline-proof.json",proof)
     with owned_client(args.model_resources,root) as client:
         call=Caller(client,root,RECORDING_CAP)
         result=execute(call,plan["view"],rows,plan["windows"],track,reverse_order=args.alias=="rec_11")
-    seal=seal_result(plan,result,proof,call.receipts)
+    seal=seal_result(plan,result,proof,call.receipts,producer)
     qc.write_new(root/"observation.json",seal)
     packs=packages_for(plan["view"],result,digest(seal))
     for k,v in packs.items():
         qc.write_new(root/k,v)
     proj=screened(plan["view"],result,proof,call.receipts,digest(seal),packs)
+    proj["producer"]=producer
     qc.write_new(root/"screened-projection.json",proj)
     print(json.dumps({"alias":args.alias,"status":result["status"],"calls":len(call.receipts),
                       "complete_tracks":sorted(result["tracks"]),"observation_sha256":digest(seal)}))
@@ -668,16 +701,21 @@ def execute_controls(call):
 
 def controls(args):
     if args.command=="project-controls":
+        producer=retained_execution(args,Path(args.run_root))
         replay=Replay(args.run_root,CONTROL_CAP)
         result=execute_controls(replay)
+        result["producer"]=producer
         replay.finish()
         s.require(qc.read(Path(args.run_root)/"controls.json")==result,"Control replay mismatch")
         qc.write_new(args.output,result)
         return 0
     root=private_dir(args.output)
+    producer=execution_identity(args,args.expected_commit)
+    qc.write_new(root/"run-identity.json",producer)
     with owned_client(args.model_resources,root) as client:
         call=Caller(client,root,CONTROL_CAP)
         result=execute_controls(call)
+    result["producer"]=producer
     qc.write_new(root/"controls.json",result)
     print(json.dumps({"status":result["status"],"calls":len(call.receipts)}))
     return 0 if result["status"]=="COMPLETE" else EXIT_PARTIAL
@@ -801,6 +839,7 @@ def main(argv=None):
             p.add_argument("--confirm-live",action="store_true",required=True)
         if cmd in ("project","project-controls","score"):
             p.add_argument("--run-root",required=True)
+            p.add_argument("--producer-commit")
         if cmd=="score":
             p.add_argument("--ratings",required=True)
             p.add_argument("--narrative-ratings")
@@ -814,6 +853,7 @@ def main(argv=None):
     if args.command=="score":
         root=Path(args.run_root)
         seal=qc.read(root/"observation.json")
+        s.require(seal["producer"]==retained_execution(args,root),"Assessment producer mismatch")
         plan=qc.read(root/"plan.json")
         names=packages_for(plan["view"],seal["result"],digest(seal))
         packs={k:qc.read(root/k) for k in names}
