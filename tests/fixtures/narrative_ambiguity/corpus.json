@@ -10,7 +10,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "On cherche la souris sans fil de l'ordinateur, pas un animal.",
@@ -122,7 +122,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "La lumière du couloir est éteinte.",
@@ -251,7 +251,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "On cherche la petite souris qui s'est échappée de sa cage, pas un accessoire d'ordinateur.",
@@ -363,7 +363,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "La lumière du couloir est éteinte.",
@@ -492,7 +492,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "今日到着する予定なのは母さんだけだよ。ほかの家族は来ない。",
@@ -604,7 +604,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "廊下の電気は消えている。",
@@ -733,7 +733,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "今日到着する予定なのは弟だけだよ。ほかの家族は来ない。",
@@ -845,7 +845,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "廊下の電気は消えている。",
@@ -974,7 +974,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "我等会儿说的那个就是红色文件夹，蓝钥匙留在这里。",
@@ -1086,7 +1086,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "走廊的灯已经关了。",
@@ -1215,7 +1215,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "我等会儿说的那个就是蓝钥匙，红色文件夹留在这里。",
@@ -1327,7 +1327,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "走廊的灯已经关了。",
@@ -1456,7 +1456,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "今回「あの人」と言ったら父さんのことだよ。先生のことじゃない。",
@@ -1568,7 +1568,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "廊下の電気は消えている。",
@@ -1697,7 +1697,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "今回「あの人」と言ったら先生のことだよ。父さんのことじゃない。",
@@ -1809,7 +1809,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "廊下の電気は消えている。",
@@ -1938,7 +1938,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "Il est libre de partir, mais des gens le menacent dehors. On veut seulement le convaincre de rester à l'abri cette nuit.",
@@ -2050,7 +2050,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "La lumière du couloir est éteinte.",
@@ -2179,7 +2179,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "Il est en état d'arrestation. Il veut s'enfuir et nous devons l'empêcher de partir avant demain.",
@@ -2291,7 +2291,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "La lumière du couloir est éteinte.",
@@ -2420,7 +2420,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "爸爸和送货员都出去了，还没有消息。",
@@ -2532,7 +2532,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "我刚才说没回来的人是爸爸。送货员已经回来了。",
@@ -2661,7 +2661,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "爸爸和送货员都出去了，还没有消息。",
@@ -2773,7 +2773,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "我刚才说没回来的人是送货员。爸爸已经回来了。",
@@ -2902,7 +2902,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "昨天河上的渡船停了，检查站也关了。我们今天还得等消息。",
@@ -3014,7 +3014,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "刚才说能过，是因为渡船恢复了；检查站还没开。",
@@ -3143,7 +3143,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "昨天河上的渡船停了，检查站也关了。我们今天还得等消息。",
@@ -3255,7 +3255,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "刚才说能过，是因为检查站开了；渡船还没恢复。",
@@ -3384,7 +3384,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "あの男のことも、彼が話したことも、まだ確かめていない。",
@@ -3496,7 +3496,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "さっき信じていいと言ったのは、あの男本人のこと。話の内容はうそかもしれない。",
@@ -3625,7 +3625,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "あの男のことも、彼が話したことも、まだ確かめていない。",
@@ -3737,7 +3737,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "さっき信じていいと言ったのは、裏が取れた話の内容のこと。あの男本人は信用しないで。",
@@ -3866,7 +3866,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "La lumière du couloir est éteinte.",
@@ -3978,7 +3978,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "La lumière du couloir est éteinte.",
@@ -4107,7 +4107,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "走廊的灯已经关了。",
@@ -4219,7 +4219,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "走廊的灯已经关了。",
@@ -4348,7 +4348,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "昨日は窓を開けっぱなしにした。",
@@ -4460,7 +4460,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "廊下の電気は消えている。",
@@ -4589,7 +4589,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "Quelqu'un a cru voir le père de Léa.",
@@ -4701,7 +4701,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "La lumière du couloir est éteinte.",
@@ -4830,7 +4830,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "红色文件夹和蓝钥匙都在那儿。",
@@ -4942,7 +4942,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "走廊的灯已经关了。",
@@ -5071,7 +5071,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "廊下の電気は消えている。",
@@ -5183,7 +5183,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "廊下の電気は消えている。",
@@ -5312,7 +5312,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "La lumière du couloir est éteinte.",
@@ -5424,7 +5424,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "La lumière du couloir est éteinte.",
@@ -5553,7 +5553,7 @@
         "rows": [
           {
             "id": "e01",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 0,
             "end": 2.8,
             "source": "走廊的灯已经关了。",
@@ -5665,7 +5665,7 @@
           },
           {
             "id": "e15",
-            "speaker": "S2",
+            "speaker": "S1",
             "start": 56,
             "end": 58.8,
             "source": "走廊的灯已经关了。",

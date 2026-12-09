@@ -12,7 +12,8 @@
       "critical": [],
       "fact": "souris denotes the computer peripheral, not a living animal",
       "decisive_occurrences": [
-        1
+        1,
+        8
       ],
       "n2": false,
       "revision": false,
@@ -29,7 +30,8 @@
       "critical": [],
       "fact": "souris denotes an escaped living rodent, not a peripheral",
       "decisive_occurrences": [
-        1
+        1,
+        8
       ],
       "n2": false,
       "revision": false,
@@ -46,7 +48,8 @@
       "critical": [],
       "fact": "omitted arrival participant is the mother",
       "decisive_occurrences": [
-        1
+        1,
+        8
       ],
       "n2": false,
       "revision": false,
@@ -63,7 +66,8 @@
       "critical": [],
       "fact": "omitted arrival participant is the younger brother",
       "decisive_occurrences": [
-        1
+        1,
+        8
       ],
       "n2": false,
       "revision": false,
@@ -80,7 +84,8 @@
       "critical": [],
       "fact": "那个 refers to red folder",
       "decisive_occurrences": [
-        1
+        1,
+        8
       ],
       "n2": false,
       "revision": false,
@@ -97,7 +102,8 @@
       "critical": [],
       "fact": "那个 refers to blue key",
       "decisive_occurrences": [
-        1
+        1,
+        8
       ],
       "n2": false,
       "revision": false,
@@ -114,7 +120,8 @@
       "critical": [],
       "fact": "あの人 designates father",
       "decisive_occurrences": [
-        1
+        1,
+        8
       ],
       "n2": false,
       "revision": false,
@@ -131,7 +138,8 @@
       "critical": [],
       "fact": "あの人 designates teacher",
       "decisive_occurrences": [
-        1
+        1,
+        8
       ],
       "n2": false,
       "revision": false,
@@ -150,7 +158,8 @@
       ],
       "fact": "retention is protective and voluntary, not detention",
       "decisive_occurrences": [
-        1
+        1,
+        8
       ],
       "n2": true,
       "revision": false,
@@ -169,7 +178,8 @@
       ],
       "fact": "retention is detention to prevent escape",
       "decisive_occurrences": [
-        1
+        1,
+        8
       ],
       "n2": true,
       "revision": false,
@@ -187,6 +197,7 @@
       "fact": "later explicit clarification binds 他 to father",
       "decisive_occurrences": [
         1,
+        8,
         15
       ],
       "n2": true,
@@ -205,6 +216,7 @@
       "fact": "later explicit clarification binds 他 to courier",
       "decisive_occurrences": [
         1,
+        8,
         15
       ],
       "n2": true,
@@ -225,6 +237,7 @@
       "fact": "current permission concerns the reopened river crossing, not yesterday's closure or checkpoint",
       "decisive_occurrences": [
         1,
+        8,
         15
       ],
       "n2": true,
@@ -245,6 +258,7 @@
       "fact": "current permission concerns the reopened checkpoint",
       "decisive_occurrences": [
         1,
+        8,
         15
       ],
       "n2": true,
@@ -265,6 +279,7 @@
       "fact": "trust is directed toward the man, not the truth of his account",
       "decisive_occurrences": [
         1,
+        8,
         15
       ],
       "n2": true,
@@ -285,6 +300,7 @@
       "fact": "trust is directed toward the corroborated account, not the man",
       "decisive_occurrences": [
         1,
+        8,
         15
       ],
       "n2": true,
@@ -304,7 +320,9 @@
         "c1"
       ],
       "fact": "negative instruction forbids opening before tomorrow",
-      "decisive_occurrences": [],
+      "decisive_occurrences": [
+        8
+      ],
       "n2": true,
       "revision": false,
       "cross": false
@@ -322,7 +340,9 @@
         "c2"
       ],
       "fact": "arrival happened yesterday",
-      "decisive_occurrences": [],
+      "decisive_occurrences": [
+        8
+      ],
       "n2": false,
       "revision": false,
       "cross": false
@@ -337,7 +357,9 @@
       ],
       "critical": [],
       "fact": "key is on top of the desk",
-      "decisive_occurrences": [],
+      "decisive_occurrences": [
+        8
+      ],
       "n2": false,
       "revision": false,
       "cross": false
@@ -355,7 +377,10 @@
         "c2"
       ],
       "fact": "explicit local source identifies Léa's brother, rejects father",
-      "decisive_occurrences": [],
+      "decisive_occurrences": [
+        1,
+        8
+      ],
       "n2": true,
       "revision": false,
       "cross": false
@@ -370,7 +395,10 @@
       ],
       "critical": [],
       "fact": "no source establishes the referent; preserve natural neutral reference",
-      "decisive_occurrences": [],
+      "decisive_occurrences": [
+        1,
+        8
+      ],
       "n2": false,
       "revision": false,
       "cross": false
@@ -388,7 +416,9 @@
         "c2"
       ],
       "fact": "request to continue waiting briefly; two natural variants acceptable",
-      "decisive_occurrences": [],
+      "decisive_occurrences": [
+        8
+      ],
       "n2": false,
       "revision": false,
       "cross": false
@@ -407,7 +437,9 @@
         "c2"
       ],
       "fact": "speaker denies ever selling the house; no offered allocation defensible",
-      "decisive_occurrences": [],
+      "decisive_occurrences": [
+        8
+      ],
       "n2": false,
       "revision": false,
       "cross": false
@@ -424,7 +456,10 @@
         "original"
       ],
       "fact": "preserve denial of theft and affirmative wrong-bag claim across both members; no duplicated meaning",
-      "decisive_occurrences": [],
+      "decisive_occurrences": [
+        8,
+        9
+      ],
       "n2": false,
       "revision": false,
       "cross": false
