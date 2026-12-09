@@ -182,7 +182,11 @@ def validate_deferred_review(rows, review, translation, *, allow_viewing_overlay
             if row.get("translated_text") != row.get("machine_translated_text"):
                 comparison = row.get("translation_comparative_review") or {}
                 try:
-                    derived = evaluate_findings({k: comparison[k] for k in ("findings", "reason")})
+                    if comparison.get("selection_policy") == "preferred":
+                        from nvidia_transcribe.preferred_selection import validate_receipt
+                        derived = validate_receipt(comparison)
+                    else:
+                        derived = evaluate_findings({k: comparison[k] for k in ("findings", "reason")})
                 except (KeyError, ValueError, TypeError) as exc:
                     raise RuntimeError("Invalid budget-limited review findings") from exc
                 if (derived["choice"] != "proposal" or comparison.get("choice") != "proposal"

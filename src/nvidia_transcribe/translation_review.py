@@ -783,7 +783,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress comparison decision ownership mismatch")
             if [row["utterance_id"] for row in stored_rows] != ids:
                 raise ValueError("Native progress comparison passage order mismatch")
-            decisions=keyed_decisions({"choices":record["response"]},by_id)
+            decisions=keyed_decisions({"choices":record["response"]},by_id,
+                                      schema=record["schema"],payload=payload)
             passage=next((p for p in passages if uid in p["target_ids"]),None)
             owner = passage["utterance_id"] if passage else uid
             members = passage["target_ids"] if passage else [uid]
@@ -830,7 +831,8 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
     pending=[d for d in verdict_ids if not any(entries[uid].get("supplement_error") for uid in owned(d))
              and not all(entries[uid].get("comparison_request_sha256") for uid in owned(d))]
     def attempt(ids,recovery=False):
-        alternate,aliases,schema=keyed_messages(messages,ids,recovery=recovery)
+        alternate,aliases,schema=keyed_messages(messages,ids,recovery=recovery,
+                    preferred=cfg.semantic_processing.staged_selection)
         alternate = narrative_context.condition(alternate, narrative, narrative_receipt)
         try:
             controls = _comparison_controls(cfg)
@@ -863,7 +865,8 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
             progress.entries(state,entries)
             return False,receipt
         try:
-            decisions=keyed_decisions(response,aliases)
+            decisions=keyed_decisions(response,aliases,schema=schema,
+                                       payload=json.loads(alternate[-1]["content"]))
         except (ValueError,TypeError,KeyError,IndexError) as exc:
             receipt.update(outcome="invalid",rejected_response=_failure_receipt(response,str(exc)))
             if not recovery:
@@ -881,6 +884,15 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
                     item["passage_review"]={**passage,"verdict":decision}
                 if recovery:
                     item["comparison_recovery"]={**receipt,"outcome":"complete"}
+        remaining=[d for d in ids if d not in decisions]
+        if remaining:
+            # Independently admitted owners stay admitted; only missing owners
+            # enter recovery, never repeat a successfully bound decision.
+            receipt.update(outcome="partial",missing_verdict_ids=remaining)
+            if not recovery:
+                recoveries.append(receipt)
+            progress.entries(state,entries)
+            return False,receipt
         receipt["outcome"]="complete"
         progress.entries(state,entries)
         return True,receipt
@@ -888,6 +900,7 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
         ok,receipt=attempt(ids,True)
         if ok or receipt["outcome"]=="transport_deferred":
             return
+        ids=receipt.get("missing_verdict_ids",ids)
         if len(ids)>1:
             mid=len(ids)//2
             recover(ids[:mid])
@@ -901,9 +914,10 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
         if not ok and receipt["outcome"]!="transport_deferred":
             # First recovery batches contain at most four decisions, not
             # an immediate N-call fan-out. Bisect only failing groups.
-            width=min(4,max(1,(len(pending)+1)//2))
-            for i in range(0,len(pending),width):
-                recover(pending[i:i+width])
+            missing=receipt.get("missing_verdict_ids",pending)
+            width=min(4,max(1,(len(missing)+1)//2))
+            for i in range(0,len(missing),width):
+                recover(missing[i:i+width])
     return counts
 
 
@@ -1840,6 +1854,15 @@ def review_translated_utterances(
                             )
                         elif semantic.meaning_policy == "meaning_contrast":
                             comparison_messages[0]["content"] += COMPARISON
+                        if native_review and semantic.comparison_context != "recording":
+                            comparison_payload=json.loads(comparison_messages[-1]["content"])
+                            if semantic.comparison_context == "source":
+                                comparison_payload["recording_context"]=source_projection(
+                                    comparison_payload["recording_context"])
+                            else:
+                                del comparison_payload["recording_context"]
+                            comparison_messages[-1]["content"]=json.dumps(
+                                comparison_payload,ensure_ascii=False,separators=(",",":"))
                         if semantic.comparison_use_interpretation:
                             comparison_messages = condition_messages(comparison_messages, advisories, ids)
                         if native_review:
@@ -2052,7 +2075,10 @@ def review_translated_utterances(
                 if passage is not None and passage.get("atomic_connected_allocation"):
                     out[i]["translation_review_passage"]=passage
                 if comparison["choice"] == "original":
-                    out[i]["translation_review_status"] = "review_rejected_comparative_preserved_machine_translation"
+                    out[i]["translation_review_status"] = (
+                        "review_unresolved_preference_preserved_machine_translation"
+                        if comparison.get("selection_status") == "unresolved_preserved_primary"
+                        else "review_rejected_comparative_preserved_machine_translation")
                     comparative_rejections += 1
                     reviewed_count += 1
                     continue

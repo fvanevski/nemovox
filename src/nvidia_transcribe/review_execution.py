@@ -17,6 +17,7 @@ import httpx
 
 from nvidia_transcribe.recording_context import digest, term_applies
 from nvidia_transcribe.semantic_context import text_digest
+from nvidia_transcribe import preferred_selection
 
 
 SCHEMA = "native-review-progress/v6"
@@ -238,7 +239,7 @@ def _unique(pairs):
     return result
 
 
-def keyed_schema(ids):
+def keyed_schema(ids, *, preferred=False):
     if len(ids) != len(set(ids)) or not ids:
         raise ValueError("Duplicate or empty comparison identities")
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
@@ -254,13 +255,19 @@ def keyed_schema(ids):
         "findings": {"type": "array", "items": finding, "minItems": 1, "maxItems": MAX_FINDINGS},
         "reason": {"type": "string"}},
         "required": ["findings", "reason"], "additionalProperties": False}
+    if preferred:
+        value=preferred_selection.value_schema()
     schema={"type":"object","properties":{"decisions":{"type":"object",
                 "properties":{k:value for k in aliases},"required":list(aliases),
                 "additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
     return aliases,schema
 
 
-def keyed_decisions(reply, aliases):
+def keyed_decisions(reply, aliases, *, schema=None, payload=None):
+    if schema is not None and preferred_schema(schema):
+        if payload is None:
+            raise ValueError("Preferred selection requires actual source payload")
+        return preferred_selection.decode(reply,aliases,payload)
     choice=(reply.get("choices") or [{}])[0]
     if choice.get("finish_reason")!="stop":
         raise ValueError("incomplete_keyed_comparison")
@@ -275,6 +282,11 @@ def keyed_decisions(reply, aliases):
         uid=aliases[alias]
         result[uid]={"utterance_id":uid,**evaluate_findings(item)}
     return result
+
+
+def preferred_schema(schema):
+    values=schema["properties"]["decisions"]["properties"].values()
+    return bool(values) and all("preferred" in v["properties"] for v in values)
 
 
 def comparison_ownership(payload, schema):
@@ -329,17 +341,18 @@ def comparison_ownership(payload, schema):
     keys = schema["properties"]["decisions"]["required"]
     if len(keys) != len(set(keys)) or list(aliases) != keys or list(schema["properties"]["decisions"]["properties"]) != keys:
         raise ValueError("Comparison schema/ownership mismatch")
-    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys])
+    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys],
+                                                     preferred=preferred_schema(schema))
     if aliases != expected_aliases or schema != expected_schema:
         raise ValueError("Invalid comparison schema or alias identity")
     return aliases, rows, members_by_owner
 
 
-def comparison_messages(messages, ids, *, recovery=False):
+def comparison_messages(messages, ids, *, recovery=False, preferred=False):
     """Bind each decision directly to ordered exact alternatives and context."""
     alternate=[dict(x) for x in messages]
     data=json.loads(alternate[-1]["content"])
-    aliases,schema=keyed_schema(ids)
+    aliases,schema=keyed_schema(ids,preferred=preferred)
     by_id={v:k for k,v in aliases.items()}
     # Exact detailed rows once, including connected alternatives and source
     # uncertainty. Other rows are read-only; no redundant joined strings.
@@ -416,7 +429,7 @@ def comparison_messages(messages, ids, *, recovery=False):
     # ownership sequence. Recovery subsets keep their complete context rows.
     original_aliases=aliases
     blocks=[block for block in ordered if "key" in block]
-    aliases,schema=keyed_schema([original_aliases[block["key"]] for block in blocks])
+    aliases,schema=keyed_schema([original_aliases[block["key"]] for block in blocks],preferred=preferred)
     for key,block in zip(aliases,blocks,strict=True):
         block["key"]=key
     data["ordered_passage"] = ordered
@@ -434,6 +447,11 @@ def comparison_messages(messages, ids, *, recovery=False):
         "Inspect constituent complete_target_passage rows separately","Inspect constituent rows separately").replace(
         "Return only supplied verdict IDs.","").replace(
         "For an atomic_connected_allocation passage","For a comparison with atomic=true")
+    if preferred:
+        alternate[0]["content"]+=preferred_selection.GUIDANCE
+        if recovery:
+            alternate[0]["content"]+=" This is a bounded recovery subset; judge only its keys."
+        return alternate,aliases,schema
     alternate[0]["content"]+=(
         " RESPONSE CONTRACT: decision records in ordered_passage contain the only requested short keys. "
         "Read ordered_passage in order. Each decision record contains its exact constituent source, "

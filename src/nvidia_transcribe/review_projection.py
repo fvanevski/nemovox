@@ -71,7 +71,8 @@ def replay_comparisons(contract, checkpoint):
         if active != catalog_receipt:
             raise ValueError("Comparison narrative receipt mismatch")
         narrative_context.validate_projection(request["messages"], catalog if active else None, active)
-        decisions = keyed_decisions({"choices": request["response"]}, aliases)
+        decisions = keyed_decisions({"choices": request["response"]}, aliases,
+                                    schema=request["schema"],payload=payload)
         owner, = [owner for owner, members in members_by_owner.items() if uid in members]
         members = members_by_owner[owner]
         decision = decisions[owner]
@@ -150,6 +151,8 @@ def replay_comparisons(contract, checkpoint):
             "response_sha256": digest(request["response"]), "owner": owner, "atomic": len(members) > 1,
             "replayed_choice": decision["choice"], "findings": decision["findings"],
             "reason": decision["reason"], "allocation": allocation,
+            **({"preference":{k:v for k,v in decision.items() if k not in ("utterance_id","findings","reason")}}
+               if decision.get("selection_policy")=="preferred" else {}),
             "native_diagnostics": request.get("diagnostics", {})}
     return {"schema": "nemovox-private-comparison-replay/v1",
             "decision_count": len(owners), "decisions": list(owners.values()),
