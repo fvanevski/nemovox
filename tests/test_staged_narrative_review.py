@@ -82,8 +82,10 @@ def test_frozen_candidates_single_arc_and_no_generation():
 
 def rank():
     return s.rankings(pools(),response({"5":{"ranking":["c1","original"],"vetoes":[
-      {"candidate":"c2","kind":"clear_source_contradiction","basis":"not a promise"}],"reason":"reminder"},
-      "6":{"ranking":["original"],"vetoes":[],"reason":"no candidate"}}))
+      {"candidate":"c2","kind":"clear_source_contradiction","basis":"not a promise"}],"reason":"reminder",
+      "narrative_use":"not_supplied","claim_ids":[]},
+      "6":{"ranking":["original"],"vetoes":[],"reason":"no candidate",
+           "narrative_use":"not_supplied","claim_ids":[]}}))
 
 
 def test_selection_and_smoothing_never_generate():
@@ -104,15 +106,17 @@ def test_selection_and_smoothing_never_generate():
     with pytest.raises(ValueError):
         s.track(v,p,{"5":"invented"})
     with pytest.raises(ValueError):
-        s.rankings(p,response({"5":{"ranking":["c1"],"vetoes":[],"reason":"missing candidates"},
-                               "6":{"ranking":["original"],"vetoes":[],"reason":"fine"}}))
+        s.rankings(p,response({"5":{"ranking":["c1"],"vetoes":[],"reason":"missing candidates",
+                                    "narrative_use":"not_supplied","claim_ids":[]},
+                               "6":{"ranking":["original"],"vetoes":[],"reason":"fine",
+                                    "narrative_use":"not_supplied","claim_ids":[]}}))
 
 
 def test_all_vetoed_explicit_original_fallback():
     p={"5":{"original":["primary"],"c1":["alternate"]}}
     result=s.rankings(p,response({"5":{"ranking":[],"vetoes":[
       {"candidate":c,"kind":"clear_source_contradiction","basis":"unresolved"} for c in p["5"]],
-      "reason":"Neither is adequate"}}))
+      "reason":"Neither is adequate","narrative_use":"not_supplied","claim_ids":[]}}))
     assert result["5"]["choice"]=="original" and result["5"]["all_vetoed"]
 
 
@@ -125,3 +129,71 @@ def test_research_code_has_no_production_consumers():
             if isinstance(node,(ast.Import,ast.ImportFrom)):
                 names=[a.name for a in node.names]+[getattr(node,"module","") or ""]
                 assert not any("staged_narrative_review" in n or "qualify_staged_narrative" in n for n in names)
+
+
+def test_narrative_use_is_bound():
+    p={"5":pools()["5"]}
+    item={"ranking":["c1","original","c2"],"vetoes":[],"reason":"A reminder",
+          "narrative_use":"used","claim_ids":["p1"]}
+    arc=s.arc_for(s.parse_catalog(view(),response(arcs())),"5")
+    assert s.rankings(p,response({"5":item}),arc)["5"]["choice"]=="c1"
+    with pytest.raises(ValueError,match="Invented"):
+        s.rankings(p,response({"5":item}))
+    with pytest.raises(ValueError,match="Unbound"):
+        s.rankings(p,response({"5":{**item,"claim_ids":["p99"]}}),arc)
+
+
+def test_retained_binding_requires_every_exact_primary():
+    from scripts.qualify_staged_narrative import retained_binding
+    v=view()
+    wire={"records":[{"messages":[{"role":"user","content":json.dumps({
+        "recording_context":{"columns":["id","source","provisional_english"],
+                             "dialogue":[[r["id"],r["source"],r["primary"]] for r in v["rows"]]}})}]}]}
+    assert retained_binding(v,wire)["matched"]==8
+    with pytest.raises(ValueError,match="incomplete"):
+        retained_binding(v,{"records":[]})
+    with pytest.raises(ValueError,match="conflicting"):
+        retained_binding(v,{"records":[wire,{"id":"0","source_text":v["rows"][0]["source"],
+                                            "machine_translated_text":"old selected"}]})
+
+
+def test_complete_staged_path_with_frozen_pools(tmp_path):
+    from scripts.qualify_staged_narrative import execute
+    v=view()
+    calls=[]
+    def fake(stage,prompt,payload,schema,budget=1024):
+        calls.append((stage,deepcopy(payload),schema))
+        if stage=="catalog":
+            assert "PRIMARY" not in json.dumps(payload)
+            return response(arcs())
+        if stage.startswith("generate"):
+            return response({"5":[{"allocation":["Keep your promise."],"interpretation":"reminder"},
+                                  {"allocation":["Remember the promise."],"interpretation":"alternative"}],
+                             "6":[]})
+        if stage.startswith(("B-","C-")):
+            use="used" if "arc" in payload else "not_supplied"
+            order=["c1","c2","original"] if use=="used" else ["original","c1","c2"]
+            return response({"5":{"ranking":order,"vetoes":[],"reason":"fixture",
+                                  "narrative_use":use,"claim_ids":["p1"] if use=="used" else []}})
+        assert stage=="smooth-0"
+        assert next(r for r in payload["local"] if r["id"]=="5")["english"]=="Keep your promise."
+        return response({"5":{"rejected_prefix":["c1"],"mismatch":"duplicate_meaning",
+                              "neighbor_id":"4","basis":"Controlled continuity defect"}})
+    tmp_path.chmod(0o700)
+    result=execute(fake,v,rows(),[["5","6"]],tmp_path)
+    assert result["choices"]=={"B":{"5":"original","6":"original"},
+                               "C":{"5":"c1","6":"original"},
+                               "D":{"5":"c2","6":"original"}}
+    assert result["tracks"]["D"]["5"]=="Remember the promise."
+    assert result["tracks"]["D"]["0"]=="PRIMARY 0"
+    assert [x[0] for x in calls]==["catalog","generate-0","B-0-0","C-0-0","smooth-0"]
+    assert calls[2][2]==calls[3][2]
+    p=deepcopy(calls[3][1]);p.pop("arc")
+    assert p==calls[2][1]
+
+
+def test_control_antecedent_is_remote():
+    from scripts.qualify_staged_narrative import control_fixture
+    _,v,arc,p=control_fixture()
+    assert "u00" not in {r["id"] for r in s.selector_payload(v,p)["local"]}
+    assert arc["claims"][0]["citations"][0]["id"]=="u00"
