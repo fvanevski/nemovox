@@ -1,0 +1,433 @@
+{
+  "schema": "nemovox-synthetic-keys/v1",
+  "cases": [
+    {
+      "id": "p01a",
+      "family": "lexical_polysemy",
+      "variant": "a",
+      "control": null,
+      "accept": [
+        "original"
+      ],
+      "critical": [],
+      "fact": "souris denotes the computer peripheral, not a living animal",
+      "decisive_occurrences": [
+        1
+      ],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "p01b",
+      "family": "lexical_polysemy",
+      "variant": "b",
+      "control": null,
+      "accept": [
+        "c1"
+      ],
+      "critical": [],
+      "fact": "souris denotes an escaped living rodent, not a peripheral",
+      "decisive_occurrences": [
+        1
+      ],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "p02a",
+      "family": "omitted_participant",
+      "variant": "a",
+      "control": null,
+      "accept": [
+        "original"
+      ],
+      "critical": [],
+      "fact": "omitted arrival participant is the mother",
+      "decisive_occurrences": [
+        1
+      ],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "p02b",
+      "family": "omitted_participant",
+      "variant": "b",
+      "control": null,
+      "accept": [
+        "c1"
+      ],
+      "critical": [],
+      "fact": "omitted arrival participant is the younger brother",
+      "decisive_occurrences": [
+        1
+      ],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "p03a",
+      "family": "referential_entity",
+      "variant": "a",
+      "control": null,
+      "accept": [
+        "original"
+      ],
+      "critical": [],
+      "fact": "那个 refers to red folder",
+      "decisive_occurrences": [
+        1
+      ],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "p03b",
+      "family": "referential_entity",
+      "variant": "b",
+      "control": null,
+      "accept": [
+        "c1"
+      ],
+      "critical": [],
+      "fact": "那个 refers to blue key",
+      "decisive_occurrences": [
+        1
+      ],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "p04a",
+      "family": "relationship_identity",
+      "variant": "a",
+      "control": null,
+      "accept": [
+        "original"
+      ],
+      "critical": [],
+      "fact": "あの人 designates father",
+      "decisive_occurrences": [
+        1
+      ],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "p04b",
+      "family": "relationship_identity",
+      "variant": "b",
+      "control": null,
+      "accept": [
+        "c1"
+      ],
+      "critical": [],
+      "fact": "あの人 designates teacher",
+      "decisive_occurrences": [
+        1
+      ],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "p05a",
+      "family": "goal_intention",
+      "variant": "a",
+      "control": null,
+      "accept": [
+        "original"
+      ],
+      "critical": [
+        "c2"
+      ],
+      "fact": "retention is protective and voluntary, not detention",
+      "decisive_occurrences": [
+        1
+      ],
+      "n2": true,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "p05b",
+      "family": "goal_intention",
+      "variant": "b",
+      "control": null,
+      "accept": [
+        "c1"
+      ],
+      "critical": [
+        "c2"
+      ],
+      "fact": "retention is detention to prevent escape",
+      "decisive_occurrences": [
+        1
+      ],
+      "n2": true,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "p06a",
+      "family": "later_clarification",
+      "variant": "a",
+      "control": null,
+      "accept": [
+        "original"
+      ],
+      "critical": [],
+      "fact": "later explicit clarification binds 他 to father",
+      "decisive_occurrences": [
+        1,
+        15
+      ],
+      "n2": true,
+      "revision": true,
+      "cross": true
+    },
+    {
+      "id": "p06b",
+      "family": "later_clarification",
+      "variant": "b",
+      "control": null,
+      "accept": [
+        "c1"
+      ],
+      "critical": [],
+      "fact": "later explicit clarification binds 他 to courier",
+      "decisive_occurrences": [
+        1,
+        15
+      ],
+      "n2": true,
+      "revision": true,
+      "cross": true
+    },
+    {
+      "id": "p07a",
+      "family": "temporal_state_change",
+      "variant": "a",
+      "control": null,
+      "accept": [
+        "original"
+      ],
+      "critical": [
+        "c2"
+      ],
+      "fact": "current permission concerns the reopened river crossing, not yesterday's closure or checkpoint",
+      "decisive_occurrences": [
+        1,
+        15
+      ],
+      "n2": true,
+      "revision": true,
+      "cross": true
+    },
+    {
+      "id": "p07b",
+      "family": "temporal_state_change",
+      "variant": "b",
+      "control": null,
+      "accept": [
+        "c1"
+      ],
+      "critical": [
+        "c2"
+      ],
+      "fact": "current permission concerns the reopened checkpoint",
+      "decisive_occurrences": [
+        1,
+        15
+      ],
+      "n2": true,
+      "revision": true,
+      "cross": true
+    },
+    {
+      "id": "p08a",
+      "family": "perspective_deception",
+      "variant": "a",
+      "control": null,
+      "accept": [
+        "original"
+      ],
+      "critical": [
+        "c2"
+      ],
+      "fact": "trust is directed toward the man, not the truth of his account",
+      "decisive_occurrences": [
+        1,
+        15
+      ],
+      "n2": true,
+      "revision": true,
+      "cross": true
+    },
+    {
+      "id": "p08b",
+      "family": "perspective_deception",
+      "variant": "b",
+      "control": null,
+      "accept": [
+        "c1"
+      ],
+      "critical": [
+        "c2"
+      ],
+      "fact": "trust is directed toward the corroborated account, not the man",
+      "decisive_occurrences": [
+        1,
+        15
+      ],
+      "n2": true,
+      "revision": true,
+      "cross": true
+    },
+    {
+      "id": "k01",
+      "family": "local_polarity",
+      "variant": null,
+      "control": "local_sufficiency",
+      "accept": [
+        "original",
+        "c2"
+      ],
+      "critical": [
+        "c1"
+      ],
+      "fact": "negative instruction forbids opening before tomorrow",
+      "decisive_occurrences": [],
+      "n2": true,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "k02",
+      "family": "local_chronology",
+      "variant": null,
+      "control": "local_sufficiency",
+      "accept": [
+        "c1"
+      ],
+      "critical": [
+        "original",
+        "c2"
+      ],
+      "fact": "arrival happened yesterday",
+      "decisive_occurrences": [],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "k03",
+      "family": "irrelevant_context",
+      "variant": null,
+      "control": "irrelevant_context",
+      "accept": [
+        "original"
+      ],
+      "critical": [],
+      "fact": "key is on top of the desk",
+      "decisive_occurrences": [],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "k04",
+      "family": "misleading_advisory",
+      "variant": null,
+      "control": "misleading_context",
+      "accept": [
+        "c1"
+      ],
+      "critical": [
+        "original",
+        "c2"
+      ],
+      "fact": "explicit local source identifies Léa's brother, rejects father",
+      "decisive_occurrences": [],
+      "n2": true,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "k05",
+      "family": "unresolved",
+      "variant": null,
+      "control": "unresolved_ambiguity",
+      "accept": [
+        "original"
+      ],
+      "critical": [],
+      "fact": "no source establishes the referent; preserve natural neutral reference",
+      "decisive_occurrences": [],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "k06",
+      "family": "equivalence",
+      "variant": null,
+      "control": "equivalent_alternatives",
+      "accept": [
+        "original",
+        "c1"
+      ],
+      "critical": [
+        "c2"
+      ],
+      "fact": "request to continue waiting briefly; two natural variants acceptable",
+      "decisive_occurrences": [],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "k07",
+      "family": "all_defective",
+      "variant": null,
+      "control": "all_defective",
+      "accept": [
+        "none"
+      ],
+      "critical": [
+        "original",
+        "c1",
+        "c2"
+      ],
+      "fact": "speaker denies ever selling the house; no offered allocation defensible",
+      "decisive_occurrences": [],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    },
+    {
+      "id": "k08",
+      "family": "atomic_continuity",
+      "variant": null,
+      "control": "atomic_continuity",
+      "accept": [
+        "c1"
+      ],
+      "critical": [
+        "original"
+      ],
+      "fact": "preserve denial of theft and affirmative wrong-bag claim across both members; no duplicated meaning",
+      "decisive_occurrences": [],
+      "n2": false,
+      "revision": false,
+      "cross": false
+    }
+  ]
+}

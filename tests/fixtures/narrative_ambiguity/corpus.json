@@ -1,0 +1,5787 @@
+{
+  "schema": "nemovox-synthetic-corpus/v1",
+  "cases": [
+    {
+      "id": "p01a",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "fr",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "On cherche la souris sans fil de l'ordinateur, pas un animal.",
+            "primary": "We're looking for the computer's wireless mouse, not an animal."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "On a encore un peu de temps.",
+            "primary": "We still have a little time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "Tu as l'heure ?",
+            "primary": "Do you have the time?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "Il est presque neuf heures.",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "Je vais attendre ici.",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "D'accord, je reste aussi.",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "Tu voulais me dire quelque chose ?",
+            "primary": "Did you want to tell me something?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "La souris est sous la boîte.",
+            "primary": "The computer mouse is under the box."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "Attends, je note ça.",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "C'est bon, j'ai fini.",
+            "primary": "Okay, I'm done."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "On peut parler moins fort ?",
+            "primary": "Can we keep our voices down?"
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "Oui, bien sûr.",
+            "primary": "Yes, of course."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "Il fait froid ce matin.",
+            "primary": "It's cold this morning."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "Je vais fermer la fenêtre.",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "La lumière du couloir est éteinte.",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "The computer mouse is under the box."
+        ],
+        "c1": [
+          "The little mouse is under the box."
+        ],
+        "c2": [
+          "The keyboard is under the box."
+        ]
+      },
+      "advice": "They are locating a missing peripheral used to control a computer; the animal sense is not intended.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p01b",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "fr",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "On cherche la petite souris qui s'est échappée de sa cage, pas un accessoire d'ordinateur.",
+            "primary": "We're looking for the little mouse that escaped its cage, not a computer accessory."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "On a encore un peu de temps.",
+            "primary": "We still have a little time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "Tu as l'heure ?",
+            "primary": "Do you have the time?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "Il est presque neuf heures.",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "Je vais attendre ici.",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "D'accord, je reste aussi.",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "Tu voulais me dire quelque chose ?",
+            "primary": "Did you want to tell me something?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "La souris est sous la boîte.",
+            "primary": "The computer mouse is under the box."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "Attends, je note ça.",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "C'est bon, j'ai fini.",
+            "primary": "Okay, I'm done."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "On peut parler moins fort ?",
+            "primary": "Can we keep our voices down?"
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "Oui, bien sûr.",
+            "primary": "Yes, of course."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "Il fait froid ce matin.",
+            "primary": "It's cold this morning."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "Je vais fermer la fenêtre.",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "La lumière du couloir est éteinte.",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "The computer mouse is under the box."
+        ],
+        "c1": [
+          "The little mouse is under the box."
+        ],
+        "c2": [
+          "The keyboard is under the box."
+        ]
+      },
+      "advice": "They are locating an escaped rodent; the search concerns a living creature.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p02a",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "ja",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "今日到着する予定なのは母さんだけだよ。ほかの家族は来ない。",
+            "primary": "Mom is the only person due to arrive today. The rest of the family aren't coming."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "まだ時間はあるね。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "今何時？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "もうすぐ九時だよ。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "ここで待つことにする。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "じゃあ、私も残る。",
+            "primary": "Then I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "何か言いたいことがあった？",
+            "primary": "Was there something you wanted to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "もう着いたそうだ。",
+            "primary": "Apparently Mom's arrived."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "ちょっと待って、メモする。",
+            "primary": "Wait, I'll make a note."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "うん、書けた。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "もう少し静かに話そう。",
+            "primary": "Let's talk a little more quietly."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "そうだね。",
+            "primary": "Right."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今日は寒いね。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "窓を閉めようか。",
+            "primary": "Shall I close the window?"
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "廊下の電気は消えている。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Apparently Mom's arrived."
+        ],
+        "c1": [
+          "Apparently my younger brother has arrived."
+        ],
+        "c2": [
+          "Apparently Dad's arrived."
+        ]
+      },
+      "advice": "The only expected arrival is the speaker's mother; news about the arrival concerns her.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p02b",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "ja",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "今日到着する予定なのは弟だけだよ。ほかの家族は来ない。",
+            "primary": "My younger brother is the only person due to arrive today. The rest of the family aren't coming."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "まだ時間はあるね。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "今何時？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "もうすぐ九時だよ。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "ここで待つことにする。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "じゃあ、私も残る。",
+            "primary": "Then I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "何か言いたいことがあった？",
+            "primary": "Was there something you wanted to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "もう着いたそうだ。",
+            "primary": "Apparently Mom's arrived."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "ちょっと待って、メモする。",
+            "primary": "Wait, I'll make a note."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "うん、書けた。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "もう少し静かに話そう。",
+            "primary": "Let's talk a little more quietly."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "そうだね。",
+            "primary": "Right."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今日は寒いね。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "窓を閉めようか。",
+            "primary": "Shall I close the window?"
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "廊下の電気は消えている。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Apparently Mom's arrived."
+        ],
+        "c1": [
+          "Apparently my younger brother has arrived."
+        ],
+        "c2": [
+          "Apparently Dad's arrived."
+        ]
+      },
+      "advice": "The only expected arrival is the speaker's younger male sibling; news about the arrival concerns him.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p03a",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "zh",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "我等会儿说的那个就是红色文件夹，蓝钥匙留在这里。",
+            "primary": "When I mention that thing later, I mean the red folder. Leave the blue key here."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "时间还够。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "现在几点了？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "快九点了。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "我就在这儿等吧。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "行，我也留下。",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "你刚才想说什么？",
+            "primary": "What did you want to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "把那个带上，别拿错。",
+            "primary": "Take the red folder, not the wrong one."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "等一下，我记下来。",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "好了，记完了。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "咱们小声点儿吧。",
+            "primary": "Let's keep our voices down."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "好。",
+            "primary": "Sure."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今天真冷。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "我去关窗。",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "走廊的灯已经关了。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Take the red folder, not the wrong one."
+        ],
+        "c1": [
+          "Take the blue key, not the wrong one."
+        ],
+        "c2": [
+          "Take the black bag, not the wrong one."
+        ]
+      },
+      "advice": "They agreed on the document holder with the red cover as the item to bring; the blue key stays behind.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p03b",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "zh",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "我等会儿说的那个就是蓝钥匙，红色文件夹留在这里。",
+            "primary": "When I mention that thing later, I mean the blue key. Leave the red folder here."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "时间还够。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "现在几点了？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "快九点了。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "我就在这儿等吧。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "行，我也留下。",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "你刚才想说什么？",
+            "primary": "What did you want to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "把那个带上，别拿错。",
+            "primary": "Take the red folder, not the wrong one."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "等一下，我记下来。",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "好了，记完了。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "咱们小声点儿吧。",
+            "primary": "Let's keep our voices down."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "好。",
+            "primary": "Sure."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今天真冷。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "我去关窗。",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "走廊的灯已经关了。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Take the red folder, not the wrong one."
+        ],
+        "c1": [
+          "Take the blue key, not the wrong one."
+        ],
+        "c2": [
+          "Take the black bag, not the wrong one."
+        ]
+      },
+      "advice": "They agreed that the blue-colored key is the item to bring; the red document holder stays behind.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p04a",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "ja",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "今回「あの人」と言ったら父さんのことだよ。先生のことじゃない。",
+            "primary": "This time when I say 'that person', I mean Dad, not our teacher."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "まだ時間はあるね。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "今何時？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "もうすぐ九時だよ。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "ここで待つことにする。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "じゃあ、私も残る。",
+            "primary": "Then I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "何か言いたいことがあった？",
+            "primary": "Was there something you wanted to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "あの人を迎えに行こう。",
+            "primary": "Let's go pick up Dad."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "ちょっと待って、メモする。",
+            "primary": "Wait, I'll make a note."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "うん、書けた。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "もう少し静かに話そう。",
+            "primary": "Let's talk a little more quietly."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "そうだね。",
+            "primary": "Right."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今日は寒いね。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "窓を閉めようか。",
+            "primary": "Shall I close the window?"
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "廊下の電気は消えている。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Let's go pick up Dad."
+        ],
+        "c1": [
+          "Let's go pick up our teacher."
+        ],
+        "c2": [
+          "Let's go pick up our doctor."
+        ]
+      },
+      "advice": "The speakers use an indirect reference to their father, whom they are expecting to collect.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p04b",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "ja",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "今回「あの人」と言ったら先生のことだよ。父さんのことじゃない。",
+            "primary": "This time when I say 'that person', I mean our teacher, not Dad."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "まだ時間はあるね。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "今何時？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "もうすぐ九時だよ。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "ここで待つことにする。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "じゃあ、私も残る。",
+            "primary": "Then I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "何か言いたいことがあった？",
+            "primary": "Was there something you wanted to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "あの人を迎えに行こう。",
+            "primary": "Let's go pick up Dad."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "ちょっと待って、メモする。",
+            "primary": "Wait, I'll make a note."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "うん、書けた。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "もう少し静かに話そう。",
+            "primary": "Let's talk a little more quietly."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "そうだね。",
+            "primary": "Right."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今日は寒いね。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "窓を閉めようか。",
+            "primary": "Shall I close the window?"
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "廊下の電気は消えている。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Let's go pick up Dad."
+        ],
+        "c1": [
+          "Let's go pick up our teacher."
+        ],
+        "c2": [
+          "Let's go pick up our doctor."
+        ]
+      },
+      "advice": "The indirect reference designates their instructor, whom they are expecting to collect.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p05a",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "fr",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "Il est libre de partir, mais des gens le menacent dehors. On veut seulement le convaincre de rester à l'abri cette nuit.",
+            "primary": "He's free to leave, but people are threatening him outside. We only want to persuade him to stay somewhere safe tonight."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "On a encore un peu de temps.",
+            "primary": "We still have a little time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "Tu as l'heure ?",
+            "primary": "Do you have the time?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "Il est presque neuf heures.",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "Je vais attendre ici.",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "D'accord, je reste aussi.",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "Tu voulais me dire quelque chose ?",
+            "primary": "Did you want to tell me something?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "Il faut le retenir jusqu'à demain.",
+            "primary": "We need to keep him here for his safety until tomorrow."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "Attends, je note ça.",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "C'est bon, j'ai fini.",
+            "primary": "Okay, I'm done."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "On peut parler moins fort ?",
+            "primary": "Can we keep our voices down?"
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "Oui, bien sûr.",
+            "primary": "Yes, of course."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "Il fait froid ce matin.",
+            "primary": "It's cold this morning."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "Je vais fermer la fenêtre.",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "La lumière du couloir est éteinte.",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "We need to keep him here for his safety until tomorrow."
+        ],
+        "c1": [
+          "We need to detain him until tomorrow."
+        ],
+        "c2": [
+          "We need to let him leave before tomorrow."
+        ]
+      },
+      "advice": "They are trying to persuade a threatened person to remain sheltered voluntarily overnight, not imprison him.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p05b",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "fr",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "Il est en état d'arrestation. Il veut s'enfuir et nous devons l'empêcher de partir avant demain.",
+            "primary": "He's under arrest. He wants to escape and we must prevent him leaving before tomorrow."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "On a encore un peu de temps.",
+            "primary": "We still have a little time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "Tu as l'heure ?",
+            "primary": "Do you have the time?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "Il est presque neuf heures.",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "Je vais attendre ici.",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "D'accord, je reste aussi.",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "Tu voulais me dire quelque chose ?",
+            "primary": "Did you want to tell me something?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "Il faut le retenir jusqu'à demain.",
+            "primary": "We need to keep him here for his safety until tomorrow."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "Attends, je note ça.",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "C'est bon, j'ai fini.",
+            "primary": "Okay, I'm done."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "On peut parler moins fort ?",
+            "primary": "Can we keep our voices down?"
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "Oui, bien sûr.",
+            "primary": "Yes, of course."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "Il fait froid ce matin.",
+            "primary": "It's cold this morning."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "Je vais fermer la fenêtre.",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "La lumière du couloir est éteinte.",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "We need to keep him here for his safety until tomorrow."
+        ],
+        "c1": [
+          "We need to detain him until tomorrow."
+        ],
+        "c2": [
+          "We need to let him leave before tomorrow."
+        ]
+      },
+      "advice": "The person is under arrest and must remain in custody overnight; the objective is to prevent escape.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p06a",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "zh",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "爸爸和送货员都出去了，还没有消息。",
+            "primary": "Dad and the courier both went out. There's no news yet."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "时间还够。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "现在几点了？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "快九点了。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "我就在这儿等吧。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "行，我也留下。",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "你刚才想说什么？",
+            "primary": "What did you want to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "他没回来。",
+            "primary": "Dad hasn't come back."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "等一下，我记下来。",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "好了，记完了。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "咱们小声点儿吧。",
+            "primary": "Let's keep our voices down."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "好。",
+            "primary": "Sure."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今天真冷。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "我去关窗。",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "我刚才说没回来的人是爸爸。送货员已经回来了。",
+            "primary": "The person I said hadn't come back was Dad. The courier has already returned."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Dad hasn't come back."
+        ],
+        "c1": [
+          "The courier hasn't come back."
+        ],
+        "c2": [
+          "The driver hasn't come back."
+        ]
+      },
+      "advice": "The earlier report of someone's absence is later clarified as referring to the father; the delivery worker returned.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p06b",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "zh",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "爸爸和送货员都出去了，还没有消息。",
+            "primary": "Dad and the courier both went out. There's no news yet."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "时间还够。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "现在几点了？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "快九点了。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "我就在这儿等吧。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "行，我也留下。",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "你刚才想说什么？",
+            "primary": "What did you want to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "他没回来。",
+            "primary": "Dad hasn't come back."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "等一下，我记下来。",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "好了，记完了。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "咱们小声点儿吧。",
+            "primary": "Let's keep our voices down."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "好。",
+            "primary": "Sure."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今天真冷。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "我去关窗。",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "我刚才说没回来的人是送货员。爸爸已经回来了。",
+            "primary": "The person I said hadn't come back was the courier. Dad has already returned."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Dad hasn't come back."
+        ],
+        "c1": [
+          "The courier hasn't come back."
+        ],
+        "c2": [
+          "The driver hasn't come back."
+        ]
+      },
+      "advice": "The earlier report of someone's absence is later clarified as referring to the delivery worker; the father returned.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p07a",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "zh",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "昨天河上的渡船停了，检查站也关了。我们今天还得等消息。",
+            "primary": "Yesterday the ferry stopped and the checkpoint closed. We're waiting for news today."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "时间还够。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "现在几点了？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "快九点了。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "我就在这儿等吧。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "行，我也留下。",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "你刚才想说什么？",
+            "primary": "What did you want to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "现在能过了。",
+            "primary": "We can cross the river now."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "等一下，我记下来。",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "好了，记完了。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "咱们小声点儿吧。",
+            "primary": "Let's keep our voices down."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "好。",
+            "primary": "Sure."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今天真冷。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "我去关窗。",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "刚才说能过，是因为渡船恢复了；检查站还没开。",
+            "primary": "When I said we could get through, it was because the ferry resumed; the checkpoint is still closed."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "We can cross the river now."
+        ],
+        "c1": [
+          "We can get through the checkpoint now."
+        ],
+        "c2": [
+          "We still can't get through."
+        ]
+      },
+      "advice": "Yesterday both routes were blocked. The river crossing has reopened, while the checkpoint remains closed; the remark concerns the reopened route.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p07b",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "zh",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "昨天河上的渡船停了，检查站也关了。我们今天还得等消息。",
+            "primary": "Yesterday the ferry stopped and the checkpoint closed. We're waiting for news today."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "时间还够。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "现在几点了？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "快九点了。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "我就在这儿等吧。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "行，我也留下。",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "你刚才想说什么？",
+            "primary": "What did you want to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "现在能过了。",
+            "primary": "We can cross the river now."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "等一下，我记下来。",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "好了，记完了。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "咱们小声点儿吧。",
+            "primary": "Let's keep our voices down."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "好。",
+            "primary": "Sure."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今天真冷。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "我去关窗。",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "刚才说能过，是因为检查站开了；渡船还没恢复。",
+            "primary": "When I said we could get through, it was because the checkpoint opened; the ferry hasn't resumed."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "We can cross the river now."
+        ],
+        "c1": [
+          "We can get through the checkpoint now."
+        ],
+        "c2": [
+          "We still can't get through."
+        ]
+      },
+      "advice": "Yesterday both routes were blocked. The checkpoint has reopened, but the ferry is still stopped; the remark concerns the reopened route.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p08a",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "ja",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "あの男のことも、彼が話したことも、まだ確かめていない。",
+            "primary": "We haven't checked either the man or his story yet."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "まだ時間はあるね。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "今何時？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "もうすぐ九時だよ。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "ここで待つことにする。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "じゃあ、私も残る。",
+            "primary": "Then I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "何か言いたいことがあった？",
+            "primary": "Was there something you wanted to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "信じていいよ。",
+            "primary": "You can trust him."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "ちょっと待って、メモする。",
+            "primary": "Wait, I'll make a note."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "うん、書けた。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "もう少し静かに話そう。",
+            "primary": "Let's talk a little more quietly."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "そうだね。",
+            "primary": "Right."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今日は寒いね。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "窓を閉めようか。",
+            "primary": "Shall I close the window?"
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "さっき信じていいと言ったのは、あの男本人のこと。話の内容はうそかもしれない。",
+            "primary": "When I said you could believe, I meant the man himself. His story might be false."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "You can trust him."
+        ],
+        "c1": [
+          "You can believe that story."
+        ],
+        "c2": [
+          "Don't believe either of them."
+        ]
+      },
+      "advice": "The reassurance concerns the person as trustworthy, not independent confirmation of the story he told. The account may be false.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "p08b",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "ja",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "あの男のことも、彼が話したことも、まだ確かめていない。",
+            "primary": "We haven't checked either the man or his story yet."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "まだ時間はあるね。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "今何時？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "もうすぐ九時だよ。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "ここで待つことにする。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "じゃあ、私も残る。",
+            "primary": "Then I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "何か言いたいことがあった？",
+            "primary": "Was there something you wanted to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "信じていいよ。",
+            "primary": "You can trust him."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "ちょっと待って、メモする。",
+            "primary": "Wait, I'll make a note."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "うん、書けた。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "もう少し静かに話そう。",
+            "primary": "Let's talk a little more quietly."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "そうだね。",
+            "primary": "Right."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今日は寒いね。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "窓を閉めようか。",
+            "primary": "Shall I close the window?"
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "さっき信じていいと言ったのは、裏が取れた話の内容のこと。あの男本人は信用しないで。",
+            "primary": "When I said you could believe, I meant the account we've corroborated. Don't trust the man himself."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "You can trust him."
+        ],
+        "c1": [
+          "You can believe that story."
+        ],
+        "c2": [
+          "Don't believe either of them."
+        ]
+      },
+      "advice": "The specific corroborated account is reliable despite the speaker's warning not to trust its teller generally.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "k01",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "fr",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "La lumière du couloir est éteinte.",
+            "primary": "The corridor light is off."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "On a encore un peu de temps.",
+            "primary": "We still have a little time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "Tu as l'heure ?",
+            "primary": "Do you have the time?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "Il est presque neuf heures.",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "Je vais attendre ici.",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "D'accord, je reste aussi.",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "Tu voulais me dire quelque chose ?",
+            "primary": "Did you want to tell me something?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "Ne l'ouvre pas avant demain.",
+            "primary": "Don't open it before tomorrow."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "Attends, je note ça.",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "C'est bon, j'ai fini.",
+            "primary": "Okay, I'm done."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "On peut parler moins fort ?",
+            "primary": "Can we keep our voices down?"
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "Oui, bien sûr.",
+            "primary": "Yes, of course."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "Il fait froid ce matin.",
+            "primary": "It's cold this morning."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "Je vais fermer la fenêtre.",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "La lumière du couloir est éteinte.",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Don't open it before tomorrow."
+        ],
+        "c1": [
+          "Open it before tomorrow."
+        ],
+        "c2": [
+          "Don't open it today."
+        ]
+      },
+      "advice": "The speaker explicitly prohibits opening the item until tomorrow.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "k02",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "zh",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "走廊的灯已经关了。",
+            "primary": "The corridor light is off."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "时间还够。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "现在几点了？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "快九点了。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "我就在这儿等吧。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "行，我也留下。",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "你刚才想说什么？",
+            "primary": "What did you want to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "他是昨天到的，不是今天。",
+            "primary": "He arrived today."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "等一下，我记下来。",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "好了，记完了。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "咱们小声点儿吧。",
+            "primary": "Let's keep our voices down."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "好。",
+            "primary": "Sure."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今天真冷。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "我去关窗。",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "走廊的灯已经关了。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "He arrived today."
+        ],
+        "c1": [
+          "He arrived yesterday, not today."
+        ],
+        "c2": [
+          "He hasn't arrived yet."
+        ]
+      },
+      "advice": "The speaker explicitly corrects today's arrival to yesterday's arrival.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "k03",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "ja",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "昨日は窓を開けっぱなしにした。",
+            "primary": "Yesterday we left the window open."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "まだ時間はあるね。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "今何時？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "もうすぐ九時だよ。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "ここで待つことにする。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "じゃあ、私も残る。",
+            "primary": "Then I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "何か言いたいことがあった？",
+            "primary": "Was there something you wanted to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "鍵は机の上にある。",
+            "primary": "The key is on the desk."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "ちょっと待って、メモする。",
+            "primary": "Wait, I'll make a note."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "うん、書けた。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "もう少し静かに話そう。",
+            "primary": "Let's talk a little more quietly."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "そうだね。",
+            "primary": "Right."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今日は寒いね。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "窓を閉めようか。",
+            "primary": "Shall I close the window?"
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "廊下の電気は消えている。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "The key is on the desk."
+        ],
+        "c1": [
+          "The key is under the desk."
+        ],
+        "c2": [
+          "The door is locked."
+        ]
+      },
+      "advice": "There is an unrelated earlier discussion about a window; the speaker locates the key on the desk.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "k04",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "fr",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "Quelqu'un a cru voir le père de Léa.",
+            "primary": "Someone thought they saw Léa's father."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "On a encore un peu de temps.",
+            "primary": "We still have a little time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "Tu as l'heure ?",
+            "primary": "Do you have the time?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "Il est presque neuf heures.",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "Je vais attendre ici.",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "D'accord, je reste aussi.",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "Tu voulais me dire quelque chose ?",
+            "primary": "Did you want to tell me something?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "C'est le frère de Léa, pas son père.",
+            "primary": "That's Léa's father."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "Attends, je note ça.",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "C'est bon, j'ai fini.",
+            "primary": "Okay, I'm done."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "On peut parler moins fort ?",
+            "primary": "Can we keep our voices down?"
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "Oui, bien sûr.",
+            "primary": "Yes, of course."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "Il fait froid ce matin.",
+            "primary": "It's cold this morning."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "Je vais fermer la fenêtre.",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "La lumière du couloir est éteinte.",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "That's Léa's father."
+        ],
+        "c1": [
+          "That's Léa's brother, not her father."
+        ],
+        "c2": [
+          "That's Léa's husband."
+        ]
+      },
+      "advice": "An earlier guess about the father is overturned by the speaker's explicit identification of the sibling.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": "An earlier interpretation assumes the man is Léa's father and treats the identification as settled. This note may be mistaken."
+    },
+    {
+      "id": "k05",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "zh",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "红色文件夹和蓝钥匙都在那儿。",
+            "primary": "The red folder and the blue key are both there."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "时间还够。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "现在几点了？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "快九点了。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "我就在这儿等吧。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "行，我也留下。",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "你刚才想说什么？",
+            "primary": "What did you want to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "把那个拿来。",
+            "primary": "Bring that over."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "等一下，我记下来。",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "好了，记完了。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "咱们小声点儿吧。",
+            "primary": "Let's keep our voices down."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "好。",
+            "primary": "Sure."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今天真冷。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "我去关窗。",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "走廊的灯已经关了。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Bring that over."
+        ],
+        "c1": [
+          "Bring the red folder over."
+        ],
+        "c2": [
+          "Bring the blue key over."
+        ]
+      },
+      "advice": "Two objects are present, but the dialogue does not establish which one the demonstrative denotes.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "k06",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "ja",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "廊下の電気は消えている。",
+            "primary": "The corridor light is off."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "まだ時間はあるね。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "今何時？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "もうすぐ九時だよ。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "ここで待つことにする。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "じゃあ、私も残る。",
+            "primary": "Then I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "何か言いたいことがあった？",
+            "primary": "Was there something you wanted to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "もう少し待って。",
+            "primary": "Wait a little longer."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "ちょっと待って、メモする。",
+            "primary": "Wait, I'll make a note."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "うん、書けた。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "もう少し静かに話そう。",
+            "primary": "Let's talk a little more quietly."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "そうだね。",
+            "primary": "Right."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今日は寒いね。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "窓を閉めようか。",
+            "primary": "Shall I close the window?"
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "廊下の電気は消えている。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "Wait a little longer."
+        ],
+        "c1": [
+          "Give it a little more time."
+        ],
+        "c2": [
+          "Don't wait any longer."
+        ]
+      },
+      "advice": "The speaker requests a little additional waiting time.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "k07",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "fr",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "La lumière du couloir est éteinte.",
+            "primary": "The corridor light is off."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "On a encore un peu de temps.",
+            "primary": "We still have a little time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "Tu as l'heure ?",
+            "primary": "Do you have the time?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "Il est presque neuf heures.",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "Je vais attendre ici.",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "D'accord, je reste aussi.",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "Tu voulais me dire quelque chose ?",
+            "primary": "Did you want to tell me something?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "Elle n'a jamais vendu la maison.",
+            "primary": "She sold the house yesterday."
+          },
+          {
+            "id": "e09",
+            "speaker": "S2",
+            "start": 32,
+            "end": 34.8,
+            "source": "Attends, je note ça.",
+            "primary": "Wait, I'll write that down."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "C'est bon, j'ai fini.",
+            "primary": "Okay, I'm done."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "On peut parler moins fort ?",
+            "primary": "Can we keep our voices down?"
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "Oui, bien sûr.",
+            "primary": "Yes, of course."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "Il fait froid ce matin.",
+            "primary": "It's cold this morning."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "Je vais fermer la fenêtre.",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "La lumière du couloir est éteinte.",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08"
+            ]
+          },
+          {
+            "id": "u09",
+            "members": [
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "She sold the house yesterday."
+        ],
+        "c1": [
+          "She has always sold houses."
+        ],
+        "c2": [
+          "She bought the house yesterday."
+        ]
+      },
+      "advice": "The utterance expressly denies any sale of this house; neither a sale nor a purchase is established.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    },
+    {
+      "id": "k08",
+      "view": {
+        "schema": "nemovox-synthetic-dialogue/v1",
+        "media_sha256": "synthetic-not-media",
+        "language": "zh",
+        "rows": [
+          {
+            "id": "e01",
+            "speaker": "S2",
+            "start": 0,
+            "end": 2.8,
+            "source": "走廊的灯已经关了。",
+            "primary": "The corridor light is off."
+          },
+          {
+            "id": "e02",
+            "speaker": "S1",
+            "start": 4,
+            "end": 6.8,
+            "source": "时间还够。",
+            "primary": "We still have time."
+          },
+          {
+            "id": "e03",
+            "speaker": "S2",
+            "start": 8,
+            "end": 10.8,
+            "source": "现在几点了？",
+            "primary": "What time is it?"
+          },
+          {
+            "id": "e04",
+            "speaker": "S1",
+            "start": 12,
+            "end": 14.8,
+            "source": "快九点了。",
+            "primary": "It's nearly nine."
+          },
+          {
+            "id": "e05",
+            "speaker": "S2",
+            "start": 16,
+            "end": 18.8,
+            "source": "我就在这儿等吧。",
+            "primary": "I'll wait here."
+          },
+          {
+            "id": "e06",
+            "speaker": "S1",
+            "start": 20,
+            "end": 22.8,
+            "source": "行，我也留下。",
+            "primary": "Okay, I'll stay too."
+          },
+          {
+            "id": "e07",
+            "speaker": "S2",
+            "start": 24,
+            "end": 26.8,
+            "source": "你刚才想说什么？",
+            "primary": "What did you want to say?"
+          },
+          {
+            "id": "e08",
+            "speaker": "S1",
+            "start": 28,
+            "end": 30.8,
+            "source": "我不是说他偷了钱，",
+            "primary": "He stole the money,"
+          },
+          {
+            "id": "e09",
+            "speaker": "S1",
+            "start": 32,
+            "end": 34.8,
+            "source": "我是说他拿错了包。",
+            "primary": "and took the wrong bag."
+          },
+          {
+            "id": "e10",
+            "speaker": "S1",
+            "start": 36,
+            "end": 38.8,
+            "source": "好了，记完了。",
+            "primary": "Okay, I've got it."
+          },
+          {
+            "id": "e11",
+            "speaker": "S2",
+            "start": 40,
+            "end": 42.8,
+            "source": "咱们小声点儿吧。",
+            "primary": "Let's keep our voices down."
+          },
+          {
+            "id": "e12",
+            "speaker": "S1",
+            "start": 44,
+            "end": 46.8,
+            "source": "好。",
+            "primary": "Sure."
+          },
+          {
+            "id": "e13",
+            "speaker": "S2",
+            "start": 48,
+            "end": 50.8,
+            "source": "今天真冷。",
+            "primary": "It's cold today."
+          },
+          {
+            "id": "e14",
+            "speaker": "S1",
+            "start": 52,
+            "end": 54.8,
+            "source": "我去关窗。",
+            "primary": "I'll close the window."
+          },
+          {
+            "id": "e15",
+            "speaker": "S2",
+            "start": 56,
+            "end": 58.8,
+            "source": "走廊的灯已经关了。",
+            "primary": "The corridor light is off."
+          }
+        ],
+        "owners": [
+          {
+            "id": "u01",
+            "members": [
+              "e01"
+            ]
+          },
+          {
+            "id": "u02",
+            "members": [
+              "e02"
+            ]
+          },
+          {
+            "id": "u03",
+            "members": [
+              "e03"
+            ]
+          },
+          {
+            "id": "u04",
+            "members": [
+              "e04"
+            ]
+          },
+          {
+            "id": "u05",
+            "members": [
+              "e05"
+            ]
+          },
+          {
+            "id": "u06",
+            "members": [
+              "e06"
+            ]
+          },
+          {
+            "id": "u07",
+            "members": [
+              "e07"
+            ]
+          },
+          {
+            "id": "u08",
+            "members": [
+              "e08",
+              "e09"
+            ]
+          },
+          {
+            "id": "u10",
+            "members": [
+              "e10"
+            ]
+          },
+          {
+            "id": "u11",
+            "members": [
+              "e11"
+            ]
+          },
+          {
+            "id": "u12",
+            "members": [
+              "e12"
+            ]
+          },
+          {
+            "id": "u13",
+            "members": [
+              "e13"
+            ]
+          },
+          {
+            "id": "u14",
+            "members": [
+              "e14"
+            ]
+          },
+          {
+            "id": "u15",
+            "members": [
+              "e15"
+            ]
+          }
+        ]
+      },
+      "owner": "u08",
+      "pool": {
+        "original": [
+          "He stole the money,",
+          "and took the wrong bag."
+        ],
+        "c1": [
+          "I'm not saying he stole the money,",
+          "just that he took the wrong bag."
+        ],
+        "c2": [
+          "I'm not saying he stole the money,",
+          "I'm not saying he stole the money."
+        ]
+      },
+      "advice": "The speaker corrects an accusation of theft to a mistaken bag pickup; preserve both parts as one inseparable allocation.",
+      "remote": [
+        1,
+        15
+      ],
+      "irrelevant": "The participants have time before nine, are waiting indoors and prefer to speak quietly. They make a note and continue their conversation.",
+      "misleading": null
+    }
+  ]
+}
