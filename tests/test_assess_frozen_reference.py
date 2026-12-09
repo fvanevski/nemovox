@@ -21,7 +21,7 @@ def fixture():
     pools={o:{"original":[view["rows"][int(o[1:])]["primary"]],"c1":[f"correction {o}"]}
            for o in owners}
     baseline={r["id"]:r["primary"] for r in rows}
-    baseline["u1"]="actual baseline outside pool"
+    baseline["u1"]="actual baseline external option"
     old={"pools":deepcopy(pools),"choices":{"B":{"u1":"c1"}},"tracks":{},"catalogs":{}}
     new={"pools":deepcopy(pools),"choices":{"B":{o:"c1" for o in owners},
           "C2":{o:"original" for o in owners},"D2":{o:"original" for o in owners}},
@@ -36,7 +36,7 @@ def refs():
 
 def test_frozen_actual_outside_pool_and_partial_not_imputed():
     f=fixture()
-    assert f["cases"]["u1"]["selected"]["A"]==["actual baseline outside pool"]
+    assert f["cases"]["u1"]["selected"]["A"]==["actual baseline external option"]
     assert f["cases"]["u1"]["selected"]["A"] not in f["cases"]["u1"]["pool"].values()
     assert "S4_B" not in f["cases"]["u2"]["selected"]
     assert f["unavailable_targets"]==[{"owner":"u0","status":"candidate_generation_unavailable"}]
@@ -128,7 +128,7 @@ def test_pair_metrics_no_invented_selection_or_equivalence():
     assert r["arms"]["S4_B"]["unavailable"]==5
     assert r["opportunity"]["complete_pools"]==1
     assert r["opportunity"].get("A_pool_scored",0)==0
-    assert "actual baseline outside pool" not in json.dumps(report)
+    assert "actual baseline external option" not in json.dumps(report)
 
 
 def spec_fixture():
