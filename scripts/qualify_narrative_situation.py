@@ -25,6 +25,7 @@ from scripts import narrative_situation as n,staged_narrative_review as s
 from scripts import qualify_staged_narrative as q,reference_qc as qc
 from scripts.qualify_narrative_context import cost_receipt
 from scripts.semantic_evidence import admit_source
+from scripts.staged_narrative_evidence import DIMENSIONS,GRADES
 
 HISTORICAL_SOURCE="65b58c5e211575a4d6b1e3cd86e169197260523c"
 HISTORICAL_ARCHIVE="f654b3d09017dba114cd8f966ec4eecaf483b22efef8638e37b19712286f8cd5"
@@ -216,6 +217,19 @@ def verify_receipt(req,reply,receipt,expected,stage):
               "Native wire/controls mismatch")
 
 
+class CapacityAdmissionError(ValueError):
+    def __init__(self,req,proxy,limit):
+        super().__init__("Prospective text context capacity admission failed")
+        self.proof={"status":"CONTEXT_CAPACITY_BLOCKED","request_sha256":digest(req),
+                    "wire_proxy":proxy,"completion_cap":req["max_tokens"],"context_limit":limit}
+
+
+def admit_capacity(req,limit):
+    proxy=len(wire(req))+8192
+    if proxy+req["max_tokens"]>limit:
+        raise CapacityAdmissionError(req,proxy,limit)
+
+
 class Caller:
     def __init__(self,client,root,limit):
         self.client=client
@@ -230,8 +244,7 @@ class Caller:
         name=f"{len(self.receipts):03d}-{stage}"
         req=request(stage,prompt,payload,schema,budget)
         # Same conservative text-wire proxy as canonical native client.
-        s.require(len(wire(req))+8192+req["max_tokens"]<=self.context_limit,
-                  "Declared context capacity admission failed")
+        admit_capacity(req,self.context_limit)
         qc.write_new(self.root/(name+".intent.json"),req)
         started=time.monotonic()
         reply=self.client.complete(**req)
@@ -254,13 +267,16 @@ class Replay:
         self.root=Path(root)
         self.limit=limit
         self.receipts=[]
+        self.context_limit=qc.read(self.root/"runtime.json")["receipt"]["declared_context_limit"]
     def __call__(self,stage,prompt,payload,schema,budget=1024):
         s.require(len(self.receipts)<self.limit,"Replay exceeded prospective cap")
+        expected=request(stage,prompt,payload,schema,budget)
+        admit_capacity(expected,self.context_limit)
         name=f"{len(self.receipts):03d}-{stage}"
         req=qc.read(self.root/(name+".intent.json"))
         reply=qc.read(self.root/(name+".response.json"))
         receipt=qc.read(self.root/(name+".receipt.json"))
-        verify_receipt(req,reply,receipt,request(stage,prompt,payload,schema,budget),stage)
+        verify_receipt(req,reply,receipt,expected,stage)
         s.require(receipt["native"]["response_id"] not in
                   {v["native"]["response_id"] for v in self.receipts},"Duplicate replay response")
         self.receipts.append(receipt)
@@ -278,7 +294,13 @@ class Replay:
 def safe_stage(call,failures,stage,prompt,payload,schema,parse,budget=1024):
     # Only typed semantic response rejection after actual terminal proof is
     # an ordinary partial outcome. Adapter/identity/transport bugs propagate.
-    reply=call(stage,prompt,payload,schema,budget=budget)
+    try:
+        reply=call(stage,prompt,payload,schema,budget=budget)
+    except CapacityAdmissionError as exc:
+        # This is a deterministic pre-request guard, not an ambiguous
+        # provider attempt. No physical request or journal intent occurred.
+        failures[stage]=exc.proof
+        return None
     try:
         return parse(reply)
     except s.ModelResponseError as exc:
@@ -368,7 +390,7 @@ def execute(call,view,rows,windows,baseline_track,*,reverse_order=False):
     choices={a:{o:v["choice"] for o,v in rs.items()} for a,rs in rankings.items()}
     tracks={"A":deepcopy(baseline_track)}
     for arm in n.SELECTORS:
-        if set(choices[arm])==expected:
+        if set(choices[arm])==expected and (arm=="B" or "N"+arm[1:] in cats):
             tracks[arm]=s.track(view,pools,choices[arm])
     smoothing={}
     for j in range(1,4):
@@ -434,6 +456,9 @@ def costs(result,baseline,receipts):
 def assessment_package(view,result,identity):
     questions,mapping=q.blind_package(view,result,identity)
     questions["scope"]="exposed_development_complete_tracks_only"
+    questions["scale"]=list(GRADES)
+    questions["rating_dimensions"]=[*DIMENSIONS,"overall"]
+    questions["assess_owners"]=list(result["pools"])
     questions["instruction"]+=(" A defensible, coherent rendering need not uniquely reproduce source wording. "
                                 "Do not penalize plausible interpretations solely for differing from another plausible account.")
     # Include partial individual allocations in a separate diagnostic set,
@@ -457,6 +482,7 @@ def assessment_package(view,result,identity):
     intrinsic={"observation_sha256":identity,"source":n.ledger(view),"catalogs":catalogs,
                "rubric":["internal_coherence","boundary_appropriateness","long_range_context",
                          "inferential_calibration","decision_relevance","unsupported_inference"],
+               "scale":list(GRADES),
                "instruction":"Assess against source dialogue, not independent sensory truth. Reasonable inference "
                              "is valuable. Identify consequential errors, uncertainty, boundary defects and "
                              "context useful for subtitle interpretation. Do not see arm identity or model reasons."}
@@ -657,10 +683,112 @@ def controls(args):
     return 0 if result["status"]=="COMPLETE" else EXIT_PARTIAL
 
 
+def paired_grades(before,after):
+    result=Counter()
+    for a,b in zip(before,after,strict=True):
+        if "uncertain" in (a,b):
+            result["uncertain"]+=1
+            continue
+        diff=GRADES.index(b)-GRADES.index(a)
+        result["improved" if diff<0 else "regressed" if diff>0 else "equivalent"]+=1
+        if diff and (a in GRADES[2:4] or b in GRADES[2:4]):
+            result["material_gain" if diff<0 else "material_regression"]+=1
+        if b=="critical_defect" and a!="critical_defect":
+            result["new_critical"]+=1
+    return dict(result)
+
+
+def attestation(ratings,questions):
+    s.require(ratings.get("questions_sha256")==digest(questions) and
+              ratings.get("assessor_kind")=="independent_human" and
+              ratings.get("source_and_english_competence") is True and
+              ratings.get("blinded_to_arm_and_model_reasons") is True and
+              s.bounded_text(ratings.get("assessor_id")),"Missing independent assessment attestation")
+
+
+def score_observation(seal,plan,packs,ratings,narrative_ratings=None):
+    """Score only separately supplied blinded human ratings, not model agreement.
+
+    Missing/partial arms are excluded from complete-track comparisons; no
+    imputed ratings or automatic promotion. This remains exposed development.
+    """
+    s.require(seal["plan_sha256"]==digest(plan) and seal["schema"]==n.SCHEMA,
+              "Assessment observation identity mismatch")
+    result=seal["result"]
+    expected=packages_for(plan["view"],result,digest(seal))
+    s.require(packs==expected,"Assessment package or mapping drift")
+    questions=packs["assessment-questions.json"]
+    mapping=packs["assessment-mapping.json"]
+    attestation(ratings,questions)
+    owners=set(result["pools"])
+    s.require(set(ratings["tracks"])==set(mapping["tracks"]),"Incomplete blinded track ratings")
+    by_arm={}
+    for key,grades in ratings["tracks"].items():
+        s.require(set(grades)==owners,"Incomplete track-owner ratings")
+        for item in grades.values():
+            s.require(set(item)==set(DIMENSIONS)|{"overall"} and
+                      all(v in GRADES for v in item.values()),"Invalid pragmatic grade")
+        by_arm[mapping["tracks"][key]]=grades
+    comparisons={}
+    for a,b in (("A","B"),("B","C1"),("B","C2"),("B","C3"),("C1","C2"),("C2","C3"),
+                ("C1","D1"),("C2","D2"),("C3","D3"),("A","D1"),("A","D2"),("A","D3")):
+        if a not in by_arm or b not in by_arm:
+            continue
+        common=sorted(owners if a=="A" or b.startswith("D") else
+                      {o for o in owners if len(result["pools"][o])>1})
+        comparisons[a+"_to_"+b]={"owners":len(common),"dimensions":{
+            dim:paired_grades([by_arm[a][o][dim] for o in common],
+                              [by_arm[b][o][dim] for o in common])
+            for dim in (*DIMENSIONS,"overall")}}
+    candidates=ratings["candidates"]
+    s.require(set(candidates)==set(mapping["candidates"]) and
+              all(v in GRADES for v in candidates.values()),"Incomplete candidate grades")
+    pools={o:{} for o in owners}
+    for k,identity in mapping["candidates"].items():
+        pools[identity["owner"]][identity["candidate"]]=candidates[k]
+    opportunity=Counter()
+    for owner,pool in pools.items():
+        if "uncertain" in pool.values():
+            opportunity["uncertain_pool"]+=1
+            continue
+        best=min(GRADES.index(v) for v in pool.values())
+        if best>=2:
+            opportunity["all_materially_defective"]+=1
+        if best<GRADES.index(pool["original"]):
+            opportunity["better_than_primary_available"]+=1
+        for arm,choices in result["choices"].items():
+            if owner in choices and GRADES.index(pool[choices[owner]])==best:
+                opportunity[arm+"_best_available"]+=1
+    intrinsic=None
+    if narrative_ratings is not None:
+        nq=packs["narrative-assessment-questions.json"]
+        nm=packs["narrative-assessment-mapping.json"]
+        attestation(narrative_ratings,nq)
+        s.require(set(narrative_ratings["catalogs"])==set(nm["catalogs"]),
+                  "Incomplete blinded narrative ratings")
+        intrinsic={}
+        dimensions=set(nq["rubric"])
+        for key,grades in narrative_ratings["catalogs"].items():
+            arm=nm["catalogs"][key]
+            units=result["catalogs"][arm]["units"]
+            s.require(set(grades)=={str(u["unit"]) for u in units},"Incomplete narrative unit ratings")
+            counts={d:Counter() for d in dimensions}
+            for u,g in grades.items():
+                s.require(set(g)==dimensions and all(v in GRADES for v in g.values()),
+                          "Invalid narrative unit grade")
+                for d,v in g.items():
+                    counts[d][v]+=1
+            intrinsic[arm]={"units":len(units),"dimensions":{d:dict(c) for d,c in counts.items()}}
+    return {"scope":"attested_blinded_exposed_development_not_promotion",
+            "observation_sha256":digest(seal),"comparisons":comparisons,
+            "candidate_opportunity":dict(opportunity),"intrinsic":intrinsic,
+            "authority":"attestation_requires_independent_central_adjudication"}
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="command",required=True)
-    for cmd in ("admit","run","project","controls","project-controls"):
+    for cmd in ("admit","run","project","controls","project-controls","score"):
         p=sub.add_parser(cmd)
         for key in ("source-root","expected-commit","output"):
             p.add_argument("--"+key,required=True)
@@ -671,8 +799,11 @@ def main(argv=None):
         if cmd in ("run","controls"):
             p.add_argument("--model-resources",required=True)
             p.add_argument("--confirm-live",action="store_true",required=True)
-        if cmd in ("project","project-controls"):
+        if cmd in ("project","project-controls","score"):
             p.add_argument("--run-root",required=True)
+        if cmd=="score":
+            p.add_argument("--ratings",required=True)
+            p.add_argument("--narrative-ratings")
     args=parser.parse_args(argv)
     admit_source(args.source_root,args.expected_commit)
     for m in (n,s,q,qc):
@@ -680,6 +811,15 @@ def main(argv=None):
                   "Wrong research import root")
     s.require(HISTORICAL_CALLS+len(ALIASES)*RECORDING_CAP+CONTROL_CAP<=CAMPAIGN_CAP,
               "Prospective campaign budget exceeded")
+    if args.command=="score":
+        root=Path(args.run_root)
+        seal=qc.read(root/"observation.json")
+        plan=qc.read(root/"plan.json")
+        names=packages_for(plan["view"],seal["result"],digest(seal))
+        packs={k:qc.read(root/k) for k in names}
+        qc.write_new(args.output,score_observation(seal,plan,packs,qc.read(args.ratings),
+              qc.read(args.narrative_ratings) if args.narrative_ratings else None))
+        return 0
     return controls(args) if args.command in ("controls","project-controls") else run_recording(args)
 
 
