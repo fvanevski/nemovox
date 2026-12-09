@@ -133,6 +133,7 @@ def parse(view, response):
 
 def acquire(client, progress, view, runtime):
     """One durable attempt per recording/config. Unknown outcomes never replay."""
+    runtime = deepcopy(runtime)
     messages = request(view)
     kwargs = {"max_tokens": CONTROLS.max_tokens, "temperature": 0.,
               "response_format": {"type": "json_schema", "schema": RESPONSE_SCHEMA},
