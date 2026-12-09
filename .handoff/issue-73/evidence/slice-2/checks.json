@@ -1,0 +1,96 @@
+{
+  "schema": "nemovox-73-s2-public-checks/v1",
+  "generated_at_utc": "2026-12-09T03:18:13Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "slice": 2,
+  "tested_source_commit": "1eb6d63c4fb7e2fdb7a99c3e592179c1ef83eae1",
+  "tested_source_tree": "9957670f759780684720c09675b14453748da43a",
+  "instruction_blob": "0db684f58d244804b9ab402bd90116fd29397417",
+  "control_main_commit": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "evidence_matrix": {
+    "E1_exact_source_verify_fallback_and_parity": {
+      "disposition": "FAIL",
+      "local_verify_fallback_only": true,
+      "github_actions_run": null,
+      "import_check": "PASS",
+      "compileall": "PASS",
+      "focused_pytest": "FAIL (20/21 passed, 1 failed: tests/test_narrative_context.py::test_canonical_native_catalog_integration_and_resume)",
+      "full_non_gpu_pytest": "FAIL (872/873 passed, 1 failed: tests/test_narrative_context.py::test_canonical_native_catalog_integration_and_resume)",
+      "frontend_verify": "PASS (npm ci --offline, 6 files / 16 vitest tests, tsc + vite build; host Node v26.14.0 vs workflow Node 22)",
+      "disabled_parity": "PASS (5/5 files byte-identical vs control main)",
+      "parity_file_sha256s": {
+        "requests.json": "3e6526be80f55c266f6512a227fc84d21e0981d97c9f9e916c025fde76cb2ba9",
+        "review.checkpoint.json": "c9227918a3b91a10f4561c33a328b119164aa3c6ddbda1c5c79524c0ede65255",
+        "selected.json": "95f01160dfb9405a6829fcbae0acbeadf43c2fe0c8a9060658718e465ceeb7ce",
+        "rendered.srt": "c0e646ddb3755d646c14e2a7f62c4bae690b19ff1fc3b2722e71cf4e06e5ff6a",
+        "rendered.ass": "5ca62f3c86200fd5f899316562318959d06a8741d95ed94ea45b78de3a4e3f0c"
+      },
+      "root_cause": "tests/test_narrative_context.py:158 KeyError: 'machine_translation' inside propose() causes status='completed_with_errors' and skips checkpoint write of a.json, triggering FileNotFoundError at line 166"
+    },
+    "E2_corpus_source_only_checks": {
+      "disposition": "PASS",
+      "qualification": "source_script_only_not_acoustic_fidelity_or_professional_origin",
+      "roster_sha256": "68f71cd937f8ff82bf6d5ed5e7091c2836a7c2e475d456cacbc5a00b9e4f7c7e",
+      "roster_canonical_digest": "069455b5a3c02bec6603f12f1f00ddf39a4df7d0aff985570bb1f31c27b8e74a",
+      "admission_projection_sha256": "63d464e05f892873d74604d0f3c5e9bc198e7dc0326f5f7f345aae008496cd52",
+      "source_projection_sha256": "5083a6524439c1d9d52b48f9ab9438a07052d683c2704a539f93c29df46a383e",
+      "source_checks_output_sha256": "2f2134f952b3a28b304f9a6e1978d5d5ab5a7c10a50836739029ead8599e4df8",
+      "counts": {
+        "source_script_checked": 6,
+        "sealed_no_content_access": 14
+      },
+      "compatible_script": 5,
+      "suspect_wrong_script": 1,
+      "suspect_aliases": [
+        "ja_dev_01"
+      ],
+      "protected_c10_holdouts_accessed": 0,
+      "ffprobe_sha256": "f9c4125fe6de309cc525521d04cebfd6d5b47edca0fc7544a0ccf9ed629017f4",
+      "ffmpeg_sha256": "6118646022257ecc1149758e4af1407308699f42545797d8412c1a5a5740a3fa"
+    },
+    "E3_native_synthetic": {
+      "disposition": "BLOCKED",
+      "status": "NOT_RUN",
+      "blocker": "Blocked by E1 T1 local Verify fallback failure"
+    },
+    "E4_frozen_natural_cohort_and_execution": {
+      "disposition": "BLOCKED",
+      "pre_live_freeze": "COMPLETED_PARTIAL_COHORT",
+      "live_execution": "NOT_RUN_BLOCKED_BY_T1",
+      "v6_checkpoints_evaluated": 15,
+      "eligible_pairs_by_language": {
+        "fr": 2,
+        "ja": 0,
+        "zh": 0
+      },
+      "selected_fr_checkpoint_sha256": "20ca2c611f1826ba4eeddd8faa7c846df13d225dd79efde66cd61d53b9c03654",
+      "selected_fr_contract_sha256": "ba7c73fbe5657d4bd8d93a7ef4def2b850166f02f394fd67f95b5221dceb1865",
+      "frozen_plans": {
+        "fr_full": {
+          "canonical_plan_sha256": "ab0d81b246acf6cecc6afbe66a51404135ee14150e377f920d309e056a59200a",
+          "batches": 1,
+          "owners": 7
+        },
+        "fr_bounded_1024": {
+          "canonical_plan_sha256": "6f9f74ce098c41d28cf8ff97f837af664a733bd888e334b38edb734536b16bce",
+          "batches": 1,
+          "owners": 7,
+          "same_owners_as_full": true
+        }
+      },
+      "ja_zh_gap": "No retained current v6 JA/ZH checkpoints have translated.contract.json"
+    },
+    "E5_isolated_qc": {
+      "disposition": "BLOCKED",
+      "unit_tests": "PASS",
+      "real_qc": "BLOCKED (no T4 seal.json due to T1 failure; primary professional reference count = 0; independent labels = 0)"
+    },
+    "E6_preservation": {
+      "disposition": "PASS"
+    },
+    "E7_privacy_integrity_and_friction": {
+      "disposition": "PASS"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "nemovox-73-s2-public-preservation/v1",
+  "generated_at_utc": "2026-12-09T03:18:13Z",
+  "owner_checkout_unchanged": true,
+  "control_main_unchanged": true,
+  "model_resources_local_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+  "model_resources_modified": false,
+  "live_inference_invoked": false,
+  "owned_services_mutated": false,
+  "external_services_mutated": false,
+  "pyannote_untouched": true,
+  "protected_c10_holdouts_untouched": true,
+  "historical_artifacts_preserved": true,
+  "source_or_test_edits_made": false
+}

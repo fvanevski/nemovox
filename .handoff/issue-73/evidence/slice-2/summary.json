@@ -1,0 +1,42 @@
+{
+  "schema": "nemovox-73-s2-public-summary/v1",
+  "generated_at_utc": "2026-12-09T03:18:13Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "slice": 2,
+  "overall_disposition": "FAIL",
+  "summary": "T1 local Verify fallback failed on 1/873 non-GPU tests (tests/test_narrative_context.py::test_canonical_native_catalog_integration_and_resume, KeyError:'machine_translation' at line 158), blocking T4 live synthetic and frozen A-D runs. Independent offline tasks completed: disabled parity PASS (5/5 byte-identical), frontend PASS, T2 corpus source-only checks PASS (5 compatible, 1 suspect_wrong_script ja_dev_01, 14 sealed, 9 C10 holdouts untouched), and T3 frozen FR full + bounded-1024 plans (JA=0, ZH=0 eligible v6 pairs).",
+  "separated_dispositions": {
+    "implementation_engineering_qualification": "FAIL (T1 test defect blocks live synthetic E3)",
+    "mechanism_evidence": "NOT_ESTABLISHED (T4 live A-D blocked by T1)",
+    "independent_quality_qualification": "BLOCKED (0 primary professional references, 0 independent labels, no T4 seal)",
+    "operational_default_promotion": "BLOCKED (not authorized; engineering and quality gates unmet)"
+  },
+  "evidence_matrix_dispositions": {
+    "E1": "FAIL",
+    "E2": "PASS",
+    "E3": "BLOCKED",
+    "E4": "BLOCKED",
+    "E5": "BLOCKED",
+    "E6": "PASS",
+    "E7": "PASS"
+  },
+  "source_identity": {
+    "tested_source_sha": "1eb6d63c4fb7e2fdb7a99c3e592179c1ef83eae1",
+    "starting_tree_identity": "9957670f759780684720c09675b14453748da43a",
+    "instruction_path": ".handoff/issue-73/slice-2.md",
+    "instruction_blob": "0db684f58d244804b9ab402bd90116fd29397417",
+    "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "prior_accepted_evidence_commits": [
+      "9534f49495582674aff7728a786a71d3bd7755a5",
+      "b544e4af18e59e7b84689a4092ef5ec33bd79854"
+    ]
+  },
+  "private_archive_commitment": {
+    "archive_filename": "nemovox-73-slice2-private-evidence.tar.gz",
+    "archive_bytes": 6140,
+    "archive_sha256": "3020eaa946b6e5e261b653190b5529c38895f12faf4507035635c819ae1f6e38",
+    "private_manifest_sha256": "29593463d71f9a55fa01a88afeb1320137809e57c6ae8e1f918bbd085d6a8008",
+    "status": "READY"
+  }
+}
