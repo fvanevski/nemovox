@@ -1,0 +1,50 @@
+{
+  "schema": "nemovox-73-slice3-continuation-public-summary/v1",
+  "generated_at_utc": "2026-12-09T05:53:23Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_3_CONTINUATION",
+  "terminal_disposition": "FAIL",
+  "summary": "C1 deterministic gates PASSED on exact head d46e0829a0b185345c5d9b94b3822c8cab538378 (exact single-byte blank-line fix and AST equivalence proved vs f9faa165240b95386f61f61eec47efe48dbcd5e2; git diff --check exit 0; import isolation, compileall, 20/20 focused, 893/893 backend non-GPU, and 88/88 Studio tests passed; no mechanical C1 lane needed). C2 reused prior E2 recovery and E3 frozen rec_04/rec_11 inputs with exact raw/canonical hashes and offline q.plan equivalence PASS. C3 runtime precheck matched prior fingerprint 0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598 and config SHA256 edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d. Live authored controls (E4) FAILED (exit 1) on call 3/4 (002-control-perturbed): s.rankings() raised ValueError('Invalid ranking') because owner u10 reason length was 632 chars (> MAX_TEXT=600) while selector_schema() sends unbounded {'type':'string'} without maxLength. All 3 executed physical calls produced clean terminal native receipts (stop_reason=end_turn) and runtime released cleanly (VRAM 1316 -> peak sampled 29003 -> 1316 MiB, 0 pending attempts); call 4 (control-smooth) was not executed and controls.json was not written. Diagnostic observation on completed control calls: oracle u10 selected 'original' (not 'c1'); u11 preserved explicit negation across all 3 calls. Per R4 gate, live natural runs (E5 rec_04/rec_11, 0 physical calls) and E6 assessment were stopped (BLOCKED) without patching source or rerunning. Returning to Central for schema/validator remediation.",
+  "separated_dispositions": {
+    "implementation_engineering_qualification": "FAIL_RUNTIME_SCHEMA_VALIDATOR_MISMATCH (C1 static/unit deterministic gates PASS; E4 live controls crashed on call 3/4 due to selector_schema unbounded string vs bounded_text MAX_TEXT=600 validator)",
+    "capability_and_elicitation_evidence": "PARTIAL_NEGATIVE_AND_INCOMPLETE (3/4 control calls executed with terminal receipts: local/oracle/perturbed all ranked 'original' first for u10 so oracle_selects_intended=false; explicit negation preserved on u11 in 3/3 calls; control-smooth NOT_RUN)",
+    "independent_quality_qualification": "BLOCKED (E5 natural runs blocked after E4 failure; 0 primary professional references and 0 independent human comparative labels)",
+    "cost_qualification": "PARTIAL_CONTROLS_ONLY (3/96 physical native requests: 3092 prompt tokens [2422 uncached, 670 cached], 4209 output tokens, 7.77s native wall; 0 natural recording calls)",
+    "promotion_and_research_direction": "BLOCKED_RETURN_TO_CENTRAL (align selector/stage JSON Schema maxLength or bounded_text MAX_TEXT limit and prompt contract in scripts/staged_narrative_review.py before resuming frozen Slice 3 natural cohort)"
+  },
+  "evidence_matrix_dispositions": {
+    "E1": "PASS",
+    "E2": "REUSED_PASS",
+    "E3": "REUSED_PASS",
+    "E4": "FAIL",
+    "E5": "BLOCKED",
+    "E6": "BLOCKED",
+    "E7": "PASS",
+    "E8": "PASS"
+  },
+  "source_identity": {
+    "original_starting_head_sha": "d46e0829a0b185345c5d9b94b3822c8cab538378",
+    "effective_head_sha": "d46e0829a0b185345c5d9b94b3822c8cab538378",
+    "starting_tree_identity": "eeeaaaa7f2794780eb791817a7ee860910b983b0",
+    "effective_tree_identity": "eeeaaaa7f2794780eb791817a7ee860910b983b0",
+    "mechanical_remediation_used": false,
+    "instruction_path": ".handoff/issue-73/slice-3-continuation.md",
+    "instruction_blob": "fb7eab5d26e5c8b0a04766ed6fa7512f6a9f3915",
+    "original_slice3_instruction_path": ".handoff/issue-73/slice-3.md",
+    "original_slice3_instruction_blob": "f63430d525f1a0c7828e4d6cdf533c202d27cfbc",
+    "protocol_path": "docs/ISSUE_73_STAGED_NARRATIVE.md",
+    "protocol_blob": "be89e0727ef6f763c4f9eac64282633f603682e7",
+    "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "prior_tested_source_sha": "f9faa165240b95386f61f61eec47efe48dbcd5e2",
+    "prior_evidence_commit": "aaa3f056a3e06d0de47374ab87d76377d7ec9bc5",
+    "prior_evidence_tree": "28ac02d422611b5243f770e6f5c310cda8a31bff"
+  },
+  "private_archive_commitment": {
+    "archive_filename": "nemovox-73-slice3-continuation-private-evidence.tar.gz",
+    "archive_bytes": 8166,
+    "archive_sha256": "a0dae5a35ecc72ed591ff12dfc84cabb8a957a961e1c349b4c8ffbf4ea91f163",
+    "private_manifest_sha256": "63ea417c9f0a06bebecd2ae98117350d5982611cbde1ef8622d0ad644c2d5133",
+    "status": "READY"
+  }
+}
