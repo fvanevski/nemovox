@@ -211,6 +211,9 @@ def verify_receipt(req,reply,receipt,expected,stage):
     s.require(len(attempts)==1 and receipt["native"]==cost_receipt(attempts[0]),
               "Unexpected physical request denominator")
     native=receipt["native"]
+    stop=reply["choices"][0]["finish_reason"]
+    s.require(stop==("stop" if native["stop_reason"] in ("end_turn","stop_sequence") else "length"),
+              "Normalized finish reason differs from native terminal")
     s.require(native["request_sha256"]==sha(wire(req)) and
               native["max_tokens"]==req["max_tokens"] and
               native["thinking_budget_sent"]==req["thinking_budget"] and
@@ -287,9 +290,12 @@ class Replay:
         for suffix in ("intent.json","response.json","receipt.json"):
             s.require({p.name for p in self.root.glob("[0-9][0-9][0-9]-*."+suffix)}==
                       {name+"."+suffix for name in names},"Extra or missing raw stage artifact")
+        journal=NInferAttemptJournal(self.root/"stages.checkpoint.json")
+        journal.check_clear()
         if self.receipts:
-            terminal_matches(NInferAttemptJournal(self.root/"stages.checkpoint.json"),
-                             self.receipts[-1]["native"])
+            terminal_matches(journal,self.receipts[-1]["native"])
+        else:
+            s.require(not journal.terminal.exists(),"Unexpected terminal without replayed calls")
 
 
 def safe_stage(call,failures,stage,prompt,payload,schema,parse,budget=1024):
@@ -307,7 +313,12 @@ def safe_stage(call,failures,stage,prompt,payload,schema,parse,budget=1024):
     except s.ModelResponseError as exc:
         # Error strings may contain arbitrary decoded keys. Keep full raw
         # output privately; portable errors use a digest, never raw values.
+        content=reply["choices"][0]["message"]["content"]
         failures[stage]={"status":"MODEL_OUTPUT_CONTRACT_REJECTED",
+                         "finish_reason":reply["choices"][0]["finish_reason"],
+                         "content_chars":len(content),
+                         "whitespace_chars":sum(x.isspace() for x in content),
+                         "failure_kind":"INCOMPLETE_RESPONSE" if reply["choices"][0]["finish_reason"]!="stop" else "INVALID_RESPONSE",
                          "reason_sha256":digest(str(exc)),
                          "response_sha256":digest(reply),
                          "native":call.receipts[-1]["native"]}

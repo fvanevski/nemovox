@@ -288,3 +288,41 @@ def test_historical_archive_wrong_bytes_fail_closed(tmp_path):
     path.write_bytes(b"not the authenticated archive")
     with pytest.raises(ValueError,match="identity mismatch"):
         q.historical_archive(path)
+
+
+def test_exact_receipt_binding_rejects_wrong_wire_and_finish_reason():
+    req=q.request("N1-global","test",{"source":"authored"},s.obj({"units":s.arr(s.STR)}),2048)
+    from scripts.qualify_narrative_context import cost_receipt
+    keys=("session_id","client_request_id","response_id","http_request_id","response_sha256",
+          "native_log_sha256","native_start_sha256","native_request_id","engine_request_id")
+    native={k:"identity" for k in keys}
+    native.update(request_sha256=q.sha(q.wire(req)),max_tokens=32768,thinking_budget_sent=2048,
+                  reasoning_effort_sent="xhigh",stop_reason="end_turn",prompt_tokens=10,
+                  uncached_prompt_tokens=10,cached_prompt_tokens=0,output_tokens=50,
+                  computed_prefill_tokens=10,model_thinking_tokens=20,thinking_control_tokens=1,
+                  reported_thinking_tokens=21,wall_s=1.)
+    response=reply({"units":["x"]})
+    response["_client_request_diagnostics"]={"completion_attempts":[native]}
+    receipt={"stage":"N1-global","intent_sha256":digest(req),"response_sha256":digest(response),
+             "wall_s":1.,"native":cost_receipt(native)}
+    q.verify_receipt(req,response,receipt,req,"N1-global")
+    changed=deepcopy(response)
+    changed["choices"][0]["finish_reason"]="length"
+    with pytest.raises(ValueError,match="finish reason"):
+        q.verify_receipt(req,changed,{**receipt,"response_sha256":digest(changed)},req,"N1-global")
+    changed_req={**req,"max_tokens":16384}
+    with pytest.raises(ValueError,match="wire/controls"):
+        q.verify_receipt(changed_req,response,{**receipt,"intent_sha256":digest(changed_req)},
+                         changed_req,"N1-global")
+
+
+def test_synthetic_controls_are_four_distinct_frozen_inputs():
+    cases=list(q.control_cases())
+    assert len(cases)==q.CONTROL_CAP==4
+    assert len({name for name,_,_,_ in cases})==4
+    for _,v,cat,noms in cases:
+        payload,schema=n.reconciliation_request(v,cat,noms)
+        assert payload["source"]==n.ledger(v)
+        assert len(cat["units"])==3
+        assert all(u["available"] for u in cat["units"])
+        assert "expected" not in payload and "labels" not in payload
