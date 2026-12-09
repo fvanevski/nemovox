@@ -133,3 +133,49 @@ def test_config_admission():
         cfg.validate_route(translator="specialist", review_profile="balanced", native=False)
     with pytest.raises(ValueError):
         SemanticProcessingConfig.from_mapping({"narrative_context": "source", "context_mode": "english"})
+
+def test_canonical_native_catalog_integration_and_resume(tmp_path):
+    from test_recording_review import Model, config, row, run
+    from dataclasses import replace
+    data = [row(0, "La clé est sous le tapis.", "The key is on the mat."),
+            row(1, "Elle a retrouvé la clé.", "She found the key.")]
+    base = config(max_evidence_requests_per_batch=0)
+    enabled = replace(base, semantic_processing=SemanticProcessingConfig(narrative_context="source"))
+
+    class NarrativeModel(Model):
+        def complete(self, *, messages, **kw):
+            payload = json.loads(messages[-1]["content"])
+            if payload.get("schema") == nc.SCHEMA:
+                self.calls.append(payload)
+                item = arc()
+                for c, r in zip(item["citations"], data):
+                    c["id"] = r["id"]
+                return answer([item])
+            return super().complete(messages=messages, **kw)
+
+    def propose(target,payload):
+        return {"corrected_text": "The key is under the mat." if target["utterance_id"]==data[0]["id"]
+                else target["machine_translation"]}
+
+    control = Model(propose)
+    a, report_a = run(data,control,cfg=base,checkpoint_path=tmp_path/"a.json")
+    explicit_off = Model(propose)
+    a2, _ = run(data,explicit_off,cfg=replace(base,semantic_processing=
+             SemanticProcessingConfig.from_mapping({"narrative_context":"off"})),checkpoint_path=tmp_path/"a2.json")
+    assert a == a2
+    assert (tmp_path/"a.json").read_bytes() == (tmp_path/"a2.json").read_bytes()
+    assert control.calls == explicit_off.calls
+    active = NarrativeModel(propose)
+    path = tmp_path/"b.json"
+    b, report_b = run(data,active,cfg=enabled,checkpoint_path=path,recording_media_sha256=MEDIA)
+    assert report_b["status"] == "completed" and report_b["narrative_catalog"]["admitted_arcs"]==1
+    assert a == b or all(x["translated_text"]==y["translated_text"] for x,y in zip(a,b))
+    assert len(active.calls) == len(control.calls)+1
+    assert active.calls[1] == control.calls[0]
+    comparable = deepcopy(active.calls[2])
+    assert comparable.pop("narrative_context")["owned_arcs"]
+    assert comparable == control.calls[1]
+    second = NarrativeModel(propose)
+    b2, report2 = run(data,second,cfg=enabled,checkpoint_path=path,recording_media_sha256=MEDIA)
+    assert not second.calls and b2==b
+    assert report2["narrative_catalog"] == report_b["narrative_catalog"]

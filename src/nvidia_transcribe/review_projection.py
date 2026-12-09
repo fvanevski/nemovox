@@ -20,8 +20,13 @@ def replay_comparisons(contract, checkpoint):
     by_id = {connected_units.uid(row): row for row in rows}
     if len(by_id) != len(rows) or any(not uid for uid in by_id):
         raise ValueError("Invalid contract occurrence identity")
-    catalog, catalog_receipt = narrative_context.validate_retained(
+    report = contract.get("translation_review") or {}
+    active_catalog = (report.get("semantic_processing") or {}).get("narrative_context") == "source"
+    catalog, catalog_receipt = (narrative_context.validate_retained(
         checkpoint, rows, contract.get("source_language"), (contract.get("source") or {}).get("content_sha256"))
+        if active_catalog else (None, None))
+    if active_catalog and (catalog is None or (report.get("narrative_catalog") or {}).get("receipt_sha256") != catalog_receipt):
+        raise ValueError("Missing or mismatched final narrative catalog")
     records = checkpoint["records"]
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")
@@ -60,7 +65,7 @@ def replay_comparisons(contract, checkpoint):
         payload = json.loads(request["messages"][-1]["content"])
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
         active = record.get("narrative_catalog_sha256")
-        if active is not None and active != catalog_receipt:
+        if active != catalog_receipt:
             raise ValueError("Comparison narrative receipt mismatch")
         narrative_context.validate_projection(request["messages"], catalog if active else None, active)
         decisions = keyed_decisions({"choices": request["response"]}, aliases)

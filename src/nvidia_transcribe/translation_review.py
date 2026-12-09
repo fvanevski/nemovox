@@ -1298,13 +1298,16 @@ def review_translated_utterances(
     started = time.perf_counter()
     narrative = narrative_receipt = None
     if semantic.narrative_context == "source" and selected:
+        if ckpt is None:
+            raise ValueError("Narrative context requires a durable review checkpoint")
+        fresh_catalog = progress.narrative_catalog is None
         view = narrative_context.source_input(out, source_language, recording_media_sha256)
         narrative, narrative_receipt, catalog_attempts = narrative_context.acquire(
             client, progress, view, signature)
         signature["narrative_catalog_sha256"] = narrative_receipt
         # Native attempt telemetry counts physical calls, not resumed catalogs.
         native_attempts.extend({"stage": "narrative_catalog", **x} for x in catalog_attempts)
-        calls += len(catalog_attempts)
+        calls += max(1, len(catalog_attempts)) if fresh_catalog else 0
     n = len(out)
     batch = max(1, int(cfg.batch_size))
     # Only consecutive selected rows become targets. Other rows remain
