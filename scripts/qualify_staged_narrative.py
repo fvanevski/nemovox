@@ -13,6 +13,7 @@ from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
+from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
 from scripts import staged_narrative_review as s, reference_qc as qc
 from scripts.qualify_narrative_context import cost_receipt
 from scripts.semantic_evidence import admit_source
@@ -22,6 +23,7 @@ CAP=8192
 BUDGET=1024
 MAX_REQUESTS=34
 MAX_BASELINE_REQUESTS=12
+INVENTORY_SHA256="0ecddb3c284374f3ce320d8d95afe2bf73d9bfb24269eb45e12a8be8734725f6"
 RECORDINGS={
  "rec_04":("ja","5d2fc0564eaddfc58224b61b34794cb9a86ebf133d3f69597da307af3d584e04",308,1417.84),
  "rec_11":("zh","cf7fa8f758ab6e75ca8249bcd672826ea8fc359c5db0988e9d28e0c486ee02a0",425,1440.44),
@@ -49,25 +51,39 @@ def retained_binding(view,checkpoint):
     wanted={r["id"]:(r["source"],r["primary"]) for r in view["rows"]}
     matched=set()
     conflicts=set()
-    def observe(uid,source,primary):
+    geometry_conflicts=set()
+    geometry_matched=set()
+    geometry={r["id"]:(r["speaker"],r["start"],r["end"]) for r in view["rows"]}
+    def observe(uid,source,primary,geo=None):
         if isinstance(uid,str) and uid in wanted and isinstance(source,str) and isinstance(primary,str):
             if (source,primary)==wanted[uid]:
                 matched.add(uid)
             else:
                 conflicts.add(uid)
+            if geo is not None:
+                if geo==geometry[uid]:
+                    geometry_matched.add(uid)
+                else:
+                    geometry_conflicts.add(uid)
     def visit(value):
         if isinstance(value,dict):
             if "source_text" in value:
                 uid=value.get("utterance_id") or value.get("id")
                 primary=value.get("machine_translation",value.get("machine_translated_text"))
-                observe(uid,value["source_text"],primary)
+                geo=None
+                if all(k in value for k in ("speaker","start","end")):
+                    geo=(value["speaker"],value["start"],value["end"])
+                elif all(k in value for k in ("speaker_id","source_start","source_end")):
+                    geo=(value["speaker_id"] or value.get("global_speaker_id"),value["source_start"],value["source_end"])
+                observe(uid,value["source_text"],primary,geo)
             cols=value.get("columns")
             dialogue=value.get("dialogue")
             if isinstance(cols,list) and isinstance(dialogue,list) and all(k in cols for k in
                     ("id","source","provisional_english")):
                 for row in dialogue:
                     if isinstance(row,list) and len(row)==len(cols):
-                        observe(*(row[cols.index(k)] for k in ("id","source","provisional_english")))
+                        geo=tuple(row[cols.index(k)] for k in ("speaker","start","end")) if all(k in cols for k in ("speaker","start","end")) else None
+                        observe(*(row[cols.index(k)] for k in ("id","source","provisional_english")),geo=geo)
             # User JSON in retained request envelopes is an input projection.
             # Do not parse assistant messages or arbitrary response strings.
             if value.get("role")=="user" and isinstance(value.get("content"),str):
@@ -87,7 +103,10 @@ def retained_binding(view,checkpoint):
     s.require(matched==set(wanted) and not conflicts,
               "Retained source/primary binding incomplete or conflicting: matched=%d/%d conflicts=%d"
               %(len(matched),len(wanted),len(conflicts)))
-    return {"matched":len(matched),"conflicts":0,"source_primary_sha256":digest(wanted)}
+    s.require(not geometry_conflicts,"Retained speaker/timing conflicts: %d"%len(geometry_conflicts))
+    return {"matched":len(matched),"conflicts":0,"source_primary_sha256":digest(wanted),
+            "geometry_matched":len(geometry_matched),"geometry_conflicts":0,
+            "geometry_sha256":digest(geometry)}
 
 
 def source_rows(contract):
@@ -161,7 +180,10 @@ def baseline(resource,manager,root,rows,view,owners):
         cfg=TranslationReviewConfig(profile="balanced",wire_protocol="ninfer_messages",
             base_url=resource.endpoint,model=resource.model,resource_fingerprint=fingerprint,
             thinking_budget=2048,reasoning_effort="xhigh",max_tokens=CAP,
-            max_evidence_requests_per_batch=0)
+            max_evidence_requests_per_batch=0,
+            semantic_processing=SemanticProcessingConfig(
+                proposal=StageInference("xhigh",2048,CAP),
+                comparison=StageInference("xhigh",1024,CAP)))
         class Bounded:
             def __init__(self):
                 self.calls=0
@@ -495,7 +517,9 @@ def main(argv=None):
     s.require(provenance.get("alias")==a.alias and provenance.get("contract_sha256")==a.contract_sha256
               and provenance.get("source_origin")=="retained_native_transcript_and_primary_mt"
               and provenance.get("exposure")=="development_exposed"
-              and qc.is_sha(provenance.get("retained_inventory_sha256")),"Missing exact input admission receipt")
+              and provenance.get("retained_inventory_sha256")==INVENTORY_SHA256
+              and provenance.get("retained_checkpoint_sha256")==a.retained_checkpoint_sha256,
+              "Missing exact input admission receipt")
     contract=qc.read(a.contract)
     frozen=plan(contract,a.alias,a.contract_sha256,a.provenance_sha256,
                 qc.read(a.retained_checkpoint),a.retained_checkpoint_sha256)

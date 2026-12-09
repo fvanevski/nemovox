@@ -260,7 +260,20 @@ def assess(seal,seal_sha,plan,questions,mapping,ratings):
             count["improved" if delta<0 else "regressed" if delta>0 else "equivalent"]+=1
             if delta and (x in GRADES[2:4] or y in GRADES[2:4]):
                 count["material_gain" if delta<0 else "material_regression"]+=1
-        comparisons[name]=dict(count)
+        dimensions={}
+        for dim in DIMENSIONS:
+            grades=Counter()
+            for o in expected_owners:
+                x,y=by_arm[base][o][dim],by_arm[alt][o][dim]
+                if "uncertain" in (x,y):
+                    grades["uncertain"]+=1
+                else:
+                    delta=GRADES.index(y)-GRADES.index(x)
+                    grades["improved" if delta<0 else "regressed" if delta>0 else "equivalent"]+=1
+                    if y=="critical_defect" and x!="critical_defect":
+                        grades["new_critical"]+=1
+            dimensions[dim]=dict(grades)
+        comparisons[name]={**dict(count),"dimensions":dimensions}
     candidate_grades=ratings["candidates"]
     s.require(set(candidate_grades)==set(mapping["candidates"]) and all(v in GRADES for v in candidate_grades.values()),
               "Incomplete blinded candidate denominator")

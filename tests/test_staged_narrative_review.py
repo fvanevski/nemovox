@@ -243,3 +243,44 @@ def test_connected_allocation_is_one_owner():
     pool=s.candidates(v,["0"],response({"0":[{"allocation":["If you come,","we'll leave."],"interpretation":"conditional"}]}))
     track=s.track(v,pool,{"0":"c1"})
     assert (track["0"],track["1"],track["2"])==("If you come,","we'll leave.","PRIMARY 2")
+
+
+def test_retained_geometry_conflict_fails_closed():
+    from scripts.qualify_staged_narrative import retained_binding
+    v=view()
+    records=[{"id":r["id"],"source_text":r["source"],"machine_translated_text":r["primary"],
+              "speaker_id":r["speaker"],"source_start":r["start"],"source_end":r["end"]} for r in v["rows"]]
+    assert retained_binding(v,records)["geometry_matched"]==8
+    records[0]["source_end"]+=1
+    with pytest.raises(ValueError,match="speaker/timing"):
+        retained_binding(v,records)
+
+
+def test_blinded_assessment_binds_exact_pool_and_reports_tradeoffs():
+    from scripts.qualify_staged_narrative import blind_package
+    from scripts.staged_narrative_evidence import assess,DIMENSIONS
+    v=view()
+    p={"5":pools()["5"]}
+    plan={"view":v}
+    choices={"B":{"5":"original"},"C":{"5":"c1"},"D":{"5":"c1"}}
+    tracks={a:s.track(v,p,c) for a,c in choices.items()}
+    tracks["A"]=tracks["B"]
+    seal={"plan_sha256":digest(plan),"result":{"pools":p,"choices":choices,"tracks":tracks}}
+    sh=digest(seal)
+    questions,mapping=blind_package(v,seal["result"],sh)
+    ratings={"questions_sha256":digest(questions),"assessor_kind":"independent_human",
+             "blinded_to_arm_reasons_arcs":True,"source_and_english_competence":True,
+             "assessor_id":"synthetic-test-assessor",
+             "tracks":{k:{"5":{**{d:"adequate" for d in DIMENSIONS},
+                 "overall":"material_defect" if a in ("A","B") else "adequate"}}
+                 for k,a in mapping["tracks"].items()},
+             "candidates":{k:"adequate" if x["candidate"]=="c1" else "material_defect"
+                 for k,x in mapping["candidates"].items()}}
+    output=assess(seal,sh,plan,questions,mapping,ratings)
+    assert output["comparisons"]["B_to_C"]["material_gain"]==1
+    assert output["candidate_opportunity"]["candidate_better_than_primary"]==1
+    assert output["candidate_opportunity"]["C_best_available"]==1
+    wrong=deepcopy(mapping)
+    wrong["tracks"].pop(next(iter(wrong["tracks"])))
+    with pytest.raises(ValueError,match="Blinded mapping"):
+        assess(seal,sh,plan,questions,wrong,ratings)
