@@ -44,7 +44,9 @@ favor comprehensible coherent natural English. Accept equivalent paraphrases,
 reasonable contextual reconstruction and legitimate condensation. Distinguish
 unusable or divergent reference alignment from a defective alternative.
 For each case return attribution: attributable, ambiguous, reference_divergent
-or unalignable. Only if attributable, give grades keyed by the exact opaque
+or unalignable. Each allocation list follows target_members in order; a blank
+member can be legitimate condensation or allocation, not automatically missing
+meaning. Only if attributable, give grades keyed by the exact opaque
 alternative IDs: adequate, minor_defect (usable, only immaterial defects),
 material_defect (meaning/readability/continuity materially impaired),
 critical_defect (central meaning reversed or seriously misleading),
@@ -440,12 +442,13 @@ def validate_prepared(p,expected,frozen,frozen_expected):
     require(rebuilt==p,"Exact prepared reference reconstruction mismatch")
 
 
-def run_judge(prepared,spec,evidence,root):
+def run_judge(prepared,spec,evidence,root,producer):
     validate_judge(spec,evidence)
     root=Path(root);root.mkdir(mode=0o700,exist_ok=False)
     model_identity=models_identity(spec)
     qc.write_new(root/"judge-binding.json",{"spec":spec,"model_listing_sha256":model_identity,
-                "prepared_sha256":[digest(p) for p in prepared],"prompt_sha256":digest(JUDGE_PROMPT)})
+                "prepared_sha256":[digest(p) for p in prepared],"prompt_sha256":digest(JUDGE_PROMPT),
+                "producer":producer})
     labels={};receipts=[];failures={};aborted=None
     for i,(name,questions) in enumerate(schedule(prepared)):
         req=request_for(spec,questions);wire=wire_json(req)
@@ -512,11 +515,12 @@ def run_judge(prepared,spec,evidence,root):
     return result
 
 
-def replay_judge(prepared,spec,evidence,root):
+def replay_judge(prepared,spec,evidence,root,producer):
     validate_judge(spec,evidence)
     root=Path(root);binding=qc.read(root/"judge-binding.json")
     require(binding["spec"]==spec and binding["prepared_sha256"]==[digest(p) for p in prepared]
-            and binding["prompt_sha256"]==digest(JUDGE_PROMPT),"Judge binding mismatch")
+            and binding["prompt_sha256"]==digest(JUDGE_PROMPT) and binding["producer"]==producer,
+            "Judge binding mismatch")
     labels={};receipts=[];failures={};names=set()
     aborted=qc.read(root/"aborted-attempt.json") if (root/"aborted-attempt.json").is_file() else None
     aborted_name=None
@@ -713,14 +717,17 @@ def main(argv=None):
                 x.add_argument("--confirm-local-assessment",action="store_true",required=True)
             else:
                 x.add_argument("--run-root",required=True)
+                x.add_argument("--producer-commit",required=True)
     args=parser.parse_args(argv)
     admit_source(args.source_root,args.expected_commit)
     require(Path(__file__).resolve().is_relative_to(Path(args.source_root).resolve()) and
             all(Path(m.__file__).resolve().is_relative_to(Path(args.source_root).resolve())
                 for m in (qc,s,q,prior)),"Wrong evaluation import root")
+    exporter={k:v for k,v in q.execution_identity(args,args.expected_commit).items() if k in ("commit","tree")}
     if args.command=="freeze":
         require(args.alias in MEDIA,"Unauthorized alias")
         plan,baseline,old,new,proof=replay_frozen(args)
+        proof["freeze_producer"]=exporter
         value=make_frozen(args.alias,plan,baseline,old,new,proof)
         qc.write_new(args.output,value)
         print(json.dumps({"freeze_sha256":digest(value),"alias":args.alias,
@@ -743,15 +750,19 @@ def main(argv=None):
         require(any(p["questions"] for p in prepared),"No aligned or contextual reference questions")
         spec=qc.read(args.judge_spec);evidence=qc.read(args.judge_evidence)
         if args.command=="judge":
-            result=run_judge(prepared,spec,evidence,args.output)
+            result=run_judge(prepared,spec,evidence,args.output,exporter)
             print(json.dumps({"calls":len(result["receipts"]),"controls_pass":result["controls_pass"],
                               "failures":result["failures"]}))
             return 0 if result["controls_pass"] and not result["aborted"] else 3
-        result=replay_judge(prepared,spec,evidence,args.run_root)
+        require(len(args.producer_commit)==40 and all(x in "0123456789abcdef" for x in args.producer_commit),
+                "Exact judge producer commit required")
+        producer={k:v for k,v in q.execution_identity(args,args.producer_commit).items() if k in ("commit","tree")}
+        result=replay_judge(prepared,spec,evidence,args.run_root,producer)
         reports=[summarize(p,result) for p in prepared] if result["controls_pass"] else []
         readiness=[{"alias":p["alias"],"freeze_sha256":p["freeze_sha256"],
                     "prepared_sha256":digest(p),"reference":p["reference"],
                     "case_count":len(p["mapping"]),"question_count":len(p["questions"]),
+                    "reference_event_count":len(p["reference_events"]),
                     "alignment":dict(Counter(m["alignment"]["status"] for m in p["mapping"].values())),
                     "unavailable_targets":p["unavailable_targets"]} for p in prepared]
         # Usage is provider metadata; only recognized numeric fields leave host.
@@ -760,7 +771,8 @@ def main(argv=None):
                    "usage":{k:v for k,v in (r["usage"] or {}).items()
                             if k in ("prompt_tokens","completion_tokens","total_tokens") and type(v) is int}}
                   for r in result["receipts"]]
-        projection={"schema":SCHEMA,"judge_spec_sha256":digest(spec),
+        projection={"schema":SCHEMA,"producer":producer,"exporter":exporter,
+            "judge_spec_sha256":digest(spec),
             "judge_model_family_sha256":digest(spec["model_family"]),
             "judge_model_id_sha256":digest(spec["model_id"]),
             "judge_model_artifact_sha256":spec["model_artifact_sha256"],

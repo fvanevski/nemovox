@@ -174,13 +174,13 @@ def test_judge_control_and_offline_replay(tmp_path,monkeypatch):
         return 200,a.wire_json(r)
     monkeypatch.setattr(a,"http_exchange",fake)
     root=tmp_path/"run"
-    result=a.run_judge([p],spec,evidence,root)
+    result=a.run_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})
     assert result["controls_pass"] and len(attempts)==5 and result["aborted"] is None
     monkeypatch.setattr(a,"http_exchange",lambda *args,**kw:pytest.fail("Offline replay used network"))
-    assert a.replay_judge([p],spec,evidence,root)==result
+    assert a.replay_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})==result
     p2=deepcopy(p);p2["questions"][next(iter(p2["questions"]))]["alternatives"][0]["allocation"]=["tampered"]
     with pytest.raises(ValueError,match="binding"):
-        a.replay_judge([p2],spec,evidence,root)
+        a.replay_judge([p2],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})
 
 
 def test_unknown_attempt_preserves_prior_and_does_not_retry(tmp_path,monkeypatch):
@@ -194,11 +194,11 @@ def test_unknown_attempt_preserves_prior_and_does_not_retry(tmp_path,monkeypatch
         raise TimeoutError("unknown completion")
     monkeypatch.setattr(a,"http_exchange",fake)
     root=tmp_path/"run"
-    result=a.run_judge([p],spec,evidence,root)
+    result=a.run_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})
     assert len(calls)==1 and not result["controls_pass"]
     assert result["aborted"]["status"]=="UNVERIFIED_ATTEMPT_NO_REPLAY"
     assert not result["receipts"]
-    assert a.replay_judge([p],spec,evidence,root)==result
+    assert a.replay_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})==result
 
 
 def test_reference_assessment_not_imported_by_production():
@@ -236,7 +236,7 @@ def test_pre_request_binding_drift_stops_without_post(tmp_path,monkeypatch):
         return 200,a.wire_json({"data":[{"id":spec["model_id"] if len(gets)==1 else "other"}]})
     monkeypatch.setattr(a,"http_exchange",fake)
     root=tmp_path/"run"
-    result=a.run_judge([p],spec,evidence,root)
+    result=a.run_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})
     assert result["aborted"]["status"]=="PRE_REQUEST_BINDING_BLOCKED"
     assert not result["receipts"] and not list(root.glob("*.intent.json"))
-    assert a.replay_judge([p],spec,evidence,root)==result
+    assert a.replay_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})==result
