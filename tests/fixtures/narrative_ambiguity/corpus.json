@@ -1034,7 +1034,7 @@
             "start": 28,
             "end": 30.8,
             "source": "把那个带上，别拿错。",
-            "primary": "Take the red folder, not the wrong one."
+            "primary": "Take the red folder. Don't mix them up."
           },
           {
             "id": "e09",
@@ -1189,13 +1189,13 @@
       "owner": "u08",
       "pool": {
         "original": [
-          "Take the red folder, not the wrong one."
+          "Take the red folder. Don't mix them up."
         ],
         "c1": [
-          "Take the blue key, not the wrong one."
+          "Take the blue key. Don't mix them up."
         ],
         "c2": [
-          "Take the black bag, not the wrong one."
+          "Take the black bag. Don't mix them up."
         ]
       },
       "advice": "They agreed on the document holder with the red cover as the item to bring; the blue key stays behind.",
@@ -1275,7 +1275,7 @@
             "start": 28,
             "end": 30.8,
             "source": "把那个带上，别拿错。",
-            "primary": "Take the red folder, not the wrong one."
+            "primary": "Take the red folder. Don't mix them up."
           },
           {
             "id": "e09",
@@ -1430,13 +1430,13 @@
       "owner": "u08",
       "pool": {
         "original": [
-          "Take the red folder, not the wrong one."
+          "Take the red folder. Don't mix them up."
         ],
         "c1": [
-          "Take the blue key, not the wrong one."
+          "Take the blue key. Don't mix them up."
         ],
         "c2": [
-          "Take the black bag, not the wrong one."
+          "Take the black bag. Don't mix them up."
         ]
       },
       "advice": "They agreed that the blue-colored key is the item to bring; the red document holder stays behind.",
@@ -1459,8 +1459,8 @@
             "speaker": "S1",
             "start": 0,
             "end": 2.8,
-            "source": "今回「あの人」と言ったら父さんのことだよ。先生のことじゃない。",
-            "primary": "This time when I say 'that person', I mean Dad, not our teacher."
+            "source": "今回「あの人」と言ったら父さんのことだよ。学校の担任の先生のことじゃない。",
+            "primary": "This time when I say 'that person', I mean Dad, not our school teacher."
           },
           {
             "id": "e02",
@@ -1700,8 +1700,8 @@
             "speaker": "S1",
             "start": 0,
             "end": 2.8,
-            "source": "今回「あの人」と言ったら先生のことだよ。父さんのことじゃない。",
-            "primary": "This time when I say 'that person', I mean our teacher, not Dad."
+            "source": "今回「あの人」と言ったら学校の担任の先生のことだよ。父さんのことじゃない。",
+            "primary": "This time when I say 'that person', I mean our school teacher, not Dad."
           },
           {
             "id": "e02",

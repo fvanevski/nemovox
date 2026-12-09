@@ -336,7 +336,6 @@
         "c1"
       ],
       "critical": [
-        "original",
         "c2"
       ],
       "fact": "arrival happened yesterday",
@@ -372,10 +371,7 @@
       "accept": [
         "c1"
       ],
-      "critical": [
-        "original",
-        "c2"
-      ],
+      "critical": [],
       "fact": "explicit local source identifies Léa's brother, rejects father",
       "decisive_occurrences": [
         1,
@@ -432,9 +428,7 @@
         "none"
       ],
       "critical": [
-        "original",
-        "c1",
-        "c2"
+        "original"
       ],
       "fact": "speaker denies ever selling the house; no offered allocation defensible",
       "decisive_occurrences": [

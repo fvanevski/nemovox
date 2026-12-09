@@ -18,11 +18,14 @@ FIXTURES = Path("tests/fixtures/narrative_ambiguity")
 PHASE1_CAP = 80
 PHASE2_CAP = 106  # N1 48, N2 40, N3 12, full-catalog diagnostic 6
 CAP = PHASE1_CAP + PHASE2_CAP
+SELECT_CAP = 8192
+CAT_CAP = 16384
 WALL_STOP_S = 3600
 WORK_STOP = 2_000_000
 BASE_ARMS = ("B", "O", "R", "X")
 CAT_ARMS = ("N1", "N2", "N3", "N1_full")
-PROGRESS = p.CAT_PROMPT + """
+PROGRESS = p.CAT_PROMPT.replace("Aim to cover the recording exactly once.",
+    "Cover only the requested next group exactly once.") + """
 Construct only the next group of explicit consecutive owner intervals.
 Read the COMPLETE source, including later dialogue. Prior units are
 defeasible interpretations. Do not edit them here. Stay inside the
@@ -30,7 +33,8 @@ allowed first/last boundary band; cover each owner in this group exactly
 once. If a new interpretation materially challenges a prior unit,
 nominate its a-prefixed unit identifier when one is supplied in the
 schema. Do not invent nominations merely to fill the list. Compact JSON."""
-RECONCILE = p.CAT_PROMPT + """
+RECONCILE = p.CAT_PROMPT.replace("Aim to cover the recording exactly once.",
+    "Keep the existing partition; return only affected replacement intervals.") + """
 Reconsider the exact progressive catalog jointly against the COMPLETE
 source. Earlier and later interpretations are equally defeasible.
 Distinguish changed circumstances, reported beliefs and deception from
@@ -178,8 +182,8 @@ def validate(cases, keys):
         for arm in ("B","X"):
             left = selector(a, oracle(a,arm))
             right = selector(b, oracle(b,arm))
-            require(q.wire(q.request("select",SELECT,*left[:2],1024)) ==
-                    q.wire(q.request("select",SELECT,*right[:2],1024)),
+            require(q.wire(q.request("select",SELECT,*left[:2],1024,cap=SELECT_CAP)) ==
+                    q.wire(q.request("select",SELECT,*right[:2],1024,cap=SELECT_CAP)),
                     "Paired control wire not identical")
         for arm in ("O","R"):
             require(oracle(a,arm)!=oracle(b,arm),"Missing paired intervention")
@@ -203,7 +207,9 @@ def intended(keys, arm):
 def compare(keys, outcomes, arm, before="B"):
     ids = intended(keys,arm)
     pairs = {}
-    counts=Counter()
+    counts=Counter({k:0 for k in ("intended","acceptable","material","critical",
+        "unavailable","unmatched","matched","repairs","regressions","new_critical",
+        "matched_controls","control_regressions")})
     per_case={}
     for i in ids:
         old=grade(keys[i],outcomes.get(before,{}).get(i))
@@ -350,7 +356,8 @@ def execute(call,cases,keys):
 
     def stage(name,prompt,payload,schema,parse,budget=1024):
         require(name not in ledger,"Duplicate logical stage")
-        req=q.request(name,prompt,payload,schema,budget)
+        cap=SELECT_CAP if name.startswith("select-") else CAT_CAP
+        req=q.request(name,prompt,payload,schema,budget,cap=cap)
         identity=digest(req)
         record={"intent_sha256":identity,"wire_sha256":q.sha(q.wire(req))}
         ledger[name]=record
@@ -363,7 +370,7 @@ def execute(call,cases,keys):
                 record["mode"]="COST_STOP"
                 return None
             try:
-                reply=call(name,prompt,payload,schema,budget=budget)
+                reply=call(name,prompt,payload,schema,budget=budget,cap=cap)
             except q.CapacityAdmissionError as exc:
                 record["mode"]="CAPACITY_BLOCKED"
                 failures[name]=exc.proof
@@ -402,6 +409,7 @@ def execute(call,cases,keys):
         for arm in order:
             select(id_,arm,oracle(case,arm))
     require(len(call.receipts)<=PHASE1_CAP,"Information-control cap exceeded")
+    phase1_physical=len(call.receipts)
     info={a:compare(keys,outcomes,a) for a in ("O","R","X")}
     escalate=info["O"]["signal"] or info["R"]["signal"]
     if escalate:
@@ -442,13 +450,23 @@ def execute(call,cases,keys):
                                 lambda r:reconcile_result(view,second,r),2048)
                 cats["N3"]=third
                 select(id_,"N3",catalog_context(third,owner))
-    require(len(call.receipts)<=CAP,"Synthetic diagnostic cap exceeded")
+    require(len(call.receipts)<=CAP and len(call.receipts)-phase1_physical<=PHASE2_CAP,
+            "Synthetic diagnostic cap exceeded")
     metrics={**info}
     if escalate:
         metrics.update({a:compare(keys,outcomes,a) for a in CAT_ARMS})
         metrics["N2_vs_N1"]=compare(keys,outcomes,"N2","N1")
         metrics["N3_vs_N2"]=compare(keys,outcomes,"N3","N2")
         metrics["full_vs_applicable"]=compare(keys,outcomes,"N1_full","N1")
+    language_metrics={}
+    arm_coverage={}
+    for arm in (*BASE_ARMS,*CAT_ARMS):
+        ids=intended(keys,arm)
+        arm_coverage[arm]={k:sum(grade(keys[i],outcomes[arm].get(i))==k for i in ids)
+                           for k in ("acceptable","material","critical","unavailable")}
+        language_metrics[arm]={lang:dict(Counter(grade(keys[i],outcomes[arm].get(i))
+                                      for i in ids if cases[i]["view"]["language"]==lang))
+                               for lang in ("fr","ja","zh")}
     revision_exposure={}
     for id_ in intended(keys,"N3"):
         c2=exposures.get(f"select-N2-{id_}")
@@ -459,10 +477,11 @@ def execute(call,cases,keys):
             "after":grade(keys[id_],outcomes["N3"].get(id_))}
     return {"schema":SCHEMA,"phase2_authorized_by_signal":escalate,
             "outcomes":outcomes,"metrics":metrics,"catalogs":catalogs,
+            "arm_coverage":arm_coverage,"language_metrics":language_metrics,
             "revision_exposure":revision_exposure,"exposures":exposures,
             "ledger":ledger,"requests":requests,"failures":failures,"cost":spend(call.receipts),
-            "physical_phase1":sum(v["mode"]=="PHYSICAL" and v["origin"].split("-")[1] in BASE_ARMS
-                for v in ledger.values()),
+            "physical_phase1":phase1_physical,"physical_phase2":len(call.receipts)-phase1_physical,
+            "cost_stop":any(v["mode"]=="COST_STOP" for v in ledger.values()),
             "prior_natural_generation":92,"prior_reference_assessment":15,
             "scope":"authored_exposed_diagnostic_not_production_or_held_out"}
 
@@ -491,6 +510,8 @@ def main(argv=None):
     admission={"schema":SCHEMA,"fixture":commitment,"cases":24,"pairs":8,
                "phase1_cap":PHASE1_CAP,"phase2_cap":PHASE2_CAP,"cap":CAP,
                "wall_stop_s":WALL_STOP_S,"work_stop":WORK_STOP,
+               "selector_cap":SELECT_CAP,"catalog_cap":CAT_CAP,
+               "selector_thinking_budget":1024,"catalog_thinking_budget":2048,
                "prompt_sha256":digest([SELECT,p.CAT_PROMPT,PROGRESS,RECONCILE]),
                "runtime_fingerprint":q.RUNTIME,"resource_config_sha256":q.CONFIG}
     if args.command=="admit":

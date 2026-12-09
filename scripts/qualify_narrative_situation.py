@@ -242,11 +242,11 @@ class Caller:
         self.journal=NInferAttemptJournal(self.root/"stages.checkpoint.json")
         self.receipts=[]
         self.context_limit=client.execution_receipt["declared_context_limit"]
-    def __call__(self,stage,prompt,payload,schema,budget=1024):
+    def __call__(self,stage,prompt,payload,schema,budget=1024,*,cap=None):
         s.require(len(self.receipts)<self.limit,"Prospective physical-request cap")
         self.journal.check_clear()
         name=f"{len(self.receipts):03d}-{stage}"
-        req=request(stage,prompt,payload,schema,budget)
+        req=request(stage,prompt,payload,schema,budget,cap=cap)
         # Same conservative text-wire proxy as canonical native client.
         admit_capacity(req,self.context_limit)
         qc.write_new(self.root/(name+".intent.json"),req)
@@ -272,9 +272,9 @@ class Replay:
         self.limit=limit
         self.receipts=[]
         self.context_limit=qc.read(self.root/"runtime.json")["receipt"]["declared_context_limit"]
-    def __call__(self,stage,prompt,payload,schema,budget=1024):
+    def __call__(self,stage,prompt,payload,schema,budget=1024,*,cap=None):
         s.require(len(self.receipts)<self.limit,"Replay exceeded prospective cap")
-        expected=request(stage,prompt,payload,schema,budget)
+        expected=request(stage,prompt,payload,schema,budget,cap=cap)
         admit_capacity(expected,self.context_limit)
         name=f"{len(self.receipts):03d}-{stage}"
         req=qc.read(self.root/(name+".intent.json"))
