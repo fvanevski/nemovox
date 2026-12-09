@@ -135,7 +135,7 @@ Ordinary selected reviewer: balanced, natural, bilingual context, 160000 UTF-8 b
 1. Build actual source/MT owner groups and current context, with optional source-owned semantic interpretation and adjudication.
 2. Generate structured complete-unit English proposal, explicit evidence need and structured discourse nominations. Only existing occurrence IDs and admissible evidence references are accepted. Defined keyed recovery/subdivision addresses rejected structure, not unfavorable semantics.
 3. Obtain bounded nominated visual/acoustic observations where admitted; reconsider only the complete owned unit. Successful observation and accepted translation remain separate.
-4. Compare exact existing primary and proposal. Native shared-fidelity findings independently assess the two candidates against up to twelve meaning/readability criteria and source basis. Model reason is diagnostic, not a second verdict or model-owned categorical choice.
+4. Compare exact existing primary and proposal. Accepted #70 uses strict shared criteria. Slice 9 candidate distinguishes consequential from minor findings and optionally admits preferred allocations and eligible fallbacks; model reason is diagnostic in shared-findings mode. Source and allocation identities remain unchanged. See [semantic controls](model-resources/SEMANTIC_CONTROLS.md).
 5. Application derives proposal selection only when a changed criterion becomes supported and no changed criterion ends deficient/uncertain, subject to mandatory source, ownership, caption, polarity, uncertainty and atomic-allocation guards. Ties/conflicting or newly unresolved assessments preserve primary. Equal deficient/uncertain assessments can permit unrelated improvements: criterion collapsing is a known residual, not proof of equivalence.
 6. Preserve selected allocation and actual decision lineage; required failures block success, admitted deferred outcomes retain complete primary and explicit limitation.
 
@@ -171,7 +171,11 @@ CLI `--semantic-config PATH` or Studio `options.semantic_processing`. Versioned 
 | proposal_source_projection | standard | mask_targets, source_only |
 | meaning_policy | standard | meaning_contrast |
 | context_mode | null -> bilingual | english, bilingual; interpretation/source_only/narrative source require bilingual |
-| narrative_context (issue/73 candidate only) | off | source; earlier flat source-only catalog, comparator-only advisory; not deployed, superseded as the research direction |
+| narrative_context (Slice 9 candidate) | off | global, progressive; explicit source-only situation intervals |
+| narrative_reconcile | false | true requires progressive |
+| staged_selection | false | preferred and admitted fallbacks over primary/proposal |
+| comparison_context | recording | local or source; catalog requires nonlocal context |
+| continuity_smoothing | false | true requires staged_selection; existing eligible fallback only |
 | context_max_bytes | null -> 160000 | 1024–180000 integer |
 | context_before | null -> 5 | 0–64 integer |
 | context_after | null -> 4 | 0–64 integer |

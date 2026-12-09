@@ -312,7 +312,7 @@ otherwise imply automatic mechanism rejection.
   or every historical artifact. Reject or defer unsound, unsafe, unjustified
   or engineering-unqualified mechanisms; no obligatory shipping PR for them.
 
-The post-Slice-8 #73 objective is [opt-in operational integration](docs/ISSUE_73_OPT_IN_INTEGRATION.md), not research-only closure. Retain qualified construction, reconciliation and smoothing as reversible explicit options. Preserve ordinary behavior and historical failed gates; replace superseded production candidates clean-forward.
+The post-Slice-8 #73 objective is [opt-in operational integration](docs/ISSUE_73_OPT_IN_INTEGRATION.md), not research-only closure. Retain qualified construction, reconciliation and smoothing as reversible explicit options. Preserve historical failed gates and protected ordinary invariants; the operator-authorized ordinary native material-narrative review policy supersedes prior strict selection behavior. Default-off optional mechanisms must introduce no additional requests or checkpoint changes relative to the revised ordinary path. Replace superseded production candidates clean-forward.
 
 ## Workspace Boundaries
 - This repository (normally `/workspace/nvidia-transcribe`, but isolated worktrees are supported) is the Nemovox development workspace. Recording recognition uses the local MOSS native-event worker, configured by role.

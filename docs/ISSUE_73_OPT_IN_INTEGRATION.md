@@ -1,7 +1,7 @@
 # Issue #73 — Opt-in operational integration target
 
 Operator-directed prospective implementation objective, 2026-12-09.
-Not yet implemented, merged, deployed or activated. This supersedes
+Slice 9 candidate staged; not yet execution-qualified, merged, deployed or activated. This supersedes
 research-only closure as the intended #73 completion boundary, not any
 historical experiment or failed gate. Keep useful mechanisms available
 in the live application for future development rounds without requiring
@@ -94,7 +94,7 @@ required for #73.
 Central owns architecture, substantive implementation/tests, exact
 consumer audit and independent review. One coherent existing branch/PR.
 Verify off/default serialization and request/checkpoint equivalence
-to accepted control; supported/invalid dependencies; source-only catalog
+within the revised ordinary native policy; supported/invalid dependencies; source-only catalog
 construction; actual ownership/timing/speaker/atomicity; reference
 isolation; material veto/fallback and independent partial admission;
 unknown attempt fail-closed; reconciliation lineage and no-new-text
@@ -118,3 +118,9 @@ and fresh-process acceptance under their governing authorizations.
 Do not close as research-only before opt-in qualification or explicit
 operator adjudication of a material blocker/deferral. Documentation
 alone authorizes no live requests, merge or deployment.
+
+## Operator-authorized Slice 9 ordinary-policy alignment
+
+The earlier condition of preserving ordinary semantic behavior is superseded by the operator's explicit direction to align production with the best defensible story objective. Revise ordinary native findings to discriminate consequential versus minor differences; remove the automatic lexical proxy polarity and unresolved-source veto after native semantic adjudication, retain diagnostics and actual material guards. No generic legacy-route authority expansion, canonical source rewrite or relaxation of actual receipt/ownership/timing/resource/privacy rules. Disabled optional settings must equal the new ordinary request path. Old deployed main remains until explicit qualification and activation. Preserve immutable historical evidence and old producer commits; do not replay retired request schemas using the new parser. The new stages use the existing binary primary/proposal pool, not a new multi-candidate generator. Smoothing is a bounded rollback of a changed complete allocation to explicitly admitted primary. No new T retrieval or smoothing research campaign.
+
+The host qualification is one bounded synthetic canonical-review and render smoke, not independent representative quality or full ASR testing. Deterministic tests cover enabled mechanisms and negative controls, including no-eligible-fallback/no-op. Native smoke may legitimately have no model-exposed smoothing opportunity; record NOT_EXERCISED rather than resampling. Central independently assesses actual source/selected semantic risks; operational acceptance and default activation remain separate. See .handoff/issue-73/slice-9.md for exact staged criteria, source retirement manifest and limits.

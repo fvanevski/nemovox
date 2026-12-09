@@ -29,11 +29,11 @@ Example (explicit opt-in):
 {"version":1,"interpretation":"source","hypotheses":2,"adjudication":"source_supported","realization_use_interpretation":true,"comparison_use_interpretation":true,"proposal":{"effort":"low","thinking_budget":2048,"max_tokens":8192},"comparison":{"effort":"low","thinking_budget":1024,"max_tokens":8192}}
 ```
 
-Do not infer a semantic improvement from accepted JSON, valid receipts or successful model execution. Required semantic failures preserve actual primary MT and block successful ordinary delivery. Incomplete interpretation attempts cannot silently become valid advisories. Known incompatible progress may require explicit fresh translation; an unknown native POST preserves a durable unresolved intent blocking same-directory execution, including fresh flags. Incompatible semantic or observed runtime identity invalidates dependent review state, not compatible independent primary MT. The current integration has completed #67 scoped operational qualification; #62 is historical. Future changed controls and mechanisms require appropriately scoped deterministic and fresh operational/semantic qualification. The existing strict comparison contract below describes current behavior. It is not an immutable requirement for future mechanisms; prospectively revised requirements must follow [AGENTS.md](../../AGENTS.md#development-contract-functional-requirements-and-proportionate-admission), preserving actual integrity and meaningful semantic safeguards.
+Do not infer a semantic improvement from accepted JSON, valid receipts or successful model execution. Required semantic failures preserve actual primary MT and block successful ordinary delivery. Incomplete interpretation attempts cannot silently become valid advisories. Known incompatible progress may require explicit fresh translation; an unknown native POST preserves a durable unresolved intent blocking same-directory execution, including fresh flags. Incompatible semantic or observed runtime identity invalidates dependent review state, not compatible independent primary MT. The current integration has completed #67 scoped operational qualification; #62 is historical. Future changed controls and mechanisms require appropriately scoped deterministic and fresh operational/semantic qualification. The revised material comparison below is the Slice 9 candidate, not the accepted deployed baseline; qualification follows [AGENTS.md](../../AGENTS.md#development-contract-functional-requirements-and-proportionate-admission), preserving actual integrity and meaningful semantic safeguards.
 
-## Native shared-fidelity comparison
+## Native material-narrative comparison
 
-The native selected review path no longer accepts a model-supplied categorical choice. For each exact existing decision owner (including atomic passage allocations), the response supplies up to twelve shared criteria, each with dimension (meaning/readability), distinct criterion, source_basis and independently assessed original/ proposal status (supported/deficient/uncertain), plus a concise diagnostic reason. The application selects the existing proposal only if at least one criterion changes to supported and no changed criterion ends deficient or uncertain. Equal shared deficiencies/uncertainties do not veto a separate supported improvement. Ties and conflicting or newly unresolved assessments preserve the original. No third candidate or score aggregation. Existing ownership, polarity, caption, uncertainty, connected-allocation and optional preservation guards remain mandatory. The assessments are fallible: completeness, source-basis accuracy and semantic correspondence remain independently evaluated. A diagnostic reason is not a second verdict; no keyword inversion. The native review version changes, invalidating dependent prior progress without invalidating independent MT receipts. Generic nonnative response contracts are unchanged.
+Slice 9 candidate (not yet deployed): the ordinary native path assesses the exact existing primary and proposal against shared consequential meaning/readability criteria. The model reports materiality (`consequential` or `minor`); omission is conservatively consequential. A supported consequential improvement may survive a minor difference, but not an introduced consequential deficiency or newly unresolved consequential criterion. Natural condensation and supported implicit meaning are legitimate. Lexical polarity and unresolved-primary lexical-change heuristics are recorded as diagnostics after native adjudication, not automatic independent vetoes. Source observations, primary MT, occurrence ownership, material contradictions, actual evidence limitations and atomic allocations remain protected. Non-native legacy routes are not granted new authority. The changed native request policy invalidates dependent old progress, not independently compatible MT. All model assessments remain fallible; no default-quality superiority claim follows from this implementation.
 
 Source interpretation/adjudication now permits exactly one same-batch recovery for an otherwise valid completed response missing its mandatory owned-source quotation. Both attempts retain exact request/response identities, the same source and schema, no extra completion expansion. Only a fully revalidated response may condition downstream review. No citation repair by application, partial adoption, unknown transport replay or repeated semantic sampling. Completed rejected attempts are included in actual execution accounting. Any unresolved required stage still fails closed. This recovery is not an improvement claim; changed recovery policy requires qualification.
 
@@ -51,46 +51,23 @@ A permitted explicit viewing-validation overlay remains separate operator displa
 
 The accepted NInfer route retains the canonical stage defaults. Explicit positive reasoning budgets must leave the application answer reserve (`min(max(512, cap // 4), cap // 2)`) plus 16 closure tokens. Invalid envelopes fail without a request, not by implicit budget reduction. This is an application policy, not an asserted native automatic clamp. Correlated native model-thinking and thinking-control token counts are separate from requested budget and requested effort. See CONFIGURATION.md for bounded engine settings; changing them is not semantic qualification.
 
-## Earlier optional source-only narrative context (issue/73 branch candidate)
+## Slice 9 optional narrative stages (candidate; not deployed)
 
-This subsection documents the earlier flat-catalog implementation on the
-research branch only, not an available deployed main feature or the current
-research objective. Do not activate it as a substitute for the prospective
-narrative situation-model design.
+Use the existing version-1 JSON via CLI `--semantic-config PATH` or Studio advanced semantic JSON. Explicit configuration, not a separate pipeline:
 
-Set `"narrative_context":"source"` in the same version-1 semantic configuration
-to request a recording-level source-cited advisory catalog before native
-review. Default/off is omitted from serialized controls, preserving existing
-request and checkpoint identities. Requires active specialist/native NInfer
-Messages review, bilingual context, an exact media SHA-256 and durable review
-checkpoint. The bounded source projection excludes primary English, proposals,
-destination references, labels and comparison reasons. The native catalog
-uses xhigh/1024/8192, one attempt, at most 24 arcs/24 citations each and a
-180,000-byte source envelope; accepted catalog is capped at 32,000 UTF-8 bytes.
-No truncation of source input or implicit fallback: unavailable capacity or
-unresolved attempts fail visibly; invalid individual arcs are unavailable.
-Literal citations do not establish the truth of the inferred arc. Catalog
-and exact receipt identity bind native progress; strict comparator findings,
-source uncertainty, owner/atomic selection and all downstream vetoes remain
-unchanged. The same catalog projects only to keyed comparison, including
-recovery subsets, never to proposal requests. This is the historical
-candidate contract, not a default change or semantic superiority claim. See
-[initial protocol at its preserved identity](https://github.com/fvanevski/nemovox/blob/ecb62ee95bf5594c7e3ef396d4f33510bbb4c00a/docs/ISSUE_73_NARRATIVE_CONTEXT.md).
+```json
+{"version":1,"narrative_context":"progressive","narrative_reconcile":true,
+ "staged_selection":true,"comparison_context":"source","continuity_smoothing":true}
+```
 
-### Current #73 opt-in operational target (not yet a configuration option)
+| Field | Default | Supported values/dependency |
+|---|---|---|
+| narrative_context | off | off, global, progressive; active specialist native bilingual review and exact media SHA-256, durable checkpoint |
+| narrative_reconcile | false | true requires progressive |
+| staged_selection | false | true uses preferred plus explicitly eligible fallbacks and material vetoes for the existing primary/proposal allocations |
+| comparison_context | recording | recording, local, source; source uses bounded bilingual recording source projection without provisional English columns; local omits the recording table, not all existing advisory context; catalog excludes local |
+| continuity_smoothing | false | true requires staged_selection and durable checkpoint; may run without catalog |
 
-The operator directs engineering qualification of the best-supported mechanisms as independently configurable default-off stages. See [opt-in integration target](../ISSUE_73_OPT_IN_INTEGRATION.md). No new configuration keys or values are implied until implementation and qualification; do not substitute the superseded flat-catalog candidate.
+Default/explicit off serializes identically under the revised ordinary policy, not the prior strict-policy request bytes. All enabled stages use the same owned Qwen4 resource. Global/progressive catalog uses explicit owner intervals and bound occurrence IDs, source only, xhigh/2048/16384, at most 180000 UTF-8 source bytes; progressive uses up to three adaptive consecutive groups, reconciliation one optional exact-partition pass. Known invalid intervals are unavailable; independent useful units and actual attributed source are retained. Full admitted catalog/anchors reach comparison, not proposal. Catalog and native capacity failures are visible; no silent truncation or new retry. Reconciliation preserves original descriptions and lineage, including no-op. Preferred selection admits valid independently bound decisions; only missing owners may undergo existing bounded recovery. An unresolved choice preserves primary with explicit unresolved status, not confirmed quality. No third candidate is generated. Smoothing consumes the frozen selected allocation and previously admitted original fallback; bounded contextual batches, xhigh/1024/8192, no new text, neighbor-dependent rollback conflicts remain unresolved. No eligible fallback means no smoothing request. Durable stage receipts and offline replay bind actual inputs, outputs and selected allocations. Unknown native intents remain blocking.
 
-The subsequent work uses narrative prose, adaptive scene-like situation
-units, global-aware progressive context and nonmonotonic retrospective
-reconsideration, independently generated fixed candidate pools and
-matched selection with bounded continuity veto/fallback. See the current
-[architecture §6.3](../ARCHITECTURE.md#63-narrative-situation-model-research-direction-not-production)
-and [issue #73](https://github.com/fvanevski/nemovox/issues/73).
-The staged research runner's 32768 narrative and 16384 other-stage
-completion ceilings are experimental allowances, not production settings.
-Future response contracts should prefer deterministic bookkeeping and
-independent valid decisions over unnecessary whole-batch rejection;
-unassessed alternatives are not automatically selectable. Preserve
-material vetoes, source/owner/atomicity and exact native evidence. No
-implicit activation, validator bypass or new experiment authorization.
+The former flat-catalog `narrative_context=source` is retired. Its original evidence and historical execution code remain bound to their immutable Git commits. Use the producing historical worktree for exact historical replay, not current material-policy validators. Full-index retrieval remains evaluation-only; no new generic inference model or reference/answer-key input. See [integration target](../ISSUE_73_OPT_IN_INTEGRATION.md). No claim of representative improvement; prior natural cost failure and T screens remain failed.
