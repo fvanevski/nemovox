@@ -121,6 +121,8 @@ def read_suite(root):
             keys_doc["schema"] == "nemovox-synthetic-keys/v1", "Wrong frozen suite schema")
     cases = {x["id"]: x for x in cases_doc["cases"]}
     keys = {x["id"]: x for x in keys_doc["cases"]}
+    require(len(cases)==len(cases_doc["cases"])==len(keys)==len(keys_doc["cases"])==24,
+            "Duplicate or missing frozen case")
     validate(cases, keys)
     return cases, keys, {"corpus_sha256": digest(cases_doc), "keys_sha256": digest(keys_doc),
                          "corpus_file_sha256": qc.sha_file(root/FIXTURES/"corpus.json"),
@@ -359,10 +361,12 @@ def execute(call,cases,keys):
         cap=SELECT_CAP if name.startswith("select-") else CAT_CAP
         req=q.request(name,prompt,payload,schema,budget,cap=cap)
         identity=digest(req)
-        record={"intent_sha256":identity,"wire_sha256":q.sha(q.wire(req))}
+        wire=q.wire(req)
+        record={"intent_sha256":identity,"wire_sha256":q.sha(wire)}
+        cache_key=(identity,wire)
         ledger[name]=record
-        if identity in cache:
-            reply,origin=cache[identity]
+        if cache_key in cache:
+            reply,origin=cache[cache_key]
             record.update(mode="EXACT_REQUEST_REUSE",origin=origin)
         else:
             cost=spend(call.receipts)
@@ -376,7 +380,7 @@ def execute(call,cases,keys):
                 failures[name]=exc.proof
                 return None
             record.update(mode="PHYSICAL",origin=name)
-            cache[identity]=(reply,name)
+            cache[cache_key]=(reply,name)
             requests[name]=req
         try:
             return parse(reply)
