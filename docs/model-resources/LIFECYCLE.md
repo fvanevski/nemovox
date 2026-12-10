@@ -6,7 +6,7 @@ Text inference may use a healthy unowned endpoint without modifying it, or acqui
 
 NInfer Messages uses explicit bounded per-request thinking and JSON Schema. No fallback to unbounded thinking. Offline rerender does not acquire inference resources. Studio status is read-only.
 
-The #67 NInfer successor requires isolated qualification before activation. The accepted #62 Basalt deployment remains unchanged until separately authorized deployment. See [configuration](CONFIGURATION.md) and [application architecture](../ARCHITECTURE.md).
+The [#67 NInfer transition](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263) is accepted and deployed within its scoped engineering/strategic disposition; #62 Basalt is historical. Future changed serving or lifecycle behavior requires isolated qualification and separate activation authority. See [configuration](CONFIGURATION.md) and [application architecture](../ARCHITECTURE.md).
 
 ## Selected transient stages
 

@@ -1,0 +1,41 @@
+{
+  "schema": "nemovox-73-s2-cont-public-summary/v1",
+  "generated_at_utc": "2026-12-09T03:35:05Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_2_CORRECTIVE_CONTINUATION",
+  "terminal_disposition": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "summary": "R1 backend Verify fallback passed (1/1 focused regression, 873/873 non-GPU tests including Studio, import/py_compile/diff-check clean; frontend and 5/5 disabled parity retained from PRIOR by exact changed-path exclusion). R2 authenticated the frozen French complete-context and bounded-1024 plans. R3 live synthetic native integration PASSED (A/B complete, 1 source-only catalog with 4/4 admitted arcs, owned GPU release to exact baseline). Both frozen French A-D strata executed once each to verified seals (A/B/D 7/7 complete, C 7/7 blocked on insufficient non-narrative literal excerpts, 0 flips vs A in both strata, both within <=2x B+catalog vs A cost screen). JA/ZH remain 0 eligible v6 pairs; E5 real reference QC remains BLOCKED (0 primary professional references, 0 independent human labels).",
+  "separated_dispositions": {
+    "implementation_engineering_qualification": "PASS_LOCAL_FALLBACK (R1 873/873 non-GPU + R3 live synthetic PASS; exact-head CI and independent review still required for shipping)",
+    "mechanism_evidence": "INCONCLUSIVE_SCOPED (exposed developmental FR pair only: 0 flips vs A in full and bounded-1024, C blocked, D 0 flips; JA=0, ZH=0)",
+    "independent_quality_qualification": "BLOCKED (0 primary professional references, 0 independent human comparative labels; 2 seals frozen for future adjudication)",
+    "operational_default_promotion": "BLOCKED (not authorized; independent quality and CI/review gates unmet)"
+  },
+  "evidence_matrix_dispositions": {
+    "E1": "PASS",
+    "E2": "REUSED_PASS",
+    "E3": "PASS",
+    "E4": "PARTIAL",
+    "E5": "BLOCKED",
+    "E6": "PASS",
+    "E7": "PASS"
+  },
+  "source_identity": {
+    "tested_source_sha": "e27497a5176ccc466abba0eea8beff79f0bc95a9",
+    "starting_tree_identity": "1c07bc6df50c65d21000850a57bdbaa84d32d13d",
+    "instruction_path": ".handoff/issue-73/slice-2-continuation.md",
+    "instruction_blob": "be5811cac231f9f84165f667936780590563d263",
+    "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "prior_tested_source_sha": "1eb6d63c4fb7e2fdb7a99c3e592179c1ef83eae1",
+    "prior_evidence_commit": "ceb2c00a6d51a2f7eb429102b319da069780d41e",
+    "prior_evidence_tree": "dde2cde431b2e3f7015773e92446db68760d15b5"
+  },
+  "private_archive_commitment": {
+    "archive_filename": "nemovox-73-slice2-continuation-private-evidence.tar.gz",
+    "archive_bytes": 15039,
+    "archive_sha256": "d6117afa676951456f999e02f053e08c3b1d7f2ab7609d7ecb78ec68b0af90fd",
+    "private_manifest_sha256": "7099380c1dfe315c8dbd7f479fb4c89f69e796dbf81033f20bc9a0f3b7b668ed",
+    "status": "READY"
+  }
+}

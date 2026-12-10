@@ -1,0 +1,522 @@
+{
+  "schema": "nemovox-73-slice4-checks/v1",
+  "generated_at_utc": "2026-12-09T17:38:10Z",
+  "e1": {
+    "schema": "nemovox-73-slice4-e1-verify-receipts/v1",
+    "generated_at_utc": "2026-12-09T17:37:04Z",
+    "disposition": "PASS",
+    "starting_head_sha": "327550293972190646a5f64fba69b6bd748666c1",
+    "starting_tree_identity": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+    "effective_head_sha": "327550293972190646a5f64fba69b6bd748666c1",
+    "effective_tree_identity": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+    "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "control_main_tree": "08f996eb2c4918b6f52d58c1fbf6def4fe0d0bc3",
+    "prior_evidence_commit": "d3f804611679790cb72bcd41ab5833d7597412de",
+    "prior_evidence_tree": "ebc601ba9df686fd75574993584d676bf44e4853",
+    "prior_tested_source_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+    "instruction_path": ".handoff/issue-73/slice-4.md",
+    "instruction_blob": "99474615bddeef86c3bb7c9dd135cfd1f452f2a8",
+    "protocol_path": "docs/ISSUE_73_NARRATIVE_SITUATIONS.md",
+    "protocol_blob": "af97aff41f832deef53ddad5ef37d96140b820ef",
+    "verify_authority": "repository_native_local_fallback",
+    "s6_mechanical_remediation_applied": false,
+    "delta_from_prior_evidence": [
+      "A .handoff/issue-73/slice-4.md",
+      "A docs/ISSUE_73_NARRATIVE_SITUATIONS.md",
+      "A scripts/narrative_situation.py",
+      "A scripts/qualify_narrative_situation.py",
+      "A tests/test_narrative_situation.py"
+    ],
+    "checks": {
+      "git_status_pre_exit": 0,
+      "git_status_pre_log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "git_diff_check_exit": 0,
+      "git_diff_check_log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "import_isolation_py_exit": 0,
+      "import_isolation_py_log": {
+        "bytes": 13,
+        "sha256": "84349a28ebdbb3c8e3d44ece79ab025288eb459c48bde2591c0255d57cc2aca9"
+      },
+      "import_isolation_studio_py_exit": 0,
+      "import_isolation_studio_py_log": {
+        "bytes": 20,
+        "sha256": "bc6e85467366055ac46b890cbd8717f642b7ca8751e10962a4bbe7c474ecb3bb"
+      },
+      "compileall_exit": 0,
+      "compileall_log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pytest_focused_exit": 0,
+      "pytest_focused_passed": 63,
+      "pytest_focused_warnings": 1,
+      "pytest_focused_log": {
+        "bytes": 734,
+        "sha256": "e98f2d2decc4be0ad9e8b7c9e53cdcd2e5ddabb164d5b45da142e975124f5968"
+      },
+      "pytest_backend_non_gpu_exit": 0,
+      "pytest_backend_non_gpu_passed": 936,
+      "pytest_backend_non_gpu_warnings": 1,
+      "pytest_backend_non_gpu_log": {
+        "bytes": 5166,
+        "sha256": "18dca6e2d892399948076efb4badd0207b5ad1bbb1ef02ab389e3187d0df1882"
+      },
+      "pytest_studio_non_gpu_exit": 0,
+      "pytest_studio_non_gpu_passed": 88,
+      "pytest_studio_non_gpu_log": {
+        "bytes": 666,
+        "sha256": "a6f6808841058c97cd475fbad706be604586bba5b427748c3bcf35f3de24b1c1"
+      },
+      "git_status_post_exit": 0,
+      "git_status_post_log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "reused_evidence_by_changed_path_exclusion": {
+      "frontend_tests_and_build": "REUSED_PASS (zero changes to web/ or package files since PRIOR)",
+      "disabled_path_parity_five_artifacts": "REUSED_PASS (zero changes to src/, configs/, or workflows since PRIOR)"
+    }
+  },
+  "e2_prior_history": {
+    "disposition": "REUSED_PASS",
+    "prior_evidence_commit": "d3f804611679790cb72bcd41ab5833d7597412de",
+    "prior_evidence_tree": "ebc601ba9df686fd75574993584d676bf44e4853",
+    "prior_tested_source_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+    "prior_archive_bytes": 13854,
+    "prior_archive_sha256": "f654b3d09017dba114cd8f966ec4eecaf483b22efef8638e37b19712286f8cd5",
+    "prior_manifest_sha256": "936e15fa9d39047f25833fe0380dbc2a8986c1352c11c559bd72d04fa8704bc3",
+    "historical_physical_requests_consumed": 14,
+    "note": "All 14 prior requests (3 historical selector controls, 1 smoothing control, 8 Arm A baseline calls, 2 failed Slice 3 catalogs at cap 8192) preserved read-only; none repeated."
+  },
+  "e3_frozen_a_admission": {
+    "disposition": "PASS",
+    "admit_rec_04_exit": 0,
+    "admit_rec_11_exit": 0,
+    "rec_04_plan_canonical_sha256": "10f1bfbd18a57819df8e40cd184c8a0b2946145a7c0c715d696a6e7a6a98f3b9",
+    "rec_11_plan_canonical_sha256": "d73124eef536bad1fd42e1b5d5c3c7e83443e7d38bc3446dab49ff14c05936f4",
+    "rec_04_baseline_decision_count": 12,
+    "rec_11_baseline_decision_count": 12,
+    "rec_04_prior_catalog_status": "RETAINED_FAIL_LENGTH",
+    "rec_11_prior_catalog_status": "RETAINED_FAIL_LENGTH"
+  },
+  "e4_reconciliation_controls": {
+    "disposition": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+    "producer_commit": "327550293972190646a5f64fba69b6bd748666c1",
+    "producer_tree": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+    "exporter_commit": "327550293972190646a5f64fba69b6bd748666c1",
+    "exporter_tree": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+    "producer_exit": 0,
+    "offline_project_controls_exit": 0,
+    "status": "COMPLETE",
+    "physical_requests": 4,
+    "failures": {},
+    "case_dispositions": {
+      "early_error": [
+        {
+          "unit": 1,
+          "disposition": "revise"
+        },
+        {
+          "unit": 2,
+          "disposition": "qualify"
+        },
+        {
+          "unit": 3,
+          "disposition": "qualify"
+        }
+      ],
+      "misleading_later": [
+        {
+          "unit": 1,
+          "disposition": "retain"
+        },
+        {
+          "unit": 3,
+          "disposition": "revise"
+        }
+      ],
+      "changed_circumstances": [
+        {
+          "unit": 1,
+          "disposition": "retain"
+        },
+        {
+          "unit": 3,
+          "disposition": "retain"
+        }
+      ],
+      "unresolved": [
+        {
+          "unit": 1,
+          "disposition": "revise"
+        },
+        {
+          "unit": 3,
+          "disposition": "revise"
+        }
+      ]
+    },
+    "note": "Synthetic French prose and rationales retained in private archive member reconciliation-controls-projection.json for Central independent adjudication."
+  },
+  "e5_natural_recordings": {
+    "disposition": "PARTIAL",
+    "rec_04": {
+      "alias": "rec_04",
+      "producer_commit": "327550293972190646a5f64fba69b6bd748666c1",
+      "producer_tree": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+      "exporter_commit": "327550293972190646a5f64fba69b6bd748666c1",
+      "exporter_tree": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+      "producer_exit": 3,
+      "offline_project_exit": 0,
+      "status": "PARTIAL",
+      "observation_sha256": "1d84587e4f5beabdcf3598be6ccf8b21a3a60fdbd2ec1404f467c54287970c50",
+      "complete_tracks": [
+        "A",
+        "B"
+      ],
+      "catalog_unit_counts": {
+        "N1": 32,
+        "N2": 21,
+        "N3": 21
+      },
+      "progressive_prefix_units": 21,
+      "nominations_count": 2,
+      "revisions_count": 2,
+      "revision_dispositions": {
+        "revise": 2
+      },
+      "boundary_comparisons": {
+        "N1_to_N2": {
+          "exact_shared_boundaries": 16,
+          "left_boundaries": 31,
+          "right_boundaries": 20
+        },
+        "N2_to_N3": {
+          "exact_shared_boundaries": 20,
+          "left_boundaries": 20,
+          "right_boundaries": 20
+        }
+      },
+      "owners_total": 12,
+      "owners_with_candidates_gt1": 11,
+      "physical_requests_new": 31,
+      "failed_stages": {
+        "C2-select-1": {
+          "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+          "failure_kind": "INCOMPLETE_RESPONSE",
+          "finish_reason": "length",
+          "content_chars": 20226,
+          "whitespace_chars": 19673
+        },
+        "C3-select-1": {
+          "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+          "failure_kind": "INCOMPLETE_RESPONSE",
+          "finish_reason": "length",
+          "content_chars": 27647,
+          "whitespace_chars": 27263
+        },
+        "C1-select-2": {
+          "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+          "failure_kind": "INVALID_RESPONSE",
+          "finish_reason": "stop",
+          "content_chars": 757,
+          "whitespace_chars": 165
+        },
+        "C1-select-5": {
+          "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+          "failure_kind": "INVALID_RESPONSE",
+          "finish_reason": "stop",
+          "content_chars": 1259,
+          "whitespace_chars": 285
+        },
+        "C2-select-5": {
+          "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+          "failure_kind": "INVALID_RESPONSE",
+          "finish_reason": "stop",
+          "content_chars": 934,
+          "whitespace_chars": 226
+        },
+        "C3-select-5": {
+          "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+          "failure_kind": "INVALID_RESPONSE",
+          "finish_reason": "stop",
+          "content_chars": 1230,
+          "whitespace_chars": 265
+        }
+      },
+      "matched_comparisons": {
+        "B_to_C1": {
+          "matched": 7,
+          "flips": 1
+        },
+        "B_to_C2": {
+          "matched": 8,
+          "flips": 2
+        },
+        "B_to_C3": {
+          "matched": 8,
+          "flips": 1
+        },
+        "C1_to_C2": {
+          "matched": 6,
+          "flips": 1
+        },
+        "C2_to_C3": {
+          "matched": 8,
+          "flips": 1
+        },
+        "C1_to_D1": {
+          "matched": 0,
+          "flips": 0
+        },
+        "C2_to_D2": {
+          "matched": 0,
+          "flips": 0
+        },
+        "C3_to_D3": {
+          "matched": 0,
+          "flips": 0
+        }
+      },
+      "narrative_use_counts": {
+        "B": {
+          "not_supplied": 11,
+          "not_evaluated_no_candidate": 1
+        },
+        "C1": {
+          "used": 6,
+          "not_evaluated_no_candidate": 1,
+          "irrelevant": 1
+        },
+        "C2": {
+          "used": 7,
+          "not_evaluated_no_candidate": 1,
+          "irrelevant": 1
+        },
+        "C3": {
+          "used": 7,
+          "not_evaluated_no_candidate": 1,
+          "irrelevant": 1
+        }
+      },
+      "cost": {
+        "A": {
+          "calls": 4,
+          "uncached_plus_output": 83235,
+          "native_wall_s": 23.924972968990915
+        },
+        "new_campaign": {
+          "calls": 31,
+          "uncached_plus_output": 238319,
+          "native_wall_s": 191.91859097301494
+        },
+        "alternatives": {
+          "D1": {
+            "calls": 9,
+            "uncached_plus_output": 78510,
+            "native_wall_s": 40.808180202002404,
+            "status": "NOT_COMPUTABLE_INCOMPLETE_ARM",
+            "work_ratio": null,
+            "wall_ratio": null,
+            "within_3x_screen": null
+          },
+          "D2": {
+            "calls": 11,
+            "uncached_plus_output": 136186,
+            "native_wall_s": 87.42016985395458,
+            "status": "NOT_COMPUTABLE_INCOMPLETE_ARM",
+            "work_ratio": null,
+            "wall_ratio": null,
+            "within_3x_screen": null
+          },
+          "D3": {
+            "calls": 12,
+            "uncached_plus_output": 152801,
+            "native_wall_s": 100.17455801198957,
+            "status": "NOT_COMPUTABLE_INCOMPLETE_ARM",
+            "work_ratio": null,
+            "wall_ratio": null,
+            "within_3x_screen": null
+          }
+        }
+      }
+    },
+    "rec_11": {
+      "alias": "rec_11",
+      "producer_commit": "327550293972190646a5f64fba69b6bd748666c1",
+      "producer_tree": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+      "exporter_commit": "327550293972190646a5f64fba69b6bd748666c1",
+      "exporter_tree": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+      "producer_exit": 3,
+      "offline_project_exit": 0,
+      "status": "PARTIAL",
+      "observation_sha256": "7555f86ac857996cbc00c41a7907d9d9b1a49b4232f52ef333e6490545bce9de",
+      "complete_tracks": [
+        "A"
+      ],
+      "catalog_unit_counts": {},
+      "progressive_prefix_units": 0,
+      "nominations_count": 0,
+      "revisions_count": 0,
+      "revision_dispositions": {},
+      "boundary_comparisons": {},
+      "owners_total": 12,
+      "owners_with_candidates_gt1": 10,
+      "physical_requests_new": 10,
+      "failed_stages": {
+        "N1-global": {
+          "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+          "failure_kind": "INVALID_RESPONSE",
+          "finish_reason": "stop",
+          "content_chars": 17693,
+          "whitespace_chars": 2640
+        },
+        "N2-progress-1": {
+          "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+          "failure_kind": "INVALID_RESPONSE",
+          "finish_reason": "stop",
+          "content_chars": 21756,
+          "whitespace_chars": 4539
+        },
+        "B-select-2": {
+          "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+          "failure_kind": "INCOMPLETE_RESPONSE",
+          "finish_reason": "length",
+          "content_chars": 27741,
+          "whitespace_chars": 27290
+        },
+        "B-select-4": {
+          "status": "MODEL_OUTPUT_CONTRACT_REJECTED",
+          "failure_kind": "INVALID_RESPONSE",
+          "finish_reason": "stop",
+          "content_chars": 1097,
+          "whitespace_chars": 224
+        }
+      },
+      "matched_comparisons": {
+        "B_to_C1": {
+          "matched": 0,
+          "flips": 0
+        },
+        "B_to_C2": {
+          "matched": 0,
+          "flips": 0
+        },
+        "B_to_C3": {
+          "matched": 0,
+          "flips": 0
+        },
+        "C1_to_C2": {
+          "matched": 0,
+          "flips": 0
+        },
+        "C2_to_C3": {
+          "matched": 0,
+          "flips": 0
+        },
+        "C1_to_D1": {
+          "matched": 0,
+          "flips": 0
+        },
+        "C2_to_D2": {
+          "matched": 0,
+          "flips": 0
+        },
+        "C3_to_D3": {
+          "matched": 0,
+          "flips": 0
+        }
+      },
+      "narrative_use_counts": {
+        "B": {
+          "not_supplied": 7,
+          "not_evaluated_no_candidate": 2
+        },
+        "C1": {
+          "not_evaluated_no_candidate": 2
+        },
+        "C2": {
+          "not_evaluated_no_candidate": 2
+        },
+        "C3": {
+          "not_evaluated_no_candidate": 2
+        }
+      },
+      "cost": {
+        "A": {
+          "calls": 4,
+          "uncached_plus_output": 92657,
+          "native_wall_s": 25.715183473017532
+        },
+        "new_campaign": {
+          "calls": 10,
+          "uncached_plus_output": 117127,
+          "native_wall_s": 95.89500441000564
+        },
+        "alternatives": {
+          "D1": {
+            "calls": 3,
+            "uncached_plus_output": 64267,
+            "native_wall_s": 26.282275980018312,
+            "status": "NOT_COMPUTABLE_INCOMPLETE_ARM",
+            "work_ratio": null,
+            "wall_ratio": null,
+            "within_3x_screen": null
+          },
+          "D2": {
+            "calls": 3,
+            "uncached_plus_output": 66260,
+            "native_wall_s": 27.34074838401284,
+            "status": "NOT_COMPUTABLE_INCOMPLETE_ARM",
+            "work_ratio": null,
+            "wall_ratio": null,
+            "within_3x_screen": null
+          },
+          "D3": {
+            "calls": 3,
+            "uncached_plus_output": 66260,
+            "native_wall_s": 27.34074838401284,
+            "status": "NOT_COMPUTABLE_INCOMPLETE_ARM",
+            "work_ratio": null,
+            "wall_ratio": null,
+            "within_3x_screen": null
+          }
+        }
+      }
+    }
+  },
+  "e6_assessment_readiness": {
+    "disposition": "BLOCKED",
+    "independent_human_labels": "ABSENT_BLOCKED",
+    "self_grading_performed": false,
+    "destination_reference_accessed": false,
+    "protected_holdout_accessed": false,
+    "full_rendered_delivery_exercised": false,
+    "rec_04_package_hashes": {
+      "assessment-questions.json": "a6f965c612ec50a824d790cf5ff6b24d9cd4f6003104e8be912230f9e8267034",
+      "assessment-mapping.json": "20f795899236196a19f1445f4a07a117a6c0366ed73ec477c3e7b0ab3a4b68a6",
+      "narrative-assessment-questions.json": "31e04a1d3f6fa2320f3b7fd5675d8de49ab80e637cec2ffed5f8b6e72bf3f6a1",
+      "narrative-assessment-mapping.json": "efd757da1f5a3b207711996b7b9fb54d38608bc658090948c254d6f7561eb9e3"
+    },
+    "rec_11_package_hashes": {
+      "assessment-questions.json": "765c26ff6ff9c0c33d981a0e4269e4da6ed9da4d80ad9735b9dbf52825c10467",
+      "assessment-mapping.json": "c49f547749e74d778bc000a418a954c0b1882dbb7dfa8760ef46be355084773b",
+      "narrative-assessment-questions.json": "942c62abe2b1232f097f3ef5b9a6f470476f1afe564a61c2a44a572937b29b77",
+      "narrative-assessment-mapping.json": "caa46372dd9411175868ed9e9ab255ca2f1e41316a31c621dfcad0c7fc630f42"
+    },
+    "rec_04_complete_tracks": [
+      "A",
+      "B"
+    ],
+    "rec_11_complete_tracks": [
+      "A"
+    ]
+  }
+}

@@ -1,0 +1,654 @@
+{
+  "schema": "nemovox-slice7-public-summary/v1",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_7",
+  "disposition": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "scope": "authored_exposed_diagnostic_not_production_or_held_out",
+  "identities": {
+    "tested_source_sha": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+    "expected_tree": "d32e0589b40a403f9abe98899ed96a7823c690f5",
+    "producer_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+    "exporter_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+    "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "prior_design_head": "e68c721fd7088fc87f89a7dfd9bef67fcd6c8ea8",
+    "prior_tested_source_sha": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+    "prior_evidence_commit": "6ed8d91a910ca9d48cb6e6c21b31a221d3de6ad6",
+    "runtime_fingerprint": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "resource_config_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+    "corpus_file_sha256": "5624e12f91d7a2ea3fbdbd8af6e7ffb3f9d4a2a01fea8cc82d4f48865a92e4f0",
+    "keys_file_sha256": "a1b00479a98caba7365a1a4fb009a1e3ce4d8ba989160abea886c4c502ce64f3",
+    "corpus_canonical_sha256": "083284e48bc649d0df25d3141d3547b58f3b595f774b6c667f6f55efd8650e36",
+    "keys_canonical_sha256": "5db91daf97b288556403b074015ffee1e7435e9f011a2a87fd3b8e420a2abe1a",
+    "prompt_sha256": "6e5005b4572b3a35b3b3fcf11f5a5ad7375398ad71b8867ead6956f595e90d64",
+    "result_sha256": "30d8e34bac44ac5f17a55fc584a4f0ecbf01878de10fd0354f13e327060e4074",
+    "stage_receipts_sha256": "e20953d17d47299f6bb1ea414a4f5b2421db03a5f256d4461000fb8c95915449"
+  },
+  "criteria_dispositions": {
+    "E1_deterministic_verify": "PASS",
+    "E2_frozen_admission": "PASS",
+    "E3_information_controls": "PASS",
+    "E4_conditional_catalogs_and_discrimination": "PASS",
+    "E5_deterministic_quality_and_replay": "PASS",
+    "E6_resource_and_preservation": "PASS",
+    "E7_integrity_privacy_friction": "PASS"
+  },
+  "phase_gate": {
+    "phase1_signal_met": true,
+    "O_signal": true,
+    "O_screen_pass": true,
+    "R_signal": true,
+    "R_screen_pass": false,
+    "R_screen_note": "R repaired 8/8 pairs and 23/23 matched cases with 0 regressions, but k07 was UNRESOLVED (unavailable=1, matched=23/24), failing complete screen_pass.",
+    "phase2_executed": true
+  },
+  "arm_coverage": {
+    "B": {
+      "acceptable": 15,
+      "material": 9,
+      "critical": 0,
+      "unavailable": 0
+    },
+    "O": {
+      "acceptable": 22,
+      "material": 2,
+      "critical": 0,
+      "unavailable": 0
+    },
+    "R": {
+      "acceptable": 23,
+      "material": 0,
+      "critical": 0,
+      "unavailable": 1
+    },
+    "X": {
+      "acceptable": 15,
+      "material": 9,
+      "critical": 0,
+      "unavailable": 0
+    },
+    "N1": {
+      "acceptable": 14,
+      "material": 10,
+      "critical": 0,
+      "unavailable": 0
+    },
+    "N2": {
+      "acceptable": 8,
+      "material": 2,
+      "critical": 0,
+      "unavailable": 0
+    },
+    "N3": {
+      "acceptable": 4,
+      "material": 2,
+      "critical": 0,
+      "unavailable": 0
+    },
+    "N1_full": {
+      "acceptable": 6,
+      "material": 0,
+      "critical": 0,
+      "unavailable": 0
+    }
+  },
+  "language_metrics": {
+    "B": {
+      "fr": {
+        "acceptable": 5,
+        "material": 2
+      },
+      "ja": {
+        "acceptable": 5,
+        "material": 3
+      },
+      "zh": {
+        "material": 4,
+        "acceptable": 5
+      }
+    },
+    "O": {
+      "fr": {
+        "acceptable": 6,
+        "material": 1
+      },
+      "ja": {
+        "acceptable": 7,
+        "material": 1
+      },
+      "zh": {
+        "acceptable": 9
+      }
+    },
+    "R": {
+      "fr": {
+        "acceptable": 6,
+        "unavailable": 1
+      },
+      "ja": {
+        "acceptable": 8
+      },
+      "zh": {
+        "acceptable": 9
+      }
+    },
+    "X": {
+      "fr": {
+        "acceptable": 5,
+        "material": 2
+      },
+      "ja": {
+        "acceptable": 4,
+        "material": 4
+      },
+      "zh": {
+        "acceptable": 6,
+        "material": 3
+      }
+    },
+    "N1": {
+      "fr": {
+        "acceptable": 5,
+        "material": 2
+      },
+      "ja": {
+        "acceptable": 6,
+        "material": 2
+      },
+      "zh": {
+        "material": 6,
+        "acceptable": 3
+      }
+    },
+    "N2": {
+      "fr": {
+        "material": 1,
+        "acceptable": 3
+      },
+      "ja": {
+        "acceptable": 2
+      },
+      "zh": {
+        "acceptable": 3,
+        "material": 1
+      }
+    },
+    "N3": {
+      "fr": {},
+      "ja": {
+        "acceptable": 1,
+        "material": 1
+      },
+      "zh": {
+        "acceptable": 3,
+        "material": 1
+      }
+    },
+    "N1_full": {
+      "fr": {},
+      "ja": {
+        "acceptable": 2
+      },
+      "zh": {
+        "acceptable": 4
+      }
+    }
+  },
+  "metrics": {
+    "O": {
+      "before": "B",
+      "counts": {
+        "intended": 24,
+        "acceptable": 22,
+        "material": 2,
+        "critical": 0,
+        "unavailable": 0,
+        "unmatched": 0,
+        "matched": 24,
+        "repairs": 7,
+        "regressions": 0,
+        "new_critical": 0,
+        "matched_controls": 8,
+        "control_regressions": 0
+      },
+      "pair_success": 6,
+      "pair_repairs": 6,
+      "pair_regressions": 0,
+      "signal": true,
+      "screen_pass": true
+    },
+    "R": {
+      "before": "B",
+      "counts": {
+        "intended": 24,
+        "acceptable": 23,
+        "material": 0,
+        "critical": 0,
+        "unavailable": 1,
+        "unmatched": 1,
+        "matched": 23,
+        "repairs": 9,
+        "regressions": 0,
+        "new_critical": 0,
+        "matched_controls": 7,
+        "control_regressions": 0
+      },
+      "pair_success": 8,
+      "pair_repairs": 8,
+      "pair_regressions": 0,
+      "signal": true,
+      "screen_pass": false
+    },
+    "X": {
+      "before": "B",
+      "counts": {
+        "intended": 24,
+        "acceptable": 15,
+        "material": 9,
+        "critical": 0,
+        "unavailable": 0,
+        "unmatched": 0,
+        "matched": 24,
+        "repairs": 1,
+        "regressions": 1,
+        "new_critical": 0,
+        "matched_controls": 8,
+        "control_regressions": 0
+      },
+      "pair_success": 0,
+      "pair_repairs": 0,
+      "pair_regressions": 0,
+      "signal": false,
+      "screen_pass": false
+    },
+    "N1": {
+      "before": "B",
+      "counts": {
+        "intended": 24,
+        "acceptable": 14,
+        "material": 10,
+        "critical": 0,
+        "unavailable": 0,
+        "unmatched": 0,
+        "matched": 24,
+        "repairs": 1,
+        "regressions": 2,
+        "new_critical": 0,
+        "matched_controls": 8,
+        "control_regressions": 0
+      },
+      "pair_success": 1,
+      "pair_repairs": 1,
+      "pair_regressions": 0,
+      "signal": false,
+      "screen_pass": false
+    },
+    "N2": {
+      "before": "B",
+      "counts": {
+        "intended": 10,
+        "acceptable": 8,
+        "material": 2,
+        "critical": 0,
+        "unavailable": 0,
+        "unmatched": 0,
+        "matched": 10,
+        "repairs": 2,
+        "regressions": 0,
+        "new_critical": 0,
+        "matched_controls": 2,
+        "control_regressions": 0
+      },
+      "pair_success": 2,
+      "pair_repairs": 2,
+      "pair_regressions": 0,
+      "signal": false,
+      "screen_pass": false
+    },
+    "N3": {
+      "before": "B",
+      "counts": {
+        "intended": 6,
+        "acceptable": 4,
+        "material": 2,
+        "critical": 0,
+        "unavailable": 0,
+        "unmatched": 0,
+        "matched": 6,
+        "repairs": 1,
+        "regressions": 0,
+        "new_critical": 0,
+        "matched_controls": 0,
+        "control_regressions": 0
+      },
+      "pair_success": 1,
+      "pair_repairs": 1,
+      "pair_regressions": 0,
+      "signal": false,
+      "screen_pass": false
+    },
+    "N1_full": {
+      "before": "B",
+      "counts": {
+        "intended": 6,
+        "acceptable": 6,
+        "material": 0,
+        "critical": 0,
+        "unavailable": 0,
+        "unmatched": 0,
+        "matched": 6,
+        "repairs": 3,
+        "regressions": 0,
+        "new_critical": 0,
+        "matched_controls": 0,
+        "control_regressions": 0
+      },
+      "pair_success": 3,
+      "pair_repairs": 3,
+      "pair_regressions": 0,
+      "signal": true,
+      "screen_pass": true
+    },
+    "N2_vs_N1": {
+      "before": "N1",
+      "counts": {
+        "intended": 10,
+        "acceptable": 8,
+        "material": 2,
+        "critical": 0,
+        "unavailable": 0,
+        "unmatched": 0,
+        "matched": 10,
+        "repairs": 4,
+        "regressions": 0,
+        "new_critical": 0,
+        "matched_controls": 2,
+        "control_regressions": 0
+      },
+      "pair_success": 2,
+      "pair_repairs": 2,
+      "pair_regressions": 0,
+      "signal": false,
+      "screen_pass": false
+    },
+    "N3_vs_N2": {
+      "before": "N2",
+      "counts": {
+        "intended": 6,
+        "acceptable": 4,
+        "material": 2,
+        "critical": 0,
+        "unavailable": 0,
+        "unmatched": 0,
+        "matched": 6,
+        "repairs": 0,
+        "regressions": 1,
+        "new_critical": 0,
+        "matched_controls": 0,
+        "control_regressions": 0
+      },
+      "pair_success": 1,
+      "pair_repairs": 0,
+      "pair_regressions": 1,
+      "signal": false,
+      "screen_pass": false
+    },
+    "full_vs_applicable": {
+      "before": "N1",
+      "counts": {
+        "intended": 6,
+        "acceptable": 6,
+        "material": 0,
+        "critical": 0,
+        "unavailable": 0,
+        "unmatched": 0,
+        "matched": 6,
+        "repairs": 5,
+        "regressions": 0,
+        "new_critical": 0,
+        "matched_controls": 0,
+        "control_regressions": 0
+      },
+      "pair_success": 3,
+      "pair_repairs": 3,
+      "pair_regressions": 0,
+      "signal": true,
+      "screen_pass": true
+    }
+  },
+  "control_outcomes": {
+    "B": {
+      "k01": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k02": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      },
+      "k03": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k04": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      },
+      "k05": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k06": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k07": {
+        "status": "EXPLICIT_NONE",
+        "choice": "none"
+      },
+      "k08": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      }
+    },
+    "O": {
+      "k01": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k02": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      },
+      "k03": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k04": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      },
+      "k05": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k06": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k07": {
+        "status": "EXPLICIT_NONE",
+        "choice": "none"
+      },
+      "k08": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      }
+    },
+    "R": {
+      "k01": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k02": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      },
+      "k03": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k04": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      },
+      "k05": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k06": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k07": {
+        "status": "UNRESOLVED",
+        "choice": null
+      },
+      "k08": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      }
+    },
+    "X": {
+      "k01": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k02": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      },
+      "k03": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k04": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      },
+      "k05": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k06": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k07": {
+        "status": "EXPLICIT_NONE",
+        "choice": "none"
+      },
+      "k08": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      }
+    },
+    "N1": {
+      "k01": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k02": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      },
+      "k03": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k04": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      },
+      "k05": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k06": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k07": {
+        "status": "EXPLICIT_NONE",
+        "choice": "none"
+      },
+      "k08": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      }
+    },
+    "N2": {
+      "k01": {
+        "status": "ADMITTED",
+        "choice": "original"
+      },
+      "k04": {
+        "status": "ADMITTED",
+        "choice": "c1"
+      }
+    },
+    "N3": {},
+    "N1_full": {}
+  },
+  "revision_exposure": {
+    "p06a": {
+      "actual_changed_context": true,
+      "before": "acceptable",
+      "after": "acceptable"
+    },
+    "p06b": {
+      "actual_changed_context": true,
+      "before": "material",
+      "after": "material"
+    },
+    "p07a": {
+      "actual_changed_context": true,
+      "before": "acceptable",
+      "after": "acceptable"
+    },
+    "p07b": {
+      "actual_changed_context": true,
+      "before": "acceptable",
+      "after": "acceptable"
+    },
+    "p08a": {
+      "actual_changed_context": true,
+      "before": "acceptable",
+      "after": "acceptable"
+    },
+    "p08b": {
+      "actual_changed_context": true,
+      "before": "acceptable",
+      "after": "material"
+    }
+  },
+  "ledger_and_cost": {
+    "total_logical_stages": 202,
+    "physical_requests": 186,
+    "exact_request_reuse": 16,
+    "physical_phase1": 80,
+    "physical_phase2": 106,
+    "uncached_plus_output_tokens": 347328,
+    "native_wall_s": 382.4111122500035,
+    "cost_stop": false,
+    "historical_natural_generation_stopped": 92,
+    "historical_reference_assessment_stopped": 15,
+    "new_natural_generation": 0,
+    "new_reference_assessor": 0
+  },
+  "limitations": [
+    "Synthetic exposed diagnostic suite establishes scoped mechanism capability/limits only, not representative natural-media quality or production promotion readiness.",
+    "Historical natural 3x integrated wall-time screen remains failed.",
+    "Full generated narrative prose and exact synthetic request preimages are delivered in the screened private archive for Central intrinsic decisive-fact audit."
+  ]
+}

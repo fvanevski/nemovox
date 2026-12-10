@@ -1,0 +1,22 @@
+{
+  "schema": "nemovox-73-slice5-preservation/v1",
+  "generated_at_utc": "2026-12-09T18:30:35Z",
+  "disposition": "PASS",
+  "model_resources_config_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+  "runtime_fingerprint": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+  "runtime_fingerprint_drift": false,
+  "declared_context_limit": 262144,
+  "pending_native_attempts_anywhere": false,
+  "post_run_gpu_released": true,
+  "vram_peak_sampled_mib_3s_cadence": {
+    "rec_04": 29002,
+    "rec_11": 29002
+  },
+  "vram_measurement_note": "Sampled peak at 3s cadence, not continuous hardware maximum.",
+  "owner_checkout_head": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "owner_checkout_tree": "08f996eb2c4918b6f52d58c1fbf6def4fe0d0bc3",
+  "owner_checkout_matches_control_main": true,
+  "owner_checkout_tracked_modifications": [],
+  "prior_slice3_contract_continuation_archive_sha256": "f654b3d09017dba114cd8f966ec4eecaf483b22efef8638e37b19712286f8cd5",
+  "prior_slice4_archive_sha256": "023f45384686dc428108f2722705b6ea94023bb9193692031735235cfd181a47"
+}

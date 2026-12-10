@@ -1,0 +1,135 @@
+{
+  "schema": "nemovox-73-corpus-admission-public-summary/v1",
+  "generated_at_utc": "2026-12-09T02:34:51Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SUPPLEMENTARY_CORPUS_ADMISSION",
+  "disposition": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "source_identity": {
+    "branch": "issue/73",
+    "kickoff_commit": "c8743d5e990a0ee825b02d3e6ac8f1953f2b55e7",
+    "kickoff_tree": "f03fef5c11385691c10814f04538cdb449d59e44",
+    "instruction_path": ".handoff/issue-73/corpus-admission.md",
+    "instruction_blob": "8c2a783d1e28e7f3472ebb75525f1c9bcbce51f7",
+    "prior_accepted_evidence_commit": "b544e4af18e59e7b84689a4092ef5ec33bd79854",
+    "historical_issue59_commit": "92927793eb22f414c355387f4bb068f71853834e",
+    "historical_issue59_tree": "492bc8475a71644c4e623f836ed1b91da63f36d0",
+    "source_edits": 0
+  },
+  "criteria": {
+    "R1": "PASS",
+    "R2": "PASS",
+    "R3": "PASS",
+    "R4": "PASS",
+    "R5": "PASS",
+    "R6": "PASS"
+  },
+  "counts": {
+    "prior_c10_dual_text_recovered": 56,
+    "prior_c10_roster_parents": 18,
+    "prior_c10_holdout_sealed_reserved": 9,
+    "prior_c10_validation_parents_checked": 9,
+    "prior_c10_validation_ja_rejected_wrong_script": 3,
+    "t3_media_files_discovered": 10616,
+    "t3_non_holdout_families_probed": 1228,
+    "t3_probe_errors": 0,
+    "t3_stop_reason": "all_eligible_families_exhausted",
+    "roster_primary_admitted": 0,
+    "roster_provisional_candidates": 14,
+    "roster_prefreeze_reserve_replacements": 6,
+    "roster_distinct_candidate_families": 14
+  },
+  "per_stratum_denominators": {
+    "fr": {
+      "development_target": 3,
+      "development_provisional_candidates": 3,
+      "development_primary_admitted": 0,
+      "development_distinct_families": 3,
+      "development_origin": "c10_validation_parent_exposed",
+      "prospective_holdout_target": 3,
+      "prospective_holdout_provisional_candidates": 3,
+      "prospective_holdout_primary_admitted": 0,
+      "prospective_holdout_distinct_families": 3,
+      "prospective_holdout_origin": "c10_inventory_unused",
+      "prefreeze_reserve_replacements": 4,
+      "reserved_c10_holdout_sealed": 3,
+      "candidate_shortfall": 0
+    },
+    "ja": {
+      "development_target": 3,
+      "development_provisional_candidates": 2,
+      "development_primary_admitted": 0,
+      "development_distinct_families": 2,
+      "development_origin": "c10_inventory_unused_allocated_after_c10_val_ja_script_rejection",
+      "prospective_holdout_target": 3,
+      "prospective_holdout_provisional_candidates": 3,
+      "prospective_holdout_primary_admitted": 0,
+      "prospective_holdout_distinct_families": 3,
+      "prospective_holdout_origin": "2_c10_inventory_unused_plus_1_t3_fresh_discovery",
+      "prefreeze_reserve_replacements": 0,
+      "reserved_c10_holdout_sealed": 3,
+      "excluded_c10_validation_wrong_script": 3,
+      "candidate_shortfall_development": 1,
+      "candidate_shortfall_prospective_holdout": 0
+    },
+    "zh": {
+      "development_target": 3,
+      "development_provisional_candidates": 1,
+      "development_primary_admitted": 0,
+      "development_distinct_families": 1,
+      "development_origin": "c10_validation_parent_exposed_shares_series_with_c10_holdout",
+      "prospective_holdout_target": 3,
+      "prospective_holdout_full_length_provisional_candidates": 1,
+      "prospective_holdout_short_form_408s_diagnostic_candidates": 1,
+      "prospective_holdout_primary_admitted": 0,
+      "prospective_holdout_distinct_families": 2,
+      "prospective_holdout_origin": "t3_fresh_discovery_1_movie_plus_1_short_form_tv",
+      "prefreeze_reserve_replacements_same_series": 2,
+      "reserved_c10_holdout_sealed": 3,
+      "candidate_shortfall_development": 2,
+      "candidate_shortfall_prospective_holdout_full_length": 2,
+      "non_dual_zh_audio_families_in_library": {
+        "en_text_only_no_src_text": 11,
+        "image_subs_deferred": 2,
+        "no_eligible_subs": 3
+      }
+    }
+  },
+  "independent_labels_availability": {
+    "independent_human_labels_available": false,
+    "independent_human_label_count": 0,
+    "promotion_grade_labels_available": false,
+    "manufactured_grades": 0
+  },
+  "missing_qualification_gates": [
+    "operator_or_publisher_professional_origin_certification_for_english_reference_tracks",
+    "operator_or_publisher_origin_confirmation_for_source_language_subtitle_tracks",
+    "independent_acoustic_spoken_language_verification_especially_zh_mandarin_vs_other_chinese",
+    "source_only_script_and_fidelity_verification_for_newly_selected_non_c10_validation_tracks",
+    "exposure_clearance_documentation_for_prospective_holdout_families",
+    "zh_mandarin_corpus_shortfall_in_local_library_requires_new_operator_media_if_3x3_distinct_families_required",
+    "ja_development_1_family_shortfall_after_rejecting_3_latin_only_c10_validation_ja_parents"
+  ],
+  "host_private_roster_digest": {
+    "bytes": 86205,
+    "raw_sha256": "68f71cd937f8ff82bf6d5ed5e7091c2836a7c2e475d456cacbc5a00b9e4f7c7e",
+    "canonical_sha256": "069455b5a3c02bec6603f12f1f00ddf39a4df7d0aff985570bb1f31c27b8e74a",
+    "retained_host_only": true
+  },
+  "private_archive": {
+    "status": "READY",
+    "bytes": 6650,
+    "sha256": "8ace248242d5c60557c48b318c14b164e7a1afeaf572ab58d0ef8191825ced06",
+    "manifest_sha256": "78ae2bcb1b0cb58fd5724c072bfc3693791efe8acd838b93e3fb1c77628d17cf",
+    "members": 7,
+    "archive_mode": "0o600",
+    "scratch_mode": "0o700",
+    "delivery": "host_private_operator_attachment_required"
+  },
+  "omissions": [
+    "host_private_corpus_roster_paths_and_stream_titles",
+    "raw_ffprobe_json_and_nul_delimited_library_enumerations",
+    "c10_holdout_media_and_reference_content",
+    "destination_english_subtitle_text_never_accessed"
+  ]
+}

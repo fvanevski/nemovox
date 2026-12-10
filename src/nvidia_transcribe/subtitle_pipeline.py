@@ -182,7 +182,11 @@ def validate_deferred_review(rows, review, translation, *, allow_viewing_overlay
             if row.get("translated_text") != row.get("machine_translated_text"):
                 comparison = row.get("translation_comparative_review") or {}
                 try:
-                    derived = evaluate_findings({k: comparison[k] for k in ("findings", "reason")})
+                    if comparison.get("selection_policy") == "preferred":
+                        from nvidia_transcribe.preferred_selection import validate_receipt
+                        derived = validate_receipt(comparison)
+                    else:
+                        derived = evaluate_findings({k: comparison[k] for k in ("findings", "reason")})
                 except (KeyError, ValueError, TypeError) as exc:
                     raise RuntimeError("Invalid budget-limited review findings") from exc
                 if (derived["choice"] != "proposal" or comparison.get("choice") != "proposal"
@@ -577,6 +581,8 @@ def generate_subtitles(
                     glossary=gl, text_client=stage_client,
                     checkpoint_path=out_dir / "translation-review.checkpoint.json",
                     resume=cfg.resume_translation_review,
+                    **({"recording_media_sha256": contract["source"]["content_sha256"]}
+                       if cfg.translation_review.semantic_processing.narrative_context != "off" else {}),
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
                 )
             if presentation_observations is not None and evidence_provider is not None:

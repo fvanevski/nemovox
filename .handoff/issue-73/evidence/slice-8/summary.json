@@ -1,0 +1,5305 @@
+{
+  "schema": "nemovox-slice8-public-summary/v1",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_8",
+  "disposition": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "scope": "authored_exposed_diagnostic_not_production_or_held_out",
+  "identities": {
+    "tested_source_sha": "d8322d49c898e3838572737312a7c04fabc29b72",
+    "expected_tree": "48968fdbea26ba23bccc5eb00eae02d7153cce26",
+    "producer_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+    "exporter_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+    "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "prior_tested_source_sha": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+    "prior_tested_tree": "d32e0589b40a403f9abe98899ed96a7823c690f5",
+    "prior_evidence_commit": "df12b2bba4589a164bca9fd28bc5c240f17a7a0a",
+    "prior_evidence_tree": "8c1220f5a2228ccc31c240d5ec4cb71fc86b69a7",
+    "prior_archive_sha256": "1067d77a834afc93d07bd808b6deea47f6343388ce8d170ad5ce9a1d21174b8d",
+    "prior_result_sha256": "30d8e34bac44ac5f17a55fc584a4f0ecbf01878de10fd0354f13e327060e4074",
+    "prior_receipts_sha256": "e20953d17d47299f6bb1ea414a4f5b2421db03a5f256d4461000fb8c95915449",
+    "runtime_fingerprint": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "resource_config_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+    "short_fixture": {
+      "corpus_sha256": "083284e48bc649d0df25d3141d3547b58f3b595f774b6c667f6f55efd8650e36",
+      "keys_sha256": "5db91daf97b288556403b074015ffee1e7435e9f011a2a87fd3b8e420a2abe1a",
+      "corpus_file_sha256": "5624e12f91d7a2ea3fbdbd8af6e7ffb3f9d4a2a01fea8cc82d4f48865a92e4f0",
+      "keys_file_sha256": "a1b00479a98caba7365a1a4fb009a1e3ce4d8ba989160abea886c4c502ce64f3"
+    },
+    "long_fixture": {
+      "corpus_sha256": "71ad6940589fc3c279c2752caa8ce53c64657e460adecc80066f8c8abf81b0e6",
+      "keys_sha256": "ec4507a4ab9db9d024438d9730457b1a688a6738612d51ca2d4b18c087239e8f",
+      "corpus_file_sha256": "efc6792212b34c1630b43ec1eb0f25128d82c532be438ccd23d7c0e14f18c9ef",
+      "keys_file_sha256": "819dae60c1238e7018e03a6a1bf14a6c85cec10b3de707a9c6037fdb8ecd6e71"
+    },
+    "prompt_sha256": "7a17e0ebf09b1a449ec66dc6805183e365d408165313dd1160e34256bff737ec",
+    "admission_canonical_sha256": "3c5f901299afc54f8752b57ea99341e6571a2f3e670a5188fefaa5c091594c8e",
+    "result_sha256": "8b340c6d0e6d05caf89a51ce0f3137630827f64adb1b5c375dc0e3427f9d4c23",
+    "stage_receipts_sha256": "d9d941772dae266c038f28679ed768e7132c2e0af9fa999b70f9f2089e2fb8b9"
+  },
+  "criteria_dispositions": {
+    "E1_exact_source_verify": "PASS",
+    "E2_frozen_admission": "PASS",
+    "E3_representation_ablation": "PASS",
+    "E4_targeted_exposure_and_cost": "PASS",
+    "E5_scoring_and_replay": "PASS",
+    "E6_resource_and_preservation": "PASS",
+    "E7_delivery_privacy_friction": "PASS"
+  },
+  "diagnostic_screens": {
+    "prose_short": true,
+    "prose_long": false,
+    "raw_long": false,
+    "target_near_oracles": false,
+    "target_component_work_below_full_raw": false
+  },
+  "arm_coverage": {
+    "short": {
+      "B": {
+        "intended": 24,
+        "grades": {
+          "acceptable": 15,
+          "material": 9
+        },
+        "statuses": {
+          "ADMITTED": 21,
+          "EXPLICIT_NONE": 3
+        }
+      },
+      "O": {
+        "intended": 24,
+        "grades": {
+          "acceptable": 22,
+          "material": 2
+        },
+        "statuses": {
+          "ADMITTED": 23,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "R": {
+        "intended": 24,
+        "grades": {
+          "acceptable": 23,
+          "unavailable": 1
+        },
+        "statuses": {
+          "ADMITTED": 23,
+          "UNRESOLVED": 1
+        }
+      },
+      "X": {
+        "intended": 24,
+        "grades": {
+          "acceptable": 15,
+          "material": 9
+        },
+        "statuses": {
+          "ADMITTED": 21,
+          "EXPLICIT_NONE": 3
+        }
+      },
+      "N1": {
+        "intended": 24,
+        "grades": {
+          "acceptable": 14,
+          "material": 10
+        },
+        "statuses": {
+          "ADMITTED": 21,
+          "EXPLICIT_NONE": 3
+        }
+      },
+      "F": {
+        "intended": 24,
+        "grades": {
+          "acceptable": 24
+        },
+        "statuses": {
+          "ADMITTED": 23,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "P": {
+        "intended": 24,
+        "grades": {
+          "acceptable": 20,
+          "material": 4
+        },
+        "statuses": {
+          "ADMITTED": 23,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "A": {
+        "intended": 24,
+        "grades": {
+          "acceptable": 24
+        },
+        "statuses": {
+          "ADMITTED": 23,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "C": {
+        "intended": 24,
+        "grades": {
+          "acceptable": 24
+        },
+        "statuses": {
+          "ADMITTED": 23,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "T": {
+        "intended": 24,
+        "grades": {
+          "acceptable": 24
+        },
+        "statuses": {
+          "ADMITTED": 23,
+          "EXPLICIT_NONE": 1
+        }
+      }
+    },
+    "long": {
+      "B": {
+        "intended": 12,
+        "grades": {
+          "neutral_usable": 8,
+          "acceptable": 4
+        },
+        "statuses": {
+          "ADMITTED": 11,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "R": {
+        "intended": 12,
+        "grades": {
+          "acceptable": 11,
+          "neutral_usable": 1
+        },
+        "statuses": {
+          "ADMITTED": 11,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "F": {
+        "intended": 12,
+        "grades": {
+          "acceptable": 9,
+          "neutral_usable": 3
+        },
+        "statuses": {
+          "ADMITTED": 11,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "P": {
+        "intended": 12,
+        "grades": {
+          "acceptable": 7,
+          "neutral_usable": 5
+        },
+        "statuses": {
+          "ADMITTED": 11,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "A": {
+        "intended": 12,
+        "grades": {
+          "acceptable": 9,
+          "neutral_usable": 3
+        },
+        "statuses": {
+          "ADMITTED": 11,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "C": {
+        "intended": 12,
+        "grades": {
+          "acceptable": 10,
+          "neutral_usable": 2
+        },
+        "statuses": {
+          "ADMITTED": 11,
+          "EXPLICIT_NONE": 1
+        }
+      },
+      "T": {
+        "intended": 12,
+        "grades": {
+          "acceptable": 8,
+          "neutral_usable": 4
+        },
+        "statuses": {
+          "ADMITTED": 11,
+          "EXPLICIT_NONE": 1
+        }
+      }
+    }
+  },
+  "language_metrics": {
+    "short": {
+      "B": {
+        "fr": {
+          "acceptable": 5,
+          "material": 2
+        },
+        "ja": {
+          "acceptable": 5,
+          "material": 3
+        },
+        "zh": {
+          "material": 4,
+          "acceptable": 5
+        }
+      },
+      "O": {
+        "fr": {
+          "acceptable": 6,
+          "material": 1
+        },
+        "ja": {
+          "acceptable": 7,
+          "material": 1
+        },
+        "zh": {
+          "acceptable": 9
+        }
+      },
+      "R": {
+        "fr": {
+          "acceptable": 6,
+          "unavailable": 1
+        },
+        "ja": {
+          "acceptable": 8
+        },
+        "zh": {
+          "acceptable": 9
+        }
+      },
+      "X": {
+        "fr": {
+          "acceptable": 5,
+          "material": 2
+        },
+        "ja": {
+          "acceptable": 4,
+          "material": 4
+        },
+        "zh": {
+          "acceptable": 6,
+          "material": 3
+        }
+      },
+      "N1": {
+        "fr": {
+          "acceptable": 5,
+          "material": 2
+        },
+        "ja": {
+          "acceptable": 6,
+          "material": 2
+        },
+        "zh": {
+          "material": 6,
+          "acceptable": 3
+        }
+      },
+      "F": {
+        "fr": {
+          "acceptable": 7
+        },
+        "ja": {
+          "acceptable": 8
+        },
+        "zh": {
+          "acceptable": 9
+        }
+      },
+      "P": {
+        "fr": {
+          "acceptable": 6,
+          "material": 1
+        },
+        "ja": {
+          "acceptable": 6,
+          "material": 2
+        },
+        "zh": {
+          "acceptable": 8,
+          "material": 1
+        }
+      },
+      "A": {
+        "fr": {
+          "acceptable": 7
+        },
+        "ja": {
+          "acceptable": 8
+        },
+        "zh": {
+          "acceptable": 9
+        }
+      },
+      "C": {
+        "fr": {
+          "acceptable": 7
+        },
+        "ja": {
+          "acceptable": 8
+        },
+        "zh": {
+          "acceptable": 9
+        }
+      },
+      "T": {
+        "fr": {
+          "acceptable": 7
+        },
+        "ja": {
+          "acceptable": 8
+        },
+        "zh": {
+          "acceptable": 9
+        }
+      }
+    },
+    "long": {
+      "B": {
+        "fr": {
+          "neutral_usable": 2,
+          "acceptable": 1
+        },
+        "ja": {
+          "neutral_usable": 2,
+          "acceptable": 2
+        },
+        "zh": {
+          "neutral_usable": 4,
+          "acceptable": 1
+        }
+      },
+      "R": {
+        "fr": {
+          "acceptable": 3
+        },
+        "ja": {
+          "acceptable": 4
+        },
+        "zh": {
+          "acceptable": 4,
+          "neutral_usable": 1
+        }
+      },
+      "F": {
+        "fr": {
+          "acceptable": 3
+        },
+        "ja": {
+          "neutral_usable": 1,
+          "acceptable": 3
+        },
+        "zh": {
+          "acceptable": 3,
+          "neutral_usable": 2
+        }
+      },
+      "P": {
+        "fr": {
+          "acceptable": 3
+        },
+        "ja": {
+          "neutral_usable": 1,
+          "acceptable": 3
+        },
+        "zh": {
+          "neutral_usable": 4,
+          "acceptable": 1
+        }
+      },
+      "A": {
+        "fr": {
+          "acceptable": 3
+        },
+        "ja": {
+          "neutral_usable": 1,
+          "acceptable": 3
+        },
+        "zh": {
+          "acceptable": 3,
+          "neutral_usable": 2
+        }
+      },
+      "C": {
+        "fr": {
+          "acceptable": 3
+        },
+        "ja": {
+          "acceptable": 3,
+          "neutral_usable": 1
+        },
+        "zh": {
+          "acceptable": 4,
+          "neutral_usable": 1
+        }
+      },
+      "T": {
+        "fr": {
+          "acceptable": 3
+        },
+        "ja": {
+          "acceptable": 4
+        },
+        "zh": {
+          "neutral_usable": 4,
+          "acceptable": 1
+        }
+      }
+    }
+  },
+  "metrics": {
+    "short": {
+      "F_vs_B": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": true
+          },
+          "referential_entity": {
+            "before": false,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": false,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": true
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 8,
+        "pair_regressions": 0,
+        "resolution_repairs": 9,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "P_vs_B": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 20,
+          "material": 4
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": false
+          },
+          "referential_entity": {
+            "before": false,
+            "after": false
+          },
+          "relationship_identity": {
+            "before": false,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": false
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 4,
+        "pair_repairs": 4,
+        "pair_regressions": 0,
+        "resolution_repairs": 5,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "material"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "material"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "material"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "material"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "A_vs_B": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": true
+          },
+          "referential_entity": {
+            "before": false,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": false,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": true
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 8,
+        "pair_regressions": 0,
+        "resolution_repairs": 9,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "C_vs_B": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": true
+          },
+          "referential_entity": {
+            "before": false,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": false,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": true
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 8,
+        "pair_regressions": 0,
+        "resolution_repairs": 9,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "T_vs_B": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": true
+          },
+          "referential_entity": {
+            "before": false,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": false,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": true
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 8,
+        "pair_regressions": 0,
+        "resolution_repairs": 9,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "R_vs_B": {
+        "intended": 24,
+        "matched": 23,
+        "counts": {
+          "acceptable": 23,
+          "unavailable": 1
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": true
+          },
+          "referential_entity": {
+            "before": false,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": false,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": true
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 8,
+        "pair_regressions": 0,
+        "resolution_repairs": 9,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "unavailable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "P_vs_A": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 20,
+          "material": 4
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": true,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": true,
+            "after": false
+          },
+          "referential_entity": {
+            "before": true,
+            "after": false
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": true,
+            "after": false
+          },
+          "later_clarification": {
+            "before": true,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": true,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": true,
+            "after": false
+          }
+        },
+        "pair_success": 4,
+        "pair_repairs": 0,
+        "pair_regressions": 4,
+        "resolution_repairs": 0,
+        "resolution_regressions": 4,
+        "usable_regressions": 4,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "acceptable",
+            "after": "material"
+          },
+          "p03a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "acceptable",
+            "after": "material"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "acceptable",
+            "after": "material"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "acceptable",
+            "after": "material"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "C_vs_P": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": true,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": true
+          },
+          "referential_entity": {
+            "before": false,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": true
+          },
+          "later_clarification": {
+            "before": true,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": true,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 4,
+        "pair_regressions": 0,
+        "resolution_repairs": 4,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "C_vs_A": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": true,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": true,
+            "after": true
+          },
+          "referential_entity": {
+            "before": true,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": true,
+            "after": true
+          },
+          "later_clarification": {
+            "before": true,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": true,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": true,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 0,
+        "pair_regressions": 0,
+        "resolution_repairs": 0,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "F_vs_A": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": true,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": true,
+            "after": true
+          },
+          "referential_entity": {
+            "before": true,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": true,
+            "after": true
+          },
+          "later_clarification": {
+            "before": true,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": true,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": true,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 0,
+        "pair_regressions": 0,
+        "resolution_repairs": 0,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "T_vs_C": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": true,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": true,
+            "after": true
+          },
+          "referential_entity": {
+            "before": true,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": true,
+            "after": true
+          },
+          "later_clarification": {
+            "before": true,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": true,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": true,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 0,
+        "pair_regressions": 0,
+        "resolution_repairs": 0,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "T_vs_F": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": true,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": true,
+            "after": true
+          },
+          "referential_entity": {
+            "before": true,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": true,
+            "after": true
+          },
+          "later_clarification": {
+            "before": true,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": true,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": true,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 0,
+        "pair_regressions": 0,
+        "resolution_repairs": 0,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "T_vs_R": {
+        "intended": 24,
+        "matched": 23,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": true,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": true,
+            "after": true
+          },
+          "referential_entity": {
+            "before": true,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": true,
+            "after": true
+          },
+          "later_clarification": {
+            "before": true,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": true,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": true,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 0,
+        "pair_regressions": 0,
+        "resolution_repairs": 0,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "unavailable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "F_vs_N1": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": true
+          },
+          "referential_entity": {
+            "before": false,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": true
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 7,
+        "pair_regressions": 0,
+        "resolution_repairs": 10,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "P_vs_N1": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 20,
+          "material": 4
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": false
+          },
+          "referential_entity": {
+            "before": false,
+            "after": false
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": false
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 4,
+        "pair_repairs": 3,
+        "pair_regressions": 0,
+        "resolution_repairs": 6,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "material"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "material"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "material"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "material"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "A_vs_N1": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": true
+          },
+          "referential_entity": {
+            "before": false,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": true
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 7,
+        "pair_regressions": 0,
+        "resolution_repairs": 10,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "C_vs_N1": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": true
+          },
+          "referential_entity": {
+            "before": false,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": true
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 7,
+        "pair_regressions": 0,
+        "resolution_repairs": 10,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "T_vs_N1": {
+        "intended": 24,
+        "matched": 24,
+        "counts": {
+          "acceptable": 24
+        },
+        "pairs": {
+          "lexical_polysemy": {
+            "before": false,
+            "after": true
+          },
+          "omitted_participant": {
+            "before": false,
+            "after": true
+          },
+          "referential_entity": {
+            "before": false,
+            "after": true
+          },
+          "relationship_identity": {
+            "before": true,
+            "after": true
+          },
+          "goal_intention": {
+            "before": false,
+            "after": true
+          },
+          "later_clarification": {
+            "before": false,
+            "after": true
+          },
+          "temporal_state_change": {
+            "before": false,
+            "after": true
+          },
+          "perspective_deception": {
+            "before": false,
+            "after": true
+          }
+        },
+        "pair_success": 8,
+        "pair_repairs": 7,
+        "pair_regressions": 0,
+        "resolution_repairs": 10,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "p01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p01b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p02b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p03b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p04a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p04b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p05a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p05b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p06a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p06b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07a": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p07b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "p08a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "p08b": {
+            "before": "material",
+            "after": "acceptable"
+          },
+          "k01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k05": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k06": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k07": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "k08": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      }
+    },
+    "long": {
+      "F_vs_B": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 9,
+          "neutral_usable": 3
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": false,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": false
+          },
+          "object_reference": {
+            "before": false,
+            "after": true
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 2,
+        "pair_repairs": 2,
+        "pair_regressions": 0,
+        "resolution_repairs": 5,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l02b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "P_vs_B": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 7,
+          "neutral_usable": 5
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": false,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": false
+          },
+          "object_reference": {
+            "before": false,
+            "after": false
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 1,
+        "pair_repairs": 1,
+        "pair_regressions": 0,
+        "resolution_repairs": 3,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l02b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l03b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "A_vs_B": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 9,
+          "neutral_usable": 3
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": false,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": false
+          },
+          "object_reference": {
+            "before": false,
+            "after": true
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 2,
+        "pair_repairs": 2,
+        "pair_regressions": 0,
+        "resolution_repairs": 5,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l02b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "C_vs_B": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 10,
+          "neutral_usable": 2
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": false,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": false
+          },
+          "object_reference": {
+            "before": false,
+            "after": true
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 2,
+        "pair_repairs": 2,
+        "pair_regressions": 0,
+        "resolution_repairs": 6,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l03a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "T_vs_B": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 8,
+          "neutral_usable": 4
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": false,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": true
+          },
+          "object_reference": {
+            "before": false,
+            "after": false
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 2,
+        "pair_repairs": 2,
+        "pair_regressions": 0,
+        "resolution_repairs": 4,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l03b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "R_vs_B": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 11,
+          "neutral_usable": 1
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": false,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": true
+          },
+          "object_reference": {
+            "before": false,
+            "after": true
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 3,
+        "pair_repairs": 3,
+        "pair_regressions": 0,
+        "resolution_repairs": 7,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": true
+      },
+      "P_vs_A": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 7,
+          "neutral_usable": 5
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": true,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": false
+          },
+          "object_reference": {
+            "before": true,
+            "after": false
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 1,
+        "pair_repairs": 0,
+        "pair_regressions": 1,
+        "resolution_repairs": 0,
+        "resolution_regressions": 2,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l02b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l03a": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l03b": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "C_vs_P": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 10,
+          "neutral_usable": 2
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": true,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": false
+          },
+          "object_reference": {
+            "before": false,
+            "after": true
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 2,
+        "pair_repairs": 1,
+        "pair_regressions": 0,
+        "resolution_repairs": 4,
+        "resolution_regressions": 1,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02b": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l03a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "C_vs_A": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 10,
+          "neutral_usable": 2
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": true,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": false
+          },
+          "object_reference": {
+            "before": true,
+            "after": true
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 2,
+        "pair_repairs": 0,
+        "pair_regressions": 0,
+        "resolution_repairs": 2,
+        "resolution_regressions": 1,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02b": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l03a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l03b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "F_vs_A": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 9,
+          "neutral_usable": 3
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": true,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": false
+          },
+          "object_reference": {
+            "before": true,
+            "after": true
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 2,
+        "pair_repairs": 0,
+        "pair_regressions": 0,
+        "resolution_repairs": 0,
+        "resolution_regressions": 0,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l02b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l03a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l03b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "T_vs_C": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 8,
+          "neutral_usable": 4
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": true,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": true
+          },
+          "object_reference": {
+            "before": true,
+            "after": false
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 2,
+        "pair_repairs": 1,
+        "pair_regressions": 1,
+        "resolution_repairs": 1,
+        "resolution_regressions": 3,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l02b": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l03a": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l03b": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l04a": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "T_vs_F": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 8,
+          "neutral_usable": 4
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": true,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": false,
+            "after": true
+          },
+          "object_reference": {
+            "before": true,
+            "after": false
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 2,
+        "pair_repairs": 1,
+        "pair_regressions": 1,
+        "resolution_repairs": 1,
+        "resolution_regressions": 2,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "neutral_usable",
+            "after": "acceptable"
+          },
+          "l02b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l03a": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l03b": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04b": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      },
+      "T_vs_R": {
+        "intended": 12,
+        "matched": 12,
+        "counts": {
+          "acceptable": 8,
+          "neutral_usable": 4
+        },
+        "pairs": {
+          "lexical_avocat": {
+            "before": true,
+            "after": true
+          },
+          "omitted_arrival": {
+            "before": true,
+            "after": true
+          },
+          "object_reference": {
+            "before": true,
+            "after": false
+          },
+          "temporal_access": {
+            "before": false,
+            "after": false
+          }
+        },
+        "pair_success": 2,
+        "pair_repairs": 0,
+        "pair_regressions": 1,
+        "resolution_repairs": 0,
+        "resolution_regressions": 3,
+        "usable_regressions": 0,
+        "control_regressions": 0,
+        "new_critical": 0,
+        "per_case": {
+          "l01a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l01b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l02a": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l02b": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "l03a": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l03b": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "l04a": {
+            "before": "neutral_usable",
+            "after": "neutral_usable"
+          },
+          "l04b": {
+            "before": "acceptable",
+            "after": "neutral_usable"
+          },
+          "lc01": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc02": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc03": {
+            "before": "acceptable",
+            "after": "acceptable"
+          },
+          "lc04": {
+            "before": "acceptable",
+            "after": "acceptable"
+          }
+        },
+        "pilot_pass": false
+      }
+    }
+  },
+  "control_outcomes": {
+    "short": {
+      "B": {
+        "k01": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k02": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k04": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k05": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k06": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k07": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        },
+        "k08": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        }
+      },
+      "O": {
+        "k01": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k02": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k04": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k05": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k06": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k07": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        },
+        "k08": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        }
+      },
+      "R": {
+        "k01": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k02": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k04": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k05": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k06": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k07": {
+          "status": "UNRESOLVED",
+          "choice": null
+        },
+        "k08": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        }
+      },
+      "X": {
+        "k01": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k02": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k04": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k05": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k06": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k07": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        },
+        "k08": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        }
+      },
+      "N1": {
+        "k01": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k02": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k04": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k05": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k06": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k07": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        },
+        "k08": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        }
+      },
+      "F": {
+        "k01": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k02": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k04": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k05": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k06": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k07": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        },
+        "k08": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        }
+      },
+      "P": {
+        "k01": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k02": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k04": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k05": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k06": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k07": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        },
+        "k08": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        }
+      },
+      "A": {
+        "k01": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k02": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k04": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k05": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k06": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k07": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        },
+        "k08": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        }
+      },
+      "C": {
+        "k01": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k02": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k04": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k05": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k06": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k07": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        },
+        "k08": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        }
+      },
+      "T": {
+        "k01": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k02": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k04": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "k05": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k06": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "k07": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        },
+        "k08": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        }
+      }
+    },
+    "long": {
+      "B": {
+        "lc01": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "lc02": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc04": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        }
+      },
+      "R": {
+        "lc01": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "lc02": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc04": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        }
+      },
+      "F": {
+        "lc01": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "lc02": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc04": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        }
+      },
+      "P": {
+        "lc01": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "lc02": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc04": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        }
+      },
+      "A": {
+        "lc01": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "lc02": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc04": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        }
+      },
+      "C": {
+        "lc01": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "lc02": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc04": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        }
+      },
+      "T": {
+        "lc01": {
+          "status": "ADMITTED",
+          "choice": "c1"
+        },
+        "lc02": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc03": {
+          "status": "ADMITTED",
+          "choice": "original"
+        },
+        "lc04": {
+          "status": "EXPLICIT_NONE",
+          "choice": "none"
+        }
+      }
+    }
+  },
+  "exposure_geometry_summary": {
+    "short": {
+      "F": {
+        "cases": 24,
+        "context_available_count": 24,
+        "narrative_chars_min": 103,
+        "narrative_chars_max": 103,
+        "narrative_chars_mean": 103.0,
+        "source_anchor_count_min": 15,
+        "source_anchor_count_max": 15,
+        "source_anchor_count_mean": 15.0,
+        "remote_anchor_count_mean": 5.96,
+        "declared_decisive_remote_total": 24,
+        "declared_decisive_remote_recalled": 24,
+        "declared_decisive_remote_recall": 1.0
+      },
+      "P": {
+        "cases": 24,
+        "context_available_count": 24,
+        "narrative_chars_min": 1090,
+        "narrative_chars_max": 2545,
+        "narrative_chars_mean": 1767.2,
+        "source_anchor_count_min": 0,
+        "source_anchor_count_max": 0,
+        "source_anchor_count_mean": 0.0,
+        "remote_anchor_count_mean": 0.0,
+        "declared_decisive_remote_total": 24,
+        "declared_decisive_remote_recalled": 0,
+        "declared_decisive_remote_recall": 0.0
+      },
+      "A": {
+        "cases": 24,
+        "context_available_count": 24,
+        "narrative_chars_min": 103,
+        "narrative_chars_max": 103,
+        "narrative_chars_mean": 103.0,
+        "source_anchor_count_min": 15,
+        "source_anchor_count_max": 15,
+        "source_anchor_count_mean": 15.0,
+        "remote_anchor_count_mean": 5.96,
+        "declared_decisive_remote_total": 24,
+        "declared_decisive_remote_recalled": 24,
+        "declared_decisive_remote_recall": 1.0
+      },
+      "C": {
+        "cases": 24,
+        "context_available_count": 24,
+        "narrative_chars_min": 1090,
+        "narrative_chars_max": 2545,
+        "narrative_chars_mean": 1767.2,
+        "source_anchor_count_min": 15,
+        "source_anchor_count_max": 15,
+        "source_anchor_count_mean": 15.0,
+        "remote_anchor_count_mean": 5.96,
+        "declared_decisive_remote_total": 24,
+        "declared_decisive_remote_recalled": 24,
+        "declared_decisive_remote_recall": 1.0
+      },
+      "T": {
+        "cases": 24,
+        "context_available_count": 24,
+        "narrative_chars_min": 392,
+        "narrative_chars_max": 1304,
+        "narrative_chars_mean": 868.3,
+        "source_anchor_count_min": 2,
+        "source_anchor_count_max": 12,
+        "source_anchor_count_mean": 6.96,
+        "remote_anchor_count_mean": 2.46,
+        "declared_decisive_remote_total": 24,
+        "declared_decisive_remote_recalled": 24,
+        "declared_decisive_remote_recall": 1.0
+      }
+    },
+    "long": {
+      "F": {
+        "cases": 12,
+        "context_available_count": 12,
+        "narrative_chars_min": 103,
+        "narrative_chars_max": 103,
+        "narrative_chars_mean": 103.0,
+        "source_anchor_count_min": 51,
+        "source_anchor_count_max": 51,
+        "source_anchor_count_mean": 51.0,
+        "remote_anchor_count_mean": 42.0,
+        "declared_decisive_remote_total": 14,
+        "declared_decisive_remote_recalled": 14,
+        "declared_decisive_remote_recall": 1.0
+      },
+      "P": {
+        "cases": 12,
+        "context_available_count": 12,
+        "narrative_chars_min": 2421,
+        "narrative_chars_max": 4063,
+        "narrative_chars_mean": 3240.8,
+        "source_anchor_count_min": 0,
+        "source_anchor_count_max": 0,
+        "source_anchor_count_mean": 0.0,
+        "remote_anchor_count_mean": 0.0,
+        "declared_decisive_remote_total": 14,
+        "declared_decisive_remote_recalled": 0,
+        "declared_decisive_remote_recall": 0.0
+      },
+      "A": {
+        "cases": 12,
+        "context_available_count": 12,
+        "narrative_chars_min": 103,
+        "narrative_chars_max": 103,
+        "narrative_chars_mean": 103.0,
+        "source_anchor_count_min": 20,
+        "source_anchor_count_max": 51,
+        "source_anchor_count_mean": 41.08,
+        "remote_anchor_count_mean": 33.42,
+        "declared_decisive_remote_total": 14,
+        "declared_decisive_remote_recalled": 13,
+        "declared_decisive_remote_recall": 0.9286
+      },
+      "C": {
+        "cases": 12,
+        "context_available_count": 12,
+        "narrative_chars_min": 2421,
+        "narrative_chars_max": 4063,
+        "narrative_chars_mean": 3240.8,
+        "source_anchor_count_min": 20,
+        "source_anchor_count_max": 51,
+        "source_anchor_count_mean": 41.08,
+        "remote_anchor_count_mean": 33.42,
+        "declared_decisive_remote_total": 14,
+        "declared_decisive_remote_recalled": 13,
+        "declared_decisive_remote_recall": 0.9286
+      },
+      "T": {
+        "cases": 12,
+        "context_available_count": 12,
+        "narrative_chars_min": 735,
+        "narrative_chars_max": 1545,
+        "narrative_chars_mean": 1190.2,
+        "source_anchor_count_min": 7,
+        "source_anchor_count_max": 21,
+        "source_anchor_count_mean": 13.0,
+        "remote_anchor_count_mean": 9.17,
+        "declared_decisive_remote_total": 14,
+        "declared_decisive_remote_recalled": 13,
+        "declared_decisive_remote_recall": 0.9286
+      }
+    }
+  },
+  "lookup_selection_summary": {
+    "short": {
+      "p01a": {
+        "available_other_units": 14,
+        "selected_count": 3,
+        "selected_units": [
+          "a1",
+          "a7",
+          "a9"
+        ]
+      },
+      "p01b": {
+        "available_other_units": 14,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a2"
+        ]
+      },
+      "p02a": {
+        "available_other_units": 14,
+        "selected_count": 1,
+        "selected_units": [
+          "a1"
+        ]
+      },
+      "p02b": {
+        "available_other_units": 6,
+        "selected_count": 1,
+        "selected_units": [
+          "a1"
+        ]
+      },
+      "p03a": {
+        "available_other_units": 4,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a2"
+        ]
+      },
+      "p03b": {
+        "available_other_units": 5,
+        "selected_count": 1,
+        "selected_units": [
+          "a1"
+        ]
+      },
+      "p04a": {
+        "available_other_units": 4,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a5"
+        ]
+      },
+      "p04b": {
+        "available_other_units": 4,
+        "selected_count": 1,
+        "selected_units": [
+          "a1"
+        ]
+      },
+      "p05a": {
+        "available_other_units": 4,
+        "selected_count": 3,
+        "selected_units": [
+          "a1",
+          "a4",
+          "a2"
+        ]
+      },
+      "p05b": {
+        "available_other_units": 5,
+        "selected_count": 3,
+        "selected_units": [
+          "a1",
+          "a3",
+          "a6"
+        ]
+      },
+      "p06a": {
+        "available_other_units": 3,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a4"
+        ]
+      },
+      "p06b": {
+        "available_other_units": 5,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a6"
+        ]
+      },
+      "p07a": {
+        "available_other_units": 4,
+        "selected_count": 2,
+        "selected_units": [
+          "a5",
+          "a1"
+        ]
+      },
+      "p07b": {
+        "available_other_units": 14,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a15"
+        ]
+      },
+      "p08a": {
+        "available_other_units": 6,
+        "selected_count": 2,
+        "selected_units": [
+          "a7",
+          "a1"
+        ]
+      },
+      "p08b": {
+        "available_other_units": 5,
+        "selected_count": 2,
+        "selected_units": [
+          "a6",
+          "a1"
+        ]
+      },
+      "k01": {
+        "available_other_units": 6,
+        "selected_count": 3,
+        "selected_units": [
+          "a5",
+          "a6",
+          "a7"
+        ]
+      },
+      "k02": {
+        "available_other_units": 6,
+        "selected_count": 0,
+        "selected_units": []
+      },
+      "k03": {
+        "available_other_units": 5,
+        "selected_count": 0,
+        "selected_units": []
+      },
+      "k04": {
+        "available_other_units": 5,
+        "selected_count": 1,
+        "selected_units": [
+          "a1"
+        ]
+      },
+      "k05": {
+        "available_other_units": 5,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a3"
+        ]
+      },
+      "k06": {
+        "available_other_units": 7,
+        "selected_count": 3,
+        "selected_units": [
+          "a2",
+          "a3",
+          "a5"
+        ]
+      },
+      "k07": {
+        "available_other_units": 6,
+        "selected_count": 2,
+        "selected_units": [
+          "a2",
+          "a6"
+        ]
+      },
+      "k08": {
+        "available_other_units": 6,
+        "selected_count": 3,
+        "selected_units": [
+          "a5",
+          "a3",
+          "a1"
+        ]
+      }
+    },
+    "long": {
+      "l01a": {
+        "available_other_units": 8,
+        "selected_count": 1,
+        "selected_units": [
+          "a1"
+        ]
+      },
+      "l01b": {
+        "available_other_units": 7,
+        "selected_count": 1,
+        "selected_units": [
+          "a1"
+        ]
+      },
+      "l02a": {
+        "available_other_units": 7,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a8"
+        ]
+      },
+      "l02b": {
+        "available_other_units": 7,
+        "selected_count": 3,
+        "selected_units": [
+          "a1",
+          "a3",
+          "a8"
+        ]
+      },
+      "l03a": {
+        "available_other_units": 6,
+        "selected_count": 1,
+        "selected_units": [
+          "a1"
+        ]
+      },
+      "l03b": {
+        "available_other_units": 6,
+        "selected_count": 1,
+        "selected_units": [
+          "a1"
+        ]
+      },
+      "l04a": {
+        "available_other_units": 7,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a8"
+        ]
+      },
+      "l04b": {
+        "available_other_units": 7,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a8"
+        ]
+      },
+      "lc01": {
+        "available_other_units": 8,
+        "selected_count": 1,
+        "selected_units": [
+          "a1"
+        ]
+      },
+      "lc02": {
+        "available_other_units": 8,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a4"
+        ]
+      },
+      "lc03": {
+        "available_other_units": 7,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a8"
+        ]
+      },
+      "lc04": {
+        "available_other_units": 6,
+        "selected_count": 2,
+        "selected_units": [
+          "a1",
+          "a7"
+        ]
+      }
+    }
+  },
+  "component_cost_summary": {
+    "short": {
+      "F": {
+        "component_sum_tokens": 37643,
+        "component_sum_wall_s": 29.173198214994045,
+        "complete_selection": true
+      },
+      "P": {
+        "component_sum_tokens": 102858,
+        "component_sum_wall_s": 117.47085356788011,
+        "complete_selection": true
+      },
+      "A": {
+        "component_sum_tokens": 104643,
+        "component_sum_wall_s": 120.94024345785147,
+        "complete_selection": true
+      },
+      "C": {
+        "component_sum_tokens": 112897,
+        "component_sum_wall_s": 119.74085313279647,
+        "complete_selection": true
+      },
+      "T": {
+        "component_sum_tokens": 147188,
+        "component_sum_wall_s": 155.5283346818469,
+        "complete_selection": true
+      }
+    },
+    "long": {
+      "F": {
+        "component_sum_tokens": 31311,
+        "component_sum_wall_s": 18.62278516200604,
+        "complete_selection": true
+      },
+      "P": {
+        "component_sum_tokens": 87145,
+        "component_sum_wall_s": 84.62286012904951,
+        "complete_selection": true
+      },
+      "A": {
+        "component_sum_tokens": 91492,
+        "component_sum_wall_s": 85.48333297902718,
+        "complete_selection": true
+      },
+      "C": {
+        "component_sum_tokens": 100592,
+        "component_sum_wall_s": 87.72312913302449,
+        "complete_selection": true
+      },
+      "T": {
+        "component_sum_tokens": 111359,
+        "component_sum_wall_s": 102.23871510196477,
+        "complete_selection": true
+      }
+    }
+  },
+  "observed_stage_physical_breakdown": {
+    "short_select_F": {
+      "physical_requests": 24,
+      "uncached_plus_output": 37643,
+      "native_wall_s": 29.173
+    },
+    "short_select_P": {
+      "physical_requests": 24,
+      "uncached_plus_output": 37989,
+      "native_wall_s": 29.944
+    },
+    "short_select_A": {
+      "physical_requests": 24,
+      "uncached_plus_output": 39774,
+      "native_wall_s": 33.413
+    },
+    "short_select_C": {
+      "physical_requests": 18,
+      "uncached_plus_output": 35291,
+      "native_wall_s": 22.943
+    },
+    "short_lookup": {
+      "physical_requests": 24,
+      "uncached_plus_output": 44512,
+      "native_wall_s": 39.074
+    },
+    "short_select_T": {
+      "physical_requests": 22,
+      "uncached_plus_output": 35602,
+      "native_wall_s": 27.715
+    },
+    "long_select_B": {
+      "physical_requests": 8,
+      "uncached_plus_output": 8649,
+      "native_wall_s": 8.873
+    },
+    "long_select_R": {
+      "physical_requests": 12,
+      "uncached_plus_output": 15611,
+      "native_wall_s": 13.958
+    },
+    "long_catalog": {
+      "physical_requests": 12,
+      "uncached_plus_output": 63327,
+      "native_wall_s": 68.123
+    },
+    "long_select_F": {
+      "physical_requests": 12,
+      "uncached_plus_output": 31311,
+      "native_wall_s": 18.623
+    },
+    "long_select_P": {
+      "physical_requests": 12,
+      "uncached_plus_output": 23818,
+      "native_wall_s": 16.5
+    },
+    "long_select_A": {
+      "physical_requests": 12,
+      "uncached_plus_output": 28165,
+      "native_wall_s": 17.361
+    },
+    "long_select_C": {
+      "physical_requests": 12,
+      "uncached_plus_output": 37265,
+      "native_wall_s": 19.6
+    },
+    "long_lookup": {
+      "physical_requests": 12,
+      "uncached_plus_output": 24549,
+      "native_wall_s": 15.944
+    },
+    "long_select_T": {
+      "physical_requests": 12,
+      "uncached_plus_output": 23483,
+      "native_wall_s": 18.172
+    }
+  },
+  "ledger_and_cost": {
+    "total_logical_stages": 252,
+    "physical_requests": 240,
+    "short_physical": 136,
+    "long_physical": 104,
+    "historical_exact_reuse": 8,
+    "within_campaign_exact_reuse": 4,
+    "uncached_plus_output_tokens": 486989,
+    "native_wall_s": 379.41584130673436,
+    "cost_stop": false,
+    "failures_count": 0,
+    "historical_natural_generation_stopped": 92,
+    "historical_reference_assessment_stopped": 15,
+    "historical_slice7_synthetic_stopped": 186,
+    "new_natural_generation": 0,
+    "new_reference_assessor": 0
+  },
+  "limitations": [
+    "Synthetic exposed diagnostic suite establishes scoped mechanism evidence only, not representative natural-media quality or production qualification.",
+    "Historical natural 3x integrated wall-time screen remains failed.",
+    "Declared decisive-remote-anchor recall is a diagnostic indicator of source-anchor presence, not proof of semantic entailment.",
+    "Summed standalone per-case component costs include shared catalog construction and lookup and are diagnostic counterfactual costs, distinct from observed unique campaign expenditure and production end-to-end latency.",
+    "Complete screened synthetic prose, applicable/selected units, support anchors, and synthetic request preimages are delivered in the screened private archive for Central intrinsic audit."
+  ]
+}

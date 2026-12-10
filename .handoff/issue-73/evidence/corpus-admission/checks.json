@@ -1,0 +1,168 @@
+{
+  "schema": "nemovox-73-corpus-admission-public-checks/v1",
+  "generated_at_utc": "2026-12-09T02:34:51Z",
+  "r1_authentication": {
+    "schema": "nemovox-73-corpus-r1/v1",
+    "generated_at_utc": "2026-12-09T02:34:51Z",
+    "status": "PASS",
+    "issue_73": {
+      "branch": "issue/73",
+      "kickoff_commit": "c8743d5e990a0ee825b02d3e6ac8f1953f2b55e7",
+      "kickoff_tree": "f03fef5c11385691c10814f04538cdb449d59e44",
+      "instruction_path": ".handoff/issue-73/corpus-admission.md",
+      "instruction_blob": "8c2a783d1e28e7f3472ebb75525f1c9bcbce51f7",
+      "prior_accepted_evidence_commit": "b544e4af18e59e7b84689a4092ef5ec33bd79854"
+    },
+    "historical_issue_59": {
+      "branch": "issue/59",
+      "authenticated_commit": "92927793eb22f414c355387f4bb068f71853834e",
+      "authenticated_tree": "492bc8475a71644c4e623f836ed1b91da63f36d0",
+      "ref_movement_detected": false,
+      "c10_archive": {
+        "bytes": 11772,
+        "sha256": "a366bb0b97ef8b0dff4c37bb12cfb99b6840cea44d24b204f88be245a87e8e03",
+        "member_count": 26,
+        "sha256sums_verified": 25,
+        "sha256sums_failed": 0,
+        "all_safe_regular_unique": true
+      },
+      "inventory_private": {
+        "bytes": 1039703,
+        "canonical_sha256": "45bd881c940dcabb7a86e9d4d01dc6e34da16b6d968ee212f4047b472c5bc1b4",
+        "canonical_match": true,
+        "total_candidates": 582,
+        "dual_text_candidates": 56,
+        "dual_text_by_language": {
+          "fr": 19,
+          "ja": 25,
+          "zh": 12
+        },
+        "all_56_exist_and_stat_unchanged": true
+      },
+      "roster_private": {
+        "bytes": 42698,
+        "canonical_sha256": "2944bf10e4ca46de63df7a692a7650227ba08eb22a7aa6d0d5faf0f864eb8e59",
+        "canonical_match": true,
+        "parents_total": 18,
+        "validation_parents": 9,
+        "holdout_parents_sealed": 9
+      },
+      "prior_inputs_json": {
+        "bytes": 3911201,
+        "sha256": "24d59165e48b92c201996947e52da709d6e6f02f25734c23d94b6fd3c76bd48b",
+        "match": true,
+        "plex_metadata_entries": 9690
+      },
+      "validation_source_script_diagnostic": {
+        "parents_checked": 9,
+        "reference_private_accessed": 0,
+        "holdout_accessed": 0,
+        "fr_pass": 3,
+        "zh_pass_han_present": 3,
+        "ja_rejected_latin_only_zero_kana_zero_han": 3
+      }
+    }
+  },
+  "r3_discovery_and_probes": {
+    "schema": "nemovox-73-corpus-r3/v1",
+    "generated_at_utc": "2026-12-09T02:34:51Z",
+    "status": "PASS",
+    "t3_triggered": true,
+    "t3_trigger_reason": "c10_recovered_inventory_had_zero_unused_distinct_zh_families_and_all_3_c10_val_ja_rejected_for_latin_only_source_script",
+    "tool_identity": {
+      "ffprobe_resolved_binary": "/opt/ffmpeg-custom/bin/ffprobe",
+      "ffprobe_sha256": "f9c4125fe6de309cc525521d04cebfd6d5b47edca0fc7544a0ccf9ed629017f4",
+      "ffprobe_matches_c10": true,
+      "ffprobe_version": "N-129528-gc707d0ca31",
+      "ffprobe_flags": [
+        "-v",
+        "error",
+        "-nofind_stream_info",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-of",
+        "json"
+      ]
+    },
+    "enumeration": {
+      "roots_examined": 3,
+      "root_categories": [
+        "Movies",
+        "TV Shows",
+        "Anime"
+      ],
+      "symlink_escapes_followed": 0,
+      "total_media_files_discovered": 10616,
+      "max_discovery_cap": 30000,
+      "within_discovery_cap": true,
+      "by_library": {
+        "Movies": {
+          "media_files": 788,
+          "distinct_top_families": 787
+        },
+        "TV Shows": {
+          "media_files": 4928,
+          "distinct_top_families": 263
+        },
+        "Anime": {
+          "media_files": 4900,
+          "distinct_top_families": 187
+        }
+      }
+    },
+    "probing": {
+      "selection_seed": "nemovox-73-corpus-admission-v1",
+      "selection_order": "round_robin_across_movies_tv_anime_deterministic_sha256_family_hash_excluding_c10_holdout_families",
+      "initial_cap": 360,
+      "max_cap": 1800,
+      "stage1_probed": 360,
+      "stage1_dual_text_found": {
+        "fr": 1,
+        "ja": 3,
+        "zh": 0
+      },
+      "stage2_ran": true,
+      "total_new_family_probes": 1228,
+      "probe_errors": 0,
+      "stop_reason": "all_eligible_families_exhausted",
+      "by_library": {
+        "Movies": {
+          "families_probed": 787,
+          "probe_failed": 0,
+          "dual_text_fr": 7,
+          "dual_text_ja": 2,
+          "dual_text_zh": 1
+        },
+        "TV Shows": {
+          "families_probed": 258,
+          "probe_failed": 0,
+          "dual_text_fr": 6,
+          "dual_text_ja": 0,
+          "dual_text_zh": 1
+        },
+        "Anime": {
+          "families_probed": 183,
+          "probe_failed": 0,
+          "dual_text_fr": 0,
+          "dual_text_ja": 4,
+          "dual_text_zh": 0
+        }
+      },
+      "audio_langs_seen_in_probed_families": {
+        "en": 865,
+        "ja": 201,
+        "zh": 18,
+        "fr": 38
+      },
+      "selected_roster_reprobes_count": 20,
+      "selected_roster_reprobes_all_exit_zero": true
+    },
+    "hashing": {
+      "full_library_hashing": false,
+      "selected_media_fresh_sha256": 14,
+      "selected_media_reused_c10_sha256_exact_stat": 6,
+      "selected_sidecars_sha256": 8,
+      "within_30_parent_hash_cap": true
+    }
+  }
+}

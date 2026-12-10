@@ -1,0 +1,78 @@
+{
+  "schema": "nemovox-73-s1-source-checks/v1",
+  "generated_at_utc": "2026-12-09T02:04:15Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "slice": 1,
+  "harness": {
+    "name": "Antigravity CLI",
+    "version": "1.5.27",
+    "role_intent": "build-equivalent bounded host evidence acquisition and publication",
+    "git_version": "2.56.1",
+    "rg_version": "16.0.0",
+    "python_version": "3.13.15",
+    "ffprobe_available": true
+  },
+  "repository": {
+    "origin": "https://github.com/fvanevski/nemovox.git",
+    "control_main_commit": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "control_main_tree": "08f996eb2c4918b6f52d58c1fbf6def4fe0d0bc3",
+    "kickoff_commit": "8daecd7eea4a19254e94a10d0c8b2e11336c3c92",
+    "kickoff_tree": "765606b9688869e5a1a7488402177f89aea25207",
+    "instruction_path": ".handoff/issue-73/slice-1.md",
+    "instruction_blob": "41a71376347035e4b152437e95a09c862171a9ec",
+    "candidate_diff_from_main": [
+      "A\t.handoff/issue-73/slice-1.md"
+    ],
+    "candidate_diff_check_exit": 0,
+    "source_edits": 0
+  },
+  "predecessors_authenticated": {
+    "issue_69": {
+      "ref": "refs/heads/issue/69",
+      "commit": "8ed92a31493e9e0423b0ce214adc51fcd4f4929e",
+      "tree": "8edeae65c91af37bc1a0e5f77ef15d580777990f",
+      "match": true,
+      "retained_s3_archive_bytes": 192267,
+      "retained_s3_archive_sha256": "f474d401424ec57a36b32b8aadb1976be7a6cf2133fee10189a321ec3b6212d4",
+      "retained_s3_archive_match": true,
+      "s2_raw_token_bearing_retransferred": false
+    },
+    "issue_68": {
+      "ref": "refs/heads/issue/68",
+      "commit": "0883e6562f50e57be105ce9903764a8d7f199fa7",
+      "tree": "280a298d6366bf758fb99f8f556f110211b5b570",
+      "match": true,
+      "retained_s3_archive_bytes": 14218,
+      "retained_s3_archive_sha256": "383bff2e670bb70c7d9772b19f11136f12d4d1a7f15f31af3293921e951929c4",
+      "retained_s3_archive_match": true
+    },
+    "issue_67": {
+      "ref": "refs/heads/issue/67",
+      "commit": "4afb138ca68012ef32044d9a451b74a027cd2efa",
+      "tree": "972c715832056ebaf2012caa8c1e3f00ea229942",
+      "match": true
+    }
+  },
+  "candidate_import_verification": {
+    "exit_code": 0,
+    "nvidia_transcribe_under_candidate_src": true,
+    "evaluate_semantic_review_under_candidate_scripts": true
+  },
+  "offline_exporter_checks": {
+    "verify_foundation_issue69_s1_bundle_exit": 0,
+    "verify_foundation_issue69_s1_verified_members": 8,
+    "export_foundation_issue67_recovered_original_exit": 0,
+    "verify_foundation_issue67_recovered_original_exit": 0,
+    "verify_foundation_issue67_recovered_original_verified_members": 8,
+    "export_foundation_issue67_activation_refined_only_exit": 1,
+    "export_foundation_issue67_activation_refined_only_reason": "refined.contract.json lacks translation_review; resolved via sibling copy with translated.contract.json"
+  },
+  "host_readonly_observations": {
+    "configs_model_resources_local_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+    "configs_model_resources_example_sha256": "234d15daf5a5374090ee2730c2d98d97c04d5ffe6a535a9eefa0449a1c9f8281",
+    "nemovox_studio_service": "active",
+    "owned_gpu_units_active": 0,
+    "gpu_observational": "NVIDIA GeForce RTX 5090, 32607 MiB, 1317 MiB, 30811 MiB"
+  }
+}

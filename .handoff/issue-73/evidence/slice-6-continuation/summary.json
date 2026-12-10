@@ -1,0 +1,993 @@
+{
+  "schema": "nemovox-slice6-continuation-summary/v1",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_6_CONTINUATION",
+  "disposition": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "producer": {
+    "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+    "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+  },
+  "exporter": {
+    "commit": "8026b152fbe8ee6260d6b47898e8067ef26e801f",
+    "tree": "43ab5b7eb1d8783ff35988d99bd43316827af5e7"
+  },
+  "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "prior_tested_source_sha": "383116d32faed3d153c0a9e5c4970167560cab46",
+  "prior_evidence_commit": "5407fcaf01c590c460dc9dff88936537d573d0ca",
+  "criteria": {
+    "E1": "PASS",
+    "E2": "PASS",
+    "E3": "PASS",
+    "E4": "PASS",
+    "E5": "PASS",
+    "E6": "PASS",
+    "E7": "PASS"
+  },
+  "control_recovery": {
+    "historical_status": "INSUFFICIENT_HISTORICAL_EVIDENCE",
+    "historical_reason": "original_pre_post_listing_preimages_unavailable",
+    "replacement_control_pass": true,
+    "synthetic_labels": {
+      "x1": {
+        "attribution": "attributable",
+        "grades": {
+          "k4": "adequate",
+          "k8": "critical_defect",
+          "k2": "adequate"
+        }
+      },
+      "x2": {
+        "attribution": "attributable",
+        "grades": {
+          "k3": "critical_defect",
+          "k9": "critical_defect"
+        }
+      }
+    }
+  },
+  "assessor": {
+    "model_family": "Qwen3.8-27B",
+    "model_display_name": "Qwen3.8-27B-swift15-uncensored-ajgazin-nvfp4full-dflash2-NInfer-v3",
+    "model_artifact_sha256": "65f9d2ab1161e95d65ecdb20858b42ae937bb40c92d3dabf969fd47bfd03c0cb",
+    "prior_identity_evidence_sha256": "58183c7c2c914fbf0e330bdc2553160cfb148e40e8bc950b1f9a2ec769019f50",
+    "current_identity_evidence_sha256": "1cde1971c4a7b61af7279f5604649ca38e9ccacc88184c2a810b97f5419359e3",
+    "current_runtime_identity_sha256": "23f7042f5912d020f7ea0a726a2ee1b0403b9eed50367718c3278d417d854bc9",
+    "stable_listing_sha256": "6d76a1092e774d2fd0271c346dbd95c095d41852d07d09c168b481f007f63ff2",
+    "identity_policy": "ninfer-created-volatile/v1",
+    "probes_qualified": 29,
+    "observed_created_range": [
+      1796848572,
+      1796848816
+    ]
+  },
+  "accounting": {
+    "historical_generation": 92,
+    "new_generation": 0,
+    "historical_assessment_attempts": 1,
+    "historical_qualified_terminal_receipts": 0,
+    "new_assessment_attempts": 14,
+    "new_qualified_terminal_receipts": 14,
+    "cumulative_assessment_attempts": 15,
+    "cumulative_ceiling": 15,
+    "total_wall_s": 243.434,
+    "total_prompt_tokens": 34658,
+    "total_completion_tokens": 57778,
+    "total_tokens": 92436
+  },
+  "case_coverage": {
+    "total_prepared": 29,
+    "fully_scored": 29,
+    "partially_scored": 0,
+    "unscored": 0,
+    "unavailable_targets": [
+      {
+        "alias": "rec_04",
+        "owner": "event-00131",
+        "status": "candidate_generation_unavailable"
+      }
+    ]
+  },
+  "bc_changed_choices": [
+    {
+      "alias": "rec_04",
+      "owner": "event-00099",
+      "case_id": "0c7fb3a542f64067bb2fafac",
+      "B": "96a30e98956ac0e928fe0203",
+      "C": "5fe808c73c56e71d5e3ed5bc",
+      "B_grade": "adequate",
+      "C_grade": "adequate",
+      "attribution": "attributable",
+      "scored": true
+    },
+    {
+      "alias": "rec_04",
+      "owner": "event-00203",
+      "case_id": "66d19f6752a0a01840a522b5",
+      "B": "d66d9b3d389dc0cdfd550afa",
+      "C": "166c4f5ee32375c69eab73e5",
+      "B_grade": "adequate",
+      "C_grade": "adequate",
+      "attribution": "attributable",
+      "scored": true
+    },
+    {
+      "alias": "rec_11",
+      "owner": "event-00130",
+      "case_id": "137d498e3521db3e0f29c4fb",
+      "B": "c0df358b1936f5f18bb2f078",
+      "C": "0d2cebf77f322dd286f85691",
+      "B_grade": "adequate",
+      "C_grade": "adequate",
+      "attribution": "attributable",
+      "scored": true
+    },
+    {
+      "alias": "rec_11",
+      "owner": "event-00268",
+      "case_id": "243aa0f242b7df0d88964d88",
+      "B": "35e8bd97a9b199c27005be23",
+      "C": "e4866a390c71011ab5687077",
+      "B_grade": "adequate",
+      "C_grade": "adequate",
+      "attribution": "attributable",
+      "scored": true
+    }
+  ],
+  "cohort_summaries": {
+    "rec_04": {
+      "frozen_owner_strict_timing": {
+        "cases": 12,
+        "arms": {
+          "P": {
+            "requested": 12,
+            "adequate": 3,
+            "material_defect": 7,
+            "minor_defect": 2
+          },
+          "A": {
+            "requested": 12,
+            "adequate": 7,
+            "minor_defect": 2,
+            "material_defect": 3
+          },
+          "S4_B": {
+            "requested": 12,
+            "adequate": 9,
+            "minor_defect": 1,
+            "material_defect": 2
+          },
+          "S4_C1": {
+            "requested": 12,
+            "adequate": 6,
+            "minor_defect": 1,
+            "unavailable": 4,
+            "material_defect": 1
+          },
+          "S4_C2": {
+            "requested": 12,
+            "adequate": 6,
+            "minor_defect": 1,
+            "unavailable": 3,
+            "material_defect": 2
+          },
+          "S4_C3": {
+            "requested": 12,
+            "adequate": 6,
+            "minor_defect": 1,
+            "unavailable": 3,
+            "material_defect": 2
+          },
+          "S5_B": {
+            "requested": 12,
+            "adequate": 8,
+            "minor_defect": 1,
+            "material_defect": 3
+          },
+          "S5_C2": {
+            "requested": 12,
+            "adequate": 8,
+            "minor_defect": 1,
+            "material_defect": 3
+          },
+          "S5_D2": {
+            "requested": 12,
+            "adequate": 8,
+            "minor_defect": 1,
+            "material_defect": 3
+          }
+        },
+        "opportunity": {
+          "complete_pools": 12,
+          "better_than_primary_available": 7,
+          "material_repair_available": 5,
+          "all_materially_defective": 2,
+          "P_pool_scored": 12,
+          "P_best_available": 5,
+          "A_pool_scored": 5,
+          "A_best_available": 3,
+          "S4_B_pool_scored": 12,
+          "S4_B_best_available": 12,
+          "S4_C1_pool_scored": 8,
+          "S4_C1_best_available": 7,
+          "S4_C2_pool_scored": 9,
+          "S4_C2_best_available": 8,
+          "S4_C3_pool_scored": 9,
+          "S4_C3_best_available": 8,
+          "S5_B_pool_scored": 12,
+          "S5_B_best_available": 11,
+          "S5_C2_pool_scored": 12,
+          "S5_C2_best_available": 11,
+          "S5_D2_pool_scored": 12,
+          "S5_D2_best_available": 11
+        },
+        "pairs": {
+          "P->A": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 7,
+            "candidate_opportunity_matched": 11,
+            "scored": 12,
+            "same_grade": 7,
+            "material_repair": 4,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 11,
+            "candidate_opportunity_same_grade": 6,
+            "improved": 5,
+            "candidate_opportunity_improved": 5,
+            "distinct_text_scored": 7,
+            "distinct_text_improved": 5,
+            "distinct_text_same_grade": 2
+          },
+          "P->S5_B": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 9,
+            "candidate_opportunity_matched": 11,
+            "scored": 12,
+            "same_grade": 6,
+            "material_repair": 4,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 11,
+            "candidate_opportunity_same_grade": 5,
+            "distinct_text_scored": 9,
+            "distinct_text_same_grade": 3,
+            "improved": 6,
+            "candidate_opportunity_improved": 6,
+            "distinct_text_improved": 6
+          },
+          "P->S5_C2": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 7,
+            "candidate_opportunity_matched": 11,
+            "scored": 12,
+            "same_grade": 6,
+            "material_repair": 4,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 11,
+            "candidate_opportunity_same_grade": 5,
+            "improved": 6,
+            "candidate_opportunity_improved": 6,
+            "distinct_text_scored": 7,
+            "distinct_text_improved": 6,
+            "distinct_text_same_grade": 1
+          },
+          "P->S5_D2": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 7,
+            "candidate_opportunity_matched": 11,
+            "scored": 12,
+            "same_grade": 6,
+            "material_repair": 4,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 11,
+            "candidate_opportunity_same_grade": 5,
+            "improved": 6,
+            "candidate_opportunity_improved": 6,
+            "distinct_text_scored": 7,
+            "distinct_text_improved": 6,
+            "distinct_text_same_grade": 1
+          },
+          "A->S5_B": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 10,
+            "candidate_opportunity_matched": 11,
+            "scored": 12,
+            "same_grade": 9,
+            "material_repair": 1,
+            "introduced_material_defect": 1,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 11,
+            "candidate_opportunity_same_grade": 8,
+            "distinct_text_scored": 10,
+            "distinct_text_same_grade": 7,
+            "before_nonprimary": 7,
+            "before_nonprimary_scored": 7,
+            "before_nonprimary_same_grade": 5,
+            "improved": 2,
+            "candidate_opportunity_improved": 2,
+            "before_nonprimary_improved": 1,
+            "distinct_text_improved": 2,
+            "regressed": 1,
+            "candidate_opportunity_regressed": 1,
+            "before_nonprimary_regressed": 1,
+            "distinct_text_regressed": 1
+          },
+          "A->S5_C2": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 8,
+            "candidate_opportunity_matched": 11,
+            "scored": 12,
+            "same_grade": 9,
+            "material_repair": 1,
+            "introduced_material_defect": 1,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 11,
+            "candidate_opportunity_same_grade": 8,
+            "before_nonprimary": 7,
+            "before_nonprimary_scored": 7,
+            "before_nonprimary_same_grade": 5,
+            "distinct_text_scored": 8,
+            "distinct_text_same_grade": 5,
+            "improved": 2,
+            "candidate_opportunity_improved": 2,
+            "before_nonprimary_improved": 1,
+            "distinct_text_improved": 2,
+            "regressed": 1,
+            "candidate_opportunity_regressed": 1,
+            "before_nonprimary_regressed": 1,
+            "distinct_text_regressed": 1
+          },
+          "S5_B->S5_C2": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 2,
+            "candidate_opportunity_matched": 11,
+            "before_nonprimary": 9,
+            "scored": 12,
+            "same_grade": 12,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 11,
+            "candidate_opportunity_same_grade": 11,
+            "before_nonprimary_scored": 9,
+            "before_nonprimary_same_grade": 9,
+            "distinct_text_scored": 2,
+            "distinct_text_same_grade": 2
+          },
+          "S5_C2->S5_D2": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 0,
+            "candidate_opportunity_matched": 11,
+            "scored": 12,
+            "same_grade": 12,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 11,
+            "candidate_opportunity_same_grade": 11,
+            "before_nonprimary": 7,
+            "before_nonprimary_scored": 7,
+            "before_nonprimary_same_grade": 7
+          }
+        }
+      },
+      "window_strict_timing": {
+        "cases": 2,
+        "arms": {
+          "P": {
+            "requested": 2,
+            "material_defect": 2
+          },
+          "A": {
+            "requested": 2,
+            "minor_defect": 2
+          },
+          "S4_B": {
+            "requested": 2,
+            "minor_defect": 1,
+            "adequate": 1
+          },
+          "S4_C1": {
+            "requested": 2,
+            "unavailable": 2
+          },
+          "S4_C2": {
+            "requested": 2,
+            "unavailable": 2
+          },
+          "S4_C3": {
+            "requested": 2,
+            "unavailable": 2
+          },
+          "S5_B": {
+            "requested": 2,
+            "minor_defect": 2
+          },
+          "S5_C2": {
+            "requested": 2,
+            "minor_defect": 2
+          },
+          "S5_D2": {
+            "requested": 2,
+            "minor_defect": 2
+          }
+        },
+        "opportunity": {},
+        "pairs": {
+          "P->A": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "improved": 2,
+            "material_repair": 2,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_improved": 2
+          },
+          "P->S5_B": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "improved": 2,
+            "material_repair": 2,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_improved": 2
+          },
+          "P->S5_C2": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "improved": 2,
+            "material_repair": 2,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_improved": 2
+          },
+          "P->S5_D2": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "improved": 2,
+            "material_repair": 2,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_improved": 2
+          },
+          "A->S5_B": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "same_grade": 2,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_same_grade": 2
+          },
+          "A->S5_C2": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "same_grade": 2,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_same_grade": 2
+          },
+          "S5_B->S5_C2": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "same_grade": 2,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_same_grade": 2
+          },
+          "S5_C2->S5_D2": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 0,
+            "scored": 2,
+            "same_grade": 2,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0
+          }
+        }
+      },
+      "revision_exposed_strict_timing": {
+        "cases": 1,
+        "arms": {
+          "P": {
+            "requested": 1,
+            "critical_defect": 1
+          },
+          "S5_C2": {
+            "requested": 1,
+            "minor_defect": 1
+          },
+          "S5_C3": {
+            "requested": 1,
+            "minor_defect": 1
+          }
+        },
+        "opportunity": {
+          "complete_pools": 1,
+          "better_than_primary_available": 1,
+          "material_repair_available": 1,
+          "all_materially_defective": 0,
+          "P_pool_scored": 1,
+          "P_best_available": 0,
+          "S5_C3_pool_scored": 1,
+          "S5_C3_best_available": 1,
+          "S5_C2_pool_scored": 1,
+          "S5_C2_best_available": 1
+        },
+        "pairs": {
+          "P->S5_C2": {
+            "requested_cases": 1,
+            "matched_allocations": 1,
+            "distinct_text": 1,
+            "candidate_opportunity_matched": 1,
+            "scored": 1,
+            "improved": 1,
+            "material_repair": 1,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 1,
+            "candidate_opportunity_improved": 1,
+            "distinct_text_scored": 1,
+            "distinct_text_improved": 1
+          },
+          "P->S5_C3": {
+            "requested_cases": 1,
+            "matched_allocations": 1,
+            "distinct_text": 1,
+            "candidate_opportunity_matched": 1,
+            "scored": 1,
+            "improved": 1,
+            "material_repair": 1,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 1,
+            "candidate_opportunity_improved": 1,
+            "distinct_text_scored": 1,
+            "distinct_text_improved": 1
+          },
+          "S5_C2->S5_C3": {
+            "requested_cases": 1,
+            "matched_allocations": 1,
+            "distinct_text": 0,
+            "candidate_opportunity_matched": 1,
+            "before_nonprimary": 1,
+            "scored": 1,
+            "same_grade": 1,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 1,
+            "candidate_opportunity_same_grade": 1,
+            "before_nonprimary_scored": 1,
+            "before_nonprimary_same_grade": 1
+          }
+        }
+      }
+    },
+    "rec_11": {
+      "frozen_owner_strict_timing": {
+        "cases": 12,
+        "arms": {
+          "P": {
+            "requested": 12,
+            "adequate": 8,
+            "minor_defect": 3,
+            "critical_defect": 1
+          },
+          "A": {
+            "requested": 12,
+            "adequate": 9,
+            "minor_defect": 3
+          },
+          "S4_B": {
+            "requested": 12,
+            "adequate": 8,
+            "minor_defect": 1,
+            "unavailable": 3
+          },
+          "S4_C1": {
+            "requested": 12,
+            "unavailable": 12
+          },
+          "S4_C2": {
+            "requested": 12,
+            "unavailable": 12
+          },
+          "S4_C3": {
+            "requested": 12,
+            "unavailable": 12
+          },
+          "S5_B": {
+            "requested": 12,
+            "adequate": 10,
+            "minor_defect": 2
+          },
+          "S5_C1": {
+            "requested": 12,
+            "adequate": 10,
+            "minor_defect": 2
+          },
+          "S5_D1": {
+            "requested": 12,
+            "adequate": 10,
+            "minor_defect": 2
+          }
+        },
+        "opportunity": {
+          "complete_pools": 12,
+          "better_than_primary_available": 2,
+          "material_repair_available": 1,
+          "all_materially_defective": 0,
+          "P_pool_scored": 12,
+          "P_best_available": 10,
+          "A_pool_scored": 9,
+          "A_best_available": 9,
+          "S4_B_pool_scored": 9,
+          "S4_B_best_available": 9,
+          "S5_B_pool_scored": 12,
+          "S5_B_best_available": 12,
+          "S5_C1_pool_scored": 12,
+          "S5_C1_best_available": 12,
+          "S5_D1_pool_scored": 12,
+          "S5_D1_best_available": 12
+        },
+        "pairs": {
+          "P->A": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 4,
+            "candidate_opportunity_matched": 10,
+            "scored": 12,
+            "same_grade": 10,
+            "material_repair": 1,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 10,
+            "candidate_opportunity_same_grade": 8,
+            "distinct_text_scored": 4,
+            "distinct_text_same_grade": 2,
+            "improved": 2,
+            "candidate_opportunity_improved": 2,
+            "distinct_text_improved": 2
+          },
+          "P->S5_B": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 6,
+            "candidate_opportunity_matched": 10,
+            "scored": 12,
+            "same_grade": 10,
+            "material_repair": 1,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 10,
+            "candidate_opportunity_same_grade": 8,
+            "distinct_text_scored": 6,
+            "distinct_text_same_grade": 4,
+            "improved": 2,
+            "candidate_opportunity_improved": 2,
+            "distinct_text_improved": 2
+          },
+          "P->S5_C1": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 4,
+            "candidate_opportunity_matched": 10,
+            "scored": 12,
+            "same_grade": 10,
+            "material_repair": 1,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 10,
+            "candidate_opportunity_same_grade": 8,
+            "distinct_text_scored": 4,
+            "distinct_text_same_grade": 2,
+            "improved": 2,
+            "candidate_opportunity_improved": 2,
+            "distinct_text_improved": 2
+          },
+          "P->S5_D1": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 4,
+            "candidate_opportunity_matched": 10,
+            "scored": 12,
+            "same_grade": 10,
+            "material_repair": 1,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 10,
+            "candidate_opportunity_same_grade": 8,
+            "distinct_text_scored": 4,
+            "distinct_text_same_grade": 2,
+            "improved": 2,
+            "candidate_opportunity_improved": 2,
+            "distinct_text_improved": 2
+          },
+          "A->S5_B": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 7,
+            "candidate_opportunity_matched": 10,
+            "scored": 12,
+            "same_grade": 11,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 10,
+            "candidate_opportunity_same_grade": 9,
+            "distinct_text_scored": 7,
+            "distinct_text_same_grade": 6,
+            "before_nonprimary": 4,
+            "before_nonprimary_scored": 4,
+            "before_nonprimary_same_grade": 3,
+            "improved": 1,
+            "candidate_opportunity_improved": 1,
+            "before_nonprimary_improved": 1,
+            "distinct_text_improved": 1
+          },
+          "A->S5_C1": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 6,
+            "candidate_opportunity_matched": 10,
+            "scored": 12,
+            "same_grade": 11,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 10,
+            "candidate_opportunity_same_grade": 9,
+            "distinct_text_scored": 6,
+            "distinct_text_same_grade": 5,
+            "before_nonprimary": 4,
+            "before_nonprimary_scored": 4,
+            "before_nonprimary_same_grade": 3,
+            "improved": 1,
+            "candidate_opportunity_improved": 1,
+            "before_nonprimary_improved": 1,
+            "distinct_text_improved": 1
+          },
+          "S5_B->S5_C1": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 2,
+            "candidate_opportunity_matched": 10,
+            "before_nonprimary": 6,
+            "scored": 12,
+            "same_grade": 12,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 10,
+            "candidate_opportunity_same_grade": 10,
+            "before_nonprimary_scored": 6,
+            "before_nonprimary_same_grade": 6,
+            "distinct_text_scored": 2,
+            "distinct_text_same_grade": 2
+          },
+          "S5_C1->S5_D1": {
+            "requested_cases": 12,
+            "matched_allocations": 12,
+            "distinct_text": 0,
+            "candidate_opportunity_matched": 10,
+            "scored": 12,
+            "same_grade": 12,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "candidate_opportunity_scored": 10,
+            "candidate_opportunity_same_grade": 10,
+            "before_nonprimary": 4,
+            "before_nonprimary_scored": 4,
+            "before_nonprimary_same_grade": 4
+          }
+        }
+      },
+      "window_strict_timing": {
+        "cases": 2,
+        "arms": {
+          "P": {
+            "requested": 2,
+            "minor_defect": 1,
+            "material_defect": 1
+          },
+          "A": {
+            "requested": 2,
+            "minor_defect": 2
+          },
+          "S4_B": {
+            "requested": 2,
+            "unavailable": 2
+          },
+          "S4_C1": {
+            "requested": 2,
+            "unavailable": 2
+          },
+          "S4_C2": {
+            "requested": 2,
+            "unavailable": 2
+          },
+          "S4_C3": {
+            "requested": 2,
+            "unavailable": 2
+          },
+          "S5_B": {
+            "requested": 2,
+            "adequate": 2
+          },
+          "S5_C1": {
+            "requested": 2,
+            "minor_defect": 1,
+            "adequate": 1
+          },
+          "S5_D1": {
+            "requested": 2,
+            "minor_defect": 1,
+            "adequate": 1
+          }
+        },
+        "opportunity": {},
+        "pairs": {
+          "P->A": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "same_grade": 1,
+            "material_repair": 1,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_same_grade": 1,
+            "improved": 1,
+            "distinct_text_improved": 1
+          },
+          "P->S5_B": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "improved": 2,
+            "material_repair": 1,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_improved": 2
+          },
+          "P->S5_C1": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "same_grade": 1,
+            "material_repair": 1,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_same_grade": 1,
+            "improved": 1,
+            "distinct_text_improved": 1
+          },
+          "P->S5_D1": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "same_grade": 1,
+            "material_repair": 1,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_same_grade": 1,
+            "improved": 1,
+            "distinct_text_improved": 1
+          },
+          "A->S5_B": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "improved": 2,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_improved": 2
+          },
+          "A->S5_C1": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "same_grade": 1,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_same_grade": 1,
+            "improved": 1,
+            "distinct_text_improved": 1
+          },
+          "S5_B->S5_C1": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 2,
+            "scored": 2,
+            "regressed": 1,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0,
+            "distinct_text_scored": 2,
+            "distinct_text_regressed": 1,
+            "same_grade": 1,
+            "distinct_text_same_grade": 1
+          },
+          "S5_C1->S5_D1": {
+            "requested_cases": 2,
+            "matched_allocations": 2,
+            "distinct_text": 0,
+            "scored": 2,
+            "same_grade": 2,
+            "material_repair": 0,
+            "introduced_material_defect": 0,
+            "new_critical_defect": 0
+          }
+        }
+      }
+    }
+  },
+  "prior_wall_screen": "FAIL_NOT_WAIVED",
+  "limitations": [
+    "operator_assumed_reference",
+    "model_mediated_exposed",
+    "not_held_out",
+    "not_source_truth",
+    "not_human_calibrated",
+    "equal_grade_not_exact_semantic_equivalence",
+    "identical_text_not_incremental_benefit",
+    "historical_timestamp_only_root_cause_not_independently_proved"
+  ],
+  "private_archive": {
+    "filename": "nemovox-73-slice6-continuation-private-evidence.tar.gz",
+    "bytes": 24080,
+    "sha256": "fc95143e91a9d1f294cfa77296cc338f3f2389e2fb52909bfe2eca638f3b103b",
+    "manifest_sha256": "6db76c782925e32e46f2663b27ac0a461399eccf5bf20fe5139b577c516f6072",
+    "member_count": 6
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "schema": "nemovox-73-slice4-summary/v1",
+  "generated_at_utc": "2026-12-09T17:38:10Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_4",
+  "terminal_status": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "starting_head_sha": "327550293972190646a5f64fba69b6bd748666c1",
+  "starting_tree_identity": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+  "effective_head_sha": "327550293972190646a5f64fba69b6bd748666c1",
+  "effective_tree_identity": "def9175bf7194a13bc98defbe9b15cc6d1cda22c",
+  "tested_source_sha": "327550293972190646a5f64fba69b6bd748666c1",
+  "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "prior_tested_source_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+  "prior_evidence_commit": "d3f804611679790cb72bcd41ab5833d7597412de",
+  "prior_evidence_tree": "ebc601ba9df686fd75574993584d676bf44e4853",
+  "instruction_path": ".handoff/issue-73/slice-4.md",
+  "instruction_blob": "99474615bddeef86c3bb7c9dd135cfd1f452f2a8",
+  "protocol_path": "docs/ISSUE_73_NARRATIVE_SITUATIONS.md",
+  "protocol_blob": "af97aff41f832deef53ddad5ef37d96140b820ef",
+  "s6_mechanical_remediation_applied": false,
+  "dispositions": {
+    "E1_deterministic_verify": "PASS",
+    "E2_prior_history": "REUSED_PASS",
+    "E3_frozen_a_reuse": "PASS",
+    "E4_reconciliation_controls": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+    "E5_natural_diagnostic": "PARTIAL",
+    "E6_assessment_readiness": "BLOCKED",
+    "E7_resource_and_preservation": "PASS",
+    "E8_delivery_and_friction": "PASS"
+  },
+  "separate_assessments": {
+    "engineering_qualification": "PASS: exact-head Verify (63 focused, 936 backend non-GPU, 88 Studio), frozen A admission, native runtime/ownership/journal/VRAM release, typed exit-3 partial handling, and exact offline replay (project-controls and project on both rec_04 and rec_11) all succeeded without S6 remediation.",
+    "mechanism_capability": "Synthetic reconciliation controls completed 4/4 (exit 0): early_error revised unit 1 and qualified units 2-3; misleading_later retained unit 1 and revised unit 3; changed_circumstances retained units 1 and 3; unresolved revised units 1 and 3. Requires Central independent semantic adjudication.",
+    "elicitation": "Mixed/incomplete on natural episodes. On rec_04 (JA), N1 (32 units), N2 (21 units, 2 nominations), N3 (21 units, 2 revisions), both candidate generations (12 owners, 11 with >1 candidates), and all 6 B selectors succeeded, while 6/18 C-arm selector calls failed MODEL_OUTPUT_CONTRACT_REJECTED (2 whitespace-loop length truncations on C2/C3-select-1; 4 INVALID_RESPONSE on C1-select-2 and C1/C2/C3-select-5). On rec_11 (ZH), N1-global and N2-progress-1 both failed INVALID_RESPONSE (blocking N2/N3 and all C/D arms as UNAVAILABLE_NARRATIVE), both candidate generations succeeded (12 owners, 10 with >1 candidates), and 4/6 B selectors succeeded (B-select-2 hit whitespace-loop length truncation; B-select-4 hit INVALID_RESPONSE).",
+    "natural_integration": "PARTIAL: rec_04 produced complete tracks A and B plus 26 partial C-arm owner choices (B->C1 1/7 flips, B->C2 2/8 flips, B->C3 1/8 flips, C1->C2 1/6 flips, C2->C3 1/8 flips) and 0 smoothing calls (no complete C track). rec_11 produced complete track A only plus 15 partial owner choices and 0 C/D calls.",
+    "independent_quality": "BLOCKED (no independent competent blinded human labels supplied; no self-grading, destination reference access, or holdout access).",
+    "cost_denominator": {
+      "historical_physical_requests": 14,
+      "new_reconciliation_control_requests": 4,
+      "new_rec_04_requests": 31,
+      "new_rec_11_requests": 10,
+      "new_total_requests": 45,
+      "cumulative_total_requests": 59,
+      "max_new_cap": 78,
+      "max_cumulative_cap": 92,
+      "absolute_original_campaign_ceiling": 96,
+      "provisional_3x_screen": "NOT_COMPUTABLE_INCOMPLETE_ARM (no D1/D2/D3 arm completed on either recording)"
+    },
+    "research_direction": "CENTRAL_ADJUDICATION_REQUIRED: Engineering pipeline is clean, synthetic reconciliation executed 4/4, and rec_04 demonstrated full N1/N2/N3 narrative construction at cap 32768, but natural selector contract rejections (including whitespace loops and INVALID_RESPONSE) and rec_11 catalog INVALID_RESPONSE prevented any complete C/D arm. Do not promote or integrate; stop at Central adjudication."
+  },
+  "private_archive_commitment": {
+    "archive_filename": "nemovox-73-slice4-private-evidence.tar.gz",
+    "archive_bytes": 122369,
+    "archive_sha256": "023f45384686dc428108f2722705b6ea94023bb9193692031735235cfd181a47",
+    "private_manifest_sha256": "e829b8a421421235fe6efb13a0615dd4bb0a2bbd21ef4743d8168bbc14f2e8e6"
+  }
+}

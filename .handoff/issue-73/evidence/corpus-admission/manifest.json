@@ -1,0 +1,31 @@
+{
+  "schema": "nemovox-73-corpus-admission-public-manifest/v1",
+  "generated_at_utc": "2026-12-09T02:34:51Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "private_archive_sha256": "8ace248242d5c60557c48b318c14b164e7a1afeaf572ab58d0ef8191825ced06",
+  "private_archive_bytes": 6650,
+  "private_archive_manifest_sha256": "78ae2bcb1b0cb58fd5724c072bfc3693791efe8acd838b93e3fb1c77628d17cf",
+  "files": [
+    {
+      "path": "checks.json",
+      "bytes": 5317,
+      "sha256": "f6f7e1500a22c01833599492e7cc854b4daaeda1a1220e7c50423da209e2e665"
+    },
+    {
+      "path": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "path": "preservation.json",
+      "bytes": 688,
+      "sha256": "7e8a067821ecb0e6de31ba15d11a0c5df7a61d4a87d6ccbeb2d41d29ff3337b0"
+    },
+    {
+      "path": "summary.json",
+      "bytes": 5746,
+      "sha256": "f1ea7f9e63a3a5b9ae8e0be6c9dd6531d62fbe23e7b937ed81c3343611744933"
+    }
+  ]
+}

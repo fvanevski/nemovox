@@ -1,0 +1,18 @@
+{
+  "schema": "nemovox-73-corpus-r5/v1",
+  "generated_at_utc": "2026-12-09T02:34:51Z",
+  "status": "PASS",
+  "owner_repo_unchanged": true,
+  "owner_head_before": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "owner_head_after": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "owner_tree_before": "08f996eb2c4918b6f52d58c1fbf6def4fe0d0bc3",
+  "owner_tree_after": "08f996eb2c4918b6f52d58c1fbf6def4fe0d0bc3",
+  "services_unchanged": true,
+  "retained_c10_evidence_unchanged": true,
+  "zero_scored_inference": true,
+  "zero_destination_subtitle_text_access": true,
+  "zero_holdout_semantic_access": true,
+  "zero_media_writes": true,
+  "zero_plex_scans_or_writes": true,
+  "source_edits": 0
+}

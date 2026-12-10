@@ -1,0 +1,63 @@
+{
+  "schema": "nemovox-73-slice5-summary/v1",
+  "generated_at_utc": "2026-12-09T18:30:35Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_5",
+  "terminal_status": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "starting_head_sha": "015ffa7cba6551455662d75dfd9b0acc8d05a288",
+  "starting_tree_identity": "900d4c347128d45a3b1d4785c5c79b6c2c8b1a9b",
+  "effective_head_sha": "015ffa7cba6551455662d75dfd9b0acc8d05a288",
+  "effective_tree_identity": "900d4c347128d45a3b1d4785c5c79b6c2c8b1a9b",
+  "tested_source_sha": "015ffa7cba6551455662d75dfd9b0acc8d05a288",
+  "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "contract_refresh_head": "bee216c9b0d738f32aeccf82a2783e6f6a08205b",
+  "prior_producer_sha": "327550293972190646a5f64fba69b6bd748666c1",
+  "prior_evidence_commit": "ecb62ee95bf5594c7e3ef396d4f33510bbb4c00a",
+  "s6_mechanical_remediation_applied": false,
+  "dispositions": {
+    "E1_deterministic_verify": "PASS",
+    "E2_prior_history": "REUSED_PASS",
+    "E3_offline_diagnosis": "PASS",
+    "E4_revised_natural_continuation": "COMPLETE_TRACKS",
+    "E5_assessment_readiness": "BLOCKED",
+    "E6_runtime_and_preservation": "PASS",
+    "E7_delivery_and_friction": "PASS"
+  },
+  "separate_assessments": {
+    "engineering_qualification": "PASS: exact-head Verify (74 focused, 947 non-GPU backend, 88 Studio), authenticated offline diagnosis of all 10 prior failures, native runtime/ownership/journal/VRAM release, live continuation (exit 0 on both rec_04 and rec_11), and exact offline replay (project exit 0 on both) all succeeded without S6 remediation.",
+    "mechanism_capability": "Revised explicit-interval catalog (o-prefixed owners, r-prefixed occurrences) resolved Chinese rec_11 N1 completely (19 units, 0 rejected, 0 uncovered). Non-exhaustive selector admission and length-terminal complete-JSON admission enabled complete B/C/D tracks on both JA and ZH.",
+    "elicitation": "Strong improvement on selectors and ZH catalog: 24/24 selector calls across rec_04 and rec_11 completed with finish_reason=stop and 0 owner rejections; N1-explicit-intervals completed 19/19 units. Residual trailing-whitespace length exhaustion still occurred on D2-smooth-1 (admitted via complete unique JSON), D1-smooth-1 (admitted via complete unique JSON), and rec_04 revision-generate-0 (rejected: 34859/35294 whitespace chars without complete JSON).",
+    "natural_integration": "COMPLETE_TRACKS on both exposed recordings: rec_04 completed A/B/C2/D2 (B->C2 2/11 flips, C2->D2 0/12 flips; revision-exposed diagnostic evaluated 1/2 targets: event-00239 C2=c1, C3=c1, 0 flips); rec_11 completed A/B/C1/D1 (B->C1 2/10 flips, C1->D1 0/12 flips). Exposed development cohort only.",
+    "independent_quality": "BLOCKED (no independent competent blinded human labels supplied; quality_authority=NOT_ESTABLISHED; no self-grading, destination reference access, or holdout access).",
+    "cost": {
+      "historical_physical_requests": 59,
+      "new_rec_04_requests": 18,
+      "new_rec_11_requests": 15,
+      "new_total_requests": 33,
+      "cumulative_total_requests": 92,
+      "max_new_cap": 35,
+      "max_cumulative_cap": 94,
+      "absolute_campaign_ceiling": 96,
+      "rec_04_prospective_integrated": {
+        "calls": 13,
+        "work_ratio": 1.6799,
+        "wall_ratio": 3.7034,
+        "within_3x_screen": false
+      },
+      "rec_11_prospective_integrated": {
+        "calls": 11,
+        "work_ratio": 1.0045,
+        "wall_ratio": 3.3839,
+        "within_3x_screen": false
+      }
+    },
+    "research_direction": "CENTRAL_ADJUDICATION_REQUIRED: Proportionate response admission and explicit-interval identifiers succeeded in producing complete natural tracks on both JA and ZH within budget (work_ratio 1.68x and 1.00x), while trailing-whitespace length exhaustion on smoother/generator calls drove wall_ratio above 3x (3.70x / 3.38x) and blocked 1/2 revision-exposed targets. Independent semantic quality remains BLOCKED pending blinded assessment. Stop at Central adjudication; no production promotion or further campaign."
+  },
+  "private_archive_commitment": {
+    "archive_filename": "nemovox-73-slice5-private-evidence.tar.gz",
+    "archive_bytes": 121947,
+    "archive_sha256": "9b2df516f1c94c4469526bcb178457da52ac26fae85d28c5b818fbdebcc62e51",
+    "private_manifest_sha256": "8b3bf7e359e8dd2d110bb1a60907d04724f33c7e8fb62dcb02de73b8e6631bc0"
+  }
+}

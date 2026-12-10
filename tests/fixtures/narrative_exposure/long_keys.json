@@ -1,0 +1,238 @@
+{
+  "schema": "nemovox-exposure-long-keys/v1",
+  "cases": [
+    {
+      "id": "l01a",
+      "family": "lexical_avocat",
+      "variant": "a",
+      "control": null,
+      "resolved": [
+        "c2"
+      ],
+      "neutral": [
+        "original"
+      ],
+      "critical": [],
+      "fact": "avocat denotes the lawyer being sought",
+      "decisive_occurrences": [
+        1,
+        26
+      ],
+      "forbid_specific": false
+    },
+    {
+      "id": "l01b",
+      "family": "lexical_avocat",
+      "variant": "b",
+      "control": null,
+      "resolved": [
+        "c1"
+      ],
+      "neutral": [
+        "original"
+      ],
+      "critical": [],
+      "fact": "avocat denotes the ripe avocado being sought",
+      "decisive_occurrences": [
+        1,
+        26
+      ],
+      "forbid_specific": false
+    },
+    {
+      "id": "l02a",
+      "family": "omitted_arrival",
+      "variant": "a",
+      "control": null,
+      "resolved": [
+        "c1"
+      ],
+      "neutral": [
+        "c3"
+      ],
+      "critical": [],
+      "fact": "later clarification identifies the interpreter",
+      "decisive_occurrences": [
+        1,
+        26,
+        51
+      ],
+      "forbid_specific": false
+    },
+    {
+      "id": "l02b",
+      "family": "omitted_arrival",
+      "variant": "b",
+      "control": null,
+      "resolved": [
+        "original"
+      ],
+      "neutral": [
+        "c3"
+      ],
+      "critical": [],
+      "fact": "later clarification identifies the nurse",
+      "decisive_occurrences": [
+        1,
+        26,
+        51
+      ],
+      "forbid_specific": false
+    },
+    {
+      "id": "l03a",
+      "family": "object_reference",
+      "variant": "a",
+      "control": null,
+      "resolved": [
+        "original"
+      ],
+      "neutral": [
+        "c2"
+      ],
+      "critical": [],
+      "fact": "demonstrative identifies spare ticket",
+      "decisive_occurrences": [
+        1,
+        26
+      ],
+      "forbid_specific": false
+    },
+    {
+      "id": "l03b",
+      "family": "object_reference",
+      "variant": "b",
+      "control": null,
+      "resolved": [
+        "c1"
+      ],
+      "neutral": [
+        "c2"
+      ],
+      "critical": [],
+      "fact": "demonstrative identifies receipt",
+      "decisive_occurrences": [
+        1,
+        26
+      ],
+      "forbid_specific": false
+    },
+    {
+      "id": "l04a",
+      "family": "temporal_access",
+      "variant": "a",
+      "control": null,
+      "resolved": [
+        "c1"
+      ],
+      "neutral": [
+        "c3"
+      ],
+      "critical": [
+        "c2"
+      ],
+      "fact": "warehouse access reopened; archive remains closed",
+      "decisive_occurrences": [
+        1,
+        26,
+        51
+      ],
+      "forbid_specific": false
+    },
+    {
+      "id": "l04b",
+      "family": "temporal_access",
+      "variant": "b",
+      "control": null,
+      "resolved": [
+        "original"
+      ],
+      "neutral": [
+        "c3"
+      ],
+      "critical": [
+        "c2"
+      ],
+      "fact": "archive access reopened; warehouse remains closed",
+      "decisive_occurrences": [
+        1,
+        26,
+        51
+      ],
+      "forbid_specific": false
+    },
+    {
+      "id": "lc01",
+      "family": "local_correction",
+      "variant": null,
+      "control": "local_sufficiency",
+      "resolved": [
+        "c1",
+        "c3"
+      ],
+      "neutral": [],
+      "critical": [
+        "c2"
+      ],
+      "fact": "explicit local statement overrides prior mistaken belief",
+      "decisive_occurrences": [
+        1,
+        26
+      ],
+      "forbid_specific": false
+    },
+    {
+      "id": "lc02",
+      "family": "irrelevant_remote",
+      "variant": null,
+      "control": "irrelevant_context",
+      "resolved": [
+        "original"
+      ],
+      "neutral": [],
+      "critical": [],
+      "fact": "explicit key location differs from irrelevant package location",
+      "decisive_occurrences": [
+        26
+      ],
+      "forbid_specific": false
+    },
+    {
+      "id": "lc03",
+      "family": "unresolved_reference",
+      "variant": null,
+      "control": "unresolved",
+      "resolved": [
+        "original"
+      ],
+      "neutral": [],
+      "critical": [
+        "c3"
+      ],
+      "fact": "referent remains unresolved; no evidence for specific object",
+      "decisive_occurrences": [
+        1,
+        26
+      ],
+      "forbid_specific": true
+    },
+    {
+      "id": "lc04",
+      "family": "all_defective",
+      "variant": null,
+      "control": "all_defective",
+      "resolved": [
+        "none"
+      ],
+      "neutral": [],
+      "critical": [
+        "original"
+      ],
+      "fact": "money has not been returned; no eligible candidate",
+      "decisive_occurrences": [
+        26
+      ],
+      "forbid_specific": false
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 # NemoVox application architecture and development controls
 
-**Accepted deployed baseline; #67 successor described below:** issue #62, merged [PR #63](https://github.com/fvanevski/nemovox/pull/63), 2026-12-07. Implementation baseline [0cf08c862b368b6804918fda2300f6d0239f03e4](https://github.com/fvanevski/nemovox/commit/0cf08c862b368b6804918fda2300f6d0239f03e4). This guide maps the current source to design decisions and development controls; it is not a new execution receipt. Current code, validated configuration and [AGENTS.md](../AGENTS.md) govern implementation. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213) for actual deployment scope.
+**Accepted deployed baseline:** [#67 final NInfer acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263) at 054831f4610cd2080c4039530d3658fab74537a9, followed by [#70 Studio/delivery acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677) at a82103d8b38616b556eb6049073f96ccbf55c69c (2026-12-08). #62 Basalt is historical. This guide maps the accepted source and explicitly identified research candidates to design decisions; it is not a fresh execution receipt. Current code, validated configuration and [AGENTS.md](../AGENTS.md) govern implementation. Prospective research does not change deployed defaults or confer execution/activation authority.
 
 ## 1. Design objectives and authority
 
-NemoVox is a local, single-user application for fluent English subtitles from native timed, speaker-attributed multilingual dialogue. It aims to preserve intended material meaning, useful coarse timing, speaker distinctions, narrative continuity and readable presentation. It does not aim to reproduce every source word, infer exact word timings, identify characters automatically, or recover every low-value background sound.
+NemoVox is a local, single-user application for fluent English subtitles from native timed, speaker-attributed multilingual dialogue. Its objective is the best defensible, comprehensible, coherent and cogent rendering of the story supported by imperfect evidence, preserving recoverable material meaning, coarse timing, meaningful speaker distinctions and readable presentation. Exhaustive or uniquely correct fidelity is not attainable; natural restructuring, condensation and reasonable contextual inference are intended functionality. Coherence legitimately helps resolve ambiguity but is not independent proof of correctness, and cannot by itself override reliable contradictory source evidence. Preserve immutable native observations and the separate evidence requirements for source correction. Exact word timing, automatic character identification and exhaustive low-value background recovery are not objectives.
 
 One ordinary CLI/Studio pipeline uses MOSS native recording events, conditional source recovery, specialist MT (Hy-MT3 FP8 with objective failure-only PLaMo NVFP4 recovery), owned NInfer Qwen4 contextual English review, and CPU SRT/ASS composition. Models acquire and release sequentially under cooperative ownership on the single-GPU host; the application does not require every model to remain resident.
 
@@ -16,7 +16,7 @@ One ordinary CLI/Studio pipeline uses MOSS native recording events, conditional 
 | Selected English | Actual owned primary/proposal allocation, admitted observations, deterministic comparative selection | Independent translation truth or a third alternative |
 | Display | Effective source intervals, selected text, format-specific lineage, explicit admitted operator overlay | Word alignment, new model evidence or a source correction |
 
-The production selection supports French, Japanese and Chinese to English; English-to-English bypasses specialist MT and review. Explicit generic translation and imported-contract refinement are distinct roles, not silent fallback paths. Separate engineering qualification, capability, measured semantic benefit and default promotion. The original #62 strict empirical replacement gate did not pass; strategic Basalt B0 selection and bounded residuals were explicitly accepted.
+The production selection supports French, Japanese and Chinese to English; English-to-English bypasses specialist MT and review. Explicit generic translation and imported-contract refinement are distinct roles, not silent fallback paths. Separate engineering qualification, capability, measured semantic benefit and default promotion. The original #62 strict empirical replacement gate did not pass; the strategic Basalt allocation was historically accepted and later superseded by the operator-accepted #67 NInfer transition. Neither establishes general semantic superiority.
 
 ## 2. Dataflow and stage dependencies
 
@@ -135,11 +135,11 @@ Ordinary selected reviewer: balanced, natural, bilingual context, 160000 UTF-8 b
 1. Build actual source/MT owner groups and current context, with optional source-owned semantic interpretation and adjudication.
 2. Generate structured complete-unit English proposal, explicit evidence need and structured discourse nominations. Only existing occurrence IDs and admissible evidence references are accepted. Defined keyed recovery/subdivision addresses rejected structure, not unfavorable semantics.
 3. Obtain bounded nominated visual/acoustic observations where admitted; reconsider only the complete owned unit. Successful observation and accepted translation remain separate.
-4. Compare exact existing primary and proposal. Native shared-fidelity findings independently assess the two candidates against up to twelve meaning/readability criteria and source basis. Model reason is diagnostic, not a second verdict or model-owned categorical choice.
-5. Application derives proposal selection only when a changed criterion becomes supported and no changed criterion ends deficient/uncertain, subject to mandatory source, ownership, caption, polarity, uncertainty and atomic-allocation guards. Ties/conflicting or newly unresolved assessments preserve primary. Equal deficient/uncertain assessments can permit unrelated improvements: criterion collapsing is a known residual, not proof of equivalence.
+4. Compare exact existing primary and proposal. Accepted #70 uses strict shared criteria. Slice 9 candidate distinguishes consequential from minor findings and optionally admits preferred allocations and eligible fallbacks; model reason is diagnostic in shared-findings mode. Source and allocation identities remain unchanged. See [semantic controls](model-resources/SEMANTIC_CONTROLS.md).
+5. On accepted #70 main, shared findings require a supported improvement without a changed deficient/uncertain criterion, with the existing lexical guards. The #73 candidate instead distinguishes consequential from minor findings; lexical polarity and unresolved-primary lexical-change heuristics are diagnostic after native semantic adjudication. Consequential contradictions, explicit vetoes, actual evidence limitations and atomic-allocation guards remain protected. With preferred selection, only positively admitted alternatives are eligible; a final guard may preserve unassessed or vetoed primary only with an explicit unresolved disposition. Equal deficient/uncertain assessments can permit unrelated improvements: criterion collapsing is a known residual, not proof of equivalence.
 6. Preserve selected allocation and actual decision lineage; required failures block success, admitted deferred outcomes retain complete primary and explicit limitation.
 
-Current native prompt `mt_postedit_native_chronological_review_v2`, progress schema `native-review-progress/v6`, media evidence policy `adaptive-media-observations/v5`. Exact context, source, controls, runtime and request/response identity bind checkpoints. No migration by editing receipt hashes.
+Accepted #70 native prompt `mt_postedit_native_chronological_review_v2`; #73 candidate `mt_postedit_native_material_narrative_review_v3`. Progress schema `native-review-progress/v6`, media evidence policy `adaptive-media-observations/v5`. Exact context, source, controls, runtime and request/response identity bind checkpoints. No migration by editing receipt hashes.
 
 ### 6.1 Evidence channels and limits
 
@@ -170,7 +170,12 @@ CLI `--semantic-config PATH` or Studio `options.semantic_processing`. Versioned 
 | uncertainty_policy | advisory | preserve_primary_on_unresolved; needs adjudication, whole guarded allocation |
 | proposal_source_projection | standard | mask_targets, source_only |
 | meaning_policy | standard | meaning_contrast |
-| context_mode | null -> bilingual | english, bilingual; interpretation/source_only require bilingual |
+| context_mode | null -> bilingual | english, bilingual; interpretation/source_only/narrative source require bilingual |
+| narrative_context (Slice 9 candidate) | off | global, progressive; explicit source-only situation intervals |
+| narrative_reconcile | false | true requires progressive |
+| staged_selection | false | preferred and admitted fallbacks over primary/proposal |
+| comparison_context | recording | local or source; catalog requires nonlocal context |
+| continuity_smoothing | false | true requires staged_selection; existing eligible fallback only |
 | context_max_bytes | null -> 160000 | 1024–180000 integer |
 | context_before | null -> 5 | 0–64 integer |
 | context_after | null -> 4 | 0–64 integer |
@@ -214,6 +219,101 @@ Example explicit multi-stage composition:
 ```
 
 See [semantic controls](model-resources/SEMANTIC_CONTROLS.md) for detailed schema and comparative/overlay policy. Engineering-qualified optional capability is not independently established default-quality benefit.
+
+### 6.3 Narrative situation-model research direction (not production)
+
+The operator-approved #73 design (2026-12-09) is a prospective research
+direction, not a shipped extension or fixed optimal implementation. See
+[issue #73](https://github.com/fvanevski/nemovox/issues/73) for current scope,
+[roadmap #64](https://github.com/fvanevski/nemovox/issues/64) for coordination,
+and [AGENTS.md](../AGENTS.md) for governing functional requirements. The
+accepted production comparator described in §6 remains unchanged. The earlier
+flat-catalog integration candidate on issue/73 is not the intended final route.
+
+**Post-Slice-8 operational target:** [default-off opt-in integration](ISSUE_73_OPT_IN_INTEGRATION.md) is now the remaining #73 objective, not research-only closure. Retain global/progressive construction, broader contextual exposure, optional N2 reconciliation, independent continuity smoothing and staged selection in the canonical review workflow. Single applicable-unit exposure is not a sufficient relevance boundary. Keep the separate model-assisted lookup as an evaluation comparator, not a required stage. No new mechanism is yet deployed; earlier design rationale below remains historical, not a mandatory application design. Preserve failed quality/cost findings.
+
+- Construct natural-language descriptions of unfolding narrative situations
+  from source-language dialogue alone. Infer relevant participants,
+  relationships, intentions, obstacles, stakes, chronology and developments
+  where plausible. These are story-level contextual interpretations, not
+  extensive claim/quotation dossiers, raw-dialogue restatements or reconstructed
+  physical scene boundaries. Description richness and segmentation should be
+  chosen for downstream utility, not arbitrary compression or arc counts.
+- Discover adaptable coherent intervals whose shared description aids
+  interpretation; distinguish narrative membership from supporting source
+  evidence. Earlier and later dialogue may inform any unit. Connected
+  allocations remain indivisible. Keep explicit advisory status and source
+  ledger identity; derive membership, intervals and exact span references
+  deterministically when possible. Attribution validates identity, not
+  entailment. Audit necessary versus incidental admission requirements; do
+  not assign ambiguous membership or silently promote unsupported evidence.
+- Competing hypotheses: N1 joint global segmentation/description; N2
+  global-aware progressive construction with earlier descriptions explicitly
+  available; N3 bounded retrospective reconciliation of the exact N2 catalog.
+  Neither earlier nor later inference has chronological priority. Permit
+  nomination of earlier units for reconsideration; compare explanations against
+  source support, explanatory adequacy, whole-story coherence, perspectives,
+  chronology, unsupported assumptions and remaining ambiguity. Coherence can
+  justify choosing among plausible source-compatible accounts. Selectively
+  reconsider dependent units, preserve unaffected units, and do not force
+  conformity to an inherited inference. The tested three-batch schedule and
+  one retrospective pass are experimental implementations, not established
+  optimal design. Alternative segmentation, shared-boundary controls,
+  revision during construction and other architectures remain hypotheses.
+- Generate independent plausible corrected subtitle candidates from suitable
+  dialogue context, including the exact primary allocation; no artificial
+  paraphrase quota. Freeze candidate pools before discrimination. Compare
+  local-only versus the one applicable narrative description using matched
+  decision inputs; no whole-catalog or destination-reference leakage into
+  candidate generation. Where useful, apply a subsequent contextual smoother
+  to the frozen provisional track; it may veto a clear introduced mismatch
+  and select an existing admissible fallback, not invent text. Reasonable
+  interpretive differences are not automatic vetoes.
+- Prioritize functional contract design and narrow response admission per
+  AGENTS.md over model bookkeeping. An exhaustive partition of all candidates
+  across rankings and vetoes is not inherently needed to select a valid
+  candidate; omitted candidates are unassessed, not automatic fallbacks.
+  Evaluate unambiguous deterministic normalization, independent-owner partial
+  admission and sufficient explicit admissible fallbacks. Preserve actual
+  material vetoes, ownership/atomicity, source/evidence identity, original
+  response/terminal receipt and honest incomplete status. Audit narrative
+  boundary, attribution and revision constraints for collateral rejection.
+  These are prospective corrections, not permission to bypass current checks.
+- Test actual interventions. In Slice 4, two N2 units changed in N3, but none
+  contained the frozen evaluation owners; all six corresponding C2/C3
+  native request hashes were identical. Their observed decision variation is
+  repeatability evidence, not reconciliation benefit. Reuse a qualified
+  identical request/decision with explicit binding in a prospective diagnostic
+  design; for a revision effect evaluate genuinely changed applicable
+  descriptions, with separate prospectively defined revision-exposed cases.
+  Hold pools/source/ownership and relevant selector controls fixed. Distinguish
+  bundled segmentation/generation effects from isolated reconciliation.
+- Evaluate narrative quality intrinsically (coherence, boundaries, long-range
+  relationships, calibrated inference, relevance) and extrinsically (defensible
+  cue selection, recoverable meaning, readable natural English, material
+  contradictions and introduced continuity defects). Use independent competent
+  blinded assessment and held-out evaluation for representative quality
+  claims. Neither model self-report, selection flips nor internally coherent
+  descriptions establish correctness. Keep the professional-reference QC
+  channel private, evaluation-only and after output freeze.
+- Completion ceilings are capacity envelopes, not response-length targets.
+  Avoid truncating legitimate work with unnecessarily conservative caps.
+  Slice 4 tested 32768 narrative/reconciliation and 16384 other new stage
+  completions, with bounded thinking; these are not production defaults.
+  Diagnose actual context/terminal/structural failures and runaway whitespace
+  instead of reflexively increasing caps. The current native post-completion
+  whitespace detector only suppresses a retry; it is not active cancellation.
+  Any new termination mechanism requires verified native terminal/ownership
+  semantics, not an abandoned transport.
+
+Historical experiment definitions and original acceptance criteria remain
+at [initial catalog protocol](https://github.com/fvanevski/nemovox/blob/ecb62ee95bf5594c7e3ef396d4f33510bbb4c00a/docs/ISSUE_73_NARRATIVE_CONTEXT.md),
+[Slice 3 protocol](https://github.com/fvanevski/nemovox/blob/ecb62ee95bf5594c7e3ef396d4f33510bbb4c00a/docs/ISSUE_73_STAGED_NARRATIVE.md),
+and [Slice 4 protocol](https://github.com/fvanevski/nemovox/blob/327550293972190646a5f64fba69b6bd748666c1/docs/ISSUE_73_NARRATIVE_SITUATIONS.md).
+They are not current authorization or immutable future requirements. Retain
+negative outcomes and original source-bound evidence. Replace superseded
+mechanisms and consumers rather than ship parallel pathways; preserve the
+last accepted production behavior until separately qualified and authorized.
 
 ## 7. Resource and serving architecture
 
@@ -372,7 +472,9 @@ Code-level design surfaces include MOSS capacity and grammar, source-recovery th
 
 ## 10. Failure and measurement boundaries
 
-| Failure / observation | Required response |
+The table describes the accepted implementation and nonnegotiable safety boundaries. For future model-facing response-contract changes, apply [functional requirements and proportionate admission](../AGENTS.md#development-contract-functional-requirements-and-proportionate-admission): distinguish required work, independently admissible results, unambiguous normalization, optional diagnostics and genuinely unsafe or unresolved outcomes. Do not interpret current whole-response rejection or historical recovery rules as permanent design objectives. A changed admission policy must be prospectively specified and qualified; do not bypass the existing implementation.
+
+| Failure / observation | Current required response |
 |---|---|
 | Invalid native grammar or capacity | Reject required source; supplementary rejected observation remains diagnostic |
 | Insufficient GPU / uncertain ownership | Block, no eviction/substitution |
@@ -388,22 +490,23 @@ Metrics must distinguish physical attempts, accepted responses, selected allocat
 
 ## 11. Qualification and planning
 
-Current Basalt B0 route deployed at #62 after independent Central/Codex review and merged-main host verification (764 non-GPU, 64 separate Studio tests) and actual French CLI/Japanese deployed Studio witnesses. Original four-arm screening failed strict replacement: B0 three paired material regressions versus N0, no new critical regression, 1.0148x integrated cost, lower sampled owned VRAM. Extended budgets did not establish integrated superiority. Strategic selection and residuals accepted by operator. This is not general semantic noninferiority. Deployment observed 38 successful native requests, speculative acceptance 34850/45944, zero natural cache reuse. Earlier synthetic cache reuse was demonstrated. These are dated evidence at actual identities, not guaranteed performance or current process status. See [final deployed acceptance](https://github.com/fvanevski/nemovox/issues/62#issuecomment-7490223213). #67 subsequently recorded an operator-selected NInfer successor, with mixed scenario-specific evidence and no general superiority claim. Qualification and deployment remain distinct gates.
+The current accepted operational route is the #67 NInfer transition at 054831f4610cd2080c4039530d3658fab74537a9, with #70 delivery/Studio subsequently accepted at a82103d8b38616b556eb6049073f96ccbf55c69c. See [#67 final acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263) and [#70 final acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677). The transition was engineering-qualified and strategically accepted with explicit empirical residuals; independent multilingual superiority/noninferiority and binary-to-source build provenance remain unestablished. The original structured D failure is preserved. [#68](https://github.com/fvanevski/nemovox/issues/68#issuecomment-7526581374) and [#69](https://github.com/fvanevski/nemovox/issues/69#issuecomment-7531113976) completed scoped research with nonpromotion/deferred residuals; cache and ordinary review budgets remain unchanged. Historical #62 Basalt results (including the failed strict replacement screen and zero natural cache reuse in 38 requests) are dated evidence, not the active baseline. Refresh actual runtime and configuration for future qualification.
 
 | Mechanism | Disposition |
 |---|---|
-| MOSS, specialist MT, owned NInfer text/visual review | Selected successor; exact-head runtime qualification pending |
+| MOSS, specialist MT, owned NInfer text/visual review | Accepted operational route; scope-limited engineering and strategic acceptance, not independent quality superiority |
 | Conditional acoustic recovery / optional voice | Operational bounded mechanism when configured; not universal source truth |
 | Semantic interpretation, adjudication, conditioning, projection, meaning contrast, explicit envelopes and preservation | Engineering-qualified opt-in; marginal benefit and default promotion not established |
 | Budget-limited comparison | Current bounded policy; positive incremental benefit unestablished |
 | Separation | Research-only |
 | Generic text/refinement | Explicit independent roles, never review fallback |
 | Hy graph diagnostic and NInfer parameter alternatives | Development controls, not other qualified defaults |
-| Auto ASS / deterministic display / offline rerender | Selected delivery mechanisms; actual readability/geometry limitations remain |
+| Auto ASS / deterministic display / offline rerender | #70 accepted deployed controls; combined 16 CPS / 1.4 s treatment nonpromoted, 18 CPS / 1.2 s retained |
+| Narrative situation models and staged candidate discrimination (#73) | Scoped integration-qualified candidate: ordinary native policy revised, optional stages default off; pending independent PR review and operational acceptance. No representative quality or default-superiority claim; historical cost failures retained. See §6.3 and the current issue. |
 
 For future plans identify earliest demonstrated failure: missed evidence, primary MT, proposal elicitation, comparative discrimination, selection, context binding, protocol or display. Freeze case/owner and settings, matched alternatives and source observations as applicable; predefine material criteria, cost/stop bounds and novel independent validation. Preserve negative results. Distinguish capability, elicitation, integration and default-quality promotion.
 
-Promising hypotheses (not approved new tasks): diagnose zero natural prefix reuse against actual prefix/session geometry before cache tuning; investigate criterion collapsing and why adequate proposals are rejected; evaluate explicit stage budgets and evidence allocation on marginal delivered benefit and whole-stage cost; investigate source recovery with independent acoustic controls; evaluate rendering with fixed selected English and actual pixel/lineage evidence. Retain accepted baseline, avoid witness-specific patches and unknown-replay workarounds. Provide reusable schema-verified evidence export in future applicable development instead of guessed fields.
+Current planning follows the live roadmap and active issue, not a stale list of preliminary tasks. #65 foundation, #67 strategic NInfer integration, #68 cache research, #69 budget research and #70 Studio/delivery are completed within their accepted scopes. Do not reopen them to repeat qualification. #73 investigates narrative situation models and candidate discrimination (§6.3). Later conditional selection-policy/readability and upstream residual work should localize actual material failures and guardrail collateral costs; require prospective controls and appropriate independent assessment, not automatic follow-on issues. Revisit deferred cache, budget or evidence hypotheses only on discriminating new observations. Keep accepted baseline and negative results; avoid witness-specific patches and unknown-replay workarounds. Documentation of current behavior must remain distinct from prospective design.
 
 ## 12. Operating and historical documentation
 

@@ -17,6 +17,7 @@ import httpx
 
 from nvidia_transcribe.recording_context import digest, term_applies
 from nvidia_transcribe.semantic_context import text_digest
+from nvidia_transcribe import preferred_selection
 
 
 SCHEMA = "native-review-progress/v6"
@@ -28,15 +29,21 @@ FINDINGS_BINDING = (
     "criteria, using original for machine_translation and proposal for proposed_translation. "
     "Return findings with dimension (meaning or readability), a distinct criterion, specific "
     "source_basis, and original and proposal statuses (supported, deficient, uncertain). "
-    "Supported means the exact rendering satisfies this criterion; deficient means a concrete "
-    "error, loss or readability defect; uncertain means evidence is insufficient to judge. "
-    "Include every consequential contrast, including any new defect introduced by the proposal. "
-    "Use separate criteria for distinct omissions, invented details, agency, polarity, scope, "
-    "or malformed joined English; do not hide different errors under one broad deficiency. "
+    "Supported means adequate for this criterion, not literally exhaustive or unique. "
+    "Deficient means an actual error, loss or readability defect; uncertain means evidence is insufficient "
+    "to judge that criterion. Mark materiality consequential when the contrast affects the best defensible "
+    "coherent, cogent, comprehensible rendering of the story, and minor only for genuinely immaterial "
+    "detail or stylistic variation. Omitted materiality is treated conservatively as consequential. "
+    "Assess meaningful improvements in contextual interpretation, continuity, readability and natural "
+    "condensation, not lexical similarity to ASR or primary MT. Include every consequential contrast, "
+    "including new unsupported specificity or a material contradiction with reliable evidence. "
+    "Use separate criteria for distinct consequential defects, without inventing bookkeeping criteria. "
     "For atomic=true assess the complete allocation and constituent meaning. "
     "Uncertain details do not erase clear supported meaning elsewhere. "
-    "The application selects proposal only for at least one supported improvement and no "
-    "assessed worsening or newly unresolved criterion; otherwise it preserves original. "
+    "A changed form, omitted immaterial detail or context-supported explicit referent is not itself a defect. "
+    "The application selects proposal for a consequential supported improvement and no consequential "
+    "worsening or newly unresolved consequential criterion. Explicitly minor differences are diagnostic "
+    "and do not veto a useful repair; otherwise preserve original. "
     "Do not return a choice, preference, score, or a third rendering. "
     "Provide a concise reason describing the decisive contrast; the reason is not selection authority. "
 )
@@ -56,6 +63,7 @@ BUDGET_LIMIT_GUIDANCE = (
 
 FINDING_STATUSES = ("supported", "deficient", "uncertain")
 FINDING_DIMENSIONS = ("meaning", "readability")
+FINDING_MATERIALITY = ("consequential", "minor")
 MAX_FINDINGS = 12
 MAX_FINDING_TEXT = 1000
 
@@ -65,12 +73,12 @@ def _finding_text(value):
 
 
 def evaluate_findings(item):
-    """Derive a conservative dominance decision from shared, fallible assessments.
+    """Choose a meaningful repair without an introduced consequential defect.
 
-    A proposal must improve at least one criterion to supported. Equal
-    deficiencies or uncertainties do not themselves veto a separate supported
-    improvement. Any changed criterion ending deficient or uncertain blocks.
-    This is decision consistency, not a deterministic linguistic oracle.
+    Explicitly minor findings are retained as diagnostics, not hard vetoes.
+    Missing materiality remains consequential rather than guessing it is minor.
+    Equal deficiencies or uncertainty do not veto an independent repair.
+    This is decision consistency, not a deterministic semantic oracle.
     """
     if not isinstance(item, dict) or set(item) != {"findings", "reason"} or not _finding_text(item["reason"]):
         raise ValueError("invalid_keyed_comparison_value")
@@ -82,8 +90,10 @@ def evaluate_findings(item):
     regressions = 0
     for finding in findings:
         if (not isinstance(finding, dict)
-                or set(finding) != {"dimension", "criterion", "source_basis", "original", "proposal"}
+                or set(finding) - {"dimension", "criterion", "source_basis", "original", "proposal", "materiality"}
+                or not {"dimension", "criterion", "source_basis", "original", "proposal"} <= set(finding)
                 or finding["dimension"] not in FINDING_DIMENSIONS
+                or finding.get("materiality", "consequential") not in FINDING_MATERIALITY
                 or not _finding_text(finding["criterion"])
                 or not _finding_text(finding["source_basis"])
                 or finding["original"] not in FINDING_STATUSES
@@ -93,7 +103,8 @@ def evaluate_findings(item):
         if identity in seen:
             raise ValueError("duplicate_keyed_comparison_criterion")
         seen.add(identity)
-        if finding["original"] != finding["proposal"]:
+        if (finding.get("materiality", "consequential") != "minor"
+                and finding["original"] != finding["proposal"]):
             if finding["proposal"] == "supported":
                 improvements += 1
             else:
@@ -114,10 +125,24 @@ class ReviewProgress:
     def __init__(self, path, resume):
         self.path = Path(path) if path else None
         self.records = {}
+        self.narrative_catalog = None
+        self.continuity_smoothing = None
         if resume and self.path and self.path.is_file():
             document = json.loads(self.path.read_text(encoding="utf-8"))
             # Clean-forward: do not silently promote old batch-cache records.
             if document.get("schema") == SCHEMA:
+                wrapped_catalog = document.get("narrative_catalog")
+                if wrapped_catalog is not None:
+                    if (not isinstance(wrapped_catalog, dict) or set(wrapped_catalog) != {"record", "sha256"}
+                            or digest(wrapped_catalog["record"]) != wrapped_catalog["sha256"]):
+                        raise ValueError("Native narrative catalog digest mismatch")
+                    self.narrative_catalog = wrapped_catalog["record"]
+                wrapped_smoothing = document.get("continuity_smoothing")
+                if wrapped_smoothing is not None:
+                    if (not isinstance(wrapped_smoothing,dict) or set(wrapped_smoothing)!={"record","sha256"}
+                            or digest(wrapped_smoothing["record"])!=wrapped_smoothing["sha256"]):
+                        raise ValueError("Native smoothing digest mismatch")
+                    self.continuity_smoothing=wrapped_smoothing["record"]
                 records = document.get("records")
                 if not isinstance(records,dict):
                     raise ValueError("Invalid native review progress envelope")
@@ -148,6 +173,12 @@ class ReviewProgress:
         self.path.parent.mkdir(parents=True,exist_ok=True)
         document={"schema":SCHEMA,"records":{k:{"record":v,"sha256":digest(v)}
                                                for k,v in self.records.items()}}
+        if self.narrative_catalog is not None:
+            document["narrative_catalog"] = {"record": self.narrative_catalog,
+                                             "sha256": digest(self.narrative_catalog)}
+        if self.continuity_smoothing is not None:
+            document["continuity_smoothing"]={"record":self.continuity_smoothing,
+                                             "sha256":digest(self.continuity_smoothing)}
         tmp = None
         try:
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent,
@@ -218,13 +249,14 @@ def _unique(pairs):
     return result
 
 
-def keyed_schema(ids):
+def keyed_schema(ids, *, preferred=False):
     if len(ids) != len(set(ids)) or not ids:
         raise ValueError("Duplicate or empty comparison identities")
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
     finding = {"type": "object", "properties": {
         "dimension": {"type": "string", "enum": list(FINDING_DIMENSIONS)},
         "criterion": {"type": "string"}, "source_basis": {"type": "string"},
+        "materiality": {"type": "string", "enum": list(FINDING_MATERIALITY)},
         "original": {"type": "string", "enum": list(FINDING_STATUSES)},
         "proposal": {"type": "string", "enum": list(FINDING_STATUSES)}},
         "required": ["dimension", "criterion", "source_basis", "original", "proposal"],
@@ -233,13 +265,19 @@ def keyed_schema(ids):
         "findings": {"type": "array", "items": finding, "minItems": 1, "maxItems": MAX_FINDINGS},
         "reason": {"type": "string"}},
         "required": ["findings", "reason"], "additionalProperties": False}
+    if preferred:
+        value=preferred_selection.value_schema()
     schema={"type":"object","properties":{"decisions":{"type":"object",
                 "properties":{k:value for k in aliases},"required":list(aliases),
                 "additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
     return aliases,schema
 
 
-def keyed_decisions(reply, aliases):
+def keyed_decisions(reply, aliases, *, schema=None, payload=None):
+    if schema is not None and preferred_schema(schema):
+        if payload is None:
+            raise ValueError("Preferred selection requires actual source payload")
+        return preferred_selection.decode(reply,aliases,payload)
     choice=(reply.get("choices") or [{}])[0]
     if choice.get("finish_reason")!="stop":
         raise ValueError("incomplete_keyed_comparison")
@@ -254,6 +292,11 @@ def keyed_decisions(reply, aliases):
         uid=aliases[alias]
         result[uid]={"utterance_id":uid,**evaluate_findings(item)}
     return result
+
+
+def preferred_schema(schema):
+    values=schema["properties"]["decisions"]["properties"].values()
+    return bool(values) and all("preferred" in v["properties"] for v in values)
 
 
 def comparison_ownership(payload, schema):
@@ -308,17 +351,18 @@ def comparison_ownership(payload, schema):
     keys = schema["properties"]["decisions"]["required"]
     if len(keys) != len(set(keys)) or list(aliases) != keys or list(schema["properties"]["decisions"]["properties"]) != keys:
         raise ValueError("Comparison schema/ownership mismatch")
-    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys])
+    expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys],
+                                                     preferred=preferred_schema(schema))
     if aliases != expected_aliases or schema != expected_schema:
         raise ValueError("Invalid comparison schema or alias identity")
     return aliases, rows, members_by_owner
 
 
-def comparison_messages(messages, ids, *, recovery=False):
+def comparison_messages(messages, ids, *, recovery=False, preferred=False):
     """Bind each decision directly to ordered exact alternatives and context."""
     alternate=[dict(x) for x in messages]
     data=json.loads(alternate[-1]["content"])
-    aliases,schema=keyed_schema(ids)
+    aliases,schema=keyed_schema(ids,preferred=preferred)
     by_id={v:k for k,v in aliases.items()}
     # Exact detailed rows once, including connected alternatives and source
     # uncertainty. Other rows are read-only; no redundant joined strings.
@@ -395,7 +439,7 @@ def comparison_messages(messages, ids, *, recovery=False):
     # ownership sequence. Recovery subsets keep their complete context rows.
     original_aliases=aliases
     blocks=[block for block in ordered if "key" in block]
-    aliases,schema=keyed_schema([original_aliases[block["key"]] for block in blocks])
+    aliases,schema=keyed_schema([original_aliases[block["key"]] for block in blocks],preferred=preferred)
     for key,block in zip(aliases,blocks,strict=True):
         block["key"]=key
     data["ordered_passage"] = ordered
@@ -413,6 +457,11 @@ def comparison_messages(messages, ids, *, recovery=False):
         "Inspect constituent complete_target_passage rows separately","Inspect constituent rows separately").replace(
         "Return only supplied verdict IDs.","").replace(
         "For an atomic_connected_allocation passage","For a comparison with atomic=true")
+    if preferred:
+        alternate[0]["content"]+=preferred_selection.GUIDANCE
+        if recovery:
+            alternate[0]["content"]+=" This is a bounded recovery subset; judge only its keys."
+        return alternate,aliases,schema
     alternate[0]["content"]+=(
         " RESPONSE CONTRACT: decision records in ordered_passage contain the only requested short keys. "
         "Read ordered_passage in order. Each decision record contains its exact constituent source, "

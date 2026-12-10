@@ -1,0 +1,65 @@
+{
+  "schema": "nemovox-issue73-slice9-continuation-public-manifest/v1",
+  "disposition": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "producer_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+  "exporter_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+  "privacy_check": "PASS_SCREENED_NO_PRIVATE_MEDIA_DIALOGUE_CREDS_CONFIG_PATHS_OR_RAW_REASONING",
+  "public_members": [
+    {
+      "name": "summary.json",
+      "criterion": "E1,E2,E3,E4,E5,E6,E7",
+      "bytes": 4844,
+      "sha256": "1bf369a7ebbd17307aa1e6932c897ed8c8ba6d21f451a1a001169e1bf90ee499",
+      "producer_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+      "exporter_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+      "privacy_screened": true,
+      "limitations": "Aggregate E1-E7 dispositions, historical S2 preservation, and bounded 3-mode native smoke summary."
+    },
+    {
+      "name": "checks.json",
+      "criterion": "E1,E2,E3",
+      "bytes": 4208,
+      "sha256": "f3f6ebcd808efca3d8de4622f5eb8ec9067f03d00005a981d0af49ec9ce4a7a1",
+      "producer_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+      "exporter_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+      "privacy_screened": true,
+      "limitations": "Exact C2 deterministic gate exits, Central test diff verification, and historical S2/retirement commitments."
+    },
+    {
+      "name": "preservation.json",
+      "criterion": "E6",
+      "bytes": 2509,
+      "sha256": "0bf4b877f9fe9d9e5ee9201b4a3749e33b5a3873d4237f672a6872c019639249",
+      "producer_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+      "exporter_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+      "privacy_screened": true,
+      "limitations": "Live verified runtime fingerprint, asset digests, GPU before/active/after telemetry, and host/service preservation."
+    },
+    {
+      "name": "friction.yaml",
+      "criterion": "E7",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b",
+      "producer_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+      "exporter_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+      "privacy_screened": true,
+      "limitations": "Zero-event COMMAND_SHAPE_FRICTION record; all C1/C2/S3/S4 handoff commands matched handoff."
+    }
+  ],
+  "private_archive_commitment": {
+    "filename": "nemovox-73-slice9-continuation-evidence.tar.gz",
+    "bytes": 27770,
+    "sha256": "30a9c0964046fd3d22b2fb4a63448393da359de8cd9c4a9b4e4e9ed366f9bac6",
+    "private_manifest_sha256": "ddfb4149aba1cdced75b7e09f26022a6b3ae9cba65dc0e1156619ebde56299c5",
+    "included_artifacts": [
+      "verify-receipts.json",
+      "admission.json",
+      "smoke-projection.json",
+      "native-cost.json",
+      "replay-receipt.json",
+      "runtime-lifecycle.json",
+      "manifest.json"
+    ],
+    "missing_artifacts": []
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "nemovox-issue73-slice9-summary/v1",
+  "issue": 73,
+  "slice": 9,
+  "disposition": "BLOCKED",
+  "terminal_token": "SLICE9=BLOCKED",
+  "original_head_sha": "41157a3b85256b4788816e043cd8906a09e23d43",
+  "original_tree_sha": "2a629d7bc025f3593de4863bbfca1ca76c59cd7a",
+  "effective_producer_sha": "1462acd12222f14d600be100b26475605f572c67",
+  "effective_producer_tree_sha": "31a317516af517684dceb715d00dcad2550e5468",
+  "exporter_sha": "1462acd12222f14d600be100b26475605f572c67",
+  "accepted_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "retirement_commit_sha": "1462acd12222f14d600be100b26475605f572c67",
+  "retired_paths": [
+    "scripts/qualify_narrative_context.py",
+    "tests/test_narrative_experiment.py"
+  ],
+  "criteria": {
+    "E1": "FAIL_BLOCKED_ON_PYTEST_CPU_FULL",
+    "E2": "BLOCKED_CONFLICT_IN_TEST_CONNECTED_UNITS",
+    "E3": "PASS_DETERMINISTIC_LIVE_NOT_RUN",
+    "E4": "NOT_RUN_BLOCKED_BY_S2",
+    "E5": "NOT_RUN_BLOCKED_BY_S2",
+    "E6": "PASS_READ_ONLY_HOST_PRESERVED",
+    "E7": "PASS_MANIFEST_AND_ARCHIVE_VERIFIED"
+  },
+  "blocker_summary": "Required S2 gate pytest_cpu_full failed (1 failed, 990 passed): tests/test_connected_units.py::test_atomic_group_rolls_back_if_local_polarity_veto_rejects_one_part asserts summary['rejected_polarity'] == 1 under wire_protocol='ninfer_messages', conflicting with Slice 9's intentional removal of automatic lexical polarity veto on native review (src/nvidia_transcribe/translation_review.py:2053-2064). Modifying test assertion meaning is outside S6 mechanical remediation authority; S3/S4 live smoke was not admitted per S2.",
+  "native_smoke": {
+    "executed": false,
+    "physical_reservations": 0,
+    "terminal_attempts": 0,
+    "work_tokens": 0,
+    "native_wall_s": 0.0,
+    "modes_completed": [],
+    "modes_missing": [
+      "ordinary",
+      "global",
+      "progressive_reconciled"
+    ]
+  }
+}

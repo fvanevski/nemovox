@@ -1,0 +1,200 @@
+{
+  "schema": "nemovox-73-slice3-continuation-public-checks/v1",
+  "generated_at_utc": "2026-12-09T05:53:23Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_3_CONTINUATION",
+  "original_starting_head_sha": "d46e0829a0b185345c5d9b94b3822c8cab538378",
+  "effective_head_sha": "d46e0829a0b185345c5d9b94b3822c8cab538378",
+  "effective_tree": "eeeaaaa7f2794780eb791817a7ee860910b983b0",
+  "control_main_commit": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "prior_tested_source_sha": "f9faa165240b95386f61f61eec47efe48dbcd5e2",
+  "prior_evidence_commit": "aaa3f056a3e06d0de47374ab87d76377d7ec9bc5",
+  "prior_evidence_tree": "28ac02d422611b5243f770e6f5c310cda8a31bff",
+  "evidence_matrix": {
+    "E1_deterministic_verify": {
+      "git_diff_check_main_head": {
+        "exit": 0,
+        "status": "PASS",
+        "log": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "venv_import_isolation": {
+        "exit": 0,
+        "status": "PASS"
+      },
+      "studio_venv_import_isolation": {
+        "exit": 0,
+        "status": "PASS"
+      },
+      "compileall": {
+        "exit": 0,
+        "status": "PASS",
+        "log": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "pytest_focused": {
+        "exit": 0,
+        "status": "PASS",
+        "passed": 20,
+        "failed": 0,
+        "log": {
+          "bytes": 734,
+          "sha256": "bf04540d8ae1a04bd3143d5641f98256d963f82ac27b21bffc96b46d0a463b1b"
+        }
+      },
+      "pytest_backend_non_gpu": {
+        "exit": 0,
+        "status": "PASS",
+        "passed": 893,
+        "failed": 0,
+        "log": {
+          "bytes": 5011,
+          "sha256": "334e4bbe0084bed767af5b4cd28080e2e1f37229c8b873a6c638410091fb0cb4"
+        }
+      },
+      "pytest_studio_non_gpu": {
+        "exit": 0,
+        "status": "PASS",
+        "passed": 88,
+        "failed": 0,
+        "log": {
+          "bytes": 671,
+          "sha256": "40f41ad4725ba80f3606c707adad4abf70c3c3431243a5531d3954641dace2c7"
+        }
+      },
+      "worktree_clean_after_tests": true,
+      "frontend_and_disabled_parity_reused_by_exclusion": true,
+      "disposition": "PASS",
+      "exact_single_byte_and_ast_equivalence": "PASS",
+      "mechanical_remediation_used": false,
+      "verify_authority": "repository_native_local_fallback"
+    },
+    "E2_prior_arc_recovery": {
+      "disposition": "REUSED_PASS",
+      "member": "prior-arc-recovery.json",
+      "bytes": 33017,
+      "sha256": "5d8256fe20a01a75a4af8af743bc63830f2058b27f0c5b589a22663eae968ec2",
+      "verified_in_prior_archive": true
+    },
+    "E3_frozen_admission": {
+      "disposition": "REUSED_PASS",
+      "member": "admission-projection.json",
+      "bytes": 6364,
+      "sha256": "3d2eeb77f60ad1282b5132339039a726dab952310f98b5a0d95b5081e0da1bcd",
+      "verified_in_prior_archive": true,
+      "selected_recordings": [
+        {
+          "alias": "rec_04",
+          "language": "ja",
+          "contract_bytes": 2721412,
+          "contract_sha256": "9d5bf0a5c1893dd870967ff26d86de234e839ed67938efb7a045ff3787719900",
+          "retained_checkpoint_bytes": 6596144,
+          "retained_checkpoint_sha256": "599031953d6268f38837e0b7ac14f01eecd2680b35d2da741ed47ea67f98ee2f",
+          "provenance_sha256": "f6ba012da59b491fe3ad79ffb4f3839b7d67a6321ef9240bea08a4b3f6e6f838",
+          "plan_raw_sha256": "a2881c1b2911476205687d338e44632a53403fcc9c44a6aedc62f460255f5a45",
+          "plan_canonical_sha256": "10f1bfbd18a57819df8e40cd184c8a0b2946145a7c0c715d696a6e7a6a98f3b9",
+          "source_rows_sha256": "d9745300b6d7cc9130c76c5e84a4ff3fbc5e702394466aec7a64a033b5c18385",
+          "offline_q_plan_equivalence": "PASS"
+        },
+        {
+          "alias": "rec_11",
+          "language": "zh",
+          "contract_bytes": 4487189,
+          "contract_sha256": "6c4e660a4dc148174cab0be70516115705e9455d8d52c2431e1728a06573bcee",
+          "retained_checkpoint_bytes": 7376523,
+          "retained_checkpoint_sha256": "28df72051a6af7ab0bde0e09f104478de2ec03f74e7d7675ac49a04b3f9188d0",
+          "provenance_sha256": "245338fbe79c25f9079d8505f2908fb871ca4471ff901ba11371d8c4a9ab6898",
+          "plan_raw_sha256": "da97346d603f1b23189872196ec1678d45b63675907ef7458535a9cc0d173890",
+          "plan_canonical_sha256": "d73124eef536bad1fd42e1b5d5c3c7e83443e7d38bc3446dab49ff14c05936f4",
+          "source_rows_sha256": "78751bb800e5dbbefb28c520fc7d02b283e6eb81cc7b684aba06bcac3449f5ad",
+          "offline_q_plan_equivalence": "PASS"
+        }
+      ]
+    },
+    "E4_native_capability_controls": {
+      "disposition": "FAIL",
+      "producer_exit": 1,
+      "elapsed_s": 40,
+      "physical_requests_executed": 3,
+      "physical_requests_planned": 4,
+      "runtime_fingerprint": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+      "runtime_fingerprint_drift": false,
+      "pending_native_attempt": false,
+      "root_cause": {
+        "category": "schema_vs_validator_mismatch_source_defect",
+        "implicated_call": "002-control-perturbed",
+        "implicated_owner": "u10",
+        "implicated_field": "reason",
+        "observed_length": 632,
+        "validator_limit_MAX_TEXT": 600,
+        "json_schema_sent_to_ninfer": {
+          "type": "string"
+        },
+        "note": "selector_schema(pools) uses unbounded STR={'type':'string'} without maxLength and SELECTOR prompt states no character cap, while s.rankings() enforces bounded_text(item['reason'], limit=600). 001-control-oracle u10.reason was already 578 chars (96% of cap) and 002-control-perturbed u10.reason reached 632 chars, crashing controls before control-smooth."
+      },
+      "capability_observations_on_completed_calls": {
+        "local_u10_choice": "original",
+        "local_selects_intended_c1": false,
+        "oracle_u10_choice": "original",
+        "oracle_selects_intended_c1": false,
+        "perturbed_u10_choice_before_validator_reject": "original",
+        "perturbed_selects_intended_c1": false,
+        "explicit_negation_preserved_u11": {
+          "local": true,
+          "oracle": true,
+          "perturbed": true
+        },
+        "smoothing_restores_intended": null,
+        "smoothing_status": "NOT_RUN_BLOCKED_BY_PERTURBED_VALIDATOR_FAILURE"
+      },
+      "token_and_wall_totals": {
+        "prompt_tokens": 3092,
+        "uncached_prompt_tokens": 2422,
+        "cached_prompt_tokens": 670,
+        "output_tokens": 4209,
+        "native_wall_s": 7.767675
+      },
+      "response_ids": [
+        "msg_7e003725808ef1c8",
+        "msg_af9e4f19446aa9b9",
+        "msg_2f0033e9e47e5dca"
+      ]
+    },
+    "E5_natural_experiments_and_replay": {
+      "disposition": "BLOCKED",
+      "reason": "Stopped before frozen natural cohort (rec_04, rec_11) per R4 gate: controls exited 1 with ValueError('Invalid ranking') on call 3/4 due to schema-vs-validator mismatch (unbounded JSON Schema string vs MAX_TEXT=600 validator), leaving control-smooth unexecuted and controls.json unwritten. Per contract, semantic/schema remediation is forbidden and affected live work must stop on schema/validation integrity defects.",
+      "rec_04_physical_requests": 0,
+      "rec_11_physical_requests": 0,
+      "campaign_physical_requests_total": 3,
+      "campaign_physical_request_cap": 96,
+      "replays_executed": 0
+    },
+    "E6_blinded_assessment": {
+      "disposition": "BLOCKED",
+      "reason": "No natural recording seals or blinded assessment packages generated because E5 was blocked; prior 0 primary professional references and 0 independent human comparative labels remain BLOCKED.",
+      "destination_references_accessed": 0,
+      "self_grades_created": 0,
+      "independent_labels_admitted": 0
+    },
+    "E7_preservation_and_lifecycle": {
+      "disposition": "PASS",
+      "gpu_before_used_mib": 1316,
+      "gpu_peak_sampled_used_mib": 29003,
+      "gpu_after_used_mib": 1316,
+      "live_model_acquisitions": 1,
+      "owned_runtime_released_cleanly": true,
+      "unauthorized_mutations": 0
+    },
+    "E8_friction_privacy_integrity": {
+      "disposition": "PASS",
+      "command_shape_friction_encountered": false,
+      "privacy_screen_passed": true,
+      "archive_integrity_verified": true
+    }
+  }
+}

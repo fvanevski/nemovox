@@ -1,0 +1,187 @@
+{
+  "schema": "nemovox-73-s2-cont-public-checks/v1",
+  "generated_at_utc": "2026-12-09T03:35:05Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_2_CORRECTIVE_CONTINUATION",
+  "tested_source_commit": "e27497a5176ccc466abba0eea8beff79f0bc95a9",
+  "tested_source_tree": "1c07bc6df50c65d21000850a57bdbaa84d32d13d",
+  "instruction_blob": "be5811cac231f9f84165f667936780590563d263",
+  "control_main_commit": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "prior_evidence_commit": "ceb2c00a6d51a2f7eb429102b319da069780d41e",
+  "evidence_matrix": {
+    "E1_backend_verify_and_retained": {
+      "disposition": "PASS",
+      "local_verify_fallback_only": true,
+      "github_actions_run": null,
+      "diff_from_prior_evidence_commit": [
+        "A\t.handoff/issue-73/slice-2-continuation.md",
+        "M\ttests/test_narrative_context.py"
+      ],
+      "production_src_scripts_web_workflow_unchanged": true,
+      "import_check": "PASS",
+      "py_compile": "PASS",
+      "focused_regression": "PASS (1/1 passed: tests/test_narrative_context.py::test_canonical_native_catalog_integration_and_resume)",
+      "full_non_gpu_pytest": "PASS (873/873 passed including Studio; Python 3.13.15, pytest 9.2.0)",
+      "full_non_gpu_log_sha256": "d66b9772726dd4041a43335c287f75ed32f1d8fafafc49b62e72fcf50c3ffb17",
+      "frontend_verify": "REUSED_PASS (from PRIOR ceb2c00a6d51a2f7eb429102b319da069780d41e; web/ unchanged)",
+      "disabled_parity": "REUSED_PASS (from PRIOR ceb2c00a6d51a2f7eb429102b319da069780d41e; 5/5 existing sha256s reverified)",
+      "parity_file_sha256s": {
+        "requests.json": "3e6526be80f55c266f6512a227fc84d21e0981d97c9f9e916c025fde76cb2ba9",
+        "review.checkpoint.json": "c9227918a3b91a10f4561c33a328b119164aa3c6ddbda1c5c79524c0ede65255",
+        "selected.json": "95f01160dfb9405a6829fcbae0acbeadf43c2fe0c8a9060658718e465ceeb7ce",
+        "rendered.srt": "c0e646ddb3755d646c14e2a7f62c4bae690b19ff1fc3b2722e71cf4e06e5ff6a",
+        "rendered.ass": "5ca62f3c86200fd5f899316562318959d06a8741d95ed94ea45b78de3a4e3f0c"
+      }
+    },
+    "E2_corpus_source_only_checks": {
+      "disposition": "REUSED_PASS",
+      "reused_from": "ceb2c00a6d51a2f7eb429102b319da069780d41e",
+      "new_extraction": false,
+      "counts": {
+        "checked": 6,
+        "compatible": 5,
+        "suspect_wrong_script": 1,
+        "sealed": 14,
+        "c10_holdouts_accessed": 0
+      }
+    },
+    "E3_native_synthetic": {
+      "disposition": "PASS",
+      "engineering_gate": "PASS",
+      "quality_authority": "none_synthetic_engineering_fixture_only",
+      "A": {
+        "status": "completed",
+        "errors": 0,
+        "reviewed": 6,
+        "changed": 1,
+        "comparative_calls": 1,
+        "comparative_rejections": 3,
+        "native_attempts": 1,
+        "response_ids": [
+          "msg_ad90d132b199deca"
+        ]
+      },
+      "B": {
+        "status": "completed",
+        "errors": 0,
+        "reviewed": 6,
+        "changed": 1,
+        "comparative_calls": 1,
+        "comparative_rejections": 3,
+        "native_attempts": 2,
+        "catalog_proposed_arcs": 4,
+        "catalog_admitted_arcs": 4,
+        "catalog_rejected_arcs": 0,
+        "catalog_sha256": "e85798d1960e33e14f9acb12e740d3e1c8aaa2e72f488e4ea45b2bfd32bfa343",
+        "catalog_receipt_sha256": "4d2eb83f1cf0a1e493835a2ead22ddaeaac8f84a0b6d51e900b0886aea27d270",
+        "response_ids": [
+          "msg_15cb20eaf1ef1891",
+          "msg_01c4a62f1756a847"
+        ]
+      }
+    },
+    "E4_frozen_natural_cohort_and_execution": {
+      "disposition": "PARTIAL",
+      "quality_authority": "none_diagnostic_only",
+      "cohort_counts": {
+        "fr": 1,
+        "ja": 0,
+        "zh": 0
+      },
+      "pre_live_r2_verified": true,
+      "cross_stratum_choice_diffs_full_vs_bounded": {
+        "A": 1,
+        "B": 1,
+        "D": 1
+      },
+      "fr_full": {
+        "plan_canonical_sha256": "ab0d81b246acf6cecc6afbe66a51404135ee14150e377f920d309e056a59200a",
+        "seal_canonical_sha256": "4ee7794db2026a0a00438abc8f669f453f01ce9e8ef6c762565c260fc87a05d1",
+        "owners": 7,
+        "catalog_admitted_arcs": 9,
+        "catalog_rejected_arcs": 0,
+        "arms": {
+          "A": {
+            "complete": 7,
+            "flips_from_A": 0
+          },
+          "B": {
+            "complete": 7,
+            "flips_from_A": 0
+          },
+          "C": {
+            "blocked": 7,
+            "flips_from_A": 0
+          },
+          "D": {
+            "complete": 7,
+            "flips_from_A": 0
+          }
+        },
+        "B_vs_A_matched_cost": {
+          "status": "MEASURED_DIAGNOSTIC",
+          "matched_batches": 1,
+          "baseline_uncached_plus_output": 8138,
+          "treated_plus_catalog_uncached_plus_output": 14899,
+          "baseline_wall_s": 6.242711465005414,
+          "treated_plus_catalog_wall_s": 9.714260110005853,
+          "token_ratio": 1.8307938068321454,
+          "wall_ratio": 1.5560962835557592,
+          "within_predeclared_cost_screen": true
+        },
+        "elapsed_s": 53.787654128987924
+      },
+      "fr_bounded_1024": {
+        "plan_canonical_sha256": "6f9f74ce098c41d28cf8ff97f837af664a733bd888e334b38edb734536b16bce",
+        "seal_canonical_sha256": "5ab495b42c55895fd662bfbfb484f37f4db39040f9ec3b7bec7d443be07d6dfd",
+        "owners": 7,
+        "catalog_admitted_arcs": 6,
+        "catalog_rejected_arcs": 0,
+        "arms": {
+          "A": {
+            "complete": 7,
+            "flips_from_A": 0
+          },
+          "B": {
+            "complete": 7,
+            "flips_from_A": 0
+          },
+          "C": {
+            "blocked": 7,
+            "flips_from_A": 0
+          },
+          "D": {
+            "complete": 7,
+            "flips_from_A": 0
+          }
+        },
+        "B_vs_A_matched_cost": {
+          "status": "MEASURED_DIAGNOSTIC",
+          "matched_batches": 1,
+          "baseline_uncached_plus_output": 7367,
+          "treated_plus_catalog_uncached_plus_output": 13519,
+          "baseline_wall_s": 5.6401490709977224,
+          "treated_plus_catalog_wall_s": 9.5716623240005,
+          "token_ratio": 1.835075335957649,
+          "wall_ratio": 1.6970583939383903,
+          "within_predeclared_cost_screen": true
+        },
+        "elapsed_s": 51.51834934198996
+      }
+    },
+    "E5_isolated_qc": {
+      "disposition": "BLOCKED",
+      "unit_tests": "PASS (in 873/873 non-GPU suite)",
+      "real_qc": "BLOCKED (0 primary professional references, 0 independent human comparative labels)",
+      "reference_content_accessed": 0,
+      "new_grades_created": 0
+    },
+    "E6_preservation": {
+      "disposition": "PASS"
+    },
+    "E7_privacy_integrity_and_friction": {
+      "disposition": "PASS"
+    }
+  }
+}

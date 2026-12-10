@@ -2,9 +2,9 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions
+from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema
 
 
 def replay_comparisons(contract, checkpoint):
@@ -20,6 +20,20 @@ def replay_comparisons(contract, checkpoint):
     by_id = {connected_units.uid(row): row for row in rows}
     if len(by_id) != len(rows) or any(not uid for uid in by_id):
         raise ValueError("Invalid contract occurrence identity")
+    report = contract.get("translation_review") or {}
+    semantic=report.get("semantic_processing") or {}
+    mode=semantic.get("narrative_context","off")
+    active_catalog=mode!="off"
+    catalog, catalog_receipt = (narrative_context.validate_retained(
+        checkpoint, rows, contract.get("source_language"), (contract.get("source") or {}).get("content_sha256"),
+        mode=mode,reconcile=semantic.get("narrative_reconcile",False))
+        if active_catalog else (None, None))
+    if active_catalog and (catalog is None or (report.get("narrative_catalog") or {}).get("receipt_sha256") != catalog_receipt):
+        raise ValueError("Missing or mismatched final narrative catalog")
+    if semantic.get("continuity_smoothing",False):
+        continuity_smoothing.validate_retained(checkpoint,rows,report.get("continuity_smoothing") or {})
+    elif any("translation_review_smoothing" in r for r in rows):
+        raise ValueError("Unexpected smoothing allocation")
     records = checkpoint["records"]
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")
@@ -56,8 +70,15 @@ def replay_comparisons(contract, checkpoint):
                 or request.get("transport_error")):
             raise ValueError("Invalid referenced comparison request")
         payload = json.loads(request["messages"][-1]["content"])
+        if preferred_schema(request["schema"]) != semantic.get("staged_selection",False):
+            raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
-        decisions = keyed_decisions({"choices": request["response"]}, aliases)
+        active = record.get("narrative_catalog_sha256")
+        if active != catalog_receipt:
+            raise ValueError("Comparison narrative receipt mismatch")
+        narrative_context.validate_projection(request["messages"], catalog if active else None, active)
+        decisions = keyed_decisions({"choices": request["response"]}, aliases,
+                                    schema=request["schema"],payload=payload)
         owner, = [owner for owner, members in members_by_owner.items() if uid in members]
         members = members_by_owner[owner]
         decision = decisions[owner]
@@ -113,6 +134,17 @@ def replay_comparisons(contract, checkpoint):
                     raise ValueError("Final preserved translation mismatch")
             else:
                 raise ValueError("Unknown final comparison disposition")
+            if changed and decision.get("selection_policy") == preferred_selection.POLICY:
+                if decision.get("selection_status") == "unresolved_preserved_primary":
+                    if final_status != preferred_selection.UNRESOLVED_STATUS:
+                        raise ValueError("Missing explicit unresolved preference disposition")
+                elif decision["choice"] == "proposal" and final_status != "corrected":
+                    reasons = {reason for guard in preferred_selection.POST_GUARDS
+                               if (reason := preferred_selection.unresolved_guard_reason(
+                                   decision, guard)) is not None}
+                    if reasons and (final_status != preferred_selection.UNRESOLVED_STATUS
+                                    or actual.get("translation_review_rejection_reason") not in reasons):
+                        raise ValueError("Unadmitted primary fallback lacks unresolved disposition")
             if len(members) > 1 and changed:
                 passage = item.get("passage_review")
                 if (not isinstance(passage, dict) or passage.get("target_ids") != members
@@ -136,6 +168,8 @@ def replay_comparisons(contract, checkpoint):
             "response_sha256": digest(request["response"]), "owner": owner, "atomic": len(members) > 1,
             "replayed_choice": decision["choice"], "findings": decision["findings"],
             "reason": decision["reason"], "allocation": allocation,
+            **({"preference":{k:v for k,v in decision.items() if k not in ("utterance_id","findings","reason")}}
+               if decision.get("selection_policy")=="preferred" else {}),
             "native_diagnostics": request.get("diagnostics", {})}
     return {"schema": "nemovox-private-comparison-replay/v1",
             "decision_count": len(owners), "decisions": list(owners.values()),

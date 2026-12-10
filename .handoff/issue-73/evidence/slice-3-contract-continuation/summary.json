@@ -1,0 +1,55 @@
+{
+  "schema": "nemovox-73-slice3-contract-continuation-summary/v1",
+  "generated_at_utc": "2026-12-09T16:20:14Z",
+  "issue": 73,
+  "parent_issue": 64,
+  "phase": "SLICE_3_CONTRACT_CONTINUATION",
+  "terminal_status": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "starting_head_sha": "6cf3e2d0faf6bb978980620b830f4af997bda5a1",
+  "starting_tree_identity": "d8351a557bcd9a25624a328f3d477359dfc37bc4",
+  "effective_head_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+  "effective_tree_identity": "ac25096c798c5b23d205832b3549689856e3b5a8",
+  "tested_source_sha": "65b58c5e211575a4d6b1e3cd86e169197260523c",
+  "control_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "prior_tested_source_sha": "d46e0829a0b185345c5d9b94b3822c8cab538378",
+  "prior_evidence_commit": "6b1db4644d6c619100f5dee048a16d99913083af",
+  "prior_evidence_tree": "cd8529b965dea922492abf94d5155cc3189c80ee",
+  "instruction_path": ".handoff/issue-73/slice-3-contract-continuation.md",
+  "instruction_blob": "93619fc4a6963d74ea4a570be31ccd0c3475a6f3",
+  "protocol_path": "docs/ISSUE_73_STAGED_NARRATIVE.md",
+  "protocol_blob": "cfde298c90ef130183840680f2156fc7c96f54b5",
+  "d5_mechanical_remediation_applied": true,
+  "dispositions": {
+    "E1_deterministic_verify": "PASS",
+    "E2_prior_arc_recovery": "REUSED_PASS",
+    "E3_frozen_admission": "REUSED_PASS",
+    "E4_controls_split_source": "PARTIAL_SPLIT_SOURCE",
+    "E5_natural_recordings": "FAIL",
+    "E6_assessment_readiness": "BLOCKED",
+    "E7_runtime_lifecycle_preservation": "PASS",
+    "E8_integrity_and_friction": "PASS"
+  },
+  "separate_assessments": {
+    "engineering_qualification": "PASS for response-contract wire support, smoothing control, Arm A baseline, typed MODEL_OUTPUT_CONTRACT_REJECTED (exit 3) handling, journal clearing, and owned GPU lifecycle; D5 mechanical adapter fix committed at 65b58c5e for prior-control-prefix reading.",
+    "mechanism_evidence": "Smoothing control positive (u14 duplicate_meaning reverted to original, end_turn, 537 output tokens). Full-episode single-call catalog stage exhausted max_tokens=8192 (2071 thinking + 6121 content tokens) on both rec_04 (308 occ, 9 partial arcs / 30 claims / 68 citations) and rec_11 (425 occ, 11 partial arcs / 31 claims / 115 citations), blocking B/C/D execution without provider or lifecycle failure.",
+    "independent_quality": "BLOCKED (no completed natural recording seals; no independent human labels)",
+    "cost_denominator": {
+      "historical_control_requests": 3,
+      "new_smoothing_control_requests": 1,
+      "new_rec_04_requests": 5,
+      "new_rec_11_requests": 5,
+      "new_total_requests": 11,
+      "cumulative_total_requests": 14,
+      "max_new_cap": 93,
+      "max_cumulative_cap": 96,
+      "provisional_3x_screen": "NOT_COMPUTABLE_INCOMPLETE_STAGED_RUN"
+    },
+    "research_direction": "REVISE_CATALOG_BUDGET_OR_REPRESENTATION: Central adjudication needed on full-episode catalog output size vs max_tokens=8192 (pretty-printed JSON + literal quote citations + 2048 thinking exceeded 8192 output tokens on both full episodes). Do not integrate or promote."
+  },
+  "private_archive_commitment": {
+    "archive_filename": "nemovox-73-slice3-contract-continuation-private-evidence.tar.gz",
+    "archive_bytes": 13854,
+    "archive_sha256": "f654b3d09017dba114cd8f966ec4eecaf483b22efef8638e37b19712286f8cd5",
+    "private_manifest_sha256": "936e15fa9d39047f25833fe0380dbc2a8986c1352c11c559bd72d04fa8704bc3"
+  }
+}

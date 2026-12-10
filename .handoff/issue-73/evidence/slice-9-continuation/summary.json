@@ -1,0 +1,114 @@
+{
+  "schema": "nemovox-issue73-slice9-continuation-summary/v1",
+  "issue": 73,
+  "slice": "9-continuation",
+  "disposition": "COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "terminal_token": "SLICE9=COMPLETE_FOR_CENTRAL_ADJUDICATION",
+  "original_head_sha": "41157a3b85256b4788816e043cd8906a09e23d43",
+  "original_tree_sha": "2a629d7bc025f3593de4863bbfca1ca76c59cd7a",
+  "prior_producer_sha": "1462acd12222f14d600be100b26475605f572c67",
+  "prior_producer_tree_sha": "31a317516af517684dceb715d00dcad2550e5468",
+  "prior_evidence_commit_sha": "6e7ca177479f69faf941494da9caf26e4abf31aa",
+  "prior_evidence_tree_sha": "de6ac61bb49b93f9f023c02232d52975773ca743",
+  "prior_private_archive_bytes": 3622,
+  "prior_private_archive_sha256": "15cc8260f18e4a033f32b088babe2944a97b67357a8d2a3507eaea4af3a3e5bb",
+  "effective_producer_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+  "effective_producer_tree_sha": "dfd031311d0fe0302cdb23c5cc543116cc78373c",
+  "exporter_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+  "accepted_main_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+  "retired_paths": [
+    "scripts/qualify_narrative_context.py",
+    "tests/test_narrative_experiment.py"
+  ],
+  "criteria": {
+    "E1": "PASS_EXACT_HEAD_SOURCE_AND_ALL_C2_GATES",
+    "E2": "PASS_REVISED_POLICY_AND_SUCCESSOR_ATOMIC_REGRESSIONS",
+    "E3": "PASS_OPTIONAL_MECHANISMS_DETERMINISTIC_AND_LIVE_SMOKE",
+    "E4": "PASS_BOUNDED_NATIVE_SMOKE_3_MODES_SMOOTHING_NOT_EXERCISED",
+    "E5": "PASS_ZERO_CALL_OFFLINE_REPLAY_AND_SRT_ASS_RENDER",
+    "E6": "PASS_LIVE_FINGERPRINT_LIFECYCLE_AND_HOST_PRESERVED",
+    "E7": "PASS_MANIFEST_ARCHIVE_AND_FRICTION_VERIFIED"
+  },
+  "native_smoke": {
+    "executed": true,
+    "exit_code": 0,
+    "runner_status": "COMPLETE_FOR_CENTRAL_REVIEW",
+    "physical_reservations": 14,
+    "max_calls": 24,
+    "terminal_attempts": 11,
+    "work_tokens": 42721,
+    "max_work": 200000,
+    "native_wall_s": 44.134,
+    "max_wall_s": 900,
+    "modes_completed": [
+      "ordinary",
+      "global",
+      "progressive_reconciled"
+    ],
+    "modes_missing": [],
+    "mode_summaries": {
+      "ordinary": {
+        "api_calls": 2,
+        "changed": 3,
+        "reviewed": 6,
+        "native_semantic_policy": "mt_postedit_native_material_narrative_review_v3",
+        "narrative_catalog": null,
+        "continuity_smoothing": null,
+        "offline_replay_equal": true,
+        "offline_replay_api_calls": 0
+      },
+      "global": {
+        "api_calls": 3,
+        "changed": 4,
+        "reviewed": 6,
+        "native_semantic_policy": "mt_postedit_native_material_narrative_review_v3",
+        "narrative_catalog": {
+          "receipt_sha256": "7b0b85da61869c840d96de4dc4ce9d6ab56974d75a4f982b01befc60fb5dc0ee",
+          "catalog_sha256": "ca91135a0401ecf49a1435d4211bf6dd595e74383ccf1bb5483d9ee2d1da350c",
+          "source_sha256": "e540387e536d89f799f8f320983eb5c44ca013b6284f93dcedfbfe72951c1884",
+          "mode": "global",
+          "complete": true,
+          "admitted_units": 2,
+          "uncovered_owners": [],
+          "rejected_units": [],
+          "reconciliation_status": "disabled",
+          "revision_count": 0
+        },
+        "continuity_smoothing": null,
+        "offline_replay_equal": true,
+        "offline_replay_api_calls": 0
+      },
+      "progressive_reconciled": {
+        "api_calls": 6,
+        "changed": 3,
+        "reviewed": 6,
+        "native_semantic_policy": "mt_postedit_native_material_narrative_review_v3",
+        "narrative_catalog": {
+          "receipt_sha256": "0da7a2140d551d3056cca830535470ada81ea17b70baba3bd0a34894af5ef095",
+          "catalog_sha256": "ca43de1caad03416896552bbcecd987ceafc3d8f7855f5dacfc7dc022a8babbc",
+          "source_sha256": "e540387e536d89f799f8f320983eb5c44ca013b6284f93dcedfbfe72951c1884",
+          "mode": "progressive",
+          "complete": true,
+          "admitted_units": 3,
+          "uncovered_owners": [],
+          "rejected_units": [],
+          "reconciliation_status": "reconciled",
+          "revision_count": 1
+        },
+        "continuity_smoothing": {
+          "receipt_sha256": "b5e9111bc5b3f3c95cba7619555feae0ba76292403184c9071ec32e49d18e580",
+          "eligible_blocks": 0,
+          "kept": 0,
+          "rollback": 0,
+          "unavailable": 0,
+          "unresolved_dependency": 0,
+          "status": "no_eligible_fallback"
+        },
+        "offline_replay_equal": true,
+        "offline_replay_api_calls": 0
+      }
+    },
+    "live_continuity_smoothing_disposition": "NOT_EXERCISED (no_eligible_fallback produced by actual model; deterministic enabled-path controls cover exercised rollback)"
+  },
+  "scope_note": "Integration smoke and deterministic qualification only; does not establish representative quality, default superiority, or waive historical natural 3x wall or T cost screens. Pending Central adjudication."
+}

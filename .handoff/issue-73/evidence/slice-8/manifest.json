@@ -1,0 +1,83 @@
+{
+  "schema": "nemovox-slice8-public-manifest/v1",
+  "issue": 73,
+  "phase": "SLICE_8",
+  "producer_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+  "exporter_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+  "privacy_screening": "PASS_SCREENED_PUBLIC_EVIDENCE",
+  "limitations": [
+    "Synthetic exposed diagnostic evidence only; not representative quality or production qualification.",
+    "Historical natural 3x integrated wall-time screen remains failed."
+  ],
+  "private_archive_commitment": {
+    "filename": "nemovox-73-slice8-evidence.tar.gz",
+    "bytes": 439908,
+    "sha256": "a7906833b2a684b2296156e44173cbabcb89677266e7c9f5ad1aef39ac2b829d",
+    "private_manifest_sha256": "9d86b499d41dbd0a42a82b804dfc8069d817c8322d1b40812dccf459b42a9562",
+    "members": [
+      "verify-receipts.json",
+      "exposure-admission.json",
+      "exposure-projection.json",
+      "replay-receipt.json",
+      "runtime-lifecycle.json",
+      "manifest.json"
+    ]
+  },
+  "artifacts": [
+    {
+      "name": "summary.json",
+      "criteria": [
+        "E2",
+        "E3",
+        "E4",
+        "E5"
+      ],
+      "description": "screened public summary of context-exposure representation ablations, targeted lookup, metrics, controls, and costs",
+      "bytes": 131952,
+      "sha256": "76880bea8c97e11cc51e52bf01faea8ff7b9cdd467e54e8c16bbd19857558302",
+      "producer_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+      "exporter_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+      "privacy": "screened_public",
+      "limitations": "aggregate screened public evidence; detailed synthetic prose/preimages in screened private archive"
+    },
+    {
+      "name": "checks.json",
+      "criteria": [
+        "E1"
+      ],
+      "description": "deterministic Verify producer exits, test counts, and unaffected gate reuse",
+      "bytes": 2927,
+      "sha256": "99a7a683a13c4e54da58969b11af3b1c6a082f3363233b90b1de6776f82965e5",
+      "producer_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+      "exporter_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+      "privacy": "screened_public",
+      "limitations": "aggregate screened public evidence; detailed synthetic prose/preimages in screened private archive"
+    },
+    {
+      "name": "preservation.json",
+      "criteria": [
+        "E6"
+      ],
+      "description": "owned Qwen4 runtime identity, 3s GPU/VRAM observations, request accounting, and host preservation",
+      "bytes": 4398,
+      "sha256": "b70b49f854ab5a64f19a91784e6fe830c609244079a8f803fc4dc20049bb12c0",
+      "producer_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+      "exporter_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+      "privacy": "screened_public",
+      "limitations": "aggregate screened public evidence; detailed synthetic prose/preimages in screened private archive"
+    },
+    {
+      "name": "friction.yaml",
+      "criteria": [
+        "E7"
+      ],
+      "description": "command-shape friction report",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b",
+      "producer_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+      "exporter_commit": "d8322d49c898e3838572737312a7c04fabc29b72",
+      "privacy": "screened_public",
+      "limitations": "aggregate screened public evidence; detailed synthetic prose/preimages in screened private archive"
+    }
+  ]
+}

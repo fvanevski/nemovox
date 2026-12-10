@@ -1,0 +1,75 @@
+{
+  "schema": "nemovox-slice7-public-manifest/v1",
+  "issue": 73,
+  "phase": "SLICE_7",
+  "producer_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+  "exporter_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+  "privacy_screening": "PASS_SCREENED_PUBLIC_EVIDENCE",
+  "private_archive_commitment": {
+    "filename": "nemovox-73-slice7-evidence.tar.gz",
+    "bytes": 286346,
+    "sha256": "1067d77a834afc93d07bd808b6deea47f6343388ce8d170ad5ce9a1d21174b8d",
+    "private_manifest_sha256": "ab3b16bbd61cce92a73d2f86f03ad2efb62dc0345a4259a54b0128ada8287f86",
+    "members": [
+      "verify-receipts.json",
+      "synthetic-admission.json",
+      "synthetic-projection.json",
+      "replay-receipt.json",
+      "runtime-lifecycle.json",
+      "manifest.json"
+    ]
+  },
+  "artifacts": [
+    {
+      "name": "summary.json",
+      "criteria": [
+        "E2",
+        "E3",
+        "E4",
+        "E5"
+      ],
+      "description": "screened public summary of synthetic mechanism evaluation, phase gate, metrics, coverage, controls, and cost",
+      "bytes": 15087,
+      "sha256": "2b26b0ab3b4850b440f9122866ff2f68184dd7c60160b1a72dab2495e6c15baa",
+      "producer_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+      "exporter_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+      "privacy": "screened_public"
+    },
+    {
+      "name": "checks.json",
+      "criteria": [
+        "E1"
+      ],
+      "description": "deterministic Verify producer exits, test counts, and unaffected gate reuse",
+      "bytes": 2949,
+      "sha256": "92fb2400620fa1d0d02bc5705166f5e201dddb4496fc05953f6a08b808308248",
+      "producer_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+      "exporter_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+      "privacy": "screened_public"
+    },
+    {
+      "name": "preservation.json",
+      "criteria": [
+        "E6"
+      ],
+      "description": "owned Qwen4 runtime identity, GPU/VRAM observations, request accounting, and host preservation",
+      "bytes": 4091,
+      "sha256": "3b39c34cd8ffa761fb344712dc28db928e138734790fca77547179a33d96a771",
+      "producer_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+      "exporter_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+      "privacy": "screened_public"
+    },
+    {
+      "name": "friction.yaml",
+      "criteria": [
+        "E7"
+      ],
+      "description": "command-shape friction report",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b",
+      "producer_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+      "exporter_commit": "24e63362a0776aa40ea8269ab3b0a182cf7dd9b1",
+      "privacy": "screened_public"
+    }
+  ]
+}

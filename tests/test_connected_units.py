@@ -150,15 +150,179 @@ def test_atomic_acceptance_does_not_revert_unrelated_units_and_resumes(tmp_path)
     assert cu.validate_selected_units(out, require_complete=True) is None
 
 
-def test_atomic_group_rolls_back_if_local_polarity_veto_rejects_one_part():
+@pytest.mark.parametrize("contradiction", [False, True], ids=["equivalent-negation", "material-reversal"])
+def test_atomic_native_polarity_is_semantically_adjudicated(contradiction):
     rows = attach([row(0, "Il ne veut pas", 1, 2, "He does not want"),
-                   row(1, "partir", 2.1, 3, "to leave.")])
-    client = Review({rows[0]["id"]: "He wants", rows[1]["id"]: "to go."})
+                   row(1, "partir", 2.1, 3, "to leave."),
+                   row(2, "Elle attend.", 6, 7, "She waits.", speaker="S02")])
+    original = deepcopy(rows)
+    assert cu.groups(rows) == [[0, 1], [2]]
+    proposals = dict(zip([r["id"] for r in rows],
+                         ["He wants" if contradiction else "He is unwilling",
+                          "to go.", "She is waiting."]))
+
+    class MaterialReview(Review):
+        def complete(self, *, messages, **kwargs):
+            response = super().complete(messages=messages, **kwargs)
+            payload = self.calls[-1]
+            if "target_utterances" not in payload:
+                message = response["choices"][0]["message"]
+                body = json.loads(message["content"])
+                block, = [b for b in owned_blocks(payload) if b["atomic"]]
+                assert member_ids(block) == [r["id"] for r in rows[:2]]
+                # The authored semantic verdict concerns the complete allocation,
+                # not whether each English fragment contains a negative token.
+                finding = {
+                    "dimension": "meaning" if contradiction else "readability",
+                    "criterion": ("Preserve unwillingness to leave" if contradiction
+                                  else "Natural wording for the same unwillingness"),
+                    "source_basis": ("Il ne veut pas partir expresses unwillingness to leave; "
+                                     "wanting to leave reverses that meaning" if contradiction
+                                     else "Il ne veut pas partir supports both negative renderings"),
+                    "original": "supported" if contradiction else "deficient",
+                    "proposal": "deficient" if contradiction else "supported",
+                    "materiality": "consequential",
+                }
+                body["decisions"][block["key"]] = {
+                    "reason": finding["source_basis"], "findings": [finding]}
+                message["content"] = json.dumps(body)
+            return response
+
+    client = MaterialReview(proposals)
     out, summary = review(rows, client, language="fr")
-    assert summary["rejected_polarity"] == 1
-    assert summary["dependent_passage_rejections"] == 1 and summary["changed"] == 0
-    assert [r["translated_text"] for r in out] == ["He does not want", "to leave."]
+    assert summary["status"] == "completed" and not summary["errors"]
+    assert summary["rejected_polarity"] == 0 and summary["polarity_nominations"] == 1
+    assert out[0]["translation_review_polarity_nomination"] == "lexical_negative_changed"
+    assert summary["comparative_rejections"] == (2 if contradiction else 0)
+    assert summary["dependent_passage_rejections"] == 0
+    assert summary["changed"] == (1 if contradiction else 3)
+    expected = ["He does not want", "to leave."] if contradiction else ["He is unwilling", "to go."]
+    assert [r["translated_text"] for r in out] == expected + ["She is waiting."]
+    receipt = out[0]["translation_review_passage"]
+    assert receipt == out[1]["translation_review_passage"]
+    assert receipt["atomic_connected_allocation"] is True
+    assert receipt["target_ids"] == [r["id"] for r in rows[:2]]
+    assert receipt["verdict"]["choice"] == ("original" if contradiction else "proposal")
+    assert receipt["proposal_allocation"] == [
+        {"id": r["id"], "english": proposals[r["id"]]} for r in rows[:2]]
+    if contradiction:
+        assert all(r["translation_unit"]["selection"] == "independent" for r in out[:2])
+    else:
+        assert out[0]["translation_unit"] == out[1]["translation_unit"]
+        assert out[0]["translation_unit"]["selection"] == "jointly_adjudicated"
+    assert out[2]["translation_unit"]["selection"] == "independent"
+    assert [cu.observation(r) for r in out] == [cu.observation(r) for r in original]
+    assert [r["machine_translated_text"] for r in out] == [
+        r["machine_translated_text"] for r in original]
+    assert rows == original
+    cu.validate_selected_units(out, require_complete=True)
+
+
+def test_atomic_native_final_direction_guard_rolls_back_complete_allocation():
+    rows = attach([row(0, "Il a mis le cap", 1, 2, "He headed"),
+                   row(1, "vers l'ouest.", 2.1, 3, "west."),
+                   row(2, "Elle attend.", 6, 7, "She waits.", speaker="S02")])
+    original = deepcopy(rows)
+    assert cu.groups(rows) == [[0, 1], [2]]
+    proposals = dict(zip([r["id"] for r in rows],
+                         ["He headed straight for", "west!", "She is waiting."]))
+    # The model approves the full allocation; a still-active final guard
+    # rejects its joined English construction across the constituent boundary.
+    out, summary = review(rows, Review(proposals), language="fr")
+    assert summary["status"] == "completed" and not summary["errors"]
+    assert summary["comparative_rejections"] == 0
+    assert summary["direction_grammar_rejections"] == 2 and summary["changed"] == 1
+    assert [r["translated_text"] for r in out] == ["He headed", "west.", "She is waiting."]
+    receipt = out[0]["translation_review_passage"]
+    assert receipt == out[1]["translation_review_passage"]
+    assert receipt["atomic_connected_allocation"] is True
+    assert receipt["target_ids"] == [r["id"] for r in rows[:2]]
+    assert receipt["verdict"]["choice"] == "proposal"
+    assert receipt["proposal_allocation"] == [
+        {"id": r["id"], "english": proposals[r["id"]]} for r in rows[:2]]
+    assert all(r["translation_review_status"] ==
+               "review_rejected_direction_grammar_preserved_machine_translation" for r in out[:2])
     assert all(r["translation_unit"]["selection"] == "independent" for r in out)
+    assert summary["jointly_adjudicated_count"] == 0
+    assert [cu.observation(r) for r in out] == [cu.observation(r) for r in original]
+    assert [r["machine_translated_text"] for r in out] == [
+        r["machine_translated_text"] for r in original]
+    assert rows == original
+    cu.validate_selected_units(out, require_complete=True)
+
+
+@pytest.mark.parametrize("primary_admission", ["vetoed", "unassessed", "eligible"])
+def test_staged_guard_preserves_primary_without_inventing_eligibility(tmp_path, primary_admission):
+    from nvidia_transcribe.preferred_selection import UNRESOLVED_STATUS
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    from nvidia_transcribe.review_projection import replay_comparisons
+
+    rows = attach([row(0, "Il a mis le cap", 1, 2, "He headed"),
+                   row(1, "vers l'ouest.", 2.1, 3, "west."),
+                   row(2, "Elle attend.", 6, 7, "She waits.", speaker="S02")])
+    original = deepcopy(rows)
+    proposals = dict(zip([r["id"] for r in rows],
+                         ["He headed straight for", "west!", "She is waiting."]))
+
+    class PreferenceReview(Review):
+        def complete(self, *, messages, **kwargs):
+            response = super().complete(messages=messages, **kwargs)
+            payload = self.calls[-1]
+            if "target_utterances" not in payload:
+                decisions = {}
+                for block in owned_blocks(payload):
+                    decision = {"preferred": "proposal", "fallbacks": [], "vetoes": []}
+                    if block["atomic"]:
+                        if primary_admission == "eligible":
+                            decision["fallbacks"] = ["original"]
+                        elif primary_admission == "vetoed":
+                            decision["vetoes"] = [{"candidate": "original",
+                                "kind": "material_source_contradiction",
+                                "basis": "Authored contradictory comparator fixture",
+                                "source_ids": [rows[0]["id"]]}]
+                    decisions[block["key"]] = decision
+                response["choices"][0]["message"]["content"] = json.dumps({"decisions": decisions})
+            return response
+
+    controls = SemanticProcessingConfig(staged_selection=True, continuity_smoothing=True)
+    cfg = config(semantic_processing=controls)
+    checkpoint = tmp_path / "review.json"
+    client = PreferenceReview(proposals)
+    out, report = review(rows, client, cfg=cfg, language="fr", checkpoint_path=checkpoint)
+    guard = "review_rejected_direction_grammar_preserved_machine_translation"
+    assert report["status"] == "completed" and not report["errors"]
+    assert report["changed"] == 1 and report["direction_grammar_rejections"] == 2
+    assert [r["translated_text"] for r in out] == ["He headed", "west.", "She is waiting."]
+    assert report["continuity_smoothing"]["status"] == "no_eligible_fallback"
+    assert len(client.calls) == 2
+    for r in out[:2]:
+        decision = r["translation_comparative_review"]
+        assert decision["choice"] == "proposal"
+        assert ("original" in decision["eligible_fallbacks"]) == (primary_admission == "eligible")
+        assert r["translation_unit"]["selection"] == "independent"
+        if primary_admission == "eligible":
+            assert r["translation_review_status"] == guard
+            assert "translation_review_rejection_reason" not in r
+        else:
+            assert r["translation_review_status"] == UNRESOLVED_STATUS
+            assert r["translation_review_rejection_reason"] == f"{guard}:unresolved_primary_{primary_admission}"
+    assert out[2]["translation_review_status"] == "corrected"
+    assert rows == original
+    assert [cu.observation(r) for r in out] == [cu.observation(r) for r in original]
+    cu.validate_selected_units(out, require_complete=True)
+    before = checkpoint.read_bytes()
+    contract = {"utterances": out, "source_language": "fr", "translation_review": report}
+    assert replay_comparisons(contract, json.loads(before))["decision_count"] == 2
+    again, summary = review(rows, client, cfg=cfg, language="fr", checkpoint_path=checkpoint)
+    assert again == out and summary["api_calls"] == 0 and len(client.calls) == 2
+    assert checkpoint.read_bytes() == before
+    if primary_admission != "eligible":
+        tampered = deepcopy(contract)
+        for r in tampered["utterances"][:2]:
+            r["translation_review_status"] = guard
+            r.pop("translation_review_rejection_reason")
+        with pytest.raises(ValueError, match="Unadmitted primary fallback lacks unresolved disposition"):
+            replay_comparisons(tampered, json.loads(before))
 
 
 def test_candidate_is_indivisible_at_batch_and_selective_boundaries():
