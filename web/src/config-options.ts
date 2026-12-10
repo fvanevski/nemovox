@@ -9,7 +9,7 @@ export function isEnglishSourceToEnglish(source: string, target: string): boolea
 
 export const INITIAL_OPTIONS: JobOptions = {
   source_language: "auto", target_language: "en", audio_stream: 0,
-  refinement: "off", translator: "specialist", translation_review: "balanced", style: "natural",
+  translator: "specialist", translation_review: "balanced", style: "natural",
   glossary: null, ass_layout: "auto", ass_max_lanes: 3,
   formats: ["srt", "ass"],
 };

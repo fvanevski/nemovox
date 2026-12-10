@@ -18,7 +18,7 @@ import httpx
 
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaway_whitespace
-from nvidia_transcribe.refinement import GlossaryConfig, OpenAIChatTextClient
+from nvidia_transcribe.refinement import GlossaryConfig
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
 from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection
@@ -1284,10 +1284,9 @@ def review_translated_utterances(
                 cached = document["items"]
         except (OSError, ValueError, TypeError):
             cached = {}
-    client = text_client or OpenAIChatTextClient(
-        base_url=cfg.base_url, model=cfg.model, api_key=cfg.api_key,
-        timeout_s=cfg.timeout_s, reasoning_effort=cfg.reasoning_effort,
-    )
+    if text_client is None:
+        raise ValueError("Active review requires the owned native client")
+    client = text_client
     errors: list[str] = []
 
     def record_error(message):

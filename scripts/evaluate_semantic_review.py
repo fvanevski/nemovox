@@ -270,7 +270,7 @@ def run(args):
         target_language=settings["target_language"],context_utterances_before=settings["context_before"],
         context_utterances_after=settings["context_after"],batch_size=report["batch_size"],
         base_url=review.endpoint,model=review.model,resource_fingerprint=review.fingerprint(),
-        api_key=review.credential(),timeout_s=600.,max_tokens=settings["max_tokens"],
+        timeout_s=600.,max_tokens=settings["max_tokens"],
         use_json_schema=True,temperature=settings["temperature"],reasoning_effort=settings["reasoning_effort"],
         wire_protocol=settings["wire_protocol"],thinking_budget=settings["thinking_budget"],
         context_mode=report["recording_context_receipts"][0]["representation"],

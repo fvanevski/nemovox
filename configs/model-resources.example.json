@@ -1,11 +1,6 @@
 {
   "version": 1,
   "resources": {
-    "text_local": {
-      "adapter": "openai_chat",
-      "endpoint": "http://127.0.0.1:8001/v1",
-      "model": "chat"
-    },
     "moss_local": {
       "adapter": "moss_events",
       "model": "OpenMOSS-Team/MOSS-Transcribe-Diarize",
@@ -41,8 +36,6 @@
   },
   "roles": {
     "asr": "moss_local",
-    "source_refinement": "text_local",
-    "text_translation": "text_local",
     "translation_review": "qwen4_local",
     "primary_translation": "hy_mt3_local",
     "fallback_translation": "plamo_local"

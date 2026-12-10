@@ -29,14 +29,12 @@ ROLE_ADAPTERS: dict[str, frozenset[str]] = {
     "source_overlap": frozenset({"pyannote_powerset"}),
     "source_challenger": frozenset({"whisper_challenger"}),
     "source_voice": frozenset({"wespeaker_embedding"}),
-    "source_refinement": frozenset({"openai_chat"}),
-    "text_translation": frozenset({"openai_chat"}),
     "translation_review": frozenset({"ninfer_qwen4"}),
     "visual_inspection": frozenset({"ninfer_qwen4"}),
     "primary_translation": frozenset({"hy_mt3_worker"}),
     "fallback_translation": frozenset({"plamo_worker"}),
 }
-RESOURCE_FIELDS = frozenset({"adapter", "model", "endpoint", "checkpoint_path", "worker_python", "device", "api_key_env", "manifest_path", "engine_path", "runtime_config_path", "runtime_cwd"})
+RESOURCE_FIELDS = frozenset({"adapter", "model", "endpoint", "checkpoint_path", "worker_python", "device", "manifest_path", "engine_path", "runtime_config_path", "runtime_cwd"})
 # A field that the selected adapter ignores must be rejected rather than silently
 # suggesting it controls inference (particularly device and credential settings).
 _ADAPTER_FIELDS = {
@@ -45,7 +43,6 @@ _ADAPTER_FIELDS = {
     "whisper_challenger": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
     "wespeaker_embedding": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
     "moss_events": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
-    "openai_chat": frozenset({"adapter", "endpoint", "model", "api_key_env"}),
     **{a: frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device", "manifest_path"}) for a in MT},
     "ninfer_qwen4": frozenset({"adapter", "endpoint", "model", "checkpoint_path", "engine_path", "runtime_config_path", "runtime_cwd"}),
 }
@@ -62,22 +59,14 @@ _RESOURCE_DEFAULTS: dict[str, dict[str, str]] = {
         "worker_python": "/workspace/nvidia-transcribe/.venv-moss/bin/python",
         "device": "cuda:0",
     },
-    "text_local": {
-        "adapter": "openai_chat",
-        "endpoint": "http://127.0.0.1:8001/v1",
-        "model": "chat",
-    },
 }
 _ROLE_DEFAULTS = {
     "asr": "moss_local",
-    "source_refinement": "text_local",
-    "text_translation": "text_local",
     "translation_review": "qwen4_local",
     "primary_translation": "hy_mt3_local",
     "fallback_translation": "plamo_local",
 }
 _ID = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
-_ENV = re.compile(r"^[A-Z_][A-Z0-9_]*$")
 
 
 @dataclass(frozen=True)
@@ -89,7 +78,6 @@ class ModelResource:
     checkpoint_path: str | None = None
     worker_python: str | None = None
     device: str | None = None
-    api_key_env: str | None = None
     manifest_path: str | None = None
     engine_path: str | None = None
     runtime_config_path: str | None = None
@@ -98,23 +86,12 @@ class ModelResource:
     def fingerprint(self) -> str:
         """Configured binding identity; rolling Qwen4 execution has a separate content identity."""
         fields = (self.adapter, self.model, self.endpoint, self.checkpoint_path,
-                  self.worker_python, self.device, self.api_key_env)
+                  self.worker_python, self.device, None)  # Preserve accepted credential-free binding digests.
         if self.adapter in MT or self.adapter == "ninfer_qwen4":
             fields += (self.manifest_path, selected_identity(self.adapter))
         if self.adapter == "ninfer_qwen4":
             fields += (self.engine_path, self.runtime_config_path, self.runtime_cwd)
         return hashlib.sha256(json.dumps(fields, separators=(",", ":")).encode()).hexdigest()
-
-    def credential(self, environ: Mapping[str, str] | None = None) -> str | None:
-        if not self.api_key_env:
-            return None
-        env = os.environ if environ is None else environ
-        secret = env.get(self.api_key_env)
-        if not secret:
-            raise ResourceConfigError(
-                f"Resource {self.name!r} requires environment variable {self.api_key_env}")
-        return secret
-
 
 def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
     if not isinstance(name, str) or not _ID.fullmatch(name):
@@ -141,8 +118,6 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
             _ = parsed.port
         except ValueError as exc:
             raise ResourceConfigError(f"Resource {name!r} has invalid endpoint port") from exc
-    if adapter == "openai_chat" and not (endpoint and spec.get("model")):
-        raise ResourceConfigError(f"Resource {name!r} requires endpoint and served model")
     if adapter in MT:
         admitted=MT[adapter]
         if not (spec.get("model")==admitted["repo"] and spec.get("checkpoint_path")==admitted["destination"]
@@ -172,9 +147,6 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
             spec.get("model") and spec.get("checkpoint_path") and spec.get("worker_python")
             and spec.get("device") == "cpu"):
         raise ResourceConfigError("Source acoustic evidence requires model, local checkpoint_path, worker_python and explicit cpu")
-    env_name = spec.get("api_key_env")
-    if env_name and not _ENV.fullmatch(env_name):
-        raise ResourceConfigError(f"Resource {name!r} api_key_env must name an environment variable")
     return ModelResource(name=name, **dict(spec))
 
 
@@ -189,6 +161,8 @@ class ModelResources:
                 require_local_paths: bool = False) -> ModelResource:
         if role not in ROLE_ADAPTERS:
             raise ResourceConfigError(f"Unknown task role {role!r}")
+        if role in {"translation_review", "visual_inspection"} and resource_name is not None and resource_name != self.roles.get(role):
+            raise ResourceConfigError("Reasoning roles must use their configured Qwen4 binding")
         name = resource_name if resource_name is not None else self.roles.get(role)
         if not isinstance(name, str) or not _ID.fullmatch(name):
             raise ResourceConfigError(f"Role {role!r} has invalid resource name {name!r}")
@@ -197,18 +171,8 @@ class ModelResources:
         resource = self.resources[name]
         if resource.adapter not in ROLE_ADAPTERS[role]:
             raise ResourceConfigError(f"Role {role!r} cannot use {resource.adapter!r} resource {name!r}")
-        if resource.adapter != "openai_chat" and (endpoint is not None or model is not None):
+        if endpoint is not None or model is not None:
             raise ResourceConfigError("Select a configured local worker resource instead of endpoint/model overrides")
-        updates = {}
-        if endpoint is not None:
-            updates["endpoint"] = endpoint
-        if model is not None:
-            updates["model"] = model
-        if updates:
-            fields = {
-                k: getattr(resource, k) for k in RESOURCE_FIELDS if getattr(resource, k) is not None
-            }
-            resource = _validate_resource(resource.name, {**fields, **updates})
         if require_local_paths:
             for attr in ("checkpoint_path", "worker_python", "manifest_path"):
                 location = getattr(resource, attr)
@@ -233,16 +197,14 @@ class ModelResources:
 def load_model_resources(
     path: str | Path | None = None, *, environ: Mapping[str, str] | None = None
 ) -> ModelResources:
-    """Resolve defaults < JSON host file < environment; CLI overrides happen later.
-
-    TEXT_* governs only the built-in text_local binding. Independently named
-    role-specific resources in the JSON file remain independent.
-    """
+    """Resolve the configured local worker registry without inference."""
     env = os.environ if environ is None else environ
     if {"ASR_BASE_URL", "ASR_MODEL"} & env.keys():
         raise ResourceConfigError("Retired ASR endpoint overrides; configure a MOSS local worker resource")
     if {"SWIFTU_BASE_URL", "SWIFTU_MODEL"} & env.keys():
-        raise ResourceConfigError("Retired SWIFTU_* environment settings; use TEXT_BASE_URL and TEXT_MODEL")
+        raise ResourceConfigError("Retired SWIFTU_* environment settings; remove them")
+    if {"TEXT_BASE_URL", "TEXT_MODEL"} & env.keys():
+        raise ResourceConfigError("Retired generic text endpoint overrides; remove TEXT_BASE_URL and TEXT_MODEL")
     requested = path if path is not None else env.get("NEMOVOX_MODEL_RESOURCES")
     resources = {name: dict(spec) for name, spec in _RESOURCE_DEFAULTS.items()}
     roles = dict(_ROLE_DEFAULTS)
@@ -276,17 +238,6 @@ def load_model_resources(
                 raise ResourceConfigError(f"Role {role!r} must reference a valid resource name")
         roles.update(role_overrides)
 
-    # Environment overrides are scoped to *default resource identities* only.
-    for resource_name, settings in {
-        "text_local": {"endpoint": env.get("TEXT_BASE_URL"),
-                       "model": env.get("TEXT_MODEL")},
-    }.items():
-        for field_name, value in settings.items():
-            if value is not None:
-                if not value.strip():
-                    raise ResourceConfigError(f"Empty environment override for {resource_name}.{field_name}")
-                chosen = value.strip()
-                resources[resource_name][field_name] = chosen
     # Inherit the selected review resource unless vision is explicitly bound.
     visual_inherits_review = "visual_inspection" not in roles
     roles.setdefault("visual_inspection", roles["translation_review"])
