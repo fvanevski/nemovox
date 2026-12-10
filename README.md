@@ -20,7 +20,7 @@ Local recording-level multilingual dialogue recognition and English subtitle gen
 | Studio | Local media browsing/upload/public URL, contract import, transcription/translation/subtitle tasks, preview, history, logs and selective host exports |
 | Continuation | Exact compatible checkpoints, inference-free offline rerender, fail-closed unknown-native-attempt protection |
 
-The application is local and single-user, targeting the best defensible, comprehensible, coherent and cogent English rendering of the story supported by imperfect dialogue. Natural contextual reconstruction, condensation and adaptation are legitimate; exhaustive source fidelity, exact word timing and named speaker identification are not objectives. Preserve native source evidence, recoverable material meaning, useful speaker distinctions and readable display. Generic text translation and legacy imported-contract CLI refinement are explicit independent routes, never automatic specialist/reviewer fallback. Optional semantic mechanisms are off by default; source separation remains research-only.
+The application is local and single-user, targeting the best defensible, comprehensible, coherent and cogent English rendering of the story supported by imperfect dialogue. Natural contextual reconstruction, condensation and adaptation are legitimate; exhaustive source fidelity, exact word timing and named speaker identification are not objectives. Preserve native source evidence, recoverable material meaning, useful speaker distinctions and readable display. The #76 consolidation retires generic text translation and imported-contract source rewriting; the canonical reasoning path is owned Qwen4 native review/vision. Specialist FR/JA/ZH-to-English translation and English passthrough remain supported. CLI source-only bypass remains explicit and requires review off. Optional semantic mechanisms are off by default; source separation remains research-only.
 
 ## Requirements and configuration
 
@@ -93,7 +93,7 @@ python -m nvidia_transcribe.cli generate-subtitles \
 
 Original media must be explicitly supplied for adaptive evidence; contract-only imports do not follow arbitrary embedded source paths. Native source recovery continuation may bind the original working output location; preserve a separate backup instead of relocating path-bound crop state. Use a separate output root for independent experiments.
 
-Compatible completed work is reused by default. `--fresh`, `--fresh-refinement` and `--fresh-translation` request respective recomputation; they do not bypass a surviving native-attempt intent (including retired Basalt uncertainty). Unknown HTTP/transport/native outcomes fail closed and preserve private unresolved metadata. Only known native length allows bounded completion-cap retry; defined completed-response structural recovery is separate. Offline rerender uses admitted translated contract/observations, not newly supplied semantic controls. Incomplete current specialist translation blocks stale offline delivery.
+Compatible completed work is reused by default. `--fresh` and `--fresh-translation` request respective recomputation; they do not bypass a surviving native-attempt intent (including retired Basalt uncertainty). Unknown HTTP/transport/native outcomes fail closed and preserve private unresolved metadata. Only known native length allows bounded completion-cap retry; defined completed-response structural recovery is separate. Offline rerender uses admitted translated contract/observations, not newly supplied semantic controls. Incomplete current specialist translation blocks stale offline delivery.
 
 ## Browser Studio
 
@@ -115,8 +115,8 @@ Open http://127.0.0.1:8765. Use the existing deployed user service instead of st
 | Setting | Ordinary default | Alternatives |
 |---|---|---|
 | Source quality | auto | on/off; full recovery requires configured roles and original media |
-| Translator | specialist | openai_chat or none explicitly, review off |
-| Source refinement | off | CLI nonnative imported contracts only |
+| Translator | specialist | none explicitly (CLI source-preserving bypass, review off) |
+| Source preservation | deterministic | no independent source-rewrite model |
 | Style | natural | literal, expressive |
 | English review | balanced | conservative, expressive, off |
 | Context | bilingual, 160000 UTF-8 bytes | english, context budget, advanced before/after and batch controls |
@@ -158,4 +158,4 @@ Historical issue handoffs and qualification/evaluation/continuation records pres
 
 Studio retained jobs now support read-only native comparison inspection (current compatible checkpoint), explicit missing/incompatible states, and separate inference-free offline delivery jobs. Use the existing CLI --re-render route for offline generation; --target-cps exposes the existing scheduler target without changing its default. See docs/gui/STUDIO_OUTPUTS.md for preservation and retention boundaries.
 
-Active [issue #73](https://github.com/fvanevski/nemovox/issues/73) investigates transcript-only narrative situation descriptions, joint versus progressive generation and retrospective reconciliation, independent candidate generation, matched discrimination and continuity smoothing. See [current research direction](docs/ARCHITECTURE.md#63-narrative-situation-model-research-direction-not-production) and [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md). The older flat-catalog control on issue/73 and subsequent staged research are not deployed features or required defaults. Private reference QC is evaluation-only. The completed #73 Qwen3.8 assessor is historical: the current reference-assessment tools support offline reconstruction and projection, not live `judge` or `run` commands. Historical protocols remain frozen; follow the current issue rather than execute earlier handoffs.
+[Issue #73](https://github.com/fvanevski/nemovox/issues/73#issuecomment-7573226888) completed scoped deployment of narrative situation descriptions, global/progressive construction, optional retrospective reconciliation, staged selection and continuity smoothing; optional mechanisms remain off by default. See [architecture](docs/ARCHITECTURE.md#63-narrative-situation-model-research-direction-not-production) and [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md). Historical quality/cost failures remain failures, and further optimization is deferred. Private reference QC is evaluation-only; the historical Qwen3.8 assessor has no live entrypoints. [Issue #76](https://github.com/fvanevski/nemovox/issues/76) consolidates remaining generic application routes. Qualification and activation are separate; see the configuration migration instructions before deploying this source.

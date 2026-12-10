@@ -185,11 +185,12 @@ unowned adapter/lifecycle.
 Specialist ASR, dedicated primary/failure-only MT, acoustic/embedding
 and deterministic processing retain their independently justified roles.
 This does not authorize replacing a specialist with a general reasoner.
-Do not remove user-owned model files or unrelated services. Existing
-configured optional generic source refinement and text translation paths
-require an explicit consumer/necessity audit before clean-forward
-retirement or migration; preserve functional invariants and validate all
-affected CLI/Studio/API/config/resume consumers. Record actual runtime
+Do not remove user-owned model files or unrelated services. The #76 consumer audit selects clean-forward retirement of generic
+source refinement and text translation: neither belongs to the qualified
+specialist English workflow. Retain source-only CLI bypass, specialist
+translation and historical offline delivery; do not assume historical
+host use or silently migrate a previously unsupported language direction.
+Preserve functional invariants and validate all affected consumers. Record actual runtime
 binding, not an assumed model based on endpoint or alias. No production
 change, deployment or reopening of accepted #67/#70 solely from this
 architectural requirement.
@@ -334,7 +335,7 @@ The post-Slice-8 #73 objective is [opt-in operational integration](docs/ISSUE_73
 - For isolated-worktree CPU and Studio tests, run from the candidate root with `PYTHONPATH=src:.` and the intended interpreter via `python -m pytest` (including the separate `.venv-studio` interpreter). Verify package and root-level `scripts.*` imports resolve to the candidate worktree rather than the main checkout. A green test using main's source is not candidate validation.
 - Inspect all required local model assets before invoking workers; offline environment variables are not proof against every loader's implicit downloads.
 - Exclude model weights, full-length media, `.venv`, large audio/logs, and secrets from Git commits and evidence archives.
-- Treat `configs/model-resources.example.json` as the public template and `configs/model-resources.local.json` (or `NEMOVOX_MODEL_RESOURCES`) as host-specific configuration. Preserve role/adapter compatibility, deterministic override precedence and credential indirection (`api_key_env`); never silently substitute other model endpoints or CPU devices.
+- Treat `configs/model-resources.example.json` as the public template and `configs/model-resources.local.json` (or `NEMOVOX_MODEL_RESOURCES`) as host-specific configuration. Preserve role/adapter compatibility, deterministic configuration precedence; reject retired generic credentials and endpoint overrides; never silently substitute other model endpoints or CPU devices.
 - Resource selection alone is not lifecycle authority. The CLI/Studio job pipeline MUST automatically acquire and release **explicitly Nemovox-owned** model services under verified unit/resource/endpoint/model identity and cooperative locks. GPU admission for selected models is based on measured available VRAM against the admitted stage minimum, not an allowlist of unrelated GPU processes. Resident embeddings, media playback/transcoding and other workloads may coexist when capacity is sufficient. Preserve verified owned-unit release and fresh capacity admission for each acquisition; record device-wide memory changes separately from owned-resource restoration. Never stop/evict unrelated GPU services, bypass ownership admission, downgrade device, or download checkpoints. See `docs/model-resources/LIFECYCLE.md`.
 - Keep `README.md`, `web/README.md` and `docs/model-resources/CONFIGURATION.md` consistent with final tested CLI and Studio behavior. Remove superseded aliases and paths when their current use is no longer justified.
 
@@ -346,6 +347,6 @@ MOSS is the normal recording backend. Assess event coverage, including both reco
 
 The #67 operator-selected architecture retains Hy-MT3 FP8 for fr/ja/zh -> en, one batched PLaMo NVFP4 fallback only for objectively failed required generation, and one owned NInfer D7-VL native Messages route. The NInfer transition was engineering-qualified, deployed and operator-accepted at 054831f4610cd2080c4039530d3658fab74537a9 ([#67 final acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263)); #70 subsequently accepted the Studio/delivery update at a82103d8b38616b556eb6049073f96ccbf55c69c ([#70 final acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677)). #62 Basalt B0 is historical, not the current serving baseline. No independent multilingual superiority/noninferiority established; original structured D failure remains, corrected D research-only. Ordinary strict selection and chronological owner binding describe the accepted production implementation, not a permanent restriction on prospectively authorized selection-policy research. #68 and #69 closed as completed research with nonpromoted/deferred treatments; preserve operational cache/control/budget settings. Bind actual executable, configuration, pack, owned session, exact request/response and native log identity. Keep unresolved native intents blocking across backend change. Preserve source/MT authority and reject incompatible review checkpoints. No production data or external installations are retirement targets.
 
-For future work, [roadmap #64](https://github.com/fvanevski/nemovox/issues/64) and [active #73](https://github.com/fvanevski/nemovox/issues/73) govern prospective scope; [architecture §6.3](docs/ARCHITECTURE.md#63-narrative-situation-model-research-direction-not-production) records the current narrative research direction. Earlier frozen protocols, test contracts and handoffs are evidence of their original experiments, not authorization to repeat them or reinstate superseded objectives. Refresh exact live source and issue authority before consequential work.
+For future work, [roadmap #64](https://github.com/fvanevski/nemovox/issues/64) and [active #76](https://github.com/fvanevski/nemovox/issues/76) govern prospective scope; [#73 final acceptance](https://github.com/fvanevski/nemovox/issues/73#issuecomment-7573226888) records the deployed narrative mechanisms and residuals. Earlier frozen protocols, test contracts and handoffs are evidence of their original experiments, not authorization to repeat them or reinstate superseded objectives. Refresh exact live source and issue authority before consequential work.
 
 Keep accepted main and deployed configuration untouched through candidate qualification. Merge, deployment, fresh-process acceptance and issue closure are separate gates. At authorized activation reconcile only verified application-owned settings and paths. Do not remove external shared models, environments, unrelated services, original media, user outputs or history.
