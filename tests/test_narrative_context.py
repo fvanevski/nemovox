@@ -164,6 +164,75 @@ def test_canonical_optional_paths_and_replay(tmp_path,mode,reconcile,smooth):
     assert replay==out and rep["api_calls"]==0 and len(client.calls)+len(catalog.calls)==calls
     assert path.read_bytes()==before
 
+def test_optional_catalog_through_canonical_pipeline_and_studio_replay(tmp_path, monkeypatch):
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.studio_review import review_page
+    from specialist_fakes import install_mt, pipeline_bindings
+
+    recording = build_native_recording({"path": "clip.wav", "content_sha256": MEDIA},
+        "zh", {"model": "local"},
+        {"text": "[1][S01]他说[2][2.1][S01]向西走[3]",
+         "generated_tokens": 120, "max_new_tokens": 4096, "prompt_len": 200,
+         "max_input_tokens": 131072}, 30.0, "audio")
+    raw = tmp_path / "recording.contract.json"
+    raw.write_text(json.dumps(recording), encoding="utf-8")
+    a, b = [r["id"] for r in recording["utterances"]]
+    mt_calls = install_mt(monkeypatch, {a: "He said.", b: "Go west."})
+    catalog = CatalogClient(revise=True)
+
+    class Combined(Model):
+        def complete(self, *, messages, **kwargs):
+            payload = json.loads(messages[-1]["content"])
+            if payload.get("schema") == nc.SCHEMA or "required_start" in payload or "units" in payload:
+                assert payload.get("source", payload)["media_sha256"] == MEDIA
+                return catalog.complete(messages=messages, **kwargs)
+            return super().complete(messages=messages, **kwargs)
+
+    def propose(target, payload):
+        assert "narrative_context" not in payload
+        return {"corrected_text": {a: "He said to", b: "go west."}[target["utterance_id"]]}
+
+    def compare(payload, kwargs):
+        assert payload["narrative_context"]["coverage"] == "complete"
+        assert payload["recording_context"]["representation"] == "source"
+        return reply({"decisions": {block["key"]: {"preferred": "proposal",
+            "fallbacks": [], "vetoes": []} for block in owned_blocks(payload)}})
+
+    controls = SemanticProcessingConfig(narrative_context="progressive", narrative_reconcile=True,
+        staged_selection=True, comparison_context="source", continuity_smoothing=True)
+    cfg = SubtitlePipelineConfig(translation=TranslationConfig(backend="specialist"),
+        translation_review=config(semantic_processing=controls), source_quality="off",
+        review_evidence="off")
+    client = Combined(propose, compare)
+    outdir = tmp_path / "job"
+    metadata = generate_subtitles(recording_contract_path=raw, output_dir=outdir,
+                                  **pipeline_bindings(monkeypatch, client, cfg))
+    assert len(mt_calls) == 1 and len(catalog.calls) == 2 and len(client.calls) == 2
+    report = metadata["translation_review"]
+    assert report["status"] == "completed" and report["changed"] == 2
+    assert report["semantic_processing"] == controls.as_dict()
+    assert report["narrative_catalog"]["reconciliation_status"] == "reconciled"
+    assert report["continuity_smoothing"]["status"] == "no_eligible_fallback"
+    contract_path = outdir / "translated.contract.json"
+    checkpoint_path = outdir / "translation-review.checkpoint.json"
+    retained = contract_path.read_bytes()
+    checkpoint = checkpoint_path.read_bytes()
+    page = review_page(json.loads(retained), json.loads(checkpoint), offset=0, limit=10)
+    assert page["state"] == "validated" and page["decision_count"] == 1
+    item, = page["items"]
+    assert item["atomic"] and item["replayed_choice"] == "proposal"
+    assert [r["selected"] for r in item["allocation"]] == ["He said to", "go west."]
+    outputs = {fmt: (outdir / f"clip.en.{fmt}").read_bytes() for fmt in ("srt", "ass")}
+    again = generate_subtitles(output_dir=outdir, config=replace(cfg, re_render_only=True,
+        translation_review=config()))
+    assert again["cue_lineage"] == metadata["cue_lineage"]
+    assert contract_path.read_bytes() == retained and checkpoint_path.read_bytes() == checkpoint
+    assert all((outdir / f"clip.en.{fmt}").read_bytes() == raw for fmt, raw in outputs.items())
+    assert len(mt_calls) == 1 and len(catalog.calls) == 2 and len(client.calls) == 2
+
+
 def test_smoothing_without_checkpoint_rejects_before_any_model_call():
     client = Model(lambda *_: pytest.fail("checkpoint admission must precede inference"))
     controls = SemanticProcessingConfig(staged_selection=True, continuity_smoothing=True)

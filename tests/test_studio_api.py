@@ -862,6 +862,51 @@ def test_selected_studio_admission_and_language_boundary(client, monkeypatch):
     assert calls==[]
 
 
+def test_optional_narrative_json_reaches_child_cli_without_resource_substitution(client, monkeypatch):
+    from nvidia_transcribe.model_resources import load_model_resources
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+
+    c, media, _, settings = client
+    registry = load_model_resources(environ={})
+    resources = []
+    class Registry:
+        def resolve(self, role, **kwargs):
+            resources.append((role, kwargs))
+            return registry.resolve(role)
+    monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: Registry())
+    path = media / "recording.contract.json"
+    path.write_text(json.dumps({"source_language": "fr", "utterances": []}), encoding="utf-8")
+    controls = {"version": 1, "narrative_context": "progressive", "narrative_reconcile": True,
+        "staged_selection": True, "comparison_context": "source", "continuity_smoothing": True}
+    request = {"source": {"kind": "contract", "value": str(path)}, "task": "subtitles",
+               "options": {"source_language": "fr", "semantic_processing": controls}}
+    bad = {**request, "options": {**request["options"], "semantic_processing":
+        {**controls, "staged_selection": False}}}
+    assert c.post("/api/jobs", json=bad).status_code == 422
+    assert not resources
+    result = c.post("/api/jobs", json=request)
+    assert result.status_code == 202, result.text
+    assert resources == [(role, {"require_local_paths": True}) for role in
+                         ("primary_translation", "fallback_translation", "translation_review")]
+    job = result.json()
+    job_id = job["id"]
+    effective = SemanticProcessingConfig.from_mapping(controls)
+    assert job["request"]["options"]["semantic_processing"] == effective.as_dict()
+    commands = []
+    def command(actual_job_id, args, stage, progress):
+        assert actual_job_id == job_id
+        commands.append(args)
+        config_path = Path(args[args.index("--semantic-config") + 1])
+        assert config_path == settings.job_root / job_id / "semantic-processing.json"
+        assert config_path.stat().st_mode & 0o777 == 0o600
+        assert SemanticProcessingConfig.from_file(config_path) == effective
+        assert args[args.index("--translator") + 1] == "specialist"
+    monkeypatch.setattr(c.app.state.runner, "_command", command)
+    c.app.state.runner._run(job_id)
+    assert c.get(f"/api/jobs/{job_id}").json()["state"] == "complete"
+    assert len(commands) == 1 and commands[0][0] == "generate-subtitles"
+
+
 def test_default_specialist_contract_requires_known_language_and_resolves_bound_roles(client, monkeypatch):
     """A missing contract language cannot silently select an MT direction."""
     from nvidia_transcribe.model_resources import load_model_resources
