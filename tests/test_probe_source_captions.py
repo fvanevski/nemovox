@@ -31,7 +31,8 @@ def test_nomination_dedup_and_native_immutability():
     result=project_candidates(native,receipts,0)
     assert native==original
     dispositions=[x["disposition"] for x in result["candidates"]]
-    assert dispositions.count("already_expressed_or_lead_in")==2
+    assert dispositions.count("already_expressed_or_lead_in")==1
+    assert dispositions.count("lexical_alternative")==1
     assert dispositions.count("uncovered_candidate")==2
     assert all(not x["source_admitted"] and not x["speech_verified"] for x in result["candidates"])
 
@@ -64,3 +65,11 @@ def test_sample_plan_is_bounded_deterministic_and_gap_aware():
     assert all(0<=s<e<=20 for s,e in a)
     assert sample_plan(r["utterances"],20,[[1,3]])==[[1,3]]
     with pytest.raises(ValueError):sample_plan(r["utterances"],20,[[0,13]])
+
+
+def test_polarity_substring_is_not_a_native_match():
+    result=project_candidates(recording(),[observation("要去",9)],0)
+    candidate=result["candidates"][0]
+    assert candidate["disposition"]=="lexical_alternative"
+    assert candidate["matching_native_ids"]==[]
+    assert candidate["source_admitted"] is False

@@ -24,8 +24,7 @@ from nvidia_transcribe.recording_context import digest
 SCHEMA = "nemovox-81-caption-probe/v1"
 ROLES = ("exposed", "novel_caption", "novel_no_caption")
 LIMITS = {"vision_calls": 14, "frames_per_call": 6, "native_wall_s": 900,
-          "work_tokens": 450000, "elapsed_s": 1800, "acoustic_calls": 4,
-          "acoustic_seconds": 48, "acoustic_elapsed_s": 2400}
+          "work_tokens": 450000, "elapsed_s": 1800, "acoustic_calls": 0}
 
 def require(ok, reason):
     if not ok:
@@ -134,12 +133,12 @@ def project_candidates(recording, receipts, stream):
                 and r["source_start"] <= last + 1.5 and r["source_end"] >= first - 1.5]
         text = cluster[0]["normalized"]
         matches = [r["id"] for r in near
-                   if text in recovery.normalized(r["source_text"])]
+                   if text == recovery.normalized(r["source_text"])]
         overlap_ids = [r["id"] for r in near if any(
             r["source_start"] <= p["seek_s"] <= r["source_end"] for p in cluster)]
         # Adjacent caption lead-ins are not independently established speech.
         # Preserve nearby candidates even if no individual row contains the literal.
-        combined = any(text in recovery.normalized(a["source_text"]+b["source_text"])
+        combined = any(text == recovery.normalized(a["source_text"]+b["source_text"])
                        for a,b in zip(near,near[1:]) if a["speaker_id"] == b["speaker_id"]
                        and 0 <= b["source_start"]-a["source_end"] <= 1.5)
         conflicts = any(p["seek_s"] == q["seek_s"] and p["frame_sha256"] == q["frame_sha256"]
@@ -230,10 +229,6 @@ def run(args):
     root=Path(args.output)
     root.mkdir(mode=0o700,exist_ok=False)
     write(root/"plan.json",plan)
-    registry=load_model_resources(args.registry)
-    resource=registry.resolve("translation_review",require_local_paths=True)
-    visual=registry.resolve("visual_inspection",require_local_paths=True)
-    require(resource.fingerprint()==visual.fingerprint(),"vision binding mismatch")
     records=[(item,admitted(item)) for item in plan["items"]]
     for item,recording in records:
         require(_source_identity(recording)==item["native_source_identity"]
@@ -243,11 +238,19 @@ def run(args):
     budget=None
     try:
         if any(item["windows"] for item,_ in records):
+            registry=load_model_resources(args.registry)
+            resource=registry.resolve("translation_review",require_local_paths=True)
+            visual=registry.resolve("visual_inspection",require_local_paths=True)
+            require(resource.fingerprint()==visual.fingerprint(),"vision binding mismatch")
             with managed_text_client(lifecycle,resource,timeout_s=180,reasoning_effort="xhigh") as client:
                 client.bind_native_attempt_journal(root/"vision-checkpoint.json")
                 write(root/"runtime.json",client.execution_receipt)
                 budget=Budget(client,root,start)
                 for item,recording in records:
+                    if item["stream"] is None:
+                        write(root/f'{item["role"]}-projection.json', {"candidates":[], "rejected":[],
+                              "status":"no_video","speech_verified":False})
+                        continue
                     provider=ReviewEvidenceProvider(media_path=item["media"],contract=recording,
                         lifecycle=lifecycle,review_resource=resource,visual_resource=visual,
                         acoustic_resource=None,review_client=budget,max_frames=6,visual_thinking_budget=1024)

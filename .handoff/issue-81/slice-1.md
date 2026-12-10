@@ -13,9 +13,9 @@ coverage/temporal association, novelty vs existing occurrence, and whether the
 existing retained acoustic observations cover those candidates. Central decides
 how to extend canonical nominations, admission and downstream receipt binding
 after inspecting the private original evidence. No new production path or PR.
-No new acoustic, ASR, MT, review or model downloads in this slice. The unused
-acoustic bounds in the diagnostic schema are prospective maxima only; actual
-allowed new acoustic calls here are ZERO.
+No new acoustic, ASR, MT, review or model downloads in this slice. The new
+acoustic call ceiling is zero. Exact normalized literal equality is a routing
+hint only; substring matches must not suppress polarity alternatives.
 
 Repository: fvanevski/nemovox; branch issue/81; parent roadmap #80.
 Launch directory /workspace/nvidia-transcribe, Codex CLI, build-equivalent task
