@@ -19,7 +19,7 @@ from nvidia_transcribe.media import (compute_file_sha256, extract_wav_segment, v
     MediaInspectionError)
 from nvidia_transcribe.moss_recording import process_moss_media
 from nvidia_transcribe.ninfer_messages_client import image_content_block
-from nvidia_transcribe.resource_lifecycle import managed_text_client, ResourceLifecycleError
+from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest, retryable_review_transport
 from nvidia_transcribe.caption_context import CAPTION_FOCUS, caption_question_mismatch, static_context, routing_context
@@ -93,6 +93,10 @@ class ReviewEvidenceProvider:
         self.path = Path(media_path) if media_path is not None else None
         self.contract = contract
         self.lifecycle = lifecycle
+        if visual_resource is not None and (review_resource is None
+                or review_resource.adapter != "ninfer_qwen4" or visual_resource.adapter != "ninfer_qwen4"
+                or review_resource.fingerprint() != visual_resource.fingerprint()):
+            raise ResourceLifecycleError("visual_resource_binding_mismatch", "Vision must share the configured review resource")
         self.review_resource = review_resource
         self.visual_resource = visual_resource
         self.acoustic_resource = acoustic_resource
@@ -334,13 +338,9 @@ class ReviewEvidenceProvider:
                 temperature=0.0, thinking_budget=self.visual_thinking_budget, reasoning_effort="xhigh",
                 strict_reasoning_effort=True,
                 response_format={"type": "json_schema", "schema": _VISUAL_SCHEMA})
-        if self.visual_resource.fingerprint() == self.review_resource.fingerprint():
-            response = inspect(self.review_client)
-        else:
-            self._release_review()
-            with managed_text_client(self.lifecycle, self.visual_resource, timeout_s=600,
-                                     wire_protocol="ninfer_messages") as client:
-                response = inspect(client)
+        if self.review_resource is None or self.visual_resource.fingerprint() != self.review_resource.fingerprint():
+            raise ResourceLifecycleError("visual_resource_binding_mismatch", "Vision must share the configured review resource")
+        response = inspect(self.review_client)
         choice = response["choices"][0]
         if choice["finish_reason"] != "stop":
             raise ValueError("Incomplete visual observations")

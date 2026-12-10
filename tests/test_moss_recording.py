@@ -114,15 +114,13 @@ def test_checkpoint_reuses_and_refuses_modified_generation(tmp_path, monkeypatch
 
 
 def test_native_repetitions_and_short_turns_are_not_legacy_ctc_fragments():
-    from nvidia_transcribe.translation import cleanup_mandarin_fragments, _apply_safe_adjacent_regrouping
+    from nvidia_transcribe.translation import TranslationConfig, translate_utterances
     c = build("[1][S01]好[2][2.1][S01]好[3][3.1][S02]了[4]")
     rows = c["utterances"]
-    for r in rows:
-        r["translated_text"] = "Yes"
-        r["_grouped_with_prev"] = True
-    assert _apply_safe_adjacent_regrouping(rows) == 0
-    assert cleanup_mandarin_fragments(rows, source_language="zh") == 0
-    assert all(r["translated_text"] == "Yes" for r in rows)
+    out, _ = translate_utterances(rows, source_language="zh", config=TranslationConfig(backend="none"))
+    assert [r["translated_text"] for r in out] == ["好", "好", "了"]
+    assert [r["id"] for r in out] == [r["id"] for r in rows]
+    assert all(not r.get("merged_into") for r in out)
 
 
 def test_worker_status_is_not_endpoint_health(tmp_path, monkeypatch):
@@ -133,7 +131,7 @@ def test_worker_status_is_not_endpoint_health(tmp_path, monkeypatch):
     worker.touch()
     resource = _validate_resource("moss_local", {"adapter":"moss_events", "model":"MOSS",
         "checkpoint_path":str(tmp_path), "worker_python":str(worker), "device":"cuda:0"})
-    monkeypatch.setattr(resource_lifecycle, "_models_healthy", lambda _: pytest.fail("endpoint probe"))
+    monkeypatch.setattr(resource_lifecycle.subprocess, "run", lambda *a, **k: pytest.fail("endpoint probe"))
     assert ModelLifecycle().inspect(resource) == {"state":"startable_local_worker",
         "ready":False, "managed":True, "startable":True}
 

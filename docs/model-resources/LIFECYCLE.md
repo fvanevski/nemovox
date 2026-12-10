@@ -2,7 +2,7 @@
 
 MOSS and selected specialist MT are isolated local GPU workers, admitted under the cooperative model-stage lock and actual free-memory checks. They exit when the stage finishes. Never stop an unrelated service, silently downgrade device or implicitly download weights. The optional FireRed AED observation worker explicitly uses CPU.
 
-Text inference may use a healthy unowned endpoint without modifying it, or acquire a verified Nemovox-owned service using the configured unit, model, endpoint and resource markers. Stop only the exact owned invocation when safe; never preempt live external clients or active cooperative leases. Startup/readiness, timeouts, signal handling and idle recovery remain subject to resource_lifecycle.py. The example lifecycle config is empty. Explicit generic text services may be configured for supported generic roles; selected Qwen4 uses the owned transient session.
+The #76 candidate admits general-purpose reasoning only through the owned Qwen4 transient native session. Healthy external endpoints and generic service mappings are not adopted. The lifecycle configuration must contain an empty services mapping; recovery uses the selected-unit journal under the cooperative lease. Preserve exact ownership, capacity and release checks; never stop unrelated services.
 
 NInfer Messages uses explicit bounded per-request thinking and JSON Schema. No fallback to unbounded thinking. Offline rerender does not acquire inference resources. Studio status is read-only.
 

@@ -26,6 +26,12 @@ def live(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         export_roots=(export_root,),
     )
     monkeypatch.setattr(JobRunner, "_reconcile_idle_models", staticmethod(lambda: None))
+    from nvidia_transcribe.model_resources import load_model_resources
+    registry = load_model_resources(environ={})
+    class InstalledRegistry:
+        def resolve(self, role, **kwargs):
+            return registry.resolve(role)
+    monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: InstalledRegistry())
     monkeypatch.setattr("nvidia_transcribe.studio_api.inspect_audio_streams",
                         lambda _path: [{"index": 0, "codec": "pcm_s16le"}])
     app = create_app(settings)
@@ -103,7 +109,7 @@ def test_subtitles_imported_contract_has_source_exports(live, tmp_path: Path, mo
     response = client.post("/api/jobs", json={
         "source": {"kind": "contract", "value": str(contract)},
         "task": "subtitles",
-        "options": {"translator": "openai_chat", "translation_review": "off"},
+        "options": {"translator": "specialist", "translation_review": "off"},
         "export": {"destination": str(root),
                    "artifacts": ["source_transcript", "recording_contract"]},
     })

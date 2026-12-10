@@ -288,8 +288,7 @@ class Options(RenderOptions):
     source_language: str = Field(default="auto", max_length=24)
     target_language: str = Field(default="en", max_length=24)
     audio_stream: int = Field(default=0, ge=0, le=15)
-    refinement: Literal["off", "conservative", "balanced", "expressive"] = "off"
-    translator: Literal["specialist", "openai_chat", "none"] = "specialist"
+    translator: Literal["specialist", "none"] = "specialist"
     translation_review: Literal["off", "conservative", "balanced", "expressive"] = "balanced"
     semantic_processing: dict[str, Any] | None = None
 
@@ -306,6 +305,12 @@ class Options(RenderOptions):
     @model_validator(mode="before")
     @classmethod
     def default_review_for_backend(cls, values):
+        if isinstance(values, dict):
+            retired = {"refinement", "text_url", "text_model", "refinement_resource",
+                       "translation_resource", "translation_review_resource",
+                       "visual_inspection_resource", "api_key"} & values.keys()
+            if retired:
+                raise ValueError(f"Retired reasoning options: {sorted(retired)}")
         if isinstance(values,dict) and values.get("condense_high_cps"):
             raise ValueError("Extra subtitle condensation has been removed")
         if isinstance(values,dict) and "translation_review" not in values:
@@ -878,7 +883,7 @@ class JobRunner:
                     "generate-subtitles", "--recording-contract", str(contract),
                     "--output-dir", str(root / "output"),
                     "--target-language", opt.target_language,
-                    "--refinement", opt.refinement, "--translator", opt.translator,
+                    "--translator", opt.translator,
                     "--translation-review", opt.translation_review,
                     "--style", opt.style, *opt.render_args(),
                     "--source-quality", opt.source_quality, "--review-evidence", opt.review_evidence,
@@ -1099,11 +1104,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
     def submit(request: JobRequest) -> dict:
         if request.task != "transcription" and request.options.translator == "none":
             raise HTTPException(422, "Select a translation backend for this task.")
-        if request.task != "transcription" and request.options.refinement != "off":
-            raise HTTPException(
-                422, "Studio uses the original ASR transcript without source-language correction. "
-                     "For legacy source correction, explicitly use CLI --refinement.",
-            )
+
         if (request.task != "transcription" and request.options.translation_review != "off"
                 and request.options.translator != "specialist"):
             raise HTTPException(422, "English post-edit requires dedicated translation.")

@@ -11,7 +11,6 @@ from nvidia_transcribe.media import MediaInspectionError
 from nvidia_transcribe.model_resources import ResourceConfigError, load_model_resources
 from nvidia_transcribe.moss_recording import process_moss_media
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError
-from nvidia_transcribe.refinement import RefinementConfig
 from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
 from nvidia_transcribe.subtitles import SubtitleConfig
 from nvidia_transcribe.translation import TranslationConfig, is_english_source_to_english, DEDICATED_TRANSLATION_BACKENDS
@@ -44,11 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--output-dir", required=True, help="Directory for refined/translated contracts and SRT/ASS outputs.")
     gs.add_argument("--source-language", default=None, help="Source language code (e.g. 'fr', 'zh').")
     gs.add_argument("--target-language", default="en", help="Target subtitle language (default: en).")
-    gs.add_argument("--refinement", default="off",
-                    choices=["off", "conservative", "balanced", "expressive"],
-                    help="Source-language text correction is OFF by default. Non-off profiles are explicit legacy opt-ins.")
-    gs.add_argument("--translator", default="specialist", choices=["specialist", "openai_chat", "none"],
-                    help="Selected specialist MT (Hy-MT3 with conditional PLaMo); explicit general text translation or source-preserving bypass.")
+    gs.add_argument("--translator", default="specialist", choices=["specialist", "none"],
+                    help="Selected specialist MT (Hy-MT3 with conditional PLaMo); explicit source-preserving bypass.")
     gs.add_argument("--style", default="natural", choices=["natural", "literal", "expressive"])
     gs.add_argument("--translation-review", default=None,
                     choices=["off", "conservative", "balanced", "expressive"],
@@ -59,17 +55,6 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--sidecar-dir", default=None, help="Optional directory for EpisodeName.<lang>.srt/.ass sidecars.")
     gs.add_argument("--overwrite-sidecar", action="store_true", help="Allow overwriting existing sidecar files.")
     gs.add_argument("--audio-stream", type=int, default=0)
-    gs.add_argument("--text-url", default=None,
-                    help="Explicit endpoint override for generic text roles; not admitted with active specialist review.")
-    gs.add_argument("--text-model", default=None,
-                    help="Explicit served-model override for generic text roles; not admitted with active specialist review.")
-    gs.add_argument("--refinement-resource", default=None, help="Named text resource for source refinement.")
-    gs.add_argument("--translation-resource", default=None,
-                    help="Named text resource for legacy general-text-model primary translation.")
-    gs.add_argument("--translation-review-resource", default=None,
-                    help="Unsupported override for selected review; configure translation_review in the resource registry.")
-    gs.add_argument("--visual-inspection-resource", default=None,
-                    help="Unsupported override for selected review; vision shares the configured Qwen4 review binding.")
     gs.add_argument("--semantic-config", default=None,
                     help="Versioned JSON semantic processing configuration; explicit optional native review controls.")
     gs.add_argument("--review-context", choices=["english", "bilingual"], default="bilingual",
@@ -92,8 +77,7 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--ass-margin-v", type=int, default=150, help="Bottom margin (px) for raised_main ASS layout.")
     gs.add_argument("--ass-opaque-box", action="store_true", help="Draw semi-opaque dark box behind ASS cues.")
     gs.add_argument("--ass-max-lanes", type=int, default=3, choices=[2, 3], help="Maximum simultaneous ASS speaker lanes.")
-    gs.add_argument("--fresh", action="store_true", help="Recompute ASR, refinement, and translation without reusing caches.")
-    gs.add_argument("--fresh-refinement", action="store_true", help="Ignore refinement checkpoint cache.")
+    gs.add_argument("--fresh", action="store_true", help="Recompute ASR and translation without reusing caches.")
     gs.add_argument("--fresh-translation", action="store_true", help="Ignore translation checkpoint cache.")
     gs.add_argument("--re-render", action="store_true", help="Re-render SRT/ASS directly from translated.contract.json without model calls.")
     gs.add_argument("--validation-overlay", default=None, help="Optional viewing-validation JSON overlay for coarse timing & polish.")
@@ -214,18 +198,11 @@ def main(argv: list[str] | None = None) -> int:
             raise ResourceConfigError("Offline rerender uses retained effective semantic configuration")
         semantic.validate_route(translator=args.translator, review_profile=args.translation_review,
                                 context_mode=args.review_context, same_language=same_language)
-        text_overrides = {"endpoint": args.text_url, "model": args.text_model}
-        refinement_resource = registry.resolve("source_refinement", resource_name=args.refinement_resource, **text_overrides)
-        translation_resource = registry.resolve("text_translation", resource_name=args.translation_resource, **text_overrides)
         specialist_resources={}
         if args.translator=="specialist":
             if not args.re_render and not same_language and source_for_preflight is not None:
                 from nvidia_transcribe.specialist_translation import direction
                 direction(source_for_preflight,args.target_language)
-            if not args.re_render and not same_language and args.translation_review!="off" and (
-                    args.text_url is not None or args.text_model is not None or args.translation_review_resource is not None
-                    or args.visual_inspection_resource is not None):
-                raise ResourceConfigError("Selected specialist review requires its exact Qwen4 resource; generic text overrides are not admitted")
             for role in ("primary_translation","fallback_translation"):
                 specialist_resources[role]=registry.resolve(role,require_local_paths=not args.re_render and not same_language)
             review_resource=registry.resolve("translation_review", require_local_paths=not args.re_render and not same_language and args.translation_review!="off")
@@ -236,10 +213,6 @@ def main(argv: list[str] | None = None) -> int:
         activity_resource = registry.resolve("speech_activity") if "speech_activity" in registry.roles else None
         recovery_resources = {role: registry.resolve(role) for role in
                               ("source_overlap", "source_challenger", "source_voice") if role in registry.roles}
-        refinement_key = refinement_resource.credential() if args.refinement != "off" and not args.re_render else None
-        translation_key = translation_resource.credential() if args.translator == "openai_chat" and not args.re_render else None
-        review_key = (review_resource.credential() if args.translation_review != "off" and args.translator in DEDICATED_TRANSLATION_BACKENDS
-                      and not args.re_render and not same_language else None)
     except ResourceConfigError as exc:
         print(json.dumps({"status": "CONFIG_ERROR", "error": str(exc)}), file=sys.stderr)
         return 2
@@ -255,29 +228,18 @@ def main(argv: list[str] | None = None) -> int:
                               "error": "English translation review requires a dedicated translator"}), file=sys.stderr)
             return 2
         formats = tuple(x.strip().lower() for x in str(args.formats).split(",") if x.strip())
-        ref_cfg = RefinementConfig(
-            backend="off" if args.refinement == "off" else "openai_chat",
-            profile=args.refinement,
-            base_url=refinement_resource.endpoint,
-            model=refinement_resource.model,
-            resource_fingerprint=refinement_resource.fingerprint(),
-            api_key=refinement_key,
-        )
         trans_cfg = TranslationConfig(
             backend=args.translator,
             style=args.style,
             target_language=args.target_language,
-            base_url=translation_resource.endpoint,
-            model=translation_resource.model,
-            resource_fingerprint=(specialist_resources["primary_translation"] if args.translator=="specialist" else
-                                  translation_resource).fingerprint(),
-            api_key=translation_key,
+            resource_fingerprint=(specialist_resources["primary_translation"].fingerprint()
+                                  if args.translator == "specialist" else ""),
         )
         review_cfg = TranslationReviewConfig(
             profile=args.translation_review, style=args.style,
             target_language=args.target_language,
             base_url=review_resource.endpoint, model=review_resource.model,
-            resource_fingerprint=review_resource.fingerprint(), api_key=review_key,
+            resource_fingerprint=review_resource.fingerprint(),
             context_mode=args.review_context, context_max_bytes=args.review_context_bytes,
             max_evidence_requests_per_batch=args.review_evidence_per_batch,
             semantic_processing=semantic,
@@ -287,7 +249,6 @@ def main(argv: list[str] | None = None) -> int:
             source_language=args.source_language,
             target_language=args.target_language,
             audio_stream_index=args.audio_stream,
-            refinement=ref_cfg,
             translation=trans_cfg,
             translation_review=review_cfg,
             subtitles=sub_cfg,
@@ -296,7 +257,6 @@ def main(argv: list[str] | None = None) -> int:
             sidecar_dir=args.sidecar_dir,
             overwrite_sidecar=args.overwrite_sidecar,
             resume=not args.fresh,
-            resume_refinement=not (args.fresh or args.fresh_refinement),
             resume_translation=not (args.fresh or args.fresh_translation),
             resume_translation_review=not (args.fresh or args.fresh_translation),
             re_render_only=args.re_render,
@@ -316,8 +276,7 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr, flush=True),
                 lifecycle=ModelLifecycle(),
                 lifecycle_resources={
-                    "asr": asr_resource, "source_refinement": refinement_resource,
-                    "text_translation": translation_resource,
+                    "asr": asr_resource,
                     "translation_review": review_resource,
                     "visual_inspection": visual_resource,
                     **({"speech_activity": activity_resource} if activity_resource else {}),

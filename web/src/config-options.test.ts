@@ -18,7 +18,7 @@ describe("Studio configuration guidance", () => {
     }
     expect(TRANSLATION_REVIEW.some(x => x.value === "balanced")).toBe(true);
     expect(TRANSLATION_REVIEW[1].description).toContain("translation");
-    expect(INITIAL_OPTIONS.refinement).toBe("off");
+    expect(INITIAL_OPTIONS).not.toHaveProperty("refinement");
     expect(INITIAL_OPTIONS.translator).toBe("specialist");
     expect(INITIAL_OPTIONS.translation_review).toBe("balanced");
     expect(INITIAL_OPTIONS.ass_layout).toBe("auto");

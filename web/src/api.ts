@@ -73,8 +73,7 @@ export interface JobOptions {
   source_language: string;
   target_language: string;
   audio_stream: number;
-  refinement: "off" | "conservative" | "balanced" | "expressive";
-  translator: "specialist" | "openai_chat" | "none";
+  translator: "specialist" | "none";
   translation_review: "off" | "conservative" | "balanced" | "expressive";
   semantic_processing?: Record<string, unknown> | null;
   style: "natural" | "literal" | "expressive";

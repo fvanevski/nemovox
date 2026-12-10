@@ -16,7 +16,7 @@ One ordinary CLI/Studio pipeline uses MOSS native recording events, conditional 
 | Selected English | Actual owned primary/proposal allocation, admitted observations, deterministic comparative selection | Independent translation truth or a third alternative |
 | Display | Effective source intervals, selected text, format-specific lineage, explicit admitted operator overlay | Word alignment, new model evidence or a source correction |
 
-The production selection supports French, Japanese and Chinese to English; English-to-English bypasses specialist MT and review. Explicit generic translation and imported-contract refinement are distinct roles, not silent fallback paths. Separate engineering qualification, capability, measured semantic benefit and default promotion. The original #62 strict empirical replacement gate did not pass; the strategic Basalt allocation was historically accepted and later superseded by the operator-accepted #67 NInfer transition. Neither establishes general semantic superiority.
+The production selection supports French, Japanese and Chinese to English; English-to-English bypasses specialist MT and review. The #76 candidate retires generic translation and imported-contract refinement. The CLI source-preserving bypass is not translation; it requires review off. Separate engineering qualification, capability, measured semantic benefit and default promotion. The original #62 strict empirical replacement gate did not pass; the strategic Basalt allocation was historically accepted and later superseded by the operator-accepted #67 NInfer transition. Neither establishes general semantic superiority.
 
 ## 2. Dataflow and stage dependencies
 
@@ -29,13 +29,13 @@ flowchart TD
     R -->|Yes if enabled| E[Bounded CPU evidence and MOSS crops]
     E --> C[Admitted canonical source and immutable native ledger]
     R -->|No| C
-    C --> F[Source preservation; explicit legacy imported refinement only]
+    C --> F[Deterministic source preservation]
     F --> T{Translation route}
     T -->|Specialist| H[Hy-MT3 independent rows and eligible joint hypotheses]
     H -->|Objective generation failure| P[PLaMo bounded recovery]
     H --> B[Primary MT receipts]
     P --> B
-    T -->|Generic or bypass| B
+    T -->|Source-only bypass| B
     B --> V{Active specialist English review?}
     V -->|Yes| O[Optional source interpretation and adjudication]
     O --> G[Source-first complete-unit proposal]
@@ -67,7 +67,7 @@ Python implementation lives in [src/nvidia_transcribe](../src/nvidia_transcribe)
 | Source assessment | source_assessment.py, speech_activity.py, _speech_activity_worker.py | Geometry, optional independent CPU activity |
 | Source recovery | source_recovery.py, source_recovery_runtime.py, source_interpretation.py, _source_evidence_worker.py | Bounded crop scheduling, CPU evidence, managed MOSS re-observations, conservative source interpretation |
 | Separation research | _source_separation_worker.py, scripts/qualify_source_separation.py | Explicit research utility; no automatic production trigger |
-| Primary translation | refinement.py, translation.py, specialist_translation.py, specialist_prompts.py, connected_units.py | Optional explicit generic routes, selected specialist requests and fallback, joint alternatives and lineage |
+| Primary translation | refinement.py, translation.py, specialist_translation.py, specialist_prompts.py, connected_units.py | Source-preserving projection, selected specialist requests and fallback, joint alternatives and lineage |
 | Specialist runtime | selected_models.py, specialist_runtime.py, _specialist_mt_worker.py, specialist_cache.py, specialist_rope.py, specialist_profiles.py | Exact selected model/runtime settings, private compiler caches, compatibility overlay and diagnostic graph profiles |
 | Review orchestration | translation_review.py, semantic_processing.py, recording_context.py, semantic_context.py, review_uncertainty.py, review_authority.py | Context, proposals, optional interpretation/conditioning, uncertainty and ownership |
 | Review execution | review_execution.py | Keyed schemas, deterministic shared-fidelity comparison, actual progress and selected allocations |
@@ -104,13 +104,13 @@ Optional voice evidence: up to 96 events, three per native label; advisory event
 
 `source_interpretation` binds original native rows, selected-source digest, decisions and evidence references. `source-recovery/` acquisition receipts bind worker/asset/input identities and crop bytes. Exhausted supplementary generations are retained as rejected capacity, not silence. Matching corrupt receipts fail visibly. Use original native input for continuation; interpreted canonical/translated documents are downstream products. Keep admitted output path for path-bound crop continuation; preserve independent backup before resuming. No relocation workaround by relabeling hashes.
 
-### 4.3 Source preservation and legacy text refinement
+### 4.3 Source preservation
 
-Native text-only source rewrite is unsupported. Ordinary refinement off copies source into refined_text without inference. Explicit nonnative imported-contract CLI refinement uses generic openai_chat with conservative/balanced/expressive profiles. Studio rejects non-off refinement. This operation does not create native source evidence. Glossaries are optional contextual hints (characters, terms, notes, examples), not evidence or unconditional substitutions.
+Source-only rewriting is retired. The deterministic projection copies the admitted source into refined_text without inference. Historic refined artifacts remain readable without executing the former route. Glossaries are optional contextual hints (characters, terms, notes, examples), not evidence or unconditional substitutions.
 
 ## 5. Primary MT and connected alternatives
 
-Specialist translation uses Hy-MT3 independent per-occurrence English. One bounded PLaMo batch recovers collected objectively failed required generations. It does not replace a successful primary because another answer sounds better; no confidence routing, process-failure fallback or silent device/model substitution. Missing required results fail visibly. English-to-English bypasses specialist inference and review. Explicit openai_chat or none require review off and are separate routes.
+Specialist translation uses Hy-MT3 independent per-occurrence English. One bounded PLaMo batch recovers collected objectively failed required generations. It does not replace a successful primary because another answer sounds better; no confidence routing, process-failure fallback or silent device/model substitution. Missing required results fail visibly. English-to-English bypasses specialist inference and review. Explicit none is a CLI source-preserving bypass and requires review off.
 
 Actual direction, source geometry, ownership, native row response, request and batch receipt identities are retained. `validate_translated_rows` revalidates actual primary and connected receipt bindings offline.
 
@@ -136,10 +136,10 @@ Ordinary selected reviewer: balanced, natural, bilingual context, 160000 UTF-8 b
 2. Generate structured complete-unit English proposal, explicit evidence need and structured discourse nominations. Only existing occurrence IDs and admissible evidence references are accepted. Defined keyed recovery/subdivision addresses rejected structure, not unfavorable semantics.
 3. Obtain bounded nominated visual/acoustic observations where admitted; reconsider only the complete owned unit. Successful observation and accepted translation remain separate.
 4. Compare exact existing primary and proposal. Accepted #70 uses strict shared criteria. Slice 9 candidate distinguishes consequential from minor findings and optionally admits preferred allocations and eligible fallbacks; model reason is diagnostic in shared-findings mode. Source and allocation identities remain unchanged. See [semantic controls](model-resources/SEMANTIC_CONTROLS.md).
-5. On accepted #70 main, shared findings require a supported improvement without a changed deficient/uncertain criterion, with the existing lexical guards. The #73 candidate instead distinguishes consequential from minor findings; lexical polarity and unresolved-primary lexical-change heuristics are diagnostic after native semantic adjudication. Consequential contradictions, explicit vetoes, actual evidence limitations and atomic-allocation guards remain protected. With preferred selection, only positively admitted alternatives are eligible; a final guard may preserve unassessed or vetoed primary only with an explicit unresolved disposition. Equal deficient/uncertain assessments can permit unrelated improvements: criterion collapsing is a known residual, not proof of equivalence.
+5. The historical #70 comparator required a supported improvement without a changed deficient/uncertain criterion, with the earlier lexical guards. Accepted #73 instead distinguishes consequential from minor findings; lexical polarity and unresolved-primary lexical-change heuristics are diagnostic after native semantic adjudication. Consequential contradictions, explicit vetoes, actual evidence limitations and atomic-allocation guards remain protected. With preferred selection, only positively admitted alternatives are eligible; a final guard may preserve unassessed or vetoed primary only with an explicit unresolved disposition. Equal deficient/uncertain assessments can permit unrelated improvements: criterion collapsing is a known residual, not proof of equivalence.
 6. Preserve selected allocation and actual decision lineage; required failures block success, admitted deferred outcomes retain complete primary and explicit limitation.
 
-Accepted #70 native prompt `mt_postedit_native_chronological_review_v2`; #73 candidate `mt_postedit_native_material_narrative_review_v3`. Progress schema `native-review-progress/v6`, media evidence policy `adaptive-media-observations/v5`. Exact context, source, controls, runtime and request/response identity bind checkpoints. No migration by editing receipt hashes.
+Historical #70 native prompt `mt_postedit_native_chronological_review_v2`; accepted #73 `mt_postedit_native_material_narrative_review_v3`. Progress schema `native-review-progress/v6`, media evidence policy `adaptive-media-observations/v5`. Exact context, source, controls, runtime and request/response identity bind checkpoints. No migration by editing receipt hashes.
 
 ### 6.1 Evidence channels and limits
 
@@ -222,15 +222,15 @@ See [semantic controls](model-resources/SEMANTIC_CONTROLS.md) for detailed schem
 
 ### 6.3 Narrative situation-model research direction (not production)
 
-The operator-approved #73 design (2026-12-09) is a prospective research
-direction, not a shipped extension or fixed optimal implementation. See
+The operator-approved #73 design (2026-12-09) established an experimental
+direction, not a fixed optimal implementation. See
 [issue #73](https://github.com/fvanevski/nemovox/issues/73) for current scope,
 [roadmap #64](https://github.com/fvanevski/nemovox/issues/64) for coordination,
 and [AGENTS.md](../AGENTS.md) for governing functional requirements. The
-accepted production comparator described in §6 remains unchanged. The earlier
+accepted #73 ordinary comparator described in §6 is deployed. The earlier
 flat-catalog integration candidate on issue/73 is not the intended final route.
 
-**Post-Slice-8 operational target:** [default-off opt-in integration](ISSUE_73_OPT_IN_INTEGRATION.md) is now the remaining #73 objective, not research-only closure. Retain global/progressive construction, broader contextual exposure, optional N2 reconciliation, independent continuity smoothing and staged selection in the canonical review workflow. Single applicable-unit exposure is not a sufficient relevance boundary. Keep the separate model-assisted lookup as an evaluation comparator, not a required stage. No new mechanism is yet deployed; earlier design rationale below remains historical, not a mandatory application design. Preserve failed quality/cost findings.
+**Accepted operational integration:** [#73 final acceptance](https://github.com/fvanevski/nemovox/issues/73#issuecomment-7573226888) deployed default-off global/progressive construction, broader context, optional N2 reconciliation, independent continuity smoothing and staged selection within the canonical review workflow. The separate model-assisted lookup remains evaluation-only. Earlier design rationale below is historical, not mandatory application design. Preserve failed quality/cost findings and do not infer independent superiority.
 
 - Construct natural-language descriptions of unfolding narrative situations
   from source-language dialogue alone. Infer relevant participants,
@@ -319,7 +319,7 @@ last accepted production behavior until separately qualified and authorized.
 
 ### 7.1 Registry and lifecycle
 
-Version-1 registry: defaults -> selected JSON -> scoped environment -> supported explicit CLI overrides. `--model-resources` wins over `NEMOVOX_MODEL_RESOURCES`. TEXT_BASE_URL/TEXT_MODEL govern only built-in text_local; named other resources remain independent. The registry validates fields per adapter. Local model presence is not successful inference or lifecycle ownership.
+Version-1 registry: defaults -> selected JSON. `--model-resources` wins over `NEMOVOX_MODEL_RESOURCES`. Retired text/ASR environment overrides are rejected. The registry validates fields per adapter; the admitted review and visual binding must share one fingerprint. Local model presence is not successful inference or lifecycle ownership.
 
 | Role | Adapter | Additional supported fields |
 |---|---|---|
@@ -332,12 +332,10 @@ Version-1 registry: defaults -> selected JSON -> scoped environment -> supported
 | source_overlap | pyannote_powerset | same CPU fields |
 | source_challenger | whisper_challenger | same CPU fields |
 | source_voice | wespeaker_embedding | same CPU fields |
-| source_refinement | openai_chat | endpoint, api_key_env |
-| text_translation | openai_chat | endpoint, api_key_env |
 
-Every resource also has adapter/model and a named registry key. Selected specialist role rejects generic URL/model or named review/vision overrides on active review. Generic 8001 endpoint is not the selected reviewer. ASR/SWIFTU env and retired condensation/review bindings are not supported.
+Every resource has an adapter/model and a named registry key. No generic URL/model or alternate review/vision resource override is admitted. The Qwen4 binding requires the exact owned loopback endpoint and served identity.
 
-Lifecycle config v1 services mapping defaults empty; generic owned service fields unit (nemovox-*.service), startup_timeout_s (240; 10–900), stop_after_stage (true), min_free_vram_mb (0; 0–120000). Exact resource/model/endpoint/unit ownership markers required. Healthy unowned generic endpoint can be used without takeover. Selected MT/NInfer use separate transient contracts. Cooperative lock `NEMOVOX_LIFECYCLE_LOCK` defaults to ~/.local/state/nemovox/model-lifecycle.lock, with selected journal adjacent. Never replace lease authority to bypass active work. Measured free VRAM gates: 24000 MiB MT, 27000 MiB NInfer. Capacity is not permission to evict nonowned workloads. Every acquisition and release verifies ownership, resource identity and actual owned contexts.
+Lifecycle config v1 services mapping must be empty. Selected MT/NInfer use separate owned transient contracts; unowned endpoint adoption and generic service mappings are retired. Cooperative lock `NEMOVOX_LIFECYCLE_LOCK` defaults to ~/.local/state/nemovox/model-lifecycle.lock, with selected journal adjacent. Never replace lease authority to bypass active work. Measured free VRAM gates: 24000 MiB MT, 27000 MiB NInfer. Capacity is not permission to evict nonowned workloads. Every acquisition and release verifies ownership, resource identity and actual owned contexts.
 
 ### 7.2 Selected NInfer TOML
 
@@ -386,7 +384,7 @@ Python-only SubtitleConfig fields in addition: target_cps=18.0, play_res=(1920,1
 |---|---|
 | asr/recording.contract.json (root for process-media), raw generation/transcript | Native observation, source/audio identity |
 | source-quality.json, source-recovery/, canonical-source.contract.json | Conditional source evidence and interpreted source |
-| refined.contract.json, refinement.checkpoint.json when applicable | Preserved or explicit refined source |
+| refined.contract.json | Deterministic preserved source; prior refinement checkpoints are historical only |
 | translation.checkpoint.json | Exact primary/connected request and row/batch receipts |
 | translation-review.checkpoint.json | Actual native context, proposals, observations and comparative selections |
 | translated.contract.json | Selected source, primary and selected English plus retained receipts |
@@ -397,7 +395,7 @@ Python-only SubtitleConfig fields in addition: target_cps=18.0, play_res=(1920,1
 
 Artifacts are conditional; existence alone is not success. Current render manifest identifies actual declared basenames; no substitution of an older output for an absent current track. Source fields `source_text`, `source_start`, `source_end`, `speaker_id`; primary `machine_translated_text`, `mt_receipt`, `mt_receipt_sha256`; comparison `translation_comparative_review`; final `translated_text`. Use actual original dictionaries and validate schema. A projection with null guessed fields is not evidence of absent actual fields. Keep raw private originals, distinguish redacted projections and actual rehashable bytes.
 
-Ordinary continuation reuses compatible admitted work; changes to source/MT/context/control/runtime invalidate dependent evidence only. `--fresh` disables ordinary reuse, `--fresh-refinement` refinement, `--fresh-translation` MT and review. None overrides unresolved native intent. `--recording-contract` skips new recognition but may perform recovery and downstream model work. `--re-render` uses admitted translated contract, retained observations and explicit display config; no model calls, no new semantic options. Media-free rerender does not follow embedded source paths. Complete matching continuation can be inference-free; changed identities or incomplete work are not automatically reusable. Keep original working path for path-bound source recovery.
+Ordinary continuation reuses compatible admitted work; changes to source/MT/context/control/runtime invalidate dependent evidence only. `--fresh` disables ordinary reuse; `--fresh-translation` recomputes MT and review. None overrides unresolved native intent. `--recording-contract` skips new recognition but may perform recovery and downstream model work. `--re-render` uses admitted translated contract, retained observations and explicit display config; no model calls, no new semantic options. Media-free rerender does not follow embedded source paths. Complete matching continuation can be inference-free; changed identities or incomplete work are not automatically reusable. Keep original working path for path-bound source recovery.
 
 Explicit viewing-validation overlay is operator display authority only. Validate underlying historical source/MT/review and allocation; retire affected complete display grouping if changed geometry breaks it. Do not infer model acceptance from operator wording. Evidence-bound interpreted source disallows viewing overlays. See [semantic controls](model-resources/SEMANTIC_CONTROLS.md).
 
@@ -413,26 +411,22 @@ All three subcommands have required --output-dir and optional --model-resources.
 | Language | --source-language, --target-language | explicit source or contract, en target |
 | Stream | --audio-stream, --asr-resource | 0, registry role |
 | Source | --source-quality | auto/on/off |
-| Refinement | --refinement | off; conservative/balanced/expressive legacy nonnative CLI |
-| Primary | --translator | specialist/openai_chat/none |
+| Primary | --translator | specialist/none (CLI bypass, review off) |
 | Style | --style | natural/literal/expressive |
 | Review | --translation-review | balanced for specialist, off otherwise; conservative/expressive/off |
 | Hints | --glossary | none; YAML/JSON path or comma-separated terms |
-| Generic resource | --text-url, --text-model | unset; blocked with active selected review |
-| Named generic | --refinement-resource, --translation-resource | unset; role resolution |
-| Unsupported selected substitution | --translation-review-resource, --visual-inspection-resource | parser names exist, active selected review rejects them |
 | Semantic | --semantic-config | unset; versioned JSON |
 | Context | --review-context, --review-context-bytes | bilingual / 160000, english alternative |
 | Evidence | --review-evidence, --review-evidence-per-batch | auto/3; off or 0 disables acquisition; 0–12 |
 | Vision | --visual-max-frames, --visual-thinking-budget | 6/1024; 3–8 and 1024–4096 |
-| Resume | --fresh, --fresh-refinement, --fresh-translation | false |
+| Resume | --fresh, --fresh-translation | false |
 | Offline | --re-render | false; no inference |
 
 ### 9.2 Studio request surface
 
 React/Vite -> local FastAPI -> one CLI-owned task execution. Source kinds path/upload/url/contract; tasks transcription/translation/subtitles. Local paths restricted to approved roots, upload cap 4 GiB. Public HTTP(S) URL checks are not a hardened public-service/SSRF guarantee. Source language placeholder auto is not a promise of automatic language ID; new media requires actual spoken language. Audio ordinal range 0–15, also validated against actual streams. Original contracts are archived as exact admitted bytes.
 
-Options: source_language, target_language=en, audio_stream=0, refinement=off (non-off rejected), translator=specialist, translation_review=balanced for specialist else off, semantic_processing=null, style=natural, glossary=null, ass_layout=auto, ass_max_lanes=3 (2 or 3), formats=[srt,ass]. Translation task uses internal SRT; exports independently selected. ExportPlan fields destination, artifacts, save_remote_media=false. Artifact kinds source_transcript, recording_contract, refined_contract, translated_contract, raw_source_transcript, refined_source_transcript, final_english, subtitle_metadata, presentation_observations, srt, ass. Not all CLI or host settings are browser options. Source/evidence ordinary defaults inherited from child CLI.
+Options: source_language, target_language=en, audio_stream=0, translator=specialist, translation_review=balanced for specialist else off, semantic_processing=null, style=natural, glossary=null, ass_layout=auto, ass_max_lanes=3 (2 or 3), formats=[srt,ass]. Translation task uses internal SRT; exports independently selected. ExportPlan fields destination, artifacts, save_remote_media=false. Artifact kinds source_transcript, recording_contract, refined_contract, translated_contract, raw_source_transcript, refined_source_transcript, final_english, subtitle_metadata, presentation_observations, srt, ass. Not all CLI or host settings are browser options. Source/evidence ordinary defaults inherited from child CLI.
 
 One Uvicorn worker, ThreadPoolExecutor(max_workers=1), atomic file-backed state, subprocess progress, bounded logs and cancellable process group. Availability status is not inference or quality proof. Exports are collision-safe/idempotent copies with independent per-artifact receipts; preserve internal results if export fails. See [Studio architecture](gui/ARCHITECTURE.md), [outputs](gui/STUDIO_OUTPUTS.md) and [frontend](../web/README.md).
 
@@ -441,9 +435,7 @@ One Uvicorn worker, ThreadPoolExecutor(max_workers=1), atomic file-backed state,
 | Setting | Scope |
 |---|---|
 | NEMOVOX_MODEL_RESOURCES | Version-1 registry path, explicit CLI file wins |
-| TEXT_BASE_URL, TEXT_MODEL | Generic built-in text_local only |
-| api_key_env | Named credential environment variable for generic resource |
-| NEMOVOX_LIFECYCLE_CONFIG | Version-1 generic service settings |
+| NEMOVOX_LIFECYCLE_CONFIG | Version-1 empty service mapping; owned transient sessions only |
 | NEMOVOX_LIFECYCLE_LOCK | Existing common stage lease |
 | NEMOVOX_CLI_PYTHON | Actual child CLI interpreter; project .venv if present else server interpreter |
 | NEMOVOX_STUDIO_JOBS | Default project outputs/studio/jobs |
@@ -460,13 +452,12 @@ These raw dataclass defaults are for implementation planning, not additional pub
 
 | Class | Fields / raw defaults |
 |---|---|
-| SubtitlePipelineConfig | Source/target/audio, refinement/translation/review/subtitles, formats/stem/sidecar/overwrite, resume and per-stage resume, re_render_only, validation_overlay_path, source_quality, review_evidence, visual_max_frames, visual_thinking_budget |
-| TranslationReviewConfig | profile=off, natural, en, context 5/4, batch 12, generic endpoint/model/fingerprint/api_key, timeout 180, cap 4096, schema true, temperature 0, low effort, openai_chat wire, thinking_budget=None, bilingual/160000, evidence budget 3, semantic_processing. Managed selected route overrides wire to ninfer_messages, effort xhigh, budget 2048, minimum cap 8192 and timeout 600. |
-| TranslationConfig | generic openai_chat/natural/en, context 6/4, batch 6, allow_adjacent_regrouping=true, connected_hypotheses=false, generic endpoint/model/fingerprint/credential, timeout 180, cap 8192, temperature 0, schema true, low effort. Ordinary selected pipeline chooses specialist and conditional joint hypotheses; generic fields do not override selected worker settings. |
-| RefinementConfig | generic balanced, context 6/4, batch 6, audio_verification=false, endpoint/model/fingerprint/credential, timeout 180, cap 8192, temperature 0, schema true, low effort. Ordinary pipeline off; a field does not authorize unsupported native rewriting. |
+| SubtitlePipelineConfig | Source/target/audio, translation/review/subtitles, formats/stem/sidecar/overwrite, resume and per-stage resume, re_render_only, validation_overlay_path, source_quality, review_evidence, visual_max_frames, visual_thinking_budget |
+| TranslationReviewConfig | profile=off, natural, en, context 5/4, batch 12, native binding identity, timeout 180, cap 4096, schema true, temperature 0, xhigh, ninfer_messages, thinking_budget=2048, bilingual/160000, evidence budget 3, semantic_processing. Managed selected route admits minimum cap 8192 and timeout 600. |
+| TranslationConfig | specialist/natural/en; deterministic none bypass; connected_hypotheses=false, resource fingerprint. Ordinary selected pipeline admits conditional joint hypotheses. |
 | GlossaryConfig | characters, terms, notes, translation_examples |
 | SubtitleConfig | Section 8.2 |
-| ModelResource, OwnedService, StudioConfig | Sections 7 and 9.3 |
+| ModelResource, StudioConfig | Sections 7 and 9.3 |
 
 Code-level design surfaces include MOSS capacity and grammar, source-recovery thresholds, connected nomination, context/advisory projection, proposal/comparator findings and evidence admission, native ownership and capacity, deterministic display partition/overlap. They require source/test changes where no admitted public setting exists. Do not treat invariant checks as optimization knobs.
 
@@ -490,7 +481,7 @@ Metrics must distinguish physical attempts, accepted responses, selected allocat
 
 ## 11. Qualification and planning
 
-The current accepted operational route is the #67 NInfer transition at 054831f4610cd2080c4039530d3658fab74537a9, with #70 delivery/Studio subsequently accepted at a82103d8b38616b556eb6049073f96ccbf55c69c. See [#67 final acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263) and [#70 final acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677). The transition was engineering-qualified and strategically accepted with explicit empirical residuals; independent multilingual superiority/noninferiority and binary-to-source build provenance remain unestablished. The original structured D failure is preserved. [#68](https://github.com/fvanevski/nemovox/issues/68#issuecomment-7526581374) and [#69](https://github.com/fvanevski/nemovox/issues/69#issuecomment-7531113976) completed scoped research with nonpromotion/deferred residuals; cache and ordinary review budgets remain unchanged. Historical #62 Basalt results (including the failed strict replacement screen and zero natural cache reuse in 38 requests) are dated evidence, not the active baseline. Refresh actual runtime and configuration for future qualification.
+The current accepted operational route is the #67 NInfer transition at 054831f4610cd2080c4039530d3658fab74537a9, with #70 delivery/Studio accepted at a82103d8b38616b556eb6049073f96ccbf55c69c and #73 accepted at 4a0cb3e29b98a7026b0119148230a75d9397e28c. See [#67 final acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263) and [#70 final acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677). The transition was engineering-qualified and strategically accepted with explicit empirical residuals; independent multilingual superiority/noninferiority and binary-to-source build provenance remain unestablished. The original structured D failure is preserved. [#68](https://github.com/fvanevski/nemovox/issues/68#issuecomment-7526581374) and [#69](https://github.com/fvanevski/nemovox/issues/69#issuecomment-7531113976) completed scoped research with nonpromotion/deferred residuals; cache and ordinary review budgets remain unchanged. Historical #62 Basalt results (including the failed strict replacement screen and zero natural cache reuse in 38 requests) are dated evidence, not the active baseline. Refresh actual runtime and configuration for future qualification.
 
 | Mechanism | Disposition |
 |---|---|
@@ -499,14 +490,14 @@ The current accepted operational route is the #67 NInfer transition at 054831f46
 | Semantic interpretation, adjudication, conditioning, projection, meaning contrast, explicit envelopes and preservation | Engineering-qualified opt-in; marginal benefit and default promotion not established |
 | Budget-limited comparison | Current bounded policy; positive incremental benefit unestablished |
 | Separation | Research-only |
-| Generic text/refinement | Explicit independent roles, never review fallback |
+| Generic text/refinement | Retired in #76 candidate; no unqualified alternate translator or source rewrite |
 | Hy graph diagnostic and NInfer parameter alternatives | Development controls, not other qualified defaults |
 | Auto ASS / deterministic display / offline rerender | #70 accepted deployed controls; combined 16 CPS / 1.4 s treatment nonpromoted, 18 CPS / 1.2 s retained |
-| Narrative situation models and staged candidate discrimination (#73) | Scoped integration-qualified candidate: ordinary native policy revised, optional stages default off; pending independent PR review and operational acceptance. No representative quality or default-superiority claim; historical cost failures retained. See §6.3 and the current issue. |
+| Narrative situation models and staged candidate discrimination (#73) | Accepted deployed, ordinary native policy revised, optional stages default off. Historical cost failures and explicit external-export evidence residual retained. No representative superiority or default promotion. |
 
 For future plans identify earliest demonstrated failure: missed evidence, primary MT, proposal elicitation, comparative discrimination, selection, context binding, protocol or display. Freeze case/owner and settings, matched alternatives and source observations as applicable; predefine material criteria, cost/stop bounds and novel independent validation. Preserve negative results. Distinguish capability, elicitation, integration and default-quality promotion.
 
-Current planning follows the live roadmap and active issue, not a stale list of preliminary tasks. #65 foundation, #67 strategic NInfer integration, #68 cache research, #69 budget research and #70 Studio/delivery are completed within their accepted scopes. Do not reopen them to repeat qualification. #73 investigates narrative situation models and candidate discrimination (§6.3). Later conditional selection-policy/readability and upstream residual work should localize actual material failures and guardrail collateral costs; require prospective controls and appropriate independent assessment, not automatic follow-on issues. Revisit deferred cache, budget or evidence hypotheses only on discriminating new observations. Keep accepted baseline and negative results; avoid witness-specific patches and unknown-replay workarounds. Documentation of current behavior must remain distinct from prospective design.
+Current planning follows the live roadmap and active issue, not a stale list of preliminary tasks. #65 foundation, #67 strategic NInfer integration, #68 cache research, #69 budget research and #70 Studio/delivery are completed within their accepted scopes. Do not reopen them to repeat qualification. #73 completed scoped operational acceptance (§6.3). #76 is the remaining mandatory resource consolidation package; deployment and closure require separate acceptance. Later conditional selection-policy/readability and upstream residual work should localize actual material failures and guardrail collateral costs; require prospective controls and appropriate independent assessment, not automatic follow-on issues. Revisit deferred cache, budget or evidence hypotheses only on discriminating new observations. Keep accepted baseline and negative results; avoid witness-specific patches and unknown-replay workarounds. Documentation of current behavior must remain distinct from prospective design.
 
 ## 12. Operating and historical documentation
 

@@ -17,7 +17,8 @@ class ReviewClient:
 
     def complete(self, **kwargs):
         self.calls += 1
-        return {"choices": [{"message": {"content": json.dumps({"reviews": self.reviews})}}]}
+        payload = {"reviews": self.reviews} if self.calls == 1 else {"decisions": [{"utterance_id": "u-neg", "choice": "proposal", "reason": "fixture"}]}
+        return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(payload)}}]}
 
 
 def _review(text, source, primary):
@@ -26,7 +27,7 @@ def _review(text, source, primary):
         "source_start": 1.0, "source_end": 3.0, "speaker_id": "SPK_A",
     }
     client = ReviewClient([{
-        "utterance_id": "u-neg", "changed": True,
+        "utterance_id": "u-neg",
         "corrected_text": text, "reason": "review candidate",
     }])
     out, summary = review_translated_utterances(

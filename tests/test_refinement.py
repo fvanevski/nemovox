@@ -143,140 +143,16 @@ def test_evaluate_refinement_measures_fix_and_false_correction() -> None:
     assert prop.status == "proposed_only"
 
 
-def test_batched_text_refinement_profiles_screening_and_resume(tmp_path: Path) -> None:
-    from nvidia_transcribe.refinement import (
-        GlossaryConfig,
-        RefinementConfig,
-        load_glossary,
-        refine_utterances_with_text_model,
-        screen_refinement_edit,
-    )
-
-    gl_yaml = tmp_path / "series.yaml"
-    gl_yaml.write_text("characters:\n  - Esteban\n  - Tao\nterms:\n  - Grand Condor\n", encoding="utf-8")
-    gl = load_glossary(gl_yaml)
-    assert "Esteban" in gl.characters
-    assert "Grand Condor" in gl.terms
-
-    # Screen rejects empty replacement, repetition loop, and wrong-language translation leak
-    assert screen_refinement_edit(original_text="Bonjour", refined_text="", profile="balanced", source_language="fr") == (False, "empty_replacement")
-    assert screen_refinement_edit(
-        original_text="跳下垂直净空。",
-        refined_text="Jump down vertical clearance.",
-        profile="balanced",
-        source_language="zh",
-    ) == (False, "wrong_language_lost_cjk")
-    assert screen_refinement_edit(
-        original_text="Salut les amis.",
-        refined_text="You are going to the market with the friends that were there.",
-        profile="balanced",
-        source_language="fr",
-    ) == (False, "wrong_language_english_leak")
-    # Expressive permits substantial non-English repair cleanly without artificial edit-distance block
-    assert screen_refinement_edit(
-        original_text="Tincio, Carlos, Diego, Zia et Tato.",
-        refined_text="Le seizième siècle, Esteban, Zia et Tao découvrent les cités.",
-        profile="expressive",
-        source_language="fr",
-    )[0] is True
-
-    utts = [
-        {"id": "utt-0", "speaker_id": "SPK_00", "source_text": "Tato, viens voir le Grand Confort !"},
-        {"id": "utt-1", "speaker_id": "SPK_01", "source_text": "Pas maintenant, Estebane."},
-    ]
-
-    # Profile "off" makes zero client calls and retains raw_source_text == refined_text
-    off_out, off_meta = refine_utterances_with_text_model(
-        utts, source_language="fr", config=RefinementConfig(profile="off"), glossary=gl, text_client=object()
-    )
-    assert off_meta["changed_count"] == 0
-    assert off_out[0]["refined_text"] == utts[0]["source_text"]
-
-    class _StubRefClient:
-        def __init__(self) -> None:
-            self.calls = 0
-
-        def complete(self, *, messages, **kwargs):
-            self.calls += 1
-            return {
-                "choices": [
-                    {
-                        "message": {
-                            "content": json.dumps(
-                                {
-                                    "corrections": [
-                                        {
-                                            "utterance_id": "utt-0",
-                                            "original_text": utts[0]["source_text"],
-                                            "refined_text": "Tao, viens voir le Grand Condor !",
-                                            "changed": True,
-                                            "edit_type": "glossary_name",
-                                            "rationale": "Tao & Grand Condor",
-                                            "confidence": 0.94,
-                                        },
-                                        {
-                                            "utterance_id": "utt-0",  # duplicate ignored safely
-                                            "original_text": "bad",
-                                            "refined_text": "duplicate should ignore",
-                                            "changed": True,
-                                            "edit_type": "dup",
-                                            "rationale": "dup",
-                                            "confidence": 0.1,
-                                        },
-                                        {
-                                            "utterance_id": "utt-1",
-                                            "original_text": utts[1]["source_text"],
-                                            "refined_text": "Pas maintenant, Esteban.",
-                                            "changed": True,
-                                            "edit_type": "character_name",
-                                            "rationale": "glossary name",
-                                            "confidence": 0.96,
-                                        },
-                                    ]
-                                }
-                            )
-                        }
-                    }
-                ]
-            }
-
-    stub = _StubRefClient()
-    ckpt = tmp_path / "ref.ckpt.json"
-    out_bal, meta_bal = refine_utterances_with_text_model(
-        utts,
-        source_language="fr",
-        config=RefinementConfig(profile="balanced", batch_size=4),
-        glossary=gl,
-        text_client=stub,
-        checkpoint_path=ckpt,
-    )
-    assert stub.calls == 1
-    assert meta_bal["changed_count"] == 2
-    assert out_bal[0]["raw_source_text"] == utts[0]["source_text"]
-    assert out_bal[0]["refined_text"] == "Tao, viens voir le Grand Condor !"
-    assert out_bal[1]["refined_text"] == "Pas maintenant, Esteban."
-
-    # Resuming same profile + glossary makes 0 additional API calls
-    out_resumed, _ = refine_utterances_with_text_model(
-        utts,
-        source_language="fr",
-        config=RefinementConfig(profile="balanced", batch_size=4),
-        glossary=gl,
-        text_client=stub,
-        checkpoint_path=ckpt,
-        resume=True,
-    )
-    assert stub.calls == 1
-    assert out_resumed[1]["refined_text"] == "Pas maintenant, Esteban."
-
-
-def test_retired_refinement_backend_is_rejected_before_inference():
-    import pytest
-    from nvidia_transcribe.refinement import RefinementConfig, refine_utterances_with_text_model
-
-    with pytest.raises(ValueError, match="Unsupported refinement backend"):
-        refine_utterances_with_text_model(
-            [{"id": "u", "source_text": "Bonjour"}], source_language="fr",
-            config=RefinementConfig(backend="swiftu", profile="balanced"),
-            text_client=object(),
-        )
+def test_preservation_is_inference_free_and_keeps_source_identity():
+    from nvidia_transcribe.refinement import preserve_source_utterances
+    rows = [{"id": "u1", "source_text": "Bonjour", "raw_source_text": "Bonjour",
+             "refined_text": "ancienne hypothèse", "speaker_id": "A", "source_start": 1.0,
+             "source_end": 2.0, "source_unit_ids": ["a"]}]
+    out, report = preserve_source_utterances(rows)
+    assert out[0]["refined_text"] == "Bonjour"
+    assert out[0]["refinement_applied"] is False
+    assert out[0]["source_unit_ids"] == ["a"]
+    assert out[0]["speaker_id"] == "A"
+    assert (out[0]["source_start"], out[0]["source_end"]) == (1.0, 2.0)
+    assert rows[0]["refined_text"] == "ancienne hypothèse"
+    assert report == {"backend": "off", "profile": "off", "total_utterances": 1, "changed_count": 0}

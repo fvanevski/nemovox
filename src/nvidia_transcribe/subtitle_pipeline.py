@@ -18,14 +18,13 @@ from nvidia_transcribe.source_assessment import assess_native_dialogue
 from nvidia_transcribe.speech_activity import assess_recording_activity
 from nvidia_transcribe.refinement import (
     GlossaryConfig,
-    RefinementConfig,
     load_glossary,
-    refine_utterances_with_text_model,
+    preserve_source_utterances,
 )
 from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
 from nvidia_transcribe.translation import (
     TranslationConfig,
-    DEDICATED_TRANSLATION_BACKENDS,
+    DEDICATED_TRANSLATION_BACKENDS, VALID_TRANSLATION_BACKENDS,
     is_english_source_to_english,
     translate_utterances,
 )
@@ -39,7 +38,6 @@ class SubtitlePipelineConfig:
     source_language: str | None = None
     target_language: str = "en"
     audio_stream_index: int = 0
-    refinement: RefinementConfig = RefinementConfig(backend="off", profile="off")
     translation: TranslationConfig = TranslationConfig(backend="specialist")
     translation_review: TranslationReviewConfig | None = None
     subtitles: SubtitleConfig = SubtitleConfig()
@@ -48,7 +46,6 @@ class SubtitlePipelineConfig:
     sidecar_dir: str | None = None
     overwrite_sidecar: bool = False
     resume: bool = True
-    resume_refinement: bool = True
     resume_translation: bool = True
     resume_translation_review: bool = True
     re_render_only: bool = False
@@ -238,6 +235,8 @@ def generate_subtitles(
     """
     t0 = time.perf_counter()
     cfg = config or SubtitlePipelineConfig()
+    if cfg.translation.backend not in VALID_TRANSLATION_BACKENDS:
+        raise ValueError("Unsupported translation backend")
     out_dir = Path(output_dir)
     translated_path = out_dir / "translated.contract.json"
     pending_path = out_dir / "translation.incomplete.json"
@@ -272,8 +271,6 @@ def generate_subtitles(
     source_recovery_enabled = (native_source and cfg.source_quality != "off"
                                and media_path is not None and configured(lifecycle_resources))
     if native_source:
-        if cfg.refinement.profile != "off":
-            raise ValueError("Native dialogue preserves observed source wording; text-only source rewriting is unsupported")
         if retained_contract is not None:
             if retained_contract.get("source_interpretation") is not None:
                 raise ValueError("Use the original native recording contract for source recovery; use offline rerender for selected translated output")
@@ -325,26 +322,18 @@ def generate_subtitles(
                 "status": status, "detail": detail,
             }, ensure_ascii=False))
 
-    def _text_stage(role: str):
-        if role=="translation_review" and cfg.translation_review.profile=="off":
-            return nullcontext(text_client)
+    def _review_stage():
+        if cfg.translation_review.profile == "off":
+            return nullcontext(None)
         if lifecycle is None or text_client is not None or not lifecycle_resources:
             return nullcontext(text_client)
-        resource = lifecycle_resources.get(role)
+        resource = lifecycle_resources.get("translation_review")
         if resource is None:
-            return nullcontext(text_client)
-        stage_config = {
-            "source_refinement": cfg.refinement,
-            "text_translation": cfg.translation,
-            "translation_review": cfg.translation_review,
-        }[role]
-        return managed_text_client(
-            lifecycle, resource,
-            timeout_s=stage_config.timeout_s,
-            reasoning_effort=stage_config.reasoning_effort,
-            **({"wire_protocol": stage_config.wire_protocol}
-               if role == "translation_review" and stage_config.wire_protocol != "openai_chat" else {}),
-        )
+            raise ValueError("Review requires configured Qwen4 resource")
+        return managed_text_client(lifecycle, resource,
+            timeout_s=cfg.translation_review.timeout_s,
+            reasoning_effort=cfg.translation_review.reasoning_effort,
+            wire_protocol=cfg.translation_review.wire_protocol)
 
     from nvidia_transcribe.presentation import admit_observations, observe_media, verify_media_source
     from nvidia_transcribe.caption_context import merge_frame_observations
@@ -480,23 +469,9 @@ def generate_subtitles(
                 raise ValueError("Selected specialist review requires the exact owned Qwen4 binding")
         raw_utterances = list(contract.get("utterances") or [])
 
-        # The ordinary path preserves the ASR transcript unchanged. The
-        # compatibility contract still includes refined_text=source_text,
-        # but this fast copy requires no text-model invocation.
-        if cfg.refinement.profile == "off" or cfg.refinement.backend == "off":
-            _log("Stage 2/4: Preserving raw ASR transcript (source correction disabled)")
-        else:
-            _log(f"Stage 2/4: Explicit legacy source correction (profile={cfg.refinement.profile})")
-        with _text_stage("source_refinement") as stage_client:
-            refined_utts, ref_summary = refine_utterances_with_text_model(
-                raw_utterances,
-                source_language=src_lang,
-                config=cfg.refinement,
-                glossary=gl,
-                text_client=stage_client,
-                checkpoint_path=out_dir / "refinement.checkpoint.json",
-                resume=cfg.resume_refinement,
-            )
+        # Preserve the established source projection without a text model.
+        _log("Stage 2/4: Preserving raw ASR transcript")
+        refined_utts, ref_summary = preserve_source_utterances(raw_utterances)
         refined_contract = {
             **contract,
             "utterances": refined_utts,
@@ -517,21 +492,17 @@ def generate_subtitles(
             native_source and cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS
             and cfg.translation_review.profile != "off"
             and cfg.translation_review.wire_protocol == "ninfer_messages"))
-        with (nullcontext(None) if cfg.translation.backend=="specialist" else _text_stage("text_translation")) as stage_client:
-            translated_utts, trans_summary = translate_utterances(
-                translation_input,
-                source_language=src_lang,
-                config=primary_config,
-                glossary=gl,
-                text_client=stage_client,
-                lifecycle=lifecycle,
-                **({"specialist_resources":lifecycle_resources} if cfg.translation.backend=="specialist" else {}),
-                checkpoint_path=out_dir / "translation.checkpoint.json",
-                resume=cfg.resume_translation,
-            )
-        # Legacy text backends can retain source text after request/ID
-        # failures without aborting rendering. Preserve that recovery, but
-        # do not present degraded primary translation as a successful stage.
+        translated_utts, trans_summary = translate_utterances(
+            translation_input,
+            source_language=src_lang,
+            config=primary_config,
+            glossary=gl,
+            lifecycle=lifecycle,
+            **({"specialist_resources":lifecycle_resources} if cfg.translation.backend=="specialist" else {}),
+            checkpoint_path=out_dir / "translation.checkpoint.json",
+            resume=cfg.resume_translation,
+        )
+        # Report the actual specialist or source-preserving result.
         translation_errors = trans_summary.get("errors") or []
         translation_skipped = (
             cfg.translation.backend == "none" or
@@ -562,7 +533,7 @@ def generate_subtitles(
             from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
             translated_utts=bind_review_uncertainty(translated_utts,contract.get("source_quality"))
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
-            with _text_stage("translation_review") as stage_client:
+            with _review_stage() as stage_client:
                 evidence_provider = None
                 if (native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
                         and cfg.translation_review.max_evidence_requests_per_batch > 0

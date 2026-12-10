@@ -38,9 +38,9 @@ def _cfg(**kw):
 
 def test_accepts_supported_correction_only_and_preserves_identity():
     client = FakeClient({"reviews": [
-        {"utterance_id": "u0", "changed": True, "corrected_text": "Hello, Esteban.", "reason": "Source name"},
-        {"utterance_id": "u1", "changed": False, "corrected_text": "Hi!", "reason": "No change"},
-    ]})
+        {"utterance_id": "u0", "corrected_text": "Hello, Esteban.", "reason": "Source name"},
+        {"utterance_id": "u1", "corrected_text": "Hi!", "reason": "No change"},
+    ]}, {"decisions": [{"utterance_id": "u0", "choice": "proposal", "reason": "Source name"}]})
     original = _utts()
     result, summary = review_translated_utterances(
         original, source_language="fr", config=_cfg(),
@@ -55,33 +55,30 @@ def test_accepts_supported_correction_only_and_preserves_identity():
     assert "Esteban" in client.calls[0]["messages"][1]["content"]
 
 
-def test_missing_or_duplicate_review_ids_preserve_primary_translation():
-    client = FakeClient({"reviews": [
-        {"utterance_id": "u0", "changed": True, "corrected_text": "invented", "reason": "none"},
-    ]})
-    result, summary = review_translated_utterances(_utts(), source_language="fr",
-                                                     config=_cfg(), text_client=client)
+@pytest.mark.parametrize("bad", [
+    {"reviews": [{"utterance_id": "u0", "corrected_text": "invented", "reason": "none"}]},
+    {"reviews": [{"utterance_id": "u0", "corrected_text": "", "reason": "delete"},
+                 {"utterance_id": "u1", "corrected_text": "Hi!", "reason": "none"}]},
+    {"reviews": [{"utterance_id": "u0", "corrected_text": "invented", "reason": "none", "changed": True},
+                 {"utterance_id": "u1", "corrected_text": "Hi!", "reason": "none"}]},
+    {"reviews": [{"utterance_id": "u0", "corrected_text": "invented", "reason": "none"},
+                 {"utterance_id": "u0", "corrected_text": "Hi!", "reason": "none"}]},
+])
+def test_invalid_native_proposal_and_recovery_preserve_primary(bad):
+    client = FakeClient(bad, {"reviews": {}})
+    out, summary = review_translated_utterances(_utts(), source_language="fr",
+        config=_cfg(), text_client=client)
+    assert len(client.calls) == 2
     assert summary["changed"] == 0 and summary["errors"]
-    assert [x["translated_text"] for x in result] == ["Hello, Estban.", "Hi!"]
-    assert all(x["translation_review_status"] == "review_error_preserved_machine_translation" for x in result)
-
-
-def test_invalid_edits_and_flag_contradictions_fail_closed():
-    client = FakeClient({"reviews": [
-        {"utterance_id": "u0", "changed": True, "corrected_text": "", "reason": "delete"},
-        {"utterance_id": "u1", "changed": True, "corrected_text": "Hi!", "reason": "mismatch"},
-    ]})
-    result, summary = review_translated_utterances(_utts(), source_language="fr",
-                                                     config=_cfg(), text_client=client)
-    assert len(summary["errors"]) == 2 and summary["changed"] == 0
-    assert all(x["translation_review_status"] == "review_invalid_preserved_machine_translation" for x in result)
+    assert [x["translated_text"] for x in out] == ["Hello, Estban.", "Hi!"]
+    assert all(x["translation_review_status"] == "review_error_preserved_machine_translation" for x in out)
 
 
 def test_review_cache_is_bound_to_model_style_glossary_and_machine_translation(tmp_path):
     cache = tmp_path / "review.json"
     unchanged = {"reviews": [
-        {"utterance_id": "u0", "changed": False, "corrected_text": "Hello, Estban.", "reason": "fine"},
-        {"utterance_id": "u1", "changed": False, "corrected_text": "Hi!", "reason": "fine"},
+        {"utterance_id": "u0", "corrected_text": "Hello, Estban.", "reason": "fine"},
+        {"utterance_id": "u1", "corrected_text": "Hi!", "reason": "fine"},
     ]}
     client = FakeClient(unchanged, unchanged, unchanged, unchanged)
     for cfg, gl in [
@@ -97,8 +94,8 @@ def test_review_cache_is_bound_to_model_style_glossary_and_machine_translation(t
     altered = _utts()
     altered[0]["translated_text"] = "Different."
     client.responses.append({"reviews": [
-        {"utterance_id": "u0", "changed": False, "corrected_text": "Different.", "reason": "fine"},
-        {"utterance_id": "u1", "changed": False, "corrected_text": "Hi!", "reason": "fine"},
+        {"utterance_id": "u0", "corrected_text": "Different.", "reason": "fine"},
+        {"utterance_id": "u1", "corrected_text": "Hi!", "reason": "fine"},
     ]})
     review_translated_utterances(altered, source_language="fr", config=_cfg(),
                                   text_client=client, checkpoint_path=cache)
@@ -120,7 +117,7 @@ def test_programmatic_postedit_rejects_legacy_primary_translator(tmp_path):
         translation=TranslationConfig(backend="openai_chat"),
         translation_review=TranslationReviewConfig(profile="balanced"),
     )
-    with pytest.raises(ValueError, match="requires dedicated primary translation"):
+    with pytest.raises(ValueError, match="Unsupported translation backend"):
         generate_subtitles(recording_contract_path=tmp_path / "not-needed",
                            output_dir=tmp_path / "new-output", config=config)
     assert not (tmp_path / "new-output").exists()
@@ -223,13 +220,12 @@ def test_reviewer_uses_original_asr_and_uncorrected_english_neighbors_not_legacy
     assert [u["source_text"] for u in targets] == [
         "Bonjour, Esteban.", "Salut!",
     ]
-    assert [u["machine_translation"] for u in targets] == ["Hello, Estban.", "Hi!"]
+    assert all("machine_translation" not in u for u in targets)
     assert "Invented altered source-language hypothesis" not in client.calls[0]["messages"][1]["content"]
     assert "Another invented hypothesis" not in client.calls[0]["messages"][1]["content"]
     instructions = client.calls[0]["messages"][0]["content"]
-    assert "Only edit TARGET translated English cues" in instructions
-    assert "NOT a fresh translation request" in instructions
-    assert "Stylistic preferences alone do not justify edits" in instructions
+    assert "Interpret and translate" in instructions
+    assert "Do not" in instructions or "do not" in instructions
 
 
 def test_english_source_skips_specialist_worker_and_text_review(tmp_path, monkeypatch):
@@ -683,7 +679,7 @@ def test_rereview_preserves_original_mt_and_bound_context():
            "uncertainty":"","sha256":"a"*64,"requested_seek_s":1.5}
     row["semantic_context"]=accepted_row_context(row,[],[frame])
     client=FakeClient({"reviews":[{"utterance_id":"u","corrected_text":"Nadia returns.",
-                                   "changed":False,"reason":"Keep"}]})
+                                   "reason":"Keep"}]})
     out,report=review_translated_utterances([row],source_language="fr",config=_cfg(),text_client=client)
     payload=json.loads(client.calls[0]["messages"][1]["content"])
     assert payload["target_utterances"][0]["accepted_source_context"]==row["semantic_context"]
