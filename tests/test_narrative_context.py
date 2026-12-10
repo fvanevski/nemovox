@@ -164,6 +164,14 @@ def test_canonical_optional_paths_and_replay(tmp_path,mode,reconcile,smooth):
     assert replay==out and rep["api_calls"]==0 and len(client.calls)+len(catalog.calls)==calls
     assert path.read_bytes()==before
 
+def test_smoothing_without_checkpoint_rejects_before_any_model_call():
+    client = Model(lambda *_: pytest.fail("checkpoint admission must precede inference"))
+    controls = SemanticProcessingConfig(staged_selection=True, continuity_smoothing=True)
+    with pytest.raises(ValueError, match="Continuity smoothing requires a durable review checkpoint"):
+        run(rows(), client, cfg=config(semantic_processing=controls))
+    assert not client.calls
+
+
 def test_smoothing_invalid_and_neighbor_dependency():
     payload={"owned":{"s01":{"members":["a"]},"s02":{"members":["b"]}},
              "context":[{"id":"a"},{"id":"b"}]}

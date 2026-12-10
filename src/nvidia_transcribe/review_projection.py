@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema
 
@@ -134,6 +134,17 @@ def replay_comparisons(contract, checkpoint):
                     raise ValueError("Final preserved translation mismatch")
             else:
                 raise ValueError("Unknown final comparison disposition")
+            if changed and decision.get("selection_policy") == preferred_selection.POLICY:
+                if decision.get("selection_status") == "unresolved_preserved_primary":
+                    if final_status != preferred_selection.UNRESOLVED_STATUS:
+                        raise ValueError("Missing explicit unresolved preference disposition")
+                elif decision["choice"] == "proposal" and final_status != "corrected":
+                    reasons = {reason for guard in preferred_selection.POST_GUARDS
+                               if (reason := preferred_selection.unresolved_guard_reason(
+                                   decision, guard)) is not None}
+                    if reasons and (final_status != preferred_selection.UNRESOLVED_STATUS
+                                    or actual.get("translation_review_rejection_reason") not in reasons):
+                        raise ValueError("Unadmitted primary fallback lacks unresolved disposition")
             if len(members) > 1 and changed:
                 passage = item.get("passage_review")
                 if (not isinstance(passage, dict) or passage.get("target_ids") != members

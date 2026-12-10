@@ -21,7 +21,7 @@ from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaw
 from nvidia_transcribe.refinement import GlossaryConfig, OpenAIChatTextClient
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
@@ -1262,6 +1262,8 @@ def review_translated_utterances(
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
     ckpt = Path(checkpoint_path) if checkpoint_path else None
+    if semantic.continuity_smoothing and ckpt is None:
+        raise ValueError("Continuity smoothing requires a durable review checkpoint")
     # The same managed client serves proposals, comparisons and inherited
     # visual acquisition. Check a durable native intent before admitting
     # progress, even on a fresh-translation flag or after a runtime update.
@@ -2078,7 +2080,7 @@ def review_translated_utterances(
                     out[i]["translation_review_passage"]=passage
                 if comparison["choice"] == "original":
                     out[i]["translation_review_status"] = (
-                        "review_unresolved_preference_preserved_machine_translation"
+                        preferred_selection.UNRESOLVED_STATUS
                         if comparison.get("selection_status") == "unresolved_preserved_primary"
                         else "review_rejected_comparative_preserved_machine_translation")
                     comparative_rejections += 1
@@ -2220,10 +2222,21 @@ def review_translated_utterances(
                         out[i]["translation_review_status"]="review_rejected_dependent_passage_preserved_machine_translation"
                         dependent_rejections+=1
                     changed_count-=1
+    # A mandatory guard may reject a preferred proposal after comparison.
+    # Preserve primary as the safe delivery fallback, but do not represent an
+    # explicitly vetoed or unassessed primary as a newly admitted alternative.
+    if native_review and semantic.staged_selection:
+        for i, row in enumerate(out):
+            if all_ids[i] not in selected:
+                continue
+            reason = preferred_selection.unresolved_guard_reason(
+                row.get("translation_comparative_review") or {},
+                row.get("translation_review_status"))
+            if reason is not None:
+                row["translation_review_status"] = preferred_selection.UNRESOLVED_STATUS
+                row["translation_review_rejection_reason"] = reason
     smoothing_report=None
     if native_review and semantic.continuity_smoothing:
-        if ckpt is None:
-            raise ValueError("Continuity smoothing requires a durable review checkpoint")
         if errors or deferred_comparison_ids or supplementary_proposal_errors or blocked_reason:
             smoothing_report={"status":"blocked_incomplete_review"}
         else:

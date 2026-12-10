@@ -10,6 +10,12 @@ import json
 from nvidia_transcribe.semantic_processing import unique_object
 
 POLICY = "preferred"
+UNRESOLVED_STATUS = "review_unresolved_preference_preserved_machine_translation"
+POST_GUARDS = (
+    "review_rejected_direction_grammar_preserved_machine_translation",
+    "review_rejected_dependent_passage_preserved_machine_translation",
+    "review_rejected_interpretation_policy_preserved_machine_translation",
+)
 CANDIDATES = ("original","proposal")
 VETO_KINDS = ("material_source_contradiction","unsupported_specificity",
               "continuity_mismatch","malformed_allocation")
@@ -149,6 +155,19 @@ def decode(reply,aliases,payload):
         except ValueError:
             continue
     return result
+
+
+def unresolved_guard_reason(decision, guard_status):
+    """Primary preservation after an active guard is not a fresh admission."""
+    if (guard_status not in POST_GUARDS
+            or decision.get("selection_policy") != POLICY
+            or decision.get("choice") != "proposal"
+            or "original" in decision.get("eligible_fallbacks", ())):
+        return None
+    primary = ("vetoed" if any(v.get("candidate") == "original"
+                               for v in decision.get("vetoes", ()))
+               else "unassessed")
+    return f"{guard_status}:unresolved_primary_{primary}"
 
 
 def validate_receipt(item):

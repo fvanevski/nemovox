@@ -251,6 +251,80 @@ def test_atomic_native_final_direction_guard_rolls_back_complete_allocation():
     cu.validate_selected_units(out, require_complete=True)
 
 
+@pytest.mark.parametrize("primary_admission", ["vetoed", "unassessed", "eligible"])
+def test_staged_guard_preserves_primary_without_inventing_eligibility(tmp_path, primary_admission):
+    from nvidia_transcribe.preferred_selection import UNRESOLVED_STATUS
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    from nvidia_transcribe.review_projection import replay_comparisons
+
+    rows = attach([row(0, "Il a mis le cap", 1, 2, "He headed"),
+                   row(1, "vers l'ouest.", 2.1, 3, "west."),
+                   row(2, "Elle attend.", 6, 7, "She waits.", speaker="S02")])
+    original = deepcopy(rows)
+    proposals = dict(zip([r["id"] for r in rows],
+                         ["He headed straight for", "west!", "She is waiting."]))
+
+    class PreferenceReview(Review):
+        def complete(self, *, messages, **kwargs):
+            response = super().complete(messages=messages, **kwargs)
+            payload = self.calls[-1]
+            if "target_utterances" not in payload:
+                decisions = {}
+                for block in owned_blocks(payload):
+                    decision = {"preferred": "proposal", "fallbacks": [], "vetoes": []}
+                    if block["atomic"]:
+                        if primary_admission == "eligible":
+                            decision["fallbacks"] = ["original"]
+                        elif primary_admission == "vetoed":
+                            decision["vetoes"] = [{"candidate": "original",
+                                "kind": "material_source_contradiction",
+                                "basis": "Authored contradictory comparator fixture",
+                                "source_ids": [rows[0]["id"]]}]
+                    decisions[block["key"]] = decision
+                response["choices"][0]["message"]["content"] = json.dumps({"decisions": decisions})
+            return response
+
+    controls = SemanticProcessingConfig(staged_selection=True, continuity_smoothing=True)
+    cfg = config(semantic_processing=controls)
+    checkpoint = tmp_path / "review.json"
+    client = PreferenceReview(proposals)
+    out, report = review(rows, client, cfg=cfg, language="fr", checkpoint_path=checkpoint)
+    guard = "review_rejected_direction_grammar_preserved_machine_translation"
+    assert report["status"] == "completed" and not report["errors"]
+    assert report["changed"] == 1 and report["direction_grammar_rejections"] == 2
+    assert [r["translated_text"] for r in out] == ["He headed", "west.", "She is waiting."]
+    assert report["continuity_smoothing"]["status"] == "no_eligible_fallback"
+    assert len(client.calls) == 2
+    for r in out[:2]:
+        decision = r["translation_comparative_review"]
+        assert decision["choice"] == "proposal"
+        assert ("original" in decision["eligible_fallbacks"]) == (primary_admission == "eligible")
+        assert r["translation_unit"]["selection"] == "independent"
+        if primary_admission == "eligible":
+            assert r["translation_review_status"] == guard
+            assert "translation_review_rejection_reason" not in r
+        else:
+            assert r["translation_review_status"] == UNRESOLVED_STATUS
+            assert r["translation_review_rejection_reason"] == f"{guard}:unresolved_primary_{primary_admission}"
+    assert out[2]["translation_review_status"] == "corrected"
+    assert rows == original
+    assert [cu.observation(r) for r in out] == [cu.observation(r) for r in original]
+    cu.validate_selected_units(out, require_complete=True)
+    before = checkpoint.read_bytes()
+    contract = {"utterances": out, "source_language": "fr", "translation_review": report}
+    assert replay_comparisons(contract, json.loads(before))["decision_count"] == 2
+    again, summary = review(rows, client, cfg=cfg, language="fr", checkpoint_path=checkpoint)
+    assert again == out and summary["api_calls"] == 0 and len(client.calls) == 2
+    assert checkpoint.read_bytes() == before
+    if primary_admission != "eligible":
+        tampered = deepcopy(contract)
+        for r in tampered["utterances"][:2]:
+            r["translation_review_status"] = guard
+            r.pop("translation_review_rejection_reason")
+        with pytest.raises(ValueError, match="Unadmitted primary fallback lacks unresolved disposition"):
+            replay_comparisons(tampered, json.loads(before))
+
+
 def test_candidate_is_indivisible_at_batch_and_selective_boundaries():
     rows = attach([row(0, "他说", 1, 2, "He said."),
                    row(1, "向西走", 2.1, 3, "Go west.")])
