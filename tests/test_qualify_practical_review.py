@@ -56,3 +56,38 @@ def test_exposure_inventory_fails_closed_before_admission(monkeypatch):
     inv["exposure_inventory_complete"]=False
     with pytest.raises(ValueError,match="Unestablished"):
         q.select(inv)
+
+def test_runtime_rolling_admission_and_frozen_comparison(tmp_path):
+    from test_qwen4_rolling import installation
+    resource,binary,checkpoint,config=installation(tmp_path)
+    old=q.Qwen4Snapshot.observe(resource)
+    binary.write_bytes(b"new-engine")
+    current=q.observe_runtime(resource,tmp_path/"runtime-observation.json")
+    assert current["identity"]!=old.identity
+    assert q.read(tmp_path/"runtime-observation.json")["changed_components"]==[]
+    actual=q.Qwen4Snapshot.observe(resource)
+    client=SimpleNamespace(execution_fingerprint=actual.identity,execution_receipt=actual.receipt())
+    q.require_campaign_runtime(client,current)
+    checkpoint.write_bytes(b"new-checkpoint")
+    changed=q.Qwen4Snapshot.observe(resource)
+    client=SimpleNamespace(execution_fingerprint=changed.identity,execution_receipt=changed.receipt())
+    with pytest.raises(ValueError,match="Frozen campaign runtime drift"):
+        q.require_campaign_runtime(client,current)
+
+
+def test_runtime_observations_localize_valid_pre_freeze_change(tmp_path,monkeypatch):
+    from test_qwen4_rolling import installation
+    resource,binary,checkpoint,config=installation(tmp_path)
+    original=q.Qwen4Snapshot.observe
+    calls=[]
+    def observe(resource):
+        if calls:
+            binary.write_bytes(b"new-engine")
+        calls.append(True)
+        return original(resource)
+    monkeypatch.setattr(q.Qwen4Snapshot,"observe",observe)
+    current=q.observe_runtime(resource,tmp_path/"runtime-observation.json")
+    evidence=q.read(tmp_path/"runtime-observation.json")
+    assert evidence["changed_components"]==["identity","files"]
+    assert current==evidence["observations"][1]
+    assert evidence["selected_identity"]==current["identity"]

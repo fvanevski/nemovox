@@ -13,6 +13,7 @@ import time
 from nvidia_transcribe import connected_units, practical_context
 from nvidia_transcribe.delivery_validation import render_inventory
 from nvidia_transcribe.model_resources import load_model_resources
+from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
 from nvidia_transcribe.recording_context import RecordingContext, digest
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_projection import replay_comparisons
@@ -25,9 +26,7 @@ from scripts.reference_qc import read, require, sha_file, write_new, is_sha
 from scripts.semantic_evidence import admit_source, mt_inventory
 
 SCHEMA = "nemovox-78-practical-qualification/v1"
-REGISTRY_SHA = "d252e78723987fb578efb3b7dc6d02747a3373c6b750684b66f3fe4cb2d56b47"
-RUNTIME = "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598"
-BINDING = "5474733b116557ae10f4928466ada052d76d9266d507d157e6a8ea8d84b73a56"
+HISTORICAL_RUNTIME = "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598"
 ARM = {"reserved":12, "native_wall_s":240, "work_tokens":180000, "wall_s":360}
 TOTAL = {"reserved":72, "native_wall_s":900, "work_tokens":600000, "wall_s":1800}
 LANGUAGES = ("ja","zh","fr")
@@ -134,11 +133,51 @@ def select(inventory):
     return chosen,rejected
 
 
+def runtime_projection(snapshot):
+    """Path-free component commitments for diagnosing rolling observations."""
+    receipt=snapshot.receipt()
+    return {"identity":snapshot.identity,"binding":snapshot.binding,
+            "policy":receipt["policy"],"files":receipt["files"],
+            "path_sha256":{name:digest(obj.path) for name,obj in
+                (("engine",snapshot.engine),("config",snapshot.config),("checkpoint",snapshot.checkpoint))},
+            "cwd_sha256":digest(snapshot.cwd),"observed_source":snapshot.observed_source,
+            "declared_context_limit":snapshot.context_limit}
+
+
+def observe_runtime(resource, evidence_path):
+    """Admit the current valid installation; historical identity is diagnostic."""
+    first=Qwen4Snapshot.observe(resource)
+    first.check(source=True)
+    a=runtime_projection(first)
+    second=Qwen4Snapshot.observe(resource)
+    second.check(source=True)
+    b=runtime_projection(second)
+    write_new(evidence_path,{"historical_identity":HISTORICAL_RUNTIME,
+        "observations":[a,b],"changed_components":[k for k in a if a[k]!=b[k]],
+        "selected_identity":b["identity"]})
+    # Changes before scored-plan freeze are permitted. Every actual deferred
+    # client must match this prospectively frozen current execution identity.
+    return b
+
+
+def require_campaign_runtime(client, expected):
+    receipt=client.execution_receipt
+    require(client.execution_fingerprint==expected["identity"]
+            and receipt["identity"]==expected["identity"]
+            and receipt["binding"]==expected["binding"]
+            and receipt["files"]==expected["files"],
+            "Frozen campaign runtime drift")
+
+
 def prepare(args):
     source=admit_source(args.root,args.commit)
     inventory=stable_read(args.inventory,args.inventory_sha256)
     chosen,rejected=select(inventory)
-    result={"schema":SCHEMA,"source":source,"inventory_sha256":args.inventory_sha256,
+    require(is_sha(args.registry_sha256) and sha_file(args.registry)==args.registry_sha256,"Frozen registry drift")
+    resource=load_model_resources(args.registry).resolve("translation_review",require_local_paths=True)
+    runtime=observe_runtime(resource,Path(args.plan).with_name("runtime-observation.json"))
+    require(sha_file(args.registry)==args.registry_sha256,"Frozen registry drift")
+    result={"schema":SCHEMA,"registry_sha256":args.registry_sha256,"runtime":runtime,"source":source,"inventory_sha256":args.inventory_sha256,
             "exposure_sha256":digest(inventory["exposed"]),"specimens":chosen,
             "rejections":rejected,"arm_limits":ARM,"total_limits":TOTAL,
             "order":{x["language"]:["practical","ordinary"] if x["language"]=="zh"
@@ -231,7 +270,7 @@ def lifecycle_projection(receipts):
     return [{k:x.get(k) for k in fields} for x in receipts]
 
 
-def arm_run(root,item,contract,arm,resource,totals,started):
+def arm_run(root,item,contract,arm,resource,expected_runtime,totals,started):
     directory=private_dir(root/arm)
     rows=primary_rows(contract); targets=set(item["owners"])
     cfg=TranslationReviewConfig(profile="balanced",max_tokens=8192,
@@ -245,9 +284,12 @@ def arm_run(root,item,contract,arm,resource,totals,started):
     try:
         with managed_text_client(lifecycle,resource,timeout_s=180,
                                  reasoning_effort="xhigh") as client:
-            require(client.execution_fingerprint==RUNTIME,"Accepted runtime drift")
             identity=client.execution_fingerprint
             runtime=client.execution_receipt
+            write_new(directory/"runtime-admission.json",{"expected_identity":expected_runtime["identity"],
+                "identity":identity,"binding":runtime["binding"],"files":runtime["files"],
+                "observed_source":runtime["observed_source"]})
+            require_campaign_runtime(client,expected_runtime)
             budget=Budget(client,directory,totals,started)
             output,report=review_translated_utterances(deepcopy(rows),source_language=item["language"],
                 config=cfg,text_client=budget,checkpoint_path=ckpt,resume=False,
@@ -346,9 +388,11 @@ def run(args):
     chosen,rejected=select(inventory)
     require(chosen==plan["specimens"] and rejected==plan["rejections"]
             and plan["exposure_sha256"]==digest(inventory["exposed"]),"Frozen specimen drift")
-    require(sha_file(args.registry)==REGISTRY_SHA,"Accepted registry drift")
+    require(is_sha(plan.get("registry_sha256")) and sha_file(args.registry)==plan["registry_sha256"],"Frozen registry drift")
+    expected_runtime=plan["runtime"]
+    require(is_sha(expected_runtime.get("identity")),"Missing frozen runtime identity")
     resource=load_model_resources(args.registry).resolve("translation_review",require_local_paths=True)
-    require(resource.fingerprint()==BINDING,"Accepted review binding drift")
+    require(resource.fingerprint()==expected_runtime["binding"],"Frozen review binding drift")
     root=private_dir(args.output); started=time.monotonic()
     totals={"reserved":0,"native_wall_s":0.0,"work_tokens":0}
     all_results={}; blind={}; unblind={}
@@ -360,7 +404,9 @@ def run(args):
             outputs={}; evidence={}
             for arm in (["practical","ordinary"] if lang=="zh" else ["ordinary","practical"]):
                 require(time.monotonic()-started<TOTAL["wall_s"],"Campaign elapsed limit")
-                outputs[arm],evidence[arm]=arm_run(directory,item,contract,arm,resource,totals,started)
+                require(sha_file(args.registry)==plan["registry_sha256"],"Frozen registry drift")
+                outputs[arm],evidence[arm]=arm_run(directory,item,contract,arm,resource,expected_runtime,totals,started)
+                require(sha_file(args.registry)==plan["registry_sha256"],"Frozen registry drift")
             blind[lang],unblind[lang]=blind_case(item,contract,outputs)
             ordinary=evidence["ordinary"]; practical=evidence["practical"]
             require(ordinary["cost"]["native_wall_s"]>0 and ordinary["cost"]["work_tokens"]>0
@@ -391,7 +437,8 @@ def main():
         for option in ("root","commit","inventory","plan"):
             p.add_argument("--"+option,required=True)
         if name=="prepare":
-            p.add_argument("--inventory-sha256",required=True)
+            for option in ("inventory-sha256","registry","registry-sha256"):
+                p.add_argument("--"+option,required=True)
         else:
             for option in ("plan-sha256","registry","output"):
                 p.add_argument("--"+option,required=True)

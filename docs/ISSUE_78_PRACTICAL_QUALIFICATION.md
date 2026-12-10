@@ -1,75 +1,22 @@
 # Issue 78: prospective integrated practical-review qualification
 
-This is one bounded production-path comparison, not a benchmark, mechanism ablation or default promotion. Baseline: accepted #73/#76, main 1bc9628dd40206ab68d3373ee86da080c0530d6a. Compare ordinary native review with practical preferred selection/raw-source exposure on the same exact retained source and specialist primary/connected-candidate MT. Both arms use identical proposal controls, context limits and text-only evidence acquisition policy. Each generates its own actual proposal; this is an integrated comparison, not a fixed-pool causal attribution. No new ASR or MT within either scored arm, visual/acoustic review acquisition, external reference, new resource or production job. The operator-authorized, one-recording input-preparation exception below precedes the scored plan. Preserve prior narrative and cost findings at original identities.
+This is one bounded production-path comparison, not a benchmark, mechanism ablation or default promotion. Baseline: accepted #73/#76, main 1bc9628dd40206ab68d3373ee86da080c0530d6a. Compare ordinary native review with practical preferred selection/raw-source exposure on the same exact retained source and specialist primary/connected-candidate MT. Both arms use identical proposal controls, context limits and text-only evidence acquisition policy. Each generates its own actual proposal; this is an integrated comparison, not a fixed-pool causal attribution. No new ASR or MT within either scored arm, visual/acoustic review acquisition, external reference, new resource or production job. The operator-authorized, bounded two-language input preparation below precedes the scored plan. Preserve prior narrative and cost findings at original identities.
 
 ## Freeze before generation
 
-One natural original recording per JA and ZH, plus FR if a suitable existing independent retained contract is available. Inventory retained jobs first; recover exact missing original bytes, with the single JA input-preparation exception below only if recovery cannot yield an admitted JA. Authenticate actual media, parent lineage, immutable source/MT contract and checkpoint using existing canonical validators. Exclude previously exposed #73 and other prior development media/parent identities (including crops of them), same parent duplicates, unknown derivations and applied overlays. Host attests exposure-search scope, sources, completeness within scope and each original lineage evidence; unknown exposure/lineage is not independent. Use deterministic digest ordering and center-nearest complete timed window of 6–12 consecutive native occurrences, tie by larger window then earlier index; no target-English or prior-review selection. Preserve the entire recording as context, review only the frozen window. Required JA/ZH unavailable -> BLOCKED before inference. FR availability decided before execution. No replacement or rescoring after outcomes.
+One natural original recording per JA and ZH, plus FR if a suitable existing independent retained contract is available. Reuse authenticated retained inventory and canonical admissible inputs; use bounded fresh preparation only for missing mandatory languages. Authenticate actual media, parent lineage, immutable source/MT contract and checkpoint using existing canonical validators. Exclude previously exposed #73 and other prior development media/parent identities (including crops of them), same parent duplicates, unknown derivations and applied overlays. Host attests exposure-search scope, sources, completeness within scope and each original lineage evidence; unknown exposure/lineage is not independent. Use deterministic digest ordering and center-nearest complete timed window of 6–12 consecutive native occurrences, tie by larger window then earlier index; no target-English or prior-review selection. Preserve the entire recording as context, review only the frozen window. Required JA/ZH unavailable -> BLOCKED before inference. FR availability decided before execution. No replacement or rescoring after outcomes.
 
-Freeze source commit, inventory hash, actual case/owner identities, exact retained inputs, candidate/control order, limits and assessment rubric. Candidate code uses ordinary controls unchanged for control, practical explicit opt-in for treatment. JA/FR ordinary first, ZH practical first; no random or favorable retry. Equal settings: balanced, natural English, bilingual 160000 UTF-8 context bytes, 5/4 neighbors, batch 12, proposal 2048/comparison 1024 thinking xhigh, initial completion cap 8192, existing native recovery semantics, evidence requests zero, no catalog or smoothing. Time cost includes model startup/release; report native generation separately. Accepted registry/runtime binding mandatory; drift blocks, not license to upgrade or substitute.
+Freeze source commit, inventory hash, actual case/owner identities, exact retained inputs, candidate/control order, limits and assessment rubric. Candidate code uses ordinary controls unchanged for control, practical explicit opt-in for treatment. JA/FR ordinary first, ZH practical first; no random or favorable retry. Equal settings: balanced, natural English, bilingual 160000 UTF-8 context bytes, 5/4 neighbors, batch 12, proposal 2048/comparison 1024 thinking xhigh, initial completion cap 8192, existing native recovery semantics, evidence requests zero, no catalog or smoothing. Time cost includes model startup/release; report native generation separately. Use the actual operator-managed canonical registry. Freeze its digest and the currently admitted Qwen4 execution identity before scoring; a valid rolling model/runtime update or configured relocation before freeze is allowed. Every scored arm must use the same frozen identity. Mid-campaign drift blocks; no installation, substitution or retry.
 
-## Authorized pre-comparison Japanese input exception (2026-12-10)
+## Authorized bounded pre-comparison input preparation (2026-12-10)
 
-The blocked handback (screened archive SHA256 f1c439647d4d9a9598c68530bdbf959d64a5ac717917dfd6480de2d7efa85e77)
-found four missing JA originals, no independent admitted JA, one provisional ZH
-and no suitable retained FR. No scored calls occurred. Operator authorization
-allows recovery of those originals and preparation of exactly one previously
-unexposed original JA recording if recovery fails. This is an input-availability
-amendment before any scored outcomes, not a changed scored gate.
+Two screened blocked archives (SHA256 f1c439647d4d9a9598c68530bdbf959d64a5ac717917dfd6480de2d7efa85e77 and 714a7c3b1dc747603935a24c7307940f4b52c4a0ea1c7986917570c4ecbd9d26) establish zero ASR/MT preparations and zero scored calls. The four JA historical fixtures are missing and have legacy Riva MT; the available ZH original likewise has legacy Riva MT. The retained specialist ZH crop is exposed. (The exact second archive digest is recorded in the handoff.) No further recovery campaign. Reuse authenticated inventories; preserve failures.
 
-Reauthenticate the existing private evidence and known exposure inventory,
-including the four missing JA records. Read the retained source path, media
-identity, original-parent lineage, actual MT checkpoint and contract before
-searching. Look only at the recorded path and bounded known relocation or
-backup paths; no broad library scan. Recovery means finding byte-identical
-original media at an existing readable path, not restoring a production file
-or rekeying any contract. Require full digest, original lineage and the
-same canonical admission as all retained inputs. Reject crops, transcodes,
-duplicates, unknown lineage, exposed originals and unresolved digest prefixes
-as proof. Do not redo ASR/MT for a recovered retained input.
+Operator authorizes at most one fresh independent original per missing mandatory language, two total, before any scored outcomes. Prefer already canonically admitted retained originals. For ZH first consider the exact original ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd (job 41a6a738cd654e1ebd93d79181153ab0), only if independent original lineage is established. Its historical Riva source/MT is not an input to fresh preparation. If it is ineligible, select one other independent original. For JA select one previously unexposed original; no reopening the four disqualified fixtures. For each missing language use at most eight specifically identified accessible files including the nominated ZH original, prefer a designated eligible original otherwise ascending full digest. Freeze both selections before either acquisition. Verify language/stream, full digest, independence and original lineage without target English or outcome inspection. Exclude all known exposed parents, crops, transcodes, unknown lineage and duplicate parents; prior prefixes are exclusions only. No downloads or broad searches. The explicitly nominated ZH original is the only exception to excluding other retained fallback parents, never to exposure or lineage checks. FR optional retained only.
 
-Before any new preparation, fully admit the existing ZH candidate (and FR
-only if already available in the inspected retained scope). If ZH cannot be
-admitted, stop without spending JA inference. If a recovered JA qualifies,
-use the original deterministic digest ordering and skip new preparation.
-Otherwise select one original JA recording from a bounded list of at most
-eight already accessible, specifically identified local media files. Prefer
-an operator-designated file; otherwise select by ascending full SHA256 from
-metadata/lineage-admissible originals. Select without examining target
-English, reference subtitles or inference outcomes. Inspect only provenance,
-media metadata and language/stream identity. No downloads, new dataset,
-exposed derivatives, or replacements after any ASR/MT attempt. Unknown
-lineage or unavailable independent material -> BLOCKED. Record recovery
-and selection evidence hashes and full known retained/exposed parent
-identities, including missing ones where recoverable. Preserve the actual
-inventory and selection before dispatch.
+Use the preparation helper with one prospectively frozen list, exactly one entry per missing mandatory language; preflight both before reservation. Prepare ZH then JA, one whole-recording canonical MOSS native stage per original, <=1800 s original duration, <=600 occurrences, timed window before MT. One Hy-MT3 primary batch with connected hypotheses enabled and at most one production objective-failure-only PLaMo fallback per recording. Existing MOSS 3600 s and specialist 18000 s worker timeouts remain authoritative. No Qwen inference, optional source recovery, source rewriting or production jobs. Original canonical admission and selected-window requirements unchanged. Per-recording preparation elapsed bound 3600 s, total 7200 s; stop before dispatch of a later stage on exhausted budget and preserve overshoot without killing or repeating unknown native work. Failure after reservation stops campaign; no substitution, retry, new root or further recording. Freeze actual source, primary/connected MT, checkpoint and receipts before review. Separate preparation expenditure from scored cost.
 
-The preparation helper invokes canonical MOSS native recording once, at
-most 1800 s original duration, with the native worker's existing
-length-scaled generation budget and timeout. Use the accepted unchanged
-MOSS binding, no optional source-recovery inference, no source rewriting.
-At most 600 native occurrences; require a timed window before MT. One
-canonical Hy-MT3 batch with connected hypotheses enabled, plus at most
-the production objective-failure-only PLaMo batch. The CLI review-off path
-suppresses connected hypotheses, so use the existing stage APIs rather than
-running the English reviewer or changing production. No Qwen inference
-during preparation. Freeze exact source/primary/connected MT and native
-receipts before scoring. Validate through the original admit_baseline_contract,
-mt_inventory and window admission; no special relaxed validator. The
-preparation admission/observed elapsed bound is 3600 s, including asset
-checks within actual stage execution; stop before a later stage when
-exhausted and preserve overshoot. Do not kill or retry an unknown owned
-native request; the existing MOSS worker (3600 s) and specialist owned
-worker (18000 s) execution timeouts remain authoritative. Record actual
-work, native token usage, MT batches, time and owned release separately
-from both scored arms. Failure after reservation -> stop, no second
-recording or regeneration.
-
-This exception does not amend the 6–12 occurrence selection, JA/ZH
-requirement, optional FR, controls, independent assessment, review ceilings,
-cost ratios, or stopping/acceptance criteria. No preparation time/tokens
-are silently included in either matched arm or hidden from total campaign
-cost; report the separate preparation cost and scored comparison cost.
+The current configured Qwen4 installation is rolling, not pinned to a historical digest. At scored-plan freeze, observe two valid read-only snapshots and retain path-free identity components and their differences. The latest valid observation binds the plan; a different historical or earlier valid identity is not a failure. Preserve canonical role, owned endpoint, config/model/checkpoint, vision, DFlash2 and lifecycle checks. Every actual deferred review client must match the frozen execution fingerprint and receipt before acquisition; preserve mismatching observation and stop before its inference. Do not update the installation, change configuration, substitute a model or allow mixed-runtime comparison. Historical discrepancy cause remains unknown unless component evidence supports it. No changes to the scored acceptance or cost boundaries.
 
 ## Cost and stop
 
