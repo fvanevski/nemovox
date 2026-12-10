@@ -305,6 +305,12 @@ class Options(RenderOptions):
     @model_validator(mode="before")
     @classmethod
     def default_review_for_backend(cls, values):
+        if isinstance(values, dict):
+            retired = {"refinement", "text_url", "text_model", "refinement_resource",
+                       "translation_resource", "translation_review_resource",
+                       "visual_inspection_resource", "api_key"} & values.keys()
+            if retired:
+                raise ValueError(f"Retired reasoning options: {sorted(retired)}")
         if isinstance(values,dict) and values.get("condense_high_cps"):
             raise ValueError("Extra subtitle condensation has been removed")
         if isinstance(values,dict) and "translation_review" not in values:
@@ -1098,7 +1104,29 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
     def submit(request: JobRequest) -> dict:
         if request.task != "transcription" and request.options.translator == "none":
             raise HTTPException(422, "Select a translation backend for this task.")
-        if request.task == "transcription":
+
+        if (request.task != "transcription" and request.options.translation_review != "off"
+                and request.options.translator != "specialist"):
+            raise HTTPException(422, "English post-edit requires dedicated translation.")
+        if request.options.glossary:
+            glossary = Path(request.options.glossary).resolve()
+            if not _within(glossary, (PROJECT / "configs" / "glossaries",)) or not glossary.is_file():
+                raise HTTPException(422, "Glossary must exist in configs/glossaries.")
+        if request.source.kind == "url":
+            try:
+                _remote_url(request.source.value)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            source = None
+        else:
+            source = Path(request.source.value).expanduser().resolve()
+            roots = settings.media_roots + (settings.upload_root.resolve(),)
+            if not source.is_file() or not _within(source, roots):
+                raise HTTPException(403, "Selected media is outside allowed local roots.")
+            if request.source.kind == "contract":
+                if source.name != "recording.contract.json":
+                    raise HTTPException(422, "Select a recording.contract.json.")
+                if request.task == "transcription":
                     try:
                         _read_transcription_contract(source)
                     except ValueError as exc:
