@@ -90,8 +90,9 @@ def admitted(item):
     return contract, receipt
 
 
-def select(inventory):
-    """Use one original recording per language, sorted solely by frozen identity."""
+def select_available(inventory):
+    """Read-only admission of each available language, including pre-preparation."""
+
     require(inventory.get("schema")==SCHEMA and inventory.get("exposure_inventory_complete") is True,
             "Unestablished exposure inventory")
     exposures=inventory["exposed"]
@@ -122,8 +123,14 @@ def select(inventory):
                 "indices":indices,"owners":[connected_units.uid(contract["utterances"][i]) for i in indices],
                 "mt_receipt_sha256":digest(receipt)})
             break
-        if lang in ("ja","zh"):
-            require(any(x["language"]==lang for x in chosen), "Required independent "+lang+" unavailable")
+    return chosen,rejected
+
+
+def select(inventory):
+    """Scored-plan admission always requires both independent JA and ZH."""
+    chosen,rejected=select_available(inventory)
+    for lang in ("ja","zh"):
+        require(any(x["language"]==lang for x in chosen), "Required independent "+lang+" unavailable")
     return chosen,rejected
 
 
