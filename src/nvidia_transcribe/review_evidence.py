@@ -93,6 +93,10 @@ class ReviewEvidenceProvider:
         self.path = Path(media_path) if media_path is not None else None
         self.contract = contract
         self.lifecycle = lifecycle
+        if visual_resource is not None and (review_resource is None
+                or review_resource.adapter != "ninfer_qwen4" or visual_resource.adapter != "ninfer_qwen4"
+                or review_resource.fingerprint() != visual_resource.fingerprint()):
+            raise ResourceLifecycleError("visual_resource_binding_mismatch", "Vision must share the configured review resource")
         self.review_resource = review_resource
         self.visual_resource = visual_resource
         self.acoustic_resource = acoustic_resource

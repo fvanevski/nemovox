@@ -248,7 +248,7 @@ def test_visual_role_inherits_or_is_explicit(tmp_path):
     doc["resources"]["vision"] = {"adapter": "openai_chat",
         "endpoint": "http://127.0.0.1:9999/v1", "model": "vision"}
     path.write_text(json.dumps(doc))
-    with pytest.raises(ResourceConfigError, match="cannot use"):
+    with pytest.raises(ResourceConfigError, match="unknown adapter"):
         load_model_resources(path, environ={})
 
 
@@ -303,45 +303,16 @@ def test_shared_vision_submits_frame_hashes_without_switch(tmp_path,monkeypatch)
     assert p.collect(rows[0]["id"],request)==result and len(captured)==1
 
 
-def test_distinct_visual_resource_releases_review_before_acquisition(tmp_path,monkeypatch):
-    from contextlib import contextmanager
-    from nvidia_transcribe import review_evidence
+def test_distinct_visual_resource_is_rejected_before_acquisition():
     from nvidia_transcribe.model_resources import ModelResource
-    media=tmp_path/"media.mkv"
-    media.write_bytes(b"test media")
-    rows=[row(0,"甲","A",start=1,end=2)]
-    review=load_model_resources(environ={}).resolve("translation_review")
-    vision=ModelResource(name="vision",adapter="openai_chat",
-                         endpoint="http://127.0.0.1:9999/v1",model="vision")
-    events=[]
-    class Review:
-        def close(self):
-            events.append("review_released")
-        def complete(self,**kw):
-            raise AssertionError("distinct visual resource must not call review")
-    class Vision:
-        def complete(self,**kw):
-            events.append("vision_request")
-            return reply({"observations":[{"frame_ids":["frame-1"],
-                          "category":"environment","description":"A cup","interpretation":"","uncertainty":""}],"visible_text":[]})
-    @contextmanager
-    def managed(manager,resource,**kw):
-        assert resource==vision and kw["wire_protocol"]=="ninfer_messages"
-        events.append("vision_acquired")
-        yield Vision()
-        events.append("vision_released")
-    monkeypatch.setattr(review_evidence,"managed_text_client",managed)
-    monkeypatch.setattr(review_evidence,"visual_stream_index",lambda path, **kw: 0)
-    monkeypatch.setattr(review_evidence.subprocess,"run",
-        lambda *a,**k: SimpleNamespace(stdout=b"\xff\xd8\xfftest-frame"))
-    p=ReviewEvidenceProvider(media_path=media,contract={"utterances":rows,
-        "source":{"content_sha256":hashlib.sha256(media.read_bytes()).hexdigest()},
-        "native_dialogue":{"decoded_duration_s":10}},lifecycle=object(),
-        review_resource=review,visual_resource=vision,acoustic_resource=None,review_client=Review())
-    result=p.collect(rows[0]["id"],{"kind":"visual","reference_id":rows[0]["id"],
-        "question":"What is visible?"})
-    assert result["status"]=="observed"
-    assert events==["review_released","vision_acquired","vision_request","vision_released"]
+    from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+    review = load_model_resources(environ={}).resolve("translation_review")
+    vision = ModelResource(name="vision", adapter="openai_chat",
+                           endpoint="http://127.0.0.1:9999/v1", model="vision")
+    with pytest.raises(ResourceLifecycleError, match="Vision must share"):
+        ReviewEvidenceProvider(media_path=None, contract={"utterances": []},
+            lifecycle=None, review_resource=review, visual_resource=vision,
+            acoustic_resource=None, review_client=None)
 
 
 def test_acoustic_crop_preserves_observations_and_original_stream(tmp_path,monkeypatch):

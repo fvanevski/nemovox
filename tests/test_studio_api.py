@@ -26,6 +26,14 @@ def fake_media_probe(monkeypatch: pytest.MonkeyPatch):
     # Individual supervisor-wiring tests override the stub explicitly.
     monkeypatch.setattr(JobRunner, "_reconcile_idle_models",
                         staticmethod(lambda: None))
+    # Asset availability is a host boundary; the route still resolves the
+    # actual selected registry and validates language and request ownership.
+    from nvidia_transcribe.model_resources import load_model_resources
+    registry = load_model_resources(environ={})
+    class InstalledRegistry:
+        def resolve(self, role, **kwargs):
+            return registry.resolve(role)
+    monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: InstalledRegistry())
     # The existing Studio tests use synthetic files. Explicit media-probe tests
     # below independently exercise the real ffprobe parser and API validation.
     monkeypatch.setattr(
@@ -73,7 +81,7 @@ def test_job_submission_and_preview(client):
     response = c.post("/api/jobs", json={
         "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
         "task": "subtitles",
-        "options": {"source_language": "zh", "refinement": "off", "translator": "openai_chat"},
+        "options": {"source_language": "zh", "translator": "specialist", "translation_review": "off"},
     })
     assert response.status_code == 202, response.text
     job = response.json()
@@ -205,7 +213,7 @@ def test_interrupted_job_persistence_and_contract_media(tmp_path: Path, monkeypa
             assert c.get("/api/jobs/" + ("c" * 32)).json()["state"] == "complete"
             assert len(c.get("/api/jobs").json()) == 3
 
-            r1 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_ok)}, "task": "subtitles", "options": {"translator": "openai_chat"}})
+            r1 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_ok)}, "task": "subtitles", "options": {"translator": "specialist", "source_language": "en", "translation_review": "off"}})
             assert r1.status_code == 202
             j1 = r1.json()["id"]
             assert c.get(f"/api/jobs/{j1}/media").status_code == 200
@@ -216,7 +224,7 @@ def test_interrupted_job_persistence_and_contract_media(tmp_path: Path, monkeypa
             art_names = {x["name"] for x in c.get(f"/api/jobs/{j1}/artifacts").json()}
             assert {"transcript.txt", "recording.contract.json"}.issubset(art_names)
 
-            r2 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_bad)}, "task": "subtitles", "options": {"translator": "openai_chat"}})
+            r2 = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(contract_bad)}, "task": "subtitles", "options": {"translator": "specialist", "source_language": "en", "translation_review": "off"}})
             assert r2.status_code == 202
             assert c.get(f"/api/jobs/{r2.json()['id']}/media").status_code == 404
     finally:
@@ -568,34 +576,21 @@ def test_audio_stream_parser_uses_audio_only_indices(monkeypatch, tmp_path):
 
 
 
-def test_studio_rejects_generic_text_translation_with_specialist_only_review(client):
-    c, media, _secret, _settings = client
+@pytest.mark.parametrize("options", [
+    {"translator": "openai_chat", "translation_review": "balanced"},
+    {"translator": "openai_chat", "translation_review": "off"},
+    {"refinement": "balanced"}, {"refinement": "off"},
+    {"text_url": "http://localhost:9999/v1"}, {"text_model": "foreign"},
+    {"translation_review_resource": "foreign"}, {"visual_inspection_resource": "foreign"},
+])
+def test_studio_rejects_retired_reasoning_options(client, options):
+    c, media, _, settings = client
     response = c.post("/api/jobs", json={
         "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
-        "task": "subtitles", "options": {
-            "translator": "openai_chat", "translation_review": "balanced",
-        },
+        "task": "subtitles", "options": options,
     })
     assert response.status_code == 422
-
-
-
-def test_studio_keeps_source_asr_uncorrected(client):
-    from nvidia_transcribe.studio_api import Options
-    c, media, _secret, _settings = client
-    assert Options().refinement == "off"
-    payload = {
-        "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
-        "task": "subtitles",
-        "options": {"translator": "openai_chat", "refinement": "balanced"},
-    }
-    result = c.post("/api/jobs", json=payload)
-    assert result.status_code == 422
-    assert "original ASR transcript" in result.json()["detail"]
-    payload["options"]["refinement"] = "off"
-    permitted = c.post("/api/jobs", json=payload)
-    assert permitted.status_code == 202
-
+    assert not list(settings.job_root.glob("*/job.json"))
 
 
 def test_adaptive_layout_defaults_and_retired_condensation_rejection(client):
@@ -608,7 +603,7 @@ def test_adaptive_layout_defaults_and_retired_condensation_rejection(client):
         Options(condense_high_cps=True)
     c, media, _secret, settings = client
     request = {"source":{"kind":"contract","value":str(media/"recording.contract.json")},
-               "task":"subtitles","options":{"translator":"openai_chat"}}
+               "task":"subtitles","options":{"translator":"specialist","source_language":"en","translation_review":"off"}}
     assert JobRequest.model_validate(request).options.ass_layout == "auto"
     response = c.post("/api/jobs",json=request)
     assert response.status_code == 202, response.text
@@ -642,7 +637,7 @@ def test_preview_preserves_srt_fallback_without_complete_ass_event_identity(clie
     c, media, _secret, settings = client
     response = c.post("/api/jobs", json={
         "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
-        "task": "subtitles", "options": {"translator": "openai_chat"},
+        "task": "subtitles", "options": {"translator": "specialist", "source_language": "en", "translation_review": "off"},
     })
     assert response.status_code == 202, response.text
     job_id = response.json()["id"]
@@ -676,7 +671,7 @@ def test_preview_and_artifacts_follow_latest_render_not_stale_files(client, form
     c, media, _secret, settings = client
     response = c.post("/api/jobs", json={
         "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
-        "task": "subtitles", "options": {"translator": "openai_chat"},
+        "task": "subtitles", "options": {"translator": "specialist", "source_language": "en", "translation_review": "off"},
     })
     assert response.status_code == 202, response.text
     job_id = response.json()["id"]
@@ -824,13 +819,14 @@ def test_normal_api_defaults_match_cli_and_preserve_explicit_backend_choice():
     defaults=Options()
     assert (defaults.translator,defaults.translation_review)==("specialist","balanced")
     assert defaults.source_language == "auto"
-    assert defaults.refinement == "off" and defaults.ass_layout == "auto"
+    assert "refinement" not in defaults.model_dump() and defaults.ass_layout == "auto"
     assert not {"chunk_policy","chunk_seconds","context_seconds","alignment_fallback","speaker_embeddings","asr_mode"}.intersection(defaults.model_dump())
-    assert Options(translator="openai_chat").translation_review=="off"
+    assert Options(translator="none").translation_review=="off"
     from pydantic import ValidationError
     with pytest.raises(ValidationError):
         Options(translator="swiftu")
-    assert Options(translator="openai_chat",translation_review="balanced").translation_review=="balanced"
+    with pytest.raises(ValidationError):
+        Options(translator="openai_chat",translation_review="balanced")
     assert Options(translation_review="off").translation_review=="off"
 
 def test_new_media_requires_explicit_language(client):
