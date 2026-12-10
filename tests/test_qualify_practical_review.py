@@ -6,16 +6,26 @@ import pytest
 from scripts import qualify_practical_review as q
 
 
-def test_window_uses_center_complete_groups(monkeypatch):
-    rows=[{"source_start":i,"source_end":i+0.5} for i in range(18)]
-    groups=[[i,i+1] for i in range(0,18,2)]
+@pytest.mark.parametrize("length,missing,expected", [
+    # Ten occurrences can be exactly centered; twelve cannot. Distance
+    # precedes length under the frozen protocol.
+    (18, None, list(range(4,14))),
+    # Equal-center windows of lengths 8 and 12: prefer the larger.
+    (16, None, list(range(2,14))),
+    # The invalid group excludes the center. Equal-distance six-row
+    # windows on either side: prefer the earlier one.
+    (18, 8, list(range(2,8))),
+])
+def test_window_uses_center_complete_groups(monkeypatch, length, missing, expected):
+    rows=[{"source_start":i,"source_end":i+0.5} for i in range(length)]
+    groups=[[i,i+1] for i in range(0,length,2)]
     monkeypatch.setattr(q.connected_units,"groups",lambda _:groups)
+    if missing is not None:
+        rows[missing]["source_start"]=None
     selected=q.window(rows)
-    assert len(selected)==12 and selected==list(range(2,14))
+    assert selected==expected
+    assert 6<=len(selected)<=12 and missing not in selected
     assert all(not set(g).intersection(selected) or set(g)<=set(selected) for g in groups)
-    rows[8]["source_start"]=None
-    selected=q.window(rows)
-    assert 8 not in selected and len(selected)>=6
 
 
 def test_budget_reserves_before_dispatch_and_latches_failure(tmp_path):
