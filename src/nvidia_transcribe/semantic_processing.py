@@ -114,7 +114,7 @@ class SemanticProcessingConfig:
             ("meaning_policy", ("standard", "meaning_contrast")),
             ("context_mode", (None, "english", "bilingual")),
             ("narrative_context", ("off", "global", "progressive")),
-            ("comparison_context", ("recording", "local", "source")),
+            ("comparison_context", ("recording", "local", "source", "practical")),
         ):
             _require(getattr(self, name) in choices, f"Unsupported {name}")
         _integer(self.hypotheses, 1, 2, "hypotheses")
@@ -141,6 +141,10 @@ class SemanticProcessingConfig:
         if self.adjudication == "off":
             _require(self.uncertainty_policy == "advisory" and self.adjudication_inference is None,
                      "Adjudication-dependent controls require source_supported adjudication")
+        _require(self.comparison_context != "practical" or self.staged_selection,
+                 "Practical source context requires preferred selection")
+        _require(self.comparison_context != "practical" or self.narrative_context == "off",
+                 "Practical raw-source context is an alternative to narrative catalog exposure")
         _require(not self.continuity_smoothing or self.staged_selection,
                  "Continuity smoothing requires explicit staged selection eligibility")
         _require(self.narrative_context == "off" or self.comparison_context != "local",
@@ -149,7 +153,7 @@ class SemanticProcessingConfig:
                  "Narrative reconciliation requires progressive construction")
         _require(not (self.context_mode == "english" and
                       (self.interpretation == "source" or self.proposal_source_projection == "source_only"
-                       or self.narrative_context != "off" or self.comparison_context == "source")),
+                       or self.narrative_context != "off" or self.comparison_context in ("source", "practical"))),
                  "Source-only processing requires bilingual recording context")
 
     @classmethod
@@ -200,7 +204,7 @@ class SemanticProcessingConfig:
             _require(native, "Semantic controls require native source occurrence ownership")
         mode = self.context_mode or context_mode
         if (self.interpretation == "source" or self.proposal_source_projection == "source_only"
-                or self.narrative_context != "off" or self.comparison_context == "source"):
+                or self.narrative_context != "off" or self.comparison_context in ("source", "practical")):
             _require(mode != "english", "Source-only processing requires bilingual recording context")
 
     def interpretation_controls(self):

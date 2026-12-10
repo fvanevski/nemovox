@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema
 
@@ -50,6 +50,7 @@ def replay_comparisons(contract, checkpoint):
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
                 bound[uid].append((batch_key, record, ref))
     owners = {}
+    checked_practical = set()
     not_compared = []
     for uid, row in by_id.items():
         ref = row.get("translation_review_comparison_request_sha256")
@@ -64,6 +65,13 @@ def replay_comparisons(contract, checkpoint):
         if len(matches) != 1:
             raise ValueError("Missing or ambiguous final comparison binding")
         batch_key, record, ref = matches[0]
+        if semantic.get("comparison_context")=="practical" and batch_key not in checked_practical:
+            projection=practical_context.replay_plan(rows,record,report)
+            if projection is None:
+                raise ValueError("Missing practical comparison projection")
+            practical_context.validate_record(record,projection,
+                require_completed=report.get("status")=="completed")
+            checked_practical.add(batch_key)
         request = record["requests"].get(ref)
         if (not isinstance(request, dict)
                 or request["stage"] not in ("comparison", "comparison_recovery")
@@ -170,6 +178,9 @@ def replay_comparisons(contract, checkpoint):
             "reason": decision["reason"], "allocation": allocation,
             **({"preference":{k:v for k,v in decision.items() if k not in ("utterance_id","findings","reason")}}
                if decision.get("selection_policy")=="preferred" else {}),
+            **({"context_exposure":payload["practical_context"],
+                "initial_comparison_request_sha256":(record.get("practical_escalation") or {}).get("initial_refs",{}).get(owner)}
+               if semantic.get("comparison_context")=="practical" else {}),
             "native_diagnostics": request.get("diagnostics", {})}
     return {"schema": "nemovox-private-comparison-replay/v1",
             "decision_count": len(owners), "decisions": list(owners.values()),

@@ -858,7 +858,8 @@ def test_selected_studio_admission_and_language_boundary(client, monkeypatch):
     assert calls==[]
 
 
-def test_optional_narrative_json_reaches_child_cli_without_resource_substitution(client, monkeypatch):
+@pytest.mark.parametrize("practical", [False, True])
+def test_optional_narrative_json_reaches_child_cli_without_resource_substitution(client, monkeypatch, practical):
     from nvidia_transcribe.model_resources import load_model_resources
     from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
 
@@ -872,8 +873,9 @@ def test_optional_narrative_json_reaches_child_cli_without_resource_substitution
     monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: Registry())
     path = media / "recording.contract.json"
     path.write_text(json.dumps({"source_language": "fr", "utterances": []}), encoding="utf-8")
-    controls = {"version": 1, "narrative_context": "progressive", "narrative_reconcile": True,
-        "staged_selection": True, "comparison_context": "source", "continuity_smoothing": True}
+    controls = ({"version": 1, "staged_selection": True, "comparison_context": "practical"}
+        if practical else {"version": 1, "narrative_context": "progressive", "narrative_reconcile": True,
+            "staged_selection": True, "comparison_context": "source", "continuity_smoothing": True})
     request = {"source": {"kind": "contract", "value": str(path)}, "task": "subtitles",
                "options": {"source_language": "fr", "semantic_processing": controls}}
     bad = {**request, "options": {**request["options"], "semantic_processing":

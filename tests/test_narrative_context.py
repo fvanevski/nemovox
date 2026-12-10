@@ -164,7 +164,8 @@ def test_canonical_optional_paths_and_replay(tmp_path,mode,reconcile,smooth):
     assert replay==out and rep["api_calls"]==0 and len(client.calls)+len(catalog.calls)==calls
     assert path.read_bytes()==before
 
-def test_optional_catalog_through_canonical_pipeline_and_studio_replay(tmp_path, monkeypatch):
+@pytest.mark.parametrize("practical", [False, True])
+def test_optional_catalog_through_canonical_pipeline_and_studio_replay(tmp_path, monkeypatch, practical):
     from nvidia_transcribe.moss_recording import build_native_recording
     from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
     from nvidia_transcribe.translation import TranslationConfig
@@ -195,13 +196,18 @@ def test_optional_catalog_through_canonical_pipeline_and_studio_replay(tmp_path,
         return {"corrected_text": {a: "He said to", b: "go west."}[target["utterance_id"]]}
 
     def compare(payload, kwargs):
-        assert payload["narrative_context"]["coverage"] == "complete"
-        assert payload["recording_context"]["representation"] == "source"
+        if practical:
+            assert "narrative_context" not in payload and "recording_context" not in payload
+            assert payload["practical_context"]["route"] == "local_complete"
+        else:
+            assert payload["narrative_context"]["coverage"] == "complete"
+            assert payload["recording_context"]["representation"] == "source"
         return reply({"decisions": {block["key"]: {"preferred": "proposal",
             "fallbacks": [], "vetoes": []} for block in owned_blocks(payload)}})
 
-    controls = SemanticProcessingConfig(narrative_context="progressive", narrative_reconcile=True,
-        staged_selection=True, comparison_context="source", continuity_smoothing=True)
+    controls = (SemanticProcessingConfig(staged_selection=True, comparison_context="practical")
+        if practical else SemanticProcessingConfig(narrative_context="progressive", narrative_reconcile=True,
+            staged_selection=True, comparison_context="source", continuity_smoothing=True))
     cfg = SubtitlePipelineConfig(translation=TranslationConfig(backend="specialist"),
         translation_review=config(semantic_processing=controls), source_quality="off",
         review_evidence="off")
@@ -209,12 +215,15 @@ def test_optional_catalog_through_canonical_pipeline_and_studio_replay(tmp_path,
     outdir = tmp_path / "job"
     metadata = generate_subtitles(recording_contract_path=raw, output_dir=outdir,
                                   **pipeline_bindings(monkeypatch, client, cfg))
-    assert len(mt_calls) == 1 and len(catalog.calls) == 2 and len(client.calls) == 2
+    assert len(mt_calls) == 1 and len(catalog.calls) == (0 if practical else 2) and len(client.calls) == 2
     report = metadata["translation_review"]
     assert report["status"] == "completed" and report["changed"] == 2
     assert report["semantic_processing"] == controls.as_dict()
-    assert report["narrative_catalog"]["reconciliation_status"] == "reconciled"
-    assert report["continuity_smoothing"]["status"] == "no_eligible_fallback"
+    if practical:
+        assert "narrative_catalog" not in report and "continuity_smoothing" not in report
+    else:
+        assert report["narrative_catalog"]["reconciliation_status"] == "reconciled"
+        assert report["continuity_smoothing"]["status"] == "no_eligible_fallback"
     contract_path = outdir / "translated.contract.json"
     checkpoint_path = outdir / "translation-review.checkpoint.json"
     retained = contract_path.read_bytes()
@@ -223,6 +232,11 @@ def test_optional_catalog_through_canonical_pipeline_and_studio_replay(tmp_path,
     assert page["state"] == "validated" and page["decision_count"] == 1
     item, = page["items"]
     assert item["atomic"] and item["replayed_choice"] == "proposal"
+    if practical:
+        assert item["context_exposure"]["route"] == "local_complete"
+        assert item["initial_comparison_request_sha256"] is None
+    else:
+        assert "context_exposure" not in item
     assert [r["selected"] for r in item["allocation"]] == ["He said to", "go west."]
     outputs = {fmt: (outdir / f"clip.en.{fmt}").read_bytes() for fmt in ("srt", "ass")}
     again = generate_subtitles(output_dir=outdir, config=replace(cfg, re_render_only=True,
@@ -230,7 +244,7 @@ def test_optional_catalog_through_canonical_pipeline_and_studio_replay(tmp_path,
     assert again["cue_lineage"] == metadata["cue_lineage"]
     assert contract_path.read_bytes() == retained and checkpoint_path.read_bytes() == checkpoint
     assert all((outdir / f"clip.en.{fmt}").read_bytes() == raw for fmt, raw in outputs.items())
-    assert len(mt_calls) == 1 and len(catalog.calls) == 2 and len(client.calls) == 2
+    assert len(mt_calls) == 1 and len(catalog.calls) == (0 if practical else 2) and len(client.calls) == 2
 
 
 def test_smoothing_without_checkpoint_rejects_before_any_model_call():
