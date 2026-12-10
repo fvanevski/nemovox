@@ -167,3 +167,63 @@ def test_aggregate_elapsed_guard_prevents_reservation(tmp_path,monkeypatch):
         p.prepare_one(fallback(media),inventory(),"a"*64,tmp_path,"unused","b"*64,
                       __import__("time").monotonic()-p.MAX_TOTAL_PREPARATION_S,confirm_live=True)
     assert not (tmp_path/"preparation-intent.json").exists()
+
+def test_two_language_preparation_real_source_mt_admission(tmp_path,monkeypatch):
+    """Replace only external acquisition/readiness; retain real canonical projections."""
+    from dataclasses import replace
+    from nvidia_transcribe.model_resources import load_model_resources
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from specialist_fakes import install_mt, resources
+
+    root=tmp_path/"campaign";root.mkdir(mode=0o700)
+    registry=tmp_path/"registry.json";registry.write_text("{}")
+    manifest=tmp_path/"manifest.json";manifest.write_text("{}")
+    bindings=resources()
+    bindings["asr"]=load_model_resources(environ={}).resolve("asr")
+    for role in ("primary_translation","fallback_translation"):
+        bindings[role]=replace(bindings[role],manifest_path=str(manifest))
+    monkeypatch.setattr(p,"BINDINGS",{k:bindings[k].fingerprint() for k in p.BINDINGS})
+    monkeypatch.setattr(p,"MT_MANIFEST",sha_file(manifest))
+    monkeypatch.setattr(p,"resources_for_preparation",lambda *_:bindings)
+    monkeypatch.setattr(p,"probe_media",lambda *a,**k:SimpleNamespace(duration_s=12))
+    monkeypatch.setattr(p,"ModelLifecycle",lambda:SimpleNamespace(selected_stages=[]))
+    mt_calls=install_mt(monkeypatch,{})
+    seen=[]
+    texts={"zh":["我们","一起","去吧。","那是","我的","书。"],
+           "ja":["これは","私の","本です。","それは","彼の","物です。"]}
+    def moss(media,*,output_dir,resource,lifecycle,source_language,audio_stream_index,resume):
+        assert resource==bindings["asr"] and audio_stream_index==0 and resume is False
+        seen.append(source_language)
+        generation={"text":"".join(f"[{i}][S01]{txt}[{i+1}]"
+                                   for i,txt in enumerate(texts[source_language])),
+                    "generated_tokens":120,"max_new_tokens":4096,"prompt_len":200,
+                    "max_input_tokens":131072,"device":"cuda:0","dtype":"torch.bfloat16"}
+        identity={"model":"synthetic"}
+        contract=build_native_recording({"path":str(media),"content_sha256":sha_file(media)},
+                                        source_language,identity,generation,12.0,"a"*64)
+        output_dir.mkdir(mode=0o700)
+        cp=output_dir/"recording.contract.json";p.write_new(cp,contract)
+        raw=output_dir/"native-dialogue.raw.json";p.write_new(raw,generation)
+        manifest=output_dir/"manifest.json";p.write_new(manifest,{"key":{"resource":identity}})
+        return {"contract":contract,"contract_path":str(cp),"manifest_path":str(manifest),
+                "native_generation_path":str(raw),"resume":"computed","total_wall_time_s":1.0}
+    monkeypatch.setattr(p,"process_moss_media",moss)
+    items=[]
+    for lang in ("ja","zh"):
+        media=tmp_path/lang;media.write_bytes(lang.encode())
+        items.append(fallback(media,language=lang))
+    p.assemble(inventory(),"a"*64,items,root,registry,sha_file(registry),confirm_live=True)
+    assert seen==["zh","ja"] and len(mt_calls)==2
+    selected,_=q.select(p.read(root/"inventory.json"))
+    assert {x["language"] for x in selected}=={"ja","zh"}
+    for item in selected:
+        lang=item["language"]
+        contract,receipt=q.admitted(item)
+        assert receipt["state"]=="validated_with_checkpoint"
+        assert len(item["indices"])==6
+        assert [r["source_text"] for r in contract["utterances"]]==texts[lang]
+        assert contract["translation"]["lang_pair"]==lang+"-en"
+        assert contract["translation"]["connected_candidate_count"]>0
+        assert contract["translation_review"]["status"]=="disabled"
+        assert p.read(root/lang/"preparation-intent.json")["language"]==lang
+        assert p.read(root/lang/"mt-evidence.json")["cache_hits"]==0

@@ -246,6 +246,7 @@ def assemble(inventory, inventory_sha, fallback, root, registry_path, registry_s
         require(lang in {x["language"] for x in interim_selected},"Prepared input not admitted")
     inventory={**original,"inputs":[*original["inputs"],*prepared]}
     selected,rejected_final=q.select(inventory)
+    require(time.monotonic()-campaign_started<=MAX_TOTAL_PREPARATION_S,"Preparation measured aggregate elapsed bound exceeded")
     require(sha_file(registry_path)==registry_sha,"Frozen registry drift")
     write_new(root/"inventory.json",inventory)
     write_new(root/"input-preparation.json",{

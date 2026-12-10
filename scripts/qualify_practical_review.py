@@ -153,6 +153,7 @@ def observe_runtime(resource, evidence_path):
     second.check(source=True)
     b=runtime_projection(second)
     write_new(evidence_path,{"historical_identity":HISTORICAL_RUNTIME,
+        "prior_blocked_observed_identity":"3e8bf93aa79931930e9c05ee5796d17f62ff45b680e6e5349bbd636d68c07aa8",
         "observations":[a,b],"changed_components":[k for k in a if a[k]!=b[k]],
         "selected_identity":b["identity"]})
     # Changes before scored-plan freeze are permitted. Every actual deferred
