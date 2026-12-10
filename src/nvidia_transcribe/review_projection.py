@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema
 
@@ -45,6 +45,10 @@ def replay_comparisons(contract, checkpoint):
         for ref, request in record["requests"].items():
             if digest(request) != ref:
                 raise ValueError("Review request digest mismatch")
+        if semantic.get("comparison_context")=="practical":
+            projection=practical_context.replay_plan(rows,record,report)
+            if projection is not None:
+                practical_context.validate_record(record,projection)
         for uid, item in (record["entries"] or {}).items():
             ref = item.get("comparison_request_sha256")
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
@@ -170,6 +174,9 @@ def replay_comparisons(contract, checkpoint):
             "reason": decision["reason"], "allocation": allocation,
             **({"preference":{k:v for k,v in decision.items() if k not in ("utterance_id","findings","reason")}}
                if decision.get("selection_policy")=="preferred" else {}),
+            **({"context_exposure":payload["practical_context"],
+                "initial_comparison_request_sha256":(record.get("practical_escalation") or {}).get("initial_refs",{}).get(owner)}
+               if semantic.get("comparison_context")=="practical" else {}),
             "native_diagnostics": request.get("diagnostics", {})}
     return {"schema": "nemovox-private-comparison-replay/v1",
             "decision_count": len(owners), "decisions": list(owners.values()),

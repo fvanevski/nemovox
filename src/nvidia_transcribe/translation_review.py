@@ -21,7 +21,7 @@ from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaw
 from nvidia_transcribe.refinement import GlossaryConfig
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
@@ -682,8 +682,11 @@ def _completed_unit(ids, entries, state):
 
 
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
-                               advisories, semantic, groups, narrative=None, narrative_receipt=None):
+                               advisories, semantic, groups, narrative=None, narrative_receipt=None,
+                               practical=None):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
+    if practical is not None:
+        practical_context.validate_record(state,practical)
     ids=[t["utterance_id"] for t in targets]
     if set(entries)!=set(ids):
         raise ValueError("Native review progress occurrence mismatch")
@@ -823,18 +826,20 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
 
 def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_checks,
                         entries, cfg, progress, state, native_attempts, recoveries,
-                        narrative=None, narrative_receipt=None):
-    """First keyed batch, then smaller keyed groups, never accept partial JSON."""
+                        narrative=None, narrative_receipt=None, practical=None):
+    """First keyed batch, then smaller keyed groups; optionally expand unresolved owners once."""
     counts={"calls":0,"comparative":0,"retries":0,"initial":0,"recovery":0}
     def owned(decision):
         passage=next((p for p in passage_checks if p["utterance_id"]==decision),None)
         return ([uid for uid in passage["target_ids"] if entries[uid]["changed"]] if passage else [decision])
     pending=[d for d in verdict_ids if not any(entries[uid].get("supplement_error") for uid in owned(d))
              and not all(entries[uid].get("comparison_request_sha256") for uid in owned(d))]
-    def attempt(ids,recovery=False):
+    def attempt(ids,recovery=False,expanded=False):
         alternate,aliases,schema=keyed_messages(messages,ids,recovery=recovery,
                     preferred=cfg.semantic_processing.staged_selection)
         alternate = narrative_context.condition(alternate, narrative, narrative_receipt)
+        if practical is not None:
+            alternate=practical_context.apply(alternate,practical,expanded=expanded)
         try:
             controls = _comparison_controls(cfg)
             response=client.complete(messages=alternate,max_tokens=controls.max_tokens,temperature=0.,
@@ -856,7 +861,14 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
                  "request_sha256":ref,"response_keys":aliases}
         if recovery:
             recoveries.append(receipt)
+        def seal_expansion(status):
+            if expanded:
+                state["practical_escalation"].update(status=status,request_sha256=ref)
         if "transport_error" in response:
+            if expanded:
+                seal_expansion("transport_deferred")
+                progress.entries(state,entries)
+                return False,{**receipt,"outcome":"transport_deferred"}
             receipt.update(outcome="transport_deferred",transport_error=response["transport_error"])
             for d in ids:
                 for uid in owned(d):
@@ -869,6 +881,10 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
             decisions=keyed_decisions(response,aliases,schema=schema,
                                        payload=json.loads(alternate[-1]["content"]))
         except (ValueError,TypeError,KeyError,IndexError) as exc:
+            if expanded:
+                seal_expansion("invalid")
+                progress.entries(state,entries)
+                return False,{**receipt,"outcome":"invalid"}
             receipt.update(outcome="invalid",rejected_response=_failure_receipt(response,str(exc)))
             if not recovery:
                 recoveries.append(receipt)
@@ -890,11 +906,13 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
             # Independently admitted owners stay admitted; only missing owners
             # enter recovery, never repeat a successfully bound decision.
             receipt.update(outcome="partial",missing_verdict_ids=remaining)
-            if not recovery:
+            seal_expansion("partial")
+            if not recovery and not expanded:
                 recoveries.append(receipt)
             progress.entries(state,entries)
             return False,receipt
         receipt["outcome"]="complete"
+        seal_expansion("complete")
         progress.entries(state,entries)
         return True,receipt
     def recover(ids):
@@ -919,6 +937,21 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
             width=min(4,max(1,(len(missing)+1)//2))
             for i in range(0,len(missing),width):
                 recover(missing[i:i+width])
+    if practical is not None and practical["expanded"] is not None and "practical_escalation" not in state:
+        initial={}
+        for owner in verdict_ids:
+            items=[entries[uid] for uid in owned(owner)]
+            if items and all(item.get("comparison_request_sha256") and not item.get("deferred_comparison")
+                    and practical_context.eligible(item.get("comparative_review",{})) for item in items):
+                refs={item["comparison_request_sha256"] for item in items}
+                if len(refs)==1:
+                    initial[owner]=next(iter(refs))
+        if initial:
+            # Reserve before the only optional semantic expansion. Even a
+            # crash after the native reply cannot cause a duplicate attempt.
+            state["practical_escalation"]={"status":"reserved","initial_refs":initial}
+            progress.save()
+            attempt(list(initial),expanded=True)
     return counts
 
 
@@ -1364,6 +1397,9 @@ def review_translated_utterances(
         targets = [_entry(out[i], i) for i in range(start, end)]
         after = [_entry(out[i], i) for i in range(end, min(n, end + cfg.context_utterances_after))]
         global_context = recording_context.for_targets(start, end) if native_review else None
+        practical = (practical_context.plan(recording_context,start,end,
+                     cfg.context_utterances_before,cfg.context_utterances_after)
+                     if semantic.comparison_context == "practical" else None)
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
         scenes = scene_projection(scene_ledger, targets) if native_review else []
         caption_context=None
@@ -1372,6 +1408,8 @@ def review_translated_utterances(
         state=None
         if native_review:
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
+            if practical is not None:
+                base["practical_projection_sha256"]=digest(practical)
             state=progress.admit(base,terms,scenes,caption_context)
             if narrative is not None:
                 if state.get("narrative_catalog_sha256", narrative_receipt) != narrative_receipt:
@@ -1605,6 +1643,7 @@ def review_translated_utterances(
                                                reference_ids=reference_ids,
                                                advisories=advisories, semantic=semantic,
                                                narrative=narrative, narrative_receipt=narrative_receipt,
+                                               practical=practical,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
@@ -1831,7 +1870,7 @@ def review_translated_utterances(
                         )
                     elif semantic.meaning_policy == "meaning_contrast":
                         comparison_messages[0]["content"] += COMPARISON
-                    if native_review and semantic.comparison_context != "recording":
+                    if native_review and semantic.comparison_context not in ("recording","practical"):
                         comparison_payload=json.loads(comparison_messages[-1]["content"])
                         if semantic.comparison_context == "source":
                             comparison_payload["recording_context"]=source_projection(
@@ -1845,7 +1884,7 @@ def review_translated_utterances(
                     if native_review:
                         counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
                             entries,cfg,progress,state,native_attempts,comparison_recoveries,
-                            narrative=narrative,narrative_receipt=narrative_receipt)
+                            narrative=narrative,narrative_receipt=narrative_receipt,practical=practical)
                         calls+=counts["calls"]
                         comparative_calls+=counts["comparative"]
                         completion_retries+=counts["retries"]
@@ -2276,6 +2315,7 @@ def review_translated_utterances(
                 "rejected_units": narrative["rejected"], "reconciliation_status": narrative["reconciliation_status"],
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": semantic.as_dict(),
+        **({"practical_context_max_bytes":cfg.context_max_bytes} if semantic.comparison_context=="practical" else {}),
         **({"continuity_smoothing":smoothing_report} if smoothing_report is not None else {}),
         "interpretation_receipts": interpretation_receipts,
         "interpretation_policy_rejections": interpretation_rejections,
