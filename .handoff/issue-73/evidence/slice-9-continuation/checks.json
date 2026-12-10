@@ -1,0 +1,126 @@
+{
+  "schema": "nemovox-issue73-slice9-continuation-checks/v1",
+  "effective_producer_sha": "0a90d7fc626f823d7953466220d18a316e09daac",
+  "effective_producer_tree_sha": "dfd031311d0fe0302cdb23c5cc543116cc78373c",
+  "parent_sha": "6e7ca177479f69faf941494da9caf26e4abf31aa",
+  "central_delta": [
+    {
+      "status": "A",
+      "path": ".handoff/issue-73/slice-9-continuation.md"
+    },
+    {
+      "status": "M",
+      "path": "tests/test_connected_units.py"
+    }
+  ],
+  "gates": {
+    "diff_check": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "retired_grep": {
+      "command": "git grep -n qualify_narrative_context -- src scripts tests",
+      "exit_code": 1,
+      "matches": 0,
+      "status": "PASS_NO_REFERENCES"
+    },
+    "py_import_check": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "studio_import_check": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "compileall": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "frontend_exclusion": {
+      "command": "git diff --name-status <MAIN> HEAD -- web/",
+      "exit_code": 0,
+      "changed_paths": [
+        "web/README.md"
+      ],
+      "frontend_code_changed": false,
+      "status": "PASS_EXCLUDED_DOCS_ONLY"
+    },
+    "pytest_focused": {
+      "exit_code": 0,
+      "passed": 400,
+      "failed": 0,
+      "warnings": 1,
+      "duration_s": 5.77,
+      "status": "PASS",
+      "targets": [
+        "tests/test_connected_units.py",
+        "tests/test_translation_review.py",
+        "tests/test_narrative_context.py",
+        "tests/test_recording_review.py",
+        "tests/test_narrative_situation.py",
+        "tests/test_staged_narrative_review.py",
+        "tests/test_proportionate_narrative.py",
+        "tests/test_context_exposure.py",
+        "tests/test_synthetic_narrative.py",
+        "tests/test_assess_frozen_reference.py",
+        "tests/test_reference_qc.py"
+      ]
+    },
+    "pytest_cpu_full": {
+      "exit_code": 0,
+      "passed": 993,
+      "failed": 0,
+      "warnings": 1,
+      "duration_s": 11.62,
+      "status": "PASS"
+    },
+    "pytest_studio": {
+      "exit_code": 0,
+      "passed": 88,
+      "failed": 0,
+      "duration_s": 4.48,
+      "status": "PASS",
+      "targets": [
+        "tests/test_studio_api.py",
+        "tests/test_studio_export_api.py",
+        "tests/test_studio_exports.py"
+      ]
+    },
+    "git_status_clean": {
+      "exit_code": 0,
+      "dirty_bytes": 0,
+      "status": "PASS"
+    }
+  },
+  "successor_regression_verification": {
+    "positive_and_negative_semantic_polarity": "PASS (test_atomic_native_polarity_is_semantically_adjudicated[equivalent-negation] and [material-reversal])",
+    "active_final_guard_whole_allocation_rollback": "PASS (test_atomic_native_final_direction_guard_rolls_back_complete_allocation)",
+    "independent_unrelated_cue_preservation": "PASS (event-00002 updated independently while atomic group [0,1] rolled back)",
+    "source_primary_timing_speaker_lineage_integrity": "PASS",
+    "non_native_polarity_guard_preserved": "PASS"
+  },
+  "historical_prior_slice9_preserved": {
+    "original_head_sha": "41157a3b85256b4788816e043cd8906a09e23d43",
+    "original_tree_sha": "2a629d7bc025f3593de4863bbfca1ca76c59cd7a",
+    "producer_sha": "1462acd12222f14d600be100b26475605f572c67",
+    "producer_tree_sha": "31a317516af517684dceb715d00dcad2550e5468",
+    "evidence_commit_sha": "6e7ca177479f69faf941494da9caf26e4abf31aa",
+    "evidence_tree_sha": "de6ac61bb49b93f9f023c02232d52975773ca743",
+    "original_cpu_gate_disposition": "FAIL (990 passed, 1 failed; preserved as historical failure, not relabeled)",
+    "original_native_calls": 0,
+    "original_private_archive_bytes": 3622,
+    "original_private_archive_sha256": "15cc8260f18e4a033f32b088babe2944a97b67357a8d2a3507eaea4af3a3e5bb",
+    "retired_paths_verified_absent": [
+      {
+        "path": "scripts/qualify_narrative_context.py",
+        "original_blob_sha": "00b3f258e445781c8a665660474a4751325ccc8a"
+      },
+      {
+        "path": "tests/test_narrative_experiment.py",
+        "original_blob_sha": "418dc86e896aa0f510f4f83c7b9402d2d1123e9e"
+      }
+    ],
+    "retirement_not_repeated": true
+  },
+  "mechanical_remediations_applied": []
+}

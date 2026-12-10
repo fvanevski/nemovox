@@ -1,0 +1,75 @@
+{
+  "schema": "nemovox-issue73-slice9-continuation-preservation/v1",
+  "owner_checkout": {
+    "branch": "main",
+    "head_sha": "a82103d8b38616b556eb6049073f96ccbf55c69c",
+    "mutated": false,
+    "preexisting_untracked_count": 2
+  },
+  "runtime_admission": {
+    "config_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+    "expected_config_sha256": "edf5889ded5090015e9d7024b8a77179a707f5e204e47786d2718936dc75ef8d",
+    "config_sha256_match": true,
+    "adapter": "ninfer_qwen4",
+    "model": "chat",
+    "live_fingerprint_verified": true,
+    "expected_runtime_fingerprint": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "observed_runtime_fingerprint": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "declared_context_limit": 262144,
+    "model_family": "neroued/Qwen4-35B-A3B-NInfer",
+    "asset_digests": {
+      "engine": "d6937ec4494504271832f45ed94e07230dcc6cfb43d1fab55da2936795913184",
+      "config": "3e0fa315796ea0874836ff4d745d900af0026907b616a81cd234a11528cc4332",
+      "checkpoint": "7bc003cc38e087cd948caba1e297236577c14c076fbd853503aee3589530c072"
+    }
+  },
+  "gpu_monitoring": {
+    "device": "NVIDIA GeForce RTX 5090",
+    "cadence_s": 3,
+    "before": {
+      "memory_total_mib": 32607,
+      "memory_used_mib": 1887,
+      "memory_free_mib": 30240,
+      "utilization_gpu_pct": 9,
+      "compute_apps": [
+        {
+          "process": "kwin_wayland",
+          "used_memory_mib": 343
+        }
+      ]
+    },
+    "active_summary": {
+      "sample_count": 50,
+      "peak_memory_used_mib": 29002,
+      "peak_timestamp_utc": "2026-12-10T00:21:45Z",
+      "peak_memory_free_mib": 3125,
+      "peak_utilization_gpu_pct": 95,
+      "min_memory_free_mib": 3125
+    },
+    "after": {
+      "memory_total_mib": 32607,
+      "memory_used_mib": 1887,
+      "memory_free_mib": 30240,
+      "utilization_gpu_pct": 8,
+      "compute_apps": [
+        {
+          "process": "kwin_wayland",
+          "used_memory_mib": 343
+        }
+      ]
+    },
+    "vram_restored_to_baseline": true
+  },
+  "services_preserved": {
+    "nemovox_studio_service": "loaded active running (untouched, same invocation dfbaf946a7294805a2819047cce15c0c)",
+    "owned_ninfer_sessions_acquired_and_released": 3,
+    "unrelated_services_touched": false
+  },
+  "native_requests": {
+    "physical_reservations": 14,
+    "terminal_attempts": 11,
+    "pending_or_unknown_intents": 0,
+    "work_tokens": 42721,
+    "native_wall_s": 44.134
+  }
+}
