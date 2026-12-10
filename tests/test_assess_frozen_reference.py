@@ -163,7 +163,7 @@ def retained_judgement(root, prepared, spec, producer, *, ctx=None, process=None
     authenticate the stored bytes and recover the exact labels/dispositions.
     """
     root.mkdir(mode=0o700)
-    schedule = list(enumerate(a.schedule(prepared)))
+    schedule = list(enumerate(a.schedule([prepared])))
     labels, failures = {}, {}
     if ctx is not None:
         recovery = ctx["control_recovery"]
