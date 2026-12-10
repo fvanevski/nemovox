@@ -1,5 +1,7 @@
 # #73 — Slice 6 continuation: stable assessor identity and frozen scoring
 
+**Historical protocol (completed; no live execution authority).** The assessor budget closed at 15/15. Current source retains offline preparation, admission, receipt replay and projection only. The historical `judge` and `run` selectors and their live transport have been retired. Preserve the original producer commits and evidence; do not repeat the assessor campaign or follow its dated handoff as current instructions. Original Slice 6 producer: `383116d32faed3d153c0a9e5c4970167560cab46`; continuation producer: `8026b152fbe8ee6260d6b47898e8067ef26e801f`.
+
 Prospective continuation of the [Slice 6 protocol](ISSUE_73_REFERENCE_ASSESSMENT.md).
 Authority: live #73 and #64, operator-authorized reference adequacy assumption,
 AGENTS.md, current request to implement the recommended continuation. This is

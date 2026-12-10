@@ -1,5 +1,7 @@
 # Issue #73 — Slice 6 frozen reference assessment
 
+**Historical protocol (completed; no live execution authority).** The assessor budget closed at 15/15. Current source retains offline preparation, admission, receipt replay and projection only. The historical `judge` and `run` selectors and their live transport have been retired. Preserve the original producer commits and evidence; do not repeat the assessor campaign or follow its dated handoff as current instructions. Original Slice 6 producer: `383116d32faed3d153c0a9e5c4970167560cab46`; continuation producer: `8026b152fbe8ee6260d6b47898e8067ef26e801f`.
+
 Status: prospective research protocol, 2026-12-09. Operator authority:
 live #73, "Operator-authorized reference adequacy assumption". Applies only
 to the retained two recordings, not a professional-provenance finding.

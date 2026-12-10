@@ -1,5 +1,7 @@
 """Reference evaluation regression: authority, exact allocation, blinding and scoring."""
 import ast
+import base64
+import http.client
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -152,53 +154,135 @@ def test_distinct_judge_identity():
         a.validate_judge(spec,{**evidence,"port":9999})
 
 
-def test_judge_control_and_offline_replay(tmp_path,monkeypatch):
-    spec,evidence=spec_fixture()
-    p=a.prepare_cases(fixture(),refs(),qc.calibration(None),"a"*64)
-    attempts=[]
-    def fake(sp,method,path,body=None):
-        assert sp==spec
-        if method=="GET":
-            return 200,a.wire_json({"data":[{"id":spec["model_id"],"max_model_len":65536}]})
-        assert path=="/v1/chat/completions"
-        req=json.loads(body)
-        cases=json.loads(req["messages"][-1]["content"])["cases"]
-        grades={}
-        for case in cases:
-            grades[case["id"]]={"attribution":"attributable","grades":{
-                x["id"]:("critical_defect" if x["id"] in ("k8","k3","k9") else "adequate")
-                for x in case["alternatives"]}}
-        attempts.append(req)
-        r=response(grades)
-        r.update(id=str(len(attempts)),model=spec["model_id"],usage={"total_tokens":20})
-        return 200,a.wire_json(r)
-    monkeypatch.setattr(a,"http_exchange",fake)
-    root=tmp_path/"run"
-    result=a.run_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})
-    assert result["controls_pass"] and len(attempts)==5 and result["aborted"] is None
-    monkeypatch.setattr(a,"http_exchange",lambda *args,**kw:pytest.fail("Offline replay used network"))
-    assert a.replay_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})==result
-    p2=deepcopy(p);p2["questions"][next(iter(p2["questions"]))]["alternatives"][0]["allocation"]=["tampered"]
-    with pytest.raises(ValueError,match="binding"):
-        a.replay_judge([p2],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})
+def retained_judgement(root, prepared, spec, producer, *, ctx=None, process=None,
+                       abort=None, abort_index=0):
+    """Write authored synthetic historical artifacts, never execute inference.
+
+    This fixture supplies independently expected terminal/aborted records.
+    Request reconstruction uses the historical wire contract; replay must
+    authenticate the stored bytes and recover the exact labels/dispositions.
+    """
+    root.mkdir(mode=0o700)
+    schedule = list(enumerate(a.schedule(prepared)))
+    labels, failures = {}, {}
+    if ctx is not None:
+        recovery = ctx["control_recovery"]
+        labels = deepcopy(recovery["labels"])
+        if recovery["status"] == "RECOVERED_PASS":
+            schedule = schedule[1:]
+        elif recovery["status"] == "RECOVERED_FAIL":
+            schedule = []
+            failures["controls"] = "RECOVERED_CONTROL_NOT_PASSED"
+
+    observed = 0
+    def observation(phase, *, listing_drift=False, process_drift=False):
+        nonlocal observed
+        observed += 1
+        raw = listing(spec, observed, root="other" if listing_drift else "fixed")
+        if process is not None:
+            qc.write_new(root / (phase + ".model-observation.json"), {
+                "phase": phase, "status": 200,
+                "raw_base64": base64.b64encode(raw).decode("ascii"),
+                "raw_sha256": a.hash_bytes(raw), "process_before": process})
+            qc.write_new(root / (phase + ".process-after.json"),
+                         {**process, "start_ticks": "different"} if process_drift else process)
+            return cont.stable_listing(spec, 200, raw)
+        return digest(a.model_descriptor(spec, 200, raw))
+
+    model_identity = observation("initial") if schedule else None
+    binding = {"spec": spec, "model_listing_sha256": model_identity,
+               "prepared_sha256": [digest(prepared)], "prompt_sha256": digest(a.JUDGE_PROMPT),
+               "producer": producer}
+    if ctx is not None:
+        binding["continuation"] = ctx
+    qc.write_new(root / "judge-binding.json", binding)
+    receipts, aborted = [], None
+    for i, (name, questions) in schedule:
+        stem = f"{i:02d}-{name}"
+        req = a.request_for(spec, questions)
+        request_sha = a.hash_bytes(a.wire_json(req))
+        failing = abort if i == abort_index else None
+        if failing != "pre":
+            observation("pre-" + name)
+            qc.write_new(root / (stem + ".intent.json"), req)
+        raw = None
+        grades = control_labels() if name == "controls" else {
+            key: {"attribution": "attributable",
+                  "grades": {v["id"]: "adequate" for v in q["alternatives"]}}
+            for key, q in questions.items()}
+        if failing not in ("pre", "unknown"):
+            reply = response(grades)
+            reply.update(id=str(i + 1), model=spec["model_id"], usage={"total_tokens": 20})
+            raw = a.wire_json(reply)
+            (root / (stem + ".response.raw")).write_bytes(raw)
+            observation("post-" + name, listing_drift=failing == "listing",
+                        process_drift=failing == "process")
+        if failing:
+            status = ("PRE_REQUEST_BINDING_BLOCKED" if failing == "pre"
+                      else "UNVERIFIED_ATTEMPT_NO_REPLAY")
+            aborted = {"name": name, "request_sha256": request_sha, "status": status,
+                       "error_sha256": digest("authored fixture: " + failing),
+                       "response_sha256": a.hash_bytes(raw) if raw is not None else None}
+            qc.write_new(root / "aborted-attempt.json", aborted)
+            failures[name] = status
+            break
+        receipt = {"name": name, "request_sha256": request_sha,
+                   "response_sha256": a.hash_bytes(raw), "response_id": str(i + 1),
+                   "finish_reason": "stop", "wall_s": 1.0, "usage": {"total_tokens": 20},
+                   "http_status": 200, "model_listing_sha256": model_identity}
+        qc.write_new(root / (stem + ".receipt.json"), receipt)
+        receipts.append(receipt)
+        labels.update(grades)
+
+    result = {"schema": a.SCHEMA, "binding_sha256": digest(binding), "labels": labels,
+              "receipts": receipts, "failures": failures, "aborted": aborted,
+              "controls_pass": a.controls_pass(labels)}
+    qc.write_new(root / "judgement.json", result)
+    return result
 
 
-def test_unknown_attempt_preserves_prior_and_does_not_retry(tmp_path,monkeypatch):
-    spec,evidence=spec_fixture()
-    p=a.prepare_cases(fixture(),refs(),qc.calibration(None),"a"*64)
-    calls=[]
-    def fake(sp,method,path,body=None):
-        if method=="GET":
-            return 200,a.wire_json({"data":[{"id":spec["model_id"],"max_model_len":65536}]})
-        calls.append(path)
-        raise TimeoutError("unknown completion")
-    monkeypatch.setattr(a,"http_exchange",fake)
-    root=tmp_path/"run"
-    result=a.run_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})
-    assert len(calls)==1 and not result["controls_pass"]
-    assert result["aborted"]["status"]=="UNVERIFIED_ATTEMPT_NO_REPLAY"
-    assert not result["receipts"]
-    assert a.replay_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})==result
+def forbid_network(monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Historical replay attempted live HTTP")
+    monkeypatch.setattr(http.client, "HTTPConnection", forbidden)
+
+
+def test_judge_control_and_offline_replay(tmp_path, monkeypatch):
+    spec, evidence = spec_fixture()
+    p = a.prepare_cases(fixture(), refs(), qc.calibration(None), "a"*64)
+    root = tmp_path / "run"
+    producer = {"commit": "a"*40, "tree": "b"*40}
+    forbid_network(monkeypatch)
+    result = retained_judgement(root, p, spec, producer)
+    assert result["controls_pass"] and len(result["receipts"]) == 5
+    assert result["aborted"] is None
+    assert a.replay_judge([p], spec, evidence, root, producer) == result
+    p2 = deepcopy(p)
+    p2["questions"][next(iter(p2["questions"]))]["alternatives"][0]["allocation"] = ["tampered"]
+    with pytest.raises(ValueError, match="binding"):
+        a.replay_judge([p2], spec, evidence, root, producer)
+    path = root / "00-controls.response.raw"
+    path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="receipt mismatch"):
+        a.replay_judge([p], spec, evidence, root, producer)
+
+
+@pytest.mark.parametrize("abort_index", [0, 1])
+def test_unknown_attempt_preserves_prior_and_does_not_retry(tmp_path, monkeypatch, abort_index):
+    spec, evidence = spec_fixture()
+    p = a.prepare_cases(fixture(), refs(), qc.calibration(None), "a"*64)
+    root = tmp_path / "run"
+    producer = {"commit": "a"*40, "tree": "b"*40}
+    forbid_network(monkeypatch)
+    result = retained_judgement(root, p, spec, producer, abort="unknown",
+                                abort_index=abort_index)
+    assert len(result["receipts"]) == abort_index
+    assert result["controls_pass"] == bool(abort_index)
+    assert result["aborted"]["status"] == "UNVERIFIED_ATTEMPT_NO_REPLAY"
+    assert a.replay_judge([p], spec, evidence, root, producer) == result
+    qc.write_new(root / "99-extra.intent.json", {})
+    with pytest.raises(ValueError, match="Missing/extra/unresolved judge attempt"):
+        a.replay_judge([p], spec, evidence, root, producer)
 
 
 def test_reference_assessment_not_imported_by_production():
@@ -226,21 +310,19 @@ def test_prepared_replay_includes_all_reference_events(monkeypatch):
         a.validate_prepared(tampered,digest(tampered),f,digest(f))
 
 
-def test_pre_request_binding_drift_stops_without_post(tmp_path,monkeypatch):
-    spec,evidence=spec_fixture()
-    p=a.prepare_cases(fixture(),refs(),qc.calibration(None),"a"*64)
-    gets=[]
-    def fake(sp,method,path,body=None):
-        assert method=="GET"
-        gets.append(path)
-        return 200,a.wire_json({"data":[{"id":spec["model_id"] if len(gets)==1 else "other"}]})
-    monkeypatch.setattr(a,"http_exchange",fake)
-    root=tmp_path/"run"
-    result=a.run_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})
-    assert result["aborted"]["status"]=="PRE_REQUEST_BINDING_BLOCKED"
+def test_pre_request_binding_drift_stops_without_post(tmp_path, monkeypatch):
+    spec, evidence = spec_fixture()
+    p = a.prepare_cases(fixture(), refs(), qc.calibration(None), "a"*64)
+    root = tmp_path / "run"
+    producer = {"commit": "a"*40, "tree": "b"*40}
+    forbid_network(monkeypatch)
+    result = retained_judgement(root, p, spec, producer, abort="pre")
+    assert result["aborted"]["status"] == "PRE_REQUEST_BINDING_BLOCKED"
     assert not result["receipts"] and not list(root.glob("*.intent.json"))
-    assert a.replay_judge([p],spec,evidence,root,{"commit":"a"*40,"tree":"b"*40})==result
-
+    assert a.replay_judge([p], spec, evidence, root, producer) == result
+    qc.write_new(root / "00-controls.intent.json", a.request_for(spec, a.synthetic_controls()))
+    with pytest.raises(ValueError, match="Missing/extra/unresolved judge attempt"):
+        a.replay_judge([p], spec, evidence, root, producer)
 
 
 # Slice 6 continuation regressions. Historical fixture and test contracts
@@ -347,31 +429,13 @@ def test_continuation_control_paths_and_offline_replay(tmp_path, monkeypatch, st
     prepared = a.prepare_cases(fixture(), refs(), qc.calibration(None), "a"*64)
     ctx = continuation_fixture(status)
     process = {"pid": 123, "port": spec["port"], "start_ticks": "1234"}
-    monkeypatch.setattr(cont, "process_snapshot", lambda *args: process)
-    gets, posts = [], []
-    def exchange(sp, method, path, body=None):
-        assert sp == spec
-        if method == "GET":
-            gets.append(path)
-            return 200, listing(spec, len(gets))
-        posts.append(json.loads(body))
-        questions = json.loads(posts[-1]["messages"][-1]["content"])["cases"]
-        grades = control_labels() if questions[0]["id"] == "x1" else {
-            q["id"]: {"attribution": "attributable",
-                      "grades": {x["id"]: "adequate" for x in q["alternatives"]}}
-            for q in questions}
-        result = response(grades)
-        result.update(id=str(len(posts)), model=spec["model_id"], usage={"total_tokens": 20})
-        return 200, a.wire_json(result)
-    monkeypatch.setattr(a, "http_exchange", exchange)
     root = tmp_path / "run"
     producer = {"commit": "a"*40, "tree": "b"*40}
-    result = a.run_judge([prepared], spec, evidence, root, producer,
-                         continuation=ctx, observe=cont.Observer(root, process))
-    assert len(posts) == expected == cont.count_attempts(result)
+    forbid_network(monkeypatch)
+    result = retained_judgement(root, prepared, spec, producer, ctx=ctx, process=process)
+    assert expected == cont.count_attempts(result)
     assert result["controls_pass"] == (status != "RECOVERED_FAIL")
     assert not result["aborted"]
-    assert len(gets) == (1 + 2 * expected if expected else 0)
     if status == "RECOVERED_PASS":
         assert not (root / "00-controls.intent.json").exists()
     if status == "RECOVERED_FAIL":
@@ -379,11 +443,9 @@ def test_continuation_control_paths_and_offline_replay(tmp_path, monkeypatch, st
     session = {"spec": spec, "process": process}
     binding = qc.read(root / "judge-binding.json")
     obs = cont.observations(root, session, result, binding)
-    assert len(obs) == len(gets)
-    monkeypatch.setattr(a, "http_exchange", lambda *a, **kw: pytest.fail("Offline replay used HTTP"))
+    assert len(obs) == (1 + 2 * expected if expected else 0)
     assert a.replay_judge([prepared], spec, evidence, root, producer, continuation=ctx) == result
     if obs:
-        # Disallow an apparently successful receipt when its process binding changes.
         path = root / "initial.process-after.json"
         path.write_text(json.dumps({**process, "start_ticks": "other"}))
         with pytest.raises(ValueError, match="process observation"):
@@ -391,39 +453,54 @@ def test_continuation_control_paths_and_offline_replay(tmp_path, monkeypatch, st
 
 
 @pytest.mark.parametrize("boundary", ["listing", "process"])
-def test_real_post_response_drift_preserves_abort(tmp_path, monkeypatch, boundary):
+def test_retained_post_response_drift_preserves_abort(tmp_path, monkeypatch, boundary):
     spec, evidence = spec_fixture()
     prepared = a.prepare_cases(fixture(), refs(), qc.calibration(None), "a"*64)
     ctx = continuation_fixture("INSUFFICIENT_HISTORICAL_EVIDENCE")
     process = {"pid": 123, "port": spec["port"], "start_ticks": "1234"}
-    gets, posts = [], []
-    def snapshot(*args):
-        if boundary == "process" and posts:
-            return {**process, "start_ticks": "different"}
-        return process
-    monkeypatch.setattr(cont, "process_snapshot", snapshot)
-    def exchange(sp, method, path, body=None):
-        if method == "GET":
-            gets.append(path)
-            return 200, listing(spec, len(gets), root="other" if posts and boundary == "listing" else "fixed")
-        posts.append(path)
-        r = response(control_labels())
-        r.update(id="one", model=spec["model_id"])
-        return 200, a.wire_json(r)
-    monkeypatch.setattr(a, "http_exchange", exchange)
     root = tmp_path / "run"
     producer = {"commit": "a"*40, "tree": "b"*40}
-    result = a.run_judge([prepared], spec, evidence, root, producer,
-                         continuation=ctx, observe=cont.Observer(root, process))
-    assert len(posts) == 1 and not result["receipts"] and not result["controls_pass"]
+    forbid_network(monkeypatch)
+    result = retained_judgement(root, prepared, spec, producer, ctx=ctx,
+                                process=process, abort=boundary)
+    assert not result["receipts"] and not result["controls_pass"]
     assert result["aborted"]["status"] == "UNVERIFIED_ATTEMPT_NO_REPLAY"
+    assert result["aborted"]["response_sha256"]
     assert cont.count_attempts(result) == 1
     obs = cont.observations(root, {"spec": spec, "process": process}, result,
                             qc.read(root / "judge-binding.json"))
     assert obs["initial"]["qualified"] and obs["pre-controls"]["qualified"]
-    if boundary == "listing":
-        assert not obs["post-controls"]["qualified"]
+    assert not obs["post-controls"]["qualified"]
     assert a.replay_judge([prepared], spec, evidence, root, producer, continuation=ctx) == result
+    path = root / "00-controls.response.raw"
+    path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="Aborted response commitment drift"):
+        a.replay_judge([prepared], spec, evidence, root, producer, continuation=ctx)
+
+
+@pytest.mark.parametrize("module,command,retained", [
+    (a, "judge", ("freeze", "prepare", "project")),
+    (cont, "run", ("admit", "project")),
+])
+def test_retired_live_assessor_command_rejected_before_admission(
+        module, command, retained, monkeypatch, capsys):
+    forbid_network(monkeypatch)
+    def forbidden(*args, **kwargs):
+        pytest.fail("Retired live command reached source admission")
+    monkeypatch.setattr(module, "admit_source", forbidden)
+    with pytest.raises(SystemExit) as exc:
+        module.main([command])
+    assert exc.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as exc:
+        module.main(["--help"])
+    assert exc.value.code == 0
+    assert "{" + ",".join(retained) + "}" in capsys.readouterr().out
+
+
+def test_retired_live_assessor_machinery_absent():
+    assert all(not hasattr(a, name) for name in ("run_judge", "http_exchange", "models_identity"))
+    assert all(not hasattr(cont, name) for name in ("run", "Observer", "process_snapshot"))
 
 
 def test_runtime_proof_requires_unchanged_effective_settings(monkeypatch):

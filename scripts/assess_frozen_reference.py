@@ -1,15 +1,12 @@
-"""Post-freeze reference assessment of #73 Slices 4/5. Never production input."""
+"""Offline reconstruction of the completed #73 reference assessment. Never production input."""
 from __future__ import annotations
 
 import argparse
 from collections import Counter
 import hashlib
-import http.client
 import json
-import os
 from pathlib import Path
 import tarfile
-import time
 
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.semantic_processing import unique_object
@@ -360,9 +357,8 @@ def controls_pass(labels):
 
 
 def validate_judge(spec,evidence):
-    # Host authority is an observed local serving binding, not a model name
-    # guessed from memory. The model artifact and family must differ from
-    # the historical comparator; evidence remains private.
+    # Authenticate the historical assessor identity for offline reconstruction.
+    # This is not admission for a new inference resource or live execution.
     require(set(spec)=={"port","model_id","model_family","model_artifact_sha256",
             "runtime_identity_sha256","context_limit","identity_evidence_sha256"} and
             type(spec["port"]) is int and 1<=spec["port"]<=65535 and
@@ -385,23 +381,6 @@ def wire_json(value):
     return json.dumps(value,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()
 
 
-def http_exchange(spec,method,path,body=None):
-    # Direct loopback, no redirect following, proxy, cloud endpoint, or retry.
-    conn=http.client.HTTPConnection("127.0.0.1",spec["port"],timeout=900)
-    headers={"Content-Type":"application/json"}
-    token=os.environ.get("NEMOVOX_REFERENCE_JUDGE_TOKEN")
-    if token:
-        headers["Authorization"]="Bearer "+token
-    try:
-        conn.request(method,path,body=body,headers=headers)
-        r=conn.getresponse()
-        raw=r.read(16*1024*1024+1)
-        require(len(raw)<=16*1024*1024,"Judge response exceeds evidence bound")
-        return r.status,raw
-    finally:
-        conn.close()
-
-
 def model_descriptor(spec,status,raw):
     require(status==200,"Local judge model listing unavailable")
     data=json.loads(raw,object_pairs_hook=unique_object,
@@ -414,14 +393,6 @@ def model_descriptor(spec,status,raw):
     require(limit is None or (type(limit) is int and limit>=spec["context_limit"]),
             "Observed judge context smaller than declared")
     return found[0]
-
-
-def models_identity(spec):
-    # Legacy Slice 6 descriptor digest, kept for the original execution
-    # contract and its tests. The authorized continuation uses the
-    # provider-aware observer; historical replay remains exact.
-    status,raw=http_exchange(spec,"GET","/v1/models")
-    return digest(model_descriptor(spec,status,raw))
 
 
 def request_for(spec,questions):
@@ -470,87 +441,6 @@ def judge_work(prepared,continuation):
         return [],dict(labels),{"controls":"RECOVERED_CONTROL_NOT_PASSED"}
     require(not labels,"Unqualified historical labels")
     return items,{},{}
-
-
-def run_judge(prepared,spec,evidence,root,producer,*,continuation=None,observe=None):
-    validate_judge(spec,evidence)
-    require((continuation is None)==(observe is None),"Continuation requires identity observer")
-    root=Path(root);root.mkdir(mode=0o700,exist_ok=False)
-    identity=lambda name: models_identity(spec) if observe is None else observe(spec,name)
-    work,labels,failures=judge_work(prepared,continuation)
-    # A recovered semantic failure is projected without even acquiring
-    # the assessor. No replacement control or natural request follows.
-    model_identity=identity("initial") if work else None
-    binding={"spec":spec,"model_listing_sha256":model_identity,
-             "prepared_sha256":[digest(p) for p in prepared],"prompt_sha256":digest(JUDGE_PROMPT),
-             "producer":producer}
-    if continuation is not None:
-        binding["continuation"]=continuation
-    qc.write_new(root/"judge-binding.json",binding)
-    receipts=[];aborted=None
-    for i,(name,questions) in work:
-        req=request_for(spec,questions);wire=wire_json(req)
-        if len(wire)+MAX_TOKENS+4096>spec["context_limit"]:
-            failures[name]="CONTEXT_CAPACITY_BLOCKED"
-            if i==0:
-                break
-            continue
-        try:
-            require(identity("pre-"+name)==model_identity,"Judge model listing drift")
-        except (OSError,ValueError,KeyError,TypeError,http.client.HTTPException) as exc:
-            # No POST occurred; earlier terminal results remain usable.
-            aborted={"name":name,"status":"PRE_REQUEST_BINDING_BLOCKED",
-                     "request_sha256":hash_bytes(wire),"error_sha256":digest(str(exc)),
-                     "response_sha256":None}
-            qc.write_new(root/"aborted-attempt.json",aborted)
-            failures[name]="PRE_REQUEST_BINDING_BLOCKED"
-            break
-        stem=f"{i:02d}-{name}"
-        qc.write_new(root/(stem+".intent.json"),req)
-        # An intent without terminal receipt is an unresolved attempt;
-        # no automatic replay, including on timeout/HTTP ambiguity.
-        start=time.monotonic()
-        try:
-            status,raw=http_exchange(spec,"POST","/v1/chat/completions",wire)
-            fd=os.open(root/(stem+".response.raw"),os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
-            with os.fdopen(fd,"wb") as f:
-                f.write(raw);f.flush();os.fsync(f.fileno())
-            require(status==200,"Judge HTTP failure; preserve attempted request")
-            reply=json.loads(raw,object_pairs_hook=unique_object)
-            require(reply.get("model")==spec["model_id"] and isinstance(reply.get("id"),str) and
-                    len(reply.get("choices",[]))==1 and
-                    reply["choices"][0].get("finish_reason") in ("stop","length"),
-                    "Unverified judge terminal identity")
-            require(identity("post-"+name)==model_identity,"Judge model drift after response")
-            require(reply["id"] not in {x["response_id"] for x in receipts},"Duplicate judge response ID")
-        except (OSError,ValueError,KeyError,TypeError,http.client.HTTPException) as exc:
-            # No successful terminal authority for this attempt. Preserve
-            # any response bytes, stop live work, allow prior labels to replay.
-            response_path=root/(stem+".response.raw")
-            aborted={"name":name,"request_sha256":hash_bytes(wire),
-                     "status":"UNVERIFIED_ATTEMPT_NO_REPLAY",
-                     "error_sha256":digest(str(exc)),
-                     "response_sha256":qc.sha_file(response_path) if response_path.exists() else None}
-            qc.write_new(root/"aborted-attempt.json",aborted)
-            failures[name]="UNVERIFIED_ATTEMPT_NO_REPLAY"
-            break
-        record={"name":name,"request_sha256":hash_bytes(wire),"response_sha256":hash_bytes(raw),
-                "response_id":reply["id"],"finish_reason":reply["choices"][0]["finish_reason"],
-                "wall_s":time.monotonic()-start,"usage":reply.get("usage"),"http_status":status,
-                "model_listing_sha256":model_identity}
-        qc.write_new(root/(stem+".receipt.json"),record);receipts.append(record)
-        got,diag=decode_grades(questions,reply)
-        labels.update(got)
-        if diag["kind"]!="decoded":
-            failures[name]=diag["kind"]
-        if i==0 and not controls_pass(got):
-            failures[name]="CONTROL_NOT_PASSED"
-            break
-    result={"schema":SCHEMA,"binding_sha256":digest(qc.read(root/"judge-binding.json")),
-            "labels":labels,"receipts":receipts,"failures":failures,"aborted":aborted,
-            "controls_pass":controls_pass(labels)}
-    qc.write_new(root/"judgement.json",result)
-    return result
 
 
 def replay_judge(prepared,spec,evidence,root,producer,*,continuation=None):
@@ -735,7 +625,7 @@ def summarize(prepared,judgement):
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="command",required=True)
-    for cmd in ("freeze","prepare","judge","project"):
+    for cmd in ("freeze","prepare","project"):
         x=sub.add_parser(cmd)
         for k in ("source-root","expected-commit","output"):
             x.add_argument("--"+k,required=True)
@@ -754,11 +644,8 @@ def main(argv=None):
             x.add_argument("--frozen-sha256",action="append",required=True)
             x.add_argument("--judge-spec",required=True)
             x.add_argument("--judge-evidence",required=True)
-            if cmd=="judge":
-                x.add_argument("--confirm-local-assessment",action="store_true",required=True)
-            else:
-                x.add_argument("--run-root",required=True)
-                x.add_argument("--producer-commit",required=True)
+            x.add_argument("--run-root",required=True)
+            x.add_argument("--producer-commit",required=True)
     args=parser.parse_args(argv)
     admit_source(args.source_root,args.expected_commit)
     require(Path(__file__).resolve().is_relative_to(Path(args.source_root).resolve()) and
@@ -790,11 +677,6 @@ def main(argv=None):
             validate_prepared(p,h,qc.read(f),fh)
         require(any(p["questions"] for p in prepared),"No aligned or contextual reference questions")
         spec=qc.read(args.judge_spec);evidence=qc.read(args.judge_evidence)
-        if args.command=="judge":
-            result=run_judge(prepared,spec,evidence,args.output,exporter)
-            print(json.dumps({"calls":len(result["receipts"]),"controls_pass":result["controls_pass"],
-                              "failures":result["failures"]}))
-            return 0 if result["controls_pass"] and not result["aborted"] else 3
         require(len(args.producer_commit)==40 and all(x in "0123456789abcdef" for x in args.producer_commit),
                 "Exact judge producer commit required")
         producer={k:v for k,v in q.execution_identity(args,args.producer_commit).items() if k in ("commit","tree")}

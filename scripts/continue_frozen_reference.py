@@ -1,11 +1,10 @@
-"""Continue #73 Slice 6 once; no generation or reference re-extraction."""
+"""Offline admission and projection of the completed #73 assessor continuation."""
 from __future__ import annotations
 
 import argparse
 import base64
 from collections import Counter
 import json
-import os
 from pathlib import Path
 import tarfile
 
@@ -185,54 +184,6 @@ def admit(args):
     return prepared, spec, evidence, result
 
 
-def process_snapshot(pid, port):
-    """Read actual local Linux serving process and loopback listener ownership.
-
-    Process epoch, executable identity and argv must stay unchanged during
-    the single owned assessor session. Raw argv and paths are not exported.
-    """
-    require(type(pid) is int and pid > 1, "Invalid local judge PID")
-    proc = Path("/proc") / str(pid)
-    stat = (proc / "stat").read_text()
-    # comm may contain spaces or parentheses; fields after its closing ')'.
-    tail = stat[stat.rfind(")") + 2:].split()
-    require(len(tail) > 19 and tail[0] not in ("Z", "X"), "Judge process unavailable")
-    exe = proc / "exe"
-    target = os.readlink(exe)
-    require(Path(target).name == "ninfer-serve", "Expected direct NInfer process")
-    st = exe.stat()
-    inodes = set()
-    for fd in (proc / "fd").iterdir():
-        try:
-            link = os.readlink(fd)
-        except FileNotFoundError:
-            continue
-        if link.startswith("socket:[") and link.endswith("]"):
-            inodes.add(link[8:-1])
-    require(os.readlink(proc / "ns/net") == os.readlink("/proc/self/ns/net"),
-            "Judge is not in the client network namespace")
-    listeners = set()
-    # Actual localhost HTTP connectivity also checks a dual-stack bind.
-    # Do not require an IPv4-only server if it owns the applicable socket.
-    for filename, addresses in (
-            ("tcp", {"0100007F", "00000000"}),
-            ("tcp6", {"0" * 32, "0000000000000000FFFF00000100007F"})):
-        net = proc / "net" / filename
-        if not net.exists() and filename == "tcp6":
-            continue
-        for line in net.read_text().splitlines()[1:]:
-            fields = line.split()
-            addr, local_port = fields[1].split(":")
-            if fields[3] == "0A" and int(local_port, 16) == port and addr in addresses:
-                listeners.add(fields[9])
-    require(listeners and listeners <= inodes, "Direct judge listener not owned by PID")
-    return {"pid": pid, "port": port, "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
-            "start_ticks": tail[19], "executable": [st.st_dev, st.st_ino, st.st_size,
-                                                  st.st_mtime_ns, st.st_ctime_ns],
-            "argv_sha256": a.hash_bytes((proc / "cmdline").read_bytes()),
-            "listener_inodes": sorted(listeners)}
-
-
 def validate_runtime_proof(proof, spec):
     """Observed host evidence, not permission to change the selected judge."""
     require(proof["backend"] == "ninfer-serve" and proof["prior_identity_evidence_sha256"] == OLD_EVIDENCE
@@ -290,27 +241,6 @@ def make_session(old_spec, old_evidence, proof, process):
     return {"spec": spec, "evidence": evidence, "process": process, "runtime_proof": proof}
 
 
-class Observer:
-    """Retain full private GET observations; compare stable identity only."""
-    def __init__(self, root, process):
-        self.root = Path(root)
-        self.process = process
-
-    def __call__(self, spec, phase):
-        before = process_snapshot(self.process["pid"], spec["port"])
-        require(before == self.process, "Judge process binding drift before listing")
-        status, raw = a.http_exchange(spec, "GET", "/v1/models")
-        # Save the raw body even if subsequent process/descriptor checks fail.
-        qc.write_new(self.root / (phase + ".model-observation.json"),
-                     {"phase": phase, "status": status,
-                      "raw_base64": base64.b64encode(raw).decode("ascii"),
-                      "raw_sha256": a.hash_bytes(raw), "process_before": before})
-        after = process_snapshot(self.process["pid"], spec["port"])
-        qc.write_new(self.root / (phase + ".process-after.json"), after)
-        require(after == self.process, "Judge process binding drift after listing")
-        return stable_listing(spec, status, raw)
-
-
 def continuation(admission, session):
     return {"schema": SCHEMA, "identity_policy": POLICY, "admission_sha256": digest(admission),
             "session_sha256": digest(session), "control_recovery": admission["control_recovery"],
@@ -363,44 +293,6 @@ def observations(root, session, result, binding):
 def count_attempts(result):
     return len(result["receipts"]) + int(result["aborted"] is not None and
                                         result["aborted"]["status"] == "UNVERIFIED_ATTEMPT_NO_REPLAY")
-
-
-def run(args, prepared, old_spec, old_evidence, admission, producer):
-    recovered_failure = admission["control_recovery"]["status"] == "RECOVERED_FAIL"
-    if recovered_failure:
-        require(args.runtime_proof is None and args.pid is None, "Do not start judge after failed control")
-        session = make_session(old_spec, old_evidence, None, None)
-    else:
-        require(args.runtime_proof and args.pid, "Actual current runtime proof and PID required")
-        proof = qc.read(args.runtime_proof)
-        validate_runtime_proof(proof, old_spec)
-        require(Path(args.runtime_proof).resolve().parent == Path(args.output).parent.resolve(),
-                "Runtime proof must be beside continuation run directory")
-        verify_runtime_observations(proof, args.prior_root, Path(args.output).parent)
-        process = process_snapshot(args.pid, old_spec["port"])
-        require(qc.sha_file(Path("/proc") / str(args.pid) / "exe") == proof["current_executable_sha256"]
-                and process_snapshot(args.pid, old_spec["port"]) == process,
-                "Current NInfer executable/process drift")
-        session = make_session(old_spec, old_evidence, proof, process)
-    ctx = continuation(admission, session)
-    work, _, _ = a.judge_work(prepared, ctx)
-    require(PRIOR_ATTEMPTS + len(work) <= CUMULATIVE_CAP and
-            len(work) <= (13 if admission["control_recovery"]["status"] == "RECOVERED_PASS" else 14),
-            "Prospective continuation budget exceeded")
-    root = Path(args.output)
-    observer = Observer(root, session["process"])
-    result = a.run_judge(prepared, session["spec"], session["evidence"], root, producer,
-                         continuation=ctx, observe=observer)
-    qc.write_new(root / "continuation-session.json", session)
-    binding = qc.read(root / "judge-binding.json")
-    obs = observations(root, session, result, binding)
-    attempts = count_attempts(result)
-    require(PRIOR_ATTEMPTS + attempts <= CUMULATIVE_CAP and
-            attempts <= (13 if admission["control_recovery"]["status"] == "RECOVERED_PASS" else 14),
-            "Assessment budget exceeded")
-    qc.write_new(root / "continuation-seal.json", {"context": ctx, "result_sha256": digest(result),
-                   "observations": obs, "new_attempts": attempts})
-    return result
 
 
 def coverage(prepared, result):
@@ -472,18 +364,13 @@ def project(args, prepared, old_spec, old_evidence, admission, producer, exporte
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    for cmd in ("admit", "run", "project"):
+    for cmd in ("admit", "project"):
         p = sub.add_parser(cmd)
         for k in ("source-root", "expected-commit", "prior-root", "prior-archive", "output"):
             p.add_argument("--" + k, required=True)
         p.add_argument("--historical-witness")
-        if cmd != "admit":
-            p.add_argument("--admission", required=True)
-        if cmd == "run":
-            p.add_argument("--pid", type=int)
-            p.add_argument("--runtime-proof")
-            p.add_argument("--confirm-continuation", action="store_true", required=True)
         if cmd == "project":
+            p.add_argument("--admission", required=True)
             p.add_argument("--run-root", required=True)
             p.add_argument("--producer-commit", required=True)
     args = parser.parse_args(argv)
@@ -503,12 +390,9 @@ def main(argv=None):
                           "cases": admission["prepared_cases"], "natural_batches": 13}))
         return 0
     require(qc.read(args.admission) == admission, "Offline admission changed")
-    if args.command == "run":
-        result = run(args, prepared, spec, evidence, admission, exporter)
-    else:
-        producer = {k: v for k, v in a.q.execution_identity(args, args.producer_commit).items()
-                    if k in ("commit", "tree")}
-        result = project(args, prepared, spec, evidence, admission, producer, exporter)
+    producer = {k: v for k, v in a.q.execution_identity(args, args.producer_commit).items()
+                if k in ("commit", "tree")}
+    result = project(args, prepared, spec, evidence, admission, producer, exporter)
     print(json.dumps({"new_attempts": count_attempts(result), "controls_pass": result["controls_pass"],
                       "aborted": result["aborted"] is not None, "failures": result["failures"]}))
     return 0 if result["controls_pass"] and not result["aborted"] else 3
