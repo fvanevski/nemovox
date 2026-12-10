@@ -1,0 +1,66 @@
+{
+  "schema": "nemovox-issue73-slice9-public-manifest/v1",
+  "disposition": "BLOCKED",
+  "producer_sha": "1462acd12222f14d600be100b26475605f572c67",
+  "exporter_sha": "1462acd12222f14d600be100b26475605f572c67",
+  "privacy_check": "PASS_SCREENED_NO_PRIVATE_MEDIA_DIALOGUE_CREDS_CONFIG_PATHS_OR_RAW_REASONING",
+  "public_members": [
+    {
+      "name": "summary.json",
+      "criterion": "E1,E2,E3,E4,E5,E6,E7",
+      "bytes": 1891,
+      "sha256": "1ac60d2aff82b13e6e7c11cea31b86101505b4fdbb400df3cb78ca5ee677f3a6",
+      "producer_sha": "1462acd12222f14d600be100b26475605f572c67",
+      "exporter_sha": "1462acd12222f14d600be100b26475605f572c67",
+      "privacy_screened": true,
+      "limitations": "Blocked at S2 before S3/S4 live smoke."
+    },
+    {
+      "name": "checks.json",
+      "criterion": "E1,E2,E3",
+      "bytes": 4620,
+      "sha256": "b3cf732db6ee5edefee868c295cb97b3936e937a0eba4a547af69b293f6c4d35",
+      "producer_sha": "1462acd12222f14d600be100b26475605f572c67",
+      "exporter_sha": "1462acd12222f14d600be100b26475605f572c67",
+      "privacy_screened": true,
+      "limitations": "Includes exact S2 gate exits and pytest_cpu_full blocker."
+    },
+    {
+      "name": "preservation.json",
+      "criterion": "E6",
+      "bytes": 1486,
+      "sha256": "f8c2cda916b3bfcfe5958afb1858af773ce38776efd0de207072130de72b311e",
+      "producer_sha": "1462acd12222f14d600be100b26475605f572c67",
+      "exporter_sha": "1462acd12222f14d600be100b26475605f572c67",
+      "privacy_screened": true,
+      "limitations": "Read-only preflight and host preservation snapshot; zero live inference."
+    },
+    {
+      "name": "friction.yaml",
+      "criterion": "E7",
+      "bytes": 777,
+      "sha256": "9f440d514dc5236fc647e12b7b06aea54d54d04c84a31b2fc0303d48284fc34f",
+      "producer_sha": "1462acd12222f14d600be100b26475605f572c67",
+      "exporter_sha": "1462acd12222f14d600be100b26475605f572c67",
+      "privacy_screened": true,
+      "limitations": "All handoff S1/S2 commands matched handoff; one read-only diagnostic attribute discovery."
+    }
+  ],
+  "private_archive_commitment": {
+    "filename": "nemovox-73-slice9-evidence.tar.gz",
+    "bytes": 3622,
+    "sha256": "15cc8260f18e4a033f32b088babe2944a97b67357a8d2a3507eaea4af3a3e5bb",
+    "private_manifest_sha256": "2c406c3b4d2c455c5720dcba2bcf9dba475770a976ce2dc17df34c2ebc9be2b1",
+    "included_artifacts": [
+      "verify-receipts.json",
+      "runtime-lifecycle.json",
+      "manifest.json"
+    ],
+    "missing_artifacts": [
+      "admission.json",
+      "smoke-projection.json",
+      "native-cost.json",
+      "replay-receipt.json"
+    ]
+  }
+}

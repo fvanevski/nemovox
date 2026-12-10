@@ -1,0 +1,17 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: "read_only_model_resource_attribute_probe"
+      requested_shape: "python -c '... res.model_id ...'"
+      effective_shape: "same-as-requested"
+      rewrite_provenance: "none"
+      event_kind: "interface_discovery"
+      execution_effect: "recovered_after_retry"
+      correction_or_annotation: "ModelResource exposes .model rather than .model_id; inspected non-sensitive attributes cleanly on retry."
+      replacement_shape: "python -c '... getattr(res, "model", None) ...'"
+      recipe_reference: "none"
+      resource_reference: "src/nvidia_transcribe/model_resources.py"
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "yes"

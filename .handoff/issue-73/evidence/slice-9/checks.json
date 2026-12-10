@@ -1,0 +1,113 @@
+{
+  "schema": "nemovox-issue73-slice9-checks/v1",
+  "effective_producer_sha": "1462acd12222f14d600be100b26475605f572c67",
+  "effective_producer_tree_sha": "31a317516af517684dceb715d00dcad2550e5468",
+  "gates": {
+    "diff_check": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "frontend_exclusion": {
+      "command": "git diff --name-only <MAIN> HEAD -- web/",
+      "exit_code": 0,
+      "changed_paths": [
+        "web/README.md"
+      ],
+      "frontend_code_changed": false,
+      "status": "PASS_EXCLUDED_DOCS_ONLY"
+    },
+    "py_import_check": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "studio_import_check": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "compileall": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "pytest_focused": {
+      "exit_code": 0,
+      "passed": 315,
+      "failed": 0,
+      "warnings": 1,
+      "duration_s": 4.8,
+      "status": "PASS",
+      "targets": [
+        "tests/test_narrative_context.py",
+        "tests/test_recording_review.py",
+        "tests/test_narrative_situation.py",
+        "tests/test_staged_narrative_review.py",
+        "tests/test_proportionate_narrative.py",
+        "tests/test_context_exposure.py",
+        "tests/test_synthetic_narrative.py",
+        "tests/test_assess_frozen_reference.py",
+        "tests/test_reference_qc.py"
+      ]
+    },
+    "pytest_cpu_full": {
+      "exit_code": 1,
+      "passed": 990,
+      "failed": 1,
+      "warnings": 1,
+      "duration_s": 11.13,
+      "status": "FAIL",
+      "failed_tests": [
+        "tests/test_connected_units.py::test_atomic_group_rolls_back_if_local_polarity_veto_rejects_one_part"
+      ]
+    },
+    "pytest_studio": {
+      "exit_code": 0,
+      "passed": 88,
+      "failed": 0,
+      "duration_s": 4.49,
+      "status": "PASS",
+      "targets": [
+        "tests/test_studio_api.py",
+        "tests/test_studio_export_api.py",
+        "tests/test_studio_exports.py"
+      ]
+    },
+    "git_status_clean": {
+      "exit_code": 0,
+      "dirty_bytes": 0,
+      "status": "PASS"
+    }
+  },
+  "retirement": {
+    "status": "PASS",
+    "commit_sha": "1462acd12222f14d600be100b26475605f572c67",
+    "parent_sha": "41157a3b85256b4788816e043cd8906a09e23d43",
+    "tree_sha": "31a317516af517684dceb715d00dcad2550e5468",
+    "pushed_remote_verified": true,
+    "deleted_paths": [
+      {
+        "path": "scripts/qualify_narrative_context.py",
+        "original_blob_sha": "00b3f258e445781c8a665660474a4751325ccc8a",
+        "status": "D"
+      },
+      {
+        "path": "tests/test_narrative_experiment.py",
+        "original_blob_sha": "418dc86e896aa0f510f4f83c7b9402d2d1123e9e",
+        "status": "D"
+      }
+    ],
+    "post_retirement_grep": {
+      "command": "git grep -n qualify_narrative_context -- src scripts tests",
+      "exit_code": 1,
+      "matches": 0
+    }
+  },
+  "blocker": {
+    "criterion": "E1/E2",
+    "gate": "pytest_cpu_full",
+    "test": "tests/test_connected_units.py::test_atomic_group_rolls_back_if_local_polarity_veto_rejects_one_part",
+    "line": 158,
+    "assertion": "assert summary[\"rejected_polarity\"] == 1",
+    "observed": "AssertionError: assert 0 == 1",
+    "causal_analysis": "Slice 9 revised the ordinary native policy in src/nvidia_transcribe/translation_review.py:2053-2064 so that under native_review (wire_protocol == 'ninfer_messages'), polarity_risk records translation_review_polarity_nomination='lexical_negative_changed' and does not execute an automatic local polarity veto (rejected_polarity only increments when not native_review). tests/test_recording_review.py::test_ordinary_native_uses_contextual_policy_and_not_lexical_negation_veto explicitly asserts report['rejected_polarity'] == 0 and report['polarity_nominations'] == 1. However, tests/test_connected_units.py::test_atomic_group_rolls_back_if_local_polarity_veto_rejects_one_part configures wire_protocol='ninfer_messages' with a fake comparator that approves the proposal and still asserts summary['rejected_polarity'] == 1, summary['dependent_passage_rejections'] == 1, and summary['changed'] == 0.",
+    "why_not_locally_remediated": "Under Slice 9 S2 and S6, local bounded mechanical remediation excludes changes to test assertion meaning, semantic policy, or guard authority. Replacing or re-targeting this test requires Central adjudication on the successor invariant for native atomic-group rollback (e.g., testing atomic rollback under an active native guard or testing non-native polarity veto separately). Per S2 ('No live if any required gate fails'), S3 live native smoke and S4 offline replay/render were not executed."
+  }
+}
