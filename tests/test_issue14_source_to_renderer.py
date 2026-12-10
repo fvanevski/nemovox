@@ -3,7 +3,7 @@ from nvidia_transcribe.subtitles import (
     SubtitleCue, assign_subtitle_lanes,
     build_display_cues,
 )
-from nvidia_transcribe.translation import _apply_safe_adjacent_regrouping
+from nvidia_transcribe.translation import TranslationConfig, translate_utterances
 
 
 def _cue(uid, speaker, start=12.0, end=14.0, source_ids=()):
@@ -73,7 +73,7 @@ def test_translation_regrouping_cannot_merge_distinct_source_turns():
          "source_text": "Oui", "translated_text": "Yes.",
          "_grouped_with_prev": True},
     ]
-    count = _apply_safe_adjacent_regrouping(utterances)
-    assert count == 0
-    assert not utterances[1].get("merged_into")
-    assert utterances[0]["translated_text"] == utterances[1]["translated_text"] == "Yes."
+    out, _ = translate_utterances(utterances, source_language="fr", config=TranslationConfig(backend="none"))
+    assert not out[1].get("merged_into")
+    assert out[0]["source_turn_id"] != out[1]["source_turn_id"]
+    assert out[0]["translated_text"] == out[1]["translated_text"] == "Oui"

@@ -16,7 +16,7 @@ def prohibit_inference(monkeypatch):
         pytest.fail("Offline rerender entered an inference stage")
 
     for name in ("managed_text_client", "process_moss_media",
-                 "assess_recording_activity", "assess_native_dialogue", "refine_utterances_with_text_model",
+                 "assess_recording_activity", "assess_native_dialogue", "preserve_source_utterances",
                  "translate_utterances", "review_translated_utterances"):
         monkeypatch.setattr(pipeline, name, forbidden)
     return calls

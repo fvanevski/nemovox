@@ -19,41 +19,24 @@ def test_default_resource_roles_preserve_current_local_services():
     assert reg.resolve("asr").adapter == "moss_events"
     assert reg.resolve("asr").endpoint is None
     assert reg.resolve("asr").device == "cuda:0"
-    assert reg.resolve("source_refinement").model == "chat"
-    assert reg.resolve("source_refinement") == reg.resolve("text_translation")
+    assert {"source_refinement", "text_translation"}.isdisjoint(reg.roles)
+    assert "text_local" not in reg.resources
     assert reg.resolve("translation_review").adapter == "ninfer_qwen4"
     assert reg.resolve("visual_inspection") == reg.resolve("translation_review")
     assert "speech_activity" not in reg.roles
 
 
-def test_host_bindings_support_distinct_text_roles(tmp_path):
+def test_configured_reasoning_binding_is_single_and_cannot_be_overridden(tmp_path):
     path = _file(tmp_path, {
         "version": 1,
-        "resources": {
-            "translator": {"adapter": "openai_chat", "endpoint": "http://localhost:8200/v1", "model": "translation-v2"},
-            "reviewer": {"adapter": "ninfer_qwen4", "endpoint": "http://127.0.0.1:8001/v1", "model": "chat"},
-        },
-        "roles": {"text_translation": "translator", "translation_review": "reviewer"},
+        "resources": {"reviewer": {"adapter": "ninfer_qwen4", "endpoint": "http://127.0.0.1:8001/v1", "model": "chat"}},
+        "roles": {"translation_review": "reviewer"},
     })
     reg = load_model_resources(path, environ={})
-    assert reg.resolve("source_refinement").name == "text_local"
-    assert reg.resolve("text_translation").model == "translation-v2"
-    assert reg.resolve("translation_review").adapter == "ninfer_qwen4"
     assert reg.resolve("translation_review").name == "reviewer"
-    assert len({reg.resolve(k).fingerprint() for k in
-                ("source_refinement", "text_translation", "translation_review")}) == 3
-
-
-def test_env_overrides_file_and_command_override_last(tmp_path):
-    path = _file(tmp_path, {"version": 1, "resources": {
-        "text_local": {"model": "file-model", "endpoint": "http://host.test:9000/v1"}}})
-    reg = load_model_resources(path, environ={
-        "TEXT_MODEL": "new", "TEXT_BASE_URL": "http://override.test/v1"})
-    assert reg.resolve("source_refinement").model == "new"
-    assert reg.resolve("source_refinement").endpoint == "http://override.test/v1"
-    chosen = reg.resolve("source_refinement", model="cli-model")
-    assert chosen.model == "cli-model"
-    assert chosen.fingerprint() != reg.resolve("source_refinement").fingerprint()
+    assert reg.resolve("visual_inspection") == reg.resolve("translation_review")
+    with pytest.raises(ResourceConfigError, match="configured Qwen4"):
+        reg.resolve("translation_review", resource_name="qwen4_local")
 
 
 @pytest.mark.parametrize("document", [
@@ -63,10 +46,10 @@ def test_env_overrides_file_and_command_override_last(tmp_path):
     {"version": 1, "roles": {"text_translation": "missing"}},
     {"version": 1, "roles": {"text_translation": ["unhashable"]}},
     {"version": 1, "roles": {"text_translation": ""}},
-    {"version": 1, "resources": {"malformed": {"adapter": "openai_chat", "endpoint": "file:///x", "model": "a"}}},
-    {"version": 1, "resources": {"x": {"adapter": "openai_chat", "endpoint": "http://user:pass@host/v1", "model": "a"}}},
-    {"version": 1, "resources": {"x": {"adapter": "openai_chat", "endpoint": "http://host:bad/v1", "model": "a"}}},
-    {"version": 1, "resources": {"x": {"adapter": "openai_chat", "endpoint": "http://host/v1", "model": "a", "token": "secret"}}},
+    {"version": 1, "resources": {"malformed": {"adapter": "ninfer_qwen4", "endpoint": "file:///x", "model": "chat"}}},
+    {"version": 1, "resources": {"x": {"adapter": "ninfer_qwen4", "endpoint": "http://user:pass@host/v1", "model": "chat"}}},
+    {"version": 1, "resources": {"x": {"adapter": "ninfer_qwen4", "endpoint": "http://host:bad/v1", "model": "chat"}}},
+    {"version": 1, "resources": {"x": {"adapter": "ninfer_qwen4", "endpoint": "http://host/v1", "model": "chat", "token": "secret"}}},
     {"version": 1, "resources": {"x": {"adapter": "qwen_forced_aligner", "checkpoint_path": "/nope", "worker_python": "/nope", "device": "cuda:2"}}},
 ])
 def test_invalid_resource_config_fails_closed(tmp_path, document):
@@ -88,23 +71,21 @@ def test_safe_bindings_and_credentials_never_expose_values():
     for value in reg.public_bindings().values():
         assert set(value) == {"resource", "adapter", "fingerprint"}
         assert "workspace" not in str(value)
-    spec = reg.resolve("source_refinement")
-    assert spec.credential(environ={"TEXT_TOKEN": "secret"}) is None
     with pytest.raises(ResourceConfigError, match="Unknown task role"):
         reg.resolve("make_coffee")
 
 
 def test_overrides_do_not_mutate_registry():
     reg = load_model_resources(environ={})
-    orig = reg.resolve("source_refinement")
-    changed = reg.resolve("source_refinement", endpoint="http://localhost:8444/v1")
-    assert changed.endpoint != orig.endpoint
-    assert reg.resolve("source_refinement") == orig
+    orig = reg.resolve("translation_review")
+    with pytest.raises(ResourceConfigError, match="endpoint/model overrides"):
+        reg.resolve("translation_review", endpoint="http://localhost:8444/v1")
+    assert reg.resolve("translation_review") == orig
 
 
 @pytest.mark.parametrize("key", ["TEXT_BASE_URL", "TEXT_MODEL"])
 def test_explicit_empty_env_override_fails_closed(key):
-    with pytest.raises(ResourceConfigError, match="Empty environment override"):
+    with pytest.raises(ResourceConfigError, match="Retired generic text"):
         load_model_resources(environ={key: " "})
 
 
@@ -161,4 +142,24 @@ def test_optional_activity_explicit_cpu(tmp_path):
 def test_retired_condensation_role_is_not_admitted(tmp_path):
     path = _file(tmp_path, {"version": 1, "roles": {"subtitle_condensation": "text_local"}})
     with pytest.raises(ResourceConfigError, match="Unknown roles"):
+        load_model_resources(path, environ={})
+
+
+@pytest.mark.parametrize("role", ["source_refinement", "text_translation"])
+def test_retired_roles_are_not_resolvable(role):
+    with pytest.raises(ResourceConfigError, match="Unknown task role"):
+        load_model_resources(environ={}).resolve(role)
+
+
+def test_generic_adapter_rejected_even_when_unbound(tmp_path):
+    path = _file(tmp_path, {"version": 1, "resources": {
+        "old": {"adapter": "openai_chat", "endpoint": "http://127.0.0.1:8001/v1", "model": "chat"}}})
+    with pytest.raises(ResourceConfigError, match="unknown adapter"):
+        load_model_resources(path, environ={})
+
+
+@pytest.mark.parametrize("endpoint", ["http://127.0.0.1:9000/v1", "http://localhost:8001/v1", "https://remote.example/v1"])
+def test_qwen_endpoint_is_exact(tmp_path, endpoint):
+    path = _file(tmp_path, {"version": 1, "resources": {"qwen4_local": {"endpoint": endpoint}}})
+    with pytest.raises(ResourceConfigError, match="exact owned loopback"):
         load_model_resources(path, environ={})
