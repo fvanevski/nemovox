@@ -45,15 +45,12 @@ def replay_comparisons(contract, checkpoint):
         for ref, request in record["requests"].items():
             if digest(request) != ref:
                 raise ValueError("Review request digest mismatch")
-        if semantic.get("comparison_context")=="practical":
-            projection=practical_context.replay_plan(rows,record,report)
-            if projection is not None:
-                practical_context.validate_record(record,projection)
         for uid, item in (record["entries"] or {}).items():
             ref = item.get("comparison_request_sha256")
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
                 bound[uid].append((batch_key, record, ref))
     owners = {}
+    checked_practical = set()
     not_compared = []
     for uid, row in by_id.items():
         ref = row.get("translation_review_comparison_request_sha256")
@@ -68,6 +65,13 @@ def replay_comparisons(contract, checkpoint):
         if len(matches) != 1:
             raise ValueError("Missing or ambiguous final comparison binding")
         batch_key, record, ref = matches[0]
+        if semantic.get("comparison_context")=="practical" and batch_key not in checked_practical:
+            projection=practical_context.replay_plan(rows,record,report)
+            if projection is None:
+                raise ValueError("Missing practical comparison projection")
+            practical_context.validate_record(record,projection,
+                require_completed=report.get("status")=="completed")
+            checked_practical.add(batch_key)
         request = record["requests"].get(ref)
         if (not isinstance(request, dict)
                 or request["stage"] not in ("comparison", "comparison_recovery")

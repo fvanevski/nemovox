@@ -3,7 +3,6 @@
 Only comparison context changes. Detailed source/primary/proposal allocations,
 native selection admission, and existing proposal/evidence stages stay shared.
 """
-from copy import deepcopy
 import json
 
 from nvidia_transcribe.recording_context import RecordingContext, digest, encode
@@ -64,8 +63,8 @@ def plan(recording, start, end, before, after):
                     raise ValueError("Practical source projection exceeded admitted byte budget")
             route = "local_first" if expanded else "local_no_extra"
     def view(name, context):
-        exposed = local | ({i for i,r in enumerate(rows)
-                            if r["id"] in {v[0] for v in context["dialogue"]}} if context else set())
+        context_ids = {v[0] for v in context["dialogue"]} if context else set()
+        exposed = local | {i for i,r in enumerate(rows) if r["id"] in context_ids}
         return {"policy":POLICY,"route":name,"max_bytes":recording.max_bytes,
                 "total_occurrences":len(rows),"local_occurrences":len(local),
                 "exposed_occurrences":len(exposed),
@@ -113,7 +112,7 @@ def _check_rows(actual, expected):
             raise ValueError("Practical source/primary binding mismatch")
 
 
-def validate_record(record, projection):
+def validate_record(record, projection, *, require_completed=False):
     """Validate actual recorded exposure, reservation and owner lineage.
 
     Shared by continuation and read-only delivery replay. A reserved but
@@ -148,6 +147,10 @@ def validate_record(record, projection):
     if reservation is None:
         if expanded_refs:
             raise ValueError("Unreserved practical expansion")
+        if require_completed and projection["expanded"] is not None and any(
+                item.get("comparison_request_sha256") and eligible(item.get("comparative_review",{}))
+                for item in (record["entries"] or {}).values()):
+            raise ValueError("Missing required practical expansion disposition")
         return
     if not isinstance(reservation,dict):
         raise ValueError("Invalid practical expansion reservation")
@@ -165,23 +168,24 @@ def validate_record(record, projection):
     def decode(value):
         q,p,a,_,_=value
         if q.get("transport_error"):
-            return {}
+            return None
         try:
             return keyed_decisions({"choices":q["response"]},a,schema=q["schema"],payload=p)
         except (ValueError,TypeError,KeyError,IndexError):
-            return {}
-    final=decode(requests[ref])
+            return None
+    decoded=decode(requests[ref])
+    final=decoded if decoded is not None else {}
     expected_status=("transport_deferred" if req.get("transport_error") else
-                     "complete" if set(final)==set(initial) else "partial" if final else "invalid")
-    # An admitted empty response is a partial response with zero owners.
-    if status!=expected_status and not (status=="partial" and expected_status=="invalid"):
+                     "invalid" if decoded is None else
+                     "complete" if set(final)==set(initial) else "partial")
+    if status!=expected_status:
         raise ValueError("Practical expansion outcome mismatch")
     entries=record["entries"] or {}
     for owner,prior_ref in initial.items():
         prior=requests.get(prior_ref)
         if prior is None or prior_ref in expanded_refs or prior[4].get(owner)!=members[owner]:
             raise ValueError("Practical initial owner binding mismatch")
-        decision=decode(prior).get(owner)
+        decision=(decode(prior) or {}).get(owner)
         if not decision or not eligible(decision):
             raise ValueError("Practical expansion attempted an ineligible owner")
         old_rows={r["utterance_id"]:r for r in prior[3]}
