@@ -442,6 +442,18 @@ def campaign(args):
                     and result["native_wall_s"]<=q.LIMITS["native_wall_s_per_arm"]
                     and result["native_work_tokens"]<=q.LIMITS["native_work_tokens_per_arm"],
                     "Terminal arm native budget exceeded")
+            if mode=="multimodal":
+                canonical=read(output/"canonical-source.contract.json")
+                doc=canonical["source_interpretation"]["acquisition"]["caption_document"]
+                attempts=[a for r in doc["body"]["records"]
+                          for a in r["observation"].get("model_receipt",{}).get("completion_attempts",[])]
+                early={"attempts":len(attempts),"wall_s":sum(a["wall_s"] for a in attempts),
+                       "work_tokens":sum(a["uncached_prompt_tokens"]+a["output_tokens"] for a in attempts)}
+                save(arm/"early-cost.json",early)
+                require(early["attempts"]<=captions.MAX_WINDOWS
+                        and early["wall_s"]<=captions.MAX_NATIVE_WALL
+                        and early["work_tokens"]<=captions.MAX_WORK,
+                        "Terminal early-caption budget exceeded")
             outcome["arms"][role+"/"+mode]="COMPLETE_PENDING_CENTRAL_ADJUDICATION"
             save(root/"status.json",outcome)
             if mode=="multimodal":
