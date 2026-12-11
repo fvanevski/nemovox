@@ -182,6 +182,8 @@ def replay(args, plan, identity):
     trial.require(summary["status"] == "DIAGNOSTIC_COMPLETE", "Incomplete campaign: preserve partial receipts; do not replay")
     store = trial.ReceiptStore(root / "receipts")
     data = execute(plan, store)
+    trial.require({p.name for p in (root / "results").iterdir()} ==
+                  {x["case"] + ".json" for x in data}, "Missing or unexpected result files")
     for item in data:
         actual = trial.parse((root / "results" / (item["case"] + ".json")).read_bytes())
         trial.require(actual == item, "Stored result/replay mismatch")
@@ -204,9 +206,17 @@ def replay(args, plan, identity):
                   and math.isclose(costs["native_wall_s"], sum(v["wall_s"] for v in receipts), rel_tol=1e-12, abs_tol=1e-9)
                   and len({(v["session_id"], v["native_request_id"]) for v in receipts}) == len(receipts)
                   and costs["within_ceiling"] is True, "Retained native cost mismatch")
+    l = trial.LIMITS
+    trial.require(len(receipts) <= l["physical_attempts"]
+                  and costs["uncached_work_tokens"] <= l["uncached_work_tokens"]
+                  and costs["native_wall_s"] <= l["native_wall_s"]
+                  and type(costs["elapsed_s"]) in (int, float)
+                  and math.isfinite(costs["elapsed_s"]) and 0 <= costs["elapsed_s"] <= l["elapsed_s"],
+                  "Replay measured ceiling mismatch")
     trial.write_new(root / "replay.json", {"source": identity, "plan_sha256": PLAN_SHA256,
-        "zero_calls": True, "case_count": len(data), "request_count": len(store.used),
-        "results_sha256": digest(data), "stage_costs": by_label})
+        "rubric_sha256": RUBRIC_SHA256, "zero_calls": True, "case_count": len(data),
+        "request_count": len(store.used), "results_sha256": digest(data),
+        "stage_costs": by_label, "matched_costs": controlled.cost_summary(by_label, data)})
     return 0
 
 

@@ -43,8 +43,9 @@ ADEQUACY = (
     "an established consequential contradiction, unjustified specificity, continuity "
     "defect or malformed allocation. Evidence_unresolved means evidence is insufficient "
     "to determine material adequacy; do not turn mere uncertainty into a veto. "
-    "Give a concise basis and actual source-bearing occurrence IDs. Only material "
-    "defects go in defects, with kind, basis and source IDs. No invented citations. "
+    "Put the concise basis and actual source-bearing occurrence IDs in each candidate "
+    "assessment; no top-level reason. Only material defects go in defects, with kind, "
+    "basis and source IDs. No invented citations. "
     "After all candidates are classified, prefer one defensible candidate if any, "
     "otherwise none. Adequate alternatives are not defects merely because another is "
     "more fluent. Atomic allocations are indivisible. No third translation."
@@ -154,7 +155,8 @@ def compact(payload):
             _exact(evidence, ("schema", "owner", "source_text_sha256", "interval",
                              "speaker", "alternatives", "deferred_alternatives", "sha256"),
                    "Unexpected early evidence fields")
-            require(evidence["deferred_alternatives"] == 0, "Deferred fixture evidence unsupported")
+            require(evidence["deferred_alternatives"] == 0 and len(evidence["alternatives"]) == 1,
+                    "Unexpected early fixture alternative inventory")
             for alt in evidence["alternatives"]:
                 _exact(alt, ("candidate_id", "literal", "points", "acoustic_observations",
                              "status", "source_truth_accepted"), "Unexpected early alternative fields")
@@ -177,7 +179,8 @@ def compact(payload):
         for alt in record["alternatives"]:
             literal = alt["literal"]
             item = literals.setdefault(literal, {"literal": literal, "bindings": [],
-                                                 "frames": {}, "advisory_mt": []})
+                                                 "frames": {}, "advisory_mt": [],
+                                                 "acoustic_case_ids": []})
             if alt["kind"] == "owner_bound_visual_literal":
                 item["bindings"].append({"candidate_id": alt["id"],
                     "evidence_sha256": alt["evidence_sha256"],
@@ -188,7 +191,12 @@ def compact(payload):
                         {"caption_id": point["caption_id"], "observation_sha256": point["observation_sha256"],
                          "seek_s": point["seek_s"], "binding": "early_owner_bound"})
                 for ac in alt["acoustic_observations"]:
+                    require(not any(other["case_id"] == ac["case_id"] and other != ac
+                                    for other in acoustic_by_digest.values()),
+                            "Conflicting acoustic fixture case binding")
                     acoustic_by_digest[digest(ac)] = ac
+                    if ac["case_id"] not in item["acoustic_case_ids"]:
+                        item["acoustic_case_ids"].append(ac["case_id"])
                 for tr in mt:
                     if tr["candidate_id"] == alt["id"]:
                         _exact(tr, ("schema", "owner", "source_evidence_sha256", "candidate_id",
@@ -306,6 +314,10 @@ def admit_adequacy(reply, request):
                 and isinstance(item["defects"], list) and len(item["defects"]) <= 4
                 and bool(item["defects"]) == (item["state"] == "materially_defective"),
                 "Unbound or conflicting adequacy state")
+        require(bool(item["source_ids"]) or
+                (item["state"] == "materially_defective" and
+                 all(isinstance(d, dict) and d.get("kind") == "malformed_allocation"
+                     for d in item["defects"])), "Missing source-relative assessment reference")
         for defect in item["defects"]:
             _exact(defect, ("kind", "basis", "source_ids"), "Invalid defect")
             require(defect["kind"] in p.VETO_KINDS and nonempty(defect["basis"])
@@ -328,7 +340,7 @@ def repair_eligible(decision, primary, proposal):
         return False
     return (set(decision["candidates"]) == {"original", "proposal"}
             and all(v["state"] == "materially_defective"
-                    and any(d["source_ids"] for d in v["defects"])
+                    and any(d["kind"] != "malformed_allocation" and d["source_ids"] for d in v["defects"])
                     for v in decision["candidates"].values())
             and t._new_allocation(proposal, primary, primary))
 
@@ -383,7 +395,8 @@ def evaluate_case(case, store, remaining):
         decision = fixed["adequacy"].get("decision")
         eligible = repair_eligible(decision, primary, proposal)
         repair.update(eligible=eligible, status="not_eligible" if not eligible else "budget_deferred",
-                      prior_disposition=deepcopy(decision))
+                      prior_disposition=deepcopy(decision),
+                      diagnostic_fallback=primary)
         if eligible and remaining > 0:
             repair.update(attempted=True, status="paired_complete")
             prior = {"original": primary, "proposal": proposal, "assessment": decision}
@@ -467,3 +480,51 @@ def validate_plan(plan):
     return {"cases": 12, "synthetic_pairs": 6, "natural": 0,
             "generation": 36, "mask": 4, "fixed": 12, "repair_max": 12,
             "max_physical_attempts": 64, "pair_axes": list(axes)}
+
+
+def cost_summary(by_label, results):
+    """Measured matched contrasts, never semantic scores. Missing is not zero."""
+    fields = ("uncached_work_tokens", "native_wall_s", "stage_wall_s")
+    def total(labels):
+        return {"requests": len(labels),
+                **{k: sum(by_label[label][k] for label in labels) for k in fields}}
+    def paired(pairs):
+        left, right, missing = [], [], 0
+        for a, b in pairs:
+            if all(x in by_label for x in (*a, *b)):
+                left.extend(a)
+                right.extend(b)
+            else:
+                missing += 1
+        l, r = total(left), total(right)
+        ratios = {k: r[k] / l[k] if l[k] > 0 else None for k in fields}
+        within = (not missing and bool(pairs) and all(ratios[k] is not None and
+                  ratios[k] <= (1.5 if k == "uncached_work_tokens" else 2.0) for k in fields))
+        return {"expected_pairs": len(pairs), "complete_pairs": len(pairs)-missing,
+                "missing_pairs": missing, "control": l, "treatment": r,
+                "treatment_over_control": ratios, "screen_pass": within}
+    def gen(cid, arm):
+        return [f"{cid}-{arm}-generation"]
+    def fixed(cid, arm):
+        return [f"{cid}-fixed-{arm}"]
+    def repair(cid, arm, stages):
+        return [f"{cid}-repair-{arm}-{s}" for s in stages]
+    tried = [x["case"] for x in results if x["repair"]["attempted"]]
+    return {
+        "all": total(list(by_label)),
+        "B_over_A": paired([(gen(cid,"A"),gen(cid,"B")) for cid in IDS]),
+        "C_over_B": paired([(gen(cid,"B"),gen(cid,"C")) for cid in IDS]),
+        "mask_over_C": paired([(gen(cid,"C"),gen(cid,"mask")) for cid in IDS if cid in MASKED]),
+        "adequacy_over_preferred": paired([(fixed(cid,"preferred"),fixed(cid,"adequacy"))
+                                            for cid in IDS if cid in FIXED]),
+        "targeted_over_fresh_generation": paired([
+            (repair(cid,"fresh",["generation"]),repair(cid,"targeted",["generation"])) for cid in tried]),
+        "targeted_over_fresh_full_pair": paired([
+            (repair(cid,"fresh",["generation","evaluation"]),
+             repair(cid,"targeted",["generation","evaluation"])) for cid in tried]),
+        "repair_eligible": sum(x["repair"]["eligible"] for x in results),
+        "repair_pairs_attempted": len(tried),
+        "repair_arm_outcomes": {arm: {
+            status: sum(x["repair"]["arms"].get(arm,{}).get("status") == status for x in results)
+            for status in ("diagnostic_admitted", "unresolved", "invalid_terminal", "not_new_allocation")}
+            for arm in ("targeted","fresh")}}

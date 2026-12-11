@@ -165,3 +165,58 @@ def test_no_repair_budget_preserves_disposition_and_unknown_intent_stops(tmp_pat
         t.ReceiptStore(tmp_path,fail).call("test",req)
     with pytest.raises(t.UnknownAttempt):
         t.ReceiptStore(tmp_path,lambda **kw: pytest.fail("replayed")).call("test",req)
+
+
+def test_missing_reference_and_target_only_defect_not_repairable():
+    payload = fixture()
+    req = m.adequacy_request(payload)
+    unbound = result("defensible","evidence_unresolved","original")
+    unbound["candidates"]["original"]["source_ids"] = []
+    with pytest.raises(ValueError):
+        m.admit_adequacy(response(unbound), req)
+    wrong_script = result("materially_defective","materially_defective","none")
+    for item in wrong_script["candidates"].values():
+        item["defects"][0]["kind"] = "malformed_allocation"
+    d = m.admit_adequacy(response(wrong_script), req)
+    assert not m.repair_eligible(d,m._alloc(payload,"original"),m._alloc(payload,"proposal"))
+
+
+@pytest.mark.parametrize("budget,mode,expected_calls,expected_status", [
+    (0,"new",6,"budget_deferred"),
+    (1,"duplicate",8,"paired_complete"),
+    (1,"invalid",8,"paired_complete"),
+    (1,"rejected",10,"paired_complete"),
+])
+def test_repair_budget_and_invalid_terminal_preserve_fallback(tmp_path,budget,mode,expected_calls,expected_status):
+    case = {"id": "C01", "payload": fixture(), "fixed_selector": True, "mask_primary": True}
+    calls = []
+    def model(**kw):
+        data = json.loads(kw["messages"][-1]["content"])
+        calls.append(data)
+        if "allocation_keys" in data:
+            if mode == "duplicate":
+                return response({"allocations": {"r01": "OPEN THE DOOR!"}})
+            if mode == "invalid":
+                return response({"allocations": {"foreign": "Close the door."}})
+            return response({"allocations": {"r01": "Close the door."}})
+        if "candidate_allocations" in data:
+            return response({"candidates": {"replacement": state("evidence_unresolved")}, "preferred": "none"})
+        if "candidates" in kw["response_format"]["schema"]["properties"]:
+            return response(result("materially_defective","materially_defective","none"))
+        return response({"decisions":{"d01":{"preferred":"none","fallbacks":[],"vetoes":[]}}})
+    out = m.evaluate_case(case,t.ReceiptStore(tmp_path,model),budget)
+    assert out["repair"]["eligible"] and out["repair"]["status"] == expected_status
+    assert out["repair"]["attempted"] is bool(budget) and len(calls) == expected_calls
+    for arm in out["repair"]["arms"].values():
+        assert arm["status"] != "diagnostic_admitted"
+        assert arm["diagnostic_selected"] == out["repair"]["diagnostic_fallback"]
+    assert m.evaluate_case(case,t.ReceiptStore(tmp_path),budget) == out
+
+
+def test_cost_screen_no_missing_as_zero():
+    stage = {"uncached_work_tokens":10,"native_wall_s":1.0,"stage_wall_s":2.0}
+    stats = m.cost_summary({"C01-A-generation":stage,"C01-B-generation":stage},[])
+    pair = stats["B_over_A"]
+    assert pair["complete_pairs"] == 1 and pair["missing_pairs"] == 11
+    assert pair["treatment_over_control"]["uncached_work_tokens"] == 1
+    assert not pair["screen_pass"] and not stats["targeted_over_fresh_full_pair"]["screen_pass"]
