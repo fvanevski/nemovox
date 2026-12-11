@@ -58,12 +58,16 @@ umask 077
 SCRATCH="$(mktemp -d /tmp/nemovox-82-s1.XXXXXXXX)"
 chmod 700 "$SCRATCH"
 WT="$SCRATCH/candidate"
-git -C "$OWNER" fetch origin refs/heads/issue/82
-git -C "$OWNER" rev-parse FETCH_HEAD
-git -C "$OWNER" ls-remote --exit-code origin refs/heads/issue/82
-git -C "$OWNER" cat-file -e "$TARGET^{commit}"
-git -C "$OWNER" rev-parse "$TARGET:$INSTRUCTION_PATH"
-git -C "$OWNER" worktree add --detach "$WT" "$TARGET"
+git -C "$OWNER" remote get-url origin
+# Confirm canonical repository before proceeding. Run the next commands in Bash.
+# Stop on any nonzero exit; do not create the worktree after failed proof.
+git -C "$OWNER" fetch origin refs/heads/issue/82 &&
+  test "$(git -C "$OWNER" rev-parse FETCH_HEAD)" = "$TARGET" &&
+  test "$(git -C "$OWNER" ls-remote --exit-code origin refs/heads/issue/82 | cut -f1)" = "$TARGET" &&
+  git -C "$OWNER" cat-file -e "$TARGET^{commit}" &&
+  test "$(git -C "$OWNER" rev-parse "$TARGET^{tree}")" = "$TREE" &&
+  test "$(git -C "$OWNER" rev-parse "$TARGET:$INSTRUCTION_PATH")" = "$INSTRUCTION_BLOB" &&
+  git -C "$OWNER" worktree add --detach "$WT" "$TARGET"
 cd "$WT"
 git rev-parse HEAD
 git rev-parse 'HEAD^{tree}'
@@ -77,7 +81,11 @@ mkdir "$SCRATCH/verify"
 ~~~
 
 Compare FETCH_HEAD, remote, commit, tree, blob and full diff to kickoff and
-Central scope before running. Stop STALE on ref movement, BLOCKED on authority
+Central scope before running. Expected complete main-to-candidate inventory:
+.handoff/issue-82/slice-1.md, README.md, docs/model-resources/SEMANTIC_CONTROLS.md,
+web/README.md, src/nvidia_transcribe/semantic_processing.py,
+src/nvidia_transcribe/translation_review.py, tests/test_recording_review.py,
+scripts/prepare_realization_evidence.py, tests/test_prepare_realization_evidence.py. Stop STALE on ref movement, BLOCKED on authority
 conflict. No environment replacement; use actual owner interpreters, repeat
 bindings per shell or preserve them in one authorized shell. No .env needed
 for this offline task; do not read/print registry or credentials. Before
