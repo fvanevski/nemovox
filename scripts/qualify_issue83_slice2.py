@@ -83,12 +83,15 @@ def arm(args):
     require(args.arm=="A0" or args.commit!=BASE,"Candidate arm imported accepted main")
     require(Path(evaluator.__file__).resolve()==Path(__file__).with_name("evaluate_display_schedule.py").resolve(),
             "Wrong common evaluator")
-    decisions=[]
+    trials=[]
     old=s.build_display_cues
     contract=read(args.contract)
     ref=read(args.reference) if args.reference else None
     def build(*pos,**kw):
-        return mechanism.schedule_aware(old(*pos,**kw),contract,kw["config"],ref,decisions)
+        decisions=[]
+        result=mechanism.schedule_aware(old(*pos,**kw),contract,kw["config"],ref,decisions)
+        trials.append(decisions)
+        return result
     argv=["evaluate_display_schedule","--repo",str(args.root),"--contract",str(args.contract),
           "--config",str(args.config),"--episode-stem",args.stem,"--output",str(args.output)]
     if args.observations:
@@ -107,20 +110,21 @@ def arm(args):
             stack.enter_context(patch.object(s,"build_display_cues",build))
         stack.enter_context(patch.object(sys,"argv",argv))
         evaluator.main()
+    require(not trials or len(trials)==2 and trials[0]==trials[1],"Proposal repeat divergence")
     write(args.output/"trial.json",{"identity":ident,"arm":args.arm,
           "reference_sha256":file_sha(args.reference) if args.reference else None,
-          "decisions":decisions})
+          "decisions":trials[0] if trials else [],"proposal_reproducible":True})
 
 
 def arms(family):
     result=["A0","A3"]
     if family in ("S1","S2"):
         result+=["A1","A2"]
-    if family in ("S1","S3","S4","S6"):
+    if family in ("S1","S3","S4","S5","S6"):
         result+=["A4"]
-    if family in ("S1","S2","S4"):
+    if family in ("S1","S2","S5"):
         result+=["A5"]
-    if family in ("S1","S2"):
+    if family=="S1":
         result+=["A6"]
     if family=="S4":
         result+=["A7"]
@@ -241,7 +245,7 @@ def natural_cases(inventory, dest, exposure_hashes):
                    "count":len(result),"inventory_sha256":file_sha(inventory)}
 
 
-def pixel_probe(ass_path,t,regions):
+def pixel_probe(ass_path,t,regions,frame_path):
     """Actual ffmpeg/libass glyph occupancy on a black synthetic plate.
     Regions are authored mask truth, not evidence of natural captions.
     """
@@ -252,12 +256,15 @@ def pixel_probe(ass_path,t,regions):
         "-fps_mode","passthrough","-f","rawvideo","-pix_fmt","gray","-threads","1","pipe:1"],
         cwd=ass_path.parent,timeout=20)
     require(len(raw)==w*h,"Wrong synthetic pixel frame size")
+    with frame_path.open("xb") as f:
+        f.write(raw)
     # Gray black may be 0 or 16 depending on native range. The lowest
     # value is the background for these authored plates.
     black=min(raw)
     pixels=[(i%w,i//w) for i,v in enumerate(raw) if v>black+8]
     overlap=sum(any(a*w<=x<c*w and b*h<=y<d*h for a,b,c,d in regions) for x,y in pixels)
-    return {"time_s":t,"frame_sha256":sha(raw),"foreground_pixels":len(pixels),
+    return {"time_s":t,"frame_sha256":sha(raw),"frame_file":frame_path.name,
+            "frame_size":[w,h],"foreground_pixels":len(pixels),
             "mask_intersection_pixels":overlap,
             "bounds":[min(x for x,y in pixels),min(y for x,y in pixels),
                       max(x for x,y in pixels),max(y for x,y in pixels)] if pixels else None}
@@ -274,8 +281,10 @@ def run_arm(root,control,commit,case,label,dest,deadline):
     if (inp/"observations.json").is_file():
         argv+=["--observations",str(inp/"observations.json")]
     if label in ("A4","A6"):
-        ref=dest/("A3" if label=="A4" else "A5")/"private-lineage.json"
-        if not ref.is_file() or not (ref.parent/"trial.json").is_file():
+        ref_label="A3" if label=="A4" else "A5"
+        ref=dest/ref_label/"private-lineage.json"
+        ref_receipt=dest/(ref_label+".receipt.json")
+        if not ref.is_file() or not (ref.parent/"trial.json").is_file() or not ref_receipt.is_file() or read(ref_receipt)["state"]!="COMPLETE":
             return {"arm":label,"state":"BLOCKED_REFERENCE"}
         argv+=["--reference",str(ref)]
     remaining=deadline-time.monotonic()
@@ -301,7 +310,8 @@ def run_arm(root,control,commit,case,label,dest,deadline):
             receipt["state"]="FAILED"
         if case.get("pixel_times"):
             try:
-                receipt["pixels"]=[pixel_probe(out/"first"/(case["stem"]+".en.ass"),t,case["pixel_regions"])
+                receipt["pixels"]=[pixel_probe(out/"first"/(case["stem"]+".en.ass"),t,case["pixel_regions"],
+                                                out/("pixel-%06d.gray"%mechanism.ticks(t)))
                                    for t in case["pixel_times"]]
             except (ValueError,OSError,subprocess.SubprocessError) as exc:
                 receipt["pixel_error"]=type(exc).__name__

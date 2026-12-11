@@ -192,8 +192,14 @@ def main():
             ref=COMPARATORS.get(label)
             if ref in arms:
                 contrasts.append({"control":ref,"candidate":label,**compare(arms[ref],arms[label])})
+        prior_match=None
+        if c["cohort"]=="exposed" and "formats" in arms.get("A3",{}):
+            old=folder.parent/"slice1-reference"/"first"
+            new=folder/"A3"/"first"
+            prior_match={fmt:file_sha(old/(c["stem"]+".en."+fmt))==file_sha(new/(c["stem"]+".en."+fmt))
+                         for fmt in ("ass","srt")}
         out.append({"case":c["key"],"cohort":c["cohort"],"family":c["family"],
-                    "arms":arms,"contrasts":contrasts})
+                    "arms":arms,"contrasts":contrasts,"slice1_A3_physical_byte_match":prior_match})
     write(args.output,{"schema":"nemovox-83-physical-score/v1","campaign_sha256":file_sha(args.campaign/"campaign.json"),
           "results":out,"natural_independence":"PENDING_CENTRAL","production_admission":False})
 

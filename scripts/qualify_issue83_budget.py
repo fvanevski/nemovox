@@ -31,6 +31,7 @@ from scripts.qualify_issue83_slice2 import identity, require, read, write, file_
 RUBRIC_SHA256="b11f4cec96ec550944062144e44a5383618b3958efb76e709abd95718f61daec"
 LIMITS={"requests":24,"max_tokens":4096,"thinking_budget":2048,
         "timeout_s":180,"work_tokens":240000,"native_wall_s":1200,"elapsed_s":1500}
+PRIOR_RUNTIME="0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598"
 BUDGET_RATE=22
 LANG={"fr":"French","zh":"Mandarin Chinese","ja":"Japanese"}
 
@@ -158,6 +159,7 @@ def run(args, frozen):
                 and file_sha(registry)==registry_sha,"Unstable current native resource")
         write(root/"runtime-admission.json",{"runtime":runtime,"registry_sha256":registry_sha,
               "binary_to_source_lineage":"UNVERIFIED","source":frozen["source"]})
+        require(runtime["identity"]==PRIOR_RUNTIME,"Previously admitted native runtime changed; no dispatch")
         with managed_text_client(manager,resource,timeout_s=LIMITS["timeout_s"],reasoning_effort="xhigh") as client:
             require_campaign_runtime(client,runtime)
             client.bind_native_attempt_journal(root/"native-campaign.json")
@@ -305,7 +307,7 @@ def replay_render(args, frozen):
         for label,text in alternatives.items():
             try:
                 result["arms"][label]=render_case(args,out/c["id"]/label,c,text)
-            except (ValueError,KeyError,OSError,SystemExit) as exc:
+            except (ValueError,KeyError,TypeError,RuntimeError,OSError,SystemExit) as exc:
                 result["arms"][label]={"state":"FAILED","error":str(exc)}
         results.append(result)
     by={x["label"]:x for x in costs}

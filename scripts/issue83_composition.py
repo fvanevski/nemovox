@@ -163,8 +163,18 @@ def schedule_aware(original, contract, cfg, reference, decisions):
         cap=ticks(cfg.max_display_s)
         floors=[floor]*len(cues)
         floors[-1]=max(floor,end-raw_end+1)
-        alloc=optimal_ticks(weights,end-start,floors,[cap]*len(cues))
         before=max(Fraction(w,d) for w,d in zip(weights,old))
+        warning=Fraction(str(cfg.target_cps+4))/100
+        if warning<=0:
+            item["reason"]="invalid_warning"
+            continue
+        # Protect previously below-warning fragments in the feasible set,
+        # rather than optimizing an unconstrained problem then rejecting
+        # a useful constrained alternative.
+        for i,(w,d) in enumerate(zip(weights,old)):
+            if Fraction(w,d)<=warning:
+                floors[i]=max(floors[i],(w*warning.denominator+warning.numerator-1)//warning.numerator)
+        alloc=optimal_ticks(weights,end-start,floors,[cap]*len(cues))
         item.update({"state":"eligible","prior_ticks":old,"weights":weights,"available_ticks":end-start,
                      "acoustic_end_tick":raw_end,"proposed_ticks":alloc,"prior_peak_cps":float(before*100)})
         if alloc is None:
@@ -172,7 +182,6 @@ def schedule_aware(original, contract, cfg, reference, decisions):
             continue
         after=max(Fraction(w,d) for w,d in zip(weights,alloc))
         item["proposed_peak_cps"]=float(after*100)
-        warning=Fraction(str(cfg.target_cps+4))/100
         if before<=warning or after>=before or any(Fraction(w,b)<=warning<Fraction(w,a)
                 for w,b,a in zip(weights,old,alloc)):
             item["reason"]="no_guarded_peak_improvement"

@@ -28,6 +28,7 @@ def test_infeasible_bounds():
     assert m.optimal_ticks([4,5],6,[1,4],[3,3]) is None
     result=m.optimal_ticks([43,49],407,[120,25],[650,650])
     assert result==[190,217]
+    assert m.optimal_ticks([43,49],407,[120,223],[650,650])==[184,223]
 
 
 def test_default_seam_is_slice1_penalty():
@@ -62,6 +63,7 @@ def test_schedule_aware_reuses_actual_span_not_acoustic_span():
     actual=m.schedule_aware([a,b],c,s.SubtitleConfig(),{"ass":refs,"srt":refs},decisions)
     assert decisions[0]["state"]=="proposed"
     assert actual[0].start==1. and actual[-1].end==5.07
+    assert decisions[0]["proposed_ticks"]==[184,223]
     assert actual[-1].raw_end==4.8 and actual[0].raw_end==actual[1].raw_start
     assert actual[0].source_intervals==actual[1].source_intervals==[(1.,4.8)]
     assert [x.text for x in actual]==["x"*43,"y"*49]
