@@ -1,0 +1,137 @@
+"""Production pre-MT caption admission, provenance and translation regressions."""
+from copy import deepcopy
+import pytest
+
+from nvidia_transcribe import source_captions as c, source_recovery as p
+from nvidia_transcribe import source_recovery_runtime as runtime
+from nvidia_transcribe.review_execution import visual_digest
+from nvidia_transcribe.source_assessment import _source_identity
+from test_source_recovery import native, obs, independent, case
+from test_specialist_translation import fake_worker, translate
+
+
+def observation(recording, texts, seeks, *, absent=(), kind="dialogue_caption"):
+    frames=[{"id":f"f{i}","requested_seek_s":t,"sha256":f"{i+1:064x}"} for i,t in enumerate(seeks)]
+    literals=[]
+    for i,text in enumerate(texts):
+        literals.append({"caption_id":f"caption-{i}","literal_text":text,"frame_ids":[f"f{i}"],
+                         "frame_sha256":[frames[i]["sha256"]],"text_kind":kind,
+                         "source_language_match":True,"uncertainty":""})
+    r={"status":"observed","kind":"visual","focus":c.CAPTION_FOCUS,
+       "provider":{"media_sha256":recording["source"]["content_sha256"],
+                   "source_language":"zh","visual_resource":"r"},
+       "visual_stream":{"selector":"0:V:0","container_index":0},
+       "frames":frames,"observations":[],"visible_text":literals,
+       "caption_absent_frame_ids":list(absent)}
+    r["observation_sha256"]=visual_digest(r)
+    return {"window":[min(seeks)-.1,max(seeks)+.1],"observation":r}
+
+
+def doc(recording, records):
+    binding={"native_source_identity":_source_identity(recording),
+             "media_sha256":recording["source"]["content_sha256"],"language":"zh",
+             "duration_s":recording["native_dialogue"]["decoded_duration_s"],"runtime":"r",
+             "stream":0,"plan":{"discovery":[r["window"] for r in records],"targeted":[]}}
+    return c._document(binding,records,"complete",recording)
+
+
+def test_caption_nomination_requires_distinct_positive_acoustic_occurrence():
+    n=native()
+    d=doc(n,[observation(n,["我同意"],[9])])
+    candidates=c.validate_document(n,d)
+    assert candidates[0]["kind"]=="uncovered"
+    windows,_=p.windows(n,{"investigation_nominations":[]},[],[],caption_candidates=candidates)
+    w=next(w for w in windows if any(r["kind"]=="caption" for r in w["reasons"]))
+    m=obs("m","我同意",8.8,9.4)
+    i=independent("i","我同意",8.9,9.5)
+    data={"window":w,"moss":[m],"independent":[i]}
+    rows,decisions=p.reconcile(n,[data],[],[],caption_candidates=candidates)
+    assert len(rows)==len(n["utterances"])+1
+    new=next(r for r in rows if r["id"].startswith("recovered-"))
+    assert new["speaker_id"].startswith("unknown-")
+    assert [new["source_start"],new["source_end"]]==[8.8,9.4]
+    assert new["source_lineage"]["evidence"]["caption_candidate_id"]==candidates[0]["id"]
+    assert new["source_words"]==[]
+    for changed in ([],[independent("i","我不同意",8.9,9.5)],
+                    [independent("i","我同意",8.9,9.5,avg_logprob=-1.4)]):
+        assert p.reconcile(n,[{**data,"independent":changed}],[],[],caption_candidates=candidates)[1]==[]
+    assert p.reconcile(n,[data],[],[],caption_candidates=[])[1]==[]
+
+
+def test_clause_polarity_graphics_and_temporal_dedup():
+    n=native("[2][S0]我不同意，先回去[5]")
+    a=observation(n,["先回去","先回去","我同意"],[3,3.3,4])
+    candidates=c.project(n,[a],0)["candidates"]
+    assert {x["kind"] for x in candidates}=={"represented_or_lead_in","lexical_alternative"}
+    assert len(next(x for x in candidates if x["kind"]=="represented_or_lead_in")["points"])==2
+    graphic=observation(n,["广告"],[9],kind="other_text")
+    assert not c.project(n,[graphic],0)["candidates"]
+    contradictory=observation(n,["先回去"],[3],absent=["f0"])
+    result=c.project(n,[a,contradictory],0)
+    assert any(r["reason"]=="contradictory_absence_across_windows" for r in result["rejected"])
+
+
+def test_lexical_admission_requires_full_owned_segment_and_three_way_agreement():
+    n=native("[2][S0]我同意[5]")
+    candidates=c.validate_document(n,doc(n,[observation(n,["我不同意"],[3])]))
+    w=case([obs("m","我不同意",2,5)],[independent("i","我不同意",2,5)],"caption",[2,5])
+    w["window"]["reasons"][0]["caption_candidate_id"]=candidates[0]["id"]
+    rows,decisions=c.lexical_corrections(n,n["utterances"],[],[w],[[2,5]],candidates)
+    assert len(decisions)==1 and decisions[0]["kind"]=="caption_lexical"
+    assert rows[0]["source_text"]=="我不同意"
+    assert p.interval(rows[0])==p.interval(n["utterances"][0])
+    assert rows[0]["speaker_id"]==n["utterances"][0]["speaker_id"]
+    assert n["utterances"][0]["source_text"]=="我同意"
+    w["independent"][0]["source_end"]=3
+    assert not c.lexical_corrections(n,n["utterances"],[],[w],[[2,5]],candidates)[1]
+
+
+def test_advisory_literal_mt_bound_and_resume(tmp_path,monkeypatch):
+    n=native("[2][S0]我同意[5]")
+    d=doc(n,[observation(n,["我不同意"],[3])])
+    candidates=c.validate_document(n,d)
+    rows=c.bind_rows(n["utterances"],candidates,[])
+    assert rows[0]["source_text"]=="我同意"
+    assert c.row_evidence(rows[0])["alternatives"][0]["source_truth_accepted"] is False
+    ledger=runtime.build_interpretation(n,rows,[],acquisition={"caption_document":d,
+             "caption_case_observations":[],"case_observations_sha256":p.digest([]),
+             "caption_speech_intervals":[],"overlap_intervals":[],"voice_advice":[]})
+    runtime.validate_interpretation(ledger)
+    broken=deepcopy(ledger)
+    broken["utterances"][0]["source_caption_evidence"]["alternatives"][0]["literal"]="无关"
+    with pytest.raises(ValueError):
+        runtime.validate_interpretation(broken)
+    calls=fake_worker(monkeypatch)
+    path=tmp_path/"mt.json"
+    result=translate(rows,path,language="zh",resume=True)
+    # The ordinary translation API returns translated rows plus summary.
+    out,summary=result
+    assert len(out)==1 and out[0]["source_text"]=="我同意"
+    assert len(out[0]["source_caption_mt"])==1
+    assert len(calls)==1 and len(calls[0][1])==2
+    translate(rows,path,language="zh",resume=True)
+    assert len(calls)==1
+
+
+def test_unknown_attempt_blocks_new_work(tmp_path):
+    (tmp_path/".source-captions.pending").write_text("{}")
+    with pytest.raises(ValueError,match="Unresolved source-caption"):
+        c.check_pending(tmp_path)
+
+
+def test_document_media_and_completion_binding():
+    n=native()
+    d=doc(n,[observation(n,["我同意"],[9])])
+    d["body"]["records"]=[]
+    d["sha256"]=c.digest(d["body"])
+    with pytest.raises(ValueError,match="completion"):
+        c.validate_document(n,d)
+
+
+def test_cli_studio_opt_in_does_not_change_default():
+    from nvidia_transcribe.cli import build_parser
+    from nvidia_transcribe.studio_api import Options
+    assert build_parser().parse_args(["generate-subtitles","--output-dir","x"]).source_quality=="auto"
+    assert build_parser().parse_args(["generate-subtitles","--output-dir","x","--source-quality","multimodal"]).source_quality=="multimodal"
+    assert Options().source_quality=="auto"
+    assert Options(source_quality="multimodal").source_quality=="multimodal"
