@@ -1,0 +1,22 @@
+{
+  "executing_head": "c64295d800ab13ddc52e988aef482812c27f4c7e",
+  "executing_tree": "25e1c3522bec9dc946a2a4c970b96b42e31af6db",
+  "members": [
+    {
+      "bytes": 3700,
+      "path": "checks.json",
+      "sha256": "66623a36a756b8a54b09b8b34c16203728417aafb5d25c369f6ad8f664d5be96"
+    },
+    {
+      "bytes": 5429,
+      "path": "friction.yaml",
+      "sha256": "c017fd00a9d97ab2d90656b2a83a210ba667ccdeb58c179924db90a9cc6f6069"
+    },
+    {
+      "bytes": 9353,
+      "path": "summary.json",
+      "sha256": "f161dce86dc8ca67c440b7e6101ebded5c6dd6609f492aa2411622f1b8a340ff"
+    }
+  ],
+  "schema": "nemovox-82-public-packet/v1"
+}

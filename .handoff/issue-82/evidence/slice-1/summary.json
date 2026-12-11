@@ -1,0 +1,233 @@
+{
+  "criteria": {
+    "A1": "BLOCKED: partial retained input preparation; paired archive blocked; realization acceptance pending.",
+    "A2": "BLOCKED: partial retained input preparation; paired archive blocked and no independent natural controls admitted.",
+    "A3": "BLOCKED: partial retained input preparation; paired archive blocked; repair mechanism and outcome pending.",
+    "A4": "PASS: deterministic structural candidate scope only.",
+    "A5": "PASS: focused and repository-native CPU fallback scope only.",
+    "A6": "BLOCKED: paired archive admission incomplete; semantic/cost assessment pending.",
+    "A7": "PASS: slice task-level no-inference and source/worktree checks. Later issue gates pending.",
+    "A8": "BLOCKED: retained natural-control availability recorded; no eligible independent FR, JA or ZH control was established.",
+    "publication": "packet generated; carrier identity and authoritative ref/file readback external to packet"
+  },
+  "evidence_carrier_parent": "c64295d800ab13ddc52e988aef482812c27f4c7e",
+  "executing_head": "c64295d800ab13ddc52e988aef482812c27f4c7e",
+  "executing_tree": "25e1c3522bec9dc946a2a4c970b96b42e31af6db",
+  "instruction_blob": "69af31a605777bffddb7edc67928d471343ecd34",
+  "preparation": {
+    "archives": {
+      "continuation": {
+        "archive_sha256": "f192e12b1f80687cdfc225ac3a3e0378d370f06d8e09cae4864f19d89ec8a288",
+        "manifest_sha256": "207fbf92b660271fa5a2d4534648c78de9d2d1e63e2c8e7436c2377328ed5eef",
+        "producer_head": "f3c167a6043d29a9077bd27ac4d0f34d91edcc06",
+        "selected_bytes": 237181,
+        "selected_members": 28,
+        "state": "AUTHENTICATED",
+        "verified_members": 107
+      },
+      "paired": {
+        "error_type": "ValueError",
+        "expected_archive_sha256": "de5742707f60e728b89739dc918b79bde0a3b6807f7f339c2595f96145202a62",
+        "state": "BLOCKED"
+      },
+      "slice1": {
+        "archive_sha256": "483ffa26fcba679d99af1be669dc0c9252162bd664b1bcbd76245768f8eebc7b",
+        "manifest_sha256": "5150d7cbf9f5af17e670663e6638015864791ae94ee97de0671b9e365694efa2",
+        "producer_head": "142e0c26a0397157b0964ebd18f361f448c8df87",
+        "selected_bytes": 61577,
+        "selected_members": 8,
+        "state": "AUTHENTICATED",
+        "verified_members": 39
+      },
+      "slice2": {
+        "archive_sha256": "c067bfede17ab9a3ed0cf469fad709e9edc646801426e5a3cad06939d682bf72",
+        "manifest_sha256": "2053cb35f4ed4f23f50a93f13e90c96e739aa82713f850e924368905e41dc318",
+        "producer_head": "7b65818183ab5a91922b5b457cf62bfd21b6eb6f",
+        "selected_bytes": 48645094,
+        "selected_members": 177,
+        "state": "AUTHENTICATED",
+        "verified_members": 522
+      },
+      "slice3": {
+        "archive_sha256": "ebcd50d5f41e575816e2586a83523361a29ad97229c163177de7b314b2eecddc",
+        "manifest_sha256": "0f979744394d728613bb3f3f244761b40d4b9a934f04e2f9cdd9d7fe225ce1ee",
+        "producer_head": "fa569c82aa1286ee27dd5cc4300f829cf84211cf",
+        "selected_bytes": 41011443,
+        "selected_members": 143,
+        "state": "AUTHENTICATED",
+        "verified_members": 517
+      },
+      "slice4": {
+        "archive_sha256": "114b18d7d7f9becb5fb3cd35e278a44741748856abf53de4bccfed50cc154d5d",
+        "manifest_sha256": "8bfa298cf89e2226e370c1c2b694f7b50042597df419b66b6b588b54f85096d8",
+        "producer_head": "9f6662d3ce27f9e223867cefdca2a3a18bc1afad",
+        "selected_bytes": 3851751,
+        "selected_members": 95,
+        "state": "AUTHENTICATED",
+        "verified_members": 469
+      }
+    },
+    "cohort_frozen": false,
+    "command": "$PY -m scripts.prepare_realization_evidence --archive ROLE=PATH (six bindings) --output $SCRATCH/prepared",
+    "exit": 2,
+    "independent_natural_controls": {
+      "fr": 0,
+      "ja": 0,
+      "zh": 0
+    },
+    "paired_blocker": "manifest_inventory_shape: pinned eleven-entry payloads mapping vs expected members/files list",
+    "paired_historical_executing_source": "UNVERIFIED",
+    "paired_manifest_sha256": "b82a0c8336a533950981045c804469ed001ad44e566db1db98838b423741c9e9",
+    "private_index_sha256": "793be6821a22761010d287458a911b087ef1a0c8e22a4ce5a0bd9fb660f98be7",
+    "producer_blob": "ccff5a8c027752546ad48225fc7c147ad3c8b124",
+    "role_field_presence": {
+      "continuation": {
+        "checkpoint_request_stage_counts": {},
+        "observed_fields": {
+          "historical_visual_binding_files": 1,
+          "oracle_mt_items": 4,
+          "oracle_visual_records": 4
+        },
+        "retained_presentation_caption_status": {}
+      },
+      "paired": {
+        "checkpoint_request_stage_counts": {},
+        "observed_fields": {},
+        "retained_presentation_caption_status": {}
+      },
+      "slice1": {
+        "checkpoint_request_stage_counts": {},
+        "observed_fields": {},
+        "retained_presentation_caption_status": {}
+      },
+      "slice2": {
+        "checkpoint_request_stage_counts": {
+          "comparison": {
+            "messages_schema_response_present": 79,
+            "single_stop_choice": 79,
+            "stored": 79
+          },
+          "evidence_proposal": {
+            "messages_schema_response_present": 54,
+            "single_stop_choice": 54,
+            "stored": 54
+          },
+          "evidence_proposal_recovery": {
+            "messages_schema_response_present": 6,
+            "single_stop_choice": 6,
+            "stored": 6
+          },
+          "proposal": {
+            "messages_schema_response_present": 79,
+            "single_stop_choice": 79,
+            "stored": 79
+          },
+          "proposal_recovery": {
+            "messages_schema_response_present": 1,
+            "single_stop_choice": 1,
+            "stored": 1
+          }
+        },
+        "observed_fields": {
+          "checkpoint_batch_records": 79,
+          "checkpoint_entries_with_caption_observations_used": 37,
+          "presentation_caption_frame_records": 344,
+          "presentation_caption_observations": 0,
+          "review_utterances_with_caption_observations": 37,
+          "source_caption_advisory_mt_items": 4,
+          "source_caption_advisory_mt_rows": 4,
+          "source_caption_evidence_owner_and_source_digest_present": 4,
+          "source_caption_evidence_rows": 4
+        },
+        "retained_presentation_caption_status": {
+          "candidate_regions_observed": 4,
+          "unknown": 1
+        }
+      },
+      "slice3": {
+        "checkpoint_request_stage_counts": {
+          "comparison": {
+            "messages_schema_response_present": 68,
+            "single_stop_choice": 68,
+            "stored": 68
+          },
+          "evidence_proposal": {
+            "messages_schema_response_present": 46,
+            "single_stop_choice": 46,
+            "stored": 46
+          },
+          "evidence_proposal_recovery": {
+            "messages_schema_response_present": 2,
+            "single_stop_choice": 2,
+            "stored": 2
+          },
+          "proposal": {
+            "messages_schema_response_present": 68,
+            "single_stop_choice": 68,
+            "stored": 68
+          }
+        },
+        "observed_fields": {
+          "checkpoint_batch_records": 68,
+          "checkpoint_entries_with_caption_observations_used": 20,
+          "presentation_caption_frame_records": 294,
+          "presentation_caption_observations": 0,
+          "review_utterances_with_caption_observations": 20
+        },
+        "retained_presentation_caption_status": {
+          "candidate_regions_observed": 2,
+          "unknown": 2
+        }
+      },
+      "slice4": {
+        "checkpoint_request_stage_counts": {
+          "comparison": {
+            "messages_schema_response_present": 6,
+            "single_stop_choice": 6,
+            "stored": 6
+          },
+          "evidence_proposal": {
+            "messages_schema_response_present": 5,
+            "single_stop_choice": 5,
+            "stored": 5
+          },
+          "proposal": {
+            "messages_schema_response_present": 6,
+            "single_stop_choice": 6,
+            "stored": 6
+          }
+        },
+        "observed_fields": {
+          "checkpoint_batch_records": 6,
+          "checkpoint_entries_with_caption_observations_used": 3,
+          "oracle_visual_records": 2,
+          "presentation_caption_frame_records": 149,
+          "presentation_caption_observations": 0,
+          "review_utterances_with_caption_observations": 3,
+          "source_caption_advisory_mt_items": 3,
+          "source_caption_advisory_mt_rows": 3,
+          "source_caption_evidence_owner_and_source_digest_present": 3,
+          "source_caption_evidence_rows": 3
+        },
+        "retained_presentation_caption_status": {
+          "candidate_regions_observed": 5,
+          "unknown": 1
+        }
+      }
+    },
+    "scored_execution": false,
+    "selected_members": 451
+  },
+  "private_archive": {
+    "bytes": 16540777,
+    "delivery": "operator_upload_pending",
+    "file_mode": "0600",
+    "manifest_sha256": "b7118c53a4304a081cb559b09e3f4359efb77b0e58ab94d34fcec8fa7e7435fa",
+    "payload_members": 492,
+    "sha256": "9f53f41a8b861176bcc764af9f93638671dd427a128ba35ffe5949df02957740",
+    "tar_members": 493
+  },
+  "retained_evidence_head": "d5bc1a91407b7f0bc5d7598601510c9cb62cc4bf",
+  "schema": "nemovox-82-slice-1-screened/v1",
+  "terminal": "PARTIAL_BLOCKED"
+}

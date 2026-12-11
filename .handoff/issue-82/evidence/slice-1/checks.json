@@ -1,0 +1,96 @@
+{
+  "accepted_base": "70e8387c740d637087a8520e2104c2af38210986",
+  "candidate_delta": [
+    "A\t.handoff/issue-82/slice-1.md",
+    "M\tREADME.md",
+    "M\tdocs/model-resources/SEMANTIC_CONTROLS.md",
+    "A\tscripts/prepare_realization_evidence.py",
+    "M\tsrc/nvidia_transcribe/semantic_processing.py",
+    "M\tsrc/nvidia_transcribe/translation_review.py",
+    "A\ttests/test_prepare_realization_evidence.py",
+    "M\ttests/test_recording_review.py",
+    "M\tweb/README.md"
+  ],
+  "candidate_imports_on_both": [
+    "src/nvidia_transcribe/__init__.py",
+    "scripts/prepare_realization_evidence.py"
+  ],
+  "checks": {
+    "compile": {
+      "command": "$PY -m compileall -q src scripts tests",
+      "exit": 0,
+      "private_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "fallback-primary": {
+      "command": "$PY -m pytest -m not\\ gpu -ra",
+      "deselected": 0,
+      "exit": 0,
+      "failed": 0,
+      "passed": 1045,
+      "private_log_sha256": "450fc9ae10969167f5fbd69f60b1f6b334f5821fe90cb07f76939415a56f428d",
+      "pytest_summary": "1045 passed, 1 warning in 10.82s",
+      "skipped": 0
+    },
+    "fallback-studio": {
+      "command": "$STUDIO_PY -m pytest -m not\\ gpu -ra",
+      "deselected": 0,
+      "exit": 0,
+      "failed": 0,
+      "passed": 1045,
+      "private_log_sha256": "d368ba5f4a29430892952314bce2e60ccfb38e4a5f6e034d7963f5ffcf63d28d",
+      "pytest_summary": "1045 passed in 10.11s",
+      "skipped": 0
+    },
+    "focused-primary": {
+      "command": "$PY -m pytest -ra tests/test_recording_review.py tests/test_translation_review.py tests/test_semantic_processing.py tests/test_prepare_realization_evidence.py",
+      "deselected": 0,
+      "exit": 0,
+      "failed": 0,
+      "passed": 274,
+      "private_log_sha256": "bd4aac4413e03ff41a371ae408a775732b2421dd52e14a44205a6d8f82c1eb79",
+      "pytest_summary": "274 passed, 1 warning in 3.09s",
+      "skipped": 0
+    },
+    "focused-studio": {
+      "command": "$STUDIO_PY -m pytest -ra tests/test_studio_api.py tests/test_studio_export_api.py tests/test_offline_rerender.py",
+      "deselected": 0,
+      "exit": 0,
+      "failed": 0,
+      "passed": 97,
+      "private_log_sha256": "2d5b0c40d691b7f8d63285ec142de989f4cf4532cdb8996f855ba8a2ffea67c9",
+      "pytest_summary": "97 passed in 4.61s",
+      "skipped": 0
+    },
+    "import-primary": {
+      "command": "$PY -c <candidate package and producer import assertions; print runtime identity>",
+      "exit": 0,
+      "private_log_sha256": "c6dbf90dbc562aa5172613cbc938d3d4c1b795d171fa7efb8efb3c2c519a26dc"
+    },
+    "import-studio": {
+      "command": "$STUDIO_PY -c <candidate package and producer import assertions; print runtime identity>",
+      "exit": 0,
+      "private_log_sha256": "01dcd04581126964b1723bddd050fb0c36df054471d70f36330bfc4054e8acff"
+    }
+  },
+  "executing_head": "c64295d800ab13ddc52e988aef482812c27f4c7e",
+  "executing_tree": "25e1c3522bec9dc946a2a4c970b96b42e31af6db",
+  "harness": "codex-cli 0.177.1",
+  "interpreters": {
+    "primary": "owner .venv CPython 3.13.15",
+    "studio": "owner .venv-studio CPython 3.13.15"
+  },
+  "original_archives_before_after_sha256_match": true,
+  "private_candidate_diff_sha256": "d6efb15ff0d4da992da3ab21f9def205be8bba043d8574b17975f47660f62258",
+  "scope": {
+    "deployment": false,
+    "new_acquisitions": 0,
+    "new_model_attempts": 0,
+    "new_scored_experiments": 0,
+    "observation_scope": "task_commands_only",
+    "service_operations": 0
+  },
+  "source_remote_update": "not_needed",
+  "trusted_actions_dispatch": "POLICY_DENIED",
+  "verify": "repository_native_fallback_pass",
+  "worktree_and_owner_porcelain_before_after_match": true
+}
