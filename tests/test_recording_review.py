@@ -2826,3 +2826,42 @@ def test_quarantine_configuration_is_explicit_and_strict():
         SemanticProcessingConfig.from_mapping({"quarantine_malformed_discourse": "true"})
     with pytest.raises(ValueError):
         enabled.validate_route(translator="specialist", review_profile="off")
+
+
+def test_opt_in_quarantine_preserves_connected_supplement_allocation(tmp_path):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    rows = [row(0, "拿", "Take", start=1, end=2),
+            row(1, "那个", "that.", start=2.1, end=3)]
+    for group in connected_units.nominate(rows):
+        record = {**connected_units.request_record(group, []), "joint_mt": "Take that.",
+                  "joint_input_tokens": 8}
+        for r in group:
+            r["translation_unit_candidate"] = deepcopy(record)
+    a, b = [r["id"] for r in rows]
+    assert connected_units.groups(rows) == [[0, 1]]
+    def propose(t, payload):
+        uid = t["utterance_id"]
+        if "supplementary_observations" in payload:
+            return {"corrected_text": "Take" if uid == a else "that cup.",
+                    "discourse_terms": [] if uid == a else [{}]}
+        return {"corrected_text": "Take" if uid == a else "that object.",
+                "discourse_terms": [{}] if uid == a else [],
+                **({"evidence_request": {"kind": "visual", "reference_id": b,
+                    "question": "What object is indicated?", "reason": "Object ambiguous.",
+                    "focus": "interaction"}} if uid == b else {})}
+    cfg = config(semantic_processing=SemanticProcessingConfig(quarantine_malformed_discourse=True))
+    p = Provider()
+    cp = tmp_path / "review.json"
+    model = Model(propose)
+    out, report = run(rows, model, cfg=cfg, evidence_provider=p, checkpoint_path=cp)
+    assert report["status"] == "completed" and len(model.calls) == 3 and len(p.requests) == 1
+    assert not report["proposal_recoveries"] and not report["supplementary_proposal_errors"]
+    assert [r["translated_text"] for r in out] == ["Take", "that cup."]
+    assert out[0]["translation_unit"] == out[1]["translation_unit"]
+    assert report["discourse_assessments"] == [
+        {"target_id": a, "nominated": [], "initial_quarantined_term_indices": [0]},
+        {"target_id": b, "nominated": [], "quarantined_term_indices": [0]}]
+    replay = Model(propose)
+    again, again_report = run(rows, replay, cfg=cfg, evidence_provider=p, checkpoint_path=cp)
+    assert not replay.calls and len(p.requests) == 1 and again == out
+    assert again_report["discourse_assessments"] == report["discourse_assessments"]

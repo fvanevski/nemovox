@@ -755,13 +755,17 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 [x for x in targets if x["utterance_id"] in owned],
                 payload.get("response_keys"),supplemented=True,
                 quarantine_terms=semantic.quarantine_malformed_discourse)[uid]
-            if (item.get("quarantined_term_indices")!=revised.get("quarantined_term_indices")
-                    or item.get("initial_quarantined_term_indices")!=initial.get("quarantined_term_indices")
+            expected_quarantine = {k: revised[k] for k in ("quarantined_term_indices",)
+                                   if k in revised}
+            if "quarantined_term_indices" in initial:
+                expected_quarantine["initial_quarantined_term_indices"] = initial["quarantined_term_indices"]
+            if ({k:item[k] for k in ("quarantined_term_indices", "initial_quarantined_term_indices")
+                 if k in item} != expected_quarantine
                     or any(item.get(k)!=v for k,v in revised.items())
                     or item.get("initial_proposal")!={k:initial[k] for k in ("corrected_text","reason")}):
                 raise ValueError("Native progress supplementary allocation mismatch")
-        elif (item.get("quarantined_term_indices")!=initial.get("quarantined_term_indices")
-                or "initial_quarantined_term_indices" in item
+        elif ({k:item[k] for k in ("quarantined_term_indices", "initial_quarantined_term_indices")
+               if k in item} != {k:initial[k] for k in ("quarantined_term_indices",) if k in initial}
                 or any(item.get(k)!=v for k,v in initial.items())):
             raise ValueError("Native progress initial allocation mismatch")
         if (item.get("supplement_done") and item["evidence_request"]["kind"]!="none"
@@ -980,9 +984,12 @@ def _unique_json_object(pairs):
 def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, allow_evidence=False,
                       supplemented=False, reference_ids=(), allow_visual=True,
                       quarantine_terms=False):
-    if quarantine_terms and (not (require_advisory or supplemented)
-            or (reply.get("choices") or [{}])[0].get("finish_reason") != "stop"):
-        raise ProposalDecisionError("quarantine_requires_terminal_native_proposal")
+    if quarantine_terms:
+        choices = reply.get("choices") if isinstance(reply, dict) else None
+        if (not (require_advisory or supplemented) or not isinstance(choices, list)
+                or len(choices) != 1 or not isinstance(choices[0], dict)
+                or choices[0].get("finish_reason") != "stop"):
+            raise ProposalDecisionError("quarantine_requires_terminal_native_proposal")
     try:
         parsed=json.loads(reply["choices"][0]["message"]["content"],
                           object_pairs_hook=_unique_json_object)
