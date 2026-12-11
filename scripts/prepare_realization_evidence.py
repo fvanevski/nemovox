@@ -117,14 +117,27 @@ def authenticate(path, role, spec):
             require(sha_bytes(raw) == expected_manifest, "manifest_identity")
             manifest = json.loads(raw, object_pairs_hook=unique_object)
             require(isinstance(manifest, dict), "manifest_shape")
-            # Prior archives use a list of path/bytes/sha256 records.
-            # The separate paired audit may call that list files; exact
-            # archive and manifest digests are still required.
-            keys = [k for k in ("members", "files") if k in manifest]
-            require(len(keys) == 1 and isinstance(manifest[keys[0]], list),
-                    "manifest_inventory_shape")
+            # The accepted paired audit has a path-keyed payloads object;
+            # the #81 archives retain their original list contract. Normalize
+            # only the inventory representation, AFTER exact archive and
+            # manifest identity have been established. Neither format can
+            # bypass exact membership or per-member byte/digest validation.
+            keys = [k for k in ("members", "files", "payloads") if k in manifest]
+            require(len(keys) == 1, "manifest_inventory_shape")
+            key = keys[0]
+            if key == "payloads":
+                require(role == "paired" and isinstance(manifest[key], dict),
+                        "manifest_inventory_shape")
+                records = []
+                for name, value in manifest[key].items():
+                    require(isinstance(value, dict) and set(value) == {"bytes", "sha256"},
+                            "manifest_record_shape")
+                    records.append({"path": name, **value})
+            else:
+                require(isinstance(manifest[key], list), "manifest_inventory_shape")
+                records = manifest[key]
             index = {}
-            for row in manifest[keys[0]]:
+            for row in records:
                 require(isinstance(row, dict) and {"path", "bytes", "sha256"} <= set(row),
                         "manifest_record_shape")
                 name = row["path"]

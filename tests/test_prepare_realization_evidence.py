@@ -65,3 +65,42 @@ def test_duplicate_manifest_rows_and_invalid_payload(tmp_path):
                          manifest_override={"members": [{**row, "sha256": "0" * 64}]})
     with pytest.raises(ValueError, match="payload_identity"):
         authenticate(path, "slice2", spec)
+
+
+def test_paired_payload_map_authentication(tmp_path):
+    payload = [("assessment.json", b"{}"), ("report.md", b"diagnostic")]
+    manifest = {"payloads": {name: {"bytes": len(data), "sha256": sha_bytes(data)}
+                              for name, data in payload}}
+    path, spec = archive(tmp_path, payload, manifest_override=manifest)
+    chosen, receipt = authenticate(path, "paired", spec)
+    assert chosen == dict(payload)
+    assert receipt["verified_members"] == 2
+    assert receipt["producer_head"] is None
+    with pytest.raises(ValueError, match="manifest_inventory_shape"):
+        authenticate(path, "slice2", spec)
+
+
+@pytest.mark.parametrize("defect,error", [
+    ("multiple_inventories", "manifest_inventory_shape"),
+    ("path_override", "manifest_record_shape"),
+    ("missing_member", "manifest_membership"),
+    ("bad_digest", "payload_identity"),
+    ("bad_size", "payload_identity"),
+])
+def test_paired_payload_map_fail_closed(tmp_path, defect, error):
+    name = "assessment.json"
+    record = {"bytes": 2, "sha256": sha_bytes(b"{}")}
+    manifest = {"payloads": {name: record}}
+    if defect == "multiple_inventories":
+        manifest["members"] = [{"path": name, **record}]
+    elif defect == "path_override":
+        record["path"] = "other.json"
+    elif defect == "missing_member":
+        manifest["payloads"] = {"other.json": record}
+    elif defect == "bad_digest":
+        record["sha256"] = "0" * 64
+    elif defect == "bad_size":
+        record["bytes"] = 3
+    path, spec = archive(tmp_path, [(name, b"{}")], manifest_override=manifest)
+    with pytest.raises(ValueError, match=error):
+        authenticate(path, "paired", spec)
