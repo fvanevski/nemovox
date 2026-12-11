@@ -1,0 +1,55 @@
+{
+  "backend_route": "local exact-head fallback",
+  "candidate_imports_verified": true,
+  "exact_head_actions_runs": 0,
+  "python": "3.13.15",
+  "retained_frontend": {
+    "build": "PASS_AT_ORIGINAL_EXECUTION",
+    "tests_passed": 16
+  },
+  "return_codes": {
+    "app_cpu": 0,
+    "compile": 0,
+    "diff": 0,
+    "focused": 0,
+    "imports_app": 0,
+    "imports_studio": 0,
+    "production_delta": 0,
+    "studio": 0,
+    "studio_cpu": 0,
+    "version_app": 0,
+    "version_studio": 0
+  },
+  "tests": {
+    "app_cpu": {
+      "deselected": 0,
+      "failed": 0,
+      "passed": 1067,
+      "skipped": 0,
+      "warnings": 1
+    },
+    "focused": {
+      "deselected": 0,
+      "failed": 0,
+      "passed": 75,
+      "skipped": 0,
+      "warnings": 1
+    },
+    "studio": {
+      "deselected": 0,
+      "failed": 0,
+      "passed": 81,
+      "skipped": 0,
+      "warnings": 0
+    },
+    "studio_cpu": {
+      "deselected": 0,
+      "failed": 0,
+      "passed": 1067,
+      "skipped": 0,
+      "warnings": 0
+    }
+  },
+  "unchanged_production_web_packaging_workflow": true,
+  "workflow_blob": "ad4761914b95b86127642a09afe70cf16cc4b16a"
+}

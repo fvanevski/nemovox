@@ -1,0 +1,20 @@
+{
+  "members": [
+    {
+      "bytes": 9144,
+      "path": "summary.json",
+      "sha256": "6d899b1a78e51275d20ba87395f8603c45e950a83e4c3ee30d956ca9f709eb92"
+    },
+    {
+      "bytes": 1137,
+      "path": "checks.json",
+      "sha256": "3dc2685d069db4558893b2fcb16890244cbb119248915f032b0e221f38b2c44b"
+    },
+    {
+      "bytes": 120,
+      "path": "friction.yaml",
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  ],
+  "schema": "nemovox-81-s4-continuation-screened-manifest/v1"
+}

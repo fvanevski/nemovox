@@ -1,0 +1,271 @@
+{
+  "actual_elapsed_s": 281,
+  "criteria": {
+    "C1": "PASS_EXACT_HEAD_BACKEND_VERIFY",
+    "C2": "AUTHENTICATED_469",
+    "C3": "RETAINED_INPUTS_AND_FRENCH_VISUALS_BOUND",
+    "C4": "FOUR_GEOMETRIES_ACCOUNTED_PENDING_CENTRAL",
+    "C5": "ORACLE_LEXICAL_DISPOSITIONS_PENDING_CENTRAL",
+    "C6": "PARTIAL_BLOCKED_NATURAL",
+    "C7": "TERMINAL_WITHIN_BOUNDS_AND_RESTORED",
+    "C8": "SEALED_WITH_REMOTE_READBACK_IN_HANDBACK"
+  },
+  "execution": {
+    "commit": "f3c167a6043d29a9077bd27ac4d0f34d91edcc06",
+    "harness": "Codex CLI 0.176.0",
+    "instruction_blob": "fa22bc88f2dc40ac8db4e1db4793b5304e244f53",
+    "role": "build",
+    "source_repair": false,
+    "tree": "6e651fcb5783a03fe996181835d8976d606bec91"
+  },
+  "incremental_private_archive": {
+    "archive_bytes": 117099,
+    "archive_sha256": "f192e12b1f80687cdfc225ac3a3e0378d370f06d8e09cae4864f19d89ec8a288",
+    "excluded_media": 10,
+    "manifest_sha256": "207fbf92b660271fa5a2d4534648c78de9d2d1e63e2c8e7436c2377328ed5eef",
+    "verified_payloads": 107
+  },
+  "incremental_private_delivery": "Operator selected host-local delivery.",
+  "native_log_readback_note": "Independent verification hashes the exact copied lines including line terminators. The producer summary hashes split lines without terminators and undercounts pairs. Original receipts and producer output are preserved.",
+  "natural_status": "PARTIAL_BLOCKED_NATURAL",
+  "new_independent_acoustic_terminal": 3,
+  "new_physical_totals": {
+    "native_attempts_new": 2,
+    "native_log_pairs_independently_hash_bound": 2,
+    "native_wall_s_new": 5.115640991003602,
+    "native_work_tokens_new": 14806,
+    "specialist_batches_new": 2,
+    "specialist_requests_new": 4,
+    "supplementary_moss_new": 3,
+    "supplementary_seconds_new": 6.6987499999999995,
+    "whole_asr_new": 0
+  },
+  "original_arms_replayed": 0,
+  "original_packet_authenticated": {
+    "archive_sha256": "114b18d7d7f9becb5fb3cd35e278a44741748856abf53de4bccfed50cc154d5d",
+    "manifest_sha256": "8bfa298cf89e2226e370c1c2b694f7b50042597df419b66b6b588b54f85096d8",
+    "payload_count": 469
+  },
+  "prior_elapsed_s": 1439,
+  "prior_evidence": "2d5b1c7d6fb25928f1e7614172b6c36f2677cee2",
+  "prior_execution": "9f6662d3ce27f9e223867cefdca2a3a18bc1afad",
+  "producer_return_code": 0,
+  "restore": {
+    "checks": {
+      "held_locks": true,
+      "journal": true,
+      "listener": true,
+      "lock": true,
+      "owned_units": true,
+      "studio": true
+    },
+    "gpu_free_mib_post": 30769,
+    "gpu_free_mib_pre": 30770,
+    "gpu_used_mib_post": 1358,
+    "gpu_used_mib_pre": 1357,
+    "matched": true
+  },
+  "retained_binding": {
+    "arms": 6,
+    "both_resources_rebound": true,
+    "french_retained_visual": 2
+  },
+  "retained_original_physical": {
+    "acoustic_context_pairs": 1,
+    "completed_arms": 6,
+    "french_oracle_visual_windows": 2,
+    "matching_native_log_pairs": 47,
+    "native_attempts": 49,
+    "whole_asr": 4
+  },
+  "role_results": {
+    "French": {
+      "child_return": {
+        "capture_error_types": [],
+        "elapsed_s": 97.88699841499329,
+        "exit_code": 0
+      },
+      "geometries": {
+        "context": {
+          "acquisition": "retained_no_worker",
+          "caption_test_decisions": 0,
+          "caption_test_exact_occurrence": false,
+          "co_recognition": false,
+          "duration_s": 4.127,
+          "independent_exact_reference": false,
+          "independent_new_state": null,
+          "independent_rows": 1,
+          "moss_exact_reference": false,
+          "moss_rows": 1,
+          "ordinary_test_decisions": 0,
+          "ordinary_test_exact_occurrence": false,
+          "status": "verified_receipts",
+          "supplementary_type_validated": true
+        },
+        "localized": {
+          "acquisition": "fresh_once",
+          "caption_test_decisions": 0,
+          "caption_test_exact_occurrence": false,
+          "co_recognition": false,
+          "duration_s": 1.127,
+          "independent_exact_reference": false,
+          "independent_new_state": "terminal",
+          "independent_rows": 1,
+          "moss_exact_reference": false,
+          "moss_rows": 1,
+          "ordinary_test_decisions": 0,
+          "ordinary_test_exact_occurrence": false,
+          "status": "verified_receipts",
+          "supplementary_type_validated": true
+        }
+      },
+      "lexical": {
+        "advisory_requests": 1,
+        "advisory_translations_available": 1,
+        "owner_eligible": true,
+        "primary_receipt_count": 1,
+        "translation_status": "produced"
+      },
+      "limits": {
+        "acoustic_recovery_seconds_per_arm": 180,
+        "acoustic_recovery_windows_per_arm": 12,
+        "campaign_admission_s": 12961,
+        "elapsed_admission_s_per_arm": 1741,
+        "fresh_full_asr": 0,
+        "max_arms": 0,
+        "max_media_duration_s": 90,
+        "max_native_rows": 90,
+        "native_attempts_per_arm": 0,
+        "native_wall_s_per_arm": 300,
+        "native_work_tokens_per_arm": 120000,
+        "supplementary_moss_per_arm": 1,
+        "supplementary_seconds_per_arm": 2
+      },
+      "meter": {
+        "native_attempts_new": 0,
+        "native_log_pairs_independently_hash_bound": 0,
+        "native_wall_s_new": 0,
+        "native_work_tokens_new": 0,
+        "specialist_adapter_batches": {
+          "hy_mt3_worker": 1
+        },
+        "specialist_batches_new": 1,
+        "specialist_requests_new": 2,
+        "supplementary_moss_new": 1,
+        "supplementary_seconds_new": 1.127,
+        "terminal_state_counts": {
+          "attempts": {},
+          "moss_crops": {
+            "terminal": 1
+          },
+          "mt_batches": {
+            "terminal": 1
+          },
+          "whole_moss": {}
+        },
+        "whole_asr_new": 0
+      },
+      "new_visual_windows": 0,
+      "producer_log_pair_count": 0,
+      "retained_visual_windows": 2,
+      "terminal": true
+    },
+    "Mandarin": {
+      "child_return": {
+        "capture_error_types": [],
+        "elapsed_s": 157.7419581413269,
+        "exit_code": 0
+      },
+      "geometries": {
+        "context": {
+          "acquisition": "fresh_once",
+          "caption_test_decisions": 0,
+          "caption_test_exact_occurrence": false,
+          "co_recognition": false,
+          "duration_s": 4.285875,
+          "independent_exact_reference": false,
+          "independent_new_state": "terminal",
+          "independent_rows": 1,
+          "moss_exact_reference": false,
+          "moss_rows": 1,
+          "ordinary_test_decisions": 0,
+          "ordinary_test_exact_occurrence": false,
+          "status": "verified_receipts",
+          "supplementary_type_validated": true
+        },
+        "localized": {
+          "acquisition": "fresh_once",
+          "caption_test_decisions": 0,
+          "caption_test_exact_occurrence": false,
+          "co_recognition": false,
+          "duration_s": 1.285875,
+          "independent_exact_reference": false,
+          "independent_new_state": "terminal",
+          "independent_rows": 1,
+          "moss_exact_reference": false,
+          "moss_rows": 1,
+          "ordinary_test_decisions": 0,
+          "ordinary_test_exact_occurrence": false,
+          "status": "verified_receipts",
+          "supplementary_type_validated": true
+        }
+      },
+      "lexical": {
+        "advisory_requests": 1,
+        "advisory_translations_available": 1,
+        "owner_eligible": true,
+        "primary_receipt_count": 1,
+        "translation_status": "produced"
+      },
+      "limits": {
+        "acoustic_recovery_seconds_per_arm": 180,
+        "acoustic_recovery_windows_per_arm": 12,
+        "campaign_admission_s": 12961,
+        "elapsed_admission_s_per_arm": 1800,
+        "fresh_full_asr": 0,
+        "max_arms": 0,
+        "max_media_duration_s": 90,
+        "max_native_rows": 90,
+        "native_attempts_per_arm": 8,
+        "native_wall_s_per_arm": 300,
+        "native_work_tokens_per_arm": 120000,
+        "supplementary_moss_per_arm": 2,
+        "supplementary_seconds_per_arm": 6
+      },
+      "meter": {
+        "native_attempts_new": 2,
+        "native_log_pairs_independently_hash_bound": 2,
+        "native_wall_s_new": 5.115640991003602,
+        "native_work_tokens_new": 14806,
+        "specialist_adapter_batches": {
+          "hy_mt3_worker": 1
+        },
+        "specialist_batches_new": 1,
+        "specialist_requests_new": 2,
+        "supplementary_moss_new": 2,
+        "supplementary_seconds_new": 5.57175,
+        "terminal_state_counts": {
+          "attempts": {
+            "terminal": 2
+          },
+          "moss_crops": {
+            "terminal": 2
+          },
+          "mt_batches": {
+            "terminal": 1
+          },
+          "whole_moss": {}
+        },
+        "whole_asr_new": 0
+      },
+      "new_visual_windows": 2,
+      "producer_log_pair_count": 0,
+      "retained_visual_windows": 0,
+      "terminal": true
+    }
+  },
+  "schema": "nemovox-81-s4-continuation-screened/v1",
+  "semantic_disposition": "Central-owned. Exact literal agreement is a synthetic diagnostic observation.",
+  "status": "COMPLETE_ORACLE_PENDING_CENTRAL",
+  "terminal_error_type": null
+}
