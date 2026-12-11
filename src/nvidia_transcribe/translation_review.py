@@ -631,7 +631,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                         raise ProposalDecisionError("retryable_supplement_transport")
                     if (response.get("choices") or [{}])[0].get("finish_reason")!="stop":
                         raise ProposalDecisionError("incomplete_supplemented_proposal")
-                    replacements=_native_proposals(response,subset,aliases,supplemented=True)
+                    replacements=_native_proposals(response,subset,aliases,supplemented=True,
+                        quarantine_terms=cfg.semantic_processing.quarantine_malformed_discourse)
                     for uid,item in replacements.items():
                         _caption_references(item,by_id[uid],receipts)
                 except ProposalDecisionError as exc:
@@ -653,6 +654,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                     previous=entries[uid]
                     item["evidence_request"]=previous["evidence_request"]
                     item["initial_proposal"]={k:previous[k] for k in ("corrected_text","reason")}
+                    if "quarantined_term_indices" in previous:
+                        item["initial_quarantined_term_indices"]=previous["quarantined_term_indices"]
                     item["caption_observations_used"]=_caption_references(item,by_id[uid],receipts)
                     item["supplement_request_sha256"]=ref
                     if "supplementary_observation" in previous:
@@ -735,7 +738,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                                   enabled=semantic.realization_use_interpretation)
         initial=_native_proposals({"choices":initial_request["response"]},targets,
             initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
-             reference_ids=reference_ids,allow_visual=allow_visual)[uid]
+             reference_ids=reference_ids,allow_visual=allow_visual,
+             quarantine_terms=semantic.quarantine_malformed_discourse)[uid]
         if item["evidence_request"]!=initial["evidence_request"]:
             raise ValueError("Native progress initial nomination mismatch")
         if item.get("supplement_request_sha256"):
@@ -749,11 +753,16 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                                       enabled=semantic.realization_use_interpretation)
             revised=_native_proposals({"choices":request["response"]},
                 [x for x in targets if x["utterance_id"] in owned],
-                payload.get("response_keys"),supplemented=True)[uid]
-            if (any(item.get(k)!=v for k,v in revised.items())
+                payload.get("response_keys"),supplemented=True,
+                quarantine_terms=semantic.quarantine_malformed_discourse)[uid]
+            if (item.get("quarantined_term_indices")!=revised.get("quarantined_term_indices")
+                    or item.get("initial_quarantined_term_indices")!=initial.get("quarantined_term_indices")
+                    or any(item.get(k)!=v for k,v in revised.items())
                     or item.get("initial_proposal")!={k:initial[k] for k in ("corrected_text","reason")}):
                 raise ValueError("Native progress supplementary allocation mismatch")
-        elif any(item.get(k)!=v for k,v in initial.items()):
+        elif (item.get("quarantined_term_indices")!=initial.get("quarantined_term_indices")
+                or "initial_quarantined_term_indices" in item
+                or any(item.get(k)!=v for k,v in initial.items())):
             raise ValueError("Native progress initial allocation mismatch")
         if (item.get("supplement_done") and item["evidence_request"]["kind"]!="none"
                 and (not isinstance(obs,dict) or (obs.get("status") not in _TERMINAL_EVIDENCE
@@ -969,7 +978,11 @@ def _unique_json_object(pairs):
 
 
 def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, allow_evidence=False,
-                      supplemented=False, reference_ids=(), allow_visual=True):
+                      supplemented=False, reference_ids=(), allow_visual=True,
+                      quarantine_terms=False):
+    if quarantine_terms and (not (require_advisory or supplemented)
+            or (reply.get("choices") or [{}])[0].get("finish_reason") != "stop"):
+        raise ProposalDecisionError("quarantine_requires_terminal_native_proposal")
     try:
         parsed=json.loads(reply["choices"][0]["message"]["content"],
                           object_pairs_hook=_unique_json_object)
@@ -1010,6 +1023,17 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
             raise ProposalDecisionError(f"invalid_discourse_terms:{index}")
         if "evidence_request" in item and not isinstance(item["evidence_request"],dict):
             raise ProposalDecisionError(f"invalid_evidence_request:{index}")
+        # The wire envelope, complete owned English allocation, evidence
+        # nomination and caption references remain independently mandatory.
+        # Only malformed items in an explicitly supplied bounded advisory list
+        # can be withheld; never invent a missing list or a supporting reference.
+        if quarantine_terms and isinstance(item.get("discourse_terms"), list):
+            terms = item["discourse_terms"]
+            rejected = [i for i, term in enumerate(terms) if not structured_term_shape(term)]
+            if rejected:
+                item = {**item, "discourse_terms": [term for i, term in enumerate(terms)
+                                                   if i not in rejected],
+                        "quarantined_term_indices": rejected}
         if require_advisory:
             _advisory_decision(item, allow_evidence=allow_evidence, reference_ids=reference_ids,
                                allow_visual=allow_visual)
@@ -1678,7 +1702,8 @@ def review_translated_utterances(
                     try:
                         entries=_native_proposals(response,targets,require_advisory=native_review,
                             allow_evidence=evidence_provider is not None,reference_ids=reference_ids,
-                            allow_visual=allow_visual)
+                            allow_visual=allow_visual,
+                            quarantine_terms=semantic.quarantine_malformed_discourse)
                     except ProposalDecisionError as exc:
                         receipt={"target_ids":ids,"initial_rejected_response":_failure_receipt(response,str(exc))}
                         proposal_recoveries.append(receipt)
@@ -1700,7 +1725,8 @@ def review_translated_utterances(
                         try:
                             entries=_native_proposals(alternate,targets,aliases,require_advisory=native_review,
                                 allow_evidence=evidence_provider is not None,reference_ids=reference_ids,
-                                allow_visual=allow_visual)
+                                allow_visual=allow_visual,
+                                quarantine_terms=semantic.quarantine_malformed_discourse)
                         except ProposalDecisionError as rejected:
                             receipt["alternate_rejected_response"]=_failure_receipt(alternate,str(rejected))
                             if native_review:
@@ -2006,7 +2032,9 @@ def review_translated_utterances(
             if semantic.interpretation == "source":
                 out[i]["translation_review_interpretation"] = deepcopy(advisories[uid])
             if native_review:
-                discourse_receipts.append({"target_id":uid, "nominated":item["discourse_terms"]})
+                discourse_receipts.append({"target_id":uid, "nominated":item["discourse_terms"],
+                    **{k: item[k] for k in ("quarantined_term_indices", "initial_quarantined_term_indices")
+                       if k in item}})
                 if item.get("budget_limited_review"):
                     limit = deepcopy(item["budget_limited_review"])
                     out[i]["translation_review_budget_limited"] = limit

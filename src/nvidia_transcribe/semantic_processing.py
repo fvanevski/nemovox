@@ -102,6 +102,7 @@ class SemanticProcessingConfig:
     staged_selection: bool = False
     comparison_context: str = "recording"
     continuity_smoothing: bool = False
+    quarantine_malformed_discourse: bool = False
 
     def __post_init__(self):
         _require(type(self.version) is int and self.version == SCHEMA_VERSION,
@@ -118,7 +119,7 @@ class SemanticProcessingConfig:
         ):
             _require(getattr(self, name) in choices, f"Unsupported {name}")
         _integer(self.hypotheses, 1, 2, "hypotheses")
-        for name in ("realization_use_interpretation", "comparison_use_interpretation", "narrative_reconcile", "staged_selection", "continuity_smoothing"):
+        for name in ("realization_use_interpretation", "comparison_use_interpretation", "narrative_reconcile", "staged_selection", "continuity_smoothing", "quarantine_malformed_discourse"):
             _require(type(getattr(self, name)) is bool, f"{name} must be boolean")
         for name, low, high in (("context_max_bytes", 1024, 180000),
                                 ("context_before", 0, 64), ("context_after", 0, 64),
@@ -184,6 +185,8 @@ class SemanticProcessingConfig:
             del data["staged_selection"]
         if not self.continuity_smoothing:
             del data["continuity_smoothing"]
+        if not self.quarantine_malformed_discourse:
+            del data["quarantine_malformed_discourse"]
         if self.comparison_context == "recording":
             del data["comparison_context"]
         return data

@@ -111,3 +111,21 @@ rows), not truth or guaranteed sufficient evidence. Proposal context is still
 the ordinary source-first projection; do not characterize the entire pipeline
 as local-only or infer token savings solely from comparison context.
 #78 qualification is scoped practical operation, not default promotion.
+
+
+## #82 experimental malformed-discourse quarantine
+
+The optional semantic JSON field `"quarantine_malformed_discourse": true` enables
+a narrowly scoped experimental admission policy for native English review.
+A positively terminal proposal with a complete owner allocation and a present,
+bounded discourse list can withhold malformed individual term records. The
+unchanged actual proposal still requires the existing comparison and material
+selection guards; no reference is inferred and no invalid term can enter the
+discourse ledger. Missing or oversized collections, invalid owner allocation,
+nonterminal output, invalid evidence nomination and unbound caption references
+remain errors. The retained original request/response and zero-based quarantine
+indices distinguish rejected advisory metadata from selected English. Resume
+reconstructs the same normalization from the original response. Default false
+omits the field from serialized controls, preserving existing disabled/control
+identities. No extra inference, canonical source change or release promotion
+is authorized by this candidate. Other #82 mechanisms remain unimplemented.

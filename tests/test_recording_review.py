@@ -2744,3 +2744,85 @@ def test_ordinary_native_uncertainty_does_not_freeze_primary_lexical_tokens(tmp_
     assert out[0]["review_source_uncertainty"]==rows[0]["review_source_uncertainty"]
     assert out[0]["source_text"]==rows[0]["source_text"]
     assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+
+
+
+def test_opt_in_discourse_quarantine_keeps_independent_english_and_replays(tmp_path):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    rows = [row(0, "明皇来了。", "Emperor came."), row(1, "明皇走了。", "Emperor left.")]
+    a, b = [r["id"] for r in rows]
+    valid = structured_term("明皇", "Ming Emperor", b)
+    malformed = {"source": "明皇", "reference_ids": ["unknown"]}
+    cfg = config(batch_size=1, semantic_processing=SemanticProcessingConfig(
+        quarantine_malformed_discourse=True))
+    assert "quarantine_malformed_discourse" not in SemanticProcessingConfig().as_dict()
+    assert cfg.semantic_processing.as_dict()["quarantine_malformed_discourse"] is True
+    def propose(t, payload):
+        return {"corrected_text": "Ming Emperor came.", "discourse_terms": [malformed, valid]}
+    client = Model(propose)
+    cp = tmp_path / "review.json"
+    out, report = run(rows, client, cfg=cfg, target_utterance_ids={a}, checkpoint_path=cp)
+    assert report["status"] == "completed"
+    assert len(client.calls) == report["api_calls"] == 2
+    assert not report["proposal_recoveries"]
+    assert out[0]["translated_text"] == "Ming Emperor came."
+    assert out[1] == rows[1]
+    assert out[0]["source_text"] == rows[0]["source_text"]
+    assert out[0]["machine_translated_text"] == rows[0]["machine_translated_text"]
+    assert report["discourse_assessments"] == [{"target_id": a, "nominated": [valid],
+                                               "quarantined_term_indices": [0]}]
+    assert len(report["discourse_terms"]) == 1
+    stored = cp.read_bytes()
+    replay = Model(propose)
+    again, again_report = run(rows, replay, cfg=cfg, target_utterance_ids={a}, checkpoint_path=cp)
+    assert not replay.calls and again == out
+    assert again_report["discourse_assessments"] == report["discourse_assessments"]
+    assert cp.read_bytes() == stored
+
+
+def test_discourse_quarantine_preserves_essential_envelope_and_reference_checks():
+    from nvidia_transcribe.translation_review import (
+        _native_proposals, _caption_references, ProposalDecisionError)
+    target = {"utterance_id": "u", "machine_translation": "A"}
+    none = {"kind": "none", "reference_id": "", "question": "",
+            "reason": "text sufficient", "focus": "none"}
+    base = {"utterance_id": "u", "corrected_text": "B", "reason": "meaning",
+            "discourse_terms": [{"source": "a"}], "evidence_request": none}
+    for invalid in ({**base, "utterance_id": "other"},
+                    {**base, "discourse_terms": [{}] * 5},
+                    {**base, "discourse_terms": None},
+                    {**base, "corrected_text": ""},
+                    {**base, "evidence_request": {**none, "reference_id": "u"}},
+                    {k:v for k,v in base.items() if k != "discourse_terms"}):
+        with pytest.raises(ProposalDecisionError):
+            _native_proposals(reply({"reviews": [invalid]}), [target],
+                              require_advisory=True, quarantine_terms=True)
+    with pytest.raises(ProposalDecisionError):
+        _native_proposals(reply({"reviews": [base, base]}), [target],
+                          require_advisory=True, quarantine_terms=True)
+    bad_terminal = reply({"reviews": [base]})
+    bad_terminal["choices"][0]["finish_reason"] = "length"
+    with pytest.raises(ProposalDecisionError, match="quarantine_requires_terminal_native_proposal"):
+        _native_proposals(bad_terminal, [target], require_advisory=True, quarantine_terms=True)
+    with pytest.raises(ProposalDecisionError, match="invalid_structured_discourse_term"):
+        _native_proposals(reply({"reviews": [base]}), [target], require_advisory=True)
+    supplement = {k:v for k,v in base.items() if k != "evidence_request"}
+    supplement["caption_evidence_ids"] = ["unbound"]
+    item = _native_proposals(reply({"reviews": [supplement]}), [target], supplemented=True,
+                             quarantine_terms=True)["u"]
+    assert item["quarantined_term_indices"] == [0]
+    with pytest.raises(ProposalDecisionError, match="unbound_caption_reference"):
+        _caption_references(item, target, [])
+
+
+def test_quarantine_configuration_is_explicit_and_strict():
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    enabled = SemanticProcessingConfig.from_mapping({"quarantine_malformed_discourse": True})
+    assert enabled.active
+    assert SemanticProcessingConfig.from_mapping(enabled.as_dict()) == enabled
+    assert SemanticProcessingConfig.from_mapping({"quarantine_malformed_discourse": False}).as_dict() == (
+        SemanticProcessingConfig().as_dict())
+    with pytest.raises(ValueError):
+        SemanticProcessingConfig.from_mapping({"quarantine_malformed_discourse": "true"})
+    with pytest.raises(ValueError):
+        enabled.validate_route(translator="specialist", review_profile="off")
