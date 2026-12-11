@@ -1,0 +1,150 @@
+{
+  "artifact_sha256": {
+    "native_cost": "b83edabc1a6fb6a69b4126c93c9af10e68f6818462659fca0d94343e0511d173",
+    "native_freeze": "21eadcfb4fa8828563f53ff488c1806532e7270bf5530faf8bc5aed13ff14450",
+    "native_journal": "b3f0b25872e7fbd65898464d8e8c8ceac6ed8d6923c20a8bad7e0967a7666a5b",
+    "native_lifecycle": "b0c8a323e6baa433fb27029c8b5fd9d1a0cfaabf6ec00071994e6f29e00d91e6",
+    "native_replay": "635d479ddd331b5e11ea71c564daf5d5e9165ce7b91b89d98ac6803ad2f95012",
+    "native_replay_tree": "a5d1fac5ffac5b85cabf30b330c1ab2b3c44aa7efe4985f706df23bd47ad4cc7"
+  },
+  "candidate_and_control_clean_preseal": true,
+  "checks": {
+    "compile": {
+      "exit": 0,
+      "log_sha256": "4bfb9d75687be6bff79867aeb6e45f3403287c8131d74cb3ca52886a81890816"
+    },
+    "display": {
+      "exit": 0,
+      "log_sha256": "9bf3eb84dbd53e6e94bcd375c3160e227cd29b6d12277c5807ca32ca89121206"
+    },
+    "focused-primary": {
+      "exit": 0,
+      "log_sha256": "f8d47e5e03ee7314865f3634778d2d893696b0f1d9f713a5520b988f89576736",
+      "pytest_terminal_counts": {
+        "passed": 181
+      }
+    },
+    "focused-studio": {
+      "exit": 0,
+      "log_sha256": "e3b7c8f12035309baf983892e18542771055bfa17a89208fa6ef11410edb7e94",
+      "pytest_terminal_counts": {
+        "passed": 96
+      }
+    },
+    "frontend-accepted-job": {
+      "exit": 0,
+      "log_sha256": "48c8706b67fb39d82e0dec937ddd26c9b68440a6fd38a809d7cde1e6108a1014"
+    },
+    "gpu-after": {
+      "exit": 0,
+      "log_sha256": "5b62868b7a403494be43a97d3eecff7d20572c67e4d93366af34dc4d1b08b3c3"
+    },
+    "gpu-before": {
+      "exit": 0,
+      "log_sha256": "b32ca47ef2f64163b3ea27c3c29a73303b87c64baf472c9dca7cbf5cef1d6e74"
+    },
+    "issue-80-authority": {
+      "exit": 0,
+      "log_sha256": "df96101276d3c82880c5b10f09225277af01fb2a1dfb879099a4c9277d339dde"
+    },
+    "issue-83-authority": {
+      "exit": 0,
+      "log_sha256": "a0b2575124e7b871cf38ed52e7504269eb472ed9195a9373098440d9730cee57"
+    },
+    "native": {
+      "exit": 0,
+      "log_sha256": "c3c548a5c66202a1c83a294c8354a00d251e30ff99fc79828ba8e1b639510d26"
+    },
+    "native-freeze-cmp": {
+      "exit": 0,
+      "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+    },
+    "native-plan": {
+      "exit": 0,
+      "log_sha256": "228ad819278688da9a90ac137c539ca1828e25bea74ceb6dcfaff0635e99fa35"
+    },
+    "physical-score": {
+      "exit": 0,
+      "log_sha256": "81173db7c5a720ef22b8fbb14f4571285a81880c723775deb3ec1538a6fd0c3c"
+    },
+    "primary-full": {
+      "exit": 0,
+      "log_sha256": "a55d3e4f27d0cfd8460147decfb9fd8a92493062a3a5b6a504cd22fc3f6dba58",
+      "pytest_terminal_counts": {
+        "passed": 1057
+      }
+    },
+    "primary-import": {
+      "exit": 0,
+      "log_sha256": "7ba8042abb86ddbe1152ac41cfe24e1c59bef9929cf5a2cc8f71f233d4fc90bf"
+    },
+    "primary-version": {
+      "exit": 0,
+      "log_sha256": "1334502ba8655dc9f1b01eca418567bf1457245b5f9d0e3ae6fafa378561df0e"
+    },
+    "repair-green": {
+      "exit": 0,
+      "log_sha256": "b478e3324568cabedec70d9681659c28866ccdc5c8f949777fd02a404211439e",
+      "pytest_terminal_counts": {
+        "passed": 1
+      }
+    },
+    "replay-native-tree-cmp": {
+      "exit": 0,
+      "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+    },
+    "replay-render": {
+      "exit": 0,
+      "log_sha256": "03240555c2bd79964bc40d1113bb8e5f20a0eeb49b3a9400fffee4629aa5bce9"
+    },
+    "source-fetch": {
+      "exit": 0,
+      "log_sha256": "42605e7ec8064cb964fa20ff37a62874026ab91abbf69d3e594decbc20e1820f"
+    },
+    "source-push": {
+      "exit": 0,
+      "log_sha256": "1414963f7f116ed4098719ff539d6b67fd78c80c2a887bec1d5b850061337e86"
+    },
+    "studio-full": {
+      "exit": 0,
+      "log_sha256": "c52416c0c8c279ea4fc5cb5bb033f890bdb2b6f70d0142e564f94f799316921d",
+      "pytest_terminal_counts": {
+        "passed": 1057
+      }
+    },
+    "studio-import": {
+      "exit": 0,
+      "log_sha256": "43393fc2a379d449adb46a336b0491ecaf223a569c57ffa03ca34f2a944307b2"
+    },
+    "studio-version": {
+      "exit": 0,
+      "log_sha256": "1334502ba8655dc9f1b01eca418567bf1457245b5f9d0e3ae6fafa378561df0e"
+    },
+    "whitespace": {
+      "exit": 0,
+      "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+    }
+  },
+  "frontend_accepted_job": 149430909404,
+  "frontend_base_workflow_and_web_equal": true,
+  "native_plan_sha256": "21eadcfb4fa8828563f53ff488c1806532e7270bf5530faf8bc5aed13ff14450",
+  "original_exec_checks": {
+    "focused-primary": {
+      "exit": 1,
+      "log_sha256": "1d9bbd84c7f3097d947ded664eba405e598bd7878521e9a64fee1e585b181a27"
+    },
+    "primary-full": {
+      "exit": 1,
+      "log_sha256": "a2ac1de18b206c75013636872bcc6a18d00904b7daedf07d071c39829fe55d72"
+    },
+    "studio-full": {
+      "exit": 1,
+      "log_sha256": "ce017ecdac4d05ff700f3cbf85f425422d4a9a179aa414c86a6185787bc8664b"
+    }
+  },
+  "owner_head_and_status_match": true,
+  "schema": "nemovox-issue83-slice2-screened-checks/v1",
+  "tested_source_sha": "45fe161834eab8cc4894f9333b3c5c2efd1f8791",
+  "tested_tree": "c00ef69a7a01b6ed2f08121da5644e63faf9d336",
+  "trusted_actions_dispatch": "BLOCKED_POLICY"
+}
