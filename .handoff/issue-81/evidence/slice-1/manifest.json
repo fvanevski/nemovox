@@ -1,0 +1,22 @@
+{
+  "schema": "nemovox-81-slice1-screened-manifest/v1",
+  "executing_commit": "142e0c26a0397157b0964ebd18f361f448c8df87",
+  "executing_tree": "02e99fdb86987cacf5b1edcc236c8b897ba3d29e",
+  "members": [
+    {
+      "path": "summary.json",
+      "bytes": 4017,
+      "sha256": "b162832bf54da535f800f408eb9318ea7308ec91fbbdcd8f7da3a1b20750a2f4"
+    },
+    {
+      "path": "checks.json",
+      "bytes": 1378,
+      "sha256": "125f301ca13e5cf59e3ac7143fb98f00aa3bd1d52a4eb7e763503646fd384b86"
+    },
+    {
+      "path": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  ]
+}

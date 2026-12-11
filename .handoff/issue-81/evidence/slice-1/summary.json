@@ -1,0 +1,107 @@
+{
+  "schema": "nemovox-81-slice1-screened-summary/v1",
+  "repository": "fvanevski/nemovox",
+  "issue_number": 81,
+  "parent_issue": 80,
+  "working_branch": "issue/81",
+  "role": "build",
+  "executing_commit": "142e0c26a0397157b0964ebd18f361f448c8df87",
+  "executing_tree": "02e99fdb86987cacf5b1edcc236c8b897ba3d29e",
+  "instruction_path": ".handoff/issue-81/slice-1.md",
+  "instruction_blob": "cddb8e379a56d9eb1dc79880113e5fe0ac2b551a",
+  "source_diff": "none",
+  "mechanical_repairs": 0,
+  "paired_audit_authenticated": {
+    "archive_sha256": "de5742707f60e728b89739dc918b79bde0a3b6807f7f339c2595f96145202a62",
+    "manifest_sha256": "b82a0c8336a533950981045c804469ed001ad44e566db1db98838b423741c9e9",
+    "payload_members_verified": 11,
+    "authenticated_prior_acoustic_crops": 12,
+    "prior_deferred_nominations": 84
+  },
+  "private_archive": {
+    "bytes": 43700,
+    "sha256": "483ffa26fcba679d99af1be669dc0c9252162bd664b1bcbd76245768f8eebc7b",
+    "manifest_sha256": "5150d7cbf9f5af17e670663e6638015864791ae94ee97de0671b9e365694efa2",
+    "member_count": 39
+  },
+  "plan_sha256": "5f321f9e898e4889afc590a8261530ae560053824f640d77d6192b0a38d7b31c",
+  "inventory_sha256": "e820747114c075c8c8f0bf29048f90a10123c86e4c9a734eebdab06ef343f634",
+  "dispositions": {
+    "D1_input_cohort_admission": "PASS",
+    "D2_acquisition": "PASS",
+    "D3_reconciliation": "PASS",
+    "D4_preservation": "PASS",
+    "D5_novel_availability_and_limitations": "BLOCKED"
+  },
+  "terminal_disposition": "PARTIAL_BLOCKED_MISSING_NOVELTY",
+  "cohort_counts": {
+    "admitted_items": 1,
+    "admitted_roles": [
+      "exposed"
+    ],
+    "missing_novel_roles": [
+      "novel_caption",
+      "novel_no_caption"
+    ],
+    "excluded_host_candidates": 10,
+    "frozen_exposed_windows": 6
+  },
+  "acquisition_outcomes": {
+    "status": "diagnostic_complete",
+    "physical_vision_calls": 6,
+    "vision_call_ceiling": 14,
+    "frames_per_call": 6,
+    "native_wall_s": 17.621934827999212,
+    "work_tokens": 44401,
+    "elapsed_s": 77.02639967199866,
+    "failed_calls": 0,
+    "unknown_attempts": 0,
+    "reruns": 0,
+    "owned_resource_binding": "5474733b116557ae10f4928466ada052d76d9266d507d157e6a8ea8d84b73a56",
+    "owned_runtime_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "owned_lifecycle_gpu_restored": true,
+    "owned_lifecycle_stage_completed": true
+  },
+  "reconciliation_counts": {
+    "projected_candidates": 9,
+    "rejected_observations": 1,
+    "by_probe_disposition": {
+      "already_expressed_or_lead_in": 1,
+      "lexical_alternative": 5,
+      "uncovered_candidate": 3,
+      "ambiguous_same_frame_literals": 0
+    },
+    "by_reconciliation_class": {
+      "already_expressed": 1,
+      "clause_substring_of_overlapping_native": 3,
+      "lexical_or_polarity_disagreement": 2,
+      "lead_in_or_adjacent_uncovered_unknown_ownership": 1,
+      "uncovered_gap_unknown_ownership": 2
+    },
+    "by_prior_acoustic_coverage": {
+      "fully_covered": 1,
+      "overlapping_not_fully_covered": 0,
+      "not_acquired": 8,
+      "unknown": 0
+    },
+    "candidates_with_nearby_prior_deferred_nomination": 4
+  },
+  "preservation_and_invariants": {
+    "canonical_mutations": 0,
+    "asr_calls": 0,
+    "acoustic_calls": 0,
+    "translation_calls": 0,
+    "review_calls": 0,
+    "scoped_source_admission": "not_evaluated",
+    "pre_post_native_contract_identical": true,
+    "pre_post_media_identical": true,
+    "pre_post_registry_identical": true,
+    "candidate_worktree_clean": true
+  },
+  "explicit_missingness": [
+    "novel_caption role unavailable from preexisting retained native contracts without forbidden new ASR",
+    "novel_no_caption role unavailable from preexisting retained native contracts without forbidden new ASR",
+    "Caption seeks and dwell do not verify speech intervals, speaker identity, or canonical source admission",
+    "Provider runtime receipt reports binary_source_binding=UNVERIFIED and publisher_revision_binding=UNVERIFIED_OPERATOR_MANAGED"
+  ]
+}

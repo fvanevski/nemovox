@@ -1,0 +1,39 @@
+{
+  "schema": "nemovox-81-slice1-checks/v1",
+  "executing_commit": "142e0c26a0397157b0964ebd18f361f448c8df87",
+  "executing_tree": "02e99fdb86987cacf5b1edcc236c8b897ba3d29e",
+  "commands": [
+    {
+      "id": "focused_pytest",
+      "command": "PYTHONPATH=src:. $PY -m pytest -q tests/test_probe_source_captions.py",
+      "exit_code": 0,
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "id": "focused_compileall",
+      "command": "PYTHONPATH=src:. $PY -m compileall -q scripts/probe_source_captions.py tests/test_probe_source_captions.py",
+      "exit_code": 0
+    },
+    {
+      "id": "git_diff_check",
+      "command": "git diff --check",
+      "exit_code": 0
+    },
+    {
+      "id": "probe_prepare",
+      "command": "PYTHONPATH=src:. $PY -m scripts.probe_source_captions prepare --inventory <private> --registry <private> --plan <private>",
+      "exit_code": 0,
+      "plan_sha256": "5f321f9e898e4889afc590a8261530ae560053824f640d77d6192b0a38d7b31c"
+    },
+    {
+      "id": "probe_run",
+      "command": "PYTHONPATH=src:. $PY -m scripts.probe_source_captions run --plan <private> --plan-sha256 5f321f9e898e4889afc590a8261530ae560053824f640d77d6192b0a38d7b31c --registry <private> --output <private>",
+      "exit_code": 0,
+      "calls": 6,
+      "native_wall_s": 17.621934827999212,
+      "work_tokens": 44401,
+      "elapsed_s": 77.02639967199866
+    }
+  ]
+}
