@@ -23,7 +23,8 @@ import wave
 from nvidia_transcribe import source_captions as captions, source_recovery as policy
 from nvidia_transcribe import source_recovery_runtime as rt
 from nvidia_transcribe.media import probe_media, visual_stream_index, extract_wav_segment
-from nvidia_transcribe.moss_recording import validate_moss_contract, _resource_identity
+from nvidia_transcribe.moss_recording import (validate_moss_contract, _resource_identity,
+    build_native_recording, SCHEMA as MOSS_SCHEMA, _token_budget)
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
@@ -260,7 +261,94 @@ def get_resources():
     return {r:registry.resolve(r,require_local_paths=True) for r in ROLES if r in registry.roles}
 
 
-def oracle(args,native,resources,life,presentation):
+def validated_oracle_case(receipts, crop, window, language, moss_identity,
+                          independent_identity, check_path):
+    """Read genuine supplementary receipts without invoking either recognizer.
+
+    The original recording source metadata and raw generation must reproduce
+    the exact archived contract. Validate the *supplementary* type, never
+    relax primary admission and never rekey a retained checkpoint.
+    """
+    recognition=receipts/"recognition"
+    cp=recognition/"recording.contract.json"
+    raw_path=recognition/"native-dialogue.raw.json"
+    manifest_path=recognition/"manifest.json"
+    manifest=read(manifest_path)
+    observed=read(cp)
+    raw=read(raw_path)
+    crop_sha=sha(crop)
+    seconds=(window["end_sample"]-window["start_sample"])/policy.RATE
+    key={"schema":MOSS_SCHEMA,"media_sha256":crop_sha,"stream":0,
+         "language":language,"resource":moss_identity,"geometry":"whole_recording",
+         "observation_policy":"nemovox-supplementary-moss/v1"}
+    require(manifest["key"]==key and sha(cp)==manifest["recording_sha256"]
+            and sha(raw_path)==manifest["generation_file_sha256"]
+            and manifest["decoded_duration_s"]==round(seconds,6)
+            and raw.get("device")=="cuda:0" and raw.get("dtype")=="torch.bfloat16"
+            and raw.get("max_new_tokens")==_token_budget(manifest["decoded_duration_s"]),
+            "Oracle supplementary generation/manifest identity")
+    validate_moss_contract(observed,media_path=crop,source_language=language,supplementary=True)
+    require(observed==build_native_recording(observed["source"],language,moss_identity,raw,
+                manifest["decoded_duration_s"],manifest["audio_sha256"],supplementary=True),
+            "Oracle raw generation does not reproduce supplementary contract")
+    independent_path=receipts/"independent.json"
+    independent_receipt=read(independent_path)
+    independent_key={"identity":independent_identity,"inputs":{"language":language},
+                     "pcm_sha256":{window["id"]:crop_sha},"item_ids":[window["id"]]}
+    independent_raw=independent_receipt["raw"]
+    require(independent_receipt["key"]==independent_key
+            and independent_receipt["digest"]==policy.digest(independent_raw)
+            and independent_raw["device"]=="cpu"
+            and set(independent_raw["result"])=={window["id"]},
+            "Oracle independent receipt identity")
+    independent=independent_raw["result"][window["id"]]
+    require(extract_wav_segment(crop,start_s=0,duration_s=seconds,out_wav=check_path,audio_stream_index=0)==round(seconds,6)
+            and sha(check_path)==observed["native_dialogue"]["audio_sha256"]==manifest["audio_sha256"]
+            and observed["model_provenance"]["resource_identity"]==moss_identity
+            and independent["duration_s"]==round(seconds,6)
+            and independent["language"]==language,"Oracle crop receipt identity")
+    with wave.open(str(crop),"rb") as x,wave.open(str(check_path),"rb") as y:
+        require((x.getnchannels(),x.getsampwidth(),x.getframerate(),x.getnframes())==
+                (y.getnchannels(),y.getsampwidth(),y.getframerate(),y.getnframes())
+                and x.readframes(x.getnframes())==y.readframes(y.getnframes()),"Oracle worker PCM mismatch")
+    m,mi=rt.project(observed["utterances"],window)
+    p,pi=rt.project(independent["segments"],window,independent=True)
+    return {"window":window,"crop_sha256":crop_sha,"moss":m,"independent":p,
+            "invalid_moss":mi,"invalid_independent":pi,
+            "receipt_binding":{"moss_manifest_sha256":sha(manifest_path),
+                               "moss_recording_sha256":sha(cp),
+                               "moss_generation_file_sha256":sha(raw_path),
+                               "independent_receipt_sha256":sha(independent_path),
+                               "decoded_audio_sha256":sha(check_path),
+                               "supplementary_type_validated":True}}
+
+
+def retained_visual_records(retained,native,planned,stream,runtime):
+    from nvidia_transcribe.review_evidence import visual_seeks
+    records=read(retained/"oracle-visual.json")
+    require([r["window"] for r in records]==planned and len(records)==2,
+            "Retained oracle window inventory")
+    meter=terminal_meter(retained/"meter.json")
+    require(len(meter["attempts"])==2 and len(meter["moss_crops"])==1
+            and not meter.get("mt_batches") and not meter.get("whole_moss"),
+            "Unexpected original oracle execution boundary")
+    attempts=[]
+    for record in records:
+        o=record["observation"]
+        require(o["status"]=="observed" and o["provider"]["visual_resource"]==runtime
+                and [f["requested_seek_s"] for f in o["frames"]]==
+                [round(x,3) for x in visual_seeks(*record["window"],
+                    native["native_dialogue"]["decoded_duration_s"],6,captions.CAPTION_FOCUS)],
+                "Retained oracle frame/runtime identity")
+        attempts.extend(o["model_receipt"]["completion_attempts"])
+    require(attempts==[x["receipt"] for x in meter["attempts"]],
+            "Retained oracle visual attempt receipts")
+    require(captions.project(native,records,stream)==read(retained/"oracle-projection-native.json"),
+            "Retained oracle native projection changed")
+    return records
+
+
+def oracle(args,native,resources,life,presentation,*,retained=None):
     """Fixed-location capability challenge, explicitly not production routing."""
     from nvidia_transcribe.review_evidence import ReviewEvidenceProvider, visual_seeks
     from nvidia_transcribe.translation import translate_utterances, TranslationConfig
@@ -276,26 +364,35 @@ def oracle(args,native,resources,life,presentation):
     # characters, English or synthetic fault data enter the visual request.
     planned=[[max(0.,events[slot]["start_s"]-.15),min(duration,events[slot]["end_s"]+.5)]
              for slot in (1,2)]
-    save(root/"oracle-intent.json",{"kind":"oracle_locations_not_production_routing","windows":planned,
-                                   "native_sha256":sha(args.native),"reference_sha256":sha(args.reference)})
-    with managed_text_client(life,resources["translation_review"],timeout_s=180,
-                            reasoning_effort="xhigh",wire_protocol="ninfer_messages") as client:
-        client.bind_native_attempt_journal(root/"oracle-visual.json")
-        provider=ReviewEvidenceProvider(media_path=args.media,contract=native,lifecycle=life,
-                    review_resource=resources["translation_review"],visual_resource=resources["visual_inspection"],
-                    acoustic_resource=None,review_client=client,presentation_observations=presentation)
-        for w in planned:
-            wanted=[round(x,3) for x in visual_seeks(*w,duration,provider.max_frames,captions.CAPTION_FOCUS)]
-            retained=[r for r in old["caption_document"]["body"]["records"]
-                      if r["observation"]["status"]=="observed" and r["window"]==w
-                      and [f["requested_seek_s"] for f in r["observation"]["frames"]]==wanted]
-            if retained:
-                record=retained[0]
-            else:
-                obs=provider.inspect_caption_window(w)
-                record={"window":w,"observation":{**obs,"provider":provider.identity}}
-            records.append(record)
-            save(root/"oracle-visual.json",records)
+    intent={"kind":"oracle_locations_not_production_routing","windows":planned,
+            "native_sha256":sha(args.native),"reference_sha256":sha(args.reference)}
+    save(root/"oracle-intent.json",intent)
+    if retained is not None:
+        require(intent==read(retained/"oracle-intent.json"),"Original oracle intent changed")
+        runtime=old["caption_document"]["body"]["binding"]["runtime"]
+        records=retained_visual_records(retained,native,planned,stream,runtime)
+        save(root/"oracle-visual.json",records)
+        save(root/"retained-visual-binding.json",{"original_visual_sha256":sha(retained/"oracle-visual.json"),
+            "original_meter_sha256":sha(retained/"meter.json"),"physical_calls_new":0})
+    else:
+        with managed_text_client(life,resources["translation_review"],timeout_s=180,
+                                reasoning_effort="xhigh",wire_protocol="ninfer_messages") as client:
+            client.bind_native_attempt_journal(root/"oracle-visual.json")
+            provider=ReviewEvidenceProvider(media_path=args.media,contract=native,lifecycle=life,
+                        review_resource=resources["translation_review"],visual_resource=resources["visual_inspection"],
+                        acoustic_resource=None,review_client=client,presentation_observations=presentation)
+            for w in planned:
+                wanted=[round(x,3) for x in visual_seeks(*w,duration,provider.max_frames,captions.CAPTION_FOCUS)]
+                matches=[r for r in old["caption_document"]["body"]["records"]
+                         if r["observation"]["status"]=="observed" and r["window"]==w
+                         and [f["requested_seek_s"] for f in r["observation"]["frames"]]==wanted]
+                if matches:
+                    record=matches[0]
+                else:
+                    obs=provider.inspect_caption_window(w)
+                    record={"window":w,"observation":{**obs,"provider":provider.identity}}
+                records.append(record)
+                save(root/"oracle-visual.json",records)
     # Authenticate observations against the *unmodified* recording before any
     # experimental fault. Reference metadata is absent from the receipts.
     save(root/"oracle-projection-native.json",captions.project(native,records,stream))
@@ -319,6 +416,10 @@ def oracle(args,native,resources,life,presentation):
              "actual_native_omission":not ids,"native_sha256":sha(args.native),"test_rows":fault["utterances"]})
     projected=captions.project(fault,records,stream)
     save(root/"fault-omission-projection.json",projected)
+    if retained is not None:
+        require(omission_ok and read(root/"fault-omission.json")==read(retained/"fault-omission.json")
+                and projected==read(retained/"fault-omission-projection.json"),
+                "Original test-only omission/projection changed")
     # Two fixed margins, no outcome-conditioned recrop. Both actual acoustic
     # models receive PCM only. The known timing is an oracle diagnostic.
     parent=root/"parent.wav"
@@ -326,6 +427,7 @@ def oracle(args,native,resources,life,presentation):
                             out_wav=parent,audio_stream_index=0)
     require(got==duration and sha(parent)==native["native_dialogue"]["audio_sha256"],"Oracle parent PCM mismatch")
     independent_identity=rt.worker_identity(resources["source_challenger"])
+    moss_identity=_resource_identity(resources["asr"])
     cases=[]
     for name,pad in (("context",1.75),("localized",.25)):
         lo=max(0,round((span[0]-pad)*policy.RATE));hi=min(round(duration*policy.RATE),round((span[1]+pad)*policy.RATE))
@@ -336,26 +438,26 @@ def oracle(args,native,resources,life,presentation):
         folder=root/name
         folder.mkdir()
         crop=folder/"crop.wav";rt.pcm_slice(parent,crop,lo,hi)
-        independent=rt.worker(resources["source_challenger"],independent_identity,
+        retained_context=retained is not None and name=="context"
+        receipt_root=retained/"context" if retained_context else folder
+        save(folder/"acoustic-intent.json",{"window":w,"crop_sha256":sha(crop),
+             "acquisition":"retained_no_worker" if retained_context else "fresh_once"})
+        if not retained_context:
+            # Persist the independent worker intent before the physical call.
+            # Any interrupted intent remains unknown; never repeat the crop.
+            save(folder/"independent-state.json",{"state":"unknown","crop_sha256":sha(crop)})
+            rt.worker(resources["source_challenger"],independent_identity,
                    {"items":[{"id":w["id"],"path":str(crop)}],"language":native["source_language"]},
-                   folder/"independent.json",False)[w["id"]]
-        result=rt.process_moss_media(crop,output_dir=folder/"recognition",resource=resources["asr"],
-                   lifecycle=life,source_language=native["source_language"],audio_stream_index=0,
-                   resume=False,supplementary=True)
-        observed=result["contract"]
-        validate_moss_contract(observed,media_path=crop)
-        seconds=(hi-lo)/policy.RATE
-        check=folder/"check.wav"
-        require(extract_wav_segment(crop,start_s=0,duration_s=seconds,out_wav=check,audio_stream_index=0)==round(seconds,6)
-                and sha(check)==observed["native_dialogue"]["audio_sha256"]
-                and observed["model_provenance"]["resource_identity"]==_resource_identity(resources["asr"])
-                and independent["duration_s"]==round(seconds,6)
-                and independent["language"]==native["source_language"],"Oracle crop receipt identity")
-        with wave.open(str(crop),"rb") as x,wave.open(str(check),"rb") as y:
-            require(x.readframes(x.getnframes())==y.readframes(y.getnframes()),"Oracle worker PCM mismatch")
-        m,mi=rt.project(observed["utterances"],w)
-        p,pi=rt.project(independent["segments"],w,independent=True)
-        case={"window":w,"crop_sha256":sha(crop),"moss":m,"independent":p,"invalid_moss":mi,"invalid_independent":pi}
+                   folder/"independent.json",False)
+            save(folder/"independent-state.json",{"state":"terminal","crop_sha256":sha(crop),
+                   "receipt_sha256":sha(folder/"independent.json")})
+            result=rt.process_moss_media(crop,output_dir=folder/"recognition",resource=resources["asr"],
+                       lifecycle=life,source_language=native["source_language"],audio_stream_index=0,
+                       resume=False,supplementary=True)
+            require(result["resume"]=="computed","Unexpected oracle supplementary reuse")
+        case=validated_oracle_case(receipt_root,crop,w,native["source_language"],
+                                   moss_identity,independent_identity,folder/"check.wav")
+        case["acquisition"]="retained_no_worker" if retained_context else "fresh_once"
         cases.append(case);save(folder/"observations.json",case)
         if omission_ok:
             speech=old["caption_speech_intervals"]
@@ -387,7 +489,9 @@ def oracle(args,native,resources,life,presentation):
     else:
         save(root/"test-only-lexical-unavailable.json",{"reason":"No isolated genuine native owner"})
     save(root/"diagnostic-status.json",{"status":"COMPLETE_PENDING_CENTRAL","omission_testable":omission_ok,
-                                        "oracle_windows":planned,"geometry_cases":2})
+                                        "oracle_windows":planned,"geometry_cases":2,
+                                        "retained_context":retained is not None,
+                                        "lexical_mt_produced":(root/"test-only-lexical-mt.json").is_file()})
 
 
 def child_stage(argv):

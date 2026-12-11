@@ -151,13 +151,15 @@ def child(argv, *, entrypoint=None):
     path=Path(os.environ["NEMOVOX_81_METER"])
     frozen=read(os.environ["NEMOVOX_81_FROZEN"])
     controlled=frozen.get("schema")=="nemovox-81-controlled/v1"
+    continuation=controlled and frozen.get("continuation_role") in ("held-fr-correct","held-zh-correct")
     limits=dict(LIMITS)
     if controlled:
         for key in ("native_attempts_per_arm","native_wall_s_per_arm","native_work_tokens_per_arm",
                     "elapsed_admission_s_per_arm","campaign_admission_s","max_native_rows",
                     "supplementary_moss_per_arm","supplementary_seconds_per_arm"):
             v=frozen["limits"][key]
-            require(type(v) is int and 0<v<=LIMITS[key],"Invalid controlled limit")
+            lower=0 if continuation and key=="native_attempts_per_arm" else 1
+            require(type(v) is int and lower<=v<=LIMITS[key],"Invalid controlled limit")
             limits[key]=v
     expected_registry=Path(os.environ["NEMOVOX_MODEL_RESOURCES"])
     require(sha(expected_registry)==frozen["registry_sha256"],"Registry changed")
@@ -193,6 +195,7 @@ def child(argv, *, entrypoint=None):
     def checked_moss(media_path,**kw):
         admission()
         if not kw.get("supplementary"):
+            require(not continuation,"No whole recording acquisition during oracle continuation")
             # Whole-input fresh acquisition is restricted to the separate
             # preparation phase. Studio must use the complete admitted cache.
             out=Path(kw["output_dir"])
@@ -236,7 +239,8 @@ def child(argv, *, entrypoint=None):
     original_mt=specialist.run_mt
     def checked_mt(resource,items,lifecycle):
         admission()
-        if len(meter["mt_batches"])>=2 or len(items)>2*(limits["max_native_rows"]+12)+12:
+        item_limit=3 if continuation else 2*(limits["max_native_rows"]+12)+12
+        if len(meter["mt_batches"])>=2 or len(items)>item_limit:
             raise ResourceLifecycleError("qualification_specialist_budget")
         entry={"adapter":resource.adapter,"requests":len(items),"state":"unknown"}
         meter["mt_batches"].append(entry);save(path,meter)
