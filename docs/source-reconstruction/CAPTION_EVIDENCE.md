@@ -80,3 +80,18 @@ No changes to positive acoustic admission, owner/timing requirements, or
 ordinary occurrence-review prompt/schema. Changed early provider/source code
 invalidates incompatible acquisition checkpoints. Alternate acoustic crop
 geometry is a controlled diagnostic, not an automatic production retry.
+
+
+### Interrupted controlled diagnostic continuation
+
+The six completed slice-4 pipeline arms and original native/visual/acoustic
+observations are retained at their original execution identity. The oracle
+producer validates supplementary observations as supplementary, reconstructs
+the exact original contract from the raw generation, and verifies the actual
+parent/crop/worker PCM and independent receipt before evaluating admission.
+The continuation-only entrypoint permits no whole-recording preparation,
+full pipeline arm, natural specimen selection or FR visual/context replay.
+Only the original unexecuted localized and context geometries and lexical
+diagnostics are admitted. Reference locations and engineered faults remain
+explicitly test-only and cannot qualify production routing or natural-media
+generalization. The original campaign's consumed cost/time is not reset.
