@@ -81,3 +81,44 @@ def test_schedule_aware_rejects_format_specific_exposure():
     m.schedule_aware(cues,c,s.SubtitleConfig(),{"ass":rows(4.),"srt":rows(3.)},d)
     assert d[0]["reason"]=="format_specific_or_discontinuous_exposure"
     assert cues[1].end==3.
+
+
+def test_budget_request_matched_no_reference_leak():
+    from scripts import qualify_issue83_budget as b
+    root=Path(__file__).resolve().parents[1]
+    cases=b.corpus(root)
+    assert len(cases)==12
+    for c in cases:
+        a,z=b.request(c,False),b.request(c,True)
+        assert {k:v for k,v in a.items() if k!="messages"}=={k:v for k,v in z.items() if k!="messages"}
+        ordinary,conditioned=(json.loads(x["messages"][1]["content"]) for x in (a,z))
+        budget=conditioned.pop("display_budget")
+        assert ordinary==conditioned and budget["max_characters"]==b.budget(c)
+        assert "machine_translation" not in ordinary["target_utterances"][0]
+        assert c["english"] not in a["messages"][1]["content"]
+        assert b.budget(c)==int(round(c["span_s"]*100)*22//100)
+
+
+def test_proposal_structural_admission_is_not_semantic_acceptance():
+    from scripts import qualify_issue83_budget as b
+    c=b.corpus(Path(__file__).resolve().parents[1])[0]
+    def reply(uid,text,finish="stop"):
+        return {"choices":[{"finish_reason":finish,"message":{"content":json.dumps({"reviews":[
+                    {"utterance_id":uid,"corrected_text":text,"reason":"untrusted explanation"}]})}}]}
+    # An intentionally false reversal is structurally valid, not semantic truth.
+    v=b.decode(c,reply(c["id"],"Let him in."))
+    assert v["state"]=="VALID_PROPOSAL" and v["production_admission"] is False
+    assert b.decode(c,reply("wrong","Wait."))["state"]=="INVALID"
+    assert b.decode(c,reply(c["id"],"Wait.","length"))["state"]=="INVALID"
+    assert b.decode(c,reply(c["id"],""))["state"]=="INVALID"
+
+
+def test_actual_boundary_score_separate_from_weak_vocabulary(tmp_path):
+    from scripts.score_issue83_slice2 import boundary_counts
+    path=tmp_path/"trial.en.srt"
+    path.write_text("1\n00:00:01,000 --> 00:00:02,000\nThe ancient\nsword.\n\n")
+    k={"owner":"a","protected_pairs":[["ancient","sword"]]}
+    r=[{"occurrence_id":"a","disposition":"displayed","display_interval":[1.,2.],
+        "display_event_id":0,"text":"The ancient sword."}]
+    assert boundary_counts(path,"srt",r,k)=={"spatial":1,"temporal":0,
+        "bad_lines":[("ancient","sword")],"bad_temporal":[]}

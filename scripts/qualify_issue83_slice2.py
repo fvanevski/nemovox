@@ -185,7 +185,15 @@ def synthetic_cases(root, dest):
             # Authored selected allocation using the canonical connected-unit
             # binding, not forged lineage. Two owned native occurrences.
             rows=contract["utterances"]
+            groups=cu.nominate(rows)
+            require(len(groups)==1 and len(groups[0])==len(rows),"Joint authored allocation not eligible")
+            record={**cu.request_record(groups[0],[]),
+                    "joint_mt":" ".join(r["translated_text"] for r in rows),"joint_input_tokens":20}
+            for r in rows:
+                r["translation_unit_candidate"]=deepcopy(record)
+                r["translation_review_status"]="corrected"
             cu.bind_selected_units(rows,[list(range(len(rows)))],{cu.uid(r) for r in rows})
+            cu.validate_selected_units(rows,require_complete=True)
         write(folder/"contract.json",contract)
         write(folder/"config.json",c["config"])
         if c.get("observations") is not None:
@@ -240,7 +248,7 @@ def pixel_probe(ass_path,t,regions):
     w,h=960,540
     raw=subprocess.check_output(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",
         f"color=c=black:s={w}x{h}:r=100","-vf",
-        f"setpts=PTS+{ticks(t)}/100/TB,ass={ass_path.name}","-frames:v","1",
+        f"setpts=PTS+{mechanism.ticks(t)}/100/TB,ass={ass_path.name}","-frames:v","1",
         "-fps_mode","passthrough","-f","rawvideo","-pix_fmt","gray","-threads","1","pipe:1"],
         cwd=ass_path.parent,timeout=20)
     require(len(raw)==w*h,"Wrong synthetic pixel frame size")
@@ -350,6 +358,7 @@ def run(args):
           "results":results,"elapsed_s":time.monotonic()-begin,"inference_calls_requested":0,
           "natural":natural_state,"prior":prior_state,"all_complete":all(r["state"]=="COMPLETE" for r in results)})
     require(unchanged,"Frozen inputs mutated")
+    require(time.monotonic()-begin<=MAX_WALL,"Deterministic campaign elapsed ceiling exceeded")
 
 
 def main():

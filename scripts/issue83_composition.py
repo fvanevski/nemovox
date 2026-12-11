@@ -121,7 +121,7 @@ def schedule_aware(original, contract, cfg, reference, decisions):
         item={"owner":uid,"state":"ineligible"}
         decisions.append(item)
         row=rows.get(uid)
-        if row is None or row.get("source_lineage") or row.get("timestamp_provenance",{}).get("timing_source")=="viewing_validation_overlay":
+        if row is None or row.get("source_lineage") or (row.get("timestamp_provenance") or {}).get("timing_source")=="viewing_validation_overlay":
             item["reason"]="unsupported_source_authority"
             continue
         ac=s.connected_units.interval(row)
