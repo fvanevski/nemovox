@@ -223,3 +223,49 @@ def test_lexical_caption_does_not_displace_ordinary_full_budget():
     changed,deferred=p.windows(n,report,[],[],caption_candidates=candidates)
     assert [w["id"] for w in changed]==[w["id"] for w in base]
     assert any(r.get("caption_candidate_id")==candidates[0]["id"] for r in deferred)
+
+
+def test_exact_visual_reuse_requires_projected_dialogue_owner():
+    from nvidia_transcribe.review_evidence import ReviewEvidenceProvider, visual_seeks
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    from nvidia_transcribe.translation_review import _available_captions
+    n=native("[2][S0]正门[5]")
+    row=n["utterances"][0]
+    uid=row["id"]
+    seeks=[round(x,3) for x in visual_seeks(2,5,30,6,c.CAPTION_FOCUS)]
+    record=observation(n,["阵门","正"],seeks)
+    receipt=record["observation"]
+    for lit in receipt["visible_text"]:
+        lit["related_occurrence_ids"]=[uid]
+    receipt["observation_sha256"]=visual_digest(receipt)
+    projected=c.project(n,[record],0)
+    provider=ReviewEvidenceProvider.__new__(ReviewEvidenceProvider)
+    provider.available=True
+    provider.rows={uid:row}
+    provider.duration=30
+    provider.max_frames=6
+    provider.identity={"visual_resource":"r"}
+    provider.source_caption_receipts=[receipt]
+    provider.source_caption_document={"body":{"projection":projected}}
+    request={"kind":"visual","focus":c.CAPTION_FOCUS,"reference_id":uid,"question":CAPTION_QUESTION}
+    assert provider.reusable_caption(uid,request)==receipt
+    assert provider.eligible_retained_caption_ids(uid,receipt)==["caption-0"]
+    bound={**receipt,"source_caption_reuse_sha256":receipt["observation_sha256"],
+           "source_caption_eligible_ids":["caption-0"]}
+    assert list(_available_captions({"utterance_id":uid,"start":2,"end":5},[bound]))==["caption-0"]
+    provider.source_caption_document={"body":{"projection":{"candidates":[]}}}
+    assert provider.reusable_caption(uid,request) is None
+
+
+def test_repeated_unowned_caption_can_nominate_with_one_displacement():
+    n=native("[2][S0]正门[5]",duration=120.)
+    report={"investigation_nominations":[
+        {"kind":"speech_activity_outside_native_events","start_s":float(i),
+         "end_s":i+.5} for i in range(10,100,5)]}
+    base,_=p.windows(n,report,[],[])
+    candidates=c.project(n,[observation(n,["等一下","等一下"],[110.,110.5])],0)["candidates"]
+    changed,deferred=p.windows(n,report,[],[],caption_candidates=candidates)
+    assert len(changed)<=p.MAX_WINDOWS
+    assert sum(w["end_sample"]-w["start_sample"] for w in changed)<=p.MAX_SECONDS*p.RATE
+    assert len({w["id"] for w in base}-{w["id"] for w in changed})<=1
+    assert any(r.get("caption_candidate_id")==candidates[0]["id"] for w in changed for r in w["reasons"])

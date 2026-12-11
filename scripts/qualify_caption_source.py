@@ -188,8 +188,11 @@ def child(argv):
             # preparation phase. Studio must use the complete admitted cache.
             out=Path(kw["output_dir"])
             if os.environ.get("NEMOVOX_81_PHASE")!="prepare":
-                require(all((out/f).is_file() for f in ("manifest.json","recording.contract.json","native-dialogue.raw.json")),
+                require(kw.get("resume",True) and all((out/f).is_file() for f in ("manifest.json","recording.contract.json","native-dialogue.raw.json")),
                         "Whole recording preparation not authorized in arm")
+                result=original_moss(media_path,**kw)
+                require(result["resume"]=="reused","Unexpected fresh native acquisition")
+                return result
             return original_moss(media_path,**kw)
         seconds=probe_media(media_path,audio_stream_index=kw.get("audio_stream_index",0)).duration_s
         crops=meter["moss_crops"]
@@ -197,6 +200,10 @@ def child(argv):
             raise ResourceLifecycleError("qualification_acoustic_budget")
         entry={"state":"unknown","duration_s":seconds}
         crops.append(entry);save(path,meter)
+        if os.environ.get("NEMOVOX_81_PHASE")=="refinement":
+            from scripts.qualify_caption_refinement import seed_supplementary
+            entry["retained_relocation"]=seed_supplementary(media_path,kw)
+            save(path,meter)
         result=original_moss(media_path,**kw)
         entry.update(state="terminal",resume=result["resume"]);save(path,meter)
         return result
@@ -236,7 +243,7 @@ def env_for(root,registry,meter,phase):
             "NEMOVOX_81_METER":str(meter),"NEMOVOX_81_PHASE":phase}
 
 
-def studio_arm(root, item, prepared, mode, arm, registry):
+def studio_arm(root, item, prepared, mode, arm, registry, *, seed=None, phase="arm"):
     from fastapi.testclient import TestClient
     from nvidia_transcribe.studio_api import create_app, StudioConfig, STUDIO_MUTATION_HEADER
     # Use the actual admitted HTTP route, queue and subprocess runner in an
@@ -245,7 +252,7 @@ def studio_arm(root, item, prepared, mode, arm, registry):
     launcher=arm/"qualified-python"
     launcher.write_text('#!/bin/sh\n[ "$1" = "-m" ] && [ "$2" = "nvidia_transcribe.cli" ] || exit 97\nshift 2\nexec "$NEMOVOX_81_PYTHON" -m scripts.qualify_caption_source child "$@"\n')
     launcher.chmod(0o700)
-    env=env_for(root,registry,arm/"meter.json","arm")
+    env=env_for(root,registry,arm/"meter.json",phase)
     keys={k:v for k,v in env.items() if k.startswith("NEMOVOX_81_") or k=="NEMOVOX_MODEL_RESOURCES"}
     keys["NEMOVOX_81_PYTHON"]=sys.executable
     previous={k:os.environ.get(k) for k in keys}
@@ -267,6 +274,8 @@ def studio_arm(root, item, prepared, mode, arm, registry):
                 job_id=response.json()["id"]
                 job=arm/"jobs"/job_id
                 shutil.copytree(prepared,job/"asr")
+                if seed is not None:
+                    seed(job/"output")
             except BaseException:
                 if job_id:
                     runner.cancel(job_id)

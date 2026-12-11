@@ -371,7 +371,9 @@ def _available_captions(target, receipts):
     return {v["caption_id"]:v for obs in receipts if obs.get("status") == "observed"
             and obs.get("kind") == "visual" for v in obs.get("visible_text", [])
             if v.get("text_kind") == "dialogue_caption" and v.get("source_language_match") is True
-            and _caption_supported_for_target(v,obs,target)}
+            and _caption_supported_for_target(v,obs,target)
+            and ("source_caption_reuse_sha256" not in obs
+                 or v["caption_id"] in obs.get("source_caption_eligible_ids",[]))}
 
 
 def _caption_references(item, target, receipts):
@@ -609,6 +611,11 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "Read caption_literal_alternatives beside each canonical source string. When a legible, "
                 "associated caption differs from anomalous or ambiguous ASR, explicitly compare the competing "
                 "source meanings against dialogue context; do not prefer literal ASR by default. "
+                + ("For reused pre-MT observations, only admissible_caption_ids identifies dialogue "
+                   "literal support; other observed writing is not dialogue authority. A partial "
+                   "literal does not contradict omitted polarity or conditions. "
+                   if any("source_caption_reuse_sha256" in r for r in receipts) else "")
+                +
                 "Distinguish a visible lexical alternative from a merely plausible name or title; "
                 "when readings conflict, explain why the exact literal does or does not support "
                 "the candidate. Adopt the better supported reading, or state why not. A citation is not itself evidence that the English "

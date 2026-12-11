@@ -173,6 +173,18 @@ class ReviewEvidenceProvider:
             raise ResourceLifecycleError("review_resource_switch_unavailable", "managed review client required")
         close()
 
+    def eligible_retained_caption_ids(self, target_id, receipt):
+        """Only projected, nonambiguous owner-associated literal support."""
+        document=self.source_caption_document
+        if not document:
+            return []
+        return sorted({point["caption_id"]
+            for candidate in document["body"]["projection"]["candidates"]
+            if candidate["kind"] in ("represented_or_lead_in","lexical_alternative")
+            and candidate["overlapping_native_ids"]==[target_id]
+            for point in candidate["points"]
+            if point["observation_sha256"]==receipt["observation_sha256"]})
+
     def reusable_caption(self, target_id, request):
         """Exact frame-set reuse only for certain, relevant dialogue literals.
 
@@ -194,8 +206,10 @@ class ReviewEvidenceProvider:
                     or [f["requested_seek_s"] for f in receipt["frames"]]!=wanted):
                 continue
             absent=set(receipt.get("caption_absent_frame_ids",[]))
+            eligible=set(self.eligible_retained_caption_ids(target_id,receipt))
             for literal in receipt.get("visible_text",[]):
-                if (literal.get("text_kind")=="dialogue_caption"
+                if (literal.get("caption_id") in eligible
+                        and literal.get("text_kind")=="dialogue_caption"
                         and literal.get("source_language_match") is True
                         and not literal.get("uncertainty","").strip()
                         and target_id in literal.get("related_occurrence_ids",[])
@@ -244,6 +258,7 @@ class ReviewEvidenceProvider:
                     self.telemetry["caption_attempts"]-=1
                     result={k:v for k,v in retained.items() if k!="provider"}
                     result["source_caption_reuse_sha256"]=retained["observation_sha256"]
+                    result["source_caption_eligible_ids"]=self.eligible_retained_caption_ids(target_id,retained)
                 else:
                     result = self._visual(s, e, request["question"], request["reference_id"], request.get("focus","scene"))
             else:
@@ -288,7 +303,11 @@ class ReviewEvidenceProvider:
         if "source_caption_reuse_sha256" in receipt:
             original=next((r for r in self.source_caption_receipts
                            if r["observation_sha256"]==receipt["source_caption_reuse_sha256"]),None)
-            if original is None or any(receipt.get(k)!=v for k,v in original.items() if k!="provider"):
+            if (original is None
+                    or self.reusable_caption(receipt["target_id"],receipt["request"])!=original
+                    or receipt.get("source_caption_eligible_ids")!=self.eligible_retained_caption_ids(
+                        receipt["target_id"],original)
+                    or any(receipt.get(k)!=v for k,v in original.items() if k!="provider")):
                 raise ValueError("Source caption reuse identity mismatch")
         current = self._visual_index()
         if "visual_stream" in receipt:
