@@ -87,7 +87,8 @@ def role_limits(old, role, previous, previous_end, previous_elapsed):
             "native_wall_s_per_arm":min(300,math.floor(base["native_wall_s_per_arm"]-old_wall)),
             "native_work_tokens_per_arm":min(120000,base["native_work_tokens_per_arm"]-old_work),
             "supplementary_moss_per_arm":len(FRESH[role]),
-            "supplementary_seconds_per_arm":min(16,math.floor(base["supplementary_seconds_per_arm"]-old_crop_s)),
+            "supplementary_seconds_per_arm":min(2 if role==FR else 6,
+                                                 math.floor(base["supplementary_seconds_per_arm"]-old_crop_s)),
             "fresh_full_asr":0,"max_arms":0}
     require(limits["elapsed_admission_s_per_arm"]>0
             and limits["native_wall_s_per_arm"]>0 and limits["native_work_tokens_per_arm"]>0
@@ -338,8 +339,9 @@ def capture_owned(proc, root):
                 st=path.lstat()
                 if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_size>64*1024*1024:
                     return
-                data=path.read_bytes()
-                if len(data)!=st.st_size or (target.exists() and target.read_bytes()==data):
+                with path.open("rb") as stream:
+                    data=stream.read(64*1024*1024+1)
+                if len(data)>64*1024*1024 or len(data)!=st.st_size or (target.exists() and target.read_bytes()==data):
                     return
                 target.parent.mkdir(parents=True,exist_ok=True)
                 temp=target.with_name("."+target.name+".tmp")
@@ -406,9 +408,29 @@ def terminal(root,role,plan):
             "test_only_admission_sha256":sha(admission) if decision is not None else None,
             "caption_decision_count":len(decision["caption_decisions"]) if decision is not None else None,
             "ordinary_decision_count":len(decision["ordinary_decisions"]) if decision is not None else None})
+    # Separate original acquisition reuse from actual new visual calls and
+    # retain independently hash-bound native start/done rows when captured.
+    records=read(dest/"oracle-visual.json")
+    old_records=read(Path(plan["prior_output"])/"canonical-source.contract.json")[
+        "source_interpretation"]["acquisition"]["caption_document"]["body"]["records"]
+    new_visual=[] if role==FR else [r for r in records if r not in old_records]
+    visual_receipts=[a for r in new_visual for a in r["observation"]["model_receipt"]["completion_attempts"]]
+    require(visual_receipts==attempts,"New visual/physical attempt inventory mismatch")
+    native_rows={}
+    for path in (dest/"volatile-owned").glob("*/requests-private.jsonl"):
+        for line in path.read_bytes().splitlines():
+            try:
+                event=json.loads(line)["event"]
+            except (json.JSONDecodeError,KeyError,TypeError):
+                continue
+            native_rows[hashlib.sha256(line).hexdigest()]=event
+    log_coverage=sum(native_rows.get(a["native_start_sha256"])=="request_start"
+                     and native_rows.get(a["native_log_sha256"])=="request_done" for a in attempts)
     summary={"role":role,"scope":"oracle_locations_test_only_rows_not_production",
              "geometries":results,"omission_testable":status["omission_testable"],
              "lexical_mt_produced":status["lexical_mt_produced"],
+             "new_visual_windows":len(new_visual),
+             "new_native_attempts_both_log_rows_hash_bound":log_coverage,
              "native_attempts_new":len(attempts),
              "native_wall_s_new":sum(x["wall_s"] for x in attempts),
              "native_work_tokens_new":sum(x["uncached_prompt_tokens"]+x["output_tokens"] for x in attempts),

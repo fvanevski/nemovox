@@ -125,3 +125,31 @@ def test_continuation_preserves_remaining_campaign_and_physical_budget():
     assert fr["fresh_full_asr"]==zh["fresh_full_asr"]==fr["max_arms"]==zh["max_arms"]==0
     with pytest.raises(ValueError,match="ceiling exhausted"):
         k.role_limits({"limits":c.LIMITS},k.FR,previous,200,14400)
+
+
+def test_retained_visual_recovery_binds_exact_original_attempts_and_projection(tmp_path):
+    from nvidia_transcribe.review_evidence import visual_seeks
+    from test_source_captions import observation
+    from test_source_recovery import native
+    n=native("[2][S0]正门[5]")
+    planned=[[2.,5.],[8.,10.]]
+    records=[]
+    attempts=[]
+    for window in planned:
+        seeks=[round(x,3) for x in visual_seeks(*window,30.,6,c.captions.CAPTION_FOCUS)]
+        rec=observation(n,["阵门"],seeks)
+        rec["window"]=window
+        receipt={"wall_s":1.,"uncached_prompt_tokens":1,"output_tokens":1,
+                 "request_sha256":str(len(records))}
+        rec["observation"]["model_receipt"]={"completion_attempts":[receipt]}
+        records.append(rec)
+        attempts.append({"state":"terminal","receipt":receipt})
+    c.save(tmp_path/"oracle-visual.json",records)
+    c.save(tmp_path/"oracle-projection-native.json",c.captions.project(n,records,0))
+    meter={"attempts":attempts,"moss_crops":[{"state":"terminal","duration_s":1.}],"mt_batches":[]}
+    c.save(tmp_path/"meter.json",meter)
+    assert c.retained_visual_records(tmp_path,n,planned,0,"r")==records
+    meter["attempts"][0]["receipt"]["request_sha256"]="different"
+    c.save(tmp_path/"meter.json",meter)
+    with pytest.raises(ValueError,match="visual attempt receipts"):
+        c.retained_visual_records(tmp_path,n,planned,0,"r")
