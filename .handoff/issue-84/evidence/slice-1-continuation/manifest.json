@@ -1,0 +1,33 @@
+{
+  "identity": {
+    "base": "70e8387c740d637087a8520e2104c2af38210986",
+    "base_tree": "658e2397d9a61be8e60013967402288d30fcbd41",
+    "carrier": "ade4143415e189da5496b2ee63b76d758a610ef9",
+    "corrected_original_instruction_blob": "0eb565ac812585ce33c707f908fc3a7e09bea0a9",
+    "exec": "815761a2d1c574dd6eedfecd1ce211b8463d87a8",
+    "instr_blob": "e84af14f2f1ad6ef3205b1cce669cb8a8ca2bc96",
+    "old": "15c274b8b4f1dd231bed7567e29b6e3892d61c40",
+    "old_tree": "5e02a97eb9a67d09dff2ef0890c11f5a2d3fbaa2",
+    "prior_carrier_tree": "33f9730d7dbe332aa1471369363db132db0c4e37",
+    "qualification_doc_blob": "e27d6ee239a495b4726f5417a6e6043e62fcef6e",
+    "tree": "10c7a4ee3bf6c94c7d9d5bdb8a94aaee56522f3a"
+  },
+  "members": [
+    {
+      "bytes": 6849,
+      "path": "summary.json",
+      "sha256": "4c9dfd63652c6eb1646012f24cdbded903a058e14d26dcca7f9d0c8513447797"
+    },
+    {
+      "bytes": 2053,
+      "path": "checks.json",
+      "sha256": "1c61f6c99b15989f68f1c99c82f0bc5108dc18a8816e474c32a7b6b43eca8391"
+    },
+    {
+      "bytes": 1500,
+      "path": "friction.yaml",
+      "sha256": "ad19f1ad1e478ab8d966bdcdce5b2b76a19177220d193e5ea6c5ab711582ce8f"
+    }
+  ],
+  "schema": "nemovox-issue84-slice1-continuation-public-manifest/v1"
+}

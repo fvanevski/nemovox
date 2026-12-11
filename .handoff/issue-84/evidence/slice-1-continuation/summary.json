@@ -1,0 +1,201 @@
+{
+  "central_semantic_assessment": "PENDING",
+  "criteria": {
+    "A1_identity": {
+      "scope": "Exact corrected source. Executable, tests, and qualification design match the prior source.",
+      "state": "PASS"
+    },
+    "A1_local_fallback": {
+      "scope": "Fresh exact-head deterministic gates. Prior focused suites retain their original identity.",
+      "state": "PASS"
+    },
+    "A2_exposed": {
+      "scope": "Accepted prior evidence by reference. Actual positive association qualification remains unavailable.",
+      "state": "BLOCKED_EXPOSED"
+    },
+    "A2_freeze_equivalence": {
+      "scope": "Frozen semantic plan equivalence.",
+      "state": "PASS"
+    },
+    "A2_native_diagnostic": {
+      "scope": "Synthetic section-scoped diagnostic. Central semantic assessment pending.",
+      "state": "PASS_EXECUTION_CENTRAL_SEMANTICS_PENDING"
+    },
+    "A2_natural": {
+      "scope": "Accepted prior bounded search by reference. Zero independent parents.",
+      "state": "BLOCKED_NATURAL"
+    },
+    "A3_cost_ownership_replay": {
+      "scope": "Observed cost, ownership and replay only. Native binary-to-source lineage unverified.",
+      "state": "PASS_MEASURED_DIAGNOSTIC"
+    },
+    "A3_matched_cost_screen": {
+      "scope": "Frozen 1.5x aggregate matched-pair bound, excluding equal and invalid pairs.",
+      "state": "FAIL"
+    },
+    "T4_archive": {
+      "scope": "Incremental private campaign evidence. Original archive referenced.",
+      "state": "VERIFIED_ON_REOPEN"
+    },
+    "T4_publication": {
+      "scope": "Four screened public files only.",
+      "state": "POSTSEAL_READBACK_REQUIRED"
+    }
+  },
+  "identity": {
+    "base": "70e8387c740d637087a8520e2104c2af38210986",
+    "base_tree": "658e2397d9a61be8e60013967402288d30fcbd41",
+    "carrier": "ade4143415e189da5496b2ee63b76d758a610ef9",
+    "corrected_original_instruction_blob": "0eb565ac812585ce33c707f908fc3a7e09bea0a9",
+    "exec": "815761a2d1c574dd6eedfecd1ce211b8463d87a8",
+    "instr_blob": "e84af14f2f1ad6ef3205b1cce669cb8a8ca2bc96",
+    "old": "15c274b8b4f1dd231bed7567e29b6e3892d61c40",
+    "old_tree": "5e02a97eb9a67d09dff2ef0890c11f5a2d3fbaa2",
+    "prior_carrier_tree": "33f9730d7dbe332aa1471369363db132db0c4e37",
+    "qualification_doc_blob": "e27d6ee239a495b4726f5417a6e6043e62fcef6e",
+    "tree": "10c7a4ee3bf6c94c7d9d5bdb8a94aaee56522f3a"
+  },
+  "limitations": [
+    "EXPOSED_SCOPE_AUTHENTICATION_PENDING",
+    "NO_NEW_NATURAL_CONTROL",
+    "CENTRAL_SEMANTIC_ASSESSMENT_PENDING",
+    "NATIVE_BINARY_TO_SOURCE_LINEAGE_UNVERIFIED"
+  ],
+  "native": {
+    "cached_prompt_tokens": 2907,
+    "elapsed_s": 124.33802111199839,
+    "gpu_after": [
+      {
+        "total_mib": 32607,
+        "used_mib": 1445
+      }
+    ],
+    "gpu_before": [
+      {
+        "total_mib": 32607,
+        "used_mib": 1445
+      }
+    ],
+    "intents": 18,
+    "invalid_logical": 12,
+    "invalid_logical_by_arm": {
+      "localized": 4,
+      "scoped": 4,
+      "unscoped": 4
+    },
+    "invalid_physical": 8,
+    "invalid_physical_by_stop_reason": {
+      "max_tokens": 8
+    },
+    "last_native_terminal_matches": true,
+    "lifecycle": [
+      {
+        "after_free_mib": 30682,
+        "after_nonowned_known_mib": 382,
+        "before_free_mib": 30682,
+        "before_nonowned_known_mib": 382,
+        "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+        "gpu_restored": true,
+        "minimum_free_mib": 27000,
+        "ready": true,
+        "sample_count": 80,
+        "sample_errors": 0,
+        "sampled_device_peak_mib": 29060,
+        "sampled_owned_peak_mib": 27610,
+        "stage_completed": true,
+        "startup_s": 9.622221319001255,
+        "wall_s": 81.34135644499838
+      }
+    ],
+    "logical_results": 27,
+    "matched_scoped_over_unscoped": {
+      "DISTINCT_UNAVAILABLE": 2,
+      "DISTINCT_VALID": 2,
+      "EQUAL_REQUEST": 5,
+      "native_ratio": 2.644712606569471,
+      "scoped_native_s": 6.2489835410015075,
+      "scoped_work": 3605,
+      "screen_pass": false,
+      "unscoped_native_s": 2.3628213989977667,
+      "unscoped_work": 1803,
+      "work_ratio": 1.9994453688297282
+    },
+    "native_tree_parity": true,
+    "native_wall_s": 61.622705482997844,
+    "output_tokens": 40844,
+    "owned_release_verified": true,
+    "owned_sessions_with_receipts": 1,
+    "owned_stage_count": 1,
+    "pending_journal": false,
+    "physical_attempts_with_receipts": 18,
+    "results_sha256": "55d03caff3a30148e17f00bf4efbac9acf307fedf7c0947c97feb4ee775b9857",
+    "reused_logical_results": 9,
+    "runtime_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "settled": 18,
+    "state": "DIAGNOSTIC_COMPLETE",
+    "stop_reasons": {
+      "end_turn": 10,
+      "max_tokens": 8
+    },
+    "structural_errors": [],
+    "terminals": 18,
+    "uncached_prompt_tokens": 5023,
+    "uncached_work_tokens": 45867,
+    "unknown": 0,
+    "within_campaign_ceiling": true,
+    "zero_call_replay": true
+  },
+  "plan": {
+    "cases": 9,
+    "distinct_requests": 18,
+    "file_sha256": "bf809c8a83533eb390e2620d13c2b3f2e557e99c6f81f08d63ff6c4547ef43fa",
+    "logical_arms": 27,
+    "pair_counts": {
+      "localized_vs_scoped": {
+        "distinct": 5,
+        "equal": 4
+      },
+      "localized_vs_unscoped": {
+        "distinct": 9
+      },
+      "scoped_vs_unscoped": {
+        "distinct": 4,
+        "equal": 5
+      }
+    },
+    "planned_reuses": 9,
+    "sha256": "aef7b00f5c7dd31c92435f4dcec057afdf11d21bdd642ae3bd1e8ddf83d035db"
+  },
+  "prior_evidence": {
+    "accepted_by": "Central",
+    "archive_bytes": 5304337,
+    "archive_sha256": "20ff86fdf6a2a6cedbcec909692ec66b726cc248b8d815a01940384078867cff",
+    "carrier": "ade4143415e189da5496b2ee63b76d758a610ef9",
+    "carrier_tree": "33f9730d7dbe332aa1471369363db132db0c4e37",
+    "exposed": "BLOCKED_EXPOSED",
+    "focused_primary": 339,
+    "focused_studio": 96,
+    "manifest_sha256": "3675bea97dbb891c007c8483227efdfce6139a03c8529ab8546e5f434fbcfffb",
+    "native_attempts": 0,
+    "natural": "BLOCKED_NATURAL",
+    "payloads": 109,
+    "plan_file_sha256": "c9d2cef6df25502da494b97c8203682735b5608722f72f14b778e033df5bb294",
+    "plan_sha256": "aef7b00f5c7dd31c92435f4dcec057afdf11d21bdd642ae3bd1e8ddf83d035db",
+    "source": "15c274b8b4f1dd231bed7567e29b6e3892d61c40",
+    "source_tree": "5e02a97eb9a67d09dff2ef0890c11f5a2d3fbaa2"
+  },
+  "private_archive": {
+    "bytes": 79405,
+    "integrity": "PASS",
+    "manifest_bytes": 29819,
+    "manifest_sha256": "e6fcae586c4c7914c998627ed9835352564b36962c1a28821f88be9193aad975",
+    "member_count": 105,
+    "mode": "0600",
+    "payload_count": 104,
+    "sha256": "d83ecdb24bd2dba093830ebd78546306533e9815b0d56ffcf85d59212ed76e32"
+  },
+  "production_admission": false,
+  "schema": "nemovox-issue84-slice1-continuation-summary/v1",
+  "source_repairs": 0,
+  "state": "DIAGNOSTIC_COMPLETE"
+}

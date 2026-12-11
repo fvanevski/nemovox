@@ -1,0 +1,70 @@
+{
+  "authority": "local-fallback",
+  "checks": {
+    "compile": {
+      "exit": 0,
+      "log_sha256": "3f9a8599e67f510a67501dd0a839e4400008b055d17e47611689b90ce60cfb65"
+    },
+    "freeze-parity": {
+      "exit": 0,
+      "log_sha256": "515ded7a128ea9d678b887f83b9f911da62d739aa834e27d26d30fe31d2d79c5"
+    },
+    "gpu-after": {
+      "exit": 0,
+      "log_sha256": "ee4e66187d12c057d9e75252b654c6d2632b0ab64de8b482173632458f244595"
+    },
+    "gpu-before": {
+      "exit": 0,
+      "log_sha256": "8b0a42c658cfa6a5cb5fae952242e3e8f5a9882d0614ec1ca017ec523d16ff00"
+    },
+    "live": {
+      "exit": 0,
+      "log_sha256": "43a02112e8adb43a8b63fbe6c26566a2e6dca38d42073815de51a57a96c5938e"
+    },
+    "plan": {
+      "exit": 0,
+      "log_sha256": "eb0b15d387d5e0cad36852043c8e72cd355c7222ac7f20a1839f88ddb06fd33f"
+    },
+    "primary-full": {
+      "collected": 1048,
+      "deselected": 0,
+      "exit": 0,
+      "failed": 0,
+      "log_sha256": "610bf7e5a51132451f6ea7bedda392d990c693c9286b5872b0e2276a834d27c4",
+      "passed": 1048,
+      "skipped": 0,
+      "warnings": 1
+    },
+    "primary-import": {
+      "exit": 0,
+      "log_sha256": "b546540518fda4f61f94e9b3a95367085791918eb5cf2b562c4f35fe64577a9d"
+    },
+    "replay": {
+      "exit": 0,
+      "log_sha256": "d0436666986819d9a36519e3f92e4e3a84c3f2f23683651ef04f1fb5f5cde648"
+    },
+    "run-plan-parity": {
+      "exit": 0,
+      "log_sha256": "5ed4b22c002d89a63842f002eeee0387686ebc2634e949e7a57ba49c480c4db8"
+    },
+    "studio-full": {
+      "collected": 1048,
+      "deselected": 0,
+      "exit": 0,
+      "failed": 0,
+      "log_sha256": "64f4b50b37707f578ab7b3a9594f94eb88cebda97edfef665c8ff6ab723a0055",
+      "passed": 1048,
+      "skipped": 0,
+      "warnings": 0
+    },
+    "studio-import": {
+      "exit": 0,
+      "log_sha256": "69a3ee6d5b5e2458fb2b5bfa3a5b25b3a742a38e099fe66e379ae276272c03db"
+    },
+    "whitespace": {
+      "exit": 0,
+      "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+    }
+  },
+  "unchanged_implementation_exit": 0
+}
