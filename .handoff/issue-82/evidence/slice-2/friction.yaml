@@ -1,0 +1,29 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: "Read-only inspection of native journal declarations"
+      requested_shape: 'rg -n "class .*Journal|def begin\(|def settle\(" src/nvidia_transcribe/*journal*'
+      effective_shape: "same-as-requested"
+      rewrite_provenance: "none"
+      event_kind: "execution_failure"
+      execution_effect: "recovered_after_retry"
+      correction_or_annotation: "The unmatched filename glob returned exit 2. The search then located the journal class in ninfer_native_contract.py."
+      replacement_shape: 'rg -n "class .*Journal|def begin\(|def settle\(" src/nvidia_transcribe'
+      recipe_reference: "T3 receipt reconciliation"
+      resource_reference: "none"
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+    - scenario: "Read-only harness ancestry corroboration"
+      requested_shape: 'ps -o comm= -p "$n" after n=$(ps -o ppid= -p "$n")'
+      effective_shape: "same-as-requested"
+      rewrite_provenance: "none"
+      event_kind: "execution_failure"
+      execution_effect: "recovered_after_retry"
+      correction_or_annotation: "ps rejected a whitespace-padded parent PID. The follow-up normalized PID whitespace before each lookup."
+      replacement_shape: 'n=${n//[[:space:]]/} before the next ps -o comm= -p "$n"'
+      recipe_reference: "T1 harness identity"
+      resource_reference: "none"
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "yes"
