@@ -215,3 +215,27 @@ def test_zero_repair_budget_does_not_invoke_model_for_repair(tmp_path):
     result = m.evaluate_case(case, m.ReceiptStore(tmp_path, model), 0)
     assert result["repair"]["eligible"] and not result["repair"]["attempted"]
     assert result["repair"]["status"] == "budget_deferred" and len(calls) == 6
+
+
+def test_cosmetic_duplicate_not_a_new_repair_and_wrong_script_not_admitted():
+    primary = [{"id": "a", "english": "Open the door."}]
+    proposal = [{"id": "a", "english": "Close the door."}]
+    assert not m._new_allocation([{"id": "a", "english": "OPEN the door!"}], primary, proposal)
+    bad = [{"id": "a", "english": "千万不要打开那扇门。"}]
+    selected = m._selection({"selection_status": "admitted", "choice": "proposal"}, primary, bad, "zh")
+    assert selected == {"status": "unresolved_preserved_primary", "selected": primary,
+                        "guard": "obvious_non_english_script"}
+
+
+def test_terminal_retained_before_post_dispatch_adjudication(tmp_path):
+    payload, _, _ = m.case_payload(fixture())
+    request, _ = m.generation_request(payload, treatment=True)
+    answer = reply({"allocations": {"r01": "Unless Paul comes,"}})
+    def failed_observation(response):
+        assert response == answer
+        raise ValueError("cost or identity guard")
+    with pytest.raises(ValueError, match="cost or identity guard"):
+        m.ReceiptStore(tmp_path, lambda **kw: answer, failed_observation).call("x", request)
+    assert (tmp_path / "x.terminal.json").is_file()
+    # A terminal response is recoverable, not evidence of campaign acceptance.
+    assert m.ReceiptStore(tmp_path).call("x", request) == answer

@@ -7,9 +7,12 @@ allocation and one independent model evaluation against frozen evidence.
 """
 from copy import deepcopy
 import json
+import math
 import os
 from pathlib import Path
 import re
+import time
+import unicodedata
 
 from nvidia_transcribe import grounded_realization as grounded, preferred_selection
 from nvidia_transcribe.recording_context import digest
@@ -164,7 +167,8 @@ def generation_request(payload, *, treatment, ablate_early=False, prior=None):
     data["allocation_keys"] = aliases
     if prior is not None:
         data["prior_vetoed_allocations"] = deepcopy(prior)
-    messages = [{"role": "system", "content": GENERATION + SOURCE_FIRST + (REPAIR if prior is not None else "")},
+    source_guidance = SOURCE_FIRST.replace(" In reason explain the decisive construction or context, and any material uncertainty, concisely.", "")
+    messages = [{"role": "system", "content": GENERATION + source_guidance + (REPAIR if prior is not None else "")},
                 {"role": "user", "content": json.dumps(data, ensure_ascii=False, separators=(",", ":"))}]
     schema = _obj({"allocations": _obj({key: {"type": "string"} for key in aliases})})
     if treatment:
@@ -244,14 +248,22 @@ def eligible_repair(decision):
 
 
 def _new_allocation(allocation, primary, proposal):
-    norm = lambda a: [v["english"].strip() for v in a]
+    # Cosmetic spelling/case/punctuation/spacing or cue redistribution is
+    # not a new semantic repair. This is an identity screen, not entailment.
+    def norm(a):
+        text = " ".join(v["english"] for v in a)
+        return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
     return norm(allocation) not in (norm(primary), norm(proposal))
 
 
-def _selection(decision, primary, proposal):
+def _selection(decision, primary, proposal, language):
     if decision is None or decision["selection_status"] != "admitted":
         return {"status": "unresolved_preserved_primary", "selected": primary}
-    return {"status": "diagnostic_admitted", "selected": proposal if decision["choice"] == "proposal" else primary}
+    selected = proposal if decision["choice"] == "proposal" else primary
+    if any(grounded.obvious_non_english(v["english"], language) for v in selected):
+        return {"status": "unresolved_preserved_primary", "selected": primary,
+                "guard": "obvious_non_english_script"}
+    return {"status": "diagnostic_admitted", "selected": selected}
 
 
 class UnknownAttempt(RuntimeError):
@@ -279,9 +291,10 @@ class ReceiptStore:
     Offline continuation is read-only. A missing/partial/mismatched terminal
     fails closed; never retry, even if a later source version could parse it.
     """
-    def __init__(self, root, complete=None):
+    def __init__(self, root, complete=None, observe=None):
         self.root = Path(root)
         self.complete = complete
+        self.observe = observe
         self.used = []
 
     def call(self, label, request):
@@ -300,7 +313,9 @@ class ReceiptStore:
                 saved = parse(ip.read_bytes())
                 terminal = parse(tp.read_bytes())
                 require(saved == intent and terminal["request_sha256"] == intent["request_sha256"]
-                        and terminal["response_sha256"] == digest(terminal["response"]),
+                        and terminal["response_sha256"] == digest(terminal["response"])
+                        and type(terminal["wall_s"]) in (int, float)
+                        and math.isfinite(terminal["wall_s"]) and terminal["wall_s"] >= 0,
                         "Retained attempt binding mismatch")
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 raise UnknownAttempt("No authenticated terminal for " + label) from exc
@@ -309,9 +324,14 @@ class ReceiptStore:
             raise UnknownAttempt("Offline replay cannot dispatch " + label)
         write_new(ip, intent)
         # Exceptions leave the intent unresolved. No retry or automatic resume.
+        started = time.monotonic()
         response = self.complete(**kwargs)
         write_new(tp, {"request_sha256": intent["request_sha256"],
-                       "response_sha256": digest(response), "response": response})
+                       "response_sha256": digest(response), "response": response,
+                       "wall_s": time.monotonic() - started})
+        # Preserve the original terminal before cost/identity adjudication.
+        if self.observe is not None:
+            self.observe(response)
         return response
 
 
@@ -343,6 +363,7 @@ def evaluate_case(case, store, repairs_remaining):
     payload, owner, schema = case_payload(case)
     primary = _allocation(payload, "machine_translation")
     fixed = _allocation(payload, "proposed_translation")
+    language = payload["source_language"]
     cid = case["id"]
     results = {}
     arms = ("grounded", "control") if int(cid[1:]) % 2 == 0 else ("control", "grounded")
@@ -352,23 +373,24 @@ def evaluate_case(case, store, repairs_remaining):
         results[arm] = trial
         proposal = trial.get("allocation")
         if proposal is None:
-            trial["selection"] = _selection(None, primary, primary)
+            trial["selection"] = _selection(None, primary, primary, language)
             continue
         # Same comparator for all generation arms; differences in selection
         # cannot be attributed to an independently changed selector prompt.
         compared = _compare(store, cid + "-" + arm + "-comparison",
                             payload, owner, schema, proposal, False)
         trial["comparison"] = compared
-        trial["selection"] = _selection(compared.get("decision"), primary, proposal)
+        trial["selection"] = _selection(compared.get("decision"), primary, proposal, language)
     if case["fixed_selector"]:
         for arm in arms:
             trial = _compare(store, cid + "-fixed-" + arm, payload, owner, schema, None, arm == "grounded")
-            trial["selection"] = _selection(trial.get("decision"), primary, fixed)
+            trial["selection"] = _selection(trial.get("decision"), primary, fixed, language)
             results["fixed_" + arm] = trial
     basis = results["fixed_grounded"] if case["fixed_selector"] else results["grounded"].get("comparison", {})
     proposal = fixed if case["fixed_selector"] else results["grounded"].get("allocation")
     decision = basis.get("decision")
-    eligible = proposal is not None and eligible_repair(decision)
+    eligible = (proposal is not None and _new_allocation(proposal, primary, primary)
+                and eligible_repair(decision))
     repair = {"eligible": eligible, "status": "not_eligible", "attempted": False}
     if eligible:
         repair.update(status="budget_deferred" if repairs_remaining <= 0 else "reserved",

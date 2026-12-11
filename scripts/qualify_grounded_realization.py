@@ -45,12 +45,12 @@ def source(args):
 
 
 class LiveBudget:
-    def __init__(self, client, registry, registry_sha, expected):
+    def __init__(self, client, registry, registry_sha, expected, started):
         self.client = client
         self.registry = registry
         self.registry_sha = registry_sha
         self.expected = expected
-        self.started = time.monotonic()
+        self.started = started
         self.attempts = []
         self.reserved = 0
         self.work = 0
@@ -72,8 +72,9 @@ class LiveBudget:
         trial.require(kwargs["max_tokens"] == limits["max_tokens"]
                       and kwargs.get("retry_max_tokens") is None, "Unbounded native attempt")
         self.reserved += 1
-        result = self.client.complete(**kwargs)
-        self.check()
+        return self.client.complete(**kwargs)
+
+    def observe(self, result):
         receipts = result["_client_request_diagnostics"]["completion_attempts"]
         trial.require(len(receipts) == 1, "Native attempt ceiling exceeded")
         receipt = cost_receipt(receipts[0])
@@ -87,7 +88,7 @@ class LiveBudget:
         self.attempts.append(receipt)
         self.work += receipt["uncached_prompt_tokens"] + receipt["output_tokens"]
         self.wall += receipt["wall_s"]
-        return result
+        self.check()
 
     def summary(self):
         elapsed = time.monotonic() - self.started
@@ -100,20 +101,21 @@ class LiveBudget:
                 and elapsed <= l["elapsed_s"]}
 
 
-def execute(plan, store, result_dir=None):
-    result = []
+def execute(plan, store, result_dir=None, into=None):
+    result = [] if into is None else into
     remaining = trial.LIMITS["repair_allocations"]
     for case in plan["cases"]:
         item = trial.evaluate_case(case, store, remaining)
         remaining -= int(item["repair"]["attempted"])
-        result.append(item)
         if result_dir is not None:
             trial.write_new(result_dir / (case["id"] + ".json"), item)
+        result.append(item)
     return result
 
 
 def run(args, plan, inventory, identity):
     trial.require(args.confirm_live and args.registry, "Explicit live authorization and registry required")
+    started = time.monotonic()
     registry = Path(args.registry).resolve(strict=True)
     registry_sha = sha_file(registry)
     resource = load_model_resources(registry).resolve("translation_review", require_local_paths=True)
@@ -140,15 +142,16 @@ def run(args, plan, inventory, identity):
                                  reasoning_effort=trial.LIMITS["reasoning_effort"]) as client:
             require_campaign_runtime(client, runtime)
             client.bind_native_attempt_journal(root / "native-campaign.json")
-            budget = LiveBudget(client, registry, registry_sha, runtime)
+            budget = LiveBudget(client, registry, registry_sha, runtime, started)
             budget.check()
-            store = trial.ReceiptStore(receipts, budget.complete)
-            data = execute(plan, store, results)
+            store = trial.ReceiptStore(receipts, budget.complete, budget.observe)
+            execute(plan, store, results, into=data)
             budget.check()
             trial.require(budget.summary()["within_ceiling"], "Measured campaign ceiling exceeded")
         trial.require(len(manager.selected_stages) == 1 and manager.selected_stages[0].get("gpu_restored") is True
                       and manager.selected_stages[0].get("stage_completed") is True,
                       "Owned resource release not established")
+        trial.require(budget.summary()["within_ceiling"], "Campaign ceiling exceeded including release")
         state = "DIAGNOSTIC_COMPLETE"
     finally:
         costs = budget.summary() if budget is not None else None
@@ -171,6 +174,8 @@ def replay(args, plan, identity):
     admission = trial.parse((root / "admission.json").read_bytes())
     trial.require(admission["plan_sha256"] == PLAN_SHA256 and admission["source"]["commit"] == identity["commit"]
                   and admission["source"]["tree"] == identity["tree"], "Replay source mismatch")
+    summary = trial.parse((root / "summary.json").read_bytes())
+    trial.require(summary["status"] == "DIAGNOSTIC_COMPLETE", "Incomplete campaign: preserve partial receipts; do not replay")
     store = trial.ReceiptStore(root / "receipts")
     data = execute(plan, store)
     for item in data:
@@ -179,9 +184,25 @@ def replay(args, plan, identity):
     expected = {label + suffix for label in store.used for suffix in (".intent.json", ".terminal.json")}
     trial.require({p.name for p in (root / "receipts").iterdir()} == expected,
                   "Missing or unexplained receipt files")
+    costs = trial.parse((root / "cost.json").read_bytes())
+    receipts = []
+    by_label = {}
+    for label in store.used:
+        terminal = trial.parse((root / "receipts" / (label + ".terminal.json")).read_bytes())
+        attempts = terminal["response"]["_client_request_diagnostics"]["completion_attempts"]
+        trial.require(len(attempts) == 1, "Replay native physical-attempt mismatch")
+        receipt = cost_receipt(attempts[0])
+        receipts.append(receipt)
+        by_label[label] = {"native_wall_s": receipt["wall_s"], "stage_wall_s": terminal["wall_s"],
+                          "uncached_work_tokens": receipt["uncached_prompt_tokens"] + receipt["output_tokens"]}
+    trial.require(receipts == costs["attempts"] and costs["reserved"] == costs["physical_attempts"] == len(receipts)
+                  and costs["uncached_work_tokens"] == sum(v["uncached_prompt_tokens"] + v["output_tokens"] for v in receipts)
+                  and costs["native_wall_s"] == sum(v["wall_s"] for v in receipts)
+                  and len({(v["session_id"], v["native_request_id"]) for v in receipts}) == len(receipts)
+                  and costs["within_ceiling"] is True, "Retained native cost mismatch")
     trial.write_new(root / "replay.json", {"source": identity, "plan_sha256": PLAN_SHA256,
         "zero_calls": True, "case_count": len(data), "request_count": len(store.used),
-        "results_sha256": digest(data)})
+        "results_sha256": digest(data), "stage_costs": by_label})
     return 0
 
 
