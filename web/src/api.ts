@@ -81,7 +81,7 @@ export interface JobOptions {
   ass_layout: "auto" | "standard" | "raised_main";
   ass_max_lanes: 2 | 3;
   formats: ("srt" | "ass")[];
-  source_quality?: "auto" | "on" | "off";
+  source_quality?: "auto" | "on" | "off" | "multimodal";
   review_evidence?: "auto" | "off";
   review_context?: "english" | "bilingual";
   review_evidence_per_batch?: number;

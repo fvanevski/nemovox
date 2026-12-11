@@ -552,6 +552,7 @@ export default function App() {
                 <Field title="Source quality"><Select value={options.source_quality ?? "auto"} onChange={v => option("source_quality", v as JobOptions["source_quality"])}>
                   <option value="auto">Automatic when configured</option><option value="off">Off</option>
                   {selectedSource?.kind !== "contract" && <option value="on">Explicit acoustic assessment</option>}
+                  {selectedSource?.kind !== "contract" && <option value="multimodal">Caption-assisted source recovery (opt-in)</option>}
                 </Select></Field>
                 <Field title="Adaptive review evidence"><Select value={options.review_evidence ?? "auto"} onChange={v => option("review_evidence", v as JobOptions["review_evidence"])}>
                   <option value="auto">Automatic when applicable</option><option value="off">Off</option>

@@ -59,7 +59,7 @@ def covered(span, spans):
     return sum(overlap(span, s) for s in spans)
 
 
-def windows(recording, report, overlaps, speech):
+def windows(recording, report, overlaps, speech, *, caption_candidates=()):
     """Rank separately by cause, share budget across causes, retain deferred work.
 
     Window coordinates are quantized to the parent PCM clock. Overlap can be
@@ -105,6 +105,13 @@ def windows(recording, report, overlaps, speech):
             b[0]-a[1] >= .25 for a, b in zip(islands, islands[1:]))
         if (sparse or separated) and e-s <= MAX_WINDOW_S-2:
             proposals.append(("timing", s, e, [row["id"]], (e-s)/(1+len(text))))
+    for c in caption_candidates:
+        if c["kind"] not in ("uncovered","adjacent_unresolved","lexical_alternative"):
+            continue
+        points=[v["seek_s"] for v in c["points"]]
+        lo=max(0.,min(points)-1.5); hi=min(duration,max(points)+1.5)
+        if lo<hi:
+            proposals.append(("caption",lo,hi,[c["id"]],len(set(points))))
     buckets = defaultdict(list)
     deferred = []
     for kind, s, e, ids, score in proposals:
@@ -127,13 +134,15 @@ def windows(recording, report, overlaps, speech):
     used = 0
     # Deduplicate overlapping nominations without dropping their reasons.
     while any(buckets.values()):
-        for bucket in ("overlap", "timing", "short_gap", "gap"):
+        for bucket in ("overlap", "caption", "timing", "short_gap", "gap"):
             if not buckets[bucket]:
                 continue
             kind, s, e, ids, _ = buckets[bucket].pop(0)
             lo = max(0, round((s-1)*RATE))
             hi = min(round(duration*RATE), round((e+1)*RATE))
-            reason = {"kind":kind, "interval":[s,e], "native_ids":ids}
+            reason = {"kind":kind, "interval":[s,e], "native_ids":ids if kind!="caption" else []}
+            if kind=="caption":
+                reason["caption_candidate_id"]=ids[0]
             existing = next((w for w in selected if
                 w["start_sample"] <= round(s*RATE) and w["end_sample"] >= round(e*RATE)), None)
             if existing is not None:
@@ -252,7 +261,7 @@ def interpreted(row, *, new_id, observation, origin, kind, evidence, speaker=Non
     return out
 
 
-def reconcile(recording, cases, speech, overlaps):
+def reconcile(recording, cases, speech, overlaps, *, caption_candidates=()):
     """Admit only corroborated insertions and repeated-occurrence splits.
 
     No deletion/retiming of unrelated native rows. A split preserves one original
@@ -350,8 +359,12 @@ def reconcile(recording, cases, speech, overlaps):
                                  for n in w["reasons"]):
                 p=secondary_pair(m,case["moss"],case["independent"],span,language)
                 correspondence="unique_exact_phrase_with_boundary_skew"
+            caption=None
+            if p is not None and caption_candidates:
+                from nvidia_transcribe.source_captions import caption_support
+                caption=caption_support(m,p,w,caption_candidates,kinds={"uncovered"})
             if (p is None or (w["id"],p["id"]) in used_independent
-                    or covered(iv,speech)<.5*(iv[1]-iv[0])):
+                    or (covered(iv,speech)<.5*(iv[1]-iv[0]) and caption is None)):
                 continue
             if any(near_duplicate(m,r) or near_duplicate(p,r) for r in current.values()):
                 continue
@@ -380,7 +393,7 @@ def reconcile(recording, cases, speech, overlaps):
                     for other in case["moss"])
                 if not secondary:
                     continue
-            elif not gap or correspondence!="ordinary_segment_match":
+            elif (not gap and caption is None) or correspondence!="ordinary_segment_match":
                 continue
             new_id = "recovered-"+digest([w["id"],m["id"],normalized(m["source_text"]),
                                           iv])[:24]
@@ -389,6 +402,8 @@ def reconcile(recording, cases, speech, overlaps):
             evidence = {"case_id":w["id"],"moss_id":m["id"],"independent_id":p["id"],
                         "moss_interval":iv,"independent_interval":interval(p),
                         "correspondence":correspondence}
+            if caption is not None:
+                evidence["caption_candidate_id"]=caption["id"]
             # A source-shaped row with no invented native association.
             template = {"source_language":language,"source_unit_ids":[],
                         "recognized_turn_ids":[],"occurrence_span_ids":[],

@@ -22,7 +22,7 @@ from nvidia_transcribe.ninfer_messages_client import image_content_block
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest, retryable_review_transport
-from nvidia_transcribe.caption_context import CAPTION_FOCUS, caption_question_mismatch, static_context, routing_context
+from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION, caption_question_mismatch, static_context, routing_context
 from nvidia_transcribe.presentation import admit_observations
 
 
@@ -144,13 +144,26 @@ class ReviewEvidenceProvider:
                         raise ValueError("Presentation observation visual stream mismatch")
             if self.presentation is not None:
                 self.identity["presentation_context_sha256"]=digest(self.presentation)
+        self.source_caption_document = (contract.get("source_interpretation") or {}).get("acquisition",{}).get("caption_document")
+        self.source_caption_receipts = []
+        if self.source_caption_document is not None:
+            self.identity["source_caption_document_sha256"]=self.source_caption_document["sha256"]
+            self.source_caption_receipts=[r["observation"] for r in self.source_caption_document["body"]["records"]
+                                          if r["observation"]["status"]=="observed"]
         self.cache = {}
         self.telemetry = {"visual_attempts":0,"acoustic_attempts":0,"in_memory_reuses":0,
                           "visual_elapsed_s":0.0,"acoustic_elapsed_s":0.0,
                           "caption_attempts":0,"caption_cache_reuses":0}
 
     def caption_context(self, targets, receipts):
-        return routing_context(self.presentation,receipts,self.contract.get("source") or {},targets)
+        return routing_context(self.presentation,[*self.source_caption_receipts,*receipts],self.contract.get("source") or {},targets)
+
+    def inspect_caption_window(self, window):
+        """Shared visual acquisition for a bounded recording interval, not a fabricated event."""
+        s,e=window
+        if not self.available or not 0<=s<e<=self.duration:
+            raise ValueError("Invalid source-caption window")
+        return self._visual(s,e,CAPTION_QUESTION,"caption-window-"+digest(window)[:24],CAPTION_FOCUS)
 
     def _release_review(self):
         # A separately configured resource cannot acquire the same exclusive
@@ -192,7 +205,21 @@ class ReviewEvidenceProvider:
         started=time.perf_counter()
         try:
             if request["kind"] == "visual":
-                result = self._visual(s, e, request["question"], request["reference_id"], request.get("focus","scene"))
+                # Exact sampled-frame equivalence only; no claim that sparse
+                # frames establish interval-wide presence or absence.
+                wanted=[round(x,3) for x in visual_seeks(s,e,self.duration,self.max_frames,CAPTION_FOCUS)]
+                retained=next((r for r in self.source_caption_receipts
+                    if request.get("focus")==CAPTION_FOCUS
+                    and r["provider"]["visual_resource"]==self.identity["visual_resource"]
+                    and [f["requested_seek_s"] for f in r["frames"]]==wanted),None)
+                if retained is not None:
+                    self.telemetry["caption_cache_reuses"]+=1
+                    self.telemetry["visual_attempts"]-=1
+                    self.telemetry["caption_attempts"]-=1
+                    result={k:v for k,v in retained.items() if k!="provider"}
+                    result["source_caption_reuse_sha256"]=retained["observation_sha256"]
+                else:
+                    result = self._visual(s, e, request["question"], request["reference_id"], request.get("focus","scene"))
             else:
                 result = self._acoustic(s, e)
         except ResourceLifecycleError:
@@ -232,6 +259,11 @@ class ReviewEvidenceProvider:
                 or (receipt.get("request") or {}).get("kind") != "visual"
                 or receipt.get("observation_sha256") != visual_digest(receipt)):
             raise ValueError("Invalid retained visual evidence; use --fresh-translation")
+        if "source_caption_reuse_sha256" in receipt:
+            original=next((r for r in self.source_caption_receipts
+                           if r["observation_sha256"]==receipt["source_caption_reuse_sha256"]),None)
+            if original is None or any(receipt.get(k)!=v for k,v in original.items() if k!="provider"):
+                raise ValueError("Source caption reuse identity mismatch")
         current = self._visual_index()
         if "visual_stream" in receipt:
             stream = receipt["visual_stream"]
@@ -327,12 +359,18 @@ class ReviewEvidenceProvider:
              "source-language dialogue text, not labels or a translation."},
             {"role": "user", "content": [{"type": "text", "text": json.dumps({
                 "question": question, "recording_source_language": self.contract.get("source_language"),
-                "reference_occurrence_id": reference_id, "reference_interval": [s,e], "inspection_focus":focus}, ensure_ascii=False)}, *blocks]}]
+                ("reference_occurrence_id" if reference_id in self.rows else "reference_window_id"): reference_id,
+                "reference_interval": [s,e], "inspection_focus":focus}, ensure_ascii=False)}, *blocks]}]
         if focus==CAPTION_FOCUS:
             messages[0]["content"]+=(
                 " This is a caption-only request. Prioritize exact source-language dialogue literals "
                 "and explicit inspected-frame absence, not a broad scene description. Return scene "
                 "observations only when materially useful for interpreting the visible writing.")
+            if reference_id not in self.rows:
+                messages[0]["content"]+=(
+                    " Distinguish apparent dialogue captions from lyrics, credits, sponsor graphics, "
+                    "logos and unrelated writing. Mark uncertain classification as uncertain. "
+                    "A visible caption is not proof of actual speech or a speech interval.")
         def inspect(client):
             return client.complete(messages=messages, max_tokens=self.visual_thinking_budget+2048,
                 temperature=0.0, thinking_budget=self.visual_thinking_budget, reasoning_effort="xhigh",

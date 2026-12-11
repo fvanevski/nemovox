@@ -207,7 +207,9 @@ def project(rows,w,*,independent=False):
 
 def row_projection(rows):
     return [{k:r.get(k) for k in ("id","source_text","speaker_id","source_start","source_end",
-                                  "source_lineage","timestamp_provenance")} for r in rows]
+                                  "source_lineage","timestamp_provenance")} |
+            ({"source_caption_evidence":r["source_caption_evidence"]}
+             if "source_caption_evidence" in r else {}) for r in rows]
 
 
 def build_interpretation(recording, rows, decisions, *, acquisition):
@@ -237,6 +239,8 @@ def validate_interpretation(contract):
     if ledger is None:
         quality=contract.get("source_quality") or {}
         if ("source_recovery" in quality or
+                any((r.get("source_caption_evidence") or {}).get("schema")=="nemovox-source-caption-row/v1"
+                    for r in contract.get("utterances",[])) or
                 any((r.get("source_lineage") or {}).get("policy")==policy.POLICY
                     or (r.get("timestamp_provenance") or {}).get("speaker_scope")=="interpreted_occurrence"
                     or r.get("alignment_status")=="source_interpreted"
@@ -265,7 +269,8 @@ def validate_interpretation(contract):
     selected={r["id"]:r for r in rows}
     kinds={"split":"repeated_occurrence_split","retiming":"corroborated_retiming",
            "speaker_reassignment":"provisional_speaker_reassignment",
-           "secondary_speech":"secondary_speech","uncovered_speech":"uncovered_speech"}
+           "secondary_speech":"secondary_speech","uncovered_speech":"uncovered_speech",
+           "caption_lexical":"corroborated_caption_lexical"}
     for decision in ledger["decisions"]:
         kind=decision.get("kind")
         outputs=decision["interpreted_ids"]
@@ -273,7 +278,7 @@ def validate_interpretation(contract):
         if kind in {"secondary_speech","uncovered_speech"}:
             valid=(len(outputs)==1 and origin is None and outputs[0] not in by_id)
             expected_origins=[]
-        elif kind in {"split","retiming","speaker_reassignment"}:
+        elif kind in {"split","retiming","speaker_reassignment","caption_lexical"}:
             valid=(origin in by_id and len(outputs)==(2 if kind=="split" else 1)
                    and outputs[0]==origin and all(uid not in by_id for uid in outputs[1:]))
             expected_origins=[origin]
@@ -298,7 +303,7 @@ def validate_interpretation(contract):
         uid=r["id"]
         ln=r.get("source_lineage")
         if not ln:
-            if uid not in by_id or row_projection([r])!=row_projection([by_id[uid]]):
+            if uid not in by_id or row_projection([{k:v for k,v in r.items() if k!="source_caption_evidence"}])!=row_projection([by_id[uid]]):
                 raise ValueError("Unbound source interpretation change")
         else:
             if (ln.get("policy")!=policy.POLICY or not policy.interval(r)
@@ -310,10 +315,30 @@ def validate_interpretation(contract):
                 if (ln.get("native_interval")!=policy.interval(origin)
                         or ln.get("native_speaker_id")!=origin["speaker_id"]):
                     raise ValueError("Interpreted observation lost native lineage")
+    acquisition=ledger["acquisition"]
+    if "caption_document" in acquisition:
+        from nvidia_transcribe import source_captions as captions
+        candidates=captions.validate_document(base,acquisition["caption_document"])
+        cases=acquisition["caption_case_observations"]
+        if policy.digest(cases)!=acquisition["case_observations_sha256"]:
+            raise ValueError("Caption acoustic case identity mismatch")
+        speech=acquisition["caption_speech_intervals"]
+        overlaps=acquisition["overlap_intervals"]
+        replay,replayed=policy.reconcile(base,cases,speech,overlaps,caption_candidates=candidates)
+        replay,voice=policy.apply_voice_advice(base,replay,acquisition["voice_advice"])
+        replayed.extend(voice)
+        replay,lexical=captions.lexical_corrections(base,replay,replayed,cases,speech,candidates)
+        replayed.extend(lexical)
+        replay=captions.bind_rows(replay,candidates,cases)
+        if replayed!=ledger["decisions"] or row_projection(replay)!=row_projection(rows):
+            raise ValueError("Caption interpretation replay mismatch")
+    elif any(d["kind"]=="caption_lexical" for d in ledger["decisions"]) or any(
+            (r.get("source_caption_evidence") or {}).get("schema")=="nemovox-source-caption-row/v1" for r in rows):
+        raise ValueError("Caption source evidence missing from interpretation")
 
 
 def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
-                   resume=True):
+                   resume=True, caption_options=None):
     if not configured(resources) or lifecycle is None or media_path is None:
         raise ValueError("Source recovery needs original media and admitted acoustic resources")
     validate_moss_contract(recording,media_path=media_path)
@@ -326,12 +351,21 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         raise ValueError("Retained activity report mismatch")
     tracks=activity["event_intervals"]
     native=recording["native_dialogue"]
+    caption_doc=None
+    candidates=[]
+    if caption_options is not None:
+        from nvidia_transcribe import source_captions as captions
+        caption_doc=captions.acquire(recording,report,media_path=media_path,resources=resources,
+            lifecycle=lifecycle,output_dir=output_dir,resume=resume,**caption_options)
+        candidates=captions.validate_document(recording,caption_doc)
     identities={role:worker_identity(resources[role]) for role in
                 ("source_overlap","source_challenger",*OPTIONAL_ROLES) if resources.get(role)}
     identities["asr"]=_resource_identity(resources["asr"])
     binding={"policy":policy.POLICY,"source_identity":_source_identity(recording),
              "activity_identity":policy.digest(activity),"resources":identities,
              "code":{"runtime":sha(__file__),"policy":sha(policy.__file__)}}
+    if caption_doc is not None:
+        binding["caption_document_sha256"]=caption_doc["sha256"]
     run=root/policy.digest(binding)[:32]
     run.mkdir(exist_ok=True)
     marker=run/"inputs.json"
@@ -356,7 +390,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         # Reject, rather than silently omit, malformed detector output.
         if any(not 0<=s<e<=duration+.000001 for s,e in obs["intervals"]):
             raise ValueError("Invalid overlap observation bounds")
-        windows,deferred=policy.windows(recording,report,overlaps,tracks["speech"])
+        windows,deferred=policy.windows(recording,report,overlaps,tracks["speech"],caption_candidates=candidates)
         atomic(run/"windows.json",{"windows":windows,"deferred":deferred})
         cases=[]
         items=[]
@@ -411,7 +445,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                       "invalid_independent":invalid_other}
                 atomic(case/"observations.json",body)
                 cases.append(body)
-            rows,decisions=policy.reconcile(recording,cases,tracks["speech"],overlaps)
+            rows,decisions=policy.reconcile(recording,cases,tracks["speech"],overlaps,caption_candidates=candidates)
             advice=[]
             voice_profiles={}
             if resources.get("source_voice"):
@@ -440,6 +474,10 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 atomic(run/"voice-advice.json",{"target_ids":[r["id"] for r in targets],
                                                 "profiles":voice_profiles,
                                                 "advice":advice,"decisions":voice_decisions})
+            if caption_doc is not None:
+                rows,lexical=captions.lexical_corrections(recording,rows,decisions,cases,tracks["speech"],candidates)
+                decisions.extend(lexical)
+                rows=captions.bind_rows(rows,candidates,cases)
         finally:
             for crop in crops:
                 crop.unlink(missing_ok=True)
@@ -457,6 +495,9 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                  "status":("bounded_observations_with_rejected_crops" if any(
                      c["moss_disposition"]["status"].startswith("rejected_") for c in cases)
                      else "bounded_observations_not_global_truth")}
+    if caption_doc is not None:
+        acquisition.update(caption_document=caption_doc,caption_case_observations=cases,
+                           caption_speech_intervals=tracks["speech"])
     result=build_interpretation(recording,rows,decisions,acquisition=acquisition)
     report={**report,"scope":"geometry_acoustic_activity_and_selective_recovery",
             "applied_corrections":len(decisions),"selected_source_sha256":
@@ -470,6 +511,12 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 "speaker_evidence_target_count":len(voice_profiles),
                 "speaker_provisional_eligible_count":sum(r["provisional_eligible"] for r in voice_profiles.values()),
                 "speaker_advice_count":len(advice),"overlap_detection_verified":False}}
+    if caption_doc is not None:
+        report["caption_evidence"]={"document_sha256":caption_doc["sha256"],
+             "status":caption_doc["body"]["status"],"candidate_count":len(candidates),
+             "observed_windows":sum(r["observation"]["status"]=="observed" for r in caption_doc["body"]["records"]),
+             "dispositions":[r["observation"]["status"] for r in caption_doc["body"]["records"]],
+             "admitted_lexical_count":sum(d["kind"]=="caption_lexical" for d in decisions)}
     result["source_quality"]=report
     atomic(run/"interpretation.json",result["source_interpretation"])
     return result,report,activity_resume

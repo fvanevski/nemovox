@@ -239,6 +239,8 @@ def generate_subtitles(
         raise ValueError("Unsupported translation backend")
     out_dir = Path(output_dir)
     translated_path = out_dir / "translated.contract.json"
+    from nvidia_transcribe.source_captions import check_pending
+    check_pending(out_dir)
     pending_path = out_dir / "translation.incomplete.json"
     if cfg.re_render_only and pending_path.exists():
         raise ValueError("Offline re-render blocked by incomplete current translation attempt")
@@ -246,7 +248,7 @@ def generate_subtitles(
         raise FileNotFoundError(f"Offline re-render requires an existing translated contract: {translated_path}")
     if cfg.review_evidence not in ("auto", "off"):
         raise ValueError("Unsupported adaptive review evidence policy")
-    if cfg.source_quality not in ("auto", "on", "off"):
+    if cfg.source_quality not in ("auto", "on", "off", "multimodal"):
         raise ValueError("Unsupported source quality mode")
     if cfg.translation_review.profile != "off" and cfg.translation.backend not in DEDICATED_TRANSLATION_BACKENDS:
         raise ValueError("Contextual English post-edit requires dedicated primary translation")
@@ -278,11 +280,13 @@ def generate_subtitles(
         elif (asr_resource is None or getattr(asr_resource, "adapter", None) != "moss_events"
               or lifecycle is None):
             raise ValueError("Fresh recording requires a managed MOSS local worker resource")
+        if cfg.source_quality == "multimodal" and not source_recovery_enabled:
+            raise ValueError("Multimodal source recovery requires original media and configured acoustic resources")
         if cfg.source_quality == "on" and (media_path is None
                 or not lifecycle_resources or "speech_activity" not in lifecycle_resources):
             raise ValueError("Explicit acoustic assessment requires original media and a configured speech_activity resource")
     elif not cfg.re_render_only:
-        if cfg.source_quality == "on":
+        if cfg.source_quality in ("on","multimodal"):
             raise ValueError("Acoustic assessment requires a native dialogue recording")
         # Imported contracts remain a downstream entry point, never a reason to
         # re-acquire old lexical observations or resurrect a retired backend.
@@ -433,9 +437,22 @@ def generate_subtitles(
             if source_recovery_enabled:
                 # An interrupted recovery cannot leave a stale successful render receipt.
                 (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
+                caption_options=None
+                if (cfg.source_quality=="multimodal" and cfg.translation.backend=="specialist"
+                        and not is_english_source_to_english(contract.get("source_language"),cfg.target_language)):
+                    caption_options={"presentation":load_presentation(contract["source"],acquire=True),
+                                     "max_frames":cfg.visual_max_frames,"thinking_budget":cfg.visual_thinking_budget}
                 contract, report, quality_resume = recover_source(contract, media_path=media_path,
                     resources=lifecycle_resources, lifecycle=lifecycle, output_dir=out_dir,
-                    resume=cfg.resume)
+                    resume=cfg.resume, **({"caption_options":caption_options} if caption_options is not None else {}))
+                if caption_options is not None and presentation_observations is not None:
+                    doc=contract["source_interpretation"]["acquisition"]["caption_document"]
+                    merged=merge_frame_observations(presentation_observations,
+                        [r["observation"] for r in doc["body"]["records"]],contract["source"])
+                    admit_observations(merged,contract["source"])
+                    if merged!=presentation_observations:
+                        presentation_observations=merged
+                        _atomic_write(observations_path,json.dumps(merged,ensure_ascii=False,indent=2))
             elif cfg.source_quality == "on":
                 report, quality_resume = assess_recording_activity(contract, media_path=media_path,
                     resource=lifecycle_resources["speech_activity"], output_dir=out_dir,

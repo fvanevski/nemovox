@@ -318,7 +318,7 @@ class Options(RenderOptions):
         return values
     style: Literal["natural", "literal", "expressive"] = "natural"
     glossary: str | None = Field(default=None, max_length=512)
-    source_quality: Literal["auto", "on", "off"] = "auto"
+    source_quality: Literal["auto", "on", "off", "multimodal"] = "auto"
     review_evidence: Literal["auto", "off"] = "auto"
     review_context: Literal["english", "bilingual"] = "bilingual"
     review_evidence_per_batch: int = Field(default=3, ge=0, le=16)
@@ -1140,7 +1140,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                     raise HTTPException(422, str(exc)) from exc
                 if request.options.audio_stream >= len(tracks):
                     raise HTTPException(422, "Selected audio track is not present in this file.")
-        if request.source.kind == "contract" and request.options.source_quality == "on":
+        if request.source.kind == "contract" and request.options.source_quality in ("on","multimodal"):
             raise HTTPException(422, "Explicit acoustic assessment requires admitted original media.")
         if request.source.kind == "url" and request.options.audio_stream != 0:
             raise HTTPException(422, "Remote audio tracks are unknown until download; use track 0.")

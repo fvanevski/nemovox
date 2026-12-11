@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import time
 
-from nvidia_transcribe import connected_units
+from nvidia_transcribe import connected_units, source_captions
 from nvidia_transcribe.semantic_context import literal_examples, current_row_context
 from nvidia_transcribe.selected_models import MT, PACKAGES, LANGUAGES, digest, file_sha, hexid, require, selected_identity
 from nvidia_transcribe.specialist_prompts import native_request
@@ -33,7 +33,9 @@ def source_binding(row):
     return {**connected_units.observation(row),"mt_source":native_source(row),
             "source_unit_ids":row.get("source_unit_ids"),"occurrence_span_ids":row.get("occurrence_span_ids"),
             "recognized_turn_ids":row.get("recognized_turn_ids"),
-            "accepted_context":current_row_context(row)}
+            "accepted_context":current_row_context(row),
+            **({"source_caption_evidence":source_captions.row_evidence(row)}
+               if source_captions.row_evidence(row) is not None else {})}
 
 def make_request(uid,text,lang,examples):
     return {"task":"contextual" if examples else "direct","direction":lang,
@@ -151,6 +153,7 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
             cache=dict(doc["items"])
             batch_records=dict(doc.get("batches") or {})
     items={};joints={};examples_by_uid={}
+    caption_items=source_captions.mt_alternatives(out)
     def add(uid,req,binding,required):
         require(uid not in items,"specialist_duplicate_request")
         item={"id":uid,"request":req,"binding":binding,"required":required}
@@ -160,9 +163,12 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
         uid=connected_units.uid(u)
         require(uid and native_source(u),"specialist_empty_source_or_owner")
         u.pop("mt_receipt",None);u.pop("mt_receipt_sha256",None)
+        u.pop("source_caption_mt",None)
         examples=literal_examples(u,glossary,out[max(0,i-2):i]+out[i+1:i+3])
         examples_by_uid[uid]=examples
         add(uid,make_request(uid,native_source(u),lang,examples),source_binding(u),True)
+    for owner,cid,binding in caption_items:
+        add(cid,make_request(cid,binding["literal"],lang,[]),binding,False)
     if config.connected_hypotheses:
         for group in connected_units.nominate(out):
             common={}
@@ -231,6 +237,13 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
         u["translated_text"]=u["machine_translated_text"]=text
         u["translation_status"]="translated_fallback" if selected["adapter"]=="plamo_worker" else "translated"
         u["mt_receipt"]=deepcopy(entry);u["mt_receipt_sha256"]=digest(entry)
+    by_owner={connected_units.uid(r):r for r in out}
+    for owner,cid,binding in caption_items:
+        entry=entries[cid];selected=results[cid]
+        by_owner[owner].setdefault("source_caption_mt",[]).append({**binding,"id":cid,
+            "english":selected["native"]["text"] if selected is not None else None,
+            "state":entry["attempts"][-1]["native"]["state"],"mt_receipt":deepcopy(entry),
+            "mt_receipt_sha256":digest(entry)})
     for cid,(group,record) in joints.items():
         selected=results[cid]
         if selected is not None:
@@ -250,6 +263,9 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
         "batches":batches,"retained_batch_receipts":{key:batch_records[key] for key in sorted({
             a["runtime"]["batch_sha256"] for entry in entries.values() for a in entry["attempts"]})},
         "elapsed_s":time.monotonic()-started}
+    if caption_items:
+        result["caption_alternative_count"]=len(caption_items)
+        result["caption_alternative_unavailable"]=sum(results[cid] is None for _,cid,_ in caption_items)
     validate_translated_rows(out,result)
     return out,result
 
@@ -295,6 +311,23 @@ def validate_translated_rows(rows,summary,*,allow_viewing_overlay=False):
         check_batches(entry)
         require(selected is not None and row["machine_translated_text"]==selected["native"]["text"],
                 "specialist_retained_machine_translation")
+    expected=source_captions.mt_alternatives(rows)
+    observed=[]
+    for row in rows:
+        for v in row.get("source_caption_mt",[]):
+            observed.append((row["id"],v["id"],{k:v[k] for k in ("schema","owner","source_evidence_sha256","candidate_id","literal")}))
+            entry=v["mt_receipt"];cid=v["id"]
+            require(v["mt_receipt_sha256"]==digest(entry),"caption_mt_receipt_digest")
+            selected=validate_entry({"id":cid,"request":make_request(cid,v["literal"],lang,[]),
+                "binding":observed[-1][2]},entry)
+            check_batches(entry)
+            require(v["state"]==entry["attempts"][-1]["native"]["state"]
+                    and v["english"]==(selected["native"]["text"] if selected else None),
+                    "caption_mt_selected_literal")
+    require(observed==expected and summary.get("caption_alternative_count",0)==len(expected)
+            and summary.get("caption_alternative_unavailable",0)==sum(
+                v["english"] is None for row in rows for v in row.get("source_caption_mt",[])),
+            "caption_mt_inventory")
     for indices in connected_units.groups(rows) if rows else []:
         candidate=rows[indices[0]].get("translation_unit_candidate")
         if candidate is None:continue

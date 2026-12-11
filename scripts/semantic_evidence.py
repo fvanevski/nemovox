@@ -110,6 +110,8 @@ def mt_inventory(contract, checkpoint):
     for row in rows:
         uid = connected_units.uid(row)
         expected[uid] = ("required", mt.source_binding(row), row["mt_receipt"])
+        for literal in row.get("source_caption_mt",[]):
+            expected[literal["id"]]=("caption_literal",literal["mt_receipt"]["binding"],literal["mt_receipt"])
         candidate = row.get("translation_unit_candidate")
         if candidate:
             cid = candidate["candidate_id"]

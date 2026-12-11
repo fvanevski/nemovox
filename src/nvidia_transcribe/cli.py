@@ -38,8 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     gs.add_argument("media", nargs="?", default=None, help="Path to local media file (omit when using --recording-contract).")
     gs.add_argument("--recording-contract", default=None, help="Existing recording.contract.json (skips ASR); supply original media for adaptive audiovisual evidence.")
-    gs.add_argument("--source-quality", choices=["auto", "on", "off"], default="auto",
-                    help="auto: selective source recovery when fully configured and media is available, otherwise native geometry; on: explicit acoustic assessment and configured recovery; off: skip new assessment.")
+    gs.add_argument("--source-quality", choices=["auto", "on", "off", "multimodal"], default="auto",
+                    help="auto: configured recovery or native geometry; on: explicit acoustic assessment; multimodal: opt-in pre-MT caption-assisted recovery with configured resources and original media; off: skip new assessment.")
     gs.add_argument("--output-dir", required=True, help="Directory for refined/translated contracts and SRT/ASS outputs.")
     gs.add_argument("--source-language", default=None, help="Source language code (e.g. 'fr', 'zh').")
     gs.add_argument("--target-language", default="en", help="Target subtitle language (default: en).")
