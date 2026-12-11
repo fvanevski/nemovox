@@ -1,0 +1,28 @@
+{
+  "identity": {
+    "base": "70e8387c740d637087a8520e2104c2af38210986",
+    "base_tree": "658e2397d9a61be8e60013967402288d30fcbd41",
+    "exec": "15c274b8b4f1dd231bed7567e29b6e3892d61c40",
+    "instr_blob": "3fd045bc225161a3ea85bcf7ff3dae34a40e9601",
+    "qualification_doc_blob": "e27d6ee239a495b4726f5417a6e6043e62fcef6e",
+    "tree": "5e02a97eb9a67d09dff2ef0890c11f5a2d3fbaa2"
+  },
+  "members": [
+    {
+      "bytes": 3955,
+      "path": "summary.json",
+      "sha256": "ad0112343ab5664cbe2885b319b3aecfe99c2a5e33c2b631da1f3516a7308afa"
+    },
+    {
+      "bytes": 1935,
+      "path": "checks.json",
+      "sha256": "86a8e38677cb50909df63b292ebf90f855f76ad549dfb596159d8beb5fdc1459"
+    },
+    {
+      "bytes": 897,
+      "path": "friction.yaml",
+      "sha256": "f8e5ecbb986874dd69a952618664c00d9ced3a21fb1eadb34da7a54e52650d50"
+    }
+  ],
+  "schema": "nemovox-issue84-slice1-public-manifest/v1"
+}

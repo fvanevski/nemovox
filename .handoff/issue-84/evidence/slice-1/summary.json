@@ -1,0 +1,117 @@
+{
+  "central_adjudication": "PENDING",
+  "criteria": {
+    "A1_gates": {
+      "detail": "Required git diff --check exited 2 for trailing whitespace at line 118 of the authenticated handoff. Repair authorization excludes that blob. Other local fallback checks exited 0.",
+      "state": "FAIL"
+    },
+    "A1_identity": {
+      "detail": "Exact source and isolated interpreter imports. Production source, web, pyproject and workflow paths unchanged.",
+      "state": "PASS"
+    },
+    "A2_exposed": {
+      "detail": "Selected originals and lineage authenticated. Actual section/association admission awaits Central.",
+      "state": "BLOCKED"
+    },
+    "A2_frozen_plan": {
+      "detail": "Exact-source offline freeze, 27 logical arms and 18 distinct request digests.",
+      "state": "PASS"
+    },
+    "A2_natural": {
+      "detail": "No eligible new natural parent found in the bounded retained search.",
+      "state": "BLOCKED"
+    },
+    "A2_synthetic_native": {
+      "detail": "T2 failure prevented native dispatch. Central has no scored outputs to adjudicate.",
+      "state": "BLOCKED"
+    },
+    "A3_cost_ownership_replay": {
+      "detail": "No native attempts or resource acquisition. GPU and zero-call replay receipts require an admitted live campaign.",
+      "state": "BLOCKED"
+    },
+    "T5_archive": {
+      "detail": "Reopened archive verifies manifest, normalized regular paths, byte counts, and SHA-256.",
+      "state": "PASS_ON_VERIFIED_SEAL"
+    },
+    "T5_publication": {
+      "detail": "Carrier and attachment are reconciled outside the sealed archive.",
+      "state": "POSTSEAL_READBACK_REQUIRED"
+    }
+  },
+  "exposed": {
+    "authenticated_archives": 3,
+    "selected_originals": 58,
+    "state": "BLOCKED_EXPOSED_CENTRAL_SCOPE_ASSOCIATION_AUTHENTICATION_PENDING"
+  },
+  "identity": {
+    "base": "70e8387c740d637087a8520e2104c2af38210986",
+    "base_tree": "658e2397d9a61be8e60013967402288d30fcbd41",
+    "exec": "15c274b8b4f1dd231bed7567e29b6e3892d61c40",
+    "instr_blob": "3fd045bc225161a3ea85bcf7ff3dae34a40e9601",
+    "qualification_doc_blob": "e27d6ee239a495b4726f5417a6e6043e62fcef6e",
+    "tree": "5e02a97eb9a67d09dff2ef0890c11f5a2d3fbaa2"
+  },
+  "limitations": [
+    "IMMUTABLE_HANDOFF_WHITESPACE_GATE_FAILURE",
+    "INFERENCE_AND_REPLAY_NOT_RUN",
+    "EXPOSED_SCOPE_AUTHENTICATION_PENDING",
+    "NO_NEW_NATURAL_CONTROL"
+  ],
+  "native": {
+    "elapsed_s": null,
+    "gpu_before_after": "NOT_RUN",
+    "intents": 0,
+    "invalid": 0,
+    "matched_cost_ratios": null,
+    "native_wall_s": null,
+    "owned_acquisitions": 0,
+    "owned_release": "NOT_APPLICABLE",
+    "physical_attempts": 0,
+    "replay": "NOT_RUN_NO_NATIVE_TERMINALS",
+    "runtime_admission": "NOT_RUN",
+    "settled": 0,
+    "state": "BLOCKED_NATIVE_T2_WHITESPACE_GATE",
+    "terminals": 0,
+    "uncached_work_tokens": 0,
+    "unknown": 0
+  },
+  "natural": {
+    "independent_parents": 0,
+    "state": "BLOCKED_NATURAL"
+  },
+  "plan": {
+    "cases": 9,
+    "distinct_requests": 18,
+    "equal_request_reuses_planned": 9,
+    "file_sha256": "c9d2cef6df25502da494b97c8203682735b5608722f72f14b778e033df5bb294",
+    "logical_arms": 27,
+    "pair_counts": {
+      "localized_vs_scoped": {
+        "distinct": 5,
+        "equal": 4
+      },
+      "localized_vs_unscoped": {
+        "distinct": 9
+      },
+      "scoped_vs_unscoped": {
+        "distinct": 4,
+        "equal": 5
+      }
+    },
+    "sha256": "aef7b00f5c7dd31c92435f4dcec057afdf11d21bdd642ae3bd1e8ddf83d035db"
+  },
+  "private_archive": {
+    "bytes": 5304337,
+    "integrity": "PASS",
+    "manifest_bytes": 31461,
+    "manifest_sha256": "3675bea97dbb891c007c8483227efdfce6139a03c8529ab8546e5f434fbcfffb",
+    "member_count": 110,
+    "mode": "0600",
+    "payload_count": 109,
+    "sha256": "20ff86fdf6a2a6cedbcec909692ec66b726cc248b8d815a01940384078867cff"
+  },
+  "production_admission": false,
+  "schema": "nemovox-issue84-slice1-summary/v1",
+  "source_repairs": 0,
+  "state": "FAIL"
+}

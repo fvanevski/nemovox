@@ -1,0 +1,17 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: "initial_admission_raw_route"
+      requested_shape: "Three native shell calls for launch and Git discovery, memory lookup, and RTK/skill reads"
+      effective_shape: "Rejected before execution because the commands lacked the required rtk prefix"
+      rewrite_provenance: "other_harness_hook"
+      event_kind: "pre_execution_rejection"
+      execution_effect: "not_executed"
+      correction_or_annotation: "Read the RTK rule through RTK and recovered using the admitted raw proxy"
+      replacement_shape: "rtk read <RTK or skill file>; rtk proxy <native read>; rtk proxy bash -ec <literal handoff block>"
+      recipe_reference: "none"
+      resource_reference: "RTK.md; #84 slice-1 raw route"
+      contract_conflict: "yes"
+      durable_gap_candidate: "no"
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "no"

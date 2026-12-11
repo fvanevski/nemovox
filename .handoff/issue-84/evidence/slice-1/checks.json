@@ -1,0 +1,69 @@
+{
+  "actions_dispatch": "POLICY_DENIED",
+  "actions_runs": 0,
+  "authority": "local-fallback",
+  "checks": {
+    "compile": {
+      "exit": 0,
+      "log_sha256": "41d9ccafc3cc4b3ebcff6167704745ba58861e7c16684cfdb4a996aea2a6d7f8"
+    },
+    "focused": {
+      "collected": null,
+      "deselected": 0,
+      "exit": 0,
+      "failed": 0,
+      "log_sha256": "a49ab664474f0634d5210610263e81fa14e8f5971c85966a4c617eb9f34ef9c9",
+      "passed": 339,
+      "skipped": 0,
+      "warnings": 1
+    },
+    "plan": {
+      "exit": 0,
+      "log_sha256": "be2295cfa3ebd40ed467b94b48d25dac9a3e62310542ad319507ae98a9a9f5bf"
+    },
+    "primary-full": {
+      "collected": 1048,
+      "deselected": 0,
+      "exit": 0,
+      "failed": 0,
+      "log_sha256": "f186ade64ffad18c4b1a730d603127b8c333a53161cf1010dcbbff3d23ddd2e4",
+      "passed": 1048,
+      "skipped": 0,
+      "warnings": 1
+    },
+    "primary-import": {
+      "exit": 0,
+      "log_sha256": "e66469263a499fab0749d0defa265ab45b7e9a1d7e186484758f51faeb70c6d4"
+    },
+    "studio": {
+      "collected": null,
+      "deselected": 0,
+      "exit": 0,
+      "failed": 0,
+      "log_sha256": "55b37564112344abb9f347497e6b871d9ce673c2f5230b14db533e091596f12a",
+      "passed": 96,
+      "skipped": 0,
+      "warnings": 0
+    },
+    "studio-full": {
+      "collected": 1048,
+      "deselected": 0,
+      "exit": 0,
+      "failed": 0,
+      "log_sha256": "92d5f6de59a277d22fdcba82710aacc325de85b76113335fcbf4c7217122e3f9",
+      "passed": 1048,
+      "skipped": 0,
+      "warnings": 0
+    },
+    "studio-import": {
+      "exit": 0,
+      "log_sha256": "5c3fb3ee97969198d8fb1e92401c44e1ec2d03c2ca1179358988913208145fbb"
+    },
+    "whitespace": {
+      "exit": 2,
+      "log_sha256": "45ed527ecb869050a5432e3de03287d1d2fe0e4cf93b60fec228b838ca8cdab2"
+    }
+  },
+  "production_diff_exit": 0,
+  "unchanged_reuse_trees_sha256": "280f63463c856f54fdd2d2c8578ed95749543754a04944b4f53f3da99339f1ec"
+}
