@@ -193,9 +193,21 @@ def synthetic_cases(root, dest):
             require(len(groups)==1 and len(groups[0])==len(rows),"Joint authored allocation not eligible")
             record={**cu.request_record(groups[0],[]),
                     "joint_mt":" ".join(r["translated_text"] for r in rows),"joint_input_tokens":20}
+            # Bind the existing authored English and owners as one synthetic
+            # proposal allocation. This fixture has no native model receipt.
+            receipt = {
+                "atomic_connected_allocation": True,
+                "target_ids": [cu.uid(r) for r in rows],
+                "proposal_allocation": [
+                    {"id": cu.uid(r), "english": r["translated_text"].strip()}
+                    for r in rows
+                ],
+                "verdict": {"choice": "proposal"},
+            }
             for r in rows:
                 r["translation_unit_candidate"]=deepcopy(record)
                 r["translation_review_status"]="corrected"
+                r["translation_review_passage"]=deepcopy(receipt)
             cu.bind_selected_units(rows,[list(range(len(rows)))],{cu.uid(r) for r in rows})
             cu.validate_selected_units(rows,require_complete=True)
         write(folder/"contract.json",contract)
