@@ -63,3 +63,20 @@ crop, with the displaced reasons retained. Exact-frame certain dialogue
 observations may be reused for their owner without consuming a fresh review
 acquisition slot. No polarity or conditional inference from omitted literal
 context. This is an opt-in candidate, not a claim of default superiority.
+
+
+### Controlled refinement: readability, modality and discovery
+
+Early source-window observations require structured literal readability and
+visual modality, separately from explanatory notes. A reliably read dialogue
+literal can remain eligible despite a note about condensation or context.
+Partial or ambiguous caption-like writing can support bounded investigation,
+not canonical or advisory source admission. Definite labels, lyrics and
+credits do not establish speech; contextual label grounding remains a
+separate unqualified hypothesis. Historical untyped observations are not
+upgraded by interpreting their prose. Discovery reserves presentation-informed
+representative slots alongside gap-directed slots, within the existing budget.
+No changes to positive acoustic admission, owner/timing requirements, or
+ordinary occurrence-review prompt/schema. Changed early provider/source code
+invalidates incompatible acquisition checkpoints. Alternate acoustic crop
+geometry is a controlled diagnostic, not an automatic production retry.

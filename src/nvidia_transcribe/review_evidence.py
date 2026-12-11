@@ -5,6 +5,7 @@ frame timestamps, hidden model substitutions or unowned lifecycle operations.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 import hashlib
 import json
 import math
@@ -22,7 +23,9 @@ from nvidia_transcribe.ninfer_messages_client import image_content_block
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest, retryable_review_transport
-from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION, caption_question_mismatch, static_context, routing_context
+from nvidia_transcribe.caption_context import (CAPTION_FOCUS, CAPTION_QUESTION,
+    caption_question_mismatch, static_context, routing_context, literal_use,
+    LITERAL_READABILITY, VISUAL_MODALITY)
 from nvidia_transcribe.presentation import admit_observations
 
 
@@ -48,6 +51,15 @@ _VISUAL_SCHEMA = {"type": "object", "properties": {
     "required": ["observations", "visible_text"], "additionalProperties": False}
 _VISUAL_SCHEMA["properties"]["caption_absent_frame_ids"]={"type":"array","maxItems":8,
     "items":{"type":"string"}}
+
+# Only early source-window inspection changes its wire contract. Ordinary
+# occurrence review retains the existing prompt and schema.
+_SOURCE_WINDOW_SCHEMA = deepcopy(_VISUAL_SCHEMA)
+_source_literal = _SOURCE_WINDOW_SCHEMA["properties"]["visible_text"]["items"]
+_source_literal["properties"].update(
+    literal_readability={"type": "string", "enum": list(LITERAL_READABILITY)},
+    visual_modality={"type": "string", "enum": list(VISUAL_MODALITY)})
+_source_literal["required"].extend(["literal_readability", "visual_modality"])
 
 
 def visual_seeks(start, end, duration, max_frames, focus):
@@ -211,7 +223,7 @@ class ReviewEvidenceProvider:
                 if (literal.get("caption_id") in eligible
                         and literal.get("text_kind")=="dialogue_caption"
                         and literal.get("source_language_match") is True
-                        and not literal.get("uncertainty","").strip()
+                        and literal_use(literal)=="dialogue"
                         and target_id in literal.get("related_occurrence_ids",[])
                         and set(literal.get("frame_ids",[]))-absent):
                     return receipt
@@ -418,11 +430,21 @@ class ReviewEvidenceProvider:
                     " Distinguish apparent dialogue captions from lyrics, credits, sponsor graphics, "
                     "logos and unrelated writing. Mark uncertain classification as uncertain. "
                     "A visible caption is not proof of actual speech or a speech interval.")
+        source_window = focus == CAPTION_FOCUS and reference_id not in self.rows
+        if source_window:
+            messages[0]["content"]+=(
+                " For each literal separately report literal_readability (clear, partial, unreadable) "
+                "and visual_modality (dialogue, scene_label, lyrics, credits, other, ambiguous). "
+                "Clear means the supplied characters themselves are reliably read, not that they "
+                "are a complete sentence or spoken. A qualification about the modality must not "
+                "change literal_readability. Use text_kind dialogue_caption for dialogue, other_text "
+                "for definite non-dialogue, either for ambiguous. Keep explanatory uncertainty "
+                "notes; never infer missing characters or speech from visible text.")
         def inspect(client):
             return client.complete(messages=messages, max_tokens=self.visual_thinking_budget+2048,
                 temperature=0.0, thinking_budget=self.visual_thinking_budget, reasoning_effort="xhigh",
                 strict_reasoning_effort=True,
-                response_format={"type": "json_schema", "schema": _VISUAL_SCHEMA})
+                response_format={"type": "json_schema", "schema": _SOURCE_WINDOW_SCHEMA if source_window else _VISUAL_SCHEMA})
         if self.review_resource is None or self.visual_resource.fingerprint() != self.review_resource.fingerprint():
             raise ResourceLifecycleError("visual_resource_binding_mismatch", "Vision must share the configured review resource")
         response = inspect(self.review_client)
@@ -466,8 +488,11 @@ class ReviewEvidenceProvider:
             raise ValueError("Invalid visible-text collection")
         by_frame = {f["id"]: f for f in frames}
         text_records = []
+        literal_fields={"frame_ids", "literal_text", "text_kind", "language", "uncertainty"}
+        if source_window:
+            literal_fields.update(("literal_readability", "visual_modality"))
         for item in visible:
-            if (not isinstance(item, dict) or set(item) != {"frame_ids", "literal_text", "text_kind", "language", "uncertainty"}
+            if (not isinstance(item, dict) or set(item) != literal_fields
                     or not isinstance(item["frame_ids"], list) or not 1 <= len(item["frame_ids"]) <= self.max_frames
                     or any(not isinstance(x, str) or x not in by_frame for x in item["frame_ids"])
                     or len(set(item["frame_ids"])) != len(item["frame_ids"])
@@ -476,6 +501,8 @@ class ReviewEvidenceProvider:
                     or not isinstance(item["language"], str) or not 1 <= len(item["language"].strip()) <= 40
                     or not isinstance(item["uncertainty"], str) or len(item["uncertainty"]) > 500):
                 raise ValueError("Invalid or unbound visible text")
+            if source_window:
+                literal_use(item)  # fail closed on inconsistent typed properties
             # A requested seek is NOT a measured frame PTS or speech boundary.
             # Preserve all intersecting occurrence references, not a guessed speaker.
             associations = []

@@ -269,3 +269,49 @@ def test_repeated_unowned_caption_can_nominate_with_one_displacement():
     assert sum(w["end_sample"]-w["start_sample"] for w in changed)<=p.MAX_SECONDS*p.RATE
     assert len({w["id"] for w in base}-{w["id"] for w in changed})<=1
     assert any(r.get("caption_candidate_id")==candidates[0]["id"] for w in changed for r in w["reasons"])
+
+
+def typed(record, readability, modality, note):
+    literal=record["observation"]["visible_text"][0]
+    literal.update(literal_readability=readability, visual_modality=modality, uncertainty=note)
+    record["observation"]["observation_sha256"]=visual_digest(record["observation"])
+    return record
+
+
+def test_typed_readability_is_independent_of_explanatory_note():
+    n=native("[2][S0]正门[5]")
+    a=typed(observation(n,["阵门"],[3]),"clear","dialogue","Clearly legible; may abridge speech.")
+    candidates=c.validate_document(n,doc(n,[a]))
+    assert candidates[0]["kind"]=="lexical_alternative"
+    assert len(c.mt_alternatives(c.bind_rows(n["utterances"],candidates,[])))==1
+    b=typed(observation(n,["阵门"],[3]),"clear","ambiguous","May be a scene label.")
+    assert c.discovery_signal(n,[b],0)
+    assert c.project(n,[b],0)["candidates"]==[]
+    assert c.bind_rows(n["utterances"],[],[])==n["utterances"]
+    partial=typed(observation(n,["阵"],[3]),"partial","dialogue","Obscured character.")
+    assert c.discovery_signal(n,[partial],0)
+    assert not c.project(n,[partial],0)["candidates"]
+    label=typed(observation(n,["阵门"],[3],kind="other_text"),"clear","scene_label","")
+    assert not c.discovery_signal(n,[label],0)
+    conflicting=typed(observation(n,["阵门"],[3],absent=["f0"]),"clear","ambiguous","")
+    assert not c.discovery_signal(n,[conflicting],0)
+    legacy=observation(n,["阵门"],[3])
+    legacy["observation"]["visible_text"][0]["uncertainty"]="Legible but qualified"
+    legacy["observation"]["observation_sha256"]=visual_digest(legacy["observation"])
+    assert not c.discovery_signal(n,[legacy],0)
+    invalid=typed(observation(n,["阵门"],[3]),"clear","scene_label","")
+    with pytest.raises(ValueError,match="typed visual literal"):
+        c.project(n,[invalid],0)
+
+
+def test_presentation_prior_uses_discovery_slots_without_losing_gap_control():
+    n=native("[1][S0]对话[2]",duration=120.)
+    report={"investigation_nominations":[
+        {"kind":"speech_activity_outside_native_events","start_s":s,"end_s":e}
+        for s,e in [(25.,27.),(85.,87.)]]}
+    presentation={"samples":[{"time_s":42.,"caption_candidates":[{"region":"sample"}]},
+                             {"time_s":101.,"caption_candidates":[{"region":"sample"}]}]}
+    plan=c.plan_windows(n,report,presentation)
+    assert all(any(a<=t<=b for a,b in plan["discovery"]) for t in (26,42,86,101))
+    assert len(plan["discovery"])==4
+    assert len(plan["discovery"])+len(plan["targeted"])<=8

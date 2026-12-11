@@ -34,6 +34,33 @@ def _sha(value):
             and all(c in "0123456789abcdef" for c in value))
 
 
+# Typed fields are required by the early-window provider. Untyped retained
+# observations keep their original conservative interpretation; explanatory
+# prose is never parsed to upgrade a historical receipt.
+LITERAL_READABILITY = ("clear", "partial", "unreadable")
+VISUAL_MODALITY = ("dialogue", "scene_label", "lyrics", "credits", "other", "ambiguous")
+
+
+def literal_use(literal):
+    """Classify permitted visual use, never actual speech or timing."""
+    if "literal_readability" not in literal and "visual_modality" not in literal:
+        return ("dialogue" if literal.get("text_kind") == "dialogue_caption"
+                and not literal.get("uncertainty", "").strip() else "none")
+    readability = literal.get("literal_readability")
+    modality = literal.get("visual_modality")
+    kind = literal.get("text_kind")
+    if (readability not in LITERAL_READABILITY or modality not in VISUAL_MODALITY
+            or kind not in ("dialogue_caption", "other_text")
+            or (modality == "dialogue" and kind != "dialogue_caption")
+            or (modality not in ("dialogue", "ambiguous") and kind != "other_text")):
+        raise ValueError("Invalid typed visual literal")
+    if readability == "clear" and modality == "dialogue":
+        return "dialogue"
+    if readability in ("clear", "partial") and modality in ("dialogue", "ambiguous"):
+        return "investigate"
+    return "none"
+
+
 def frame_observations(receipts, source, stream):
     """Project actual requested frames; absence is never an interval inference.
 
@@ -58,13 +85,18 @@ def frame_observations(receipts, source, stream):
             if not _sha(frame.get("sha256")) or not _number(seek) or not 0<=seek<=source["duration_s"]:
                 continue
             visible=[v for v in receipt.get("visible_text",[])
-                     if fid in v.get("frame_ids",[]) and v.get("text_kind")=="dialogue_caption"]
-            present=sorted({v["caption_id"] for v in visible if v.get("source_language_match") is True})
-            # A dialogue caption of uncertain language also defeats a negative.
+                     if fid in v.get("frame_ids",[]) and (v.get("text_kind")=="dialogue_caption"
+                     or v.get("visual_modality")=="ambiguous")]
+            typed_unknown=any("literal_readability" in v and literal_use(v)!="dialogue"
+                              for v in visible)
+            present=sorted({v["caption_id"] for v in visible
+                            if v.get("source_language_match") is True
+                            and ("literal_readability" not in v or literal_use(v)=="dialogue")})
+            # Ambiguous or partially read text defeats absence, not speech proof.
             conflict=bool(fid in absent and visible)
             status=("unknown" if conflict else "present" if present else
                     "absent" if fid in absent else "unknown")
-            if status=="unknown" and not conflict:
+            if status=="unknown" and not conflict and not typed_unknown:
                 continue
             fact={"time_s":seek,"frame_sha256":frame["sha256"],
                   "evidence_sha256":receipt["observation_sha256"],
@@ -132,7 +164,7 @@ def routing_context(doc, receipts, source, targets):
     result["caption_query_guidance"]=(
         "low_observed_yield" if result["candidate_sample_count"]==0
         and result["prior_absent_frames"]>=3 and not result["prior_present_frames"]
-        and not any(f["contradictory"] for f in facts)
+        and not any(f["contradictory"] or f["status"]=="unknown" for f in facts)
         and not any(o["status"]=="present" for o in doc.get("caption_observations",[]))
         else "inspect_if_material")
     for target in targets:

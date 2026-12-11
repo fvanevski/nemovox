@@ -17,7 +17,7 @@ import tempfile
 import time
 
 from nvidia_transcribe import source_recovery as acoustic
-from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION
+from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION, literal_use
 from nvidia_transcribe.media import MediaInspectionError, compute_file_sha256, visual_stream_index
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest
@@ -141,9 +141,9 @@ def plan_windows(recording, report, presentation=None):
 
     # Representative and detector/ledger-directed samples in both halves.
     choose(initial,duration*.25,(0,1,2,3))
-    add(initial,duration*.375,2.)
+    choose(initial,duration*.375,(3,))
     choose(initial,duration*.75,(0,1,2,3))
-    add(initial,duration*.875,2.)
+    choose(initial,duration*.875,(3,))
     for fraction in (.125,.625,.5,.25,.75):
         if len(initial)>=MAX_DISCOVERY:
             break
@@ -197,9 +197,8 @@ def _candidate_points(recording, records, stream):
                     and isinstance(literal["caption_id"],str),
                     "Caption literal frame binding")
             reason = ("non_dialogue_language_or_uncertainty"
-                      if literal["text_kind"] != "dialogue_caption"
+                      if literal_use(literal) != "dialogue"
                       or literal["source_language_match"] is not True
-                      or literal["uncertainty"].strip()
                       or not acoustic.normalized(text) else None)
             if reason:
                 rejected.append({"window":index,"caption_id":literal["caption_id"],"reason":reason})
@@ -281,6 +280,31 @@ def project(recording, records, stream):
                 "speech_verified":False,"source_admitted":False}
         candidates.append({"id":"caption-"+digest(body)[:32],**body})
     return {"candidates":candidates,"rejected":rejected}
+
+
+def discovery_signal(recording, records, stream):
+    """A frame-bound investigative signal is not an admissible speech candidate."""
+    # Validate all original receipt bindings before examining excluded literals.
+    projection=project(recording, records, stream)
+    if projection["candidates"]:
+        return True
+    absent={(f["requested_seek_s"],f["sha256"])
+            for r in records if r["observation"]["status"]=="observed"
+            for f in r["observation"]["frames"]
+            if f["id"] in r["observation"].get("caption_absent_frame_ids",[])}
+    for r in records:
+        o=r["observation"]
+        if o["status"]!="observed":
+            continue
+        for literal in o["visible_text"]:
+            if (literal_use(literal)=="investigate"
+                    and literal["source_language_match"] is True
+                    and acoustic.normalized(literal["literal_text"])
+                    and any(f["id"] in literal["frame_ids"]
+                            and (f["requested_seek_s"],f["sha256"]) not in absent
+                            for f in o["frames"])):
+                return True
+    return False
 
 
 def validate_document(recording, doc):
@@ -404,7 +428,7 @@ def acquire(recording, report, *, media_path, resources, lifecycle, output_dir,
             prior=attempts()
             work=sum(x["uncached_prompt_tokens"]+x["output_tokens"] for x in prior)
             wall=sum(x["wall_s"] for x in prior)
-            positive=bool(project(recording,records,stream)["candidates"])
+            positive=discovery_signal(recording,records,stream)
             if i>=len(discovery) and not positive:
                 obs={"status":"deferred_no_positive_caption"}
             elif len(prior)>=MAX_WINDOWS or work>=MAX_WORK or wall>=MAX_NATIVE_WALL or time.monotonic()-start>=MAX_ELAPSED:
