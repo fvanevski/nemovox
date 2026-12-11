@@ -12,11 +12,14 @@ import hashlib
 import json
 import re
 import statistics
+import math
+import time
+from collections import defaultdict
 from unittest.mock import patch
 from contextlib import ExitStack
 from pathlib import Path
 
-from nvidia_transcribe import subtitles
+from nvidia_transcribe import subtitles, delivery_validation, connected_units
 
 
 def digest(path):
@@ -30,26 +33,23 @@ def seconds(value):
 
 
 def events(path, fmt):
-    result = []
-    if fmt == "ass":
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.startswith("Dialogue: "):
-                layer, start, end, style, _, _, _, _, _, text = line[10:].split(",", 9)
-                # Strip only our generated positioning tag, not arbitrary dialogue.
-                text = re.sub(r"^\{\\an5\\pos\(\d+,\d+\)\}", "", text)
-                text = text.replace(r"\N", " ").replace(r"\{", "{").replace(r"\}", "}").replace(r"\\", "\\")
-                result.append((seconds(start), seconds(end), style, len(text)))
-    else:
-        for block in re.split(r"\n\s*\n", path.read_text(encoding="utf-8").strip()):
-            if not block:
-                continue
-            lines = block.splitlines()
-            start, end = lines[1].split(" --> ")
-            result.append((seconds(start), seconds(end), "SRT", len(" ".join(lines[2:]))))
-    return result
+    # Share the canonical physical-event parser, including literal backslashes.
+    return [(seconds(s), seconds(e), style if fmt == "ass" else "SRT", len(text))
+            for s, e, _, style, _, _, text in
+            delivery_validation.physical_events(path.read_bytes(), fmt)]
 
 
-def metrics(rows, fmt):
+def rate_distribution(rates, target):
+    ordered = sorted(rates)
+    return {"count": len(ordered),
+            "above_target": sum(r > target for r in ordered),
+            "above_warning": sum(r > target + 4 for r in ordered),
+            "median": statistics.median(ordered) if ordered else None,
+            "p95": ordered[math.ceil(.95 * len(ordered)) - 1] if ordered else None,
+            "max": max(ordered, default=None)}
+
+
+def metrics(rows, fmt, target=18.0):
     invalid = sum(end <= start for start, end, _, _ in rows)
     valid = [(s, e, lane, n) for s, e, lane, n in rows if e > s]
     durations = [e-s for s, e, _, _ in valid]
@@ -72,7 +72,8 @@ def metrics(rows, fmt):
         if count > 1 and (chars > 100 or rate > 32.4):
             pressure_s += right-left
     return {
-        "events": len(rows), "invalid_duration": invalid,
+        "events": len(rows),
+        "cps_distribution": rate_distribution(rates, target), "invalid_duration": invalid,
         "chronological": all(a[0] <= b[0] for a, b in zip(rows, rows[1:])),
         "above_20_cps": sum(1000*n > 20*(e-s) for s,e,_,n in valid),
         "above_22_cps": sum(1000*n > 22*(e-s) for s,e,_,n in valid),
@@ -112,6 +113,84 @@ def lineage_metrics(lineage):
     }
 
 
+def composition_metrics(path, fmt, lineage, contract, config):
+    """Actual emitted owner exposure and overlap, not acoustic word timing.
+
+    Grouped owner exposure shares a physical event's dwell; it is not a
+    claim of independent per-owner reading time.
+    """
+    rows = {connected_units.uid(r): r for r in contract["utterances"]}
+    by_event = defaultdict(list)
+    owner_chars, owner_dwell, owner_peak = defaultdict(int), defaultdict(float), defaultdict(float)
+    for item in lineage:
+        if item["disposition"] != "displayed":
+            continue
+        by_event[item["display_event_id"]].append(item)
+        uid = item["occurrence_id"]
+        start, end = item["display_interval"]
+        segments = item.get("display_text_segments")
+        if segments:
+            text = " ".join(s["text"] for s in segments if s["occurrence_id"] == uid)
+        elif len(item["display_occurrence_ids"]) > 1:
+            text = " ".join(delivery_validation.display_tokens(rows[uid]))
+        else:
+            text = item["text"]
+        owner_chars[uid] += len(text)
+        owner_dwell[uid] += end - start
+        owner_peak[uid] = max(owner_peak[uid], len(text) / (end - start))
+    shown = sorted(by_event.values(), key=lambda group: (group[0]["display_interval"][0],
+                                                         group[0]["display_event_id"]))
+    pairs = {k: {"pairs": 0, "pair_seconds": 0.0}
+             for k in ("same_owner", "concurrent_source", "sequential_or_subthreshold")}
+    for i, left in enumerate(shown):
+        ls, le = left[0]["display_interval"]
+        for right in shown[i+1:]:
+            rs, re_ = right[0]["display_interval"]
+            if rs >= le:
+                break
+            overlap = min(le, re_) - max(ls, rs)
+            if overlap <= 0:
+                continue
+            a, b = {r["occurrence_id"] for r in left}, {r["occurrence_id"] for r in right}
+            kind = "same_owner" if a & b else "sequential_or_subthreshold"
+            if not a & b:
+                for l in left:
+                    for r in right:
+                        ia, ib = l.get("effective_event_interval"), r.get("effective_event_interval")
+                        if ia and ib:
+                            o = min(ia[1], ib[1]) - max(ia[0], ib[0])
+                            shorter = min(ia[1]-ia[0], ib[1]-ib[0])
+                            if o > 0 and shorter > 0 and o >= min(config.overlap_threshold_s, .5*shorter):
+                                kind = "concurrent_source"
+            pairs[kind]["pairs"] += 1
+            pairs[kind]["pair_seconds"] += overlap
+    # Fixed diagnostic vocabulary in both arms; count actual explicit breaks.
+    weak = set("a an the my your his her its our their of to in on at for with from by into and or but because if although while when will would can could should must may might not".split())
+    content = path.read_text(encoding="utf-8")
+    if fmt == "ass":
+        blocks = []
+        for line in content.splitlines():
+            if line.startswith("Dialogue: "):
+                value = line[10:].split(",", 9)[9]
+                value = re.sub(r"^\{\\an5\\pos\(\d+,\d+\)\}", "", value)
+                value = re.sub(r"\\(\\|N|\{|\})", lambda m: "\n" if m[1] == "N" else m[1], value)
+                blocks.append(value.splitlines())
+    else:
+        blocks = [block.splitlines()[2:] for block in re.split(r"\n\s*\n", content.strip()) if block]
+    breaks = [line.split()[-1] for block in blocks for line in block[:-1] if line.split()]
+    owners = {uid: {"characters": owner_chars[uid], "shared_display_seconds": owner_dwell[uid],
+                    "exposure_cps": owner_chars[uid]/owner_dwell[uid],
+                    "peak_attributed_event_cps": owner_peak[uid]}
+              for uid in owner_chars}
+    return {"owner_exposure_cps": rate_distribution([v["exposure_cps"] for v in owners.values()], config.target_cps),
+            "owner_peak_cps": rate_distribution(list(owner_peak.values()), config.target_cps),
+            "owners": owners, "overlap_pairs": pairs,
+            "explicit_line_breaks": len(breaks),
+            "weak_line_breaks": sum(w.lstrip("\"'([{“‘").casefold() in weak for w in breaks),
+            "events_over_line_count": sum(len(block) > config.max_lines for block in blocks),
+            "lines_over_character_count": sum(len(line) > config.max_chars for block in blocks for line in block)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contract", type=Path, required=True)
@@ -148,6 +227,7 @@ def main():
             contract, output_dir=args.output / name, episode_stem=args.episode_stem,
             config=config, **kwargs) for name in ("first", "repeat"))
 
+    started = time.perf_counter()
     with ExitStack() as stack:
         if args.no_sequential_stacking:
             stack.enter_context(patch.object(subtitles, "assign_subtitle_lanes", control_scheduler))
@@ -155,18 +235,29 @@ def main():
             stack.enter_context(patch.object(subtitles, "_redistribute_connected_display",
                                              lambda cues, *args, **kwargs: cues))
         first, second = render_pair()
+    render_wall_s = time.perf_counter() - started
     report = {"diagnostic_no_sequential_stacking": args.no_sequential_stacking,
               "diagnostic_no_connected_redistribution": args.no_connected_redistribution,
               "contract_sha256": source_hash, "renderer_sha256": digest(expected),
+              "two_render_wall_s": render_wall_s, "inference_calls_requested": 0,
               "config": dataclasses.asdict(config), "config_sha256": digest(args.config),
               "stats": first["stats"], "presentation": first.get("presentation"),
               "observations_sha256": digest(args.observations) if args.observations else None, "formats": {},
               "ass_lineage": lineage_metrics(first["cue_lineage"]),
               "srt_lineage": (lineage_metrics(first["srt_cue_lineage"])
                               if "srt_cue_lineage" in first else None)}
+    metadata = {"files": first["outputs"], "subtitles": first["stats"],
+                "cue_lineage": first["cue_lineage"], "srt_cue_lineage": first["srt_cue_lineage"]}
+    inventory = delivery_validation.render_inventory(
+        contract, metadata, {fmt: Path(path).read_bytes() for fmt, path in first["outputs"].items()},
+        contract_sha256=source_hash)
+    report["physical_reconciliation"] = {fmt: v["state"] for fmt, v in inventory["formats"].items()}
+    private_composition = {}
     for fmt in ("ass", "srt"):
         first_path, repeat_path = Path(first["outputs"][fmt]), Path(second["outputs"][fmt])
-        report["formats"][fmt] = {**metrics(events(first_path, fmt), fmt),
+        composition = composition_metrics(first_path, fmt, inventory["formats"][fmt]["lineage"], contract, config)
+        private_composition[fmt] = composition.pop("owners")
+        report["formats"][fmt] = {**metrics(events(first_path, fmt), fmt, config.target_cps), **composition,
                                   "sha256": digest(first_path),
                                   "repeat_sha256": digest(repeat_path),
                                   "byte_reproducible": first_path.read_bytes() == repeat_path.read_bytes()}
@@ -177,6 +268,7 @@ def main():
         first["cue_lineage"] == second["cue_lineage"]
         and first.get("srt_cue_lineage") == second.get("srt_cue_lineage"))
     (args.output / "metrics.json").write_text(json.dumps(report, indent=2) + "\n")
+    (args.output / "private-composition.json").write_text(json.dumps(private_composition, indent=2) + "\n")
     (args.output / "private-lineage.json").write_text(
         json.dumps({"ass": first["cue_lineage"], "srt": first.get("srt_cue_lineage"),
                     "conflicts": first["conflicts"]}, ensure_ascii=False, indent=2) + "\n")

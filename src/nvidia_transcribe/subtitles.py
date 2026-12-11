@@ -19,6 +19,21 @@ _PHRASE_BREAK_WORDS = frozenset(
 )
 
 
+# Soft English phrase-boundary preference, never a token-admission rule.
+# These words commonly introduce a following constituent. Ambiguous uses
+# are possible, so a fitting weak break remains available.
+_WEAK_PHRASE_ENDS = frozenset({
+    "a", "an", "the", "my", "your", "his", "her", "its", "our", "their",
+    "of", "to", "in", "on", "at", "for", "with", "from", "by", "into",
+    "and", "or", "but", "because", "if", "although", "while", "when",
+    "will", "would", "can", "could", "should", "must", "may", "might", "not",
+})
+
+
+def _weak_phrase_end(word: str) -> bool:
+    return word.lstrip("\"'([{“‘").casefold() in _WEAK_PHRASE_ENDS
+
+
 @dataclass(frozen=True)
 class SubtitleConfig:
     max_chars: int = 42
@@ -122,6 +137,8 @@ def wrap_subtitle_lines(text: str, max_chars: int = 42, max_lines: int = 2) -> l
                 break_bonus += 10.0
             elif words[split].lower() in _PHRASE_BREAK_WORDS:
                 break_bonus += 4.5
+            if _weak_phrase_end(words[split - 1]):
+                break_bonus -= 18.0
             # Slight bottom-heavy preference (professional subtitling pyramid style)
             pyramid_bonus = 1.5 if len(l2) >= len(l1) else 0.0
             score = break_bonus + pyramid_bonus - balance_penalty
@@ -171,7 +188,11 @@ def _punctuation_chunks(text: str, budget: int, max_chars: int, max_lines: int) 
             bonus = (100 if last in _SENTENCE_END_CHARS else
                      50 if last in _CLAUSE_END_CHARS else
                      20 if j < n and words[j].lower() in _PHRASE_BREAK_WORDS else 0)
-            choices.append((1 + tail_count, len(candidate) ** 2 + tail_cost - bonus, j))
+            # Prefer a complete constituent when the same number of fitting
+            # cues can carry the exact same tokens. Do not prohibit a weak
+            # split when there is no feasible alternative.
+            penalty = 4 * budget if j < n and _weak_phrase_end(words[j - 1]) else 0
+            choices.append((1 + tail_count, len(candidate) ** 2 + tail_cost - bonus + penalty, j))
             if not fits:
                 break
         best[i] = min(choices)
@@ -295,10 +316,44 @@ def _partition_for_temporal_fit(chunks: list[str], span: float, cfg: SubtitleCon
     return [part for options, count in zip(choices, counts) for part in options[count][1]]
 
 
+def _pressure_balanced_dwell(weights, span, cfg, baseline):
+    """Improve a pressured coarse partition without relaxing its dwell bounds."""
+    cap = cfg.max_display_s
+    if len(weights) < 2 or span <= 0 or span > len(weights) * cap or min(baseline) <= 0:
+        return baseline
+    floor = min(cfg.min_display_s, span / len(weights), cap)
+    warning = cfg.target_cps + 4
+    before = [w / d for w, d in zip(weights, baseline)]
+    if floor <= 0 or max(before) <= warning:
+        return baseline
+    # Solve sum(clamp(weight * scale, floor, cap)) = span. Unlike adding
+    # a uniform floor before distributing residual time, this only reserves
+    # the floor for fragments that actually need it.
+    lo, hi = 0.0, span / min(weights)
+    for _ in range(64):
+        scale = (lo + hi) / 2
+        proposed = [min(cap, max(floor, w * scale)) for w in weights]
+        if sum(proposed) <= span:
+            lo = scale
+        else:
+            hi = scale
+    proposed = [min(cap, max(floor, w * lo)) for w in weights]
+    residual = max(0.0, span - sum(proposed))
+    for i, dwell in enumerate(proposed):
+        extra = min(residual, cap - dwell)
+        proposed[i] += extra
+        residual -= extra
+    after = [w / d for w, d in zip(weights, proposed)]
+    if (max(after) + 1e-9 < max(before)
+            and all(a <= warning + 1e-9 or b > warning for b, a in zip(before, after))):
+        return proposed
+    return baseline
+
+
 def _allocate_passage_dwell(chunks: list[str], span: float, cfg: SubtitleConfig) -> list[float]:
     """Weighted display allocation with a feasible floor and dwell ceiling.
 
-    Preserve the old allocation when it already fits. If total capacity is
+    Preserve the old allocation when it is not severely pressured. If total capacity is
     sufficient but proportional allocation would exceed a cue's ceiling,
     redistribute only the excess within the same coarse event. When capacity
     is insufficient, preserve the honest allocated geometry and let the
@@ -311,7 +366,7 @@ def _allocate_passage_dwell(chunks: list[str], span: float, cfg: SubtitleConfig)
     allocs = [floor_s + remaining * w / sum(weights) for w in weights]
     cap = cfg.max_display_s
     if span > n * cap + 1e-9 or max(allocs) <= cap + 1e-9:
-        return allocs
+        return _pressure_balanced_dwell(weights, span, cfg, allocs)
 
     floor_s = min(floor_s, cap)
     allocs = [floor_s] * n
@@ -329,7 +384,7 @@ def _allocate_passage_dwell(chunks: list[str], span: float, cfg: SubtitleConfig)
         remaining = max(0.0, remaining - (cap - floor_s) * len(saturated))
         saturated_set = set(saturated)
         active = [i for i in active if i not in saturated_set]
-    return allocs
+    return _pressure_balanced_dwell(weights, span, cfg, allocs)
 
 
 def _select_utterance_display_text(utt: dict[str, Any]) -> str:

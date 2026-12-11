@@ -1,0 +1,49 @@
+{
+  "source": {
+    "duration_s": 16
+  },
+  "utterances": [
+    {
+      "id": "a",
+      "speaker_id": "A",
+      "source_start": 1,
+      "source_end": 5.4,
+      "translated_text": "If the guard does not arrive, we must protect the child and wait for the signal. Do not leave."
+    },
+    {
+      "id": "b",
+      "speaker_id": "B",
+      "source_start": 2,
+      "source_end": 2.6,
+      "translated_text": "Two guards!"
+    },
+    {
+      "id": "c",
+      "speaker_id": "C",
+      "source_start": 5.4,
+      "source_end": 6,
+      "translated_text": "She gave the package to him."
+    },
+    {
+      "id": "d",
+      "speaker_id": "C",
+      "source_start": 7,
+      "source_end": 8,
+      "translated_text": "We do not know who opened the door."
+    },
+    {
+      "id": "e",
+      "speaker_id": "D",
+      "source_start": 9,
+      "source_end": 13.4,
+      "translated_text": "We must preserve the evidence that establishes the exact quantity of medicine. Wait now."
+    },
+    {
+      "id": "f",
+      "speaker_id": "E",
+      "source_start": 13.4,
+      "source_end": 14,
+      "translated_text": "If he refuses, do not open it."
+    }
+  ]
+}
