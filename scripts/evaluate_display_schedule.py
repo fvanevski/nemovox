@@ -254,6 +254,8 @@ def main():
                               if "srt_cue_lineage" in first else None)}
     metadata = {"files": first["outputs"], "subtitles": first["stats"],
                 "cue_lineage": first["cue_lineage"], "srt_cue_lineage": first["srt_cue_lineage"]}
+    # Reconcile the same JSON representation as the offline and Studio readers.
+    metadata = json.loads(json.dumps(metadata))
     inventory = delivery_validation.render_inventory(
         contract, metadata, {fmt: Path(path).read_bytes() for fmt, path in first["outputs"].items()},
         contract_sha256=source_hash)

@@ -1,11 +1,13 @@
 """Issue #83: deterministic meaning-preserving composition and physical delivery."""
 from copy import deepcopy
+import json
 from pathlib import Path
+import sys
 
 import pytest
 
-from nvidia_transcribe import delivery_validation, subtitles
-from scripts.evaluate_display_schedule import composition_metrics, events, metrics
+from nvidia_transcribe import delivery_validation, presentation, subtitles
+from scripts.evaluate_display_schedule import composition_metrics, events, main, metrics
 
 
 def test_weak_phrase_boundary_preference():
@@ -97,3 +99,35 @@ def test_impossible_reading_pressure_remains_reported():
     assert shown[0].text == text
     assert shown[0].end == shown[1].start
     assert any(c.startswith("high_reading_speed:") for c in shown[0].conflicts)
+
+
+def test_display_evaluator_reconciles_positioned_ass(tmp_path, monkeypatch):
+    contract = tmp_path / "contract.json"
+    contract.write_text(json.dumps({
+        "source": {"duration_s": 3.0},
+        "utterances": [{
+            "id": "speaker-line", "speaker_id": "A", "source_start": 0.5,
+            "source_end": 2.0, "translated_text": "Wait here.",
+        }],
+    }))
+    config = tmp_path / "config.json"
+    config.write_text('{"ass_layout": "auto"}')
+    output = tmp_path / "evaluation"
+    repo = Path(__file__).resolve().parents[1]
+    # Supply fixed pixel bounds so this regression also runs without libass.
+    monkeypatch.setattr(presentation, "measure_blocks", lambda cues, cfg: (
+        {cue.display_order: (-40, -20, 40, 20) for cue in cues}, 1,
+    ))
+    monkeypatch.setattr(sys, "argv", [
+        "evaluate_display_schedule", "--repo", str(repo), "--contract", str(contract),
+        "--config", str(config), "--output", str(output),
+    ])
+
+    main()
+
+    result = json.loads((output / "metrics.json").read_bytes())
+    assert result["physical_reconciliation"] == {
+        "srt": "physical_events_reconciled", "ass": "physical_events_reconciled",
+    }
+    lineage = json.loads((output / "private-lineage.json").read_bytes())
+    assert lineage["ass"][0]["ass_position"] is not None
