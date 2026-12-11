@@ -1,0 +1,347 @@
+{
+  "schema": "nemovox-81-slice2-screened-summary/v1",
+  "repository": "fvanevski/nemovox",
+  "issue": 81,
+  "parent_issue": 80,
+  "branch": "issue/81",
+  "harness": "antigravity",
+  "role": "build",
+  "execution_identity": {
+    "commit": "7b65818183ab5a91922b5b457cf62bfd21b6eb6f",
+    "tree": "acea6457728cf8c9ae0d5fb8d205c121dbc19503",
+    "instruction_path": ".handoff/issue-81/slice-2.md",
+    "instruction_blob": "9ca3a293d530bf3a2ac06b6b9d89b0dd54d3ae14",
+    "accepted_prior_evidence_head": "19a0d1b5b9beae2c8a5429eb365906f689a92b0b",
+    "source_repair_commits": 0
+  },
+  "prior_archive_authenticated": {
+    "archive_sha256": "483ffa26fcba679d99af1be669dc0c9252162bd664b1bcbd76245768f8eebc7b",
+    "manifest_sha256": "5150d7cbf9f5af17e670663e6638015864791ae94ee97de0671b9e365694efa2"
+  },
+  "private_archive": {
+    "filename": "nemovox-issue81-slice2-private.tar.gz",
+    "archive_bytes": 11199852,
+    "archive_sha256": "c067bfede17ab9a3ed0cf469fad709e9edc646801426e5a3cad06939d682bf72",
+    "manifest_sha256": "2053cb35f4ed4f23f50a93f13e90c96e739aa82713f850e924368905e41dc318",
+    "payload_file_count": 522,
+    "payload_total_bytes": 67276642
+  },
+  "resource_identity": {
+    "registry_sha256": "d252e78723987fb578efb3b7dc6d02747a3373c6b750684b66f3fe4cb2d56b47",
+    "qwen_runtime_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "role_bindings": {
+      "asr": "57826061bf43c59bcb2cbf024760a65a52c8117e9f3cabf703af6748b37dc50b",
+      "translation_review": "5474733b116557ae10f4928466ada052d76d9266d507d157e6a8ea8d84b73a56",
+      "visual_inspection": "5474733b116557ae10f4928466ada052d76d9266d507d157e6a8ea8d84b73a56",
+      "primary_translation": "1da458055c002a62cda334f79795516724d006c23ecdac1bd8de018a7de97e2c",
+      "fallback_translation": "a70126513419f14c7b2647800442ffa475b8c45b999ee0ec0640191c65770b50",
+      "speech_activity": "57deb3fdebe64aa213311cb0cc3463294981118a9974f897ad169fb2510fe853",
+      "source_overlap": "6a12aa250cb01d701bee2fb59324a372153974e05066a5d7e66d5008c7ad8989",
+      "source_challenger": "2dcb8366038cef996ea3f8bc13ab768786172cf3d024ccc1e17457e1feb686f9",
+      "source_voice": "70ec9604d489a822d5f6ad691da42a0a1556099595cd9953e49984be76250b2a"
+    },
+    "gpu_pre_used_mib": 1787,
+    "gpu_pre_free_mib": 30340,
+    "gpu_post_used_mib": 1691,
+    "gpu_post_free_mib": 30437,
+    "owned_unit_restored": true
+  },
+  "overall_disposition": "PARTIAL_BLOCKED_PENDING_CENTRAL_ADJUDICATION",
+  "criteria": {
+    "A1_deterministic": "PASS",
+    "A2_exposed": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+    "A3_novelty": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+    "A4_source": "PARTIAL_BLOCKED",
+    "A5_mt_review_delivery": "PARTIAL_BLOCKED",
+    "A6_operational_cost": "PARTIAL_BLOCKED",
+    "A7_provenance": "PASS"
+  },
+  "exposed_reprojection": {
+    "candidate_count": 9,
+    "kind_counts": {
+      "lexical_alternative": 2,
+      "uncovered": 1,
+      "adjacent_unresolved": 2,
+      "represented_or_lead_in": 4
+    },
+    "rejected_count": 1,
+    "all_speech_verified_false": true,
+    "all_source_admitted_false": true
+  },
+  "cohort_summary": {
+    "exposed": {
+      "language": "zh",
+      "duration_s": 1165.084,
+      "native_rows": 170,
+      "lineage": "original_recording",
+      "media_unchanged": true
+    },
+    "novel_caption": {
+      "language": "zh",
+      "duration_s": 1296.36,
+      "native_rows": 169,
+      "lineage": "original_recording",
+      "fresh_moss_calls": 1,
+      "media_unchanged": true
+    },
+    "novel_no_caption": {
+      "language": "ja",
+      "duration_s": 1527.03,
+      "native_rows": 227,
+      "lineage": "original_recording",
+      "fresh_moss_calls": 1,
+      "media_unchanged": true
+    }
+  },
+  "arms": {
+    "exposed": {
+      "auto": {
+        "status": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+        "native_rows": 170,
+        "final_rows": 170,
+        "changed_source_rows": 0,
+        "review_changed_rows": 92,
+        "decisions_count": 0,
+        "native_attempts": 57,
+        "native_wall_s": 373.583,
+        "native_work_tokens": 947321,
+        "total_wall_time_s": 801.129,
+        "supplementary_moss_count": 12,
+        "supplementary_moss_s": 48.97,
+        "mt_batches_count": 1,
+        "unknown_attempts": 0,
+        "delivery_srt_bytes": 13724,
+        "delivery_ass_bytes": 20763,
+        "delivery_inventory_ok": true,
+        "early_vision": null
+      },
+      "multimodal": {
+        "status": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+        "native_rows": 170,
+        "final_rows": 170,
+        "changed_source_rows": 0,
+        "review_changed_rows": 96,
+        "decisions_count": 0,
+        "native_attempts": 54,
+        "native_wall_s": 329.793,
+        "native_work_tokens": 858020,
+        "total_wall_time_s": 815.785,
+        "supplementary_moss_count": 12,
+        "supplementary_moss_s": 52.756,
+        "mt_batches_count": 1,
+        "unknown_attempts": 0,
+        "delivery_srt_bytes": 13585,
+        "delivery_ass_bytes": 20620,
+        "delivery_inventory_ok": true,
+        "early_vision": {
+          "records": 8,
+          "statuses": {
+            "acquisition_failed": 1,
+            "observed": 7
+          },
+          "errors": [
+            {
+              "window_idx": 0,
+              "status": "acquisition_failed",
+              "error_type": "ValueError"
+            }
+          ],
+          "early_vision_physical_attempts": 8,
+          "early_vision_wall_s": 24.012,
+          "early_vision_work_tokens": 59296,
+          "within_300s_wall": true,
+          "within_120k_tokens": true,
+          "candidate_count": 9,
+          "candidate_kinds": {
+            "represented_or_lead_in": 7,
+            "lexical_alternative": 2
+          },
+          "rejected_count": 10
+        }
+      }
+    },
+    "novel_caption": {
+      "auto": {
+        "status": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+        "native_rows": 169,
+        "final_rows": 169,
+        "changed_source_rows": 0,
+        "review_changed_rows": 90,
+        "decisions_count": 0,
+        "native_attempts": 52,
+        "native_wall_s": 337.819,
+        "native_work_tokens": 843668,
+        "total_wall_time_s": 795.634,
+        "supplementary_moss_count": 12,
+        "supplementary_moss_s": 57.977,
+        "mt_batches_count": 1,
+        "unknown_attempts": 0,
+        "delivery_srt_bytes": 13738,
+        "delivery_ass_bytes": 21003,
+        "delivery_inventory_ok": true,
+        "early_vision": null
+      },
+      "multimodal": {
+        "status": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+        "native_rows": 169,
+        "final_rows": 169,
+        "changed_source_rows": 0,
+        "review_changed_rows": 100,
+        "decisions_count": 0,
+        "native_attempts": 63,
+        "native_wall_s": 375.676,
+        "native_work_tokens": 980683,
+        "total_wall_time_s": 897.49,
+        "supplementary_moss_count": 12,
+        "supplementary_moss_s": 58.358,
+        "mt_batches_count": 1,
+        "unknown_attempts": 0,
+        "delivery_srt_bytes": 13664,
+        "delivery_ass_bytes": 20929,
+        "delivery_inventory_ok": true,
+        "early_vision": {
+          "records": 8,
+          "statuses": {
+            "observed": 8
+          },
+          "errors": [],
+          "early_vision_physical_attempts": 8,
+          "early_vision_wall_s": 25.47,
+          "early_vision_work_tokens": 60179,
+          "within_300s_wall": true,
+          "within_120k_tokens": true,
+          "candidate_count": 4,
+          "candidate_kinds": {
+            "lexical_alternative": 2,
+            "represented_or_lead_in": 2
+          },
+          "rejected_count": 14
+        }
+      }
+    },
+    "novel_no_caption": {
+      "auto": {
+        "status": "BLOCKED_STUDIO_POLL_404_RACE_ZERO_INFERENCE",
+        "model_calls": 0,
+        "meter_created": false
+      },
+      "multimodal": {
+        "status": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+        "native_rows": 227,
+        "final_rows": 227,
+        "changed_source_rows": 0,
+        "review_changed_rows": 80,
+        "decisions_count": 0,
+        "native_attempts": 66,
+        "native_wall_s": 406.148,
+        "native_work_tokens": 1071114,
+        "total_wall_time_s": 839.932,
+        "supplementary_moss_count": 12,
+        "supplementary_moss_s": 55.23,
+        "mt_batches_count": 1,
+        "unknown_attempts": 0,
+        "delivery_srt_bytes": 14486,
+        "delivery_ass_bytes": 23247,
+        "delivery_inventory_ok": true,
+        "early_vision": {
+          "records": 8,
+          "statuses": {
+            "observed": 3,
+            "acquisition_failed": 1,
+            "deferred_no_positive_caption": 4
+          },
+          "errors": [
+            {
+              "window_idx": 2,
+              "status": "acquisition_failed",
+              "error_type": "ValueError"
+            }
+          ],
+          "early_vision_physical_attempts": 4,
+          "early_vision_wall_s": 16.143,
+          "early_vision_work_tokens": 31757,
+          "within_300s_wall": true,
+          "within_120k_tokens": true,
+          "candidate_count": 0,
+          "candidate_kinds": {},
+          "rejected_count": 7
+        }
+      }
+    }
+  },
+  "paired_comparisons": {
+    "exposed": {
+      "total_rows": 170,
+      "diff_source_rows": 0,
+      "diff_mt_rows": 0,
+      "diff_final_rows": 100,
+      "cost_comparison": {
+        "native_attempts": {
+          "baseline": 57,
+          "intervention": 54,
+          "delta": -3
+        },
+        "native_wall_s": {
+          "baseline": 373.58283951898557,
+          "intervention": 329.7929644289834,
+          "delta": -43.78987509000217
+        },
+        "native_work_tokens": {
+          "baseline": 947321,
+          "intervention": 858020,
+          "delta": -89301
+        },
+        "total_wall_time_s": {
+          "baseline": 801.129,
+          "intervention": 815.785,
+          "delta": 14.655999999999949
+        }
+      },
+      "elapsed_within_2x_plus_120s": true,
+      "elapsed_bound_s": 1722.258
+    },
+    "novel_caption": {
+      "total_rows": 169,
+      "diff_source_rows": 0,
+      "diff_mt_rows": 30,
+      "diff_final_rows": 118,
+      "cost_comparison": {
+        "native_attempts": {
+          "baseline": 52,
+          "intervention": 63,
+          "delta": 11
+        },
+        "native_wall_s": {
+          "baseline": 337.81909776599787,
+          "intervention": 375.67612823197123,
+          "delta": 37.85703046597337
+        },
+        "native_work_tokens": {
+          "baseline": 843668,
+          "intervention": 980683,
+          "delta": 137015
+        },
+        "total_wall_time_s": {
+          "baseline": 795.634,
+          "intervention": 897.49,
+          "delta": 101.856
+        }
+      },
+      "elapsed_within_2x_plus_120s": true,
+      "elapsed_bound_s": 1711.268
+    }
+  },
+  "blockers": [
+    {
+      "role": "novel_no_caption",
+      "arm": "auto",
+      "error_type": "HTTPStatusError",
+      "http_status": 404,
+      "model_calls": 0,
+      "duration_s": 0.1218,
+      "replay_attempted": false,
+      "root_cause": "Lockless GET /api/jobs/{job_id} race in studio_api.py JobRunner.get() against _atomic_json() in JobRunner.update() returned transient HTTP 404 right after gate.set(), causing TestClient exit and immediate job cancellation prior to any model call."
+    }
+  ],
+  "deviations": []
+}

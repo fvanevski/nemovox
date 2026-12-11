@@ -1,0 +1,20 @@
+{
+  "schema": "nemovox-81-slice2-public-manifest/v1",
+  "members": [
+    {
+      "path": "checks.json",
+      "bytes": 1413,
+      "sha256": "33789f1cffbacb4bd24e8c040d3f34eb221635553a0e30a707ee561119e432d0"
+    },
+    {
+      "path": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "path": "summary.json",
+      "bytes": 11347,
+      "sha256": "de90f2afe3b27e2f9c159b9b628b5fdd7d54105645b3a357b0a3b41ac5b30ca9"
+    }
+  ]
+}

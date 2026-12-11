@@ -1,0 +1,66 @@
+{
+  "schema": "nemovox-81-slice2-checks/v1",
+  "execution_commit": "7b65818183ab5a91922b5b457cf62bfd21b6eb6f",
+  "execution_tree": "acea6457728cf8c9ae0d5fb8d205c121dbc19503",
+  "verify_mode": "repo_native_local_fallback",
+  "node_version": "v26.15.0",
+  "npm_version": "12.2.3",
+  "node_22_available": false,
+  "commands": [
+    {
+      "name": "git_diff_check",
+      "exit_code": 0,
+      "result": "PASS"
+    },
+    {
+      "name": "python_compileall",
+      "exit_code": 0,
+      "result": "PASS"
+    },
+    {
+      "name": "pytest_focused_venv",
+      "exit_code": 0,
+      "passed": 46,
+      "warnings": 1,
+      "result": "PASS"
+    },
+    {
+      "name": "pytest_full_not_gpu_venv",
+      "exit_code": 0,
+      "passed": 1048,
+      "warnings": 1,
+      "result": "PASS"
+    },
+    {
+      "name": "pytest_full_not_gpu_venv_studio",
+      "exit_code": 0,
+      "passed": 1048,
+      "warnings": 0,
+      "result": "PASS"
+    },
+    {
+      "name": "web_npm_ci",
+      "exit_code": 0,
+      "result": "PASS"
+    },
+    {
+      "name": "web_npm_test",
+      "exit_code": 0,
+      "test_files": 6,
+      "tests": 16,
+      "result": "PASS"
+    },
+    {
+      "name": "web_npm_run_build",
+      "exit_code": 0,
+      "result": "PASS"
+    },
+    {
+      "name": "t3_qualify_caption_source",
+      "exit_code": 1,
+      "completed_arms": 5,
+      "total_arms": 6,
+      "result": "PARTIAL_BLOCKED"
+    }
+  ]
+}
