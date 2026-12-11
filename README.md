@@ -163,3 +163,19 @@ Studio retained jobs now support read-only native comparison inspection (current
 For the #78 practical source-grounded candidate, use the existing semantic configuration JSON with `{"version":1,"staged_selection":true,"comparison_context":"practical"}`. See [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md#78-practical-source-grounded-comparison-opt-in-candidate). This is opt-in candidate functionality, not a default switch or a qualified natural-media result.
 
 Issue #82 experimental advisory admission uses the optional semantic JSON field `"quarantine_malformed_discourse": true` (default false). See [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md#82-experimental-malformed-discourse-quarantine). Candidate only; qualification and activation are separate.
+
+
+### Evidence-grounded realization (candidate, explicit opt-in)
+
+`"evidence_grounded_realization": true` adds an owner-scoped, deterministic
+advisory projection of actual source/visual alternatives to native proposal,
+supplement and comparison requests. It does not acquire evidence, change source
+or primary MT, activate preferred selection or add a model call. The same
+projection is used in CLI/Studio native review and verified on continuation.
+Associated captions remain potentially incomplete; advisory MT of a literal
+is not independent corroboration. A narrow zh/ja-to-English script guard
+withholds an obviously non-English proposed sentence without treating short
+names or Latin-script text as deterministically identifiable. Actual comparator
+vetoes, connected allocations and existing post-selection guards still govern.
+This is an unpromoted issue-82 candidate; semantic/cost superiority is not
+established. Defaults and the accepted #78 opt-in configuration are unchanged.

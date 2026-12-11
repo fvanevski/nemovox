@@ -2865,3 +2865,52 @@ def test_opt_in_quarantine_preserves_connected_supplement_allocation(tmp_path):
     again, again_report = run(rows, replay, cfg=cfg, evidence_provider=p, checkpoint_path=cp)
     assert not replay.calls and len(p.requests) == 1 and again == out
     assert again_report["discourse_assessments"] == report["discourse_assessments"]
+
+
+def test_grounded_realization_uses_existing_native_route_and_replays(tmp_path):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    from nvidia_transcribe.grounded_realization import FIELD, GUIDANCE
+    rows = [row(0, "她没有来。", "She came.")]
+    cfg = config(semantic_processing=SemanticProcessingConfig(evidence_grounded_realization=True))
+    seen = []
+    class Inspect(Model):
+        def complete(self, *, messages, **kwargs):
+            data = json.loads(messages[-1]["content"])
+            assert messages[0]["content"].count(GUIDANCE) == 1
+            assert data[FIELD][0]["id"] == rows[0]["id"]
+            assert data[FIELD][0]["canonical_source"] == rows[0]["source_text"]
+            seen.append(data[FIELD])
+            return super().complete(messages=messages, **kwargs)
+    cp = tmp_path / "review.json"
+    model = Inspect(lambda t,p: {"corrected_text": "She did not come."})
+    out, report = run(rows, model, cfg=cfg, checkpoint_path=cp)
+    assert report["status"] == "completed" and report["api_calls"] == 2
+    assert out[0]["translated_text"] == "She did not come."
+    assert len(seen) == 2 and out[0]["source_text"] == rows[0]["source_text"]
+    stored = cp.read_bytes()
+    replay = Inspect(lambda t,p: pytest.fail("unexpected inference"))
+    again, second = run(rows, replay, cfg=cfg, checkpoint_path=cp)
+    assert again == out and second["api_calls"] == 0 and cp.read_bytes() == stored
+
+
+def test_grounded_realization_rejects_obviously_wrong_target_language(tmp_path):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    from nvidia_transcribe.grounded_realization import TARGET_LANGUAGE_GUARD
+    rows = [row(0, "不要打开那扇门。", "Open the door.")]
+    cfg = config(semantic_processing=SemanticProcessingConfig(evidence_grounded_realization=True))
+    out, report = run(rows, Model(lambda t,p: {"corrected_text": "千万不要打开那扇门。"}),
+                      cfg=cfg, checkpoint_path=tmp_path/"review.json")
+    assert report["status"] == "completed" and report["api_calls"] == 2
+    assert out[0]["translated_text"] == rows[0]["machine_translated_text"]
+    assert out[0]["translation_review_status"] == TARGET_LANGUAGE_GUARD
+    assert out[0]["translation_review_target_language_guard"] == "obvious_non_english_script"
+
+
+def test_grounded_realization_default_omission():
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    default = SemanticProcessingConfig()
+    assert "evidence_grounded_realization" not in default.as_dict()
+    assert SemanticProcessingConfig.from_mapping({"evidence_grounded_realization": False}).as_dict() == default.as_dict()
+    assert SemanticProcessingConfig.from_mapping({"evidence_grounded_realization": True}).active
+    with pytest.raises(ValueError):
+        SemanticProcessingConfig.from_mapping({"evidence_grounded_realization": "true"})

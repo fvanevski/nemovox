@@ -4,6 +4,7 @@ import json
 
 from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe import grounded_realization
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema
 
 
@@ -77,6 +78,7 @@ def replay_comparisons(contract, checkpoint):
                 or request["stage"] not in ("comparison", "comparison_recovery")
                 or request.get("transport_error")):
             raise ValueError("Invalid referenced comparison request")
+        grounded_realization.validate_projection(request["messages"], semantic.get("evidence_grounded_realization", False))
         payload = json.loads(request["messages"][-1]["content"])
         if preferred_schema(request["schema"]) != semantic.get("staged_selection",False):
             raise ValueError("Final comparison policy mismatch")

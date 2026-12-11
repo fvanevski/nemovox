@@ -25,6 +25,7 @@ from nvidia_transcribe import connected_units, narrative_context, continuity_smo
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
+from nvidia_transcribe import grounded_realization
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
 from nvidia_transcribe.source_interpretation import (
     source_view, source_projection, interpret_batch, condition_messages,
@@ -342,34 +343,9 @@ def _visual_nomination_allowed(caption_context):
                 and caption_context.get("video_status")=="no_video")
 
 
-def _caption_supported_for_target(caption, observation, target):
-    """Keep raw associations, but require surviving evidence for this target.
-
-    A grouped caption's uncontradicted frame in another occurrence cannot
-    establish this occurrence's eligibility. Requested seeks are the same
-    association basis used by the visual provider, not measured frame PTS.
-    """
-    if target["utterance_id"] not in caption.get("related_occurrence_ids", []):
-        return False
-    supporting=set(caption.get("frame_ids",[]))
-    absent=set(observation.get("caption_absent_frame_ids",[]))
-    if not supporting.intersection(absent):
-        return True
-    start,end=target.get("start"),target.get("end")
-    if type(start) not in (int,float) or type(end) not in (int,float):
-        return False
-    surviving=supporting-absent
-    return any(frame.get("id") in surviving
-               and type(frame.get("requested_seek_s")) in (int,float)
-               and start<=frame["requested_seek_s"]<=end
-               for frame in observation.get("frames",[]))
-
-
-def _available_captions(target, receipts):
-    return {v["caption_id"]:v for obs in receipts if obs.get("status") == "observed"
-            and obs.get("kind") == "visual" for v in obs.get("visible_text", [])
-            if v.get("text_kind") == "dialogue_caption" and v.get("source_language_match") is True
-            and _caption_supported_for_target(v,obs,target)}
+# Shared unchanged association/admission rule for the advisory projection.
+_caption_supported_for_target = grounded_realization.caption_supported_for_target
+_available_captions = grounded_realization.available_captions
 
 
 def _caption_references(item, target, receipts):
@@ -610,6 +586,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             spec["properties"]["caption_evidence_ids"]=_caption_choice_schema(
                 {ref for allowed in choices.values() for ref in allowed})
             spec["required"].append("caption_evidence_ids")
+            if cfg.semantic_processing.evidence_grounded_realization:
+                alternate = grounded_realization.condition(alternate)
             aliases=None
             stage="evidence_proposal"
             # One alternate geometry for genuine native exhaustion or
@@ -733,6 +711,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         initial_request=state["requests"].get(initial_ref)
         if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
             raise ValueError("Native progress initial request missing")
+        grounded_realization.validate_projection(initial_request["messages"], semantic.evidence_grounded_realization)
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
         validate_advisory_payload(initial_payload, advisories, ids,
                                   enabled=semantic.realization_use_interpretation)
@@ -747,6 +726,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             request=state["requests"].get(ref)
             if not isinstance(request,dict) or digest(request)!=ref or request.get("stage") not in ("evidence_proposal","evidence_proposal_recovery"):
                 raise ValueError("Native progress supplementary request missing")
+            grounded_realization.validate_projection(request["messages"], semantic.evidence_grounded_realization)
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
             validate_advisory_payload(payload, advisories, sorted(owned),
@@ -779,6 +759,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             record=state["requests"].get(ref)
             if not isinstance(record,dict) or digest(record)!=ref or record.get("stage") not in ("comparison","comparison_recovery"):
                 raise ValueError("Native progress comparison request missing")
+            grounded_realization.validate_projection(record["messages"], semantic.evidence_grounded_realization)
             payload=json.loads(record["messages"][-1]["content"])
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             try:
@@ -853,6 +834,8 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
         alternate = narrative_context.condition(alternate, narrative, narrative_receipt)
         if practical is not None:
             alternate=practical_context.apply(alternate,practical,expanded=expanded)
+        if cfg.semantic_processing.evidence_grounded_realization:
+            alternate=grounded_realization.condition(alternate)
         try:
             controls = _comparison_controls(cfg)
             response=client.complete(messages=alternate,max_tokens=controls.max_tokens,temperature=0.,
@@ -1668,6 +1651,8 @@ def review_translated_utterances(
                             completion_retries += max(0, len(attempts) - 1)
                     if semantic.realization_use_interpretation:
                         messages = condition_messages(messages, advisories, ids)
+                if semantic.evidence_grounded_realization:
+                    messages = grounded_realization.condition(messages)
                 if native_review and state["entries"] is not None:
                     entries=deepcopy(state["entries"])
                     _validate_progress_entries(entries, targets, state, evidence_provider,
@@ -2141,6 +2126,13 @@ def review_translated_utterances(
                         passage_rejections+=1
                         reviewed_count+=1
                         continue
+            if (changed and semantic.evidence_grounded_realization and cfg.target_language == "en"
+                    and grounded_realization.obvious_non_english(candidate, source_language)):
+                out[i]["translation_review_status"] = grounded_realization.TARGET_LANGUAGE_GUARD
+                out[i]["translation_review_target_language_guard"] = "obvious_non_english_script"
+                out[i]["translation_review_rejection_reason"] = "obvious_non_english_script"
+                reviewed_count += 1
+                continue
             veto=uncertainty_veto(out[i],original,candidate,gl) if changed else None
             if native_review and veto:
                 # This heuristic compares lexical shape to fallible primary MT.

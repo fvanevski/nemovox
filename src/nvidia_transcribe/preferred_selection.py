@@ -15,6 +15,7 @@ POST_GUARDS = (
     "review_rejected_direction_grammar_preserved_machine_translation",
     "review_rejected_dependent_passage_preserved_machine_translation",
     "review_rejected_interpretation_policy_preserved_machine_translation",
+    "review_rejected_target_language_preserved_machine_translation",
 )
 CANDIDATES = ("original","proposal")
 VETO_KINDS = ("material_source_contradiction","unsupported_specificity",

@@ -129,3 +129,19 @@ reconstructs the same normalization from the original response. Default false
 omits the field from serialized controls, preserving existing disabled/control
 identities. No extra inference, canonical source change or release promotion
 is authorized by this candidate. Other #82 mechanisms remain unimplemented.
+
+
+### Evidence-grounded realization (candidate, explicit opt-in)
+
+`"evidence_grounded_realization": true` adds an owner-scoped, deterministic
+advisory projection of actual source/visual alternatives to native proposal,
+supplement and comparison requests. It does not acquire evidence, change source
+or primary MT, activate preferred selection or add a model call. The same
+projection is used in CLI/Studio native review and verified on continuation.
+Associated captions remain potentially incomplete; advisory MT of a literal
+is not independent corroboration. A narrow zh/ja-to-English script guard
+withholds an obviously non-English proposed sentence without treating short
+names or Latin-script text as deterministically identifiable. Actual comparator
+vetoes, connected allocations and existing post-selection guards still govern.
+This is an unpromoted issue-82 candidate; semantic/cost superiority is not
+established. Defaults and the accepted #78 opt-in configuration are unchanged.

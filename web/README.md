@@ -34,3 +34,19 @@ Open a completed job and select **Inspect review and offline delivery**. Current
 The #78 practical context candidate is available through the existing semantic-processing JSON input: `{"version":1,"staged_selection":true,"comparison_context":"practical"}`. The API validates active specialist native review and dependencies; ordinary defaults are unchanged. See [semantic controls](../docs/model-resources/SEMANTIC_CONTROLS.md#78-practical-source-grounded-comparison-opt-in-candidate).
 
 The #82 candidate's optional `quarantine_malformed_discourse` semantic JSON field is disabled by default and uses the same backend admission as the CLI; see [semantic controls](../docs/model-resources/SEMANTIC_CONTROLS.md#82-experimental-malformed-discourse-quarantine). It does not imply activation or semantic qualification.
+
+
+### Evidence-grounded realization (candidate, explicit opt-in)
+
+`"evidence_grounded_realization": true` adds an owner-scoped, deterministic
+advisory projection of actual source/visual alternatives to native proposal,
+supplement and comparison requests. It does not acquire evidence, change source
+or primary MT, activate preferred selection or add a model call. The same
+projection is used in CLI/Studio native review and verified on continuation.
+Associated captions remain potentially incomplete; advisory MT of a literal
+is not independent corroboration. A narrow zh/ja-to-English script guard
+withholds an obviously non-English proposed sentence without treating short
+names or Latin-script text as deterministically identifiable. Actual comparator
+vetoes, connected allocations and existing post-selection guards still govern.
+This is an unpromoted issue-82 candidate; semantic/cost superiority is not
+established. Defaults and the accepted #78 opt-in configuration are unchanged.
