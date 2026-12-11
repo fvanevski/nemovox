@@ -394,7 +394,7 @@ def evaluate_case(case, store, repairs_remaining):
     repair = {"eligible": eligible, "status": "not_eligible", "attempted": False}
     if eligible:
         repair.update(status="budget_deferred" if repairs_remaining <= 0 else "reserved",
-                      prior_disposition=deepcopy(decision))
+                      prior_disposition=deepcopy(decision), diagnostic_selected=primary)
         if repairs_remaining > 0:
             repair["attempted"] = True
             prior = {"original": primary, "proposal": proposal, "vetoes": decision["vetoes"]}

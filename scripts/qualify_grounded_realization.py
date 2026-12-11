@@ -197,7 +197,7 @@ def replay(args, plan, identity):
                           "uncached_work_tokens": receipt["uncached_prompt_tokens"] + receipt["output_tokens"]}
     trial.require(receipts == costs["attempts"] and costs["reserved"] == costs["physical_attempts"] == len(receipts)
                   and costs["uncached_work_tokens"] == sum(v["uncached_prompt_tokens"] + v["output_tokens"] for v in receipts)
-                  and costs["native_wall_s"] == sum(v["wall_s"] for v in receipts)
+                  and math.isclose(costs["native_wall_s"], sum(v["wall_s"] for v in receipts), rel_tol=1e-12, abs_tol=1e-9)
                   and len({(v["session_id"], v["native_request_id"]) for v in receipts}) == len(receipts)
                   and costs["within_ceiling"] is True, "Retained native cost mismatch")
     trial.write_new(root / "replay.json", {"source": identity, "plan_sha256": PLAN_SHA256,

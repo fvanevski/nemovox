@@ -215,6 +215,7 @@ def test_zero_repair_budget_does_not_invoke_model_for_repair(tmp_path):
     result = m.evaluate_case(case, m.ReceiptStore(tmp_path, model), 0)
     assert result["repair"]["eligible"] and not result["repair"]["attempted"]
     assert result["repair"]["status"] == "budget_deferred" and len(calls) == 6
+    assert result["repair"]["diagnostic_selected"] == result["primary"]
 
 
 def test_cosmetic_duplicate_not_a_new_repair_and_wrong_script_not_admitted():
