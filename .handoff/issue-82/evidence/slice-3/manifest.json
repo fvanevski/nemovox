@@ -1,0 +1,16 @@
+{
+  "files": {
+    "checks.json": {
+      "bytes": 7804,
+      "sha256": "411969637daddb3ac84de684b9800eca90f4aa17f4a92a5ba006e1931b69c471"
+    },
+    "friction.yaml": {
+      "bytes": 928,
+      "sha256": "738bb740be2af844719618d5ef8e3e3c91bdf609414c95e2adadb66801c39330"
+    },
+    "summary.json": {
+      "bytes": 12548,
+      "sha256": "a5a22c3c324e7db62efb599f8943d7046295c43311e4a6b0fd3ae0b179a94fac"
+    }
+  }
+}

@@ -1,0 +1,203 @@
+{
+  "checks": {
+    "archive-negative-control": {
+      "command_sha256": "8e5e9ee3490c6f9e285d36218168b437a0a17f9ffb2b8093b9dcf0ca93b1421e",
+      "exit": 1,
+      "expected_exit": 1,
+      "log_bytes": 369,
+      "log_sha256": "9064a1a7aca8f6cc6980de61e511903cf2bfd4f55634053c0bbfc550267d14c7"
+    },
+    "archive-positive-control": {
+      "command_sha256": "84255fea22c1a2968553d633a67e7e9c6a27ced7708cc4920752135e7b27bb5e",
+      "exit": 0,
+      "log_bytes": 273,
+      "log_sha256": "881218d65c2de318d347e91892bde06829fcec676c6b2e6428519eff9b7948e2"
+    },
+    "archive-privacy-screen": {
+      "command_sha256": "27a4e264065e9cdf98d7d5ba1706ef0fd7557d3dec297283884381ba3b6869b8",
+      "exit": 0,
+      "log_bytes": 46,
+      "log_sha256": "5aad9fb34359c402be54344b1ea8b05bce555693b7e48e34e8df52444fa05aba"
+    },
+    "campaign": {
+      "command_sha256": "598e3f770adc47f93caf6f12287c0cf867d801d515ade97399b0014b212a0f55",
+      "exit": 0,
+      "log_bytes": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compile": {
+      "command_sha256": "9cb3abbc6c3c54ece7159067f15613167227fae33fa6d5aa6d1c7b92ed548092",
+      "exit": 0,
+      "log_bytes": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "final-integrity": {
+      "command_sha256": "d8fca31b3a370314894931fe52506ccb616326b7cd9d4f3e8bfd7b4ab458930c",
+      "exit": 0,
+      "log_bytes": 273,
+      "log_sha256": "bd2ffa79f99e87ecfe3bbd99cfd9e4009ce225da20581d222deb5d7768150445"
+    },
+    "focused": {
+      "command_sha256": "3d3ed2b856cf50a99cab558225856086478b7e47564a125296416be21b8a3e14",
+      "deselected": 0,
+      "errors": 0,
+      "exit": 0,
+      "failed": 0,
+      "log_bytes": 1068,
+      "log_sha256": "7dd68ca4499b0d9b8cd9fbdaa49b4cb2e1c8f184a19f6843d93e08e603cb68d5",
+      "passed": 322,
+      "skipped": 0,
+      "warnings": 1,
+      "xfailed": 0,
+      "xpassed": 0
+    },
+    "frontend-base-readback": {
+      "command_sha256": "e9f901e50b0d6314db6b85b2c16e900b3d414ff03d9129f5eb52649957c640c5",
+      "exit": 0,
+      "log_bytes": 3770,
+      "log_sha256": "d96fdfb1b4f2248aec5f2883a9f5e77457dd51083baf0bc6fcc4be23bf5a1d5c"
+    },
+    "frontend-unchanged": {
+      "command_sha256": "017e0b2225269a9a09154920d19b58cca53763fbdcf465a6afcdb64582282b5c",
+      "exit": 0,
+      "log_bytes": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "frozen-plan": {
+      "command_sha256": "dcf42997cb66107fa457945df6da12d476e18dd44c716036f105096d37790e45",
+      "exit": 0,
+      "log_bytes": 606,
+      "log_sha256": "1214010c493e4297423be29d225e5b69b68f9b1c425b6eaafbf6150994c15cbd"
+    },
+    "gpu-after": {
+      "command_sha256": "abbff5c5ef54eb35ae98d8457e9c6bbc0d85d1a5000c65c1ee80c2c83152176a",
+      "exit": 0,
+      "log_bytes": 15,
+      "log_sha256": "e463852d28d636aaa94c6a914a5c1087215e38bc20725ccbb758dc9ee13bb5f2"
+    },
+    "gpu-before": {
+      "command_sha256": "abbff5c5ef54eb35ae98d8457e9c6bbc0d85d1a5000c65c1ee80c2c83152176a",
+      "exit": 0,
+      "log_bytes": 15,
+      "log_sha256": "46abe62005a1a69b35dcfaaba5d8c09b5433de2e35e4eee737010f1e2fc608f6"
+    },
+    "gpu-during": {
+      "command_sha256": "abbff5c5ef54eb35ae98d8457e9c6bbc0d85d1a5000c65c1ee80c2c83152176a",
+      "exit": 0,
+      "log_bytes": 15,
+      "log_sha256": "3557a953a42f1c50d16d2a586455f7a825670f81281a72c470dad509f7def512"
+    },
+    "harness-process": {
+      "command_sha256": "b03fbffb7900d6da12e356fa5fe6f3b800ecff173962f46396b9e53e442e88c3",
+      "exit": 0,
+      "log_bytes": 57,
+      "log_sha256": "d0aee4e19d99639998000f14e95d4b4f4b24a982f87ec822862e4f60295d8611"
+    },
+    "import-primary": {
+      "command_sha256": "abccffcace5e4f7c14ec0b38455db11c315ab9f2c4ff2c83cbfbfcd398351eb6",
+      "exit": 0,
+      "log_bytes": 85,
+      "log_sha256": "1041401018cc09173d1ba71983bef350c57002d69f645135f1e0ff64cd976c47"
+    },
+    "import-studio": {
+      "command_sha256": "1c8999970ccb86290f74d8018c53ec61acebab9e97edc328fde06e224e444f04",
+      "exit": 0,
+      "log_bytes": 85,
+      "log_sha256": "1041401018cc09173d1ba71983bef350c57002d69f645135f1e0ff64cd976c47"
+    },
+    "invalid-terminal-inventory": {
+      "command_sha256": "81c9042ff15409b56d05d04e917d226ed93e9788ebd0939494f166c8bc8d24c9",
+      "exit": 0,
+      "log_bytes": 239,
+      "log_sha256": "e9ef2592992dac5202599acadb750fa1f0deb14d46cbfc691c8ed14d80210462"
+    },
+    "native-audit": {
+      "command_sha256": "b43093eb6044786d0a8f4483c64939039676166da424840913276af3557b2184",
+      "exit": 0,
+      "log_bytes": 3825,
+      "log_sha256": "fc51b5991bf3f0134096349c7ae5480ca8ca08af9727c082ed13adc538b768e5"
+    },
+    "primary-full": {
+      "command_sha256": "ea0b913201a3baadf3319d2baddf1839f96c2463623bc04477e0eb8670726b4d",
+      "deselected": 0,
+      "errors": 0,
+      "exit": 0,
+      "failed": 0,
+      "log_bytes": 1950,
+      "log_sha256": "c102b327846509f1ea09f7c5e1cf491594505871da75914fcd385be057382405",
+      "passed": 1093,
+      "skipped": 0,
+      "warnings": 1,
+      "xfailed": 0,
+      "xpassed": 0
+    },
+    "primary-version": {
+      "command_sha256": "ac28e9b59e9f474bfca4161dd4d1202cfb4433263747a0da91ec6dc8f15b12d1",
+      "exit": 0,
+      "log_bytes": 15,
+      "log_sha256": "322f765b04793d55160c8788550761630087e4847a77ed7a1090d79791f73c3b"
+    },
+    "registry-preflight": {
+      "command_sha256": "f4054ed47e650386bc096644f628dbf70c876a4a9090a846926e820525429ec8",
+      "exit": 0,
+      "log_bytes": 237,
+      "log_sha256": "ee34544216ee056436a72ad3683bf2e875a57b312156118694c21a89396d73cc"
+    },
+    "replay": {
+      "command_sha256": "8f7b1b0e4deb11eaf10bcecd28780f9fa4079890ab0682147756bc72949b2b0d",
+      "exit": 0,
+      "log_bytes": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "replay-inventory": {
+      "command_sha256": "f18fac8bc5dc19d745592017f84cf342bae1c2d01ca51e67902c2ed69ffdcd87",
+      "exit": 0,
+      "log_bytes": 53,
+      "log_sha256": "af98f5cb89b330e3ff10922bd70253f02e7d0c0536b53ea9820a32427a87557f"
+    },
+    "studio-full": {
+      "command_sha256": "a8cf50a7aa413e919ada81d2751c819d2ca210079b1eea2f248d656ec952670c",
+      "deselected": 0,
+      "errors": 0,
+      "exit": 0,
+      "failed": 0,
+      "log_bytes": 1302,
+      "log_sha256": "700ae6a831324c416ff4a91d91fe7dc247cec60886b72764202578553a6ad748",
+      "passed": 1093,
+      "skipped": 0,
+      "warnings": 0,
+      "xfailed": 0,
+      "xpassed": 0
+    },
+    "studio-version": {
+      "command_sha256": "6d4aa5af49c33d1e459f7e62d2940586d13de7df106c394ee8a459cc1f84c632",
+      "exit": 0,
+      "log_bytes": 15,
+      "log_sha256": "322f765b04793d55160c8788550761630087e4847a77ed7a1090d79791f73c3b"
+    },
+    "verify-profile": {
+      "command_sha256": "3f667a89355e08f79d80baec4e159c0cd7feba03ce41f67d8387c0dbb85d34d8",
+      "exit": 0,
+      "log_bytes": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "whitespace": {
+      "command_sha256": "30a6afbaf68149052d32a3c0b3918e086b32969c0b9b857952f11dea637c0bb8",
+      "exit": 0,
+      "log_bytes": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "executed_commit": "f5ab2989fca4f175863acf9ff77fc7936c84b958",
+  "executed_tree": "7d7d43d1a7c4112cd633cc309e66992c6eb9cd60",
+  "frontend_reused": {
+    "commit": "70e8387c740d637087a8520e2104c2af38210986",
+    "job_conclusion": "success",
+    "url": "https://github.com/fvanevski/nemovox/actions/runs/48624359705"
+  },
+  "harness": "Codex CLI 0.177.1",
+  "primary_python": "Python 3.13.15",
+  "rtk": "1.3.0",
+  "studio_python": "Python 3.13.15",
+  "trusted_exact_candidate_verify_observed": false
+}

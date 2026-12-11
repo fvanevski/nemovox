@@ -1,0 +1,17 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: "Exact-head full CPU test profile in both admitted interpreters"
+      requested_shape: '"$PY" -m pytest -q and "$STUDIO_PY" -m pytest -q'
+      effective_shape: '"$PY" -m pytest -m "not gpu" -q and "$STUDIO_PY" -m pytest -m "not gpu" -q'
+      rewrite_provenance: "none"
+      event_kind: "guard_annotation"
+      execution_effect: "executed_succeeded"
+      correction_or_annotation: "Applied the previously qualified CPU-only marker as permitted by T2. Both full suites passed 1093 tests with zero skips and zero deselections."
+      replacement_shape: '"$PY" -m pytest -m "not gpu" -q and "$STUDIO_PY" -m pytest -m "not gpu" -q'
+      recipe_reference: "T2 repository-native CPU profile"
+      resource_reference: "AGENTS.md"
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "yes"
