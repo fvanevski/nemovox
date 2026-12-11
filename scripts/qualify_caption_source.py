@@ -98,8 +98,8 @@ def freeze(plan_path, archive, registry, root):
         require(sha(media)==x["media_sha256"],"Original media hash mismatch")
         duration=probe_media(media,audio_stream_index=x["audio_stream"]).duration_s
         require(0<duration<=LIMITS["max_media_duration_s"],"Media duration ceiling")
-        require(x["language"] in ("zh","ja","fr","ko","de","es","it","ru","pt","nl","ar","hi")
-                or bool(x["language"]),"Explicit actual spoken language required")
+        from nvidia_transcribe.specialist_translation import direction
+        direction(x["language"],"en")
         require(x.get("lineage")=="original_recording" and bool(x.get("selection_reason")),
                 "Natural original and prospective selection reason required")
         require(x["parent_media_sha256"]==x["media_sha256"],"Derived input not admitted")
@@ -118,7 +118,7 @@ def freeze(plan_path, archive, registry, root):
     resources=load_model_resources(registry)
     bindings={role:resources.resolve(role).fingerprint() for role in
               ("asr","translation_review","visual_inspection","primary_translation","fallback_translation",
-               "speech_activity","source_overlap","source_challenger") if role in resources.roles}
+               "speech_activity","source_overlap","source_challenger","source_voice") if role in resources.roles}
     from nvidia_transcribe.source_recovery_runtime import REQUIRED_ROLES
     require(all(r in bindings or r=="source_voice" and r in resources.roles for r in REQUIRED_ROLES),
             "Configured source-recovery resources required")
@@ -152,8 +152,8 @@ def child(argv):
     frozen=read(os.environ["NEMOVOX_81_FROZEN"])
     expected_registry=Path(os.environ["NEMOVOX_MODEL_RESOURCES"])
     require(sha(expected_registry)==frozen["registry_sha256"],"Registry changed")
-    meter=read(path) if path.exists() else {"started":time.time(),"attempts":[],"moss_crops":[]}
-    require(not any(x["state"]=="unknown" for x in meter["attempts"]+meter["moss_crops"]),
+    meter=read(path) if path.exists() else {"started":time.time(),"attempts":[],"moss_crops":[],"mt_batches":[]}
+    require(not any(x["state"]=="unknown" for x in meter["attempts"]+meter["moss_crops"]+meter.get("mt_batches",[])),
             "Unknown attempt; no automatic replay")
     def admission():
         if (time.time()-meter["started"]>=LIMITS["elapsed_admission_s_per_arm"]
@@ -206,6 +206,18 @@ def child(argv):
     cli.process_moss_media=checked_moss
     if hasattr(pipeline,"process_moss_media"):
         pipeline.process_moss_media=checked_moss
+    from nvidia_transcribe import specialist_translation as specialist
+    original_mt=specialist.run_mt
+    def checked_mt(resource,items,lifecycle):
+        admission()
+        if len(meter["mt_batches"])>=2 or len(items)>2*(LIMITS["max_native_rows"]+12)+12:
+            raise ResourceLifecycleError("qualification_specialist_budget")
+        entry={"adapter":resource.adapter,"requests":len(items),"state":"unknown"}
+        meter["mt_batches"].append(entry);save(path,meter)
+        result=original_mt(resource,items,lifecycle)
+        entry.update(state="terminal",batch=result[1]);save(path,meter)
+        return result
+    specialist.run_mt=checked_mt
     save(path,meter)
     # argv is the ordinary CLI argv; Studio invokes the same executable path.
     return cli.main(argv)
@@ -297,15 +309,35 @@ def verify_output(out,native,mode,arm):
     delivery=render_inventory(translated,meta,media_files,contract_sha256=sha(cp))
     require(all(media_files.values()),"Missing physical delivery")
     meter=read(arm/"meter.json")
-    require(not any(x["state"]!="terminal" for x in meter["attempts"]+meter["moss_crops"]),
+    require(not any(x["state"]!="terminal" for x in meter["attempts"]+meter["moss_crops"]+meter.get("mt_batches",[])),
             "Unknown attempt at terminal")
     costs=[x["receipt"] for x in meter["attempts"]]
     save(arm/"result.json",{"output":str(out),"mode":mode,"translated_sha256":sha(cp),
         "delivery":delivery,"native_attempts":len(costs),"native_wall_s":sum(x["wall_s"] for x in costs),
         "native_work_tokens":sum(x["uncached_prompt_tokens"]+x["output_tokens"] for x in costs),
-        "supplementary_moss":meter["moss_crops"],"decisions":source["decisions"],
+        "supplementary_moss":meter["moss_crops"],"mt_batches":meter.get("mt_batches",[]),"decisions":source["decisions"],
         "caption":(translated.get("source_quality") or {}).get("caption_evidence"),
         "total_wall_time_s":meta["total_wall_time_s"]})
+
+
+def pair(specimen,role):
+    arms={m:read(specimen/m/"result.json") for m in ("auto","multimodal")}
+    order=("multimodal","auto") if role=="novel_caption" else ("auto","multimodal")
+    docs={m:read(Path(arms[m]["output"])/"translated.contract.json") for m in arms}
+    def project(row):
+        return {k:row.get(k) for k in ("id","source_text","speaker_id","source_start","source_end",
+             "machine_translated_text","translated_text","translation_status")}
+    a,b=(docs[m] for m in order)
+    native=a["source_interpretation"]["native_utterances"]
+    by={label:{r["id"]:project(r) for r in d["utterances"]} for label,d in (("A",a),("B",b))}
+    ids=list(dict.fromkeys([r["id"] for r in native]+list(by["A"])+list(by["B"])))
+    save(specimen/"paired-assessment.json",{"role":role,"native":[project(r) for r in native],
+         "pairs":[{"id":uid,"A":by["A"].get(uid),"B":by["B"].get(uid)} for uid in ids]})
+    save(specimen/"arm-key.json",{"A":order[0],"B":order[1]})
+    save(specimen/"cost-comparison.json",{
+        key:{"baseline":arms["auto"][key],"intervention":arms["multimodal"][key],
+             "delta":arms["multimodal"][key]-arms["auto"][key]}
+        for key in ("native_attempts","native_wall_s","native_work_tokens","total_wall_time_s")})
 
 
 def campaign(plan,archive,registry,root):
@@ -356,6 +388,7 @@ def campaign(plan,archive,registry,root):
                 verify_output(out,native,mode,arm)
                 status[role][mode]="COMPLETE_PENDING_CENTRAL_ADJUDICATION"
                 save(root/"status.json",status)
+            pair(specimen,role)
     except BaseException as exc:
         status["terminal_error"]={"type":type(exc).__name__,"detail":str(exc),"no_replay":True}
         raise

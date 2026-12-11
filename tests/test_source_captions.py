@@ -135,3 +135,49 @@ def test_cli_studio_opt_in_does_not_change_default():
     assert build_parser().parse_args(["generate-subtitles","--output-dir","x","--source-quality","multimodal"]).source_quality=="multimodal"
     assert Options().source_quality=="auto"
     assert Options(source_quality="multimodal").source_quality=="multimodal"
+
+
+def test_acquisition_resume_failed_and_unknown(tmp_path,monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from nvidia_transcribe import resource_lifecycle as life, review_evidence, moss_recording
+    media=tmp_path/"clip"
+    media.write_bytes(b"synthetic")
+    n=native(source={"path":str(media),"content_sha256":c.file_sha(media),"selected_audio_stream":0})
+    monkeypatch.setattr(moss_recording,"validate_moss_contract",lambda *a,**kw:None)
+    monkeypatch.setattr(c,"visual_stream_index",lambda path:0)
+    calls=[]
+    class Client:
+        execution_fingerprint="r"
+        def bind_native_attempt_journal(self,path): pass
+    @contextmanager
+    def managed(*args,**kw):
+        yield Client()
+    monkeypatch.setattr(life,"managed_text_client",managed)
+    class Provider:
+        def __init__(self,**kw):
+            self.identity={"media_sha256":n["source"]["content_sha256"],"source_language":"zh","visual_resource":"r"}
+        def inspect_caption_window(self,w):
+            calls.append(w)
+            raise ValueError("Known invalid response")
+    monkeypatch.setattr(review_evidence,"ReviewEvidenceProvider",Provider)
+    r=SimpleNamespace(adapter="ninfer_qwen4",fingerprint=lambda:"resource")
+    kw={"media_path":media,"resources":{"translation_review":r},"lifecycle":object(),"output_dir":tmp_path/"job"}
+    d=c.acquire(n,{"investigation_nominations":[]},**kw)
+    assert len(calls)<=4 and calls
+    assert not d["body"]["projection"]["candidates"]
+    assert all(x["observation"]["status"] in ("acquisition_failed","deferred_no_positive_caption") for x in d["body"]["records"])
+    count=len(calls)
+    assert c.acquire(n,{"investigation_nominations":[]},**kw)==d
+    assert len(calls)==count
+    def unknown(self,w):
+        raise life.ResourceLifecycleError("ninfer_native_attempt_unverified")
+    monkeypatch.setattr(Provider,"inspect_caption_window",unknown)
+    kw["output_dir"]=tmp_path/"unknown"
+    with pytest.raises(life.ResourceLifecycleError):
+        c.acquire(n,{},**kw)
+    with pytest.raises(ValueError,match="Unresolved source-caption"):
+        c.acquire(n,{},**kw)
+    monkeypatch.setattr(c,"visual_stream_index",lambda path:None)
+    kw["output_dir"]=tmp_path/"audio"
+    assert c.acquire(n,{},**kw)["body"]["status"]=="no_video"
