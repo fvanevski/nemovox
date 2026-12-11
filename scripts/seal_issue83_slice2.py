@@ -32,7 +32,8 @@ def seal(root,archive,commit,tree,receipt):
     require(not archive.resolve().is_relative_to(root.resolve()),"Archive cannot be payload")
     files=regular_files(root)
     require(files and sum(p.stat().st_size for p in files)<=MAX_PAYLOAD,"Private payload ceiling")
-    rows=[{"path":p.relative_to(root).as_posix(),"bytes":p.stat().st_size,"sha256":file_sha(p)}
+    rows=[{"path":p.relative_to(root).as_posix(),"bytes":p.stat().st_size,"sha256":file_sha(p),
+           "criterion":p.relative_to(root).parts[0],"executing_identity":commit}
           for p in files]
     manifest=root/"manifest.json"
     write(manifest,{"schema":"nemovox-issue83-slice2-private-manifest/v1","tested_source_sha":commit,

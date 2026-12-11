@@ -192,6 +192,9 @@ def main():
             ref=COMPARATORS.get(label)
             if ref in arms:
                 contrasts.append({"control":ref,"candidate":label,**compare(arms[ref],arms[label])})
+        for ref in ("A1","A2"):
+            if ref in arms and "A3" in arms:
+                contrasts.append({"control":ref,"candidate":"A3",**compare(arms[ref],arms["A3"])})
         prior_match=None
         if c["cohort"]=="exposed" and "formats" in arms.get("A3",{}):
             old=folder.parent/"slice1-reference"/"first"
