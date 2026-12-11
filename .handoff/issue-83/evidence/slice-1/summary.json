@@ -1,0 +1,147 @@
+{
+  "schema": "nemovox-issue83-slice1-summary/v1",
+  "disposition": "PARTIAL_BLOCKED_NATURAL",
+  "issue": 83,
+  "governing_roadmap": 80,
+  "original_execution_sha": "006683eee35b0394460608e0b92f29c33b259df4",
+  "tested_source_sha": "4295845360f7806a6745ab4ca3d7992a7e9d9de7",
+  "tested_tree": "adc0121364ea3e2f734a6c2e11de189552fb285d",
+  "base_sha": "70e8387c740d637087a8520e2104c2af38210986",
+  "base_tree": "658e2397d9a61be8e60013967402288d30fcbd41",
+  "producer_blob": "0e3c8053ea353d0d185a5622a99d8aeabaa78651",
+  "private_archive": {
+    "sha256": "dd51a65f067e665e9b8cc5cb9bacd4181a492b6fa35b57c4edbf9347d59f5f28",
+    "bytes": 2379732,
+    "manifest_sha256": "ac93d8d91d259b43808ac4f87b39dae941732b23f5a545a64817b507bfd04756",
+    "manifest_payload_count": 312,
+    "readback": "PASS",
+    "mode": "0600"
+  },
+  "counts": {
+    "completed_repaired_head_arms": 10,
+    "original_reconciliation_failures": 10,
+    "physical_formats_per_arm": 2,
+    "same_bytes_as_pre_repair": 40,
+    "independent_natural_pairs": 0
+  },
+  "observed_by_cohort_control_then_candidate": {
+    "authored": {
+      "pairs": 2,
+      "by_format": {
+        "ass": {
+          "above_warning": [
+            1,
+            0
+          ],
+          "weak_line_breaks": [
+            3,
+            1
+          ],
+          "weak_same_owner_breaks": [
+            0,
+            0
+          ],
+          "largest_p95_increase_cps": 0.0,
+          "new_severe_owners": 0
+        },
+        "srt": {
+          "above_warning": [
+            1,
+            0
+          ],
+          "weak_line_breaks": [
+            3,
+            1
+          ],
+          "weak_same_owner_breaks": [
+            0,
+            0
+          ],
+          "largest_p95_increase_cps": 0.0,
+          "new_severe_owners": 0
+        }
+      }
+    },
+    "exposed": {
+      "pairs": 3,
+      "by_format": {
+        "ass": {
+          "above_warning": [
+            47,
+            45
+          ],
+          "weak_line_breaks": [
+            20,
+            2
+          ],
+          "weak_same_owner_breaks": [
+            9,
+            0
+          ],
+          "largest_p95_increase_cps": 0.759809,
+          "new_severe_owners": 0
+        },
+        "srt": {
+          "above_warning": [
+            53,
+            51
+          ],
+          "weak_line_breaks": [
+            20,
+            2
+          ],
+          "weak_same_owner_breaks": [
+            9,
+            0
+          ],
+          "largest_p95_increase_cps": 0.518257,
+          "new_severe_owners": 0
+        }
+      }
+    }
+  },
+  "physical": {
+    "new_omitted_owners": 0,
+    "duplicate_or_reordered_owners": 0,
+    "new_unrenderable_or_overflowed_owners": 0,
+    "first_onset_order_reversals": 0,
+    "measured_ass_box_collisions": 0,
+    "caption_placement_conflicts": 0
+  },
+  "cost": {
+    "all_pairs_within_bound": true,
+    "inference_calls": 0,
+    "model_acquisitions": 0,
+    "two_render_seconds_control_range": [
+      0.039294,
+      0.158206
+    ],
+    "two_render_seconds_candidate_range": [
+      0.041644,
+      0.160835
+    ],
+    "shell_seconds_control_range": [
+      0.203,
+      0.396
+    ],
+    "shell_seconds_candidate_range": [
+      0.205,
+      0.389
+    ]
+  },
+  "runtime": {
+    "primary_python": "3.13.15",
+    "studio_python": "3.13.15",
+    "ffmpeg": "N-129780-ge482e5b420",
+    "libass": "0.17.5",
+    "font": "DejaVu Sans",
+    "font_sha256": "6038a160b491e121c1f12c7bccb4a9c8730296e3adc1086a059404ed84b7451c"
+  },
+  "limitations": [
+    "Three natural-source exposed jobs and two authored configurations completed; an earlier producer attempt on the same five pairs failed after emitting bytes. All corresponding physical bytes matched after the mechanical metadata repair.",
+    "All owners physically represented in each paired SRT and ASS. Caption status was unknown for authored fixtures. Exposed cases had sampled candidate regions and no independently verified timed caption interval; zero measured inter-event box collisions and zero caption-placement conflict flags.",
+    "Weak-break counts are a proxy. Source-relative interpretation, material continuity, and phrase adjudication remain Central-owned. Independent natural gain remains blocked.",
+    "Frontend web, package/lock and workflow inputs match accepted main exactly; reuse requires Central adjudication. Trusted CI was blocked by policy.",
+    "Bounded local pairing wall times do not estimate production throughput."
+  ]
+}

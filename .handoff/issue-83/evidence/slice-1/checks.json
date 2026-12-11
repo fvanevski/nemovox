@@ -1,0 +1,72 @@
+{
+  "schema": "nemovox-issue83-slice1-checks/v1",
+  "tested_source_sha": "4295845360f7806a6745ab4ca3d7992a7e9d9de7",
+  "test_gates": {
+    "import-main": {
+      "exit": 0,
+      "status": "PASS"
+    },
+    "import-studio": {
+      "exit": 0,
+      "status": "PASS"
+    },
+    "compile": {
+      "exit": 0,
+      "status": "PASS"
+    },
+    "diff-check": {
+      "exit": 0,
+      "status": "PASS"
+    },
+    "focused-main": {
+      "exit": 0,
+      "status": "PASS",
+      "passed": 111,
+      "warnings": 1
+    },
+    "focused-studio": {
+      "exit": 0,
+      "status": "PASS",
+      "passed": 96,
+      "warnings": 0
+    },
+    "full-main": {
+      "exit": 0,
+      "status": "PASS",
+      "passed": 1048,
+      "warnings": 1
+    },
+    "full-studio": {
+      "exit": 0,
+      "status": "PASS",
+      "passed": 1048,
+      "warnings": 0
+    }
+  },
+  "criteria": {
+    "T1 exact identity": "PASS",
+    "T2 deterministic and affected offline/Studio consumers": "PASS",
+    "T2 unchanged frontend inputs": "PASS",
+    "T2 frontend verification reuse": "OUTSTANDING_CENTRAL_ADJUDICATION",
+    "A physical text, ordered ownership, coverage and deterministic bytes": "PASS",
+    "A observed onset, overlap, placement and clearance screens": "PASS_SCOPE_OF_RETAINED_OBSERVATIONS",
+    "A independent material continuity and source-relative meaning": "PENDING_CENTRAL_REVIEW",
+    "B observed pressure guard and controlled/exposed benefit": "PASS",
+    "B meaningful independent natural gain": "BLOCKED_NATURAL",
+    "C paired wall cost and zero inference": "PASS",
+    "T4 private archive local integrity": "PASS",
+    "T4 private attachment": "PENDING_OPERATOR_ATTACHMENT"
+  },
+  "initial_source_full_cpu_each": 1047,
+  "mechanical_regression": {
+    "red_exit": 1,
+    "green_exit": 0
+  },
+  "ci_authority": "LOCAL_FALLBACK_ACTIONS_BLOCKED_POLICY",
+  "frontend_input_git_identity": {
+    "web_tree": "1e0f591ba1b4d72dac89a6c01c15c2d1035a866a",
+    "workflows_tree": "71b37821c18a8af6ec4444f09afc2f3f584ce0f3",
+    "web_package_blob": "2015e177893271390c1df5e64c52ff89c175913a",
+    "web_package_lock_blob": "fc6b152b5533053c9f16eefff08dc3cd0935f8e3"
+  }
+}

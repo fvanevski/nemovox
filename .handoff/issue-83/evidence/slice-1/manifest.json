@@ -1,0 +1,21 @@
+{
+  "schema": "nemovox-issue83-slice1-public-manifest/v1",
+  "tested_source_sha": "4295845360f7806a6745ab4ca3d7992a7e9d9de7",
+  "payloads": [
+    {
+      "path": "summary.json",
+      "bytes": 4453,
+      "sha256": "34a16f6a8237e8c87f33c8127ff9bb65e163bee5f19468895ef63a76e124abfc"
+    },
+    {
+      "path": "checks.json",
+      "bytes": 2154,
+      "sha256": "9d2ec3a23053eb39a2777db85891b6d6379e8257f937a06e69da6c1ac3562deb"
+    },
+    {
+      "path": "friction.yaml",
+      "bytes": 5463,
+      "sha256": "89885b34eed1ef5b4623e3995b7f39eb6bd542ba8ee78a78b79c6b41f0bbe5a1"
+    }
+  ]
+}
