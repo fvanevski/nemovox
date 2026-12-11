@@ -1,0 +1,22 @@
+{
+  "members": [
+    {
+      "bytes": 24571,
+      "path": "summary.json",
+      "sha256": "6de00474be4cdce8421351c074e342696ad4d7e426dbc8a9159422c46e74b1cb"
+    },
+    {
+      "bytes": 2613,
+      "path": "checks.json",
+      "sha256": "ff34686f21cace027108fc56672665e3dd2840abb75772c2c87a9edb6ede1d3a"
+    },
+    {
+      "bytes": 6907,
+      "path": "friction.yaml",
+      "sha256": "e256733e0b8cdef82f5f955d2e51c01cdaa379d59e35ae6301aa7ff38aef6ac6"
+    }
+  ],
+  "schema": "nemovox-81-slice4-screened/v1",
+  "self_binding": "Git blob and tree bind this manifest.",
+  "visibility": "Screened aggregate evidence"
+}

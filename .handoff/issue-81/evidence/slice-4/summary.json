@@ -1,0 +1,864 @@
+{
+  "arms": {
+    "held-fr-control/multimodal/meter.json": {
+      "advisory_mt_available": 0,
+      "advisory_mt_entries": 0,
+      "canonical_decisions": 0,
+      "ceiling_exceedances": [],
+      "cost": {
+        "application_elapsed_s": 212.288,
+        "cached_prompt_tokens": 1599,
+        "model_thinking_tokens": 8792,
+        "native_wall_s": 28.554533505004656,
+        "native_work_tokens": 55086,
+        "observed_thinking_tokens": 8884,
+        "output_tokens": 12921,
+        "physical_attempts": 8,
+        "specialist_batches": 1,
+        "specialist_requests": 8,
+        "supplementary_moss_count": 1,
+        "supplementary_moss_s": 2.730625,
+        "terminal_native": 8,
+        "thinking_control_tokens": 92,
+        "uncached_prompt_tokens": 42165,
+        "whole_moss": 0
+      },
+      "delivery_verified": true,
+      "early": {
+        "attempts": 4,
+        "wall_s": 10.51948914201057,
+        "work_tokens": 28427
+      },
+      "native_stop_reasons": {
+        "end_turn": 8
+      },
+      "primary_mt_receipts": 8,
+      "projection_kinds": {},
+      "reported_review_elapsed_s": 29.838,
+      "review_changed_rows": 2,
+      "review_status": "completed",
+      "reviewed_rows": 8,
+      "source_recovery_seconds": 2.730625,
+      "source_recovery_windows": 1,
+      "state_counts": {
+        "attempts": {
+          "terminal": 8
+        },
+        "moss_crops": {
+          "terminal": 1
+        },
+        "mt_batches": {
+          "terminal": 1
+        },
+        "whole_moss": {}
+      },
+      "vision_record_statuses": {
+        "deferred_no_positive_caption": 3,
+        "observed": 4
+      },
+      "visual_records_available": true
+    },
+    "held-fr-control/prepare-meter.json": {
+      "ceiling_exceedances": [],
+      "cost": {
+        "cached_prompt_tokens": 0,
+        "model_thinking_tokens": 0,
+        "native_wall_s": 0,
+        "native_work_tokens": 0,
+        "observed_thinking_tokens": 0,
+        "output_tokens": 0,
+        "physical_attempts": 0,
+        "specialist_batches": 0,
+        "specialist_requests": 0,
+        "supplementary_moss_count": 0,
+        "supplementary_moss_s": 0,
+        "terminal_native": 0,
+        "thinking_control_tokens": 0,
+        "uncached_prompt_tokens": 0,
+        "whole_moss": 1
+      },
+      "early": {
+        "attempts": 4,
+        "wall_s": 10.51948914201057,
+        "work_tokens": 28427
+      },
+      "native_stop_reasons": {},
+      "state_counts": {
+        "attempts": {},
+        "moss_crops": {},
+        "mt_batches": {},
+        "whole_moss": {
+          "terminal": 1
+        }
+      }
+    },
+    "held-fr-correct/auto/meter.json": {
+      "advisory_mt_available": 0,
+      "advisory_mt_entries": 0,
+      "canonical_decisions": 0,
+      "ceiling_exceedances": [],
+      "cost": {
+        "application_elapsed_s": 169.451,
+        "cached_prompt_tokens": 0,
+        "model_thinking_tokens": 3072,
+        "native_wall_s": 12.803470148006454,
+        "native_work_tokens": 13562,
+        "observed_thinking_tokens": 3118,
+        "output_tokens": 5792,
+        "physical_attempts": 2,
+        "specialist_batches": 1,
+        "specialist_requests": 8,
+        "supplementary_moss_count": 1,
+        "supplementary_moss_s": 2.730625,
+        "terminal_native": 2,
+        "thinking_control_tokens": 46,
+        "uncached_prompt_tokens": 7770,
+        "whole_moss": 0
+      },
+      "delivery_verified": true,
+      "early": null,
+      "native_stop_reasons": {
+        "end_turn": 2
+      },
+      "primary_mt_receipts": 8,
+      "projection_kinds": {},
+      "reported_review_elapsed_s": 23.052,
+      "review_changed_rows": 1,
+      "review_status": "completed",
+      "reviewed_rows": 8,
+      "source_recovery_seconds": 2.730625,
+      "source_recovery_windows": 1,
+      "state_counts": {
+        "attempts": {
+          "terminal": 2
+        },
+        "moss_crops": {
+          "terminal": 1
+        },
+        "mt_batches": {
+          "terminal": 1
+        },
+        "whole_moss": {}
+      },
+      "vision_record_statuses": {},
+      "visual_records_available": false
+    },
+    "held-fr-correct/multimodal/meter.json": {
+      "advisory_mt_available": 2,
+      "advisory_mt_entries": 2,
+      "canonical_decisions": 0,
+      "ceiling_exceedances": [],
+      "cost": {
+        "application_elapsed_s": 256.782,
+        "cached_prompt_tokens": 3198,
+        "model_thinking_tokens": 11872,
+        "native_wall_s": 39.982958894994226,
+        "native_work_tokens": 94465,
+        "observed_thinking_tokens": 12033,
+        "output_tokens": 18074,
+        "physical_attempts": 11,
+        "specialist_batches": 1,
+        "specialist_requests": 10,
+        "supplementary_moss_count": 3,
+        "supplementary_moss_s": 15.563625,
+        "terminal_native": 11,
+        "thinking_control_tokens": 161,
+        "uncached_prompt_tokens": 76391,
+        "whole_moss": 0
+      },
+      "delivery_verified": true,
+      "early": {
+        "attempts": 7,
+        "wall_s": 19.035650047000672,
+        "work_tokens": 50690
+      },
+      "native_stop_reasons": {
+        "end_turn": 11
+      },
+      "primary_mt_receipts": 8,
+      "projection_kinds": {
+        "lexical_alternative": 2,
+        "represented_or_lead_in": 4
+      },
+      "reported_review_elapsed_s": 32.441,
+      "review_changed_rows": 2,
+      "review_status": "completed",
+      "reviewed_rows": 8,
+      "source_recovery_seconds": 15.563625,
+      "source_recovery_windows": 3,
+      "state_counts": {
+        "attempts": {
+          "terminal": 11
+        },
+        "moss_crops": {
+          "terminal": 3
+        },
+        "mt_batches": {
+          "terminal": 1
+        },
+        "whole_moss": {}
+      },
+      "vision_record_statuses": {
+        "observed": 7
+      },
+      "visual_records_available": true
+    },
+    "held-fr-correct/oracle/meter.json": {
+      "advisory_mt_available": 0,
+      "advisory_mt_entries": 0,
+      "canonical_decisions": 0,
+      "ceiling_exceedances": [],
+      "cost": {
+        "cached_prompt_tokens": 533,
+        "model_thinking_tokens": 1734,
+        "native_wall_s": 5.398569511999085,
+        "native_work_tokens": 14821,
+        "observed_thinking_tokens": 1757,
+        "output_tokens": 2515,
+        "physical_attempts": 2,
+        "specialist_batches": 0,
+        "specialist_requests": 0,
+        "supplementary_moss_count": 1,
+        "supplementary_moss_s": 4.127,
+        "terminal_native": 2,
+        "thinking_control_tokens": 23,
+        "uncached_prompt_tokens": 12306,
+        "whole_moss": 0
+      },
+      "delivery_verified": false,
+      "early": null,
+      "fixed_geometry_receipts": [],
+      "native_stop_reasons": {
+        "end_turn": 2
+      },
+      "primary_mt_receipts": 0,
+      "projection_kinds": {
+        "lexical_alternative": 1,
+        "represented_or_lead_in": 1
+      },
+      "state_counts": {
+        "attempts": {
+          "terminal": 2
+        },
+        "moss_crops": {
+          "terminal": 1
+        },
+        "mt_batches": {},
+        "whole_moss": {}
+      },
+      "test_only_lexical_eligible": false,
+      "vision_record_statuses": {
+        "observed": 2
+      },
+      "visual_records_available": true
+    },
+    "held-fr-correct/prepare-meter.json": {
+      "ceiling_exceedances": [],
+      "cost": {
+        "cached_prompt_tokens": 0,
+        "model_thinking_tokens": 0,
+        "native_wall_s": 0,
+        "native_work_tokens": 0,
+        "observed_thinking_tokens": 0,
+        "output_tokens": 0,
+        "physical_attempts": 0,
+        "specialist_batches": 0,
+        "specialist_requests": 0,
+        "supplementary_moss_count": 0,
+        "supplementary_moss_s": 0,
+        "terminal_native": 0,
+        "thinking_control_tokens": 0,
+        "uncached_prompt_tokens": 0,
+        "whole_moss": 1
+      },
+      "early": {
+        "attempts": 7,
+        "wall_s": 19.035650047000672,
+        "work_tokens": 50690
+      },
+      "native_stop_reasons": {},
+      "state_counts": {
+        "attempts": {},
+        "moss_crops": {},
+        "mt_batches": {},
+        "whole_moss": {
+          "terminal": 1
+        }
+      }
+    },
+    "held-zh-control/multimodal/meter.json": {
+      "advisory_mt_available": 1,
+      "advisory_mt_entries": 1,
+      "canonical_decisions": 0,
+      "ceiling_exceedances": [],
+      "cost": {
+        "application_elapsed_s": 251.191,
+        "cached_prompt_tokens": 3198,
+        "model_thinking_tokens": 12935,
+        "native_wall_s": 42.80464008799754,
+        "native_work_tokens": 91922,
+        "observed_thinking_tokens": 13165,
+        "output_tokens": 19427,
+        "physical_attempts": 11,
+        "specialist_batches": 1,
+        "specialist_requests": 9,
+        "supplementary_moss_count": 3,
+        "supplementary_moss_s": 13.347,
+        "terminal_native": 11,
+        "thinking_control_tokens": 230,
+        "uncached_prompt_tokens": 72495,
+        "whole_moss": 0
+      },
+      "delivery_verified": true,
+      "early": {
+        "attempts": 7,
+        "wall_s": 21.147438624000642,
+        "work_tokens": 51204
+      },
+      "native_stop_reasons": {
+        "end_turn": 11
+      },
+      "primary_mt_receipts": 8,
+      "projection_kinds": {
+        "adjacent_unresolved": 1,
+        "lexical_alternative": 1,
+        "represented_or_lead_in": 2
+      },
+      "reported_review_elapsed_s": 33.696,
+      "review_changed_rows": 2,
+      "review_status": "completed",
+      "reviewed_rows": 8,
+      "source_recovery_seconds": 13.347,
+      "source_recovery_windows": 3,
+      "state_counts": {
+        "attempts": {
+          "terminal": 11
+        },
+        "moss_crops": {
+          "terminal": 3
+        },
+        "mt_batches": {
+          "terminal": 1
+        },
+        "whole_moss": {}
+      },
+      "vision_record_statuses": {
+        "observed": 7
+      },
+      "visual_records_available": true
+    },
+    "held-zh-control/prepare-meter.json": {
+      "ceiling_exceedances": [],
+      "cost": {
+        "cached_prompt_tokens": 0,
+        "model_thinking_tokens": 0,
+        "native_wall_s": 0,
+        "native_work_tokens": 0,
+        "observed_thinking_tokens": 0,
+        "output_tokens": 0,
+        "physical_attempts": 0,
+        "specialist_batches": 0,
+        "specialist_requests": 0,
+        "supplementary_moss_count": 0,
+        "supplementary_moss_s": 0,
+        "terminal_native": 0,
+        "thinking_control_tokens": 0,
+        "uncached_prompt_tokens": 0,
+        "whole_moss": 1
+      },
+      "early": {
+        "attempts": 7,
+        "wall_s": 21.147438624000642,
+        "work_tokens": 51204
+      },
+      "native_stop_reasons": {},
+      "state_counts": {
+        "attempts": {},
+        "moss_crops": {},
+        "mt_batches": {},
+        "whole_moss": {
+          "terminal": 1
+        }
+      }
+    },
+    "held-zh-correct/auto/meter.json": {
+      "advisory_mt_available": 0,
+      "advisory_mt_entries": 0,
+      "canonical_decisions": 0,
+      "ceiling_exceedances": [],
+      "cost": {
+        "application_elapsed_s": 176.817,
+        "cached_prompt_tokens": 0,
+        "model_thinking_tokens": 6144,
+        "native_wall_s": 20.232491328002652,
+        "native_work_tokens": 30595,
+        "observed_thinking_tokens": 6236,
+        "output_tokens": 9583,
+        "physical_attempts": 4,
+        "specialist_batches": 1,
+        "specialist_requests": 8,
+        "supplementary_moss_count": 1,
+        "supplementary_moss_s": 2.68,
+        "terminal_native": 4,
+        "thinking_control_tokens": 92,
+        "uncached_prompt_tokens": 21012,
+        "whole_moss": 0
+      },
+      "delivery_verified": true,
+      "early": null,
+      "native_stop_reasons": {
+        "end_turn": 4
+      },
+      "primary_mt_receipts": 8,
+      "projection_kinds": {},
+      "reported_review_elapsed_s": 32.652,
+      "review_changed_rows": 2,
+      "review_status": "completed",
+      "reviewed_rows": 8,
+      "source_recovery_seconds": 2.68,
+      "source_recovery_windows": 1,
+      "state_counts": {
+        "attempts": {
+          "terminal": 4
+        },
+        "moss_crops": {
+          "terminal": 1
+        },
+        "mt_batches": {
+          "terminal": 1
+        },
+        "whole_moss": {}
+      },
+      "vision_record_statuses": {},
+      "visual_records_available": false
+    },
+    "held-zh-correct/multimodal/meter.json": {
+      "advisory_mt_available": 0,
+      "advisory_mt_entries": 0,
+      "canonical_decisions": 0,
+      "ceiling_exceedances": [],
+      "cost": {
+        "application_elapsed_s": 227.646,
+        "cached_prompt_tokens": 3198,
+        "model_thinking_tokens": 10909,
+        "native_wall_s": 38.807331353993504,
+        "native_work_tokens": 91205,
+        "observed_thinking_tokens": 11093,
+        "output_tokens": 17595,
+        "physical_attempts": 11,
+        "specialist_batches": 1,
+        "specialist_requests": 8,
+        "supplementary_moss_count": 1,
+        "supplementary_moss_s": 2.68,
+        "terminal_native": 11,
+        "thinking_control_tokens": 184,
+        "uncached_prompt_tokens": 73610,
+        "whole_moss": 0
+      },
+      "delivery_verified": true,
+      "early": {
+        "attempts": 7,
+        "wall_s": 21.34572650699556,
+        "work_tokens": 51542
+      },
+      "native_stop_reasons": {
+        "end_turn": 11
+      },
+      "primary_mt_receipts": 8,
+      "projection_kinds": {
+        "represented_or_lead_in": 5
+      },
+      "reported_review_elapsed_s": 29.939,
+      "review_changed_rows": 6,
+      "review_status": "completed",
+      "reviewed_rows": 8,
+      "source_recovery_seconds": 2.68,
+      "source_recovery_windows": 1,
+      "state_counts": {
+        "attempts": {
+          "terminal": 11
+        },
+        "moss_crops": {
+          "terminal": 1
+        },
+        "mt_batches": {
+          "terminal": 1
+        },
+        "whole_moss": {}
+      },
+      "vision_record_statuses": {
+        "observed": 7
+      },
+      "visual_records_available": true
+    },
+    "held-zh-correct/prepare-meter.json": {
+      "ceiling_exceedances": [],
+      "cost": {
+        "cached_prompt_tokens": 0,
+        "model_thinking_tokens": 0,
+        "native_wall_s": 0,
+        "native_work_tokens": 0,
+        "observed_thinking_tokens": 0,
+        "output_tokens": 0,
+        "physical_attempts": 0,
+        "specialist_batches": 0,
+        "specialist_requests": 0,
+        "supplementary_moss_count": 0,
+        "supplementary_moss_s": 0,
+        "terminal_native": 0,
+        "thinking_control_tokens": 0,
+        "uncached_prompt_tokens": 0,
+        "whole_moss": 1
+      },
+      "early": {
+        "attempts": 7,
+        "wall_s": 21.34572650699556,
+        "work_tokens": 51542
+      },
+      "native_stop_reasons": {},
+      "state_counts": {
+        "attempts": {},
+        "moss_crops": {},
+        "mt_batches": {},
+        "whole_moss": {
+          "terminal": 1
+        }
+      }
+    }
+  },
+  "campaign": {
+    "blinded_allocation_pairs": 2,
+    "completed_arms": 6,
+    "completed_oracles": 0,
+    "elapsed_s": 1439,
+    "exit_code": 1,
+    "historical_model_replay": false,
+    "natural": "unavailable",
+    "planned_arms": 6,
+    "planned_oracles": 2,
+    "producer_status": "PARTIAL_BLOCKED",
+    "review_stages_complete": true,
+    "synthetic_execution_complete": false,
+    "terminal_error_type": "ValueError"
+  },
+  "corpus": {
+    "duration_s_per_variant": 48,
+    "eight_media_hashes_bound": true,
+    "independent_intelligibility": "UNAVAILABLE",
+    "paired_decoded_pcm_matches": 4,
+    "rendered_glyphs": "VISUALLY_INSPECTED",
+    "scenes": 4,
+    "variants": 8
+  },
+  "criteria": {
+    "C1_exact_head_verify": "PASS",
+    "C2_retained_provenance_and_corpus": "PASS_WITH_INDEPENDENT_LISTENING_UNAVAILABLE",
+    "C3_sampling_literal_readability_and_eligibility": "OBSERVED_PENDING_CENTRAL",
+    "C4_acoustic_recovery_and_canonical_admission": "PARTIAL_ORACLE_VALIDATOR_BLOCKED",
+    "C5_advisory_mt_and_final_selection": "OBSERVED_PENDING_CENTRAL",
+    "C6_cli_studio_delivery": "PASS_SYNTHETIC",
+    "C7_physical_cost_and_restoration": "PASS_COMPLETED_SYNTHETIC_ROUTES",
+    "C8_independent_natural_corroboration": "PARTIAL_BLOCKED_NATURAL"
+  },
+  "criterion_mapping": "C1 through C8 label the evidence boundaries in this handoff. No separately numbered rubric was supplied.",
+  "fixed_geometry": {
+    "fixed_geometries_observed": [
+      0,
+      4
+    ],
+    "literal_co_recognition": [
+      0,
+      0
+    ],
+    "test_only_caption_admission_given_co_recognition": [
+      0,
+      0
+    ],
+    "test_only_ordinary_admission_given_co_recognition": [
+      0,
+      0
+    ]
+  },
+  "harness": "Codex CLI 0.176.0, build",
+  "hypothesis_observations": {
+    "acoustic_geometry_and_positive_admission": {
+      "fixed_geometries_observed": [
+        0,
+        4
+      ],
+      "literal_co_recognition": [
+        0,
+        0
+      ],
+      "test_only_caption_admission_given_co_recognition": [
+        0,
+        0
+      ],
+      "test_only_ordinary_admission_given_co_recognition": [
+        0,
+        0
+      ]
+    },
+    "bounded_routing": [
+      22,
+      24
+    ],
+    "independent_natural": "unavailable",
+    "integrated_delivery": [
+      6,
+      6
+    ],
+    "literal_reading_given_frame_coverage": [
+      22,
+      22
+    ],
+    "specialist_advisory_receipt_availability": [
+      3,
+      3
+    ],
+    "typed_eligibility": {
+      "contradictory_dialogue": {
+        "advisory_mt": 1,
+        "frozen": 1,
+        "literal_match": 1,
+        "projected": 1,
+        "sampled": 1
+      },
+      "deliberate_fragment": {
+        "advisory_mt": 1,
+        "frozen": 3,
+        "literal_match": 3,
+        "projected": 2,
+        "sampled": 3
+      },
+      "dialogue": {
+        "advisory_mt": 1,
+        "frozen": 14,
+        "literal_match": 12,
+        "projected": 11,
+        "sampled": 12
+      },
+      "displaced_dialogue": {
+        "advisory_mt": 0,
+        "frozen": 1,
+        "literal_match": 1,
+        "projected": 1,
+        "sampled": 1
+      },
+      "non_dialogue": {
+        "advisory_mt": 0,
+        "frozen": 5,
+        "literal_match": 5,
+        "projected": 0,
+        "sampled": 5
+      }
+    }
+  },
+  "issue": 81,
+  "measurement_limitations": [
+    "Raw numerators and denominators describe the frozen synthetic cohort. Central owns material assessment.",
+    "Request and response hashes are retained. Successful full native wire requests and responses were not emitted as raw JSON by the runtime.",
+    "Native log row copy coverage is measured separately from the actual terminal receipt count.",
+    "Stage elapsed values use application fields where emitted. Monitor observations and retained artifact timestamps provide lower bounds elsewhere."
+  ],
+  "native_log_coverage": {
+    "copied_native_start_and_done_both_hash_bound": 47,
+    "terminal_receipts": 49
+  },
+  "oracle_stop": {
+    "additional_inference": false,
+    "boundary": "French context oracle supplementary MOSS contract validation",
+    "candidate_location": "scripts/qualify_caption_controlled.py:346",
+    "completely_validated_oracle_pair_crops": 0,
+    "correct_contract_kind_offline_readback": true,
+    "fixed_crops_physically_inferred": 1,
+    "later_oracle_stages": "unexecuted",
+    "moss_literal_matches_fixture_reaction": false,
+    "original_error_reproduced_offline": "Primary and supplementary MOSS contracts are not interchangeable",
+    "original_moss_rows": 1,
+    "planned_fixed_crops": 4,
+    "producer_used_primary_default": true,
+    "raw_independent_response_digest_verified": true,
+    "recovery_or_lexical_admission": "unexecuted"
+  },
+  "physical_campaign_limits": {
+    "acoustic_recovery_seconds_per_arm": 180,
+    "acoustic_recovery_windows_per_arm": 12,
+    "campaign_admission_s": 14400,
+    "elapsed_admission_s_per_arm": 1800,
+    "fresh_full_asr": 5,
+    "max_arms": 6,
+    "max_media_duration_s": 90,
+    "max_native_rows": 90,
+    "native_attempts_per_arm": 80,
+    "native_wall_s_per_arm": 600,
+    "native_work_tokens_per_arm": 1000000,
+    "supplementary_moss_per_arm": 24,
+    "supplementary_seconds_per_arm": 360
+  },
+  "private_evidence": {
+    "archive_bytes": 1567780,
+    "archive_sha256": "114b18d7d7f9becb5fb3cd35e278a44741748856abf53de4bccfed50cc154d5d",
+    "excluded_media": 23,
+    "manifest_sha256": "8bfa298cf89e2226e370c1c2b694f7b50042597df419b66b6b588b54f85096d8",
+    "verified_payloads": 469
+  },
+  "qualification": {
+    "component": "OBSERVATIONS_PENDING_CENTRAL",
+    "integrated_semantics": "PENDING_CENTRAL_INDEPENDENT_NATURAL_BLOCKED",
+    "operational": "PASS_SYNTHETIC_SCOPED"
+  },
+  "restoration": {
+    "owned_lifecycle_restored": true,
+    "post_free_mib": 30506,
+    "post_used_mib": 1622,
+    "pre_and_post_selected_port_absent": true,
+    "pre_free_mib": 30140,
+    "pre_used_mib": 1987,
+    "selected_journal_absent_pre_and_post": true,
+    "studio_identity_preserved": true
+  },
+  "role": "build",
+  "scoped_operational_boundary": "Completed isolated CLI and Studio arms. The separate oracle diagnostic terminated early.",
+  "source": {
+    "accepted_main": "70e8387c740d637087a8520e2104c2af38210986",
+    "candidate": "9f6662d3ce27f9e223867cefdca2a3a18bc1afad",
+    "predecessor": "f3f203e6af942b95810947389def24d710c2adac",
+    "source_repair": false,
+    "tree": "6c3ac0e7bdb9923b29125969e2a1c8c98b5ddb46"
+  },
+  "stage_counters": {
+    "advisory_mt_available": [
+      3,
+      3
+    ],
+    "early_multimodal": {
+      "blank_controls": [
+        {
+          "distinct_frames": 24,
+          "frames_called_source_dialogue": 0,
+          "projected_candidates": 0
+        }
+      ],
+      "literal_match_given_sampled": [
+        22,
+        22
+      ],
+      "literal_matching_rule": "Unicode NFC, case and whitespace folded. Punctuation and characters preserved. Per cue at least one bound sample.",
+      "matching_clear_dialogue_projected": [
+        11,
+        11
+      ],
+      "matching_non_dialogue_withheld": [
+        5,
+        5
+      ],
+      "modality_matches_known_render_given_exact": [
+        19,
+        22
+      ],
+      "opportunity_counts_by_fixture_role": {
+        "contradictory_dialogue": {
+          "advisory_mt": 1,
+          "frozen": 1,
+          "literal_match": 1,
+          "projected": 1,
+          "sampled": 1
+        },
+        "deliberate_fragment": {
+          "advisory_mt": 1,
+          "frozen": 3,
+          "literal_match": 3,
+          "projected": 2,
+          "sampled": 3
+        },
+        "dialogue": {
+          "advisory_mt": 1,
+          "frozen": 14,
+          "literal_match": 12,
+          "projected": 11,
+          "sampled": 12
+        },
+        "displaced_dialogue": {
+          "advisory_mt": 0,
+          "frozen": 1,
+          "literal_match": 1,
+          "projected": 1,
+          "sampled": 1
+        },
+        "non_dialogue": {
+          "advisory_mt": 0,
+          "frozen": 5,
+          "literal_match": 5,
+          "projected": 0,
+          "sampled": 5
+        }
+      },
+      "profiled_cases": 4,
+      "sampling": [
+        22,
+        24
+      ]
+    },
+    "oracle": {
+      "blank_controls": [],
+      "literal_match_given_sampled": [
+        2,
+        2
+      ],
+      "literal_matching_rule": "Unicode NFC, case and whitespace folded. Punctuation and characters preserved. Per cue at least one bound sample.",
+      "matching_clear_dialogue_projected": [
+        2,
+        2
+      ],
+      "matching_non_dialogue_withheld": [
+        0,
+        0
+      ],
+      "modality_matches_known_render_given_exact": [
+        2,
+        2
+      ],
+      "opportunity_counts_by_fixture_role": {
+        "dialogue": {
+          "advisory_mt": 0,
+          "frozen": 2,
+          "literal_match": 2,
+          "projected": 2,
+          "sampled": 2
+        }
+      },
+      "profiled_cases": 1,
+      "sampling": [
+        2,
+        4
+      ]
+    }
+  },
+  "terminal_ceiling_exceedances": {},
+  "terminal_counts": {
+    "attempts_terminal": 49,
+    "moss_crops_terminal": 11,
+    "mt_batches_terminal": 6,
+    "whole_moss_terminal": 4
+  },
+  "totals": {
+    "application_elapsed_s": 1294.175,
+    "cached_prompt_tokens": 11726,
+    "model_thinking_tokens": 55458,
+    "native_wall_s": 188.58399482999812,
+    "native_work_tokens": 391656,
+    "observed_thinking_tokens": 56286,
+    "output_tokens": 85907,
+    "physical_attempts": 49,
+    "specialist_batches": 6,
+    "specialist_requests": 51,
+    "supplementary_moss_count": 11,
+    "supplementary_moss_s": 43.858875,
+    "terminal_native": 49,
+    "thinking_control_tokens": 828,
+    "uncached_prompt_tokens": 305749,
+    "whole_moss": 4
+  },
+  "unsettled_file_count": 0
+}

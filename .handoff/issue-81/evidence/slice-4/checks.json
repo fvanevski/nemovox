@@ -1,0 +1,105 @@
+{
+  "candidate_imports": {
+    "app": true,
+    "studio": true
+  },
+  "exact_head_actions_runs": 0,
+  "frontend_counts": {
+    "files_passed": 6,
+    "tests_passed": 16
+  },
+  "node_npm": [
+    "v26.15.0",
+    "12.2.3"
+  ],
+  "npm_install_note": "npm 12 reported one package postinstall blocked by its current install-script policy. npm ci, tests and build exited 0.",
+  "predecessor_archives": [
+    {
+      "manifest_sha256": "5150d7cbf9f5af17e670663e6638015864791ae94ee97de0671b9e365694efa2",
+      "members_verified": 39,
+      "sha256": "483ffa26fcba679d99af1be669dc0c9252162bd664b1bcbd76245768f8eebc7b"
+    },
+    {
+      "manifest_sha256": "2053cb35f4ed4f23f50a93f13e90c96e739aa82713f850e924368905e41dc318",
+      "members_verified": 522,
+      "sha256": "c067bfede17ab9a3ed0cf469fad709e9edc646801426e5a3cad06939d682bf72"
+    },
+    {
+      "manifest_sha256": "0f979744394d728613bb3f3f244761b40d4b9a934f04e2f9cdd9d7fe225ce1ee",
+      "members_verified": 517,
+      "sha256": "ebcd50d5f41e575816e2586a83523361a29ad97229c163177de7b314b2eecddc"
+    }
+  ],
+  "pytest_counts": {
+    "app_cpu": {
+      "deselected": 0,
+      "failed": 0,
+      "passed": 1064,
+      "skipped": 0,
+      "warnings": 1
+    },
+    "focused": {
+      "deselected": 0,
+      "failed": 0,
+      "passed": 238,
+      "skipped": 0,
+      "warnings": 1
+    },
+    "studio": {
+      "deselected": 0,
+      "failed": 0,
+      "passed": 76,
+      "skipped": 0,
+      "warnings": 0
+    },
+    "studio_cpu": {
+      "deselected": 0,
+      "failed": 0,
+      "passed": 1064,
+      "skipped": 0,
+      "warnings": 0
+    }
+  },
+  "python": "3.13.15",
+  "resource_bindings_match_authenticated_predecessor": true,
+  "return_codes": {
+    "app_cpu": 0,
+    "compile": 0,
+    "diff": 0,
+    "focused": 0,
+    "import_app": 0,
+    "import_studio": 0,
+    "npm_build": 0,
+    "npm_ci": 0,
+    "npm_test": 0,
+    "studio": 0,
+    "studio_cpu": 0
+  },
+  "route": "local fallback",
+  "terminal_native_and_media_binding_check": {
+    "delivery_verified": 6,
+    "media_verified": 8,
+    "native_verified": 4,
+    "studio_seeded_verified": 4,
+    "variant_native_comparability": {
+      "fr": {
+        "row_counts": [
+          8,
+          8
+        ],
+        "same_ordered_text_timing_local_speaker_projection": true,
+        "same_pcm": true
+      },
+      "zh": {
+        "row_counts": [
+          8,
+          8
+        ],
+        "same_ordered_text_timing_local_speaker_projection": true,
+        "same_pcm": true
+      }
+    }
+  },
+  "workflow_blob": "ad4761914b95b86127642a09afe70cf16cc4b16a",
+  "workflow_candidate_equals_accepted_main": true
+}
