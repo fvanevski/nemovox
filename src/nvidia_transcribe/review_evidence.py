@@ -330,6 +330,8 @@ class ReviewEvidenceProvider:
                  "-vf", "scale=1280:-2", "-c:v", "mjpeg", "-q:v", "3",
                  "-f", "image2pipe", "pipe:1"], capture_output=True, check=True, timeout=60)
             data = reply.stdout
+            if not data:
+                raise ValueError("Empty visual frame")
             frame = {"id": f"frame-{i+1}", "requested_seek_s": round(seek, 3),
                      "sha256": hashlib.sha256(data).hexdigest()}
             frames.append(frame)

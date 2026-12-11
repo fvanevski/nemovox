@@ -209,7 +209,7 @@ def row_projection(rows):
     return [{k:r.get(k) for k in ("id","source_text","speaker_id","source_start","source_end",
                                   "source_lineage","timestamp_provenance")} |
             ({"source_caption_evidence":r["source_caption_evidence"]}
-             if "source_caption_evidence" in r else {}) for r in rows]
+             if (r.get("source_caption_evidence") or {}).get("schema")=="nemovox-source-caption-row/v1" else {}) for r in rows]
 
 
 def build_interpretation(recording, rows, decisions, *, acquisition):
@@ -318,6 +318,8 @@ def validate_interpretation(contract):
     acquisition=ledger["acquisition"]
     if "caption_document" in acquisition:
         from nvidia_transcribe import source_captions as captions
+        if acquisition["caption_document"]["body"]["status"]=="partial":
+            raise ValueError("Incomplete caption acquisition cannot authorize interpretation")
         candidates=captions.validate_document(base,acquisition["caption_document"])
         cases=acquisition["caption_case_observations"]
         if policy.digest(cases)!=acquisition["case_observations_sha256"]:
@@ -333,6 +335,7 @@ def validate_interpretation(contract):
         if replayed!=ledger["decisions"] or row_projection(replay)!=row_projection(rows):
             raise ValueError("Caption interpretation replay mismatch")
     elif any(d["kind"]=="caption_lexical" for d in ledger["decisions"]) or any(
+            ((r.get("source_lineage") or {}).get("evidence") or {}).get("caption_candidate_id") for r in rows) or any(
             (r.get("source_caption_evidence") or {}).get("schema")=="nemovox-source-caption-row/v1" for r in rows):
         raise ValueError("Caption source evidence missing from interpretation")
 

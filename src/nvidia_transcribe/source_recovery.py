@@ -362,7 +362,10 @@ def reconcile(recording, cases, speech, overlaps, *, caption_candidates=()):
             caption=None
             if p is not None and caption_candidates:
                 from nvidia_transcribe.source_captions import caption_support
-                caption=caption_support(m,p,w,caption_candidates,kinds={"uncovered"})
+                caption=caption_support(m,p,w,caption_candidates,kinds={"uncovered","adjacent_unresolved"})
+                if any(overlap(iv,interval(r))>0 or overlap(interval(p),interval(r))>0
+                       for r in current.values()):
+                    caption=None
             if (p is None or (w["id"],p["id"]) in used_independent
                     or (covered(iv,speech)<.5*(iv[1]-iv[0]) and caption is None)):
                 continue

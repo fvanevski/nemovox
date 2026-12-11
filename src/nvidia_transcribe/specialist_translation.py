@@ -124,7 +124,7 @@ def _code_signature():
     root=Path(__file__).parent
     return {name:file_sha(root/name) for name in ("selected_models.py","specialist_prompts.py",
         "specialist_rope.py","specialist_cache.py","specialist_profiles.py","_specialist_mt_worker.py","owned_model_unit.py","selected_gpu.py",
-        "specialist_runtime.py","specialist_translation.py")}
+        "specialist_runtime.py","specialist_translation.py","source_captions.py")}
 
 def translate_specialist(rows,*,source_language,config,glossary,resources,lifecycle,checkpoint_path,resume):
     from nvidia_transcribe.translation import is_english_source_to_english
@@ -133,7 +133,7 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
         for u in out:
             u["translated_text"]=str(u.get("source_text") or "").strip()
             u["translation_status"]="bypassed_same_language"
-            u.pop("mt_receipt",None);u.pop("mt_receipt_sha256",None)
+            u.pop("mt_receipt",None);u.pop("mt_receipt_sha256",None);u.pop("source_caption_mt",None)
         return out,{"backend":"specialist","status":"bypassed_same_language","total_utterances":len(out)}
     lang=direction(source_language,config.target_language)
     require(resources is not None and lifecycle is not None,"specialist_requires_configured_resources_and_lifecycle")

@@ -12,12 +12,13 @@ import math
 import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import time
 
 from nvidia_transcribe import source_recovery as acoustic
 from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION
-from nvidia_transcribe.media import compute_file_sha256, visual_stream_index
+from nvidia_transcribe.media import MediaInspectionError, compute_file_sha256, visual_stream_index
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest
 from nvidia_transcribe.source_assessment import _source_identity
@@ -87,7 +88,7 @@ def plan_windows(recording, report, presentation=None):
     duration = recording["native_dialogue"]["decoded_duration_s"]
     require(finite(duration) and duration > 0, "Invalid caption duration")
     def span(t, radius=2.0):
-        return [round(max(0., t-radius), 3), round(min(duration, t+radius), 3)]
+        return [round(max(0., t-radius), 3), min(duration, round(min(duration, t+radius), 3))]
     initial = []
     later = []
     def add(target, t, radius=2.0):
@@ -121,10 +122,11 @@ def plan_windows(recording, report, presentation=None):
             hints.append((3, sum(iv)/2, min(5., (iv[1]-iv[0])/2)))
     for fraction in (.25, .5, .75):
         hints.append((4, duration*fraction, 2.0))
-    for _, t, radius in sorted(hints):
-        if len(initial)+len(later) >= MAX_WINDOWS:
-            break
-        add(later, t, radius)
+    buckets={k:[(t,r) for kind,t,r in sorted(hints) if kind==k] for k in range(5)}
+    while any(buckets.values()) and len(initial)+len(later)<MAX_WINDOWS:
+        for kind in (1,2,0,3,4):
+            if buckets[kind] and len(initial)+len(later)<MAX_WINDOWS:
+                add(later,*buckets[kind].pop(0))
     return {"discovery": initial, "targeted": later}
 
 
@@ -133,6 +135,7 @@ def _candidate_points(recording, records, stream):
     language = recording["source_language"]
     duration = recording["native_dialogue"]["decoded_duration_s"]
     points, rejected = [], []
+    absent_points=set()
     for index, record in enumerate(records):
         receipt = record["observation"]
         status = receipt["status"]
@@ -157,6 +160,7 @@ def _candidate_points(recording, records, stream):
         absent = receipt.get("caption_absent_frame_ids", [])
         require(len(set(absent)) == len(absent) and set(absent) <= set(frames),
                 "Caption absence frame binding")
+        absent_points.update((frames[f]["requested_seek_s"],frames[f]["sha256"]) for f in absent)
         for literal in receipt["visible_text"]:
             refs = literal["frame_ids"]
             text = literal["literal_text"]
@@ -185,19 +189,28 @@ def _candidate_points(recording, records, stream):
                          "observation_sha256":receipt["observation_sha256"]}
                 if point not in points:
                     points.append(point)
-    return points, rejected
+    kept=[]
+    for p in points:
+        if (p['seek_s'],p['frame_sha256']) in absent_points:
+            rejected.append({'caption_id':p['caption_id'],'reason':'contradictory_absence_across_windows'})
+        else:
+            kept.append(p)
+    return kept, rejected, absent_points
 
 
 def project(recording, records, stream):
     """Exact clause matches are routing evidence; substring alone is not."""
-    points, rejected = _candidate_points(recording,records,stream)
+    points, rejected, absent_points = _candidate_points(recording,records,stream)
     clusters = []
     for p in sorted(points,key=lambda p:(acoustic.normalized(p["literal"]),p["seek_s"],
                                         p["frame_sha256"],p["caption_id"])):
         if (clusters and acoustic.normalized(p["literal"]) ==
                 acoustic.normalized(clusters[-1][0]["literal"])
                 and p["seek_s"]-clusters[-1][-1]["seek_s"] <= 2.
-                and p["seek_s"]-clusters[-1][0]["seek_s"] <= 8.):
+                and p["seek_s"]-clusters[-1][0]["seek_s"] <= 8.
+                and not any(clusters[-1][-1]['seek_s']<t<p['seek_s'] for t,_ in absent_points)
+                and not any(clusters[-1][-1]['seek_s']<q['seek_s']<p['seek_s']
+                            and acoustic.normalized(q['literal'])!=acoustic.normalized(p['literal']) for q in points)):
             clusters[-1].append(p)
         else:
             clusters.append([p])
@@ -257,8 +270,10 @@ def validate_document(recording, doc):
             and len(records)<=len(all_windows)
             and [r["window"] for r in records]==all_windows[:len(records)],
             "Caption window inventory")
+    require(body['status'] in ('partial','complete','no_video','inspection_unavailable')
+            and (body['status']=='partial' or len(records)==len(all_windows)), 'Caption completion inventory')
     if stream is None:
-        require(not records and not all_windows and body["status"]=="no_video",
+        require(not records and not all_windows and body["status"] in ('no_video','inspection_unavailable'),
                 "Audio-only caption observation")
     else:
         require(type(stream) is int and stream>=0 and isinstance(binding["runtime"],str),
@@ -295,7 +310,12 @@ def acquire(recording, report, *, media_path, resources, lifecycle, output_dir,
     check_pending(root)
     path=root/"source-captions.checkpoint.json"
     marker=root/".source-captions.pending"
-    stream=visual_stream_index(Path(media_path))
+    probe_failed=False
+    try:
+        stream=visual_stream_index(Path(media_path))
+    except MediaInspectionError:
+        stream=None
+        probe_failed=True
     binding={"native_source_identity":_source_identity(recording),
              "media_sha256":recording["source"]["content_sha256"],
              "duration_s":recording["native_dialogue"]["decoded_duration_s"],
@@ -307,7 +327,7 @@ def acquire(recording, report, *, media_path, resources, lifecycle, output_dir,
                      "provider":file_sha(Path(__file__).with_name("review_evidence.py"))},
              "runtime":None}
     if stream is None:
-        doc=_document(binding,[],"no_video",recording)
+        doc=_document(binding,[],"inspection_unavailable" if probe_failed else "no_video",recording)
         atomic(path,doc)
         return doc
     review=resources["translation_review"]
@@ -326,8 +346,18 @@ def acquire(recording, report, *, media_path, resources, lifecycle, output_dir,
             if old["body"]["status"]!="partial":
                 return old
             records=old["body"]["records"]
+        class Capture:
+            def __init__(self,client):
+                self.client=client
+                self.result=None
+            def __getattr__(self,key):
+                return getattr(self.client,key)
+            def complete(self,**kwargs):
+                self.result=self.client.complete(**kwargs)
+                return self.result
+        capture=Capture(client)
         provider=ReviewEvidenceProvider(media_path=media_path,contract=recording,lifecycle=lifecycle,
-            review_resource=review,visual_resource=visual,acoustic_resource=None,review_client=client,
+            review_resource=review,visual_resource=visual,acoustic_resource=None,review_client=capture,
             max_frames=max_frames,visual_thinking_budget=thinking_budget,
             presentation_observations=presentation)
         start=time.monotonic()
@@ -354,10 +384,16 @@ def acquire(recording, report, *, media_path, resources, lifecycle, output_dir,
                     intent.flush()
                     os.fsync(intent.fileno())
                 sync_parent(marker)
+                capture.result=None
                 try:
                     obs=provider.inspect_caption_window(w)
                 except ResourceLifecycleError:
                     raise
+                except (ValueError,OSError,subprocess.SubprocessError,MediaInspectionError,KeyError,IndexError,TypeError) as exc:
+                    from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
+                    NInferAttemptJournal(path).check_clear()
+                    obs={'status':'acquisition_failed','error_type':type(exc).__name__,
+                         'model_receipt':(capture.result or {}).get('_client_request_diagnostics',{})}
                 # Any unexpected exception retains the reservation. A failure
                 # is not absence; no automatic retry or fresh-root replay.
                 require(file_sha(media_path)==binding["media_sha256"],"Caption media changed")
@@ -391,6 +427,7 @@ def caption_support(moss, independent, window, candidates, *, kinds):
     requested={r.get("caption_candidate_id") for r in window["reasons"] if r["kind"]=="caption"}
     hits=[c for c in candidates if c["id"] in requested and c["kind"] in kinds
           and acoustic.normalized(c["literal"])==literal
+          and (c['kind']!='adjacent_unresolved' or not c['partial_native_ids'])
           and any(mv[0]-.75<=p["seek_s"]<=mv[1]+.75 for p in c["points"])]
     return hits[0] if len(hits)==1 else None
 
@@ -405,6 +442,8 @@ def lexical_corrections(recording, rows, decisions, cases, speech, candidates):
     native={r["id"]:r for r in recording["utterances"]}
     changed={uid for d in decisions for uid in d["interpreted_ids"]}
     added=[]
+    used={(e.get('case_id'),e.get('independent_id')) for r in rows
+          for e in [(r.get('source_lineage') or {}).get('evidence') or {}]}
     for uid, original in native.items():
         iv=acoustic.interval(original)
         if uid in changed or not iv or current[uid]!=original:
@@ -418,7 +457,7 @@ def lexical_corrections(recording, rows, decisions, cases, speech, candidates):
             span=[w["start_sample"]/acoustic.RATE,w["end_sample"]/acoustic.RATE]
             for m in case["moss"]:
                 p=acoustic.paired(m,case["independent"],span,recording["source_language"])
-                if p is None:
+                if p is None or (w['id'],p['id']) in used:
                     continue
                 c=caption_support(m,p,w,candidates,kinds={"lexical_alternative"})
                 if (c is None or c["overlapping_native_ids"]!=[uid]
@@ -432,6 +471,7 @@ def lexical_corrections(recording, rows, decisions, cases, speech, candidates):
         if len(choices)!=1:
             continue
         c,m,p,w=choices[0]
+        used.add((w['id'],p['id']))
         evidence={"caption_candidate_id":c["id"],"case_id":w["id"],
                   "moss_id":m["id"],"independent_id":p["id"],
                   "moss_interval":acoustic.interval(m),"independent_interval":acoustic.interval(p)}
