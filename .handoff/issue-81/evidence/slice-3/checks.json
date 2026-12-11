@@ -1,0 +1,101 @@
+{
+  "execution_identity": {
+    "commit": "fa569c82aa1286ee27dd5cc4300f829cf84211cf",
+    "instruction_blob": "d02d1f0a7fa2cf97f8558bfc5c661503a79801a1",
+    "tree": "ddc204c2afba2a72e5039e82109108eff836081c"
+  },
+  "prior_slice1_archive": {
+    "archive_sha256": "483ffa26fcba679d99af1be669dc0c9252162bd664b1bcbd76245768f8eebc7b",
+    "manifest_sha256": "5150d7cbf9f5af17e670663e6638015864791ae94ee97de0671b9e365694efa2"
+  },
+  "prior_slice2_archive": {
+    "archive_sha256": "c067bfede17ab9a3ed0cf469fad709e9edc646801426e5a3cad06939d682bf72",
+    "execution_head": "7b65818183ab5a91922b5b457cf62bfd21b6eb6f",
+    "manifest_sha256": "2053cb35f4ed4f23f50a93f13e90c96e739aa82713f850e924368905e41dc318",
+    "payload_count": 522
+  },
+  "producer_exits": {
+    "actual-source-comparison": 0,
+    "asset-runtime-pre": 1,
+    "asset-runtime-pre-corrected": 0,
+    "broad-orchestration": 0,
+    "broad-studio": 0,
+    "checks-gh": 0,
+    "compileall": 0,
+    "diff-check": 0,
+    "evidence-index": 0,
+    "evidence-index-preflight": 0,
+    "final-diff-check": 0,
+    "focused": 0,
+    "gpu-apps-live-post": 0,
+    "gpu-apps-live-pre": 0,
+    "gpu-apps-pre": 0,
+    "gpu-live-post": 0,
+    "gpu-live-pre": 0,
+    "gpu-pre": 0,
+    "holdout-metadata": 0,
+    "holdout-seal": 0,
+    "identity": 0,
+    "import-orchestration": 0,
+    "import-studio": 0,
+    "journal-restoration-cmp": 0,
+    "listener-live-post": 0,
+    "listener-live-pre": 0,
+    "listener-restoration-cmp": 0,
+    "lock-live-post": 0,
+    "lock-live-pre": 0,
+    "lock-restoration-cmp": 0,
+    "node-version": 0,
+    "node22-inventory": 1,
+    "npm-build": 0,
+    "npm-ci": 0,
+    "npm-test": 0,
+    "npm-version": 0,
+    "offline": 0,
+    "predecessor-sha": 0,
+    "qualification": 0,
+    "qwen-listener-pre": 0,
+    "remote-before-live": 0,
+    "source-comparison-preflight": 0,
+    "specialist-assets": 0,
+    "studio-focused": 0,
+    "studio-live-post": 0,
+    "studio-live-pre": 0,
+    "studio-restoration-cmp": 0,
+    "studio-units-restoration-cmp": 0,
+    "system-units-restoration-cmp": 0,
+    "systemd-system-post": 0,
+    "systemd-system-pre": 0,
+    "systemd-user-post": 0,
+    "systemd-user-pre": 0,
+    "workflow-unmodified": 0
+  },
+  "python_counts": {
+    "focused": 262,
+    "orchestration_cpu": 1060,
+    "studio_cpu": 1060,
+    "studio_focused": 76
+  },
+  "resource_identity": {
+    "gpu_after": {
+      "free_mib": 30141,
+      "total_mib": 32607,
+      "used_mib": 1986
+    },
+    "gpu_before": {
+      "free_mib": 30098,
+      "total_mib": 32607,
+      "used_mib": 2029
+    },
+    "qwen_runtime_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "registry_sha256": "d252e78723987fb578efb3b7dc6d02747a3373c6b750684b66f3fe4cb2d56b47",
+    "restoration_observed": true
+  },
+  "trusted_exact_head_actions": "UNAVAILABLE",
+  "verify": "unchanged base workflow; local fallback, both Python environments and web",
+  "web": {
+    "node": "v26.15.0",
+    "npm": "12.2.3",
+    "tests": 16
+  }
+}

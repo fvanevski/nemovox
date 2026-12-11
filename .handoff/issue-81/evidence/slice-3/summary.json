@@ -1,0 +1,530 @@
+{
+  "acceptance": {
+    "1_deterministic_and_offline": "PASS",
+    "2_actual_relevance": "INCONCLUSIVE_CHANGED_VISUAL_PLANS_NO_NEW_ACOUSTIC_NOMINATION",
+    "3_canonical_integrity": "VALIDATED_FOR_COMPLETED_ARMS",
+    "3_semantic_gain_or_harm": "PENDING_CENTRAL_NO_POSITIVE_OCCURRENCE_RECOVERY_DEMONSTRATED",
+    "4_matched_no_caption": "PASS_NEGATIVE_DISCOVERY_AND_COST",
+    "5_new_independent_holdout": "BLOCKED_UNAVAILABLE"
+  },
+  "actual_source_comparisons": {
+    "exposed": {
+      "acoustic_against_matched_ordinary": {
+        "has_control": true,
+        "newly_selected": 0,
+        "removed": 0,
+        "retained": 12
+      },
+      "canonical_decisions": {},
+      "caption_record_count": 8,
+      "changed_or_added_source_rows": 0,
+      "observed_records": 8,
+      "old_to_new_visual_plan_changed": true,
+      "removed_source_rows": 0
+    },
+    "novel_caption": {
+      "acoustic_against_matched_ordinary": {
+        "has_control": true,
+        "newly_selected": 0,
+        "removed": 0,
+        "retained": 12
+      },
+      "canonical_decisions": {},
+      "caption_record_count": 8,
+      "changed_or_added_source_rows": 0,
+      "observed_records": 4,
+      "old_to_new_visual_plan_changed": true,
+      "removed_source_rows": 0
+    },
+    "novel_no_caption": {
+      "acoustic_against_matched_ordinary": {
+        "has_control": true,
+        "newly_selected": 0,
+        "removed": 0,
+        "retained": 12
+      },
+      "canonical_decisions": {},
+      "caption_record_count": 8,
+      "changed_or_added_source_rows": 0,
+      "observed_records": 4,
+      "old_to_new_visual_plan_changed": true,
+      "removed_source_rows": 0
+    }
+  },
+  "arms": {
+    "exposed/multimodal": {
+      "actual_recovery_media_s": 48.97,
+      "actual_recovery_windows": 12,
+      "advisory_caption_mt_entries": 0,
+      "ass_bytes": 20912,
+      "canonical_decisions": 0,
+      "canonical_rows": 170,
+      "caption_candidates": {
+        "incomplete_literal": 1,
+        "represented_or_lead_in": 4,
+        "uncovered": 1
+      },
+      "caption_record_states": {
+        "observed": 8
+      },
+      "caption_rejected": 4,
+      "early_caption": {
+        "attempts": 8,
+        "wall_s": 23.42716454600304,
+        "work_tokens": 59333
+      },
+      "mt_fallback_occurrences": 0,
+      "mt_primary_failures": 0,
+      "native_rows": 170,
+      "output_file_count": 164,
+      "physical_qwen_attempts": 58,
+      "physical_supplementary_moss": 0,
+      "pipeline_elapsed_s": 713.714,
+      "qwen_attempt_states": {
+        "terminal": 58
+      },
+      "qwen_terminal_uncached_plus_output_tokens": 899267,
+      "qwen_terminal_wall_s": 392.799,
+      "recovery_deferred_windows": 84,
+      "relocated_supplementary_moss": 12,
+      "render_validated": true,
+      "reused_supplementary_moss": 12,
+      "review_changed_rows": 91,
+      "review_status": "completed_with_deferred_evidence",
+      "review_unresolved_source_rejections": 0,
+      "specialist_batch_requests": [
+        186
+      ],
+      "specialist_batch_states": {
+        "terminal": 1
+      },
+      "specialist_batch_wall_s": [
+        105.379
+      ],
+      "srt_bytes": 13870,
+      "status": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+      "studio_terminal_state": null,
+      "supplementary_moss_states": {
+        "terminal": 12
+      },
+      "supplementary_moss_total_media_s": 48.97,
+      "translated_rows": 170
+    },
+    "novel_caption/multimodal": {
+      "actual_recovery_media_s": 57.977,
+      "actual_recovery_windows": 12,
+      "advisory_caption_mt_entries": 0,
+      "ass_bytes": 21038,
+      "canonical_decisions": 0,
+      "canonical_rows": 169,
+      "caption_candidates": {},
+      "caption_record_states": {
+        "deferred_no_positive_caption": 4,
+        "observed": 4
+      },
+      "caption_rejected": 9,
+      "early_caption": {
+        "attempts": 4,
+        "wall_s": 15.609600916999625,
+        "work_tokens": 30499
+      },
+      "mt_fallback_occurrences": 0,
+      "mt_primary_failures": 0,
+      "native_rows": 169,
+      "output_file_count": 164,
+      "physical_qwen_attempts": 60,
+      "physical_supplementary_moss": 0,
+      "pipeline_elapsed_s": 686.632,
+      "qwen_attempt_states": {
+        "terminal": 60
+      },
+      "qwen_terminal_uncached_plus_output_tokens": 936208,
+      "qwen_terminal_wall_s": 408.797,
+      "recovery_deferred_windows": 107,
+      "relocated_supplementary_moss": 12,
+      "render_validated": true,
+      "reused_supplementary_moss": 12,
+      "review_changed_rows": 97,
+      "review_status": "completed_with_deferred_evidence",
+      "review_unresolved_source_rejections": 0,
+      "specialist_batch_requests": [
+        190
+      ],
+      "specialist_batch_states": {
+        "terminal": 1
+      },
+      "specialist_batch_wall_s": [
+        103.473
+      ],
+      "srt_bytes": 13737,
+      "status": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+      "studio_terminal_state": "complete",
+      "supplementary_moss_states": {
+        "terminal": 12
+      },
+      "supplementary_moss_total_media_s": 57.977,
+      "translated_rows": 169
+    },
+    "novel_no_caption/auto": {
+      "actual_recovery_media_s": 55.23,
+      "actual_recovery_windows": 12,
+      "advisory_caption_mt_entries": 0,
+      "ass_bytes": 23174,
+      "canonical_decisions": 0,
+      "canonical_rows": 227,
+      "early_caption": null,
+      "mt_fallback_occurrences": 0,
+      "mt_primary_failures": 0,
+      "native_rows": 227,
+      "output_file_count": 122,
+      "physical_qwen_attempts": 60,
+      "physical_supplementary_moss": 0,
+      "pipeline_elapsed_s": 770.91,
+      "qwen_attempt_states": {
+        "terminal": 60
+      },
+      "qwen_terminal_uncached_plus_output_tokens": 1016744,
+      "qwen_terminal_wall_s": 370.214,
+      "recovery_deferred_windows": 83,
+      "relocated_supplementary_moss": 12,
+      "render_validated": true,
+      "reused_supplementary_moss": 12,
+      "review_changed_rows": 102,
+      "review_status": "completed",
+      "review_unresolved_source_rejections": 0,
+      "specialist_batch_requests": [
+        251
+      ],
+      "specialist_batch_states": {
+        "terminal": 1
+      },
+      "specialist_batch_wall_s": [
+        281.994
+      ],
+      "srt_bytes": 14415,
+      "status": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+      "studio_terminal_state": "complete",
+      "supplementary_moss_states": {
+        "terminal": 12
+      },
+      "supplementary_moss_total_media_s": 55.23,
+      "translated_rows": 227
+    },
+    "novel_no_caption/multimodal": {
+      "actual_recovery_media_s": 55.23,
+      "actual_recovery_windows": 12,
+      "advisory_caption_mt_entries": 0,
+      "ass_bytes": 23236,
+      "canonical_decisions": 0,
+      "canonical_rows": 227,
+      "caption_candidates": {},
+      "caption_record_states": {
+        "deferred_no_positive_caption": 4,
+        "observed": 4
+      },
+      "caption_rejected": 4,
+      "early_caption": {
+        "attempts": 4,
+        "wall_s": 14.873533227000735,
+        "work_tokens": 29610
+      },
+      "mt_fallback_occurrences": 0,
+      "mt_primary_failures": 0,
+      "native_rows": 227,
+      "output_file_count": 124,
+      "physical_qwen_attempts": 68,
+      "physical_supplementary_moss": 0,
+      "pipeline_elapsed_s": 748.933,
+      "qwen_attempt_states": {
+        "terminal": 68
+      },
+      "qwen_terminal_uncached_plus_output_tokens": 1100522,
+      "qwen_terminal_wall_s": 464.363,
+      "recovery_deferred_windows": 83,
+      "relocated_supplementary_moss": 12,
+      "render_validated": true,
+      "reused_supplementary_moss": 12,
+      "review_changed_rows": 94,
+      "review_status": "completed_with_deferred_evidence",
+      "review_unresolved_source_rejections": 0,
+      "specialist_batch_requests": [
+        251
+      ],
+      "specialist_batch_states": {
+        "terminal": 1
+      },
+      "specialist_batch_wall_s": [
+        99.021
+      ],
+      "srt_bytes": 14476,
+      "status": "COMPLETE_PENDING_CENTRAL_ADJUDICATION",
+      "studio_terminal_state": "complete",
+      "supplementary_moss_states": {
+        "terminal": 12
+      },
+      "supplementary_moss_total_media_s": 55.23,
+      "translated_rows": 227
+    }
+  },
+  "branch": "issue/81",
+  "cpu_acquisition_receipts": {
+    "exposed/multimodal": {
+      "independent": {
+        "reused": 1
+      },
+      "overlap": {
+        "reused": 1
+      },
+      "speech_activity": {
+        "retained_bytes_exact": 1
+      },
+      "voice": {
+        "reused": 1
+      }
+    },
+    "novel_caption/multimodal": {
+      "independent": {
+        "reused": 1
+      },
+      "overlap": {
+        "reused": 1
+      },
+      "speech_activity": {
+        "retained_bytes_exact": 1
+      },
+      "voice": {
+        "reused": 1
+      }
+    },
+    "novel_no_caption/auto": {
+      "independent": {
+        "reused": 1
+      },
+      "overlap": {
+        "reused": 1
+      },
+      "speech_activity": {
+        "retained_bytes_exact": 1
+      },
+      "voice": {
+        "reused": 1
+      }
+    },
+    "novel_no_caption/multimodal": {
+      "independent": {
+        "reused": 1
+      },
+      "overlap": {
+        "reused": 1
+      },
+      "speech_activity": {
+        "retained_bytes_exact": 1
+      },
+      "voice": {
+        "reused": 1
+      }
+    }
+  },
+  "criteria": {
+    "B1": "PASS_LOCAL_VERIFY_FALLBACK",
+    "B2": "PASS_OFFLINE_DISCRIMINATION",
+    "B3": "RETAINED_CONTROLS_AND_NATIVE_BOUND_HOLDOUT_UNAVAILABLE",
+    "B4": "COMPLETE_PENDING_CENTRAL",
+    "B5": "COMPLETE_PENDING_CENTRAL",
+    "B6": "COMPLETE_FOR_ADMITTED_ARMS",
+    "B7": "SCREENED_PACKET_EXACT_PARENT_CANDIDATE"
+  },
+  "disposition": "PARTIAL_DEFER_INDEPENDENT_QUALIFICATION",
+  "execution_identity": {
+    "commit": "fa569c82aa1286ee27dd5cc4300f829cf84211cf",
+    "instruction_blob": "d02d1f0a7fa2cf97f8558bfc5c661503a79801a1",
+    "tree": "ddc204c2afba2a72e5039e82109108eff836081c"
+  },
+  "harness": "codex_cli",
+  "historical_comparison_limit": "The two retained ordinary controls were historical cold runs; new intervention arms used seeded acquisitions. Only the new seeded no-caption pair is comparable for the elapsed threshold.",
+  "holdout": {
+    "deferred_arms": 2,
+    "limitation": "No source-only caption bearing original with established non-exposure was admitted.",
+    "status": "unavailable"
+  },
+  "issue": 81,
+  "native_contracts_reused_or_retained": 3,
+  "new_scored_arms_completed": 4,
+  "new_whole_recording_moss": 0,
+  "offline": {
+    "incomplete_alternatives_withheld": 1,
+    "new_full_asr": 0,
+    "new_model_calls": 0,
+    "retained_distinct_alternatives": 3,
+    "roles": {
+      "exposed": {
+        "advisory_requests": 1,
+        "canonical_decisions": 0,
+        "new_kinds": {
+          "incomplete_literal": 1,
+          "lexical_alternative": 1,
+          "represented_or_lead_in": 7
+        },
+        "ordinary_displaced": 0,
+        "prior_candidates": 9
+      },
+      "novel_caption": {
+        "advisory_requests": 2,
+        "canonical_decisions": 0,
+        "new_kinds": {
+          "lexical_alternative": 2,
+          "represented_or_lead_in": 2
+        },
+        "ordinary_displaced": 0,
+        "prior_candidates": 4
+      },
+      "novel_no_caption": {
+        "advisory_requests": 0,
+        "canonical_decisions": 0,
+        "new_kinds": {},
+        "ordinary_displaced": 0,
+        "prior_candidates": 0
+      }
+    },
+    "status": "PASS_OFFLINE_DISCRIMINATION"
+  },
+  "pair_comparisons": {
+    "exposed": {
+      "changed_rows": {
+        "machine_translated_text": 29,
+        "source_text": 0,
+        "translated_text": 113
+      },
+      "costs": {
+        "baseline_identity": "retained_slice2",
+        "cache_conditions": "historical_cold_vs_seeded",
+        "cold_bound_eligible": false,
+        "intervention_identity": "new",
+        "native_attempts": {
+          "baseline": 57,
+          "delta": 1,
+          "intervention": 58
+        },
+        "native_wall_s": {
+          "baseline": 373.58283951898557,
+          "delta": 19.216387170043163,
+          "intervention": 392.7992266890287
+        },
+        "native_work_tokens": {
+          "baseline": 947321,
+          "delta": -48054,
+          "intervention": 899267
+        },
+        "total_wall_time_s": {
+          "baseline": 801.129,
+          "delta": -87.41499999999996,
+          "intervention": 713.714
+        }
+      },
+      "elapsed_bound": null,
+      "rows": 170,
+      "semantic_disposition": "PENDING_CENTRAL"
+    },
+    "novel_caption": {
+      "changed_rows": {
+        "machine_translated_text": 33,
+        "source_text": 0,
+        "translated_text": 117
+      },
+      "costs": {
+        "baseline_identity": "retained_slice2",
+        "cache_conditions": "historical_cold_vs_seeded",
+        "cold_bound_eligible": false,
+        "intervention_identity": "new",
+        "native_attempts": {
+          "baseline": 52,
+          "delta": 8,
+          "intervention": 60
+        },
+        "native_wall_s": {
+          "baseline": 337.81909776599787,
+          "delta": 70.97791770700132,
+          "intervention": 408.7970154729992
+        },
+        "native_work_tokens": {
+          "baseline": 843668,
+          "delta": 92540,
+          "intervention": 936208
+        },
+        "total_wall_time_s": {
+          "baseline": 795.634,
+          "delta": -109.00200000000007,
+          "intervention": 686.632
+        }
+      },
+      "elapsed_bound": null,
+      "rows": 169,
+      "semantic_disposition": "PENDING_CENTRAL"
+    },
+    "novel_no_caption": {
+      "changed_rows": {
+        "machine_translated_text": 0,
+        "source_text": 0,
+        "translated_text": 112
+      },
+      "costs": {
+        "baseline_identity": "new",
+        "cache_conditions": "seeded_both",
+        "cold_bound_eligible": false,
+        "intervention_identity": "new",
+        "native_attempts": {
+          "baseline": 60,
+          "delta": 8,
+          "intervention": 68
+        },
+        "native_wall_s": {
+          "baseline": 370.21419588698336,
+          "delta": 94.14919616299449,
+          "intervention": 464.36339204997785
+        },
+        "native_work_tokens": {
+          "baseline": 1016744,
+          "delta": 83778,
+          "intervention": 1100522
+        },
+        "total_wall_time_s": {
+          "baseline": 770.91,
+          "delta": -21.976999999999975,
+          "intervention": 748.933
+        }
+      },
+      "elapsed_bound": {
+        "max_s": 1661.82,
+        "within": true
+      },
+      "rows": 227,
+      "semantic_disposition": "PENDING_CENTRAL"
+    }
+  },
+  "private_archive": {
+    "archive_bytes": 9351963,
+    "archive_sha256": "ebcd50d5f41e575816e2586a83523361a29ad97229c163177de7b314b2eecddc",
+    "filename": "nemovox-issue81-slice3-private.tar.gz",
+    "manifest_sha256": "0f979744394d728613bb3f3f244761b40d4b9a934f04e2f9cdd9d7fe225ce1ee",
+    "payload_file_count": 517,
+    "payload_total_bytes": 57073129
+  },
+  "producer_error_class": null,
+  "producer_terminal_status": "PARTIAL_BLOCKED_HOLDOUT",
+  "retained_ordinary_controls": [
+    [
+      "exposed",
+      "auto"
+    ],
+    [
+      "novel_caption",
+      "auto"
+    ]
+  ],
+  "role": "build",
+  "route_authority": "operator superseded Antigravity before execution",
+  "schema": "nemovox-81-slice3-screened-summary/v1",
+  "screening": "Aggregate evidence only. Private outputs, media identifiers and raw receipts stay on host.",
+  "semantic_readback": "A changed English rendering is an observed allocation difference. Gains, harm and factual entailment require blinded Central assessment against source evidence.",
+  "unknown_attempt_records": 0
+}

@@ -1,0 +1,19 @@
+{
+  "members": [
+    {
+      "bytes": 2998,
+      "path": "checks.json",
+      "sha256": "bf0f36790464c9a8622e9109a2ce042c7264183da9426b8a6d84e6db91c06837"
+    },
+    {
+      "bytes": 2912,
+      "path": "friction.yaml",
+      "sha256": "a1be9cf4b424caa06a398069374760e967fb3222b0aad02c6029531c6fc445a1"
+    },
+    {
+      "bytes": 15582,
+      "path": "summary.json",
+      "sha256": "4796256913b250f760c5dd4f584fd072a749845853a8d6de32e1be31fc37c45c"
+    }
+  ]
+}
