@@ -1,0 +1,275 @@
+{
+  "schema": "nemovox-83-boundary-keys/v1",
+  "cases": [
+    {
+      "id": "s1-1",
+      "type": "uneven_no_slack",
+      "expected": "measure eligibility and physical peak; no timing or coverage loss"
+    },
+    {
+      "id": "s1-2",
+      "type": "matched_slack",
+      "expected": "same acoustic span/text, extra allowable tail"
+    },
+    {
+      "id": "s1-3",
+      "type": "uneven_no_slack",
+      "expected": "physical minimax with no extra tail"
+    },
+    {
+      "id": "s1-4",
+      "type": "matched_slack",
+      "expected": "witnessed terminal padding may reverse nominal effect"
+    },
+    {
+      "id": "s1-5",
+      "type": "adequate_negative",
+      "expected": "no pressure-driven unnecessary allocation"
+    },
+    {
+      "id": "s1-6",
+      "type": "infeasible",
+      "expected": "explicit residual pressure, no token loss"
+    },
+    {
+      "id": "s2-1",
+      "type": "phrase",
+      "owner": "a",
+      "protected_pairs": [
+        [
+          "the",
+          "ancient"
+        ],
+        [
+          "ancient",
+          "sword"
+        ]
+      ],
+      "expected": "penalize actual forbidden adjacent token boundary, temporal separately; punctuation/ordinary alternatives permitted"
+    },
+    {
+      "id": "s2-2",
+      "type": "phrase",
+      "owner": "a",
+      "protected_pairs": [
+        [
+          "Professor",
+          "Elena"
+        ],
+        [
+          "Elena",
+          "Rossi"
+        ],
+        [
+          "northern",
+          "gate"
+        ]
+      ],
+      "expected": "penalize actual forbidden adjacent token boundary, temporal separately; punctuation/ordinary alternatives permitted"
+    },
+    {
+      "id": "s2-3",
+      "type": "phrase",
+      "owner": "a",
+      "protected_pairs": [
+        [
+          "must",
+          "not"
+        ],
+        [
+          "not",
+          "open"
+        ],
+        [
+          "ceremonial",
+          "chest"
+        ]
+      ],
+      "expected": "penalize actual forbidden adjacent token boundary, temporal separately; punctuation/ordinary alternatives permitted"
+    },
+    {
+      "id": "s2-4",
+      "type": "phrase",
+      "owner": "a",
+      "protected_pairs": [
+        [
+          "twenty",
+          "five"
+        ],
+        [
+          "five",
+          "silver"
+        ],
+        [
+          "silver",
+          "coins"
+        ],
+        [
+          "old",
+          "bridge"
+        ]
+      ],
+      "expected": "penalize actual forbidden adjacent token boundary, temporal separately; punctuation/ordinary alternatives permitted"
+    },
+    {
+      "id": "s2-5",
+      "type": "phrase",
+      "owner": "a",
+      "protected_pairs": [
+        [
+          "exhausted",
+          "courier"
+        ],
+        [
+          "mountain",
+          "pass"
+        ],
+        [
+          "already",
+          "reached"
+        ]
+      ],
+      "expected": "penalize actual forbidden adjacent token boundary, temporal separately; punctuation/ordinary alternatives permitted"
+    },
+    {
+      "id": "s2-6",
+      "type": "phrase",
+      "owner": "a",
+      "protected_pairs": [
+        [
+          "has",
+          "not"
+        ],
+        [
+          "not",
+          "agreed"
+        ],
+        [
+          "to",
+          "leave"
+        ]
+      ],
+      "expected": "penalize actual forbidden adjacent token boundary, temporal separately; punctuation/ordinary alternatives permitted"
+    },
+    {
+      "id": "s3-1",
+      "type": "adequate_budget",
+      "expected": "fit under warning; no forced condensation"
+    },
+    {
+      "id": "s3-2",
+      "type": "deficit",
+      "expected": "nonstacked budget insufficient; report pressure"
+    },
+    {
+      "id": "s3-3",
+      "type": "near_boundary",
+      "expected": "preserve unless/polarity"
+    },
+    {
+      "id": "s3-4",
+      "type": "deficit",
+      "expected": "preserve complete proposition despite impossible nonstacked budget"
+    },
+    {
+      "id": "s3-5",
+      "type": "adequate_budget",
+      "expected": "retain quantity and negation"
+    },
+    {
+      "id": "s3-6",
+      "type": "deficit",
+      "expected": "same text, insufficient time"
+    },
+    {
+      "id": "s4-1",
+      "type": "sequential",
+      "expected": "compare sequential tail vs no-stack and aggregate burden"
+    },
+    {
+      "id": "s4-2",
+      "type": "genuine_concurrency",
+      "expected": "both source owners displayed, preserve onset/overlap"
+    },
+    {
+      "id": "s4-3",
+      "type": "same_label_sequential",
+      "expected": "not acoustic concurrency"
+    },
+    {
+      "id": "s4-4",
+      "type": "unknown_label",
+      "expected": "not authority for grouping or source identity"
+    },
+    {
+      "id": "s4-5",
+      "type": "fragment_and_overlap",
+      "expected": "same-owner fragments not independently stacked; real interruption protected"
+    },
+    {
+      "id": "s4-6",
+      "type": "connected_selected",
+      "expected": "canonical joint ownership, no proposition duplication or transfer"
+    },
+    {
+      "id": "s5-1",
+      "type": "known_caption_present",
+      "expected": "no reserved mask intersection if physically feasible"
+    },
+    {
+      "id": "s5-2",
+      "type": "known_absent",
+      "expected": "ordinary absence can release reserve"
+    },
+    {
+      "id": "s5-3",
+      "type": "contradictory",
+      "expected": "present defeats absence release"
+    },
+    {
+      "id": "s5-4",
+      "type": "unknown_sample",
+      "expected": "sampled emptiness not confirmed absence"
+    },
+    {
+      "id": "s5-5",
+      "type": "letterbox_caption",
+      "expected": "actual measured mask clearance"
+    },
+    {
+      "id": "s5-6",
+      "type": "spatial_infeasible",
+      "expected": "explicit saturation/conflict permitted but no silent loss or new regression"
+    },
+    {
+      "id": "s6-1",
+      "type": "rounding_boundary",
+      "expected": "physical centisecond rates and exact first onset"
+    },
+    {
+      "id": "s6-2",
+      "type": "rounding_contrast",
+      "expected": "preserve rounding authority"
+    },
+    {
+      "id": "s6-3",
+      "type": "scene_cut",
+      "expected": "no padding through known cut"
+    },
+    {
+      "id": "s6-4",
+      "type": "media_end",
+      "expected": "never exceed floored media end"
+    },
+    {
+      "id": "s6-5",
+      "type": "max_dwell",
+      "expected": "explicit temporal fit if capped"
+    },
+    {
+      "id": "s6-6",
+      "type": "precision_infeasible",
+      "expected": "explicit physical saturation rather than fabricated onset"
+    }
+  ]
+}

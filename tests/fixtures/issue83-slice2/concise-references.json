@@ -1,0 +1,14 @@
+{
+  "schema": "nemovox-83-budget-reference/v1",
+  "references": {
+    "m01": "Never let him into the room.",
+    "m02": "If the bridge falls, don't cross the river, even if I ask.",
+    "m03": "No one may sign for her unless she says yes.",
+    "m04": "Give him three silver seals. Keep two here. Don't mix them up.",
+    "m05": "His apology doesn't mean I've forgiven him.",
+    "m06": "Don't take the children, even on the captain's orders.",
+    "m07": "Wait here.",
+    "m08": "I'm not sure who that is.",
+    "m09": "Never come back."
+  }
+}

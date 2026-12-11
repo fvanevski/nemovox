@@ -34,6 +34,16 @@ def _weak_phrase_end(word: str) -> bool:
     return word.lstrip("\"'([{“‘").casefold() in _WEAK_PHRASE_ENDS
 
 
+def _phrase_boundary_penalty(words, split, *, temporal=False, budget=0):
+    """Default slice-1 preference; diagnostic experiments may replace this scorer.
+
+    No public option or alternative production rendering path.
+    """
+    if not _weak_phrase_end(words[split - 1]):
+        return 0
+    return 4 * budget if temporal else 18.0
+
+
 @dataclass(frozen=True)
 class SubtitleConfig:
     max_chars: int = 42
@@ -137,8 +147,7 @@ def wrap_subtitle_lines(text: str, max_chars: int = 42, max_lines: int = 2) -> l
                 break_bonus += 10.0
             elif words[split].lower() in _PHRASE_BREAK_WORDS:
                 break_bonus += 4.5
-            if _weak_phrase_end(words[split - 1]):
-                break_bonus -= 18.0
+            break_bonus -= _phrase_boundary_penalty(words, split)
             # Slight bottom-heavy preference (professional subtitling pyramid style)
             pyramid_bonus = 1.5 if len(l2) >= len(l1) else 0.0
             score = break_bonus + pyramid_bonus - balance_penalty
@@ -191,7 +200,7 @@ def _punctuation_chunks(text: str, budget: int, max_chars: int, max_lines: int) 
             # Prefer a complete constituent when the same number of fitting
             # cues can carry the exact same tokens. Do not prohibit a weak
             # split when there is no feasible alternative.
-            penalty = 4 * budget if j < n and _weak_phrase_end(words[j - 1]) else 0
+            penalty = _phrase_boundary_penalty(words, j, temporal=True, budget=budget) if j < n else 0
             choices.append((1 + tail_count, len(candidate) ** 2 + tail_cost - bonus + penalty, j))
             if not fits:
                 break

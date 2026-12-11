@@ -1,0 +1,1389 @@
+{
+  "schema": "nemovox-83-controlled-display/v1",
+  "cases": [
+    {
+      "id": "s1-1",
+      "family": "S1",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 4.3,
+            "translated_text": "The watchman must bring every sealed document to the magistrate before the last bell rings."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 4.3,
+            "source_end": 5.6,
+            "translated_text": "Now."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 26,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s1-2",
+      "family": "S1",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 4.3,
+            "translated_text": "The watchman must bring every sealed document to the magistrate before the last bell rings."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 5.1,
+            "source_end": 6.4,
+            "translated_text": "Now."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 26,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s1-3",
+      "family": "S1",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 4.7,
+            "translated_text": "Before the council reaches its final decision, guard the western entrance and wait for my signal."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 4.7,
+            "source_end": 6,
+            "translated_text": "Agreed."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 28,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s1-4",
+      "family": "S1",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 4.7,
+            "translated_text": "Before the council reaches its final decision, guard the western entrance and wait for my signal."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 5.6,
+            "source_end": 7,
+            "translated_text": "Agreed."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 28,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s1-5",
+      "family": "S1",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 6.3,
+            "translated_text": "Keep the children behind the wall. Take the injured soldiers to the house."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 7,
+            "source_end": 8,
+            "translated_text": "Right."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 24,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s1-6",
+      "family": "S1",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 2,
+            "translated_text": "The watchman must bring every sealed document to the magistrate before the last bell rings."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2,
+            "source_end": 3,
+            "translated_text": "Stop."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 26,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s2-1",
+      "family": "S2",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 5.8,
+            "translated_text": "He recovered the ancient sword before dawn."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 6.4,
+            "source_end": 7.5,
+            "translated_text": "I know."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 21,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s2-2",
+      "family": "S2",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 5.8,
+            "translated_text": "Meet Professor Elena Rossi outside the northern gate."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 6.4,
+            "source_end": 7.5,
+            "translated_text": "I know."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 25,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s2-3",
+      "family": "S2",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 5.8,
+            "translated_text": "He must not open the ceremonial chest until morning."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 6.4,
+            "source_end": 7.5,
+            "translated_text": "I know."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 25,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s2-4",
+      "family": "S2",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 5.8,
+            "translated_text": "Bring exactly twenty five silver coins to the old bridge."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 6.4,
+            "source_end": 7.5,
+            "translated_text": "I know."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 24,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s2-5",
+      "family": "S2",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 5.8,
+            "translated_text": "I believed that the exhausted courier had already reached the mountain pass, but he was still waiting below."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 6.4,
+            "source_end": 7.5,
+            "translated_text": "I know."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 24,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s2-6",
+      "family": "S2",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 5.8,
+            "translated_text": "Yes, I will. But she has not agreed to leave the city."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 6.4,
+            "source_end": 7.5,
+            "translated_text": "I know."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 22,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s3-1",
+      "family": "S3",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 5.5,
+            "translated_text": "The captain ordered us to protect both children until the gates reopen."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 5.8,
+            "source_end": 7,
+            "translated_text": "Understood."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s3-2",
+      "family": "S3",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 3.3,
+            "translated_text": "The captain ordered us to protect both children until the gates reopen."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 3.3,
+            "source_end": 4.6,
+            "translated_text": "Understood."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s3-3",
+      "family": "S3",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 4.2,
+            "translated_text": "Do not release the prisoner unless the council gives its approval."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 4.2,
+            "source_end": 5.4,
+            "translated_text": "No."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s3-4",
+      "family": "S3",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 2,
+            "translated_text": "Do not release the prisoner unless the council gives its approval."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2,
+            "source_end": 3.4,
+            "translated_text": "No."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s3-5",
+      "family": "S3",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 5.4,
+            "translated_text": "There are only three keys, and none of them opens that door."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 5.4,
+            "source_end": 6.7,
+            "translated_text": "Wait."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s3-6",
+      "family": "S3",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 2.5,
+            "translated_text": "There are only three keys, and none of them opens that door."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2.5,
+            "source_end": 3.8,
+            "translated_text": "Wait."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s4-1",
+      "family": "S4",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 2.3,
+            "translated_text": "Take the wounded soldier to the eastern gate."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2.3,
+            "source_end": 3.6,
+            "translated_text": "I'll go."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s4-2",
+      "family": "S4",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 3.6,
+            "translated_text": "Take the wounded soldier to the eastern gate."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2.3,
+            "source_end": 3.6,
+            "translated_text": "I'll go."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s4-3",
+      "family": "S4",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 2.2,
+            "translated_text": "We cannot open the gate without the royal seal."
+          },
+          {
+            "id": "b",
+            "speaker_id": "A",
+            "source_start": 2.2,
+            "source_end": 3.4,
+            "translated_text": "Bring it here."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s4-4",
+      "family": "S4",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 2.2,
+            "translated_text": "We cannot open the gate without the royal seal."
+          },
+          {
+            "id": "b",
+            "speaker_id": "SPK_UNK",
+            "source_start": 2.2,
+            "source_end": 3.4,
+            "translated_text": "Bring it here."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s4-5",
+      "family": "S4",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 5,
+            "translated_text": "The watchman must bring every sealed document to the magistrate before the last bell rings."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2.5,
+            "source_end": 3.7,
+            "translated_text": "Look out!"
+          },
+          {
+            "id": "c",
+            "speaker_id": "C",
+            "source_start": 5.1,
+            "source_end": 6.2,
+            "translated_text": "Here."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 26,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s4-6",
+      "family": "S4",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "event-00000",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 2.1,
+            "translated_text": "He does not want",
+            "source_text": "Il ne veut pas",
+            "machine_translated_text": "He does not want",
+            "grouped_utterance_ids": [
+              "event-00000"
+            ],
+            "timestamp_provenance": {
+              "backend": "moss_events",
+              "native_event_index": 0,
+              "timing_status": "observed_segment"
+            }
+          },
+          {
+            "id": "event-00001",
+            "speaker_id": "A",
+            "source_start": 2.15,
+            "source_end": 3.7,
+            "translated_text": "to leave.",
+            "source_text": "partir.",
+            "machine_translated_text": "to leave.",
+            "grouped_utterance_ids": [
+              "event-00001"
+            ],
+            "timestamp_provenance": {
+              "backend": "moss_events",
+              "native_event_index": 1,
+              "timing_status": "observed_segment"
+            }
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      },
+      "joint": true
+    },
+    {
+      "id": "s5-1",
+      "family": "S5",
+      "contract": {
+        "source": {
+          "duration_s": 10,
+          "fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 3.6,
+            "translated_text": "The northern passage is still blocked."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2.1,
+            "source_end": 3.9,
+            "translated_text": "Then stay here."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      },
+      "observations": {
+        "schema": "nemovox-presentation-observations/v1",
+        "media_fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "media_content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "duration_s": 10,
+        "frame_size": [
+          1920,
+          1080
+        ],
+        "active_picture": null,
+        "samples": [],
+        "known_scene_boundaries_s": [],
+        "status": "synthetic",
+        "caption_status": "unknown",
+        "caption_observations": [
+          {
+            "interval_s": [
+              0,
+              8
+            ],
+            "status": "present",
+            "regions": [
+              [
+                0.15,
+                0.82,
+                0.85,
+                0.95
+              ]
+            ],
+            "evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "method": "authored-mask-truth"
+          }
+        ]
+      },
+      "pixel_regions": [
+        [
+          0.15,
+          0.82,
+          0.85,
+          0.95
+        ]
+      ],
+      "pixel_times": [
+        2.5
+      ]
+    },
+    {
+      "id": "s5-2",
+      "family": "S5",
+      "contract": {
+        "source": {
+          "duration_s": 10,
+          "fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 3.6,
+            "translated_text": "The northern passage is still blocked."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2.1,
+            "source_end": 3.9,
+            "translated_text": "Then stay here."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      },
+      "observations": {
+        "schema": "nemovox-presentation-observations/v1",
+        "media_fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "media_content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "duration_s": 10,
+        "frame_size": [
+          1920,
+          1080
+        ],
+        "active_picture": null,
+        "samples": [],
+        "known_scene_boundaries_s": [],
+        "status": "synthetic",
+        "caption_status": "unknown",
+        "caption_observations": [
+          {
+            "interval_s": [
+              0,
+              8
+            ],
+            "status": "absent",
+            "regions": [],
+            "evidence_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "method": "authored-absence-truth"
+          }
+        ]
+      },
+      "pixel_regions": [],
+      "pixel_times": [
+        2.5
+      ]
+    },
+    {
+      "id": "s5-3",
+      "family": "S5",
+      "contract": {
+        "source": {
+          "duration_s": 10,
+          "fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 3.6,
+            "translated_text": "The northern passage is still blocked."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2.1,
+            "source_end": 3.9,
+            "translated_text": "Then stay here."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      },
+      "observations": {
+        "schema": "nemovox-presentation-observations/v1",
+        "media_fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "media_content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "duration_s": 10,
+        "frame_size": [
+          1920,
+          1080
+        ],
+        "active_picture": null,
+        "samples": [],
+        "known_scene_boundaries_s": [],
+        "status": "synthetic",
+        "caption_status": "unknown",
+        "caption_observations": [
+          {
+            "interval_s": [
+              0,
+              8
+            ],
+            "status": "absent",
+            "regions": [],
+            "evidence_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "method": "authored-absence-truth"
+          },
+          {
+            "interval_s": [
+              0,
+              8
+            ],
+            "status": "present",
+            "regions": [
+              [
+                0.15,
+                0.82,
+                0.85,
+                0.95
+              ]
+            ],
+            "evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "method": "authored-mask-truth"
+          }
+        ]
+      },
+      "pixel_regions": [
+        [
+          0.15,
+          0.82,
+          0.85,
+          0.95
+        ]
+      ],
+      "pixel_times": [
+        2.5
+      ]
+    },
+    {
+      "id": "s5-4",
+      "family": "S5",
+      "contract": {
+        "source": {
+          "duration_s": 10,
+          "fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 3.6,
+            "translated_text": "The northern passage is still blocked."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2.1,
+            "source_end": 3.9,
+            "translated_text": "Then stay here."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      },
+      "observations": {
+        "schema": "nemovox-presentation-observations/v1",
+        "media_fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "media_content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "duration_s": 10,
+        "frame_size": [
+          1920,
+          1080
+        ],
+        "active_picture": null,
+        "samples": [
+          {
+            "time_s": 2,
+            "active_picture": null,
+            "caption_candidates": []
+          }
+        ],
+        "known_scene_boundaries_s": [],
+        "status": "synthetic",
+        "caption_status": "unknown"
+      },
+      "pixel_regions": [],
+      "pixel_times": [
+        2.5
+      ]
+    },
+    {
+      "id": "s5-5",
+      "family": "S5",
+      "contract": {
+        "source": {
+          "duration_s": 10,
+          "fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 3.6,
+            "translated_text": "The northern passage is still blocked."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2.1,
+            "source_end": 3.9,
+            "translated_text": "Then stay here."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      },
+      "observations": {
+        "schema": "nemovox-presentation-observations/v1",
+        "media_fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "media_content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "duration_s": 10,
+        "frame_size": [
+          1920,
+          1080
+        ],
+        "active_picture": [
+          0,
+          0.12,
+          1,
+          0.88
+        ],
+        "samples": [],
+        "known_scene_boundaries_s": [],
+        "status": "synthetic",
+        "caption_status": "unknown",
+        "caption_observations": [
+          {
+            "interval_s": [
+              0,
+              8
+            ],
+            "status": "present",
+            "regions": [
+              [
+                0.15,
+                0.82,
+                0.85,
+                0.95
+              ]
+            ],
+            "evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "method": "authored-mask-truth"
+          }
+        ]
+      },
+      "pixel_regions": [
+        [
+          0.15,
+          0.82,
+          0.85,
+          0.95
+        ]
+      ],
+      "pixel_times": [
+        2.5
+      ]
+    },
+    {
+      "id": "s5-6",
+      "family": "S5",
+      "contract": {
+        "source": {
+          "duration_s": 10,
+          "fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 3.6,
+            "translated_text": "The northern passage is still blocked."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 2.1,
+            "source_end": 3.9,
+            "translated_text": "Then stay here."
+          },
+          {
+            "id": "c",
+            "speaker_id": "C",
+            "source_start": 2.2,
+            "source_end": 3.9,
+            "translated_text": "The soldiers have reached the courtyard, but the watchman is missing."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 42,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      },
+      "observations": {
+        "schema": "nemovox-presentation-observations/v1",
+        "media_fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "media_content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "duration_s": 10,
+        "frame_size": [
+          1920,
+          1080
+        ],
+        "active_picture": null,
+        "samples": [],
+        "known_scene_boundaries_s": [],
+        "status": "synthetic",
+        "caption_status": "unknown",
+        "caption_observations": [
+          {
+            "interval_s": [
+              0,
+              8
+            ],
+            "status": "present",
+            "regions": [
+              [
+                0,
+                0.1,
+                1,
+                0.95
+              ]
+            ],
+            "evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "method": "authored-mask-truth"
+          }
+        ]
+      },
+      "pixel_regions": [
+        [
+          0,
+          0.1,
+          1,
+          0.95
+        ]
+      ],
+      "pixel_times": [
+        2.5
+      ]
+    },
+    {
+      "id": "s6-1",
+      "family": "S6",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1.004,
+            "source_end": 4.306,
+            "translated_text": "The watchman must bring every sealed document to the magistrate before the last bell rings."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 4.306,
+            "source_end": 5.51,
+            "translated_text": "Now."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 26,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s6-2",
+      "family": "S6",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1.006,
+            "source_end": 4.304,
+            "translated_text": "The watchman must bring every sealed document to the magistrate before the last bell rings."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 4.304,
+            "source_end": 5.51,
+            "translated_text": "Now."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 26,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s6-3",
+      "family": "S6",
+      "contract": {
+        "source": {
+          "duration_s": 10,
+          "fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 4.3,
+            "translated_text": "The watchman must bring every sealed document to the magistrate before the last bell rings."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 5.4,
+            "source_end": 6.7,
+            "translated_text": "Go."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 26,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      },
+      "observations": {
+        "schema": "nemovox-presentation-observations/v1",
+        "media_fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "media_content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "duration_s": 10,
+        "frame_size": [
+          1920,
+          1080
+        ],
+        "active_picture": null,
+        "samples": [],
+        "known_scene_boundaries_s": [
+          4.5
+        ],
+        "status": "synthetic",
+        "caption_status": "unknown"
+      }
+    },
+    {
+      "id": "s6-4",
+      "family": "S6",
+      "contract": {
+        "source": {
+          "duration_s": 4.52
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 4.3,
+            "translated_text": "The watchman must bring every sealed document to the magistrate before the last bell rings."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 26,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    },
+    {
+      "id": "s6-5",
+      "family": "S6",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 7.45,
+            "translated_text": "Keep the children behind the wall. Take the injured soldiers to the house."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 24,
+        "max_lines": 2,
+        "ass_layout": "auto",
+        "max_display_s": 3
+      }
+    },
+    {
+      "id": "s6-6",
+      "family": "S6",
+      "contract": {
+        "source": {
+          "duration_s": 10
+        },
+        "utterances": [
+          {
+            "id": "a",
+            "speaker_id": "A",
+            "source_start": 1,
+            "source_end": 1.012,
+            "translated_text": "The watchman must bring every sealed document to the magistrate before the last bell rings."
+          },
+          {
+            "id": "b",
+            "speaker_id": "B",
+            "source_start": 1.012,
+            "source_end": 2.5,
+            "translated_text": "Now."
+          }
+        ]
+      },
+      "config": {
+        "max_chars": 26,
+        "max_lines": 2,
+        "ass_layout": "auto"
+      }
+    }
+  ]
+}

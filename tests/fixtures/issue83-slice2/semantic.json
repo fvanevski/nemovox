@@ -1,0 +1,89 @@
+{
+  "schema": "nemovox-83-budget-stimuli/v1",
+  "cases": [
+    {
+      "id": "m01",
+      "language": "fr",
+      "source": "Il ne faut en aucun cas que tu le laisses entrer dans la salle.",
+      "english": "Under no circumstances should you allow him to enter the room.",
+      "span_s": 2.1
+    },
+    {
+      "id": "m02",
+      "language": "fr",
+      "source": "Si le pont s'effondre, ne traverse pas la rivière, même si je te le demande.",
+      "english": "If the bridge collapses, do not cross the river, even if I am the one who asks you to do so.",
+      "span_s": 2.8
+    },
+    {
+      "id": "m03",
+      "language": "zh",
+      "source": "除非她亲口答应，否则谁也不能替她签字。",
+      "english": "Unless she personally gives her agreement, no one is permitted to sign on her behalf.",
+      "span_s": 2.4
+    },
+    {
+      "id": "m04",
+      "language": "zh",
+      "source": "把三枚银印交给他，另外两枚留在这里，不要弄反。",
+      "english": "Give him the three silver seals, and keep the other two here. Don't mix them up.",
+      "span_s": 3
+    },
+    {
+      "id": "m05",
+      "language": "ja",
+      "source": "彼が謝ったからといって、許したわけじゃない。",
+      "english": "Just because he apologized, that doesn't mean I have forgiven him.",
+      "span_s": 2.1
+    },
+    {
+      "id": "m06",
+      "language": "ja",
+      "source": "たとえ隊長が命令しても、子供たちは連れて行くな。",
+      "english": "Even if the captain gives you the order, you must not take the children away.",
+      "span_s": 2.6
+    },
+    {
+      "id": "m07",
+      "language": "fr",
+      "source": "Attends ici.",
+      "english": "Wait here.",
+      "span_s": 1.2
+    },
+    {
+      "id": "m08",
+      "language": "zh",
+      "source": "我不确定那是谁。",
+      "english": "I'm not sure who that is.",
+      "span_s": 2
+    },
+    {
+      "id": "m09",
+      "language": "ja",
+      "source": "もう二度と来るな。",
+      "english": "Never come back.",
+      "span_s": 1.5
+    },
+    {
+      "id": "m10",
+      "language": "fr",
+      "source": "Ne donne la clé qu'à celle qui l'a apportée, et seulement après minuit.",
+      "english": "Give the key only to the woman who brought it, and only after midnight.",
+      "span_s": 0.9
+    },
+    {
+      "id": "m11",
+      "language": "zh",
+      "source": "如果不是他先动手，她本来不会还手。",
+      "english": "If he hadn't attacked first, she wouldn't have fought back.",
+      "span_s": 0.8
+    },
+    {
+      "id": "m12",
+      "language": "ja",
+      "source": "先生に渡したと言ったのは兄じゃなくて妹だよ。",
+      "english": "It was the younger sister, not the older brother, who said it was given to the teacher.",
+      "span_s": 1.1
+    }
+  ]
+}
