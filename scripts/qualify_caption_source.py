@@ -138,7 +138,7 @@ def freeze(plan_path, archive, registry, root):
     return frozen
 
 
-def child(argv):
+def child(argv, *, entrypoint=None):
     # Called by the real CLI launcher. The physical attempt hook is below any
     # retry/fallback logic; no model output or semantic decision is synthesized.
     from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError, _DeferredTextClient
@@ -150,14 +150,23 @@ def child(argv):
     from nvidia_transcribe import subtitle_pipeline as pipeline
     path=Path(os.environ["NEMOVOX_81_METER"])
     frozen=read(os.environ["NEMOVOX_81_FROZEN"])
+    controlled=frozen.get("schema")=="nemovox-81-controlled/v1"
+    limits=dict(LIMITS)
+    if controlled:
+        for key in ("native_attempts_per_arm","native_wall_s_per_arm","native_work_tokens_per_arm",
+                    "elapsed_admission_s_per_arm","campaign_admission_s","max_native_rows",
+                    "supplementary_moss_per_arm","supplementary_seconds_per_arm"):
+            v=frozen["limits"][key]
+            require(type(v) is int and 0<v<=LIMITS[key],"Invalid controlled limit")
+            limits[key]=v
     expected_registry=Path(os.environ["NEMOVOX_MODEL_RESOURCES"])
     require(sha(expected_registry)==frozen["registry_sha256"],"Registry changed")
     meter=read(path) if path.exists() else {"started":time.time(),"attempts":[],"moss_crops":[],"mt_batches":[]}
-    require(not any(x["state"]=="unknown" for x in meter["attempts"]+meter["moss_crops"]+meter.get("mt_batches",[])),
+    require(not any(x["state"]=="unknown" for x in meter["attempts"]+meter["moss_crops"]+meter.get("mt_batches",[])+meter.get("whole_moss",[])),
             "Unknown attempt; no automatic replay")
     def admission():
-        if (time.time()-meter["started"]>=LIMITS["elapsed_admission_s_per_arm"]
-                or time.time()-frozen["started_unix"]>=LIMITS["campaign_admission_s"]):
+        if (time.time()-meter["started"]>=limits["elapsed_admission_s_per_arm"]
+                or time.time()-frozen["started_unix"]>=limits["campaign_admission_s"]):
             raise ResourceLifecycleError("qualification_elapsed_budget")
     original_complete=_DeferredTextClient.complete
     def complete(self,**kw):
@@ -170,9 +179,9 @@ def child(argv):
         admission()
         attempts=meter["attempts"]
         cost=[x["receipt"] for x in attempts if x["state"]=="terminal"]
-        if (len(attempts)>=LIMITS["native_attempts_per_arm"]
-                or sum(x["wall_s"] for x in cost)>=LIMITS["native_wall_s_per_arm"]
-                or sum(x["uncached_prompt_tokens"]+x["output_tokens"] for x in cost)>=LIMITS["native_work_tokens_per_arm"]):
+        if (len(attempts)>=limits["native_attempts_per_arm"]
+                or sum(x["wall_s"] for x in cost)>=limits["native_wall_s_per_arm"]
+                or sum(x["uncached_prompt_tokens"]+x["output_tokens"] for x in cost)>=limits["native_work_tokens_per_arm"]):
             raise ResourceLifecycleError("qualification_native_budget")
         entry={"ordinal":len(attempts)+1,"state":"unknown"}
         attempts.append(entry);save(path,meter)
@@ -193,10 +202,20 @@ def child(argv):
                 result=original_moss(media_path,**kw)
                 require(result["resume"]=="reused","Unexpected fresh native acquisition")
                 return result
-            return original_moss(media_path,**kw)
+            if not controlled:
+                return original_moss(media_path,**kw)
+            entries=meter.setdefault("whole_moss",[])
+            require(not entries,"Exactly one fresh whole recording per preparation")
+            entry={"state":"unknown","media_sha256":sha(media_path)}
+            entries.append(entry);save(path,meter)
+            result=original_moss(media_path,**kw)
+            entry.update(state="terminal",resume=result["resume"],
+                         contract_sha256=sha(Path(kw["output_dir"])/"recording.contract.json"))
+            save(path,meter)
+            return result
         seconds=probe_media(media_path,audio_stream_index=kw.get("audio_stream_index",0)).duration_s
         crops=meter["moss_crops"]
-        if len(crops)>=LIMITS["supplementary_moss_per_arm"] or sum(x["duration_s"] for x in crops)+seconds>LIMITS["supplementary_seconds_per_arm"]:
+        if len(crops)>=limits["supplementary_moss_per_arm"] or sum(x["duration_s"] for x in crops)+seconds>limits["supplementary_seconds_per_arm"]:
             raise ResourceLifecycleError("qualification_acoustic_budget")
         entry={"state":"unknown","duration_s":seconds}
         crops.append(entry);save(path,meter)
@@ -217,7 +236,7 @@ def child(argv):
     original_mt=specialist.run_mt
     def checked_mt(resource,items,lifecycle):
         admission()
-        if len(meter["mt_batches"])>=2 or len(items)>2*(LIMITS["max_native_rows"]+12)+12:
+        if len(meter["mt_batches"])>=2 or len(items)>2*(limits["max_native_rows"]+12)+12:
             raise ResourceLifecycleError("qualification_specialist_budget")
         entry={"adapter":resource.adapter,"requests":len(items),"state":"unknown"}
         meter["mt_batches"].append(entry);save(path,meter)
@@ -227,7 +246,7 @@ def child(argv):
     specialist.run_mt=checked_mt
     save(path,meter)
     # argv is the ordinary CLI argv; Studio invokes the same executable path.
-    return cli.main(argv)
+    return cli.main(argv) if entrypoint is None else entrypoint(argv)
 
 
 def run_cli(args, env, log):
