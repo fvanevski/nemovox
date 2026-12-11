@@ -127,7 +127,7 @@ def composition_metrics(path, fmt, lineage, contract, config):
             continue
         by_event[item["display_event_id"]].append(item)
         uid = item["occurrence_id"]
-        start, end = item["display_interval"]
+        start, end = (round(v * 1000) for v in item["display_interval"])
         segments = item.get("display_text_segments")
         if segments:
             text = " ".join(s["text"] for s in segments if s["occurrence_id"] == uid)
@@ -137,7 +137,7 @@ def composition_metrics(path, fmt, lineage, contract, config):
             text = item["text"]
         owner_chars[uid] += len(text)
         owner_dwell[uid] += end - start
-        owner_peak[uid] = max(owner_peak[uid], len(text) / (end - start))
+        owner_peak[uid] = max(owner_peak[uid], 1000 * len(text) / (end - start))
     shown = sorted(by_event.values(), key=lambda group: (group[0]["display_interval"][0],
                                                          group[0]["display_event_id"]))
     pairs = {k: {"pairs": 0, "pair_seconds": 0.0}
@@ -178,11 +178,17 @@ def composition_metrics(path, fmt, lineage, contract, config):
     else:
         blocks = [block.splitlines()[2:] for block in re.split(r"\n\s*\n", content.strip()) if block]
     breaks = [line.split()[-1] for block in blocks for line in block[:-1] if line.split()]
-    owners = {uid: {"characters": owner_chars[uid], "shared_display_seconds": owner_dwell[uid],
-                    "exposure_cps": owner_chars[uid]/owner_dwell[uid],
+    owners = {uid: {"characters": owner_chars[uid], "shared_display_seconds": owner_dwell[uid]/1000,
+                    "exposure_cps": 1000 * owner_chars[uid]/owner_dwell[uid],
                     "peak_attributed_event_cps": owner_peak[uid]}
               for uid in owner_chars}
-    return {"owner_exposure_cps": rate_distribution([v["exposure_cps"] for v in owners.values()], config.target_cps),
+    cue_breaks = set()
+    for left, right in zip(shown, shown[1:]):
+        if ({r["occurrence_id"] for r in left} & {r["occurrence_id"] for r in right}
+                and left[0]["text"].split()[-1].lstrip("\"'([{“‘").casefold() in weak):
+            cue_breaks.add((left[0]["display_event_id"], right[0]["display_event_id"]))
+    return {"weak_adjacent_same_owner_cue_breaks": len(cue_breaks),
+            "owner_exposure_cps": rate_distribution([v["exposure_cps"] for v in owners.values()], config.target_cps),
             "owner_peak_cps": rate_distribution(list(owner_peak.values()), config.target_cps),
             "owners": owners, "overlap_pairs": pairs,
             "explicit_line_breaks": len(breaks),
