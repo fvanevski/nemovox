@@ -384,7 +384,9 @@ class JobRunner:
         self.config.job_root.mkdir(parents=True, exist_ok=True)
         self.config.upload_root.mkdir(parents=True, exist_ok=True)
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="nemovox-studio")
-        self._lock = threading.Lock()
+        # Job metadata reads and atomic replacements share this lock. path()
+        # is also called by already-locked cancel/finalization transitions.
+        self._lock = threading.RLock()
         self._processes: dict[str, subprocess.Popen] = {}
         self._cancelled: set[str] = set()
         # Creating an app/importing this module must never rewrite jobs owned by
@@ -439,22 +441,29 @@ class JobRunner:
                   + type(exc).__name__, file=sys.stderr)
 
     def path(self, job_id: str) -> Path:
-        if not JOB_ID.fullmatch(job_id):
-            raise HTTPException(404, "Job not found.")
-        dest = self.config.job_root / job_id
-        if (dest.is_symlink() or (dest / "job.json").is_symlink()
-                or not (dest / "job.json").is_file() or (dest / "job.json").stat().st_nlink != 1):
-            raise HTTPException(404, "Job not found.")
-        return dest
+        # A path-only caller must not inspect the old inode during a
+        # runner-owned atomic metadata replacement.
+        with self._lock:
+            if not JOB_ID.fullmatch(job_id):
+                raise HTTPException(404, "Job not found.")
+            dest = self.config.job_root / job_id
+            if (dest.is_symlink() or (dest / "job.json").is_symlink()
+                    or not (dest / "job.json").is_file() or (dest / "job.json").stat().st_nlink != 1):
+                raise HTTPException(404, "Job not found.")
+            return dest
 
     def get(self, job_id: str) -> dict:
-        try:
-            record = parse_document(read_owned(self.path(job_id), "job.json"))
-            if record.get("id") != job_id:
-                raise ValueError("Job record identity mismatch")
-            return record
-        except (ValueError, OSError, TypeError, RecursionError) as exc:
-            raise HTTPException(404, "Job not found.") from exc
+        # os.replace() can unlink an already-open job.json inode. read_owned()
+        # correctly rejects unlinked/changed artifacts; serialize this read
+        # against our own writers rather than weakening that security check.
+        with self._lock:
+            try:
+                record = parse_document(read_owned(self.path(job_id), "job.json"))
+                if record.get("id") != job_id:
+                    raise ValueError("Job record identity mismatch")
+                return record
+            except (ValueError, OSError, TypeError, RecursionError) as exc:
+                raise HTTPException(404, "Job not found.") from exc
 
     def update(self, job_id: str, **changes: object) -> None:
         with self._lock:

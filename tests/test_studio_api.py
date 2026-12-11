@@ -519,6 +519,103 @@ def test_cancel_and_completion_have_serialized_terminal_state(client):
 
 
 
+@pytest.mark.parametrize("transition", ["update", "complete", "cancel", "stage"])
+def test_job_status_snapshot_serialized_against_atomic_replacement(client, monkeypatch, transition):
+    """Pause after opening the real inode; writers must wait until the read ends."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from nvidia_transcribe import studio_review
+
+    c, media, _, settings = client
+    runner = c.app.state.runner
+    response = c.post("/api/jobs", json={
+        "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
+        "task": "transcription", "options": {"source_language": "en"},
+    })
+    assert response.status_code == 202
+    job_id = response.json()["id"]
+    runner.update(job_id, state="running", stage="Preparing media", progress=2)
+    job_file = settings.job_root / job_id / "job.json"
+    opened = Event()
+    release = Event()
+
+    class GatedOS:
+        def __getattr__(self, name):
+            return getattr(os, name)
+
+        def open(self, path, *args, **kwargs):
+            fd = os.open(path, *args, **kwargs)
+            if Path(path) == job_file and not opened.is_set():
+                opened.set()
+                if not release.wait(10):
+                    os.close(fd)
+                    raise AssertionError("Test did not release the status reader")
+            return fd
+
+    # Patch only the reader's os binding, not the process-global os.open.
+    # read_owned still performs its original regular-file/link/ctime checks.
+    monkeypatch.setattr(studio_review, "os", GatedOS())
+
+    def write():
+        if transition == "update":
+            runner.update(job_id, progress=8)
+        elif transition == "complete":
+            runner._complete_if_not_cancelled(job_id)
+        elif transition == "cancel":
+            runner.cancel(job_id)
+        else:
+            runner._stage_event(job_id, "asr", "running")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        snapshot = pool.submit(c.get, "/api/jobs/" + job_id)
+        try:
+            assert opened.wait(10), "Status read did not open the real job inode"
+            # This is a deterministic concurrency assertion, not a sleep or
+            # probabilistic stress test. On the old implementation it fails.
+            acquired = runner._lock.acquire(blocking=False)
+            if acquired:
+                runner._lock.release()
+            assert not acquired, "Job reader must hold the writer lock across the open inode"
+            writer = pool.submit(write)
+        finally:
+            release.set()
+        old = snapshot.result(timeout=10)
+        writer.result(timeout=10)
+    assert old.status_code == 200
+    assert old.json()["state"] == "running"
+    assert old.json()["stage"] == "Preparing media"
+    assert old.json()["progress"] == 2
+    current = c.get("/api/jobs/" + job_id)
+    assert current.status_code == 200
+    if transition == "update":
+        assert current.json()["progress"] == 8
+    elif transition == "complete":
+        assert current.json()["state"] == "complete"
+    elif transition == "cancel":
+        assert current.json()["stage"] == "Cancelling"
+    else:
+        assert current.json()["stage_history"][-1]["id"] == "asr"
+        assert current.json()["stage_history"][-1]["status"] == "running"
+
+
+def test_job_status_still_rejects_linked_metadata(client):
+    c, media, _, settings = client
+    response = c.post("/api/jobs", json={
+        "source": {"kind": "contract", "value": str(media / "recording.contract.json")},
+        "task": "transcription", "options": {"source_language": "en"},
+    })
+    assert response.status_code == 202
+    job_id = response.json()["id"]
+    job_file = settings.job_root / job_id / "job.json"
+    link = settings.job_root / "linked-metadata"
+    os.link(job_file, link)
+    try:
+        assert c.get("/api/jobs/" + job_id).status_code == 404
+    finally:
+        link.unlink()
+    assert c.get("/api/jobs/" + job_id).status_code == 200
+
+
 def test_audio_inspection_authorization_and_stream_index_validation(client, monkeypatch):
     c, media, secret, _ = client
     source = {"kind": "path", "value": str(media / "sample.webm")}
