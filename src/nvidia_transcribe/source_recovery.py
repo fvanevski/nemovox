@@ -105,13 +105,6 @@ def windows(recording, report, overlaps, speech, *, caption_candidates=()):
             b[0]-a[1] >= .25 for a, b in zip(islands, islands[1:]))
         if (sparse or separated) and e-s <= MAX_WINDOW_S-2:
             proposals.append(("timing", s, e, [row["id"]], (e-s)/(1+len(text))))
-    for c in caption_candidates:
-        if c["kind"] not in ("uncovered","adjacent_unresolved","lexical_alternative"):
-            continue
-        points=[v["seek_s"] for v in c["points"]]
-        lo=max(0.,min(points)-1.5); hi=min(duration,max(points)+1.5)
-        if lo<hi:
-            proposals.append(("caption",lo,hi,[c["id"]],len(set(points))))
     buckets = defaultdict(list)
     deferred = []
     for kind, s, e, ids, score in proposals:
@@ -134,7 +127,7 @@ def windows(recording, report, overlaps, speech, *, caption_candidates=()):
     used = 0
     # Deduplicate overlapping nominations without dropping their reasons.
     while any(buckets.values()):
-        for bucket in ("overlap", "caption", "timing", "short_gap", "gap"):
+        for bucket in ("overlap", "timing", "short_gap", "gap"):
             if not buckets[bucket]:
                 continue
             kind, s, e, ids, _ = buckets[bucket].pop(0)
@@ -153,6 +146,49 @@ def windows(recording, report, overlaps, speech, *, caption_candidates=()):
                 used += hi-lo
             else:
                 deferred.append(reason)
+    # Caption-only lexical hints must not displace ordinary acoustic
+    # investigation. Prefer sharing an already selected crop. At most one
+    # repeated, unowned occurrence nomination may displace a lower-priority
+    # ordinary non-overlap crop when the common budget is saturated.
+    caption_displaced=False
+    ranked=sorted(caption_candidates,key=lambda c:(
+        c["kind"] not in ("uncovered","adjacent_unresolved"),
+        -len({v["seek_s"] for v in c["points"]}),
+        min(v["seek_s"] for v in c["points"]),c["id"]))
+    for c in ranked:
+        if c["kind"] not in ("uncovered","adjacent_unresolved","lexical_alternative"):
+            continue
+        points=[v["seek_s"] for v in c["points"]]
+        s,e=max(0.,min(points)-1.5),min(duration,max(points)+1.5)
+        if s>=e:
+            continue
+        lo=max(0,round((s-1)*RATE)); hi=min(round(duration*RATE),round((e+1)*RATE))
+        reason={"kind":"caption","interval":[s,e],"native_ids":[],
+                "caption_candidate_id":c["id"]}
+        existing=next((w for w in selected if w["start_sample"]<=round(s*RATE)
+                       and w["end_sample"]>=round(e*RATE)),None)
+        if existing is not None:
+            existing["reasons"].append(reason)
+        elif len(selected)<MAX_WINDOWS and used+hi-lo<=MAX_SECONDS*RATE:
+            selected.append({"start_sample":lo,"end_sample":hi,"reasons":[reason]})
+            used+=hi-lo
+        elif (not caption_displaced and c["kind"] in ("uncovered","adjacent_unresolved")
+              and not c.get("partial_native_ids") and not c.get("overlapping_native_ids")
+              and len(set(points))>=2):
+            victim=next((w for w in reversed(selected)
+                         if all(r["kind"] in ("gap","timing") for r in w["reasons"])
+                         and used-(w["end_sample"]-w["start_sample"])+hi-lo<=MAX_SECONDS*RATE),None)
+            if victim is not None:
+                selected.remove(victim)
+                deferred.extend(victim["reasons"])
+                used-=victim["end_sample"]-victim["start_sample"]
+                selected.append({"start_sample":lo,"end_sample":hi,"reasons":[reason]})
+                used+=hi-lo
+                caption_displaced=True
+            else:
+                deferred.append(reason)
+        else:
+            deferred.append(reason)
     for w in selected:
         w["id"] = "crop-"+digest([w["start_sample"],w["end_sample"]])[:16]
     return selected, deferred

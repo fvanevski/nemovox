@@ -173,6 +173,36 @@ class ReviewEvidenceProvider:
             raise ResourceLifecycleError("review_resource_switch_unavailable", "managed review client required")
         close()
 
+    def reusable_caption(self, target_id, request):
+        """Exact frame-set reuse only for certain, relevant dialogue literals.
+
+        An unrelated song/graphic or uncertain fragment is not a successful
+        dialogue-caption observation. Keep raw observations in their ledger.
+        """
+        if (not self.available or target_id not in self.rows
+                or request.get("kind")!="visual" or request.get("focus")!=CAPTION_FOCUS
+                or request.get("reference_id")!=target_id
+                or caption_question_mismatch("visual",CAPTION_FOCUS,request.get("question"))):
+            return None
+        row=self.rows[target_id]
+        s,e=row.get("source_start"),row.get("source_end")
+        if not isinstance(s,(int,float)) or not isinstance(e,(int,float)) or not 0<=s<e<=self.duration:
+            return None
+        wanted=[round(x,3) for x in visual_seeks(s,e,self.duration,self.max_frames,CAPTION_FOCUS)]
+        for receipt in self.source_caption_receipts:
+            if (receipt["provider"]["visual_resource"]!=self.identity["visual_resource"]
+                    or [f["requested_seek_s"] for f in receipt["frames"]]!=wanted):
+                continue
+            absent=set(receipt.get("caption_absent_frame_ids",[]))
+            for literal in receipt.get("visible_text",[]):
+                if (literal.get("text_kind")=="dialogue_caption"
+                        and literal.get("source_language_match") is True
+                        and not literal.get("uncertainty","").strip()
+                        and target_id in literal.get("related_occurrence_ids",[])
+                        and set(literal.get("frame_ids",[]))-absent):
+                    return receipt
+        return None
+
     def collect(self, target_id, request):
         base = {"target_id": target_id, "request": request, "provider": self.identity}
         if (target_id not in self.rows or not isinstance(request, dict)
@@ -207,11 +237,7 @@ class ReviewEvidenceProvider:
             if request["kind"] == "visual":
                 # Exact sampled-frame equivalence only; no claim that sparse
                 # frames establish interval-wide presence or absence.
-                wanted=[round(x,3) for x in visual_seeks(s,e,self.duration,self.max_frames,CAPTION_FOCUS)]
-                retained=next((r for r in self.source_caption_receipts
-                    if request.get("focus")==CAPTION_FOCUS
-                    and r["provider"]["visual_resource"]==self.identity["visual_resource"]
-                    and [f["requested_seek_s"] for f in r["frames"]]==wanted),None)
+                retained=self.reusable_caption(target_id,request)
                 if retained is not None:
                     self.telemetry["caption_cache_reuses"]+=1
                     self.telemetry["visual_attempts"]-=1

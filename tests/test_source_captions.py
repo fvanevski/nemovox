@@ -181,3 +181,45 @@ def test_acquisition_resume_failed_and_unknown(tmp_path,monkeypatch):
     monkeypatch.setattr(c,"visual_stream_index",lambda path:None)
     kw["output_dir"]=tmp_path/"audio"
     assert c.acquire(n,{},**kw)["body"]["status"]=="no_video"
+
+
+def test_partial_literal_is_not_competing_polarity_or_mt():
+    n=native("[2][S0]我可能不同意[5]")
+    candidates=c.project(n,[observation(n,["我可能"],[3])],0)["candidates"]
+    assert candidates[0]["kind"]=="incomplete_literal"
+    assert c.bind_rows(n["utterances"],candidates,[])==n["utterances"]
+    assert c.mt_alternatives(c.bind_rows(n["utterances"],candidates,[]))==[]
+    assert p.windows(n,{},[],[],caption_candidates=candidates)==p.windows(n,{},[],[])
+
+
+def test_short_distinct_literal_remains_advisory():
+    n=native("[2][S0]正门[5]")
+    candidates=c.project(n,[observation(n,["阵门"],[3])],0)["candidates"]
+    assert candidates[0]["kind"]=="lexical_alternative"
+    assert len(c.mt_alternatives(c.bind_rows(n["utterances"],candidates,[])))==1
+
+
+def test_routing_uses_material_gaps_in_both_halves_not_first_hint():
+    n=native("[1][S0]对话[2]",duration=120.)
+    report={"investigation_nominations":[
+        {"kind":"speech_activity_outside_native_events","start_s":s,"end_s":e,
+         "singing_overlap_s":sing,"music_overlap_s":0}
+        for s,e,sing in [(3.,4.,1.),(25.,27.,0.),(85.,87.,0.)]]}
+    plan=c.plan_windows(n,report)
+    assert len(plan["discovery"])<=4
+    assert len(plan["discovery"])+len(plan["targeted"])<=8
+    assert any(a<=26<=b for a,b in plan["discovery"])
+    assert any(a<=86<=b for a,b in plan["discovery"])
+
+
+def test_lexical_caption_does_not_displace_ordinary_full_budget():
+    n=native("[2][S0]正门[5]",duration=120.)
+    report={"investigation_nominations":[
+        {"kind":"speech_activity_outside_native_events","start_s":float(i),
+         "end_s":i+.5} for i in range(10,100,5)]}
+    base,_=p.windows(n,report,[],[])
+    assert len(base)==p.MAX_WINDOWS
+    candidates=c.project(n,[observation(n,["阵门"],[3])],0)["candidates"]
+    changed,deferred=p.windows(n,report,[],[],caption_candidates=candidates)
+    assert [w["id"] for w in changed]==[w["id"] for w in base]
+    assert any(r.get("caption_candidate_id")==candidates[0]["id"] for r in deferred)

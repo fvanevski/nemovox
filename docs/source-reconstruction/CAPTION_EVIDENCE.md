@@ -48,3 +48,18 @@ different evidence. No changes to delivery owner/timing authority.
 
 Independent natural-media and matched cost/semantic qualification are required
 before accepting scoped operation. No default promotion or release authority.
+
+## Refined routing and evidence use
+
+The bounded discovery plan mixes representative coverage and ranked compact
+speech/ledger gaps in both halves, then distributes targeted geometry and
+lexical-density anomaly investigations. These signals are not semantic
+confidence. Strict subspans and co-local shorter fragments are retained as
+incomplete observations, not translated as competing full literals. Short
+non-substring lexical alternatives remain eligible. Ordinary acoustic
+nominations retain their allocation before caption-only lexical challenges;
+repeated unowned occurrence evidence may replace at most one non-overlap
+crop, with the displaced reasons retained. Exact-frame certain dialogue
+observations may be reused for their owner without consuming a fresh review
+acquisition slot. No polarity or conditional inference from omitted literal
+context. This is an opt-in candidate, not a claim of default superiority.

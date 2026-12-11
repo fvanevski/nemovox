@@ -84,50 +84,76 @@ def check_pending(output_dir):
 
 
 def plan_windows(recording, report, presentation=None):
-    """Prospective geometry/activity routing, not caption or speech truth."""
+    """Select dispersed uncertainty-bearing windows, not the earliest hints.
+
+    Geometry and detector activity route investigation, never establish
+    lexical truth. No specimen-specific coordinates or language word lists.
+    """
     duration = recording["native_dialogue"]["decoded_duration_s"]
     require(finite(duration) and duration > 0, "Invalid caption duration")
-    def span(t, radius=2.0):
-        return [round(max(0., t-radius), 3), min(duration, round(min(duration, t+radius), 3))]
-    initial = []
-    later = []
-    def add(target, t, radius=2.0):
-        w = span(t, radius)
-        if w[1] > w[0] and not any(acoustic.overlap(w, x) > .5*min(
-                w[1]-w[0], x[1]-x[0]) for x in initial+later):
-            target.append(w)
-    for fraction in (.125, .375, .625, .875):
-        add(initial, duration*fraction)
-    # Candidate regions are only routing hints. Negative samples never prove
-    # absent captions. Prefer compact uncertain acoustic gaps and unsampled
-    # long native events without relying on a specific layout or language.
-    hints = []
-    for sample in (presentation or {}).get("samples", []):
-        if sample.get("caption_candidates"):
-            hints.append((0, sample["time_s"], 2.0))
-    for n in report.get("investigation_nominations", []):
-        s, e = n["start_s"], n["end_s"]
-        if .15 <= e-s <= 8:
-            hints.append((1, (s+e)/2, min(5., max(2., (e-s)/2+.5))))
-    spans = acoustic.union([acoustic.interval(r) for r in recording["utterances"]
-                            if acoustic.interval(r)], duration)
-    end = 0.
-    for s, e in spans + [[duration, duration]]:
-        if .15 <= s-end <= 8:
-            hints.append((2, (s+end)/2, min(5., max(2., (s-end)/2+.5))))
-        end = e
+    initial, later, selected = [], [], []
+    def add(target, center, radius):
+        w=[round(max(0.,center-radius),3),
+           min(duration,round(min(duration,center+radius),3))]
+        if w[1]<=w[0] or any(acoustic.overlap(w,x)>.25*min(
+                w[1]-w[0],x[1]-x[0]) for x in selected):
+            return False
+        target.append(w)
+        selected.append(w)
+        return True
+
+    hints=[]
+    for n in report.get("investigation_nominations",[]):
+        s,e=n["start_s"],n["end_s"]
+        length=e-s
+        if .15<=length<=8 and n.get("kind")=="speech_activity_outside_native_events":
+            quality=min(length,2.)/(1+.35*max(0.,length-2.))
+            quality*=1-.8*min(1.,n.get("singing_overlap_s",0)/length)
+            quality*=1-.3*min(1.,n.get("music_overlap_s",0)/length)
+            hints.append((0,quality,(s+e)/2,min(5.,max(1.5,length/2+.75))))
+    spans=acoustic.union([acoustic.interval(r) for r in recording["utterances"]
+                          if acoustic.interval(r)],duration)
+    end=0.
+    for s,e in spans+[[duration,duration]]:
+        length=s-end
+        if .25<=length<=5.:
+            hints.append((1,min(length,1.5)/(1+max(0.,length-1.5)),
+                          (s+end)/2,max(1.5,length/2+.75)))
+        end=e
     for r in recording["utterances"]:
-        iv = acoustic.interval(r)
-        if iv and iv[1]-iv[0] >= 3.:
-            hints.append((3, sum(iv)/2, min(5., (iv[1]-iv[0])/2)))
-    for fraction in (.25, .5, .75):
-        hints.append((4, duration*fraction, 2.0))
-    buckets={k:[(t,r) for kind,t,r in sorted(hints) if kind==k] for k in range(5)}
-    while any(buckets.values()) and len(initial)+len(later)<MAX_WINDOWS:
-        for kind in (1,2,0,3,4):
-            if buckets[kind] and len(initial)+len(later)<MAX_WINDOWS:
-                add(later,*buckets[kind].pop(0))
-    return {"discovery": initial, "targeted": later}
+        iv=acoustic.interval(r)
+        if iv and iv[1]-iv[0]>=1.:
+            length=iv[1]-iv[0]
+            score=length/max(1,len(acoustic.normalized(r["source_text"])))
+            hints.append((2,score,sum(iv)/2,min(5.,max(1.5,length/2))))
+    for sample in (presentation or {}).get("samples",[]):
+        if sample.get("caption_candidates"):
+            hints.append((3,1.,sample["time_s"],2.))
+
+    def choose(target,center,kinds):
+        for kind in kinds:
+            options=[v for v in hints if v[0]==kind and abs(v[2]-center)<=duration/4]
+            for _,score,t,radius in sorted(options,key=lambda x:(
+                    -x[1],abs(x[2]-center),x[2],x[3])):
+                if add(target,t,radius):
+                    return
+        add(target,center,2.)
+
+    # Representative and detector/ledger-directed samples in both halves.
+    choose(initial,duration*.25,(0,1,2,3))
+    add(initial,duration*.375,2.)
+    choose(initial,duration*.75,(0,1,2,3))
+    add(initial,duration*.875,2.)
+    for fraction in (.125,.625,.5,.25,.75):
+        if len(initial)>=MAX_DISCOVERY:
+            break
+        add(initial,duration*fraction,2.)
+    for fraction,kinds in ((.125,(1,0,2,3)),(.625,(2,0,1,3)),
+                           (.375,(0,1,3,2)),(.875,(2,1,0,3))):
+        if len(initial)+len(later)>=MAX_WINDOWS:
+            break
+        choose(later,duration*fraction,kinds)
+    return {"discovery":initial,"targeted":later}
 
 
 def _candidate_points(recording, records, stream):
@@ -235,7 +261,15 @@ def project(recording, records, stream):
         elif exact:
             kind = "represented_or_lead_in"
         elif len(inside) == 1:
-            kind = "lexical_alternative"
+            owner_text=acoustic.normalized(inside[0]["source_text"])
+            # A proper subspan is not a complete competing reading.
+            # Preserve the observation, never infer polarity from omission.
+            longer=any(text!=acoustic.normalized(q["literal"])
+                       and text in acoustic.normalized(q["literal"])
+                       and inside[0]["source_start"]<=q["seek_s"]<=inside[0]["source_end"]
+                       for q in points)
+            kind = ("incomplete_literal" if (text!=owner_text and text in owner_text) or longer
+                    else "lexical_alternative")
         elif partial or nearby:
             kind = "adjacent_unresolved"
         else:
@@ -511,7 +545,8 @@ def bind_rows(rows, candidates, cases):
                                 for m in case["independent"] if acoustic.overlap(iv,acoustic.interval(m))>0]})
                 matches.append({"candidate_id":c["id"],"literal":c["literal"],
                     "points":deepcopy(c["points"]),"acoustic_observations":relevant,
-                    "status":"advisory_literal_not_complete_occurrence","source_truth_accepted":False})
+                    "status":"advisory_literal_not_complete_occurrence","source_truth_accepted":False,
+                    "scope":"localized_literal_only_no_claim_about_omitted_context"})
             if matches:
                 body={"schema":ROW_SCHEMA,"owner":r["id"],"source_text_sha256":digest(r["source_text"]),
                       "interval":iv,"speaker":r["speaker_id"],"alternatives":matches[:2],
