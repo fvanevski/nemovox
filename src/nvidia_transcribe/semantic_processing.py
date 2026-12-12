@@ -102,6 +102,8 @@ class SemanticProcessingConfig:
     staged_selection: bool = False
     comparison_context: str = "recording"
     continuity_smoothing: bool = False
+    advisory_gap_nomination: bool = False
+    primary_pressure_conditioning: bool = False
 
     def __post_init__(self):
         _require(type(self.version) is int and self.version == SCHEMA_VERSION,
@@ -130,6 +132,12 @@ class SemanticProcessingConfig:
             value = getattr(self, name)
             _require(value is None or isinstance(value, StageInference),
                      f"{name} requires validated stage controls")
+        _require(type(self.primary_pressure_conditioning) is bool, "primary_pressure_conditioning must be boolean")
+        _require(type(self.advisory_gap_nomination) is bool, "advisory_gap_nomination must be boolean")
+        if self.primary_pressure_conditioning:
+            _require(self.staged_selection and self.comparison_context == "practical"
+                     and self.interpretation == "off" and not self.continuity_smoothing
+                     and self.context_mode != "english", "Primary pressure conditioning requires practical bilingual review")
         if self.interpretation == "off":
             _require(self.hypotheses == 1 and self.adjudication == "off"
                      and not self.realization_use_interpretation
@@ -186,6 +194,10 @@ class SemanticProcessingConfig:
             del data["continuity_smoothing"]
         if self.comparison_context == "recording":
             del data["comparison_context"]
+        if not self.advisory_gap_nomination:
+            del data["advisory_gap_nomination"]
+        if not self.primary_pressure_conditioning:
+            del data["primary_pressure_conditioning"]
         return data
 
     @property

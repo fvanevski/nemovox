@@ -34,6 +34,11 @@ def replay_comparisons(contract, checkpoint):
         continuity_smoothing.validate_retained(checkpoint,rows,report.get("continuity_smoothing") or {})
     elif any("translation_review_smoothing" in r for r in rows):
         raise ValueError("Unexpected smoothing allocation")
+    if semantic.get("primary_pressure_conditioning"):
+        from nvidia_transcribe.pressure_conditioning import validate
+        validate(rows,report.get("physical_display_budgets"))
+    from nvidia_transcribe.caption_gap_advisory import validate_report
+    validate_report(rows, report)
     records = checkpoint["records"]
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")
@@ -46,6 +51,17 @@ def replay_comparisons(contract, checkpoint):
             if digest(request) != ref:
                 raise ValueError("Review request digest mismatch")
         for uid, item in (record["entries"] or {}).items():
+            if semantic.get("primary_pressure_conditioning") and uid in by_id and by_id[uid].get("translation_review_proposal_request_sha256")==record.get("proposal_request_sha256") and record.get("proposal_request_sha256"):
+                initial=json.loads(record["requests"][record["proposal_request_sha256"]]["messages"][-1]["content"])
+                budgets=report["physical_display_budgets"]
+                expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in initial["target_utterances"] if r["utterance_id"] in budgets}
+                if initial.get("physical_display_budget")!=(expected or None):
+                    raise ValueError("Final physical budget projection mismatch")
+                if item.get("supplement_request_sha256"):
+                    supplemental=json.loads(record["requests"][item["supplement_request_sha256"]]["messages"][-1]["content"])
+                    expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in supplemental["target_utterances"] if r["utterance_id"] in budgets}
+                    if supplemental.get("physical_display_budget")!=(expected or None):
+                        raise ValueError("Final supplementary physical budget mismatch")
             ref = item.get("comparison_request_sha256")
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
                 bound[uid].append((batch_key, record, ref))
