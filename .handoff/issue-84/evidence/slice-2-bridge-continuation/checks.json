@@ -1,0 +1,75 @@
+{
+  "bridge": {
+    "exit": 0,
+    "log_sha256": "029e8aca2247cdb460fa93c2c70ebdb86e471039b0e998cb4ffe21bf45f16cad"
+  },
+  "bridge-after": {
+    "exit": 0,
+    "log_sha256": "4bfb9d75687be6bff79867aeb6e45f3403287c8131d74cb3ca52886a81890816"
+  },
+  "bridge-before": {
+    "exit": 0,
+    "log_sha256": "1b8d0d4fdf2955c5bcff36d100b897b95f05fdbb9bb675d66c4ebc9dcfdd27c4"
+  },
+  "bridge-replay": {
+    "exit": 0,
+    "log_sha256": "4faa7fa958f7b9a09399ead94f88022393d16da53879cff4a28e9588c688d0d8"
+  },
+  "bridge-replay-parity": {
+    "exit": 0,
+    "log_sha256": "e321fd66e43908c3ec255c752ac518d47c383da51140731add2e65b0adc7930d"
+  },
+  "compile": {
+    "exit": 0,
+    "log_sha256": "92234c1b196d12ee7f331d4a7f0032ec7164b99b43862be5b3c2c6e6dd8a1618"
+  },
+  "freeze": {
+    "exit": 0,
+    "log_sha256": "301a64577fadf25a0c9eeff8d8e382b132553e4436422675264e10c55cd7ae13"
+  },
+  "gpu-after-bridge": {
+    "exit": 0,
+    "log_sha256": "05981597818964699147bb35605e725e2eae5337c450b0f3f6992956a1183871"
+  },
+  "gpu-before": {
+    "exit": 0,
+    "log_sha256": "5db83512fcf8976ed79984c35fcd02685d2690ac267b2155ffef1373ace5b96d"
+  },
+  "primary-focused": {
+    "exit": 0,
+    "log_sha256": "5ecd1c7fae8301ba892e99dc8206853f980598b953816b7a8264e7b7120904a4",
+    "passed": 44,
+    "warnings": 1
+  },
+  "primary-full": {
+    "exit": 0,
+    "log_sha256": "f3e1809c8688d0917c86e68ccac53c531a872fd449f009c0177eaa6beb0fa0ae",
+    "passed": 1092,
+    "warnings": 1
+  },
+  "primary-import": {
+    "exit": 0,
+    "log_sha256": "13a3456132785d09ea443bf355a667b8e7bdbd051091fe312c26c6f67390a00b"
+  },
+  "shell-syntax": {
+    "exit": 0,
+    "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+  },
+  "studio-full": {
+    "exit": 0,
+    "log_sha256": "560dad98fc159861a6bbafa7f5ffb3503764cbcbca7a46d40c014b5b835d5b35",
+    "passed": 1092
+  },
+  "studio-import": {
+    "exit": 0,
+    "log_sha256": "2bbca3d9750c5c57fecbd81383e4b0fff0aafdacada89c30f8eeaba0b8950798"
+  },
+  "unchanged-production": {
+    "exit": 0,
+    "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+  },
+  "whitespace": {
+    "exit": 0,
+    "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+  }
+}

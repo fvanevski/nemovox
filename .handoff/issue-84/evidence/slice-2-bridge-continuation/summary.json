@@ -1,0 +1,134 @@
+{
+  "base": "70e8387c740d637087a8520e2104c2af38210986",
+  "bridge_admission": {},
+  "central_assessment": "PENDING",
+  "exposed": "BLOCKED_EXPOSED",
+  "natural": "BLOCKED_NATURAL",
+  "phases": {
+    "bridge": {
+      "formal_valid": 6,
+      "logical": 6,
+      "matched_cost": {
+        "local": {
+          "equal": 0,
+          "groups": {
+            "formal": {
+              "pairs": 2,
+              "ratios": {
+                "native_s": 1.348517173970631,
+                "work": 1.2313336210617178
+              },
+              "screen_pass": true
+            },
+            "semantic": {
+              "pairs": 2,
+              "ratios": {
+                "native_s": 1.348517173970631,
+                "work": 1.2313336210617178
+              },
+              "screen_pass": true
+            },
+            "settled": {
+              "pairs": 2,
+              "ratios": {
+                "native_s": 1.348517173970631,
+                "work": 1.2313336210617178
+              },
+              "screen_pass": true
+            }
+          }
+        },
+        "same_scene": {
+          "equal": 0,
+          "groups": {
+            "formal": {
+              "pairs": 0,
+              "ratios": {
+                "native_s": null,
+                "work": null
+              },
+              "screen_pass": false
+            },
+            "semantic": {
+              "pairs": 0,
+              "ratios": {
+                "native_s": null,
+                "work": null
+              },
+              "screen_pass": false
+            },
+            "settled": {
+              "pairs": 0,
+              "ratios": {
+                "native_s": null,
+                "work": null
+              },
+              "screen_pass": false
+            }
+          }
+        },
+        "unscoped": {
+          "equal": 0,
+          "groups": {
+            "formal": {
+              "pairs": 2,
+              "ratios": {
+                "native_s": 1.1819478465470246,
+                "work": 1.1352964584162355
+              },
+              "screen_pass": true
+            },
+            "semantic": {
+              "pairs": 2,
+              "ratios": {
+                "native_s": 1.1819478465470246,
+                "work": 1.1352964584162355
+              },
+              "screen_pass": true
+            },
+            "settled": {
+              "pairs": 2,
+              "ratios": {
+                "native_s": 1.1819478465470246,
+                "work": 1.1352964584162355
+              },
+              "screen_pass": true
+            }
+          }
+        }
+      },
+      "measured_cost": {
+        "elapsed_s": 47.69108246199903,
+        "native_s": 10.915886589005822,
+        "physical": 6,
+        "within": true,
+        "work": 7683
+      },
+      "owned_release": true,
+      "owned_stage_count": 1,
+      "payload_status": {
+        "admitted": 6
+      },
+      "reuses": 0,
+      "semantic_available": 6,
+      "status": "DIAGNOSTIC_COMPLETE"
+    },
+    "controlled": {
+      "status": "NOT_EXECUTED_OR_INCOMPLETE"
+    }
+  },
+  "plan_sha256": "b4a1b23d0a9e5c2ed887c16b26568597edb6a58df3417492da183b4dd7418260",
+  "private_archive": {
+    "bytes": 54046,
+    "integrity": "VERIFIED_ON_REOPEN",
+    "manifest_sha256": "6c31045d18f479515610ec754f3b4235734b49d63475f5a6ee15e865c8846eff",
+    "members": 104,
+    "payloads": 103,
+    "sha256": "0600b6dda52ff5b06120e45b246bc167a12be647f056cfa3f2708a5a6674876b"
+  },
+  "production_admission": false,
+  "schema": "issue84-final-screened/v1",
+  "source": "71f4faccbe1d655b816bb3b929afbc7d0ebbca7c",
+  "status": "DIAGNOSTIC_COMPLETE",
+  "tree": "479256d6e965d916f1ac7fd19a31f92a7dcce0fa"
+}
