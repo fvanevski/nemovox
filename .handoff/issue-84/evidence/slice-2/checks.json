@@ -1,0 +1,95 @@
+{
+  "bridge": {
+    "exit": 0,
+    "log_sha256": "fc61c08a633f23ef56ad5fe2ad7d787e26c56d118912f96569020521ebf2905a"
+  },
+  "bridge-replay": {
+    "exit": 0,
+    "log_sha256": "39c6e589619f0c2d4e1cc65a2994ba18a0ece1c33449e4739451375d8aeacfdf"
+  },
+  "bridge-replay-parity": {
+    "exit": 0,
+    "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+  },
+  "compile": {
+    "exit": 0,
+    "log_sha256": "1b8d0d4fdf2955c5bcff36d100b897b95f05fdbb9bb675d66c4ebc9dcfdd27c4"
+  },
+  "controlled": {
+    "exit": 0,
+    "log_sha256": "d1c4ed9bfd8e07fcf5f1ded207ae55467c921f4ae0c33fa28f3b763f71ef2c88"
+  },
+  "controlled-replay": {
+    "exit": 0,
+    "log_sha256": "f93b09bd03f50d9f6813787d0b883bd426a2e59d96648b6e459636a1f7bcfdcd"
+  },
+  "controlled-replay-parity": {
+    "exit": 0,
+    "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+  },
+  "freeze": {
+    "exit": 0,
+    "log_sha256": "0cd8a6bd23992af2838ab53f6352a34d19b3ee08cbe1a7ffb32edb303cb35290"
+  },
+  "gpu-after-bridge": {
+    "exit": 0,
+    "log_sha256": "10218bc24dbf54bf6d227ad5650e5ca6bc901e3e9eb934de48ed6a88b587d757"
+  },
+  "gpu-after-controlled": {
+    "exit": 0,
+    "log_sha256": "11b10884bc4aa51296c25892a5b3b10492bd4b47d1b2e541220af953ee2ed473"
+  },
+  "gpu-after-preparation": {
+    "exit": 0,
+    "log_sha256": "9dc22c6078a87ea0524d36f8fb8104d8fc7f1b326cf69ce30c05dead930d0ced"
+  },
+  "gpu-before": {
+    "exit": 0,
+    "log_sha256": "34c3267db7fc5b61efd59d0b5c73294e57ef24245f1310452d7be523875cdb44"
+  },
+  "media-build": {
+    "exit": 0,
+    "log_sha256": "93c7832c1e098c57530bd00b5b9477c7d64cc7f6d1e289bf98fde634fdd473cb"
+  },
+  "media-prepare": {
+    "exit": 0,
+    "log_sha256": "d6c4fa049a05b8f8ab10c65daf29eb2e03989d2c6584018a435518bf5fa8143f"
+  },
+  "primary-focused": {
+    "exit": 0,
+    "log_sha256": "dae43929ff8c9f70d82b8c7f8d2dc17b2bf49b0e01a087afdf665fe3d46b229c",
+    "passed": 23,
+    "warnings": 1
+  },
+  "primary-full": {
+    "exit": 0,
+    "log_sha256": "21e6d7f28381ac2f1bdf9cee0424ba5d722f2bf1c0dc5dc669bb29106ec61f3f",
+    "passed": 1071,
+    "warnings": 1
+  },
+  "primary-import": {
+    "exit": 0,
+    "log_sha256": "3b9f56d2fefc1617cc7c400268d38a47816332a652242515a4194d9233720757"
+  },
+  "shell-syntax": {
+    "exit": 0,
+    "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+  },
+  "studio-full": {
+    "exit": 0,
+    "log_sha256": "6df4e0583e2f6e168f82c61b327cac2dc51840fabef68b0dbadce13cf2dbe310",
+    "passed": 1071
+  },
+  "studio-import": {
+    "exit": 0,
+    "log_sha256": "4fcd318aeef94765464c5ea577c2c34b80431e22ec23240a06933273f40c3012"
+  },
+  "unchanged-production": {
+    "exit": 0,
+    "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+  },
+  "whitespace": {
+    "exit": 0,
+    "log_sha256": "ac148848dd5934439bb7dabf6eae3bce3ec40974ded29a3d32a9d64386347ab6"
+  }
+}

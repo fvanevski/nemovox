@@ -1,0 +1,22 @@
+{
+  "members": [
+    {
+      "bytes": 2886,
+      "path": "checks.json",
+      "sha256": "0e37eb206b09de9965e1267a43f5019d25431e3a49a62696cab400f2e1149d5f"
+    },
+    {
+      "bytes": 2147,
+      "path": "friction.yaml",
+      "sha256": "e35b1f88e86101325b96d8db11a92e38d96a6aa43b35286e930b9360f030295d"
+    },
+    {
+      "bytes": 6889,
+      "path": "summary.json",
+      "sha256": "0c5724650a1d23ef2321637a8242fbe925e99af50d3d2eb273e850616fec881e"
+    }
+  ],
+  "schema": "issue84-final-public/v1",
+  "source": "f658b99df478a7c19da2e5dc2784003e47c94c77",
+  "tree": "88a2bbfd0f22d0b445767dbbbbc1052722e3f611"
+}
