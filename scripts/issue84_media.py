@@ -202,8 +202,8 @@ def prepare(media, output, registry, identity):
                 config=TranslationConfig(backend="specialist", target_language="en", style="natural",
                     connected_hypotheses=False, resource_fingerprint=BINDINGS["primary_translation"]),
                 lifecycle=manager, specialist_resources=resources, checkpoint_path=directory/"mt-checkpoint.json", resume=False)
-            identity = lambda row: (uid(row), row["source_text"], row["source_start"], row["source_end"], row["speaker_id"])
-            g.require([identity(r) for r in translated] == [identity(r) for r in contract["utterances"]], "MT changed native observations")
+            owner_identity = lambda row: (uid(row), row["source_text"], row["source_start"], row["source_end"], row["speaker_id"])
+            g.require([owner_identity(r) for r in translated] == [owner_identity(r) for r in contract["utterances"]], "MT changed native observations")
             write(directory/"mt-terminal.json", {"rows": translated, "summary": mt, "refinement": refinement})
             # Do not drop untimed or overlapping native events to manufacture a usable cohort.
             if any(type(r["source_start"]) not in (float,int) or type(r["source_end"]) not in (float,int)
