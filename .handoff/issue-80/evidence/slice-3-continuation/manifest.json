@@ -1,0 +1,53 @@
+{
+  "artifacts": [
+    {
+      "bytes": 3582,
+      "criterion": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "path": "checks.json",
+      "sha256": "d7bb692f4c719fd6f8b52d38bcfb084129f4de87e19082fde7ad310a3fd4169c"
+    },
+    {
+      "bytes": 81767,
+      "criterion": [
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "path": "summary.json",
+      "sha256": "a8a2019db90671267d7a659e9468e92c61decc59ce78f87c1879f100c3848480"
+    },
+    {
+      "bytes": 2946,
+      "criterion": [
+        "C7"
+      ],
+      "path": "friction.yaml",
+      "sha256": "c8bc04ba2f3af45fdb3d57727cc8b592e2ee98a34a89e12c349abab4fe99d196"
+    }
+  ],
+  "expected_evidence_parent": "e16481465485c68ee5517bc3fad173502f4f50a0",
+  "original_archive_repackaged": false,
+  "private_archive": {
+    "archive": {
+      "bytes": 1753206,
+      "sha256": "d2f7286cbdaa3be831f603213ee088f94b1a868f65557ecca9569f7c6ecf5902"
+    },
+    "filename": "issue80-s3-continuation-private.tar.gz",
+    "manifest": {
+      "bytes": 262079,
+      "sha256": "0cb3f3c381a8f27effc1583fe125ddd278e84bf20f4ac6c140cb14efecccb28e"
+    },
+    "members": 941,
+    "payloads": 940,
+    "status": "READY"
+  },
+  "raw_original_startup_logs": "Host-preserved with verified byte commitments and startup classification.",
+  "tested_continuation": "e16481465485c68ee5517bc3fad173502f4f50a0",
+  "tested_continuation_tree": "fbef893545db682257f4f6a43c1f2b7f27b92807",
+  "tested_source": "630439549dbece042ef22e969380d79e4d94a9cf",
+  "tested_source_tree": "c6c26bb850899ac705fababd058f6ed72b1ed0c0"
+}
