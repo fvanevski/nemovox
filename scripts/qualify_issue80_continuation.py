@@ -210,6 +210,7 @@ def admit_prior(prior,archive,output):
         contract=read(cpath)
         require(sha_file(cpath)==item["contract_sha256"] and sha_file(media)==item["media_sha256"]
                 and contract["source"]["content_sha256"]==item["media_sha256"]
+                and Path(contract["source"]["path"])==media
                 and frozen.nominate(contract,frozen.RECIPES[name])==(item["target"],item["request"]),
                 "Frozen native identity or nomination mismatch")
         # Never reconstruct ASR, MT or media. The actual original media path is retained.
@@ -402,7 +403,7 @@ def main():
             "prior_elapsed_s":PRIOR_ELAPSED,"elapsed_s":time.monotonic()-started,
             "incremental_elapsed_s":time.monotonic()-start,"results":results,"arm_costs":arm_costs,
             "not_reported":[k for k in TASKS if k not in results],"plan_sha256":plan_hash})
-    
+
 
 if __name__=="__main__":
     main()
