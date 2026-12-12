@@ -96,3 +96,17 @@ def test_studio_offline_constituent_pair_with_dwell(tmp_path, monkeypatch):
         assert " ".join(ordinary[2:4]) == " ".join(improved[2:4]) == sentence
     finally:
         runner.executor.shutdown()
+
+
+def test_auto_srt_language_and_feasibility_bypass():
+    cue=SubtitleCue("a",1.,3.,"We need to speak to Dr. Carter before leaving.","S")
+    cfg=SubtitleConfig(max_chars=27)
+    ordinary=format_srt([cue],config=replace(cfg,constituent_srt_lines=False))
+    diagnostic={}
+    assert format_srt([cue],config=cfg,target_language="fr",admission=diagnostic)==ordinary
+    assert diagnostic["state"]=="unsupported_target_language" and diagnostic["applied"]==0
+    impossible=replace(cfg,max_chars=23)
+    diagnostic={}
+    assert format_srt([cue],config=impossible,admission=diagnostic)==format_srt(
+        [cue],config=replace(impossible,constituent_srt_lines=False))
+    assert diagnostic["state"]=="no_guarded_gain" and diagnostic["applied"]==0

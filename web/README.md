@@ -33,11 +33,14 @@ Open a completed job and select **Inspect review and offline delivery**. Current
 
 The #78 practical context candidate is available through the existing semantic-processing JSON input: `{"version":1,"staged_selection":true,"comparison_context":"practical"}`. The API validates active specialist native review and dependencies; ordinary defaults are unchanged. See [semantic controls](../docs/model-resources/SEMANTIC_CONTROLS.md#78-practical-source-grounded-comparison-opt-in-candidate).
 
-### Schedule-aware subtitle dwell (opt-in)
+### Automatic guarded subtitle dwell
 
-Enable `--schedule-aware-dwell` on `generate-subtitles`, including offline
-rerender, or select Schedule-aware dwell in Studio render options. Disabled
-by default. Both SRT and ASS must be requested. The compositor may redistribute
+The #86 candidate evaluates schedule-aware dwell automatically in
+`generate-subtitles`, including offline rerender. Both SRT and ASS must be
+requested. Advanced overrides `--no-schedule-aware-dwell` (off) and
+`--schedule-aware-dwell` (request when admissible) never bypass the guards.
+Studio and its API use the same policy: omitted/null is automatic, false is
+off, true is request when admissible. The compositor may redistribute
 centiseconds within an isolated coarse-text partition only when both ordinary
 physical schedules agree and peak reading pressure improves by at least 1 CPS
 without creating a new warning crossing. It preserves selected words, original
@@ -45,27 +48,31 @@ owner/source timing, first onset, final horizon, lanes and region policy. Initia
 estimated allocation bounds remain provenance, not revised acoustic timing.
 Joint, overlapping, ambiguous, infeasible, capped or unmeasured automatic
 placement cases keep the ordinary schedule. No extra model calls are made.
-The optional schedule_aware_dwell metadata records decisions and reasons.
+The schedule_aware_dwell metadata records examined owners, work bounds and decisions; adaptive_admission summarizes actual applications and bypasses.
 
-### Protected SRT line constituents (opt-in)
+### Automatic protected English SRT line constituents
 
-Use `--constituent-srt-lines` (Studio render option
-`constituent_srt_lines: true`, labeled "Protect selected SRT line
-constituents") to avoid selected title/name, auxiliary/negation and
-numeric/unit line breaks. The renderer changes only an already feasible
+The English SRT formatter automatically avoids selected title/name,
+auxiliary/negation and numeric/unit line breaks when a guarded alternative
+exists. Advanced overrides `--no-constituent-srt-lines` and
+`--constituent-srt-lines` (API false/true; omitted/null automatic) remain
+available for deliberate comparison or troubleshooting. The renderer changes only an already feasible
 two-line SRT cue when a feasible alternative exists, preserving words,
 cue times, line count, ownership and ASS delivery. If no eligible
 alternative exists, retain ordinary wrapping. This option is independent
-of schedule-aware dwell, disabled by default, and supports offline
-re-rendering without model acquisition. This is a constrained line-break
+of schedule-aware dwell and supports offline re-rendering without model
+acquisition. New rerenders default to the current automatic policy rather
+than copying historical mechanism switches. The retained English is unchanged. This is a constrained line-break
 preference, not a player-specific pixel measurement or general parser.
 
 ### Optional caption-gap diagnostics and primary display budgets (#80)
 
-Both options default to disabled and use the existing CLI `--semantic-config`
-JSON or Studio semantic-processing controls.
+Both use the existing CLI `--semantic-config` JSON or Studio advanced
+semantic-processing controls. In the #86 candidate, caption advisory is
+automatic (omitted/null), while pressure conditioning is still explicit
+default-off.
 
-- `"advisory_gap_nomination": true` reports at most 16 qualifying uncovered
+- Caption advisory reports at most 16 qualifying uncovered
   caption frame seeks from already acquired, row-bound visual observations.
   It does not request additional vision/acoustic inference, scan the recording,
   claim missing speech, or change source, timing, ownership or English. Speech
@@ -75,7 +82,10 @@ JSON or Studio semantic-processing controls.
   not complete speech coverage. Compatible review checkpoints can be reused
   when toggling this report-only option. Native positive coverage frequency
   is unknown; deterministic fixture qualification is distinct from actual
-  acquisition.
+  acquisition. Automatic mode abstains without observed visual receipts;
+  false opts out; true requests evaluation on an admissible native review
+  route. No additional request or checkpoint identity change. Empty findings
+  do not occupy the ordinary inspector; the report records admission status.
 - `"primary_pressure_conditioning": true` requires active bilingual native
   specialist review with `"staged_selection": true`,
   `"comparison_context": "practical"`, source interpretation and continuity

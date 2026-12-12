@@ -1,12 +1,17 @@
 # Canonical semantic controls (version 1)
 
-The accepted ordinary architecture is Hy-MT3 with bounded failure-only PLaMo recovery, plus balanced contextual review through owned NInfer native Messages ([#67 final deployment acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263)). #70 accepted subsequent Studio/delivery changes. Optional semantic stages are disabled by default. No model download, alternate reviewer, source rewrite or experimental mode is implied by configuration.
+The accepted ordinary architecture is Hy-MT3 with bounded failure-only PLaMo recovery, plus balanced contextual review through owned NInfer native Messages ([#67 final deployment acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263)). #70 accepted subsequent Studio/delivery changes. Optional model-mediated semantic stages remain disabled by default; the #86 candidate makes the report-only caption advisory automatic. No model download, alternate reviewer, source rewrite or experimental mode is implied by configuration.
 
 CLI: `generate-subtitles --semantic-config PATH ...`. Studio: advanced semantic JSON, passed through the same validated configuration to its child CLI. Both use the same dependency validation. Offline rerender uses the admitted translated contract, not newly supplied semantic controls.
 
 | Field | Default | Admitted alternatives |
 |---|---|---|
 | version | 1 | 1 |
+| advisory_gap_nomination | null (automatic) | false (off), true (request on admissible native review); report-only |
+| primary_pressure_conditioning | false | true with practical bilingual staged selection, both formats and dwell not disabled |
+| narrative_context / narrative_reconcile | off / false | global, progressive; reconciliation requires progressive |
+| staged_selection / comparison_context | false / recording | staged selection; recording, local, source, practical (requires staged selection; alternative to narrative catalog) |
+| continuity_smoothing | false | true with staged selection |
 | interpretation | off | source |
 | hypotheses | 1 | 1 or 2, with optional second materially distinct reading |
 | adjudication | off | source_supported, requires interpretation |
@@ -114,10 +119,12 @@ as local-only or infer token savings solely from comparison context.
 
 ### Optional caption-gap diagnostics and primary display budgets (#80)
 
-Both options default to disabled and use the existing CLI `--semantic-config`
-JSON or Studio semantic-processing controls.
+Both use the existing CLI `--semantic-config` JSON or Studio advanced
+semantic-processing controls. In the #86 candidate, caption advisory is
+automatic (omitted/null), while pressure conditioning is still explicit
+default-off.
 
-- `"advisory_gap_nomination": true` reports at most 16 qualifying uncovered
+- Caption advisory reports at most 16 qualifying uncovered
   caption frame seeks from already acquired, row-bound visual observations.
   It does not request additional vision/acoustic inference, scan the recording,
   claim missing speech, or change source, timing, ownership or English. Speech
@@ -127,7 +134,10 @@ JSON or Studio semantic-processing controls.
   not complete speech coverage. Compatible review checkpoints can be reused
   when toggling this report-only option. Native positive coverage frequency
   is unknown; deterministic fixture qualification is distinct from actual
-  acquisition.
+  acquisition. Automatic mode abstains without observed visual receipts;
+  false opts out; true requests evaluation on an admissible native review
+  route. No additional request or checkpoint identity change. Empty findings
+  do not occupy the ordinary inspector; the report records admission status.
 - `"primary_pressure_conditioning": true` requires active bilingual native
   specialist review with `"staged_selection": true`,
   `"comparison_context": "practical"`, source interpretation and continuity
