@@ -1,0 +1,64 @@
+{
+  "artifacts": [
+    {
+      "bytes": 19888,
+      "comparison": "70e8387c740d637087a8520e2104c2af38210986",
+      "criterion": [
+        "C3",
+        "C4",
+        "C5",
+        "C7"
+      ],
+      "path": "summary.json",
+      "privacy": "screened branch evidence without retained dialogue, media, paths, or credentials",
+      "provenance": "Host qualification receipts from isolated worktrees",
+      "sha256": "c39b12ebbe28e1c50ebc561c901ac810750c379553251c48a3bd152c7b2eb25f",
+      "tested_source": "f330b11608e657cb63024cae8451602b23714814"
+    },
+    {
+      "bytes": 6622,
+      "comparison": "70e8387c740d637087a8520e2104c2af38210986",
+      "criterion": [
+        "C1",
+        "C2",
+        "C3",
+        "C6",
+        "C7"
+      ],
+      "path": "checks.json",
+      "privacy": "screened branch evidence without retained dialogue, media, paths, or credentials",
+      "provenance": "Host qualification receipts from isolated worktrees",
+      "sha256": "33870ef4aa8f2fa7903a49caf94bf2a9d7f1d929d1cbc93e345577c4585aeb42",
+      "tested_source": "f330b11608e657cb63024cae8451602b23714814"
+    },
+    {
+      "bytes": 1523,
+      "comparison": "70e8387c740d637087a8520e2104c2af38210986",
+      "criterion": [
+        "C1",
+        "C7"
+      ],
+      "path": "friction.yaml",
+      "privacy": "screened branch evidence without retained dialogue, media, paths, or credentials",
+      "provenance": "Host qualification receipts from isolated worktrees",
+      "sha256": "5486d1e024d5b8faf0032410c5d95ea7cd5600c8016449d1462ec7d84f2aa351",
+      "tested_source": "f330b11608e657cb63024cae8451602b23714814"
+    }
+  ],
+  "comparison": "70e8387c740d637087a8520e2104c2af38210986",
+  "expected_evidence_parent": "f330b11608e657cb63024cae8451602b23714814",
+  "missing_public": "Private content-bearing physical renders, selected contract, observations, metadata and lineage are locally archived for operator attachment; retained contract/metadata copies redact host paths.",
+  "private_archive": {
+    "bytes": 823939,
+    "file_count": 64,
+    "filename": "issue80-s1-private.tar.gz",
+    "manifest": {
+      "bytes": 37559,
+      "sha256": "156e240f4f7810c3640e1a758ced9cf2af3a9786f11528a6c7e99f2aeaf25721"
+    },
+    "sha256": "91c7bc310299dd99f9e190b8f9fdaf29f6a2f3d705d3d03d46be63300efbe51b",
+    "status": "VERIFIED_LOCAL_PENDING_OPERATOR_ATTACHMENT"
+  },
+  "publication_readback": "Evidence commit and remote tree/blob verification are reported in handback to avoid self-reference.",
+  "tested_source": "f330b11608e657cb63024cae8451602b23714814"
+}
