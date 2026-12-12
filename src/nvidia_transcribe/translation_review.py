@@ -691,7 +691,7 @@ def _completed_unit(ids, entries, state):
 
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
                                advisories, semantic, groups, narrative=None, narrative_receipt=None,
-                               practical=None):
+                               practical=None, physical_budgets=None, reference_rows=None):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     if practical is not None:
         practical_context.validate_record(state,practical)
@@ -739,6 +739,15 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
             raise ValueError("Native progress initial request missing")
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
+        if semantic.primary_pressure_conditioning:
+            expected={mid:physical_budgets[mid] for mid in ids if mid in physical_budgets}
+            if initial_payload.get("physical_display_budget")!=(expected or None):
+                raise ValueError("Retained primary display budget mismatch")
+        if semantic.evidence_projection!="off":
+            expected=[(r["utterance_id"],r["source_text"],r["start"],r["end"],r["speaker"]) for r in reference_rows]
+            actual=[(r["utterance_id"],r["source_text"],r["start"],r["end"],r["speaker"]) for r in evidence_projection.context_rows(initial_payload)]
+            if actual!=expected:
+                raise ValueError("Retained compact reference binding mismatch")
         validate_advisory_payload(initial_payload, advisories, ids,
                                   enabled=semantic.realization_use_interpretation)
         initial=_native_proposals({"choices":initial_request["response"]},targets,
@@ -753,6 +762,10 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress supplementary request missing")
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
+            if semantic.primary_pressure_conditioning:
+                expected={mid:physical_budgets[mid] for mid in owned if mid in physical_budgets}
+                if payload.get("physical_display_budget")!=(expected or None):
+                    raise ValueError("Retained supplementary display budget mismatch")
             validate_advisory_payload(payload, advisories, sorted(owned),
                                       enabled=semantic.realization_use_interpretation)
             if semantic.evidence_projection!="off" and len(owned)==1:
@@ -1669,7 +1682,8 @@ def review_translated_utterances(
                                                reference_ids=reference_ids,
                                                advisories=advisories, semantic=semantic,
                                                narrative=narrative, narrative_receipt=narrative_receipt,
-                                               practical=practical,
+                                               practical=practical,physical_budgets=budgets,
+                                               reference_rows=before+targets+after,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)

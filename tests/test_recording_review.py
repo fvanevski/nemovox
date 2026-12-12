@@ -2744,3 +2744,74 @@ def test_ordinary_native_uncertainty_does_not_freeze_primary_lexical_tokens(tmp_
     assert out[0]["review_source_uncertainty"]==rows[0]["review_source_uncertainty"]
     assert out[0]["source_text"]==rows[0]["source_text"]
     assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+
+
+@pytest.mark.parametrize("mode", ["off", "compact", "compact_source_first"])
+@pytest.mark.parametrize("practical", [False, True])
+def test_owner_bound_lexical_projection_real_provider_and_resume(tmp_path, monkeypatch, mode, practical):
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    from nvidia_transcribe import evidence_projection, review_projection
+    from nvidia_transcribe import preferred_selection
+    rows = [row(0, "他把小狗放在桌子上。", "He put the dog on the table."),
+            row(1, "小猫睡着了。", "The cat fell asleep.")]
+    uid = rows[0]["id"]
+    body = caption_only_body()
+    body["visible_text"][0]["literal_text"] = "他把小猫放在桌子上。"
+    vision = FixtureVision(body)
+    provider = visual_fixture(tmp_path, monkeypatch, rows, vision)
+    def propose(t, payload):
+        if t["utterance_id"] != uid:
+            return {"corrected_text":"The cat fell asleep."}
+        if "supplementary_observations" not in payload:
+            assert "compact_evidence" not in payload
+            return {"corrected_text":rows[0]["machine_translated_text"],
+                    "evidence_request":{"kind":"visual","reference_id":uid,
+                        "question":CAPTION_QUESTION,"reason":"Lexical ambiguity.","focus":"caption"}}
+        obs = payload["supplementary_observations"][0]
+        cap, = obs["visible_text"]
+        if mode == "off":
+            assert "compact_evidence" not in payload
+        else:
+            link = payload["compact_evidence"]
+            assert link["target_id"] == uid and link["reference_id"] == uid
+            assert link["local_conflicts"] == [{"caption_id":cap["caption_id"],"source_span":[3,4],"caption_span":[3,4]}]
+            assert "caption_literal_alternatives" not in payload
+        if mode == "compact_source_first":
+            assert payload["withheld_primary_ids"] == [uid]
+            assert payload["recording_context"]["dialogue"][0][-1] is None
+            assert payload["initial_affected_proposals"] == []
+        else:
+            assert "withheld_primary_ids" not in payload
+            assert payload["recording_context"]["dialogue"][0][-1] == rows[0]["machine_translated_text"]
+        return {"corrected_text":"He put the cat on the table.", "caption_evidence_ids":[cap["caption_id"]]}
+    def compare(payload, kwargs):
+        assert payload["ordered_passage"][0]["constituents"][0]["machine_translation"] == rows[0]["machine_translated_text"]
+        assert "withheld_primary_ids" not in payload
+        assert "compact_evidence" not in payload  # comparison remains ordinary
+        if practical:
+            # Use the existing preferred-selection schema and exact actual
+            # response fields, with a valid material positive criterion.
+            return reply({"decisions": {c["key"]: {
+                "preferred":"proposal","fallbacks":[], "vetoes":[],
+                "reason":"Associated literal plus nearby source supports cat.",
+                } for c in owned_blocks(payload)}})
+        return decisions(payload)
+    cfg = config(semantic_processing=SemanticProcessingConfig(
+        evidence_projection=mode, staged_selection=practical,
+        comparison_context="practical" if practical else "recording"))
+    checkpoint = tmp_path/"lexical-progress.json"
+    client = Model(propose,compare)
+    out, report = run(rows,client,cfg=cfg,evidence_provider=provider,checkpoint_path=checkpoint)
+    assert report["status"]=="completed"
+    assert len(vision.calls)==1 and len(client.calls)==3
+    assert out[0]["source_text"]==rows[0]["source_text"]
+    assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["translated_text"]=="He put the cat on the table."
+    contract = {**provider.contract, "utterances":out, "translation_review":report}
+    review_projection.replay_comparisons(contract,json.loads(checkpoint.read_text()))
+    before=checkpoint.read_bytes()
+    next_provider=visual_fixture(tmp_path,monkeypatch,rows,FixtureVision(error=AssertionError("unexpected vision")))
+    again=Model(lambda t,p:pytest.fail("unexpected replay inference"))
+    replay, rep=run(rows,again,cfg=cfg,evidence_provider=next_provider,checkpoint_path=checkpoint)
+    assert replay==out and rep["api_calls"]==0 and checkpoint.read_bytes()==before
