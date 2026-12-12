@@ -156,8 +156,9 @@ class RetainedProvider(ReviewEvidenceProvider):
         raise AssertionError("New acoustic acquisition forbidden")
 
 
-def locate_retained(owner):
-    paths=sorted((owner/"outputs/studio/jobs").glob("*/output/translated.contract.json"))
+def locate_retained(owner, exact=None):
+    paths=[exact] if exact is not None else sorted((owner/"outputs/studio/jobs").glob("*/output/translated.contract.json"))
+    require(len(paths)<=256,"Use the exact original path recorded by slice 1; bounded inventory exceeded")
     # Bounded known output root only. Never search private home recursively.
     matches=[p for p in paths if not p.is_symlink() and sha_file(p)==RETAINED_SHA]
     require(len(matches)==1,"Exact retained original unavailable or ambiguous")
@@ -297,7 +298,12 @@ def run_arm(root, mode, contract, observations, initial, resource, visual, acous
             write_new(directory/"cost.json",{"cost":client.cost,"attempts":client.receipts,
                        "terminal":client.terminal,"elapsed_s":time.monotonic()-begin})
     require(client is not None and client.terminal,"Unresolved attempt")
-    require(report["status"]=="completed" and not report["errors"],"Incomplete canonical review")
+    require(len(lifecycle.selected_stages)==1 and lifecycle.selected_stages[0].get("gpu_restored") is True,
+            "Owned stage release unproved")
+    if report["status"]!="completed" or report["errors"]:
+        write_new(directory/"incomplete-selected.json",{"utterances":out,"translation_review":report})
+        return {"state":"INCOMPLETE_REVIEW","cost":client.cost,"physical_attempts":len(client.receipts),
+                "elapsed_s":time.monotonic()-begin,"report_sha256":sha_file(directory/"report.json")}
     require(len(out)==len(rows) and all(immutable(a)==immutable(b) for a,b in zip(rows,out)),
             "Protected source/MT changed")
     require(all(a==b for a,b in zip(rows,out) if connected_units.uid(a) not in targets),"Unowned selection changed")
@@ -342,6 +348,7 @@ def main():
     parser.add_argument("--commit",required=True)
     parser.add_argument("--owner-root",type=Path,required=True)
     parser.add_argument("--registry",type=Path,required=True)
+    parser.add_argument("--retained-contract",type=Path,help="Exact original slice-1 path; immutable digest still required")
     parser.add_argument("--output-dir",type=Path,required=True)
     args=parser.parse_args()
     os.umask(0o077)
@@ -362,7 +369,7 @@ def main():
     tasks=[("controlled",control,obs,initial,None)]
     retained_state="ADMITTED"
     try:
-        c,o,m,p,first=locate_retained(args.owner_root)
+        c,o,m,p,first=locate_retained(args.owner_root,args.retained_contract)
         # Admission before any native work: use the current actual resource identity.
         with managed_text_client(ModelLifecycle(),resource,timeout_s=180,reasoning_effort="xhigh") as native:
             require_campaign_runtime(native,runtime)
@@ -395,7 +402,7 @@ def main():
         write_new(root/"failure.json",{"type":type(exc).__name__,"reason":str(exc)})
         raise
     finally:
-        write_new(root/"summary.json",{"state":"INCOMPLETE" if failed else "COMPLETE_FOR_CENTRAL_REVIEW",
+        write_new(root/"summary.json",{"state":"INCOMPLETE" if failed or retained_state!="ADMITTED" or any(v["state"]!="COMPLETE_FOR_CENTRAL_REVIEW" for v in results.values()) else "COMPLETE_FOR_CENTRAL_REVIEW",
                    "retained":retained_state,"results":results,"cost":total,
                    "elapsed_s":time.monotonic()-started,
                    "plan_sha256":sha_file(root/"plan.json")})

@@ -111,3 +111,16 @@ rows), not truth or guaranteed sufficient evidence. Proposal context is still
 the ordinary source-first projection; do not characterize the entire pipeline
 as local-only or infer token savings solely from comparison context.
 #78 qualification is scoped practical operation, not default promotion.
+
+
+## #80 owner-bound lexical evidence (candidate, off by default)
+
+`lexical_evidence` accepts `off`, `linked`, or `linked_masked`. It augments the existing supplementary proposal and owned comparison only after a singly associated, legible dialogue-caption receipt yields one unique, tightly flanked lexical replacement. It neither changes canonical source nor creates a new acquisition, cache, or inference stage. Existing owner-specific literal alternatives, comparative selection, uncertainty and material proposition guards remain authoritative. Cross-occurrence exact lexical mentions are advisory contextual associations, not identity aliases. The masked variant withholds the target's initial English draft and recording-context primary cell only when the initial proposal repeats the primary and no operator translation example is active. Both exact allocations are available to comparison. Incompatible, ambiguous, absent, joint and unchanged observations leave the ordinary path intact.
+
+Supported composition: bilingual native specialist review, standard initial proposal projection, no narrative or source interpretation stage, no continuity smoothing; recording comparison or the existing #78 preferred/practical comparison. Example:
+
+```json
+{"version":1,"staged_selection":true,"comparison_context":"practical","lexical_evidence":"linked"}
+```
+
+The ordinary configuration omits the disabled field from checkpoint identity. Existing exact provider compatibility and current stream validation govern reuse. This candidate is not a general missing-occurrence detector, automatic source repair, broader narrative grounding feature or default promotion. Actual quality and cost qualification are separate from structural admission.
