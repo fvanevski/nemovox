@@ -22,6 +22,8 @@ export function RenderControls({options, change}: {
       onChange={e => change({ass_opaque_box: e.target.checked})}/> Opaque ASS background</label>
     <label className="text-xs"><input type="checkbox" checked={options.schedule_aware_dwell ?? false}
       onChange={e => change({schedule_aware_dwell: e.target.checked})}/> Schedule-aware dwell (opt-in; isolated partitions, both SRT and ASS)</label>
+    <label className="text-xs"><input type="checkbox" checked={options.constituent_srt_lines ?? false}
+      onChange={e => change({constituent_srt_lines: e.target.checked})}/> Protect selected SRT line constituents</label>
   </div>;
 }
 
@@ -36,7 +38,8 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
     max_chars: job.request.options.max_chars, max_lines: job.request.options.max_lines,
     min_display: job.request.options.min_display, max_display: job.request.options.max_display,
     target_cps: job.request.options.target_cps, ass_margin_v: job.request.options.ass_margin_v,
-    ass_opaque_box: job.request.options.ass_opaque_box, schedule_aware_dwell: job.request.options.schedule_aware_dwell});
+    ass_opaque_box: job.request.options.ass_opaque_box, schedule_aware_dwell: job.request.options.schedule_aware_dwell,
+    constituent_srt_lines: job.request.options.constituent_srt_lines});
   const queryClient = useQueryClient();
   const inspectable = job.state === "complete" || job.state === "failed";
   const terminal = inspectable || job.state === "cancelled" || job.state === "interrupted";
@@ -131,6 +134,7 @@ export function SemanticControls({draft, change}: {draft:string; change:(draft:s
     ["adjudication","Adjudication",["off","source_supported"]],
     ["proposal_source_projection","Proposal source projection",["standard","mask_targets","source_only"]],
     ["meaning_policy","Meaning policy",["standard","meaning_contrast"]],
+    ["evidence_projection","Supplementary evidence",["off","compact","compact_source_first"]],
     ["uncertainty_policy","Uncertainty policy",["advisory","preserve_primary_on_unresolved"]],
   ] as const;
   return <div className="space-y-2 text-xs">

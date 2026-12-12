@@ -102,6 +102,7 @@ class SemanticProcessingConfig:
     staged_selection: bool = False
     comparison_context: str = "recording"
     continuity_smoothing: bool = False
+    evidence_projection: str = "off"
 
     def __post_init__(self):
         _require(type(self.version) is int and self.version == SCHEMA_VERSION,
@@ -112,6 +113,7 @@ class SemanticProcessingConfig:
             ("uncertainty_policy", ("advisory", "preserve_primary_on_unresolved")),
             ("proposal_source_projection", ("standard", "mask_targets", "source_only")),
             ("meaning_policy", ("standard", "meaning_contrast")),
+            ("evidence_projection", ("off", "compact", "compact_source_first")),
             ("context_mode", (None, "english", "bilingual")),
             ("narrative_context", ("off", "global", "progressive")),
             ("comparison_context", ("recording", "local", "source", "practical")),
@@ -130,6 +132,12 @@ class SemanticProcessingConfig:
             value = getattr(self, name)
             _require(value is None or isinstance(value, StageInference),
                      f"{name} requires validated stage controls")
+        if self.evidence_projection != "off":
+            _require(self.context_mode != "english" and self.interpretation == "off"
+                     and self.narrative_context == "off" and not self.continuity_smoothing
+                     and self.comparison_context in ("recording", "practical")
+                     and self.proposal_source_projection == "standard",
+                     "Compact evidence requires the ordinary bilingual proposal/comparison route")
         if self.interpretation == "off":
             _require(self.hypotheses == 1 and self.adjudication == "off"
                      and not self.realization_use_interpretation
@@ -186,6 +194,8 @@ class SemanticProcessingConfig:
             del data["continuity_smoothing"]
         if self.comparison_context == "recording":
             del data["comparison_context"]
+        if self.evidence_projection == "off":
+            del data["evidence_projection"]
         return data
 
     @property
@@ -203,6 +213,8 @@ class SemanticProcessingConfig:
         if native is not None:
             _require(native, "Semantic controls require native source occurrence ownership")
         mode = self.context_mode or context_mode
+        if self.evidence_projection != "off":
+            _require(mode != "english", "Compact evidence requires bilingual context")
         if (self.interpretation == "source" or self.proposal_source_projection == "source_only"
                 or self.narrative_context != "off" or self.comparison_context in ("source", "practical")):
             _require(mode != "english", "Source-only processing requires bilingual recording context")

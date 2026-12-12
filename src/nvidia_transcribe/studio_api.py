@@ -266,6 +266,7 @@ class RenderOptions(BaseModel):
     ass_margin_v: int = Field(default=150, ge=0, le=540)
     ass_opaque_box: bool = False
     schedule_aware_dwell: bool = False
+    constituent_srt_lines: bool = False
 
     @model_validator(mode="after")
     def validate_render(self):
@@ -279,7 +280,8 @@ class RenderOptions(BaseModel):
                 "--target-cps", str(self.target_cps), "--ass-margin-v", str(self.ass_margin_v),
                 "--ass-layout", self.ass_layout, "--ass-max-lanes", str(self.ass_max_lanes),
                 *(["--ass-opaque-box"] if self.ass_opaque_box else []),
-                *(["--schedule-aware-dwell"] if self.schedule_aware_dwell else [])]
+                *(["--schedule-aware-dwell"] if self.schedule_aware_dwell else []),
+                *(["--constituent-srt-lines"] if self.constituent_srt_lines else [])]
 
 
 class OfflineRenderOptions(RenderOptions):

@@ -31,6 +31,7 @@ from nvidia_transcribe.source_interpretation import (
     restrict_advisory, preserve_group, validate_advisory_payload,
 )
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
+from nvidia_transcribe import evidence_projection
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, BUDGET_LIMIT_GUIDANCE)
@@ -600,6 +601,10 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "use only literal text from an admissible caption actually cited for that row; otherwise empty. "
                 "Keep the canonical source immutable. Return discourse_terms and caption_evidence_ids "
                 "(empty if none); do NOT return an evidence_request. No further acquisition.")
+            if cfg.semantic_processing.evidence_projection!="off" and len(subset)==1 and len(receipts)==1:
+                initial=json.loads(state["requests"][state["proposal_request_sha256"]]["messages"][-1]["content"])
+                alternate=evidence_projection.apply(alternate,cfg.semantic_processing.evidence_projection,
+                    subset[0],entries[ids[0]],initial)
             schema=deepcopy(wire["response_format"]["schema"])
             items=schema["properties"]["reviews"]
             items["minItems"]=items["maxItems"]=len(subset)
@@ -747,6 +752,10 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             owned={x["utterance_id"] for x in payload["target_utterances"]}
             validate_advisory_payload(payload, advisories, sorted(owned),
                                       enabled=semantic.realization_use_interpretation)
+            if semantic.evidence_projection!="off" and len(owned)==1:
+                evidence_projection.validate(semantic.evidence_projection,t,item,initial_payload,payload)
+            elif "compact_evidence" in payload or "withheld_primary_ids" in payload:
+                raise ValueError("Unexpected compact evidence projection")
             revised=_native_proposals({"choices":request["response"]},
                 [x for x in targets if x["utterance_id"] in owned],
                 payload.get("response_keys"),supplemented=True)[uid]
@@ -2296,6 +2305,8 @@ def review_translated_utterances(
                 for k,v in getattr(evidence_provider,"telemetry",{}).items()}},
             "discourse_assessments": discourse_receipts,
             "supplementary_evidence": evidence_receipts,
+            **({"advisory_gap_candidates":evidence_projection.gap_advisories(out,evidence_receipts)}
+               if semantic.evidence_projection != "off" else {}),
             "supplementary_evidence_unresolved_count": sum(x.get("status") != "observed" for x in evidence_receipts),
             "supplementary_proposal_errors": supplementary_proposal_errors,
             "budget_limited_groups": budget_limited_groups} if native_review else {}),

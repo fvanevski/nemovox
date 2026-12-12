@@ -660,7 +660,7 @@ def generate_subtitles(
     metadata = {
         "episode_stem": ep_stem,
         "render_config": {k: v for k, v in asdict(cfg.subtitles).items()
-                          if k != "schedule_aware_dwell" or v},
+                          if k not in ("schedule_aware_dwell","constituent_srt_lines") or v},
         "source_language": cfg.source_language or translated_contract.get("source_language"),
         "target_language": cfg.target_language,
         "files": {

@@ -46,6 +46,22 @@ def replay_comparisons(contract, checkpoint):
             if digest(request) != ref:
                 raise ValueError("Review request digest mismatch")
         for uid, item in (record["entries"] or {}).items():
+            if semantic.get("evidence_projection","off")!="off" and item.get("supplement_request_sha256") and uid in by_id and by_id[uid].get("translation_review_supplement_request_sha256")==item["supplement_request_sha256"]:
+                from nvidia_transcribe import evidence_projection
+                initial=json.loads(record["requests"][record["proposal_request_sha256"]]["messages"][-1]["content"])
+                for source_row in evidence_projection.context_rows(initial):
+                    actual=by_id.get(source_row["utterance_id"])
+                    if actual is None or actual["source_text"]!=source_row["source_text"]:
+                        raise ValueError("Compact reference source binding mismatch")
+                payload=json.loads(record["requests"][item["supplement_request_sha256"]]["messages"][-1]["content"])
+                targets=[t for t in initial["target_utterances"] if t["utterance_id"]==uid]
+                if len(targets)!=1:
+                    raise ValueError("Compact target binding mismatch")
+                target={**targets[0],"machine_translation":by_id[uid]["machine_translated_text"]}
+                if len(payload["target_utterances"])==1:
+                    evidence_projection.validate(semantic["evidence_projection"],target,item,initial,payload)
+                elif "compact_evidence" in payload or "withheld_primary_ids" in payload:
+                    raise ValueError("Compact evidence on atomic allocation")
             ref = item.get("comparison_request_sha256")
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
                 bound[uid].append((batch_key, record, ref))
