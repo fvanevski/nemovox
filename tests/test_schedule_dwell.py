@@ -23,7 +23,8 @@ def fixture():
 
 def config():
     return SubtitleConfig(max_chars=18, max_lines=1, min_display_s=.5,
-                          target_cps=8, ass_layout="standard")
+                          target_cps=8, ass_layout="standard",
+                          schedule_aware_dwell=False, constituent_srt_lines=False)
 
 
 def test_solver_exhaustive_small_states():
@@ -115,7 +116,12 @@ def test_real_physical_delivery_and_disabled_equivalence(tmp_path):
     saved = deepcopy(contract)
     ordinary, data = render(contract,tmp_path/"ordinary",config())
     disabled, copy = render(contract,tmp_path/"disabled",replace(config(),schedule_aware_dwell=False))
-    changed, new = render(contract,tmp_path/"enabled",replace(config(),schedule_aware_dwell=True))
+    changed, new = render(contract,tmp_path/"automatic",replace(config(),schedule_aware_dwell=None))
+    explicit, explicit_bytes = render(contract,tmp_path/"enabled",replace(config(),schedule_aware_dwell=True))
+    assert new == explicit_bytes
+    assert changed["adaptive_admission"]["schedule_aware_dwell"]["mode"]=="auto"
+    assert changed["adaptive_admission"]["schedule_aware_dwell"]["applied"]==1
+    assert changed["schedule_aware_dwell"]==explicit["schedule_aware_dwell"]
     assert data == copy
     assert "schedule_aware_dwell" not in ordinary and "schedule_aware_dwell" not in disabled
     assert changed["schedule_aware_dwell"]["decisions"][0]["state"] == "applied"
@@ -138,7 +144,7 @@ def test_real_physical_delivery_and_disabled_equivalence(tmp_path):
 @pytest.mark.parametrize("fmt", ["srt","ass"])
 def test_single_format_option_is_noop(tmp_path,fmt):
     a,old=render(fixture(),tmp_path/"base",config(),(fmt,))
-    b,new=render(fixture(),tmp_path/"on",replace(config(),schedule_aware_dwell=True),(fmt,))
+    b,new=render(fixture(),tmp_path/"auto",replace(config(),schedule_aware_dwell=None),(fmt,))
     assert old == new and b["schedule_aware_dwell"]["state"] == "requires_both_formats"
 
 
@@ -152,10 +158,10 @@ def test_public_cli_rerender_preserves_input_and_skips_models(tmp_path, monkeypa
     (tmp_path/"translated.contract.json").write_bytes(raw)
     assert cli.main(["generate-subtitles","--re-render","--output-dir",str(tmp_path),
                      "--episode-stem","fixture","--ass-layout","standard","--max-chars","18",
-                     "--max-lines","1","--min-display",".5","--target-cps","8",
-                     "--schedule-aware-dwell"]) == 0
+                     "--max-lines","1","--min-display",".5","--target-cps","8"]) == 0
     meta=json.loads((tmp_path/"subtitles.metadata.json").read_text())
-    assert meta["render_config"]["schedule_aware_dwell"] is True
+    assert meta["render_config"]["schedule_aware_dwell"] is None
+    assert meta["adaptive_admission"]["schedule_aware_dwell"]["mode"]=="auto"
     assert meta["schedule_aware_dwell"]["decisions"][0]["state"] == "applied"
     assert (tmp_path/"translated.contract.json").read_bytes() == raw
     render_inventory(fixture(),meta,{f:(tmp_path/f"fixture.en.{f}").read_bytes() for f in ("srt","ass")})
@@ -165,10 +171,11 @@ def test_studio_render_options_and_actual_offline_job(tmp_path,monkeypatch):
     from nvidia_transcribe import cli
     from nvidia_transcribe.studio_api import (JobRequest, JobRunner, OfflineRenderOptions,
                                                Options, Source, StudioConfig)
+    assert Options().schedule_aware_dwell is None
     assert "--schedule-aware-dwell" not in Options().render_args()
-    opts = dict(schedule_aware_dwell=True, max_chars=18, max_lines=1, min_display=.5,
-                target_cps=8, ass_layout="standard")
-    assert "--schedule-aware-dwell" in OfflineRenderOptions(**opts).render_args()
+    opts = dict(max_chars=18, max_lines=1, min_display=.5, target_cps=8, ass_layout="standard")
+    assert "--schedule-aware-dwell" in OfflineRenderOptions(**opts,schedule_aware_dwell=True).render_args()
+    assert "--no-schedule-aware-dwell" in OfflineRenderOptions(**opts,schedule_aware_dwell=False).render_args()
     def forbidden(*args, **kwargs):
         pytest.fail("Offline Studio job accessed model resolution")
     monkeypatch.setattr(cli,"load_model_resources",forbidden)
@@ -182,7 +189,8 @@ def test_studio_render_options_and_actual_offline_job(tmp_path,monkeypatch):
         raw=json.dumps(fixture()).encode()
         child=runner.submit(spec,None,snapshot=(raw,None,"a"*32,None))
         def command(job_id,args,stage,progress):
-            assert "--schedule-aware-dwell" in args and "--re-render" in args
+            assert "--schedule-aware-dwell" not in args and "--no-schedule-aware-dwell" not in args
+            assert "--re-render" in args
             assert cli.main(args) == 0
         monkeypatch.setattr(runner,"_command",command)
         runner._run(child["id"])

@@ -1295,8 +1295,9 @@ def test_scope80_independent_gap_and_pressure_config():
     with pytest.raises(ValueError):
         SemanticProcessingConfig.from_mapping({"evidence_projection":"compact"})
     sem={"staged_selection":True,"comparison_context":"practical","primary_pressure_conditioning":True}
+    assert Options(source_language="zh",semantic_processing=sem).semantic_processing["primary_pressure_conditioning"] is True
     with pytest.raises(ValueError):
-        Options(source_language="zh",semantic_processing=sem)
+        Options(source_language="zh",semantic_processing=sem,schedule_aware_dwell=False)
     with pytest.raises(ValueError):
         Options(source_language="zh",semantic_processing=sem,schedule_aware_dwell=True,formats=["srt"])
     opts=Options(source_language="zh",semantic_processing=sem,schedule_aware_dwell=True)

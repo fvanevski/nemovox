@@ -92,8 +92,8 @@ export interface JobOptions {
   target_cps?: number;
   ass_margin_v?: number;
   ass_opaque_box?: boolean;
-  schedule_aware_dwell?: boolean;
-  constituent_srt_lines?: boolean;
+  schedule_aware_dwell?: boolean | null;
+  constituent_srt_lines?: boolean | null;
 }
 export type RenderOptions = Pick<JobOptions, "ass_layout" | "ass_max_lanes" | "formats" |
   "max_chars" | "max_lines" | "min_display" | "max_display" | "target_cps" | "ass_margin_v" | "ass_opaque_box" | "schedule_aware_dwell" | "constituent_srt_lines">;
@@ -126,7 +126,11 @@ export interface Cue {
   lane?: number | null;
   ass_bounds?: [number, number, number, number];
 }
-export interface Preview { kind: "pending" | "subtitles" | "transcript"; cues: Cue[]; ass_cues?: Cue[] | null; presentation?: {layout: string; status: string; caption_status?: string; observation_status?: string} | null; display_stats?: Record<string, number> | null; }
+export interface AdmissionSummary {
+  policy_version: number; mode: "auto" | "request" | "off"; state: string;
+  examined: number; applied: number; budget_skipped?: number;
+}
+export interface Preview { kind: "pending" | "subtitles" | "transcript"; cues: Cue[]; ass_cues?: Cue[] | null; presentation?: {layout: string; status: string; caption_status?: string; observation_status?: string} | null; display_stats?: Record<string, number> | null; adaptive_admission?: {schedule_aware_dwell: AdmissionSummary; constituent_srt_lines: AdmissionSummary} | null; }
 export interface ReviewAllocation {
   id: string; source_text: string; speaker_id: string | null;
   source_start: number | null; source_end: number | null;

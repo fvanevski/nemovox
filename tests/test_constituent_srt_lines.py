@@ -11,7 +11,7 @@ from nvidia_transcribe.subtitles import (
 
 def test_constituent_wrap_preserves_physical_events():
     text="We need to speak to Dr. Carter before leaving."
-    cfg=SubtitleConfig(max_chars=27)
+    cfg=SubtitleConfig(max_chars=27,constituent_srt_lines=False)
     ordinary=wrap_subtitle_lines(text,27,2)
     assert ordinary[0].endswith("Dr.")
     better=constituent_srt_wrap(text,cfg)
@@ -33,7 +33,9 @@ def test_studio_offline_constituent_pair_with_dwell(tmp_path, monkeypatch):
         JobRequest, JobRunner, OfflineRenderOptions, Options, Source, StudioConfig,
     )
 
+    assert Options().constituent_srt_lines is None
     assert "--constituent-srt-lines" not in Options().render_args()
+    assert "--no-constituent-srt-lines" in Options(constituent_srt_lines=False).render_args()
     assert "--constituent-srt-lines" in OfflineRenderOptions(constituent_srt_lines=True).render_args()
 
     def forbidden(*args, **kwargs):
@@ -58,7 +60,7 @@ def test_studio_offline_constituent_pair_with_dwell(tmp_path, monkeypatch):
     results = {}
     try:
         monkeypatch.setattr(runner.executor, "submit", lambda *a, **kw: None)
-        for enabled in (False, True):
+        for enabled in (False, None, True):
             opts = Options(translation_review="off", ass_layout="standard", max_chars=27,
                            schedule_aware_dwell=True, constituent_srt_lines=enabled)
             spec = JobRequest(source=Source(kind="contract", value="synthetic"), options=opts)
@@ -66,7 +68,8 @@ def test_studio_offline_constituent_pair_with_dwell(tmp_path, monkeypatch):
 
             def command(job_id, args, stage, progress):
                 assert "--schedule-aware-dwell" in args and "--re-render" in args
-                assert ("--constituent-srt-lines" in args) == enabled
+                assert ("--constituent-srt-lines" in args) == (enabled is True)
+                assert ("--no-constituent-srt-lines" in args) == (enabled is False)
                 assert cli.main(args) == 0
             monkeypatch.setattr(runner, "_command", command)
             runner._run(child["id"])
@@ -75,11 +78,15 @@ def test_studio_offline_constituent_pair_with_dwell(tmp_path, monkeypatch):
             assert (output/"translated.contract.json").read_bytes() == raw
             meta = json.loads((output/"subtitles.metadata.json").read_text())
             assert meta["render_config"]["schedule_aware_dwell"] is True
-            assert meta["render_config"].get("constituent_srt_lines", False) is enabled
+            assert meta["render_config"]["constituent_srt_lines"] is enabled
+            admission=meta["adaptive_admission"]["constituent_srt_lines"]
+            assert admission["applied"] == int(enabled is not False)
+            assert admission["mode"] == ("auto" if enabled is None else "request" if enabled else "off")
             files = {f: (output/f"subtitles.en.{f}").read_bytes() for f in ("srt", "ass")}
             inv = render_inventory(contract, meta, files)
             assert all(v["state"] == "physical_events_reconciled" for v in inv["formats"].values())
             results[enabled] = files
+        assert results[None] == results[True]
         assert results[False]["ass"] == results[True]["ass"]
         ordinary = results[False]["srt"].decode().splitlines()
         improved = results[True]["srt"].decode().splitlines()

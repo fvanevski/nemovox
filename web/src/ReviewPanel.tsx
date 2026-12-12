@@ -2,6 +2,20 @@ import {useState} from "react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {studio, secondsLabel, type Job, type JobOptions, type RenderOptions, type ExportArtifactType} from "./api";
 
+function MechanismOverride({label, value, change}: {
+  label: string; value: unknown; change: (value: boolean | null) => void;
+}) {
+  return <label className="block text-xs">{label}
+    <select className="w-full rounded border border-slate-600 bg-slate-900 p-2"
+      value={value === true ? "request" : value === false ? "off" : "auto"}
+      onChange={e => change(e.target.value === "auto" ? null : e.target.value === "request")}>
+      <option value="auto">Automatic</option>
+      <option value="off">Off</option>
+      <option value="request">Request when admissible</option>
+    </select>
+  </label>;
+}
+
 export function RenderControls({options, change}: {
   options: Partial<RenderOptions>; change: (patch: Partial<RenderOptions>) => void;
 }) {
@@ -20,10 +34,14 @@ export function RenderControls({options, change}: {
         onChange={e => change({[key]: e.target.valueAsNumber})}/></label>)}
     <label className="text-xs"><input type="checkbox" checked={options.ass_opaque_box ?? false}
       onChange={e => change({ass_opaque_box: e.target.checked})}/> Opaque ASS background</label>
-    <label className="text-xs"><input type="checkbox" checked={options.schedule_aware_dwell ?? false}
-      onChange={e => change({schedule_aware_dwell: e.target.checked})}/> Schedule-aware dwell (opt-in; isolated partitions, both SRT and ASS)</label>
-    <label className="text-xs"><input type="checkbox" checked={options.constituent_srt_lines ?? false}
-      onChange={e => change({constituent_srt_lines: e.target.checked})}/> Protect selected SRT line constituents</label>
+    <p className="col-span-2 text-xs muted">Reading dwell and English SRT line breaks are adjusted automatically when a safe improvement is available.</p>
+    <details className="col-span-2 space-y-2 text-xs">
+      <summary className="cursor-pointer muted">Advanced mechanism overrides</summary>
+      <MechanismOverride label="Schedule-aware dwell" value={options.schedule_aware_dwell}
+        change={value => change({schedule_aware_dwell:value})}/>
+      <MechanismOverride label="Protected SRT line breaks" value={options.constituent_srt_lines}
+        change={value => change({constituent_srt_lines:value})}/>
+    </details>
   </div>;
 }
 
@@ -38,8 +56,9 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
     max_chars: job.request.options.max_chars, max_lines: job.request.options.max_lines,
     min_display: job.request.options.min_display, max_display: job.request.options.max_display,
     target_cps: job.request.options.target_cps, ass_margin_v: job.request.options.ass_margin_v,
-    ass_opaque_box: job.request.options.ass_opaque_box, schedule_aware_dwell: job.request.options.schedule_aware_dwell,
-    constituent_srt_lines: job.request.options.constituent_srt_lines});
+    ass_opaque_box: job.request.options.ass_opaque_box});
+  // A new render uses the current automatic policy, not historical switches.
+  // The retained selected-English snapshot itself is immutable.
   const queryClient = useQueryClient();
   const inspectable = job.state === "complete" || job.state === "failed";
   const terminal = inspectable || job.state === "cancelled" || job.state === "interrupted";
@@ -64,10 +83,9 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
         if (offset === 0 && !receipt) void review.refetch(); else {setOffset(0); setReceipt(undefined);}
       }}>Reload first page</button></p>}
       {page && <><p className="text-sm">Evidence: {page.state.replaceAll("_", " ")}{page.decision_count !== undefined && " · " + page.decision_count + " decisions"}</p>
-        {page.advisory_gap_candidates !== undefined && <div className="rounded-lg border border-slate-700 p-3 space-y-1 text-sm">
+        {!!page.advisory_gap_candidates?.length && <div className="rounded-lg border border-slate-700 p-3 space-y-1 text-sm">
           <h3 className="font-semibold">Uncovered caption investigation points</h3>
           <p className="text-xs muted">Observed caption at a requested frame seek outside known timed dialogue. Speech unverified; no source or subtitle changes.</p>
-          {page.advisory_gap_candidates.length === 0 && <p>No qualifying point among acquired observations. Not a coverage guarantee.</p>}
           {page.advisory_gap_candidates.map(gap => <p key={gap.observation_sha256 + ":" + gap.frame_sha256 + ":" + gap.requested_seek_s}>{secondsLabel(gap.requested_seek_s)} · {gap.literal_text}</p>)}
         </div>}
         {page.items.map((item,i) => <article key={item.owner + i} className="rounded-lg border border-slate-700 p-3 space-y-2">
@@ -149,8 +167,12 @@ export function SemanticControls({draft, change}: {draft:string; change:(draft:s
         value={String(config[key] ?? values[0])} onChange={e=>set(key,e.target.value)}>
         {values.map(value=><option key={value} value={value}>{value.replaceAll("_"," ")}</option>)}
       </select></label>)}
-    <label className="block"><input type="checkbox" checked={config.advisory_gap_nomination === true} onChange={e=>set("advisory_gap_nomination",e.target.checked)}/> Report uncovered caption points (existing observations only; speech unverified)</label>
-    <label className="block"><input type="checkbox" checked={config.primary_pressure_conditioning === true} onChange={e=>set("primary_pressure_conditioning",e.target.checked)}/> Primary physical display budget (requires practical selection and schedule-aware dwell; may occasionally worsen reading speed)</label>
+    <details className="space-y-2">
+      <summary className="cursor-pointer muted">Caption advisory override</summary>
+      <MechanismOverride label="Uncovered caption points (speech unverified; no extra acquisition)"
+        value={config.advisory_gap_nomination} change={value=>set("advisory_gap_nomination",value)}/>
+    </details>
+    <label className="block"><input type="checkbox" checked={config.primary_pressure_conditioning === true} onChange={e=>set("primary_pressure_conditioning",e.target.checked)}/> Primary physical display budget (requires practical selection and both formats, with dwell not disabled; may occasionally worsen reading speed)</label>
     <button className="btn btn-secondary" onClick={()=>change("")}>Clear optional semantic overrides</button>
   </div>;
 }
