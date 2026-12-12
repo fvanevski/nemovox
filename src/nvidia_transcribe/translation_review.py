@@ -31,7 +31,7 @@ from nvidia_transcribe.source_interpretation import (
     restrict_advisory, preserve_group, validate_advisory_payload,
 )
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
-from nvidia_transcribe import evidence_projection
+from nvidia_transcribe import evidence_projection, pressure_conditioning
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, BUDGET_LIMIT_GUIDANCE)
@@ -564,6 +564,9 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             payload=json.loads(alternate[-1]["content"])
             payload["target_utterances"]=[t for t in payload["target_utterances"] if t["utterance_id"] in ids]
             restrict_advisory(payload, ids)
+            if "physical_display_budget" in payload:
+                kept={uid:b for uid,b in payload.pop("physical_display_budget").items() if uid in ids}
+                if kept: payload["physical_display_budget"]=kept
             payload["supplementary_observations"]=[{k:v for k,v in r.items() if k not in ("model_receipt","provider")}
                                                    for r in receipts]
             available={uid:_available_captions(by_id[uid],receipts) for uid in ids}
@@ -1192,6 +1195,7 @@ def review_translated_utterances(
     target_utterance_ids: set[str] | None = None,
     evidence_provider: Any = None,
     recording_media_sha256: str | None = None,
+    physical_display_budgets: dict | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
@@ -1235,6 +1239,13 @@ def review_translated_utterances(
     semantic.validate_route(translator="specialist", review_profile=cfg.profile,
                             wire_protocol=cfg.wire_protocol, context_mode=cfg.context_mode,
                             native=native_review)
+    if semantic.primary_pressure_conditioning:
+        if physical_display_budgets is None:
+            raise ValueError("Primary pressure conditioning requires canonical renderer preview")
+        physical_display_budgets=pressure_conditioning.validate(out,physical_display_budgets)
+    elif physical_display_budgets is not None:
+        raise ValueError("Unexpected disabled physical display budget")
+    budgets=physical_display_budgets or {}
     partitions = connected_units.groups(out) if native_review else []
     if native_review and any(0 < sum(all_ids[i] in selected for i in g) < len(g) for g in partitions):
         raise ValueError("Selective review must include the complete connected candidate")
@@ -1300,6 +1311,8 @@ def review_translated_utterances(
                          context_mode=cfg.context_mode, context_max_bytes=cfg.context_max_bytes,
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
+    if semantic.primary_pressure_conditioning:
+        signature["physical_display_budgets_sha256"]=digest(budgets)
     ckpt = Path(checkpoint_path) if checkpoint_path else None
     if semantic.continuity_smoothing and ckpt is None:
         raise ValueError("Continuity smoothing requires a durable review checkpoint")
@@ -1474,7 +1487,9 @@ def review_translated_utterances(
                     del cached[key]
         allow_visual=_visual_nomination_allowed(caption_context)
         if entries is None:
+            batch_budgets={uid:budgets[uid] for uid in ids if uid in budgets}
             payload = {
+                **({"physical_display_budget":batch_budgets} if batch_budgets else {}),
                 **({"recording_context": global_context, "advisory_discourse_terms": terms,
                     "advisory_scene_observations":scenes,"caption_context":caption_context} if native_review else {}),
                 "glossary_characters": list(gl.characters), "glossary_terms": list(gl.terms),
@@ -1617,6 +1632,8 @@ def review_translated_utterances(
                            "For none use empty reference_id and question, focus none, with reason. Do not investigate routine lexical corrections. "
                            if evidence_provider is not None else "Acquisition is disabled: return kind none with empty reference_id and question, focus none and reason. ")
                     )
+                if batch_budgets:
+                    messages[0]["content"]+=pressure_conditioning.GUIDANCE
                 direct_schema["properties"]["reviews"]["minItems"] = len(ids)
                 direct_schema["properties"]["reviews"]["maxItems"] = len(ids)
                 wire = {"response_format": {"type": "json_schema", "schema": direct_schema},
@@ -2326,6 +2343,7 @@ def review_translated_utterances(
                 "rejected_units": narrative["rejected"], "reconciliation_status": narrative["reconciliation_status"],
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": semantic.as_dict(),
+        **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning else {}),
         **({"practical_context_max_bytes":cfg.context_max_bytes} if semantic.comparison_context=="practical" else {}),
         **({"continuity_smoothing":smoothing_report} if smoothing_report is not None else {}),
         "interpretation_receipts": interpretation_receipts,

@@ -59,6 +59,9 @@ class SubtitlePipelineConfig:
         if self.translation_review is None:
             object.__setattr__(self, "translation_review", TranslationReviewConfig(
                 profile="balanced" if self.translation.backend == "specialist" else "off"))
+        if self.translation_review.semantic_processing.primary_pressure_conditioning and (
+                not self.subtitles.schedule_aware_dwell or not {"srt","ass"}<=set(self.formats)):
+            raise ValueError("Primary pressure conditioning requires schedule-aware dwell and both formats")
 
 
 def _atomic_write(path: Path, content: str) -> None:
@@ -532,6 +535,11 @@ def generate_subtitles(
             _log(f"Stage 3b/4: Contextual English post-edit (profile={cfg.translation_review.profile})")
             from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
             translated_utts=bind_review_uncertainty(translated_utts,contract.get("source_quality"))
+            pressure_budgets=None
+            if cfg.translation_review.semantic_processing.primary_pressure_conditioning:
+                from nvidia_transcribe.pressure_conditioning import preview
+                pressure_budgets=preview(refined_contract,translated_utts,cfg.subtitles,
+                    load_presentation(contract.get("source") or {},acquire=cfg.subtitles.ass_layout=="auto"))
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
             with _review_stage() as stage_client:
                 evidence_provider = None
@@ -552,6 +560,7 @@ def generate_subtitles(
                     glossary=gl, text_client=stage_client,
                     checkpoint_path=out_dir / "translation-review.checkpoint.json",
                     resume=cfg.resume_translation_review,
+                    **({"physical_display_budgets":pressure_budgets} if pressure_budgets is not None else {}),
                     **({"recording_media_sha256": contract["source"]["content_sha256"]}
                        if cfg.translation_review.semantic_processing.narrative_context != "off" else {}),
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
