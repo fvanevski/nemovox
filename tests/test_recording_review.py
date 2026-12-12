@@ -2793,6 +2793,17 @@ def test_independent_caption_gap_report_and_zero_call_toggle(tmp_path,monkeypatc
     page=studio_review.review_page(contract,json.loads(original_checkpoint),offset=0,limit=10)
     assert page["advisory_gap_candidates"]==new["advisory_gap_candidates"]
     if expected:
+        from nvidia_transcribe.review_execution import visual_digest
+        receipt=new["supplementary_evidence"][0]
+        conflicting=deepcopy(receipt)
+        cap=conflicting["visible_text"][0]
+        cap["literal_text"]="Different visible literal"
+        cap["caption_id"]="visible-"+digest({"media":conflicting["provider"]["media_sha256"],
+            "record":{k:v for k,v in cap.items() if k!="caption_id"}})
+        conflicting["observation_sha256"]=visual_digest(conflicting)
+        assert len(caption_gap_advisory.gap_advisories(selected,[receipt,receipt]))==1
+        assert caption_gap_advisory.gap_advisories(selected,[receipt,conflicting])==[]
+        assert caption_gap_advisory.gap_advisories(selected+[{}],[receipt])==[]
         bad=deepcopy(new)
         bad["advisory_gap_candidates"]=[]
         with pytest.raises(ValueError,match="Final advisory gap projection mismatch"):
@@ -2816,7 +2827,13 @@ def test_pressure_preview_from_unbound_primary_reaches_proposal_and_replay(tmp_p
     uid=rows[0]["id"]
     assert set(budgets)=={uid} and rows==frozen
     assert pc.validate(rows,budgets)==budgets
+    forged=deepcopy(budgets)
+    forged[uid]["primary_sha256"]="0"*64
+    with pytest.raises(ValueError,match="binding mismatch"):
+        pc.validate(rows,forged)
     assert pc.preview(contract,rows,replace(cfg,schedule_aware_dwell=False))=={}
+    adequate=[{**rows[0],"machine_translated_text":"Leave.","translated_text":"Leave."}]
+    assert pc.preview(contract,adequate,cfg)=={}
     sem=SemanticProcessingConfig(staged_selection=True,comparison_context="practical",primary_pressure_conditioning=True)
     review_cfg=config(semantic_processing=sem)
     def propose(t,p):
