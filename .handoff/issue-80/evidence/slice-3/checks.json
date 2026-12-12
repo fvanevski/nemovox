@@ -1,0 +1,98 @@
+{
+  "branch": "issue/80",
+  "engineering": {
+    "authority": "approved_local_fallback",
+    "nonblocking_warnings": [
+      "AnyIO pytest alias deprecation in core interpreter",
+      "npm blocked an optional package install script"
+    ],
+    "passed": {
+      "focused": 295,
+      "frontend": 16,
+      "frontend_files": 6,
+      "non_gpu_core": 1077,
+      "non_gpu_studio": 1077
+    },
+    "private_log_commitments": {
+      "core.log": {
+        "bytes": 5899,
+        "sha256": "f787309575db5093bb3c1bf1a7229237692589cae1801aa012d39a92a688cc80"
+      },
+      "focused.log": {
+        "bytes": 420,
+        "sha256": "bd882b8223d9eb98e1c853d144baba33b7941a28cf1e1aad0ed73865aecccf30"
+      },
+      "npm-build.log": {
+        "bytes": 971,
+        "sha256": "003412efed06aef77aa84a918eda878471c5d637270ba32a67a1fa24f7500b26"
+      },
+      "npm-ci.log": {
+        "bytes": 477,
+        "sha256": "78a6ff11f1d5e16125109c038ed48599a5e02e0d271acf72f1fe3a6a9e95e237"
+      },
+      "npm-test.log": {
+        "bytes": 299,
+        "sha256": "a4b67edbce2ee88126220ef37a3e8f02bdd00a9eb0f0244301bbd6983f1f40f4"
+      },
+      "studio.log": {
+        "bytes": 5244,
+        "sha256": "e4aa63fb54764c2a0009cbb54d9a1c74d6645b446eeaba7617623e71ba812936"
+      }
+    },
+    "producer_exits_and_versions": {
+      "additional_verify_imports": 0,
+      "compile": 0,
+      "core": 0,
+      "diff_control": 0,
+      "diff_prior": 0,
+      "focused": 0,
+      "hosted": "trusted dispatch denied before candidate run",
+      "node": "26.15.0",
+      "npm": "12.2.3",
+      "npm_build": 0,
+      "npm_ci": 0,
+      "npm_test": 0,
+      "python": "3.13.15",
+      "studio": 0,
+      "worktree_diff": 0
+    },
+    "skips": {
+      "focused": 0,
+      "frontend": 0,
+      "non_gpu_core": 0,
+      "non_gpu_studio": 0
+    }
+  },
+  "issue": 80,
+  "issue_state": "OPEN",
+  "predecessor": {
+    "m13_studio_accepted_source": "f330b11608e657cb63024cae8451602b23714814",
+    "prior_native_campaigns_replayed": false,
+    "protected_allocator_test_and_verify_profile_delta_empty": true,
+    "slice_1_adjudication": "c8ee68da3beb9a2dbf9aad973d281cca0ba84cbd",
+    "slice_2_negative_evidence": "9be5561d2dd6bb6ca2393927d758d7dcd42dc78f",
+    "slice_2_tested": "16f71b80e081c440beae486b2637277cca80cc3b"
+  },
+  "repo": "fvanevski/nemovox",
+  "runtime": {
+    "after_t3_free_vram_mib": 28309,
+    "before_t3_free_vram_mib": 30729,
+    "binary_source_binding": "UNVERIFIED",
+    "frozen_observations_agree": true,
+    "qwen4_selected_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "registry_sha256": "d252e78723987fb578efb3b7dc6d02747a3373c6b750684b66f3fe4cb2d56b47"
+  },
+  "slice": 3,
+  "source": {
+    "candidate_imports_in_detached_worktree": true,
+    "control": "70e8387c740d637087a8520e2104c2af38210986",
+    "control_tree": "658e2397d9a61be8e60013967402288d30fcbd41",
+    "kickoff_instruction_blob": "bbb70e543f85b0609c3d46a028da7eeb874e4220",
+    "mechanical_repair_commits": 0,
+    "owner_head_status_match": true,
+    "prior": "62b5d347a6b7fab7a427bf28a4310b45a3905923",
+    "prior_tree": "80e4193c305756d934159b87e16b1cc4f6117dfe",
+    "tested": "630439549dbece042ef22e969380d79e4d94a9cf",
+    "tree": "c6c26bb850899ac705fababd058f6ed72b1ed0c0"
+  }
+}
