@@ -608,6 +608,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 initial=json.loads(state["requests"][state["proposal_request_sha256"]]["messages"][-1]["content"])
                 alternate=evidence_projection.apply(alternate,cfg.semantic_processing.evidence_projection,
                     subset[0],entries[ids[0]],initial)
+            if json.loads(alternate[-1]["content"]).get("physical_display_budget"):
+                alternate[0]["content"]+=pressure_conditioning.GUIDANCE
             schema=deepcopy(wire["response_format"]["schema"])
             items=schema["properties"]["reviews"]
             items["minItems"]=items["maxItems"]=len(subset)

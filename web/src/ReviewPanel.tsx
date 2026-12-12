@@ -144,6 +144,7 @@ export function SemanticControls({draft, change}: {draft:string; change:(draft:s
         value={String(config[key] ?? values[0])} onChange={e=>set(key,e.target.value)}>
         {values.map(value=><option key={value} value={value}>{value.replaceAll("_"," ")}</option>)}
       </select></label>)}
+    <label className="block"><input type="checkbox" checked={config.primary_pressure_conditioning === true} onChange={e=>set("primary_pressure_conditioning",e.target.checked)}/> Primary physical display budget (requires practical selection and schedule-aware dwell)</label>
     <button className="btn btn-secondary" onClick={()=>change("")}>Clear optional semantic overrides</button>
   </div>;
 }

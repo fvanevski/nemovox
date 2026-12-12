@@ -39,7 +39,10 @@ def replay_comparisons(contract, checkpoint):
         validate(rows,report.get("physical_display_budgets"))
     if semantic.get("evidence_projection","off")!="off":
         from nvidia_transcribe.evidence_projection import gap_advisories
-        if report.get("advisory_gap_candidates")!=gap_advisories(rows,report.get("supplementary_evidence",[])):
+        receipts=report.get("supplementary_evidence",[])
+        if any(by_id.get(o.get("target_id"),{}).get("translation_review_evidence")!=o for o in receipts):
+            raise ValueError("Gap evidence is not bound to final row")
+        if report.get("advisory_gap_candidates")!=gap_advisories(rows,receipts):
             raise ValueError("Final advisory gap projection mismatch")
     records = checkpoint["records"]
     if not isinstance(records, dict):

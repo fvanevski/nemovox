@@ -211,6 +211,21 @@ def gap_advisories(rows,receipts):
                 and math.isfinite(a) and math.isfinite(b) and 0<=a<b):
             return []
         bounds.append((a,b))
+    # A contradictory classification or literal at the same observed frame
+    # must not produce a confident advisory. No inference across frames.
+    classifications={}
+    for obs in receipts:
+        if not _observed(obs): continue
+        frames={f.get("id"):f for f in obs.get("frames",[])}
+        for cap in obs.get("visible_text",[]):
+            for f in _caption_frames(cap,obs,frames):
+                key=(obs["provider"]["media_sha256"],f["sha256"],f["requested_seek_s"])
+                classifications.setdefault(key,set()).add((cap.get("text_kind"),cap.get("literal_text"),cap.get("uncertainty")))
+        for fid in obs.get("caption_absent_frame_ids",[]):
+            f=frames.get(fid)
+            if f is not None:
+                key=(obs["provider"]["media_sha256"],f["sha256"],f["requested_seek_s"])
+                classifications.setdefault(key,set()).add(("absent",None,None))
     result=[]; seen=set()
     for obs in receipts:
         if not _observed(obs):
@@ -228,7 +243,7 @@ def gap_advisories(rows,receipts):
                         or any(a-.15<=t<=b+.15 for a,b in bounds)):
                     continue
                 key=(obs["provider"]["media_sha256"],f["sha256"],t)
-                if key in seen: continue
+                if key in seen or len(classifications.get(key,set()))!=1: continue
                 seen.add(key)
                 result.append({"caption_id":cap["caption_id"],"literal_text":cap["literal_text"],
                     "requested_seek_s":t,"frame_sha256":f["sha256"],"observation_sha256":obs["observation_sha256"],

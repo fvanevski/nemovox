@@ -119,12 +119,17 @@ def build_one(root, name, tts, voices, ffmpeg, ffprobe, fc_match):
         with wave.open(str(root / wav), "rb") as w:
             duration = w.getnframes() / w.getframerate()
         require(0.3 < duration <= SEGMENT_S - 0.2, "speech duration outside fixed window")
+        # Place the first reaction-gap predecessor near the boundary, so the
+        # existing scene acquisition can actually sample the following short
+        # caption. The native owner, not this intent, governs coverage.
+        delay_ms=max(0,int((SEGMENT_S-duration-.1)*1000)) if name=="n05" and i==0 else 0
+        write(root/f"audio-{i}.json",{"wav_sha256":sha(root/wav),"duration_s":duration,"delay_ms":delay_ms})
         card = f"card-{i}.txt"
         (root / card).write_text(literal, encoding="utf-8")
         filter_ = (f"drawtext=fontfile=font-local:textfile={card}:expansion=none:fontsize=34:"
                    "fontcolor=white:x=(w-tw)/2:" + ("y=h-th-30" if modality=="caption" else "y=(h-th)/2"))
         command([ffmpeg, "-nostdin", "-v", "error", "-n", "-f", "lavfi", "-i", "color=c=0x28394b:s=640x360:r=15",
-                 "-i", wav, "-vf", filter_, "-af", "apad", "-t", str(SEGMENT_S), "-c:v", "libx264", "-threads", "1",
+                 "-i", wav, "-vf", filter_, "-af", f"adelay={delay_ms}:all=1,apad", "-t", str(SEGMENT_S), "-c:v", "libx264", "-threads", "1",
                  "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", "-ar", "16000", "-ac", "1", f"segment-{i}.mkv"], root, f"mux-{i}")
     (root / "segments.txt").write_text("".join(f"file 'segment-{i}.mkv'\n" for i in range(3)), encoding="utf-8")
     command([ffmpeg, "-nostdin", "-v", "error", "-n", "-f", "concat", "-safe", "1", "-i", "segments.txt", "-c", "copy", "media.mkv"], root, "concat")
@@ -136,10 +141,10 @@ def build_one(root, name, tts, voices, ffmpeg, ffprobe, fc_match):
     write(root/"pcm.json",{"sha256":hashlib.sha256(pcm).hexdigest(),"samples":len(pcm)//2,"audio_truth":"construction_intent_only"})
     frames = []
     for i in range(3):
-        name = f"frame-{i}.png"
+        frame_name = f"frame-{i}.png"
         command([ffmpeg, "-nostdin", "-v", "error", "-n", "-ss", str(i*SEGMENT_S+2), "-i", "media.mkv", "-map", "0:v:0",
-                 "-frames:v", "1", "-threads", "1", name], root, f"extract-{i}")
-        frames.append({"path": name, "time_s": i*SEGMENT_S+2, "sha256": sha(root / name)})
+                 "-frames:v", "1", "-threads", "1", frame_name], root, f"extract-{i}")
+        frames.append({"path": frame_name, "time_s": i*SEGMENT_S+2, "sha256": sha(root / frame_name)})
     return {"name":name,"language": lang, "status": "BUILT", "media_sha256": sha(root / "media.mkv"),
             "frames": frames, "duration_s": float(probe["format"]["duration"]), "audio_stream": 0}
 
