@@ -1,0 +1,31 @@
+{
+  "files": [
+    {
+      "bytes": 2490,
+      "path": "checks.json",
+      "sha256": "6601e6cd9e3dd5912d722595b93ae056e7ca833b4280942b153d926eae68283c"
+    },
+    {
+      "bytes": 8741,
+      "path": "summary.json",
+      "sha256": "4014e23fca1b3eb9bc9189357990178eaba1e11eb45954ed84549a1835ea13ba"
+    },
+    {
+      "bytes": 120,
+      "path": "friction.yaml",
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  ],
+  "private_archive": {
+    "archive_bytes": 652370,
+    "archive_sha256": "89735294698017cc02629742f3f354cc94ed1bbbce77e590cd3edcf3d1c7b53d",
+    "manifest_bytes": 61111,
+    "manifest_sha256": "fe4ca1920b2afe4ccadc057d6b6a13519d7138039759144fe4d5f225f357eca0",
+    "members": 220,
+    "payloads": 219,
+    "projected_payloads": 0
+  },
+  "schema": "nemovox-issue80-slice2-public-manifest/v1",
+  "tested_source": "16f71b80e081c440beae486b2637277cca80cc3b",
+  "tested_tree": "375f2f13b6c23ee19b72984b3c620e8b145a77b7"
+}

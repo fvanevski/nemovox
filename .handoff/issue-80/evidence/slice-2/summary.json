@@ -1,0 +1,284 @@
+{
+  "arm_limits": {
+    "native_wall_s": 360,
+    "reserved": 18,
+    "work_tokens": 160000
+  },
+  "arms": {
+    "controlled/linked": {
+      "all_attempts_terminal": true,
+      "choices": {
+        "proposal": 2
+      },
+      "comparison_decisions": 2,
+      "elapsed_s": 60.533816971001215,
+      "fixture_responses": 5,
+      "inflight_journal": false,
+      "lexical_request_count": 6,
+      "lifecycle": [
+        {
+          "after_free_mib": 30735,
+          "before_free_mib": 30736,
+          "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+          "gpu_restored": true,
+          "minimum_free_mib": 27000,
+          "ready": true,
+          "sample_count": 39,
+          "sampled_owned_peak_mib": 27610,
+          "stage_completed": true
+        }
+      ],
+      "logical_requests": 7,
+      "logical_stages": {
+        "comparison": 2,
+        "supplement": 5
+      },
+      "mask_requests": 0,
+      "masked_owners": 0,
+      "native_wall_s": 24.733335,
+      "physical_attempts": 7,
+      "physical_delivery": {
+        "ass": {
+          "events": 10,
+          "sha256": "2015a18e4428491b801afbf4060da4d2f6507cbfe96103552514dcad7d0e5f48"
+        },
+        "srt": {
+          "events": 10,
+          "sha256": "30abcfe30e72c3c531614ea455d8230cd8d3534f99a3830db69f6445b5b068ff"
+        }
+      },
+      "provider_fixture_calls": 5,
+      "provider_telemetry": null,
+      "reserved": 7,
+      "review_error_count": 0,
+      "review_status": "completed",
+      "runtime_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+      "settled_logical_requests": 7,
+      "state": "COMPLETE_FOR_CENTRAL_REVIEW",
+      "stop_reasons": {
+        "end_turn": 7
+      },
+      "unmatched_intents": 0,
+      "work_tokens": 31592,
+      "zero_call_continuation": true
+    },
+    "controlled/linked_masked": {
+      "all_attempts_terminal": true,
+      "choices": {
+        "proposal": 3
+      },
+      "comparison_decisions": 3,
+      "elapsed_s": 62.37926820499706,
+      "fixture_responses": 5,
+      "inflight_journal": false,
+      "lexical_request_count": 7,
+      "lifecycle": [
+        {
+          "after_free_mib": 30735,
+          "before_free_mib": 30735,
+          "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+          "gpu_restored": true,
+          "minimum_free_mib": 27000,
+          "ready": true,
+          "sample_count": 42,
+          "sampled_owned_peak_mib": 27610,
+          "stage_completed": true
+        }
+      ],
+      "logical_requests": 8,
+      "logical_stages": {
+        "comparison": 3,
+        "supplement": 5
+      },
+      "mask_requests": 4,
+      "masked_owners": 4,
+      "native_wall_s": 27.405853,
+      "physical_attempts": 8,
+      "physical_delivery": {
+        "ass": {
+          "events": 10,
+          "sha256": "eea52d86a0ac2cd4a170712629b1ec4043a2e4de1e53da2313df9a4d5ffd6794"
+        },
+        "srt": {
+          "events": 10,
+          "sha256": "e66ff834b8ddd2f7fec203677a1208e600b9f0e1cce79f6b79f47bbb9116fa3b"
+        }
+      },
+      "provider_fixture_calls": 5,
+      "provider_telemetry": null,
+      "reserved": 8,
+      "review_error_count": 0,
+      "review_status": "completed",
+      "runtime_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+      "settled_logical_requests": 8,
+      "state": "COMPLETE_FOR_CENTRAL_REVIEW",
+      "stop_reasons": {
+        "end_turn": 8
+      },
+      "unmatched_intents": 0,
+      "work_tokens": 35560,
+      "zero_call_continuation": true
+    },
+    "controlled/off": {
+      "all_attempts_terminal": true,
+      "choices": {
+        "proposal": 2
+      },
+      "comparison_decisions": 2,
+      "elapsed_s": 61.21296310999605,
+      "fixture_responses": 5,
+      "inflight_journal": false,
+      "lexical_request_count": 0,
+      "lifecycle": [
+        {
+          "after_free_mib": 30736,
+          "before_free_mib": 30736,
+          "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+          "gpu_restored": true,
+          "minimum_free_mib": 27000,
+          "ready": true,
+          "sample_count": 40,
+          "sampled_owned_peak_mib": 27610,
+          "stage_completed": true
+        }
+      ],
+      "logical_requests": 7,
+      "logical_stages": {
+        "comparison": 2,
+        "supplement": 5
+      },
+      "mask_requests": 0,
+      "masked_owners": 0,
+      "native_wall_s": 25.84293,
+      "physical_attempts": 7,
+      "physical_delivery": {
+        "ass": {
+          "events": 10,
+          "sha256": "2015a18e4428491b801afbf4060da4d2f6507cbfe96103552514dcad7d0e5f48"
+        },
+        "srt": {
+          "events": 10,
+          "sha256": "30abcfe30e72c3c531614ea455d8230cd8d3534f99a3830db69f6445b5b068ff"
+        }
+      },
+      "provider_fixture_calls": 5,
+      "provider_telemetry": null,
+      "reserved": 7,
+      "review_error_count": 0,
+      "review_status": "completed",
+      "runtime_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+      "settled_logical_requests": 7,
+      "state": "COMPLETE_FOR_CENTRAL_REVIEW",
+      "stop_reasons": {
+        "end_turn": 7
+      },
+      "unmatched_intents": 0,
+      "work_tokens": 28887,
+      "zero_call_continuation": true
+    },
+    "retained/linked": {
+      "state": "BLOCKED_RETAINED_ADMISSION"
+    },
+    "retained/linked_masked": {
+      "state": "BLOCKED_RETAINED_ADMISSION"
+    },
+    "retained/off": {
+      "state": "BLOCKED_RETAINED_ADMISSION"
+    }
+  },
+  "campaign_absolute_limits_passed": true,
+  "campaign_elapsed_s": 184.12982083999668,
+  "controlled_complete": true,
+  "controlled_delivery_byte_comparison": {
+    "linked_masked_vs_linked": {
+      "ass": false,
+      "srt": false
+    },
+    "linked_vs_off": {
+      "ass": true,
+      "srt": true
+    }
+  },
+  "criteria": {
+    "C1": "PASS",
+    "C2": "PASS",
+    "C3": "PASS",
+    "C4": "BLOCKED_PENDING_CENTRAL_SEMANTIC_ADJUDICATION",
+    "C5": "BLOCKED_RETAINED_ADMISSION",
+    "C6": "PASS_CONTROLLED",
+    "C7": "PACKET_AND_ARCHIVE_VERIFIED_REMOTE_READBACK_REQUIRED_AFTER_COMMIT"
+  },
+  "deployment_performed": false,
+  "frozen_content_commitments": {
+    "controlled_input_sha256": "4d0e15c6a3dcd3870210f553589961721126897d5fdf10ed9b8f74edcff35e14",
+    "references_sha256": "f42563bbe227384bd03df13beccf6ea59207874a0fbab0015f0125fe13cd9aca",
+    "retained_input_sha256": null
+  },
+  "independent_receipt_reconciliation_passed": true,
+  "native_limits": {
+    "elapsed_s": 1800,
+    "native_wall_s": 900,
+    "reserved": 56,
+    "work_tokens": 400000
+  },
+  "native_state": "INCOMPLETE",
+  "native_totals": {
+    "fixture_responses": 15,
+    "logical_requests": 22,
+    "native_wall_s": 77.982118,
+    "physical_attempts": 22,
+    "reserved": 22,
+    "settled_logical_requests": 22,
+    "unmatched_intents": 0,
+    "work_tokens": 96039
+  },
+  "new_asr_mt_vision_acoustic_acquisitions": 0,
+  "owned_sessions_released": true,
+  "private_archive": {
+    "archive_bytes": 652370,
+    "archive_sha256": "89735294698017cc02629742f3f354cc94ed1bbbce77e590cd3edcf3d1c7b53d",
+    "manifest_bytes": 61111,
+    "manifest_sha256": "fe4ca1920b2afe4ccadc057d6b6a13519d7138039759144fe4d5f225f357eca0",
+    "members": 220,
+    "payloads": 219,
+    "projected_payloads": 0
+  },
+  "producer_exit": 0,
+  "relative_cost_ceilings": {
+    "controlled/linked": {
+      "native_wall_s": 0.9570638855578683,
+      "within_1_5x": true,
+      "work_tokens": 1.093640738048257
+    },
+    "controlled/linked_masked": {
+      "native_wall_s": 1.060477778641973,
+      "within_1_5x": true,
+      "work_tokens": 1.231003565617752
+    }
+  },
+  "retained_arms_run": false,
+  "retained_campaign_blocker": "Frozen campaign runtime drift during retained admission",
+  "retained_preflight": "Exact original located and current provider restored in read-only preflight. Committed producer controls definitive frozen admission.",
+  "runtime": {
+    "binding": "5474733b116557ae10f4928466ada052d76d9266d507d157e6a8ea8d84b73a56",
+    "declared_context_limit": 262144,
+    "files": {
+      "checkpoint": {
+        "bytes": 34205684228,
+        "sha256": "7bc003cc38e087cd948caba1e297236577c14c076fbd853503aee3589530c072"
+      },
+      "config": {
+        "bytes": 789,
+        "sha256": "3e0fa315796ea0874836ff4d745d900af0026907b616a81cd234a11528cc4332"
+      },
+      "engine": {
+        "bytes": 23997928,
+        "sha256": "d6937ec4494504271832f45ed94e07230dcc6cfb43d1fab55da2936795913184"
+      }
+    },
+    "identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598"
+  },
+  "source_repair_count": 1,
+  "tested_source": "16f71b80e081c440beae486b2637277cca80cc3b",
+  "tested_tree": "375f2f13b6c23ee19b72984b3c620e8b145a77b7"
+}
