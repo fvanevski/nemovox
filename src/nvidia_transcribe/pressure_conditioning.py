@@ -44,7 +44,8 @@ def from_render(rows, render, cfg):
             continue
         own=[s[0],a[0]]
         if any(x.get("disposition")!="displayed" or x.get("display_occurrence_ids")!=[uid]
-               or x.get("unit_occurrence_ids")!=[uid] or x.get("translation_unit_id")
+               or x.get("unit_occurrence_ids")!=[uid]
+               or x.get("translation_unit_id")!=(row.get("translation_unit") or {}).get("unit_id")
                or x.get("display_interval") is None
                or any(not c.startswith("high_reading_speed:") for c in x.get("conflicts",[]))
                for x in own):
