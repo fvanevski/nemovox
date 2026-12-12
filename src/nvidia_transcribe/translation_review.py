@@ -737,10 +737,9 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
             raise ValueError("Native progress initial request missing")
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
-        if semantic.primary_pressure_conditioning:
-            expected={mid:physical_budgets[mid] for mid in ids if mid in physical_budgets}
-            if initial_payload.get("physical_display_budget")!=(expected or None):
-                raise ValueError("Retained primary display budget mismatch")
+        expected={mid:(physical_budgets or {})[mid] for mid in ids if mid in (physical_budgets or {})}
+        if initial_payload.get("physical_display_budget")!=(expected or None):
+            raise ValueError("Retained primary display budget mismatch")
         validate_advisory_payload(initial_payload, advisories, ids,
                                   enabled=semantic.realization_use_interpretation)
         initial=_native_proposals({"choices":initial_request["response"]},targets,
@@ -755,10 +754,9 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress supplementary request missing")
             payload=json.loads(request["messages"][-1]["content"])
             owned={x["utterance_id"] for x in payload["target_utterances"]}
-            if semantic.primary_pressure_conditioning:
-                expected={mid:physical_budgets[mid] for mid in owned if mid in physical_budgets}
-                if payload.get("physical_display_budget")!=(expected or None):
-                    raise ValueError("Retained supplementary display budget mismatch")
+            expected={mid:(physical_budgets or {})[mid] for mid in owned if mid in (physical_budgets or {})}
+            if payload.get("physical_display_budget")!=(expected or None):
+                raise ValueError("Retained supplementary display budget mismatch")
             validate_advisory_payload(payload, advisories, sorted(owned),
                                       enabled=semantic.realization_use_interpretation)
             revised=_native_proposals({"choices":request["response"]},

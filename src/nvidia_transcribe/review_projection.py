@@ -34,11 +34,15 @@ def replay_comparisons(contract, checkpoint):
         continuity_smoothing.validate_retained(checkpoint,rows,report.get("continuity_smoothing") or {})
     elif any("translation_review_smoothing" in r for r in rows):
         raise ValueError("Unexpected smoothing allocation")
+    budgets = report.get("physical_display_budgets", {})
     if semantic.get("primary_pressure_conditioning"):
         from nvidia_transcribe.pressure_conditioning import validate
         validate(rows,report.get("physical_display_budgets"))
+    elif "physical_display_budgets" in report:
+        raise ValueError("Unexpected disabled physical display budgets")
     from nvidia_transcribe.caption_gap_advisory import validate_report
-    validate_report(rows, report)
+    gap_receipts = {obs["target_id"]: obs for obs in validate_report(rows, report)}
+    gap_bound = set()
     records = checkpoint["records"]
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")
@@ -51,9 +55,19 @@ def replay_comparisons(contract, checkpoint):
             if digest(request) != ref:
                 raise ValueError("Review request digest mismatch")
         for uid, item in (record["entries"] or {}).items():
-            if semantic.get("primary_pressure_conditioning") and uid in by_id and by_id[uid].get("translation_review_proposal_request_sha256")==record.get("proposal_request_sha256") and record.get("proposal_request_sha256"):
-                initial=json.loads(record["requests"][record["proposal_request_sha256"]]["messages"][-1]["content"])
-                budgets=report["physical_display_budgets"]
+            actual = by_id.get(uid)
+            proposal_ref = record.get("proposal_request_sha256")
+            final_proposal = (actual is not None and proposal_ref
+                and actual.get("translation_review_proposal_request_sha256") == proposal_ref
+                and (actual.get("translation_review_batch_sha256") is None
+                     or actual["translation_review_batch_sha256"] == record.get("context_sha256")))
+            if final_proposal and uid in gap_receipts:
+                if (proposal_ref in record["requests"]
+                        and item.get("supplementary_observation") == gap_receipts[uid]
+                        and item.get("supplement_request_sha256") == actual.get("translation_review_supplement_request_sha256")):
+                    gap_bound.add(uid)
+            if final_proposal:
+                initial=json.loads(record["requests"][proposal_ref]["messages"][-1]["content"])
                 expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in initial["target_utterances"] if r["utterance_id"] in budgets}
                 if initial.get("physical_display_budget")!=(expected or None):
                     raise ValueError("Final physical budget projection mismatch")
@@ -65,6 +79,8 @@ def replay_comparisons(contract, checkpoint):
             ref = item.get("comparison_request_sha256")
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
                 bound[uid].append((batch_key, record, ref))
+    if gap_bound != set(gap_receipts):
+        raise ValueError("Final advisory gap evidence lacks matching checkpoint receipt")
     owners = {}
     checked_practical = set()
     not_compared = []

@@ -2812,6 +2812,21 @@ def test_independent_caption_gap_report_and_zero_call_toggle(tmp_path,monkeypatc
         bad["supplementary_evidence"][0]["target_id"]="other"
         with pytest.raises(ValueError,match="Gap evidence is not bound"):
             caption_gap_advisory.validate_report(selected,bad)
+        # A mutually consistent final row/report is not the acquisition
+        # authority. Even recomputed observation and caption hashes cannot
+        # replace the original retained checkpoint receipt.
+        forged=deepcopy(contract)
+        forged["utterances"][0]["translation_review_evidence"]=conflicting
+        forged["translation_review"]["supplementary_evidence"]=[conflicting]
+        forged["translation_review"]["advisory_gap_candidates"]=caption_gap_advisory.gap_advisories(
+            forged["utterances"],[conflicting])
+        with pytest.raises(ValueError,match="matching checkpoint receipt"):
+            studio_review.review_page(forged,json.loads(original_checkpoint),offset=0,limit=10)
+        omitted=deepcopy(contract)
+        omitted["translation_review"]["supplementary_evidence"]=[]
+        omitted["translation_review"]["advisory_gap_candidates"]=[]
+        with pytest.raises(ValueError,match="evidence inventory mismatch"):
+            studio_review.review_page(omitted,json.loads(original_checkpoint),offset=0,limit=10)
 
 
 def test_pressure_preview_from_unbound_primary_reaches_proposal_and_replay(tmp_path):
@@ -2850,8 +2865,74 @@ def test_pressure_preview_from_unbound_primary_reaches_proposal_and_replay(tmp_p
     assert out[0]["translated_text"]=="We must leave before the bridge closes."
     assert report["physical_display_budgets"]==budgets
     review_projection.replay_comparisons({**contract,"utterances":out,"translation_review":report},json.loads(cp.read_text()))
+    disabled=deepcopy(report)
+    disabled["semantic_processing"].pop("primary_pressure_conditioning")
+    disabled.pop("physical_display_budgets")
+    with pytest.raises(ValueError,match="Final physical budget projection mismatch"):
+        review_projection.replay_comparisons({**contract,"utterances":out,"translation_review":disabled},json.loads(cp.read_text()))
     replay=Model(lambda *a:pytest.fail("new replay inference"))
     again,_=run(rows,replay,cfg=review_cfg,checkpoint_path=cp,physical_display_budgets=budgets)
     assert again==out and not replay.calls
     with pytest.raises(ValueError,match="Unexpected disabled physical"):
         run(rows,replay,physical_display_budgets=budgets)
+
+
+@pytest.mark.parametrize("pressure_enabled,evidence_enabled", [(False,True),(True,True),(True,False)])
+def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
+        tmp_path,monkeypatch,pressure_enabled,evidence_enabled):
+    from nvidia_transcribe import subtitle_pipeline as pipeline, presentation, pressure_conditioning
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    from specialist_fakes import install_mt, pipeline_bindings
+
+    media=tmp_path/"clip.mkv"
+    media.write_bytes(b"recording-bound synthetic media fixture")
+    source={"path":str(media),"content_sha256":hashlib.sha256(media.read_bytes()).hexdigest(),
+            "fingerprint_sha256":"a"*64,"duration_s":30.0}
+    recording=build_native_recording(source,"zh",{"model":"local"},
+        {"text":"[1][S01]必须在桥关闭之前离开。[3.1]","generated_tokens":120,
+         "max_new_tokens":4096,"prompt_len":200,"max_input_tokens":131072},30.0,"audio")
+    raw=tmp_path/"recording.json"
+    raw.write_text(json.dumps(recording),encoding="utf-8")
+    uid=recording["utterances"][0]["id"]
+    primary="It is absolutely necessary to leave before the bridge closes."
+    install_mt(monkeypatch,{uid:primary})
+    doc={"schema":presentation.SCHEMA,"media_fingerprint_sha256":source["fingerprint_sha256"],
+         "media_content_sha256":source["content_sha256"],"duration_s":30.0,
+         "frame_size":[1920,1080],"active_picture":None,"samples":[],
+         "status":"sampled","caption_status":"unknown","known_scene_boundaries_s":[]}
+    acquired=[]
+    def observe(path,actual_source):
+        assert Path(path)==media and actual_source==source
+        acquired.append(path)
+        return deepcopy(doc)
+    from pathlib import Path
+    monkeypatch.setattr(presentation,"observe_media",observe)
+    provided=[]
+    def provider(**kwargs):
+        provided.append(kwargs["presentation_observations"])
+        return Provider()
+    monkeypatch.setattr("nvidia_transcribe.review_evidence.ReviewEvidenceProvider",provider)
+    previewed=[]
+    original_preview=pressure_conditioning.preview
+    def preview(contract,rows,cfg,presentation=None):
+        previewed.append(presentation)
+        return original_preview(contract,rows,cfg,presentation)
+    monkeypatch.setattr(pressure_conditioning,"preview",preview)
+    semantic=SemanticProcessingConfig(staged_selection=True,comparison_context="practical",
+                                      primary_pressure_conditioning=pressure_enabled)
+    cfg=pipeline.SubtitlePipelineConfig(source_quality="off",review_evidence="auto" if evidence_enabled else "off",
+        translation_review=config(semantic_processing=semantic),
+        subtitles=SubtitleConfig(ass_layout="standard",schedule_aware_dwell=True,min_display_s=.6,max_display_s=2.1))
+    outdir=tmp_path/"job"
+    client=Model(lambda t,p:{"corrected_text":primary})
+    pipeline.generate_subtitles(media,recording_contract_path=raw,output_dir=outdir,
+        **pipeline_bindings(monkeypatch,client,cfg))
+    assert len(acquired)==int(evidence_enabled)
+    assert provided==([doc] if evidence_enabled else [])
+    assert previewed==([doc if evidence_enabled else None] if pressure_enabled else [])
+    assert (outdir/"presentation.observations.json").exists()==evidence_enabled
+    final=json.loads((outdir/"translated.contract.json").read_text())
+    assert final["utterances"][0]["machine_translated_text"]==primary
+    assert final["utterances"][0]["translated_text"]==primary

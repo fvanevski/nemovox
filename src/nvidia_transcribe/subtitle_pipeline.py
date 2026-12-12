@@ -535,18 +535,23 @@ def generate_subtitles(
             _log(f"Stage 3b/4: Contextual English post-edit (profile={cfg.translation_review.profile})")
             from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
             translated_utts=bind_review_uncertainty(translated_utts,contract.get("source_quality"))
+            use_review_evidence = (
+                native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
+                and cfg.translation_review.max_evidence_requests_per_batch > 0
+                and cfg.translation_review.wire_protocol == "ninfer_messages" and lifecycle is not None
+                and lifecycle_resources and "translation_review" in lifecycle_resources and text_client is None)
             pressure_budgets=None
             if cfg.translation_review.semantic_processing.primary_pressure_conditioning:
                 from nvidia_transcribe.pressure_conditioning import preview
+                # The preview must not latch an empty presentation document
+                # ahead of a consumer that would ordinarily acquire it.
                 pressure_budgets=preview(refined_contract,translated_utts,cfg.subtitles,
-                    load_presentation(contract.get("source") or {},acquire=cfg.subtitles.ass_layout=="auto"))
+                    load_presentation(contract.get("source") or {},
+                        acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence))
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
             with _review_stage() as stage_client:
                 evidence_provider = None
-                if (native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
-                        and cfg.translation_review.max_evidence_requests_per_batch > 0
-                        and cfg.translation_review.wire_protocol == "ninfer_messages" and lifecycle is not None
-                        and lifecycle_resources and "translation_review" in lifecycle_resources and text_client is None):
+                if use_review_evidence:
                     from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
                     review_resource = lifecycle_resources["translation_review"]
                     evidence_provider = ReviewEvidenceProvider(media_path=media_path, contract=contract,

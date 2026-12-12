@@ -89,7 +89,7 @@ def validate_report(rows, report):
     if not (report.get("semantic_processing") or {}).get("advisory_gap_nomination"):
         if "advisory_gap_candidates" in report:
             raise ValueError("Unexpected disabled advisory gap projection")
-        return
+        return []
     by_id = {str(row.get("utterance_id") or row.get("id")): row for row in rows}
     receipts = report.get("supplementary_evidence", [])
     if (not isinstance(receipts, list)
@@ -97,5 +97,14 @@ def validate_report(rows, report):
                    or by_id[o["target_id"]].get("translation_review_evidence") != o
                    for o in receipts)):
         raise ValueError("Gap evidence is not bound to final row")
+    # A selective review's report covers its reviewed targets, not any
+    # unchanged rows from an earlier run. Do not drop current row receipts
+    # (including contradictory observations) from that inventory.
+    reviewed = {item["target_id"] for item in report.get("evidence_assessments", [])}
+    expected = [row["translation_review_evidence"] for uid, row in by_id.items()
+                if uid in reviewed and "translation_review_evidence" in row]
+    if receipts != expected:
+        raise ValueError("Final advisory gap evidence inventory mismatch")
     if report.get("advisory_gap_candidates") != gap_advisories(rows, receipts):
         raise ValueError("Final advisory gap projection mismatch")
+    return receipts
