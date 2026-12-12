@@ -2298,6 +2298,15 @@ def review_translated_utterances(
         connected_units.validate_selected_units(out)
     if target_utterance_ids is not None:
         out = [u if all_ids[i] in selected else {**utterances[i]} for i, u in enumerate(out)]
+    effective_semantic = semantic.as_dict()
+    gap_report = {}
+    if native_review:
+        admission, candidates = caption_gap_advisory.project(
+            out, evidence_receipts, semantic.advisory_gap_nomination)
+        gap_report["advisory_gap_admission"] = admission
+        if candidates is not None:
+            effective_semantic["advisory_gap_nomination"] = True
+            gap_report["advisory_gap_candidates"] = candidates
     return out, {
         "status": ("completed_with_errors" if errors else
                    "completed_with_deferred_comparisons" if deferred_comparison_ids else
@@ -2322,8 +2331,7 @@ def review_translated_utterances(
                 for k,v in getattr(evidence_provider,"telemetry",{}).items()}},
             "discourse_assessments": discourse_receipts,
             "supplementary_evidence": evidence_receipts,
-            **({"advisory_gap_candidates":caption_gap_advisory.gap_advisories(out,evidence_receipts)}
-               if semantic.advisory_gap_nomination else {}),
+            **gap_report,
             "supplementary_evidence_unresolved_count": sum(x.get("status") != "observed" for x in evidence_receipts),
             "supplementary_proposal_errors": supplementary_proposal_errors,
             "budget_limited_groups": budget_limited_groups} if native_review else {}),
@@ -2342,7 +2350,7 @@ def review_translated_utterances(
                 "admitted_units": len(narrative["units"]), "uncovered_owners": narrative["uncovered_owners"],
                 "rejected_units": narrative["rejected"], "reconciliation_status": narrative["reconciliation_status"],
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
-        "semantic_processing": semantic.as_dict(),
+        "semantic_processing": effective_semantic,
         **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning else {}),
         **({"practical_context_max_bytes":cfg.context_max_bytes} if semantic.comparison_context=="practical" else {}),
         **({"continuity_smoothing":smoothing_report} if smoothing_report is not None else {}),

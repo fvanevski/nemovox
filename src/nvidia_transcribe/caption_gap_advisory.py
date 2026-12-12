@@ -7,6 +7,7 @@ to change an occurrence. No provider, model or renderer is invoked here.
 import math
 import re
 
+from nvidia_transcribe.adaptive_admission import decision, requested
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest
 
@@ -82,6 +83,17 @@ def gap_advisories(rows,receipts):
                     "canonical_source_changed":False})
                 if len(result)>=16: return result
     return result
+
+
+def project(rows, receipts, override):
+    """Evaluate only already admitted visual evidence; never request more."""
+    if not requested(override):
+        return decision(override, "disabled"), None
+    if override is None and not any(_observed(obs) for obs in receipts):
+        return decision(override, "no_observed_visual_receipts"), None
+    candidates = gap_advisories(rows, receipts)
+    return decision(override, "advisory_available" if candidates else "no_qualifying_point",
+                    candidates=len(candidates)), candidates
 
 
 def validate_report(rows, report):

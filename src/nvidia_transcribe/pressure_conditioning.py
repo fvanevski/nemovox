@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from nvidia_transcribe import connected_units
+from nvidia_transcribe.adaptive_admission import requested
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.subtitles import render_subtitles
 
@@ -25,7 +26,7 @@ GUIDANCE=(" For targets with a physical_display_budget, prefer natural concise E
 
 def from_render(rows, render, cfg):
     """Only actual emitted lineage establishes the physical opportunity."""
-    if not cfg.schedule_aware_dwell or render.get("no_renderable_dialogue"):
+    if not requested(cfg.schedule_aware_dwell) or render.get("no_renderable_dialogue"):
         return {}
     by_format={}
     for fmt,key in (("srt","srt_cue_lineage"),("ass","cue_lineage")):
@@ -80,7 +81,7 @@ def from_render(rows, render, cfg):
 
 
 def preview(contract, rows, cfg, presentation=None):
-    if len(rows)>MAX_ROWS or not cfg.schedule_aware_dwell:
+    if len(rows)>MAX_ROWS or not requested(cfg.schedule_aware_dwell):
         return {}
     if cfg.ass_layout=="auto" and presentation is None:
         return {}

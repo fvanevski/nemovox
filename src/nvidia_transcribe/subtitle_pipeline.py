@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
+from nvidia_transcribe.adaptive_admission import requested
 from nvidia_transcribe.model_resources import ModelResource
 from nvidia_transcribe.moss_recording import is_moss_contract, process_moss_media, validate_moss_contract
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
@@ -60,7 +61,7 @@ class SubtitlePipelineConfig:
             object.__setattr__(self, "translation_review", TranslationReviewConfig(
                 profile="balanced" if self.translation.backend == "specialist" else "off"))
         if self.translation_review.semantic_processing.primary_pressure_conditioning and (
-                not self.subtitles.schedule_aware_dwell or not {"srt","ass"}<=set(self.formats)):
+                not requested(self.subtitles.schedule_aware_dwell) or not {"srt","ass"}<=set(self.formats)):
             raise ValueError("Primary pressure conditioning requires schedule-aware dwell and both formats")
 
 
@@ -673,8 +674,8 @@ def generate_subtitles(
     elapsed_s = round(time.perf_counter() - t0, 3)
     metadata = {
         "episode_stem": ep_stem,
-        "render_config": {k: v for k, v in asdict(cfg.subtitles).items()
-                          if k not in ("schedule_aware_dwell","constituent_srt_lines") or v},
+        "render_config": asdict(cfg.subtitles),
+        "adaptive_admission": render_res["adaptive_admission"],
         "source_language": cfg.source_language or translated_contract.get("source_language"),
         "target_language": cfg.target_language,
         "files": {
