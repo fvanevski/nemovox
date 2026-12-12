@@ -1,0 +1,53 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: issue80-slice3-cont-opening-read-order
+      requested_shape: "rtk proxy Git fetch and sanitized origin/owner reads submitted in one tool batch"
+      effective_shape: same-as-requested
+      rewrite_provenance: none
+      event_kind: other
+      execution_effect: executed_succeeded
+      correction_or_annotation: "Origin and owner reads were batched with the fetch. Both returned the expected origin and owner, and exact remote refs were verified before any continuation work."
+      replacement_shape: none
+      recipe_reference: RP-01
+      resource_reference: ".handoff/issue-80/slice-3-continuation.md"
+      contract_conflict: "yes"
+      durable_gap_candidate: "no"
+    - scenario: issue80-slice3-cont-pressure-case-lookup
+      requested_shape: "rtk proxy rg -n -A 35 <pressure declarations> scripts/qualify_issue80_fixtures.py scripts/qualify_issue80_final.py"
+      effective_shape: same-as-requested
+      rewrite_provenance: none
+      event_kind: execution_failure
+      execution_effect: executed_failed
+      correction_or_annotation: "Read-only lookup exited 2 because one guessed module path did not exist. The original producer import identified scripts/issue80_final_cases.py."
+      replacement_shape: "rtk proxy sed -n '1,53p' scripts/qualify_issue80_final.py and rtk proxy rg -l <pressure declarations> scripts"
+      recipe_reference: none
+      resource_reference: scripts/qualify_issue80_final.py
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+    - scenario: issue80-slice3-cont-monitor-wait-handle
+      requested_shape: "functions.wait on a yielded monitor cell"
+      effective_shape: same-as-requested
+      rewrite_provenance: none
+      event_kind: execution_failure
+      execution_effect: executed_failed
+      correction_or_annotation: "The monitor cell handle was no longer available. The original producer command session remained active."
+      replacement_shape: "Poll the same producer command session through write_stdin, then wait on the new monitor cell."
+      recipe_reference: none
+      resource_reference: none
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+    - scenario: issue80-slice3-cont-pressure-readback-filter
+      requested_shape: "Read-only Python pressure-delivery inspection with a p* glob"
+      effective_shape: same-as-requested
+      rewrite_provenance: none
+      event_kind: execution_failure
+      execution_effect: executed_failed
+      correction_or_annotation: "The glob included plan.json after reading all eight pairs, causing NotADirectoryError. The producer was unaffected."
+      replacement_shape: "Inspect the eight explicit frozen pressure directory IDs p01 through p08."
+      recipe_reference: none
+      resource_reference: none
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "no"

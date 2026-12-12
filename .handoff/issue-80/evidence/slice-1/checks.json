@@ -1,0 +1,201 @@
+{
+  "bindings": {
+    "ffmpeg": "N-129780-ge482e5b420",
+    "import_result": "Both interpreters resolved each import in the candidate tree.",
+    "imports": [
+      "src/nvidia_transcribe/__init__.py",
+      "scripts/qualify_issue80_dwell.py",
+      "scripts/evaluate_semantic_review.py"
+    ],
+    "node": "v26.15.0",
+    "npm": "12.2.3",
+    "orchestration": ".venv/bin/python",
+    "python": "3.13.15",
+    "studio": ".venv-studio/bin/python"
+  },
+  "candidate_delta": [
+    "A\t.handoff/issue-80/slice-1.md",
+    "M\tREADME.md",
+    "A\tscripts/qualify_issue80_dwell.py",
+    "M\tsrc/nvidia_transcribe/cli.py",
+    "A\tsrc/nvidia_transcribe/schedule_dwell.py",
+    "M\tsrc/nvidia_transcribe/studio_api.py",
+    "M\tsrc/nvidia_transcribe/subtitle_pipeline.py",
+    "M\tsrc/nvidia_transcribe/subtitles.py",
+    "A\ttests/test_schedule_dwell.py",
+    "M\ttests/test_studio_api.py",
+    "M\tweb/README.md",
+    "M\tweb/src/ReviewPanel.tsx",
+    "M\tweb/src/api.ts",
+    "M\tweb/src/config-options.test.ts",
+    "M\tweb/src/config-options.ts"
+  ],
+  "checks": {
+    "compile": {
+      "collected": null,
+      "command": "orchestration python -m compileall -q src scripts tests",
+      "excerpts": [],
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "passed": null,
+      "seconds_shell": 0,
+      "skipped": null
+    },
+    "cpu": {
+      "collected": 1057,
+      "command": "orchestration python -m pytest -m 'not gpu' -ra",
+      "excerpts": [
+        "collected 1057 items",
+        "1057 passed, 1 warning in 12.60s"
+      ],
+      "exit": 0,
+      "log_sha256": "3ef1cc2e8bbdd8deaa6b0ab5b83a48e0cba301f3c26b9b77837e5067c1b0d82a",
+      "passed": 1057,
+      "seconds_shell": 13,
+      "skipped": 0,
+      "warnings": "One AnyIO PytestRemovedIn10Warning for _pytest.python.CallSpec2 alias."
+    },
+    "focused": {
+      "collected": 94,
+      "collection_basis": "All tests in both named modules ran, inferred from 94 passed with no skips or deselections.",
+      "command": "Studio python -m pytest -q tests/test_schedule_dwell.py tests/test_studio_api.py",
+      "excerpts": [
+        "94 passed in 4.74s"
+      ],
+      "exit": 0,
+      "log_sha256": "1a4fb75b13c95905b3fb7f5c6c3fc00998498ffa7d57caa481342935a6850cd4",
+      "passed": 94,
+      "seconds_shell": 5,
+      "skipped": 0
+    },
+    "matched": {
+      "collected": null,
+      "command": "Studio python scripts/qualify_issue80_dwell.py --control <control> --candidate <candidate> --expected f330b11608e657cb63024cae8451602b23714814 --output <fresh-matched> --retained <frozen-retained-output>",
+      "excerpts": [],
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "passed": null,
+      "seconds_shell": 4,
+      "skipped": null
+    },
+    "npm-build": {
+      "collected": null,
+      "command": "npm run build",
+      "excerpts": [
+        "\u2713 2041 modules transformed.",
+        "\u2713 built in 545ms"
+      ],
+      "exit": 0,
+      "log_sha256": "243351c45273f69228d44313cd50d7b3064e23fb14535d951abacbec4417498e",
+      "passed": null,
+      "seconds_shell": 3,
+      "skipped": null
+    },
+    "npm-ci": {
+      "collected": null,
+      "command": "npm ci --cache <scratch>/private/npm-cache",
+      "excerpts": [
+        "Added 100 packages, audited 107. npm blocked lfa-ponyfill optional install script, with test and build successful under the same install."
+      ],
+      "exit": 0,
+      "log_sha256": "78a6ff11f1d5e16125109c038ed48599a5e02e0d271acf72f1fe3a6a9e95e237",
+      "passed": null,
+      "seconds_shell": 2,
+      "skipped": null
+    },
+    "npm-test": {
+      "collected": 16,
+      "command": "npm test",
+      "excerpts": [
+        "6 test files passed",
+        "16 tests passed"
+      ],
+      "exit": 0,
+      "log_sha256": "5db5664cf068c53db179d24179e33001306c4a7721d614c42c60b29194b0f426",
+      "passed": 16,
+      "seconds_shell": 1,
+      "skipped": 0
+    },
+    "studio-cpu": {
+      "collected": 1057,
+      "command": "Studio python -m pytest -m 'not gpu' -ra",
+      "excerpts": [
+        "collected 1057 items",
+        "1057 passed in 12.59s"
+      ],
+      "exit": 0,
+      "log_sha256": "14d34f60da6e1f4d3aa17a5333602a7ff745e5203654d12ffe82895858faa186",
+      "passed": 1057,
+      "seconds_shell": 13,
+      "skipped": 0
+    }
+  },
+  "concurrency": {
+    "focused_evidence": [
+      "update",
+      "complete",
+      "cancel",
+      "stage",
+      "linked metadata denial and fresh success after removing fixture link"
+    ],
+    "prior_delta": [
+      "1a581ea6bd4d44fafce180c64ba492de4a03d63c",
+      "65a73feef3b96f3f7e192124b499a753be63f161"
+    ],
+    "transferred_entities_ast_identical": [
+      "JobRunner.__init__",
+      "JobRunner.path",
+      "JobRunner.get",
+      "test_job_status_snapshot_serialized_against_atomic_replacement",
+      "test_job_status_still_rejects_linked_metadata"
+    ]
+  },
+  "control": "70e8387c740d637087a8520e2104c2af38210986",
+  "control_tree": "658e2397d9a61be8e60013967402288d30fcbd41",
+  "diff_check": {
+    "control_to_source": 0,
+    "working_diff": 0
+  },
+  "initial_remote": {
+    "issue/80": "f330b11608e657cb63024cae8451602b23714814",
+    "main": "70e8387c740d637087a8520e2104c2af38210986",
+    "prior_pr": null
+  },
+  "instruction_blob": "5a84054dd95f6a0738c32b8c6e698c28e022c1fe",
+  "issue": "OPEN",
+  "local_fallback": {
+    "authority": "local-fallback",
+    "dispatch": "Central reports connector policy denial. Read-only Verify run lookup returned an empty result for issue/80.",
+    "scope": "Host Python 3.13 and Node 26 with repository lockfile; Verify Actions uses Node 22.",
+    "trusted_candidate_run": null
+  },
+  "mutations": {
+    "evidence_only": true,
+    "isolated_detached_worktrees": 2,
+    "isolated_node_install": true,
+    "live_services_models_deployment_pr_merge_issue_changes": 0,
+    "source_repair_commit": null
+  },
+  "opt_in": {
+    "focused_evidence": [
+      "actual public CLI rerender",
+      "actual Studio offline job",
+      "disabled equivalence",
+      "single-format protection",
+      "input immutability"
+    ],
+    "frontend_evidence": [
+      "option configuration tests",
+      "production build"
+    ]
+  },
+  "repo": "github.com/fvanevski/nemovox",
+  "tested_source": "f330b11608e657cb63024cae8451602b23714814",
+  "tested_tree": "c4291ea08e599f62f11d24278e258cc1209f2360",
+  "worktrees": {
+    "mode": "detached",
+    "owner_head_and_porcelain": "equal before and after qualification",
+    "status_at_admission": "both clean",
+    "tracked_source_status_before_packet": "clean"
+  }
+}

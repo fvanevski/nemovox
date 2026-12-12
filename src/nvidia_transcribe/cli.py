@@ -70,6 +70,8 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--max-chars", type=int, default=42)
     gs.add_argument("--max-lines", type=int, default=2)
     gs.add_argument("--target-cps", type=float, default=18.0)
+    gs.add_argument("--schedule-aware-dwell", action="store_true", help="Opt-in guarded dwell balancing for isolated coarse partitions emitted in both SRT and ASS.")
+    gs.add_argument("--constituent-srt-lines", action="store_true", help="Opt-in protected constituent SRT line wrapping; no scheduling or ASS change.")
     gs.add_argument("--min-display", type=float, default=1.2)
     gs.add_argument("--max-display", type=float, default=6.5)
     gs.add_argument("--overlap-threshold", type=float, default=0.4)
@@ -108,6 +110,8 @@ def _subtitle_config(args):
         overlap_threshold_s=args.overlap_threshold, ass_layout=args.ass_layout,
         raised_main_margin_v=args.ass_margin_v, ass_opaque_box=args.ass_opaque_box,
         ass_max_lanes=args.ass_max_lanes,
+        schedule_aware_dwell=args.schedule_aware_dwell,
+        constituent_srt_lines=args.constituent_srt_lines,
     )
 
 

@@ -1,0 +1,29 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: issue80-launch-origin-native-guard
+      requested_shape: "pwd -P && git config --get remote.origin.url | python -c <credential-safe origin normalization>"
+      effective_shape: same-as-requested
+      rewrite_provenance: other_harness_hook
+      event_kind: pre_execution_rejection
+      execution_effect: not_executed
+      correction_or_annotation: "PreToolUse requires shell commands to start with rtk."
+      replacement_shape: "rtk proxy pwd -P; separate rtk proxy python -c <credential-safe git config origin assertion>"
+      recipe_reference: none
+      resource_reference: "Authenticated slice-1.md T1 and ~/.codex/RTK.md"
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+    - scenario: issue80-memory-native-guard
+      requested_shape: "rg -n 'issue.?80|M13|metadata concurrency|nvidia-transcribe' ~/.codex/memories/MEMORY.md | head -25"
+      effective_shape: same-as-requested
+      rewrite_provenance: other_harness_hook
+      event_kind: pre_execution_rejection
+      execution_effect: not_executed
+      correction_or_annotation: "PreToolUse requires shell commands to start with rtk."
+      replacement_shape: "rtk proxy rg -n -m 15 'issue.?80|M13|metadata concurrency|nvidia-transcribe' ~/.codex/memories/MEMORY.md"
+      recipe_reference: none
+      resource_reference: "~/.codex/RTK.md"
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "yes"

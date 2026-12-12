@@ -1,0 +1,2670 @@
+{
+  "assessment_authority": "CENTRAL",
+  "blocker": null,
+  "criteria": {
+    "C1": "PASS",
+    "C2": "PASS",
+    "C3": "PASS",
+    "C4": "FAIL",
+    "C5": "BLOCKED",
+    "C6": "BLOCKED",
+    "C7": "PASS"
+  },
+  "criterion_scope": {
+    "C4": "Prior integrated compact and masking nonpromotion stands. All three new remote pairs matched delivered bytes in both formats. Incremental delivered remote utility was not demonstrated.",
+    "C5": "Six fixed visual acquisitions and twelve exact downstream reuse hits with zero reacquisitions. All native pairs matched delivered bytes in both formats. The positive uncovered-caption advisory boundary was unexercised.",
+    "C6": "Prior physical M13 and M14 evidence retained. New M15 reading speed improved on p02 and p04 and worsened on p03 and p07. Central owns meaning preservation and promotion.",
+    "C7": "Screened packet and verified private archive ready for operator attachment. Remote readback is returned in the handback."
+  },
+  "cumulative_limits": {
+    "active_elapsed_s": 3600,
+    "native_wall_s": 1500,
+    "reserved": 120,
+    "work_tokens": 1000000
+  },
+  "cumulative_verified_terminal_physical_pairs": 106,
+  "execution_readback": {
+    "claimed": true,
+    "cumulative_active_elapsed_s": 3457.9005087439873,
+    "cumulative_cost": {
+      "native_wall_s": 407.8533225650317,
+      "reserved": 107,
+      "work_tokens": 462207
+    },
+    "current": null,
+    "incremental_active_elapsed_s": 1628.9726055850042,
+    "incremental_cost": {
+      "native_wall_s": 192.7306262570346,
+      "reserved": 59,
+      "work_tokens": 250938
+    },
+    "matched_cohort_costs": {
+      "native": {
+        "native_wall_s": {
+          "off": 35.21663491999789,
+          "on": 40.61598866900022,
+          "ratio": 1.1533182759019456
+        },
+        "paired": 6,
+        "reserved": {
+          "off": 9,
+          "on": 10,
+          "ratio": 1.1111111111111112
+        },
+        "work_tokens": {
+          "off": 50366,
+          "on": 56420,
+          "ratio": 1.1202001350117143
+        }
+      },
+      "pressure": {
+        "native_wall_s": {
+          "off": 28.176449281992973,
+          "on": 40.061703390980256,
+          "ratio": 1.4218151829578796
+        },
+        "paired": 8,
+        "reserved": {
+          "off": 13,
+          "on": 14,
+          "ratio": 1.0769230769230769
+        },
+        "work_tokens": {
+          "off": 33789,
+          "on": 43395,
+          "ratio": 1.28429370505194
+        }
+      },
+      "remote": {
+        "native_wall_s": {
+          "off": 17.27760542301985,
+          "on": 14.994371041000704,
+          "ratio": 0.8678500679858637
+        },
+        "paired": 3,
+        "reserved": {
+          "off": 5,
+          "on": 3,
+          "ratio": 0.6
+        },
+        "work_tokens": {
+          "off": 17887,
+          "on": 14430,
+          "ratio": 0.8067311455246827
+        }
+      },
+      "remote_including_prior_c09": {
+        "native_wall_s": {
+          "off": 24.421569045007345,
+          "on": 22.72660947800614,
+          "ratio": 0.9305957957133095
+        },
+        "paired": 4,
+        "reserved": {
+          "off": 7,
+          "on": 5,
+          "ratio": 0.7142857142857143
+        },
+        "work_tokens": {
+          "off": 26030,
+          "on": 22784,
+          "ratio": 0.8752977333845563
+        }
+      },
+      "shared_native_acquisition_cost": {
+        "native_wall_s": 16.387873531042715,
+        "reserved": 6,
+        "work_tokens": 34651
+      }
+    },
+    "original_active_elapsed_s": 1828.9279034489882,
+    "original_cost": {
+      "native_wall_s": 215.1226963079971,
+      "reserved": 48,
+      "work_tokens": 211269
+    },
+    "pair_delivery": {
+      "c10": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 1,
+          "off": 3,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        }
+      },
+      "c11": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 1,
+          "off": 2,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        }
+      },
+      "c12": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 1,
+          "off": 2,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        }
+      },
+      "n01": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 1,
+          "off": 3,
+          "on": 3
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        }
+      },
+      "n02": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 1,
+          "off": 3,
+          "on": 3
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        }
+      },
+      "n03": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 1,
+          "off": 3,
+          "on": 3
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        }
+      },
+      "n04": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 1,
+          "off": 2,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        }
+      },
+      "n05": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 2,
+          "off": 2,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        }
+      },
+      "n06": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 2,
+          "off": 2,
+          "on": 3
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        }
+      },
+      "p01": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 0,
+          "off": 2,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        },
+        "preview_budget_count": 1
+      },
+      "p02": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 0,
+          "off": 2,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": false,
+          "srt": false
+        },
+        "preview_budget_count": 1
+      },
+      "p03": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 0,
+          "off": 2,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": false,
+          "srt": false
+        },
+        "preview_budget_count": 1
+      },
+      "p04": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 0,
+          "off": 2,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": false,
+          "srt": false
+        },
+        "preview_budget_count": 1
+      },
+      "p05": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 1,
+          "off": 1,
+          "on": 1
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        },
+        "preview_budget_count": 0
+      },
+      "p06": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 1,
+          "off": 1,
+          "on": 1
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        },
+        "preview_budget_count": 0
+      },
+      "p07": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 1,
+          "off": 2,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": false,
+          "srt": false
+        },
+        "preview_budget_count": 1
+      },
+      "p08": {
+        "logical_wire": {
+          "comparison_scope": "same logical index",
+          "equal_at_common_index": 0,
+          "off": 1,
+          "on": 2
+        },
+        "physical_bytes_equal": {
+          "ass": true,
+          "srt": true
+        },
+        "preview_budget_count": 1
+      }
+    },
+    "producer_state": "EXECUTION_FINISHED_FOR_CENTRAL_REVIEW",
+    "results": {
+      "c10/compact": {
+        "advisory_count": 0,
+        "compact_evidence_requests": 1,
+        "cost": {
+          "native_wall_s": 5.253871021006489,
+          "reserved": 1,
+          "work_tokens": 4868
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 2,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 2,
+          "srt_displayed_cues": 2,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 2,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.611027742997976
+          }
+        ],
+        "outputs": {
+          "ass": "8ed7b5d7ef52c09fd38a3ef21e8ab777f7cda07bc8578b9e4fb41fc13aca0d23",
+          "srt": "25b1ba673f635fa8105fad502d15d14e075e70c4937a337a0547933a6231156b"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 8.0
+          },
+          "srt": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 8.0
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "c10/off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 7.867902956000762,
+          "reserved": 2,
+          "work_tokens": 8281
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 2,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 2,
+          "srt_displayed_cues": 2,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 2,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.040063346998068
+          }
+        ],
+        "outputs": {
+          "ass": "8ed7b5d7ef52c09fd38a3ef21e8ab777f7cda07bc8578b9e4fb41fc13aca0d23",
+          "srt": "25b1ba673f635fa8105fad502d15d14e075e70c4937a337a0547933a6231156b"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 8.0
+          },
+          "srt": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 8.0
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "c11/compact": {
+        "advisory_count": 0,
+        "compact_evidence_requests": 1,
+        "cost": {
+          "native_wall_s": 4.6533530529995915,
+          "reserved": 1,
+          "work_tokens": 4709
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 2,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 2,
+          "srt_displayed_cues": 2,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 2,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.13606670300942
+          }
+        ],
+        "outputs": {
+          "ass": "f57a2f81743db93063f155219b784495828f5e1215f88d4d7a1a2466893f4721",
+          "srt": "942f640ae5a4fb994b9843f4b4c8aa244d63bdaf79caf9d02d6c9de4282ba44f"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 8.5
+          },
+          "srt": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 8.5
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "c11/off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 4.510090439012856,
+          "reserved": 1,
+          "work_tokens": 4752
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 2,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 2,
+          "srt_displayed_cues": 2,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 2,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.108883161999984
+          }
+        ],
+        "outputs": {
+          "ass": "f57a2f81743db93063f155219b784495828f5e1215f88d4d7a1a2466893f4721",
+          "srt": "942f640ae5a4fb994b9843f4b4c8aa244d63bdaf79caf9d02d6c9de4282ba44f"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 8.5
+          },
+          "srt": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 8.5
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "c12/compact": {
+        "advisory_count": 0,
+        "compact_evidence_requests": 1,
+        "cost": {
+          "native_wall_s": 5.087146966994624,
+          "reserved": 1,
+          "work_tokens": 4853
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 2,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 2,
+          "srt_displayed_cues": 2,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 2,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.512271197003429
+          }
+        ],
+        "outputs": {
+          "ass": "6ebea15665d53145bca938204ba2b5f9eafd876d9283061e29e136e6e46d59ae",
+          "srt": "92d42e0c5470f4bf1d98a7f1221a7beeca48fccb67a5d0373bc3406e58209083"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 14.5
+          },
+          "srt": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 14.5
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "c12/off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 4.899612028006231,
+          "reserved": 1,
+          "work_tokens": 4854
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 2,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 2,
+          "srt_displayed_cues": 2,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 2,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.114585247996729
+          }
+        ],
+        "outputs": {
+          "ass": "6ebea15665d53145bca938204ba2b5f9eafd876d9283061e29e136e6e46d59ae",
+          "srt": "92d42e0c5470f4bf1d98a7f1221a7beeca48fccb67a5d0373bc3406e58209083"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 14.5
+          },
+          "srt": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 14.5
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n01/acquisition": {
+        "caption_absent_frame_count": 0,
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 2.723291551999864,
+          "reserved": 1,
+          "work_tokens": 7411
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 8.9293640399992
+          }
+        ],
+        "pressure_budget_requests": 0,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 1,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 0,
+          "visual_attempts": 1,
+          "visual_elapsed_s": 13.109503626998048
+        },
+        "receipt_pairs": 1,
+        "status": "observed",
+        "visible_text_count": 1,
+        "wrapper_terminal": true
+      },
+      "n01/compact": {
+        "advisory_count": 0,
+        "compact_evidence_requests": 1,
+        "cost": {
+          "native_wall_s": 6.405529013994965,
+          "reserved": 2,
+          "work_tokens": 11176
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28711,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 8.792058014994836
+          }
+        ],
+        "outputs": {
+          "ass": "31eb84559dbf74bf7fed9ad36bb90947a913dfd4933a7b4aece327b31910b39f",
+          "srt": "8a131c91ec18344b2b72d680081c74d997bdfb037931f2857a88a4b40a985e9e"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 21.9697
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 21.9697
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 1,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n01/off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 4.277325355011271,
+          "reserved": 2,
+          "work_tokens": 10326
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 8.713617276996956
+          }
+        ],
+        "outputs": {
+          "ass": "31eb84559dbf74bf7fed9ad36bb90947a913dfd4933a7b4aece327b31910b39f",
+          "srt": "8a131c91ec18344b2b72d680081c74d997bdfb037931f2857a88a4b40a985e9e"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 21.9697
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 21.9697
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 1,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n02/acquisition": {
+        "caption_absent_frame_count": 0,
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 2.3093881260138005,
+          "reserved": 1,
+          "work_tokens": 7245
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28712,
+            "before_free_mib": 28712,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 8.78622898600588
+          }
+        ],
+        "pressure_budget_requests": 0,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 1,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 0,
+          "visual_attempts": 1,
+          "visual_elapsed_s": 12.456910292996326
+        },
+        "receipt_pairs": 1,
+        "status": "observed",
+        "visible_text_count": 1,
+        "wrapper_terminal": true
+      },
+      "n02/compact": {
+        "advisory_count": 0,
+        "compact_evidence_requests": 1,
+        "cost": {
+          "native_wall_s": 8.887217743991641,
+          "reserved": 2,
+          "work_tokens": 12682
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.192269176011905
+          }
+        ],
+        "outputs": {
+          "ass": "3c201c91fe3a493a2b337ed10f293efaaa5554bf7119563278d50c7bdbae3aaa",
+          "srt": "8ce24fe8fad9e1835ccb73180a0030bc23eb4cabde9c5c55a6b3b73fa3c041d9"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 16.9231
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 16.9231
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 1,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n02/off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 8.921688555987203,
+          "reserved": 2,
+          "work_tokens": 12677
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28999,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.751854492002167
+          }
+        ],
+        "outputs": {
+          "ass": "3c201c91fe3a493a2b337ed10f293efaaa5554bf7119563278d50c7bdbae3aaa",
+          "srt": "8ce24fe8fad9e1835ccb73180a0030bc23eb4cabde9c5c55a6b3b73fa3c041d9"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 16.9231
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 16.9231
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 1,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n03/acquisition": {
+        "caption_absent_frame_count": 3,
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 3.420023441009107,
+          "reserved": 1,
+          "work_tokens": 4770
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.577143958988017
+          }
+        ],
+        "pressure_budget_requests": 0,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 0,
+          "visual_attempts": 1,
+          "visual_elapsed_s": 14.198118728003465
+        },
+        "receipt_pairs": 1,
+        "status": "observed",
+        "visible_text_count": 1,
+        "wrapper_terminal": true
+      },
+      "n03/compact": {
+        "advisory_count": 0,
+        "compact_evidence_requests": 1,
+        "cost": {
+          "native_wall_s": 7.813018447996001,
+          "reserved": 2,
+          "work_tokens": 10296
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29001,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.321308065991616
+          }
+        ],
+        "outputs": {
+          "ass": "c06f99ea2538f0b9afe213216853754f0d5d0e0c64124613fc77e0e9ac410218",
+          "srt": "b52b5ed80bf10b30332a3878dca3a7cf55ea169ae8deb7dbfd41a8a224981e44"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 20.3704
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 20.3704
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n03/off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 5.575971441998263,
+          "reserved": 2,
+          "work_tokens": 9209
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29001,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.575131655001314
+          }
+        ],
+        "outputs": {
+          "ass": "c06f99ea2538f0b9afe213216853754f0d5d0e0c64124613fc77e0e9ac410218",
+          "srt": "b52b5ed80bf10b30332a3878dca3a7cf55ea169ae8deb7dbfd41a8a224981e44"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 20.3704
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 20.3704
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n04/acquisition": {
+        "caption_absent_frame_count": 4,
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 2.586902294002357,
+          "reserved": 1,
+          "work_tokens": 5262
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.547904127000947
+          }
+        ],
+        "pressure_budget_requests": 0,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 0,
+          "visual_attempts": 1,
+          "visual_elapsed_s": 13.490795093995985
+        },
+        "receipt_pairs": 1,
+        "status": "observed",
+        "visible_text_count": 1,
+        "wrapper_terminal": true
+      },
+      "n04/compact": {
+        "advisory_count": 0,
+        "compact_evidence_requests": 1,
+        "cost": {
+          "native_wall_s": 6.074666982007329,
+          "reserved": 1,
+          "work_tokens": 6218
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28998,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.61553235600877
+          }
+        ],
+        "outputs": {
+          "ass": "720ac023d5529f5b950a386c2d88071e9abb371d8b11451e509199a71c9ea41d",
+          "srt": "cccd3b94ec04c34644000172edb3931c2d803c3f879a85db87c384fbbb165549"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 14.6018
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 14.6018
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n04/off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 5.650769797997782,
+          "reserved": 1,
+          "work_tokens": 6148
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.237972803995945
+          }
+        ],
+        "outputs": {
+          "ass": "720ac023d5529f5b950a386c2d88071e9abb371d8b11451e509199a71c9ea41d",
+          "srt": "cccd3b94ec04c34644000172edb3931c2d803c3f879a85db87c384fbbb165549"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 14.6018
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 14.6018
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n05/acquisition": {
+        "caption_absent_frame_count": 0,
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 2.2454726550058695,
+          "reserved": 1,
+          "work_tokens": 4340
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.190641401000903
+          }
+        ],
+        "pressure_budget_requests": 0,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 0,
+          "visual_attempts": 1,
+          "visual_elapsed_s": 12.632214053010102
+        },
+        "receipt_pairs": 1,
+        "status": "observed",
+        "visible_text_count": 2,
+        "wrapper_terminal": true
+      },
+      "n05/compact": {
+        "advisory_count": 0,
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 2.8739014140010113,
+          "reserved": 1,
+          "work_tokens": 5010
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.074285864000558
+          }
+        ],
+        "outputs": {
+          "ass": "4af2fb43b0081d8b40f53e74c9cbba56c404a6fb407986bb60847f152ab1964a",
+          "srt": "136ec1174b8b605768daebc38555b6c512926d7bf04e9b1e927d55ab74d9c629"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 12.6667
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 12.6667
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n05/off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 4.79384656700131,
+          "reserved": 1,
+          "work_tokens": 5749
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.183198345010169
+          }
+        ],
+        "outputs": {
+          "ass": "4af2fb43b0081d8b40f53e74c9cbba56c404a6fb407986bb60847f152ab1964a",
+          "srt": "136ec1174b8b605768daebc38555b6c512926d7bf04e9b1e927d55ab74d9c629"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 12.6667
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 12.6667
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n06/acquisition": {
+        "caption_absent_frame_count": 1,
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 3.1027954630117165,
+          "reserved": 1,
+          "work_tokens": 5623
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.35833992001426
+          }
+        ],
+        "pressure_budget_requests": 0,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 0,
+          "visual_attempts": 1,
+          "visual_elapsed_s": 13.671901729001547
+        },
+        "receipt_pairs": 1,
+        "status": "observed",
+        "visible_text_count": 1,
+        "wrapper_terminal": true
+      },
+      "n06/compact": {
+        "advisory_count": 0,
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 8.56165506700927,
+          "reserved": 2,
+          "work_tokens": 11038
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.092671969003277
+          }
+        ],
+        "outputs": {
+          "ass": "4d59ba5f78d1ac36613543d10944865af6932434bd39e66de94c1fff572cb672",
+          "srt": "cb3bfad96018f236de7be0cc4ad5bbd513f758e682c604b180b74c5bef6ab980"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 14.9758
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 14.9758
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "n06/off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 5.997033202002058,
+          "reserved": 1,
+          "work_tokens": 6257
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 3,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 3,
+          "srt_displayed_cues": 3,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 3,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 29000,
+            "before_free_mib": 29000,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.224464115002775
+          }
+        ],
+        "outputs": {
+          "ass": "4d59ba5f78d1ac36613543d10944865af6932434bd39e66de94c1fff572cb672",
+          "srt": "cb3bfad96018f236de7be0cc4ad5bbd513f758e682c604b180b74c5bef6ab980"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 14.9758
+          },
+          "srt": {
+            "event_count": 3,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 3,
+            "peak_cps": 14.9758
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "provider": {
+          "acoustic_attempts": 0,
+          "acoustic_elapsed_s": 0.0,
+          "caption_attempts": 0,
+          "caption_cache_reuses": 0,
+          "in_memory_reuses": 1,
+          "visual_attempts": 0,
+          "visual_elapsed_s": 0.0
+        },
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p01/pressure_off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 4.5319604849937605,
+          "reserved": 2,
+          "work_tokens": 5055
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 1,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 10.87237811399973
+          }
+        ],
+        "outputs": {
+          "ass": "96da462de15adb3fd6fe661c8118fd2bb2fe049b466ce160994ee0aecc038fae",
+          "srt": "4d656cd38ba4acf1f6127ef7ff8c4c8b04358883a801e9c0222dd92a377915e6"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 29.0476
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 29.0476
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p01/pressure_on": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 6.609725051996065,
+          "reserved": 2,
+          "work_tokens": 6319
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 1,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.430446655998821
+          }
+        ],
+        "outputs": {
+          "ass": "96da462de15adb3fd6fe661c8118fd2bb2fe049b466ce160994ee0aecc038fae",
+          "srt": "4d656cd38ba4acf1f6127ef7ff8c4c8b04358883a801e9c0222dd92a377915e6"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 29.0476
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 29.0476
+          }
+        },
+        "pressure_budget_requests": 1,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p02/pressure_off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 4.2862844729970675,
+          "reserved": 2,
+          "work_tokens": 5215
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 1,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.449452814005781
+          }
+        ],
+        "outputs": {
+          "ass": "3681a400ec6539f2cfe9da778fd33dcabcdce1018bbc0bf984225ed518611dfc",
+          "srt": "3789af44859a9b46ee21bd4ff432c6b90673bfde870f7808f2fcae5d11ec9f25"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 25.0
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 25.0
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p02/pressure_on": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 7.351462846985669,
+          "reserved": 2,
+          "work_tokens": 7169
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 1,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 8.755657383997459
+          }
+        ],
+        "outputs": {
+          "ass": "518d5cebb2e0d8e1186e64dc027a9d2a20631d194ea6923f9c44e95f12f595c5",
+          "srt": "6ca99454c32cd32e91d90b961655dde7518c35541cb1263d1a4c1a765a8c5d30"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 22.7273
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 22.7273
+          }
+        },
+        "pressure_budget_requests": 1,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p03/pressure_off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 7.2815650870034005,
+          "reserved": 2,
+          "work_tokens": 6933
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 2,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 2,
+          "renderable_cues": 2,
+          "srt_displayed_cues": 2,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.347153013004572
+          }
+        ],
+        "outputs": {
+          "ass": "f17a3bf21061e31e6f2f10d0ec30e3654c61346429e76007716254fdaf18985b",
+          "srt": "113aecf7ae1a3196c4c28f660e4ec5f413e5e5108f289a782f71e284075d2701"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 20.4348
+          },
+          "srt": {
+            "event_count": 2,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 2,
+            "peak_cps": 20.4348
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p03/pressure_on": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 7.235151909000706,
+          "reserved": 2,
+          "work_tokens": 7153
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 1,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28711,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 8.701693273003912
+          }
+        ],
+        "outputs": {
+          "ass": "81b723f6ddbd7988588d8bd50264129018b31fc8b1773d0fd32907ca399701e8",
+          "srt": "4cd60331d2795197ca2b25d0ea311289a1f3242b3a385db398712ddde17d6941"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 32.6087
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 32.6087
+          }
+        },
+        "pressure_budget_requests": 1,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p04/pressure_off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 4.8882120690104784,
+          "reserved": 2,
+          "work_tokens": 5385
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 1,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28712,
+            "before_free_mib": 28711,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.11891959499917
+          }
+        ],
+        "outputs": {
+          "ass": "f1c235ebeadb91ce866d0f7c46eec66f5491dde50c1ba52e0e11e150b9bb3924",
+          "srt": "43b7aaf1df7d7d20fe76542cb7f7f15a4d4ce0a424522a74ec3fd0df16e9e8c5"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 31.0
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 31.0
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p04/pressure_on": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 6.052398948013433,
+          "reserved": 2,
+          "work_tokens": 6544
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28712,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.245492559988634
+          }
+        ],
+        "outputs": {
+          "ass": "9446b8d68cddd8efb7052ed9278fe6fcc27fcb2df0f7795d0f1d2e12028ae7e1",
+          "srt": "4b497aecf818453ab638b09d7e4c41d51ac0ad671f86eaa641d053fd0ac4951a"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 22.0
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 22.0
+          }
+        },
+        "pressure_budget_requests": 1,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p05/pressure_off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 1.0357112060009968,
+          "reserved": 1,
+          "work_tokens": 2042
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 8.526139478010009
+          }
+        ],
+        "outputs": {
+          "ass": "97eee2c886eefb0544fc36e2ecbec8bf16765dc9802a9a84ac7f764d770d6331",
+          "srt": "bac0c7e563499fd32c17b478990c20ee07c9009f0ff6e2445bbaf8a334a348f1"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 4.7619
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 4.7619
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p05/pressure_on": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 1.0362174609908834,
+          "reserved": 1,
+          "work_tokens": 2024
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 8.819457491990761
+          }
+        ],
+        "outputs": {
+          "ass": "97eee2c886eefb0544fc36e2ecbec8bf16765dc9802a9a84ac7f764d770d6331",
+          "srt": "bac0c7e563499fd32c17b478990c20ee07c9009f0ff6e2445bbaf8a334a348f1"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 4.7619
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 4.7619
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p06/pressure_off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 1.1237813019979512,
+          "reserved": 1,
+          "work_tokens": 2080
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 8.622288995000417
+          }
+        ],
+        "outputs": {
+          "ass": "73a148c6f962bbd18560c29acc99d1903ae94c9ebb166351b364a2409d568d58",
+          "srt": "8ffa9018a7c0500bcc6ced3f4e0ef063eb23cefacf9f891368e0f8b5fc54779a"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 5.7895
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 5.7895
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p06/pressure_on": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 1.1937980229995446,
+          "reserved": 1,
+          "work_tokens": 2014
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 0,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.335306310007581
+          }
+        ],
+        "outputs": {
+          "ass": "73a148c6f962bbd18560c29acc99d1903ae94c9ebb166351b364a2409d568d58",
+          "srt": "8ffa9018a7c0500bcc6ced3f4e0ef063eb23cefacf9f891368e0f8b5fc54779a"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 5.7895
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 0,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 5.7895
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p07/pressure_off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 3.35098843499145,
+          "reserved": 2,
+          "work_tokens": 4675
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 1,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.407618065000861
+          }
+        ],
+        "outputs": {
+          "ass": "1491d6f1761f8dbe888c33c20161df5543edfb86a0cec35b40c797c36de0258c",
+          "srt": "c5650e17ab67133d88ed0bfb356d72a9dcc257436513115dd0831f5ed3ef2ca9"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 28.8889
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 28.8889
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p07/pressure_on": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 6.716330951996497,
+          "reserved": 2,
+          "work_tokens": 6748
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 1,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.612932246993296
+          }
+        ],
+        "outputs": {
+          "ass": "40bd4205ca766c2244ba3e7371eb17800a565e2fa92d44411855e89563191150",
+          "srt": "b701da481540e8c52c1ce95f384b153f321809e4d9a0682aeae643fcbf6cd43b"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 30.5556
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 30.5556
+          }
+        },
+        "pressure_budget_requests": 1,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p08/pressure_off": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 1.6779462249978678,
+          "reserved": 1,
+          "work_tokens": 2404
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 1,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 9.391766998000094
+          }
+        ],
+        "outputs": {
+          "ass": "d8154e5c382371e9e6e552dd6942a44990b13b7de9620ab762e7790a4d50d1f7",
+          "srt": "2e9fbaf457a91b942c950b5e5a1452f6734e96ba23bf6d405eaf78031da31b39"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 26.1111
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 26.1111
+          }
+        },
+        "pressure_budget_requests": 0,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 1,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      },
+      "p08/pressure_on": {
+        "compact_evidence_requests": 0,
+        "cost": {
+          "native_wall_s": 3.8666181989974575,
+          "reserved": 2,
+          "work_tokens": 5424
+        },
+        "delivery_counts": {
+          "ass_displayed_cues": 1,
+          "ass_lane_1_top_cues": 0,
+          "ass_overflow_cues": 0,
+          "ass_placement_conflict_cues": 0,
+          "ass_sequential_overlap_cues": 0,
+          "conflict_cues": 1,
+          "renderable_cues": 1,
+          "srt_displayed_cues": 1,
+          "srt_unrenderable_cues": 0,
+          "total_input_utterances": 1,
+          "unrenderable_cues": 0
+        },
+        "lifecycle": [
+          {
+            "after_free_mib": 28710,
+            "before_free_mib": 28710,
+            "gpu_restored": true,
+            "ready": true,
+            "stage_completed": true,
+            "startup_s": 8.99760425000568
+          }
+        ],
+        "outputs": {
+          "ass": "d8154e5c382371e9e6e552dd6942a44990b13b7de9620ab762e7790a4d50d1f7",
+          "srt": "2e9fbaf457a91b942c950b5e5a1452f6734e96ba23bf6d405eaf78031da31b39"
+        },
+        "physical": {
+          "ass": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 26.1111
+          },
+          "srt": {
+            "event_count": 1,
+            "events_over_22_cps": 1,
+            "matched_lineage_event_count": 1,
+            "peak_cps": 26.1111
+          }
+        },
+        "pressure_budget_requests": 1,
+        "protected_integrity_checks_passed": true,
+        "receipt_pairs": 2,
+        "status": "COMPLETE_FOR_CENTRAL_REVIEW",
+        "wrapper_terminal": true,
+        "zero_call_continuation": true
+      }
+    },
+    "verified_terminal_physical_pairs": 59
+  },
+  "fixed_original_arms_completed": 26,
+  "issue": 80,
+  "native_reuse_and_advisory": {
+    "n01": {
+      "comparisons": {
+        "compact": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": true,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        },
+        "off": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": false,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        }
+      },
+      "observation_status": "observed"
+    },
+    "n02": {
+      "comparisons": {
+        "compact": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": true,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        },
+        "off": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": false,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        }
+      },
+      "observation_status": "observed"
+    },
+    "n03": {
+      "comparisons": {
+        "compact": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": true,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        },
+        "off": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": false,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        }
+      },
+      "observation_status": "observed"
+    },
+    "n04": {
+      "comparisons": {
+        "compact": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": true,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        },
+        "off": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": false,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        }
+      },
+      "observation_status": "observed"
+    },
+    "n05": {
+      "comparisons": {
+        "compact": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": true,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        },
+        "off": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": false,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        }
+      },
+      "observation_status": "observed"
+    },
+    "n06": {
+      "comparisons": {
+        "compact": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": true,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        },
+        "off": {
+          "acoustic_attempts": 0,
+          "advisory_points": 0,
+          "advisory_projection_active": false,
+          "exact_observation_in_supplementary_evidence": true,
+          "real_collector_reuses": 1,
+          "visual_attempts": 0
+        }
+      },
+      "observation_status": "observed"
+    }
+  },
+  "new_delivery_arms_completed": 34,
+  "new_known_nonterminal_native_starts": 0,
+  "new_upstream_preparations": 0,
+  "new_verified_terminal_physical_pairs": 59,
+  "original_attempts_physically_verified": 47,
+  "pending_native_journal_count": 0,
+  "producer_exit": 0,
+  "replayed_completed_original_arms": 0,
+  "slice": "3-continuation",
+  "startup_order_causal_status": "UNVERIFIED"
+}

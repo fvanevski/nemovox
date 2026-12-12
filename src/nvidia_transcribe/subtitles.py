@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import math
+import re
 import heapq
 import unicodedata
 from dataclasses import dataclass, field, replace
@@ -39,6 +40,8 @@ class SubtitleConfig:
     outline: float = 2.5
     shadow: float = 1.2
     speaker_prefixes_in_srt_overlap: bool = False
+    schedule_aware_dwell: bool = False
+    constituent_srt_lines: bool = False
 
 
 @dataclass
@@ -874,13 +877,48 @@ def _ass_escape(text: str) -> str:
     return escaped.replace("\n", "\\N")
 
 
+def _protected_line_boundary(words,index):
+    """Specific lexical constituents, not a generic weak-word penalty."""
+    left,right=words[index-1],words[index]
+    a,b=left.casefold().rstrip("."),right.casefold()
+    if a in {"mr","mrs","ms","dr","prof","capt","sgt"} and right[:1].isupper():
+        return True
+    if a in {"do","does","did","is","are","was","were","can","could","will","would","should","must","has","have","had"} and b=="not":
+        return True
+    return bool(re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?",left) and b.rstrip(".,;:") in {
+            "kg","g","mg","km","m","cm","mm","liters","litres","minutes","seconds","hours","days","percent"})
+
+
+def constituent_srt_wrap(text,cfg):
+    """Refine an already feasible two-line SRT cue only; no ASS/timing change."""
+    old=wrap_subtitle_lines(text,cfg.max_chars,cfg.max_lines)
+    if len(old)!=2 or cfg.max_lines!=2 or any(len(x)>cfg.max_chars for x in old):
+        return old
+    words=" ".join(old).split()
+    cut=len(old[0].split())
+    if not _protected_line_boundary(words,cut):
+        return old
+    choices=[]
+    # Same line count, unchanged tokens, no line above configured width.
+    # SRT glyph geometry is player-controlled; no measured-pixel claim.
+    for j in range(1,len(words)):
+        if _protected_line_boundary(words,j):
+            continue
+        lines=[" ".join(words[:j])," ".join(words[j:])]
+        if any(len(x)>cfg.max_chars or _display_width(x)>cfg.max_chars+4 for x in lines):
+            continue
+        choices.append((abs(j-cut),abs(len(lines[0])-len(lines[1])),j,lines))
+    return min(choices)[-1] if choices else old
+
+
 def format_srt(cues: Iterable[SubtitleCue], *, config: SubtitleConfig | None = None) -> str:
     """Format all renderable cues (including overflow) into UTF-8 SRT text."""
     cfg = config or SubtitleConfig()
     ordered = sorted((c for c in cues if not c.unrenderable), key=lambda c: (c.start, c.display_order))
     blocks: list[str] = []
     for i, cue in enumerate(ordered, start=1):
-        wrapped = "\n".join(wrap_subtitle_lines(cue.text, max_chars=cfg.max_chars, max_lines=cfg.max_lines))
+        wrapped = "\n".join(constituent_srt_wrap(cue.text,cfg) if cfg.constituent_srt_lines else
+                            wrap_subtitle_lines(cue.text, max_chars=cfg.max_chars, max_lines=cfg.max_lines))
         blocks.append(f"{i}\n{_srt_timestamp(cue.start)} --> {_srt_timestamp(cue.end)}\n{wrapped}\n")
     return "\n".join(blocks)
 
@@ -1019,6 +1057,21 @@ def render_subtitles(
         if presentation["status"] == "measurement_unavailable":
             cfg = replace(cfg, ass_layout="raised_main")
             presentation["effective_layout"] = "raised_main"
+    schedule_report = None
+    if cfg.schedule_aware_dwell:
+        from nvidia_transcribe.schedule_dwell import improve_schedule
+        from nvidia_transcribe.presentation import _regions
+        if {"srt", "ass"} <= {f.strip().lower() for f in formats}:
+            schedule_report = improve_schedule(
+                utterances, cues, displayed, srt_displayed,
+                [*overflow, *unrenderable, *srt_overflow, *srt_unrenderable], cfg,
+                region_key=lambda start, end: _regions(cfg, observation, start, end),
+                scene_boundaries=(observation or {}).get("known_scene_boundaries_s", []),
+                measurement_available=presentation["status"] != "measurement_unavailable")
+        else:
+            schedule_report = {"schema": "nemovox-schedule-aware-dwell/v1",
+                               "state": "requires_both_formats", "decisions": [],
+                               "examined": 0, "allocated_ticks": 0, "budget_skipped": 0}
     all_renderable = list(srt_displayed) + list(srt_overflow)
     lang_tag = (target_language or "en").strip().lower()
     outputs: dict[str, str] = {}
@@ -1129,6 +1182,7 @@ def render_subtitles(
         "cue_lineage": lineage,
         "srt_cue_lineage": srt_lineage,
         "presentation": presentation,
+        **({"schedule_aware_dwell": schedule_report} if schedule_report is not None else {}),
         "no_renderable_dialogue":no_renderable_dialogue,
         "stats": {
             "total_input_utterances": len(utterances),

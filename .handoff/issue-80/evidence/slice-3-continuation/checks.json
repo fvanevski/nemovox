@@ -1,0 +1,96 @@
+{
+  "c10_fresh_wire_binding": {
+    "digests": [
+      {
+        "expected_sha256": "592e163f4a94a8b63419eeb02c25be92b28911479c29c69fc6077038d05f0746",
+        "match": true,
+        "observed_sha256": "592e163f4a94a8b63419eeb02c25be92b28911479c29c69fc6077038d05f0746"
+      },
+      {
+        "expected_sha256": "33c76797391ab777244ee9ce7aa47e73141ce0fa07761ff43928b898e79e7c0b",
+        "match": true,
+        "observed_sha256": "33c76797391ab777244ee9ce7aa47e73141ce0fa07761ff43928b898e79e7c0b"
+      }
+    ],
+    "state": "BOTH_MATCH"
+  },
+  "engineering": {
+    "continued": {
+      "candidate_imports_verified": true,
+      "compile_exit": 0,
+      "diff_check_exit": 0,
+      "focused_exit": 0,
+      "focused_log": {
+        "bytes": 98,
+        "sha256": "f805bf70b312b54eca19641a411d14f3254397f23fa0e6d5aa13f3a97682bf05"
+      },
+      "focused_passed": 5
+    },
+    "local_fallback_prior": {
+      "core_non_gpu": 1077,
+      "focused": 295,
+      "frontend": 16,
+      "studio_non_gpu": 1077
+    },
+    "prior_engineering_log_commitments_verified": 6
+  },
+  "original_archive": {
+    "bytes": 6169011,
+    "manifest_sha256": "cd6522cfae390b66d6308b3aac762424531160be62653d9acc57705d4a4da641",
+    "plan_sha256": "fbf0a83d5c5d1baec0f2e0cb5f722c2812143daf0f28f3237ac87fdacde5f635",
+    "sha256": "90a37b803263eb99e560b3318377ef661d8041e5098afadd1234597724c930ee"
+  },
+  "original_prepared_contract_media_pairs_verified": 6,
+  "original_startup_reconciled": {
+    "classification": "PROVEN_STARTUP_BEFORE_NATIVE_DISPATCH",
+    "expected_wire": [
+      "592e163f4a94a8b63419eeb02c25be92b28911479c29c69fc6077038d05f0746",
+      "33c76797391ab777244ee9ce7aa47e73141ce0fa07761ff43928b898e79e7c0b"
+    ],
+    "original_release_verified": true,
+    "original_reservation_retained": 1,
+    "original_wrapper_terminal": false,
+    "request_log": {
+      "bytes": 4925,
+      "events": [
+        "startup_config"
+      ],
+      "sha256": "34958e5ea5fdfdb493e818f97fdbf9eccbee405a52e16d9eafe4680ae6d16fda"
+    },
+    "worker_log": {
+      "bytes": 3530,
+      "device_budget_rejection": true,
+      "sha256": "022c4cd76b6847fd8f439c9edb178167c0699a69cd38ea346f0c81d2f8273ed8"
+    }
+  },
+  "runtime": {
+    "binary_source_binding": "UNVERIFIED",
+    "embeddings_started_before_and_stayed_healthy": true,
+    "fingerprint": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "free_vram_mib_after": 29000,
+    "free_vram_mib_before": 28710,
+    "fresh_observations_matched": 2,
+    "lifecycle_stages_by_status": {
+      "COMPLETE_AND_RELEASED": 40
+    },
+    "owned_listener_absent_after": true,
+    "owned_listener_absent_before": true,
+    "owned_release_confirmed_for_all_recorded_stages": true
+  },
+  "source": {
+    "candidate_sha": "e16481465485c68ee5517bc3fad173502f4f50a0",
+    "candidate_tree": "fbef893545db682257f4f6a43c1f2b7f27b92807",
+    "central_adjudication_sha": "11a91ef77ba69b57f3d9f6d51d7d50af2c05df38",
+    "control_sha": "70e8387c740d637087a8520e2104c2af38210986",
+    "control_tree": "658e2397d9a61be8e60013967402288d30fcbd41",
+    "instruction_blob": "3e0409e81e3f38652125483377292d25f62c6a06",
+    "mechanical_repair_commits": 0,
+    "original_sha": "630439549dbece042ef22e969380d79e4d94a9cf",
+    "original_tree": "c6c26bb850899ac705fababd058f6ed72b1ed0c0",
+    "owner_checkout_stable": true,
+    "prior_evidence_sha": "b888a64caff927ac78c099aeca695635520c621e",
+    "prior_evidence_tree": "2509637b06d8b341ab3d12ea402c7ba5f1c9985d",
+    "source_matches_execution_claim": true,
+    "unchanged_original_production_and_producer": true
+  }
+}

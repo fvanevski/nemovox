@@ -111,3 +111,39 @@ rows), not truth or guaranteed sufficient evidence. Proposal context is still
 the ordinary source-first projection; do not characterize the entire pipeline
 as local-only or infer token savings solely from comparison context.
 #78 qualification is scoped practical operation, not default promotion.
+
+### Optional caption-gap diagnostics and primary display budgets (#80)
+
+Both options default to disabled and use the existing CLI `--semantic-config`
+JSON or Studio semantic-processing controls.
+
+- `"advisory_gap_nomination": true` reports at most 16 qualifying uncovered
+  caption frame seeks from already acquired, row-bound visual observations.
+  It does not request additional vision/acoustic inference, scan the recording,
+  claim missing speech, or change source, timing, ownership or English. Speech
+  is explicitly unverified; a caption may persist after speech. Inspect the
+  report's `advisory_gap_candidates` or the first page of Studio's review
+  inspector. Empty results mean no eligible point in existing observations,
+  not complete speech coverage. Compatible review checkpoints can be reused
+  when toggling this report-only option. Native positive coverage frequency
+  is unknown; deterministic fixture qualification is distinct from actual
+  acquisition.
+- `"primary_pressure_conditioning": true` requires active bilingual native
+  specialist review with `"staged_selection": true`,
+  `"comparison_context": "practical"`, source interpretation and continuity
+  smoothing off, schedule-aware dwell enabled, and both SRT and ASS.
+  A bounded temporary primary render supplies an optional character budget
+  for at most eight isolated single-event owners in at most 2,000 rows when
+  both formats have the same physical interval and residual pressure is
+  material. Connected or otherwise ineligible owners bypass. This conditions
+  the existing proposal; it is not a new rewrite stage or hard semantic cap.
+  Preserve material meaning and existing selection/veto/receipt authority.
+  Actual delivery may improve, stay unchanged, or occasionally worsen:
+  the frozen test had two clear meaning-preserving gains, one qualified
+  physical gain, two eligible no-change cases and one protected-case
+  increase from 28.89 to 30.56 CPS, with no established material meaning
+  loss in that adverse case. The original protected-case gate failed.
+  This reversible opt-in offers situational utility, not guaranteed reading
+  speed or general semantic superiority. Disable it to return to ordinary
+  review. No default activation, new automatic acquisition, or material
+  semantic risk waiver is implied.

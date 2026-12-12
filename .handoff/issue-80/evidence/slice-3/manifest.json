@@ -1,0 +1,51 @@
+{
+  "artifacts": [
+    {
+      "bytes": 3273,
+      "criterion": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "path": "checks.json",
+      "sha256": "c21ad18585215d52771a58f92a2a668c7056c4b9531e2feda8594b7119ce897b"
+    },
+    {
+      "bytes": 82653,
+      "criterion": [
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "path": "summary.json",
+      "sha256": "6d8756de707ac567b5fae6393f8cdba1a1ecad696844588c387513aa726ab2e4"
+    },
+    {
+      "bytes": 2380,
+      "criterion": [
+        "C1",
+        "C7"
+      ],
+      "path": "friction.yaml",
+      "sha256": "cfb0da8f2783001c99a43300a8e22846e7523571f18dc395c7b66bbc8306f92b"
+    }
+  ],
+  "comparison": "70e8387c740d637087a8520e2104c2af38210986",
+  "expected_evidence_parent": "630439549dbece042ef22e969380d79e4d94a9cf",
+  "private_archive": {
+    "bytes": 6169011,
+    "filename": "issue80-s3-private.tar.gz",
+    "manifest": {
+      "bytes": 361796,
+      "sha256": "cd6522cfae390b66d6308b3aac762424531160be62653d9acc57705d4a4da641"
+    },
+    "members": 1325,
+    "sha256": "90a37b803263eb99e560b3318377ef661d8041e5098afadd1234597724c930ee",
+    "status": "READY",
+    "withheld_screening_count": 0
+  },
+  "private_payloads": "Exact content-bearing evidence is delivered only in the private attachment.",
+  "publication_readback": "Commit, tree and independently verified remote blob commitments are reported in the handback.",
+  "tested_source": "630439549dbece042ef22e969380d79e4d94a9cf",
+  "tested_tree": "c6c26bb850899ac705fababd058f6ed72b1ed0c0"
+}

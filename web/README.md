@@ -32,3 +32,66 @@ Use an existing deployed service rather than a competing server. One Uvicorn wor
 Open a completed job and select **Inspect review and offline delivery**. Current compatible native checkpoints provide receipt-bound pages of complete comparison allocations. Missing or incompatible evidence is explicit. Choose presentation settings and queue an offline rerender to create a separate job without model inference or modifying the parent. Generated subtitle inventory is read-only; automatic deletion is disabled.
 
 The #78 practical context candidate is available through the existing semantic-processing JSON input: `{"version":1,"staged_selection":true,"comparison_context":"practical"}`. The API validates active specialist native review and dependencies; ordinary defaults are unchanged. See [semantic controls](../docs/model-resources/SEMANTIC_CONTROLS.md#78-practical-source-grounded-comparison-opt-in-candidate).
+
+### Schedule-aware subtitle dwell (opt-in)
+
+Enable `--schedule-aware-dwell` on `generate-subtitles`, including offline
+rerender, or select Schedule-aware dwell in Studio render options. Disabled
+by default. Both SRT and ASS must be requested. The compositor may redistribute
+centiseconds within an isolated coarse-text partition only when both ordinary
+physical schedules agree and peak reading pressure improves by at least 1 CPS
+without creating a new warning crossing. It preserves selected words, original
+owner/source timing, first onset, final horizon, lanes and region policy. Initial
+estimated allocation bounds remain provenance, not revised acoustic timing.
+Joint, overlapping, ambiguous, infeasible, capped or unmeasured automatic
+placement cases keep the ordinary schedule. No extra model calls are made.
+The optional schedule_aware_dwell metadata records decisions and reasons.
+
+### Protected SRT line constituents (opt-in)
+
+Use `--constituent-srt-lines` (Studio render option
+`constituent_srt_lines: true`, labeled "Protect selected SRT line
+constituents") to avoid selected title/name, auxiliary/negation and
+numeric/unit line breaks. The renderer changes only an already feasible
+two-line SRT cue when a feasible alternative exists, preserving words,
+cue times, line count, ownership and ASS delivery. If no eligible
+alternative exists, retain ordinary wrapping. This option is independent
+of schedule-aware dwell, disabled by default, and supports offline
+re-rendering without model acquisition. This is a constrained line-break
+preference, not a player-specific pixel measurement or general parser.
+
+### Optional caption-gap diagnostics and primary display budgets (#80)
+
+Both options default to disabled and use the existing CLI `--semantic-config`
+JSON or Studio semantic-processing controls.
+
+- `"advisory_gap_nomination": true` reports at most 16 qualifying uncovered
+  caption frame seeks from already acquired, row-bound visual observations.
+  It does not request additional vision/acoustic inference, scan the recording,
+  claim missing speech, or change source, timing, ownership or English. Speech
+  is explicitly unverified; a caption may persist after speech. Inspect the
+  report's `advisory_gap_candidates` or the first page of Studio's review
+  inspector. Empty results mean no eligible point in existing observations,
+  not complete speech coverage. Compatible review checkpoints can be reused
+  when toggling this report-only option. Native positive coverage frequency
+  is unknown; deterministic fixture qualification is distinct from actual
+  acquisition.
+- `"primary_pressure_conditioning": true` requires active bilingual native
+  specialist review with `"staged_selection": true`,
+  `"comparison_context": "practical"`, source interpretation and continuity
+  smoothing off, schedule-aware dwell enabled, and both SRT and ASS.
+  A bounded temporary primary render supplies an optional character budget
+  for at most eight isolated single-event owners in at most 2,000 rows when
+  both formats have the same physical interval and residual pressure is
+  material. Connected or otherwise ineligible owners bypass. This conditions
+  the existing proposal; it is not a new rewrite stage or hard semantic cap.
+  Preserve material meaning and existing selection/veto/receipt authority.
+  Actual delivery may improve, stay unchanged, or occasionally worsen:
+  the frozen test had two clear meaning-preserving gains, one qualified
+  physical gain, two eligible no-change cases and one protected-case
+  increase from 28.89 to 30.56 CPS, with no established material meaning
+  loss in that adverse case. The original protected-case gate failed.
+  This reversible opt-in offers situational utility, not guaranteed reading
+  speed or general semantic superiority. Disable it to return to ordinary
+  review. No default activation, new automatic acquisition, or material
+  semantic risk waiver is implied.

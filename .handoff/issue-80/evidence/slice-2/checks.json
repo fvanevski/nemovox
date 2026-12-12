@@ -1,0 +1,79 @@
+{
+  "backend": {
+    "core_non_gpu": {
+      "exit": 0,
+      "passed": 1082,
+      "skipped": 0,
+      "warning": "AnyIO pytest CallSpec2 deprecation"
+    },
+    "focused": {
+      "coverage": [
+        "lexical guards, unique conflicts, masked payload and replay tamper",
+        "provider reuse and owner/selection binding",
+        "practical and recording comparison",
+        "Studio child CLI config",
+        "M13 schedule dwell and Studio offline regression"
+      ],
+      "exit": 0,
+      "passed": 300,
+      "skipped": 0
+    },
+    "studio_non_gpu": {
+      "exit": 0,
+      "passed": 1082,
+      "skipped": 0
+    }
+  },
+  "candidate_import_identity": {
+    "interpreters": 2,
+    "package": "PASS",
+    "python": "3.13.15",
+    "scripts": "PASS"
+  },
+  "compileall_exit": 0,
+  "frontend": {
+    "files": 6,
+    "install_warning": "lfa-ponyfill postinstall blocked by npm allowScripts",
+    "npm_build_exit": 0,
+    "npm_ci_exit": 0,
+    "npm_test_exit": 0,
+    "passed": 16
+  },
+  "host_tools": {
+    "ffmpeg": "N-129780-ge482e5b420",
+    "node": "26.15.0",
+    "npm": "12.2.3"
+  },
+  "identities": {
+    "main": "70e8387c740d637087a8520e2104c2af38210986",
+    "main_tree": "658e2397d9a61be8e60013967402288d30fcbd41",
+    "prior": "c8ee68da3beb9a2dbf9aad973d281cca0ba84cbd",
+    "prior_tree": "06c91b1967a63f0e26360ea837cab407d444e34c",
+    "registry_sha256": "d252e78723987fb578efb3b7dc6d02747a3373c6b750684b66f3fe4cb2d56b47",
+    "repository": "fvanevski/nemovox",
+    "target": "fb126c008ed573a4e207a9561f1176f92576302c",
+    "target_instruction_blob": "92a4c42d84f354be79d547ff679cdbbf38e27861",
+    "target_tree": "596ecebdf867447473300fe4678fe4c1e07640db",
+    "tested": "16f71b80e081c440beae486b2637277cca80cc3b",
+    "tree": "375f2f13b6c23ee19b72984b3c620e8b145a77b7"
+  },
+  "preservation": {
+    "main_ref_same": true,
+    "owner_head_same": true,
+    "owner_status_same": true,
+    "registry_same": true
+  },
+  "scope": "Approved local Verify fallback. Trusted Actions dispatch denied by connector policy. No candidate run.",
+  "slice_1": {
+    "m13_delivery_dependencies_byte_identical": true,
+    "prior_physical_campaign_repeated": false,
+    "studio_regressions_verified_in_current_suites": true
+  },
+  "whitespace": {
+    "repair": "Removed one trailing space in the handoff. Test, product and producer bytes identical.",
+    "target_main_delta_exit": 2,
+    "target_prior_delta_exit": 2,
+    "tested_main_delta_exit": 0,
+    "tested_prior_delta_exit": 0
+  }
+}

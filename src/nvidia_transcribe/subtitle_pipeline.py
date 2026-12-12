@@ -59,6 +59,9 @@ class SubtitlePipelineConfig:
         if self.translation_review is None:
             object.__setattr__(self, "translation_review", TranslationReviewConfig(
                 profile="balanced" if self.translation.backend == "specialist" else "off"))
+        if self.translation_review.semantic_processing.primary_pressure_conditioning and (
+                not self.subtitles.schedule_aware_dwell or not {"srt","ass"}<=set(self.formats)):
+            raise ValueError("Primary pressure conditioning requires schedule-aware dwell and both formats")
 
 
 def _atomic_write(path: Path, content: str) -> None:
@@ -532,13 +535,23 @@ def generate_subtitles(
             _log(f"Stage 3b/4: Contextual English post-edit (profile={cfg.translation_review.profile})")
             from nvidia_transcribe.review_uncertainty import bind_review_uncertainty
             translated_utts=bind_review_uncertainty(translated_utts,contract.get("source_quality"))
+            use_review_evidence = (
+                native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
+                and cfg.translation_review.max_evidence_requests_per_batch > 0
+                and cfg.translation_review.wire_protocol == "ninfer_messages" and lifecycle is not None
+                and lifecycle_resources and "translation_review" in lifecycle_resources and text_client is None)
+            pressure_budgets=None
+            if cfg.translation_review.semantic_processing.primary_pressure_conditioning:
+                from nvidia_transcribe.pressure_conditioning import preview
+                # The preview must not latch an empty presentation document
+                # ahead of a consumer that would ordinarily acquire it.
+                pressure_budgets=preview(refined_contract,translated_utts,cfg.subtitles,
+                    load_presentation(contract.get("source") or {},
+                        acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence))
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
             with _review_stage() as stage_client:
                 evidence_provider = None
-                if (native_source and cfg.review_evidence == "auto" and cfg.translation_review.profile != "off"
-                        and cfg.translation_review.max_evidence_requests_per_batch > 0
-                        and cfg.translation_review.wire_protocol == "ninfer_messages" and lifecycle is not None
-                        and lifecycle_resources and "translation_review" in lifecycle_resources and text_client is None):
+                if use_review_evidence:
                     from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
                     review_resource = lifecycle_resources["translation_review"]
                     evidence_provider = ReviewEvidenceProvider(media_path=media_path, contract=contract,
@@ -552,6 +565,7 @@ def generate_subtitles(
                     glossary=gl, text_client=stage_client,
                     checkpoint_path=out_dir / "translation-review.checkpoint.json",
                     resume=cfg.resume_translation_review,
+                    **({"physical_display_budgets":pressure_budgets} if pressure_budgets is not None else {}),
                     **({"recording_media_sha256": contract["source"]["content_sha256"]}
                        if cfg.translation_review.semantic_processing.narrative_context != "off" else {}),
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
@@ -659,7 +673,8 @@ def generate_subtitles(
     elapsed_s = round(time.perf_counter() - t0, 3)
     metadata = {
         "episode_stem": ep_stem,
-        "render_config": asdict(cfg.subtitles),
+        "render_config": {k: v for k, v in asdict(cfg.subtitles).items()
+                          if k not in ("schedule_aware_dwell","constituent_srt_lines") or v},
         "source_language": cfg.source_language or translated_contract.get("source_language"),
         "target_language": cfg.target_language,
         "files": {
@@ -679,6 +694,8 @@ def generate_subtitles(
         "translation_review": review_summary,
         "validation_overlay": overlay_summary,
         "subtitles": render_res["stats"],
+        **({"schedule_aware_dwell": render_res["schedule_aware_dwell"]}
+           if "schedule_aware_dwell" in render_res else {}),
         "presentation": {**render_res["presentation"],
                          **({"observations_sha256": hashlib.sha256(observations_path.read_bytes()).hexdigest()}
                             if presentation_observations is not None else {})},
