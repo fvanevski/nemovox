@@ -315,6 +315,51 @@ otherwise imply automatic mechanism rejection.
 
 The post-Slice-8 #73 objective is [opt-in operational integration](docs/ISSUE_73_OPT_IN_INTEGRATION.md), not research-only closure. Retain qualified construction, reconciliation and smoothing as reversible explicit options. Preserve historical failed gates and protected ordinary invariants; the operator-authorized ordinary native material-narrative review policy supersedes prior strict selection behavior. Default-off optional mechanisms must introduce no additional requests or checkpoint changes relative to the revised ordinary path. Replace superseded production candidates clean-forward.
 
+## Development Contract: Adaptive Mechanism Selection
+
+Operator-approved prospective architectural principle, 2026-12-12
+([#86](https://github.com/fvanevski/nemovox/issues/86)). This extends Clean
+Forward Development, Functional Requirements and Proportionate Admission,
+and Evidence-Driven Experimental Refinement.
+
+> Operator-selectable mechanisms are an appropriate intermediate delivery state for engineering-qualified capabilities whose conditions of utility are not yet sufficiently established for automatic operation. The preferred mature state is application-managed, context-sensitive activation of qualified mechanisms according to observed applicability, expected utility, resource constraints and protected invariants. Operators should primarily specify desired outcomes and tradeoffs, rather than orchestrate internal processing mechanisms.
+
+- Distinguish engineering availability, observed applicability, expected
+  marginal utility and admission under the effective resource/risk budget.
+  Evaluate these at the relevant canonical pipeline boundary, when the
+  necessary evidence is available; eligibility alone does not establish
+  beneficial automatic use. Prefer shared deterministic predicates,
+  compatible receipt reuse and bounded stage-local decisions over another
+  global reasoning controller or redundant inference.
+- Progress qualified mechanisms from explicit opt-in to guarded automatic
+  use only within supported applicability classes. Qualify the routing
+  decision, dependencies, interaction, bypass/abstention, actual delivered
+  output and incremental cost; preserve material semantic vetoes, native
+  source/ownership/timing authority, resource/lifecycle, privacy/security,
+  receipt/checkpoint identity and unknown-attempt no-replay. Do not silently
+  enable a broader semantic prerequisite or weaken an invariant to activate
+  a mechanism. Retain justified opt-ins and deferrals where automatic use
+  remains unqualified; universal efficacy is not required.
+- Ordinary CLI/Studio controls should express outcomes, meaningful
+  preferences and resource tradeoffs. Keep advanced overrides only where
+  justified by a current use; automatic, force-off or request-when-admissible
+  policies cannot bypass protected admission. Retire superseded switches and
+  consumers clean-forward. Share policy and implementations across public
+  routes, preserve explicit inference-off and offline delivery, and make
+  actual interventions, bypasses, limitations and costs inspectable through
+  proportionate receipt-bound diagnostics without routine UI clutter.
+- Bind effective policy and material decision inputs to current-run identity;
+  preserve compatible continuation and distinguish a requested/eligible
+  mechanism from executed or beneficial output. Report-only choices should
+  not invalidate unchanged inference. Reuse criterion-valid mechanism evidence
+  and qualify changed routing boundaries without repeating unrelated campaigns.
+
+This is a prospective design and qualification requirement, not immediate
+authorization to alter deployed defaults, enable every optional mechanism,
+change existing budgets, or bypass existing merge/deployment/activation
+gates. The accepted #80 default-off settings and original empirical outcomes
+remain in force until separately qualified and authorized changes.
+
 ## Workspace Boundaries
 - This repository (normally `/workspace/nvidia-transcribe`, but isolated worktrees are supported) is the Nemovox development workspace. Recording recognition uses the local MOSS native-event worker, configured by role.
 - **Do not modify `/workspace/pyannote`** or install dependencies into `/workspace/pyannote/.venv`. Treat `/workspace/pyannote` and its outputs as read-only reference material.
