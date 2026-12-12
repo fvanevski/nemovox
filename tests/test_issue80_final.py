@@ -149,3 +149,27 @@ def test_defaults_and_route():
     cfg=SemanticProcessingConfig(staged_selection=True,comparison_context="practical",
                                   primary_pressure_conditioning=True,evidence_projection="compact")
     assert SemanticProcessingConfig.from_mapping(cfg.as_dict())==cfg
+
+
+def test_primary_preview_actual_render_and_singleton_binding():
+    from scripts.issue80_final_cases import pressure
+    from scripts.qualify_practical_review import primary_rows
+    case=pressure(0)
+    rows=primary_rows(case["contract"])
+    budgets=pc.preview(case["contract"],rows,case["config"])
+    assert set(budgets)=={rows[0]["id"]}
+    assert pc.validate(rows,budgets)==budgets
+    assert pc.preview(case["contract"],rows,replace(case["config"],schedule_aware_dwell=False))=={}
+
+
+def test_gap_advisory_abstains_on_cross_receipt_contradiction():
+    _,o,_,_=fixture()
+    o["visible_text"][0]["related_occurrence_ids"]=[]
+    o["frames"][0]["requested_seek_s"]=4.0
+    rehash(o)
+    other=deepcopy(o)
+    other["visible_text"][0]["literal_text"]="Different visible literal"
+    rehash(other)
+    rows=[{"source_start":1.0,"source_end":2.0}]
+    assert len(ep.gap_advisories(rows,[o]))==1
+    assert ep.gap_advisories(rows,[o,other])==[]
