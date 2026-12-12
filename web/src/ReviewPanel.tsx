@@ -134,7 +134,6 @@ export function SemanticControls({draft, change}: {draft:string; change:(draft:s
     ["adjudication","Adjudication",["off","source_supported"]],
     ["proposal_source_projection","Proposal source projection",["standard","mask_targets","source_only"]],
     ["meaning_policy","Meaning policy",["standard","meaning_contrast"]],
-    ["evidence_projection","Supplementary evidence",["off","compact","compact_source_first"]],
     ["uncertainty_policy","Uncertainty policy",["advisory","preserve_primary_on_unresolved"]],
   ] as const;
   return <div className="space-y-2 text-xs">
@@ -144,7 +143,6 @@ export function SemanticControls({draft, change}: {draft:string; change:(draft:s
         value={String(config[key] ?? values[0])} onChange={e=>set(key,e.target.value)}>
         {values.map(value=><option key={value} value={value}>{value.replaceAll("_"," ")}</option>)}
       </select></label>)}
-    <label className="block"><input type="checkbox" checked={config.primary_pressure_conditioning === true} onChange={e=>set("primary_pressure_conditioning",e.target.checked)}/> Primary physical display budget (requires practical selection and schedule-aware dwell)</label>
     <button className="btn btn-secondary" onClick={()=>change("")}>Clear optional semantic overrides</button>
   </div>;
 }

@@ -303,8 +303,6 @@ class Options(RenderOptions):
             semantic.validate_route(translator=self.translator, review_profile=self.translation_review,
                                     context_mode=self.review_context,
                                     same_language=is_english_source_to_english(self.source_language, self.target_language))
-            if semantic.primary_pressure_conditioning and (not self.schedule_aware_dwell or not {"srt","ass"}<=set(self.formats)):
-                raise ValueError("Primary pressure conditioning requires schedule-aware dwell and both formats")
             self.semantic_processing = semantic.as_dict()
         return self
 

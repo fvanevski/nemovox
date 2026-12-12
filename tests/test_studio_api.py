@@ -1279,18 +1279,3 @@ def test_offline_receipt_rejects_changed_missing_or_unexpected_observations(tmp_
     with pytest.raises(ValueError, match="Offline presentation snapshot changed"):
         verify_offline_delivery(tmp_path, {**binding, "observations_sha256": None}, ["srt", "ass"])
     assert verify_offline_delivery(tmp_path, binding, ["srt", "ass"])["input_contract_sha256"] == sha(raw)
-
-
-def test_final_80_render_and_semantic_admission():
-    from nvidia_transcribe.studio_api import OfflineRenderOptions
-    semantic={"staged_selection":True,"comparison_context":"practical",
-              "primary_pressure_conditioning":True,"evidence_projection":"compact"}
-    assert "--constituent-srt-lines" not in OfflineRenderOptions().render_args()
-    assert "--constituent-srt-lines" in OfflineRenderOptions(constituent_srt_lines=True).render_args()
-    with pytest.raises(ValueError):
-        Options(semantic_processing=semantic)
-    with pytest.raises(ValueError):
-        Options(semantic_processing=semantic,schedule_aware_dwell=True,formats=["srt"])
-    options=Options(semantic_processing=semantic,schedule_aware_dwell=True)
-    assert options.semantic_processing["primary_pressure_conditioning"] is True
-    assert options.semantic_processing["evidence_projection"]=="compact"

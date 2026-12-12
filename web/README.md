@@ -47,34 +47,15 @@ Joint, overlapping, ambiguous, infeasible, capped or unmeasured automatic
 placement cases keep the ordinary schedule. No extra model calls are made.
 The optional schedule_aware_dwell metadata records decisions and reasons.
 
-### Experimental final #80 controls (disabled by default)
+### Protected SRT line constituents (opt-in)
 
-- Semantic JSON `evidence_projection`: `off`, `compact`, or
-  `compact_source_first`. Compact replaces duplicated supplementary literal
-  representations with one receipt-bound contrast. Remote references are
-  explicitly nominated observations, not cross-occurrence identity links.
-  Source-first withholds the target draft only on an eligible uniquely
-  flanked local contrast when the initial candidate repeats the primary;
-  both exact alternatives remain available to the ordinary comparator.
-  Requires bilingual native review, standard proposal projection, recording
-  or practical comparison and no narrative/interpretation/smoothing.
-  The report's `advisory_gap_candidates` records uncovered observed caption
-  points (speech unverified); it does not create utterances or modify ASR.
-- Semantic JSON `primary_pressure_conditioning: true`: requires practical
-  preferred selection, bilingual native review, schedule-aware dwell and
-  both SRT and ASS. A bounded temporary primary render nominates at most
-  eight isolated single-event owners from at most 2,000 rows. An exact common
-  display interval and material primary pressure are required. This
-  conditions the existing proposal, not a new rewrite stage. No character
-  budget overrides meaning, timing, ownership or comparative eligibility;
-  actual final rendered feasibility is an evaluation outcome, not guaranteed.
-- `--constituent-srt-lines` (Studio render option
-  `constituent_srt_lines: true`): only adjusts a protected title/name,
-  auxiliary/negation or numeric/unit break of an already feasible two-line
-  SRT cue if another feasible split exists. Words, cue times, count and
-  ASS remain unchanged. No player-specific pixel measurement is claimed.
-
-These are qualification candidates, not quality or promotion claims. The
-ordinary disabled behavior remains the control. Exact receipt identity is
-mandatory for native reuse. No new automatic early discovery, recovery,
-identity propagation, third candidate or universal compression is enabled.
+Use `--constituent-srt-lines` (Studio render option
+`constituent_srt_lines: true`, labeled "Protect selected SRT line
+constituents") to avoid selected title/name, auxiliary/negation and
+numeric/unit line breaks. The renderer changes only an already feasible
+two-line SRT cue when a feasible alternative exists, preserving words,
+cue times, line count, ownership and ASS delivery. If no eligible
+alternative exists, retain ordinary wrapping. This option is independent
+of schedule-aware dwell, disabled by default, and supports offline
+re-rendering without model acquisition. This is a constrained line-break
+preference, not a player-specific pixel measurement or general parser.

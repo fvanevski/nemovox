@@ -34,16 +34,6 @@ def replay_comparisons(contract, checkpoint):
         continuity_smoothing.validate_retained(checkpoint,rows,report.get("continuity_smoothing") or {})
     elif any("translation_review_smoothing" in r for r in rows):
         raise ValueError("Unexpected smoothing allocation")
-    if semantic.get("primary_pressure_conditioning"):
-        from nvidia_transcribe.pressure_conditioning import validate
-        validate(rows,report.get("physical_display_budgets"))
-    if semantic.get("evidence_projection","off")!="off":
-        from nvidia_transcribe.evidence_projection import gap_advisories
-        receipts=report.get("supplementary_evidence",[])
-        if any(by_id.get(o.get("target_id"),{}).get("translation_review_evidence")!=o for o in receipts):
-            raise ValueError("Gap evidence is not bound to final row")
-        if report.get("advisory_gap_candidates")!=gap_advisories(rows,receipts):
-            raise ValueError("Final advisory gap projection mismatch")
     records = checkpoint["records"]
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")
@@ -56,35 +46,6 @@ def replay_comparisons(contract, checkpoint):
             if digest(request) != ref:
                 raise ValueError("Review request digest mismatch")
         for uid, item in (record["entries"] or {}).items():
-            if semantic.get("evidence_projection","off")!="off" and item.get("supplement_request_sha256") and uid in by_id and by_id[uid].get("translation_review_supplement_request_sha256")==item["supplement_request_sha256"]:
-                from nvidia_transcribe import evidence_projection
-                initial=json.loads(record["requests"][record["proposal_request_sha256"]]["messages"][-1]["content"])
-                for source_row in evidence_projection.context_rows(initial):
-                    actual=by_id.get(source_row["utterance_id"])
-                    if (actual is None or actual["source_text"]!=source_row["source_text"]
-                            or actual.get("source_start")!=source_row["start"] or actual.get("source_end")!=source_row["end"]
-                            or (actual.get("speaker_id") or actual.get("global_speaker_id"))!=source_row["speaker"]):
-                        raise ValueError("Compact reference source binding mismatch")
-                payload=json.loads(record["requests"][item["supplement_request_sha256"]]["messages"][-1]["content"])
-                targets=[t for t in initial["target_utterances"] if t["utterance_id"]==uid]
-                if len(targets)!=1:
-                    raise ValueError("Compact target binding mismatch")
-                target={**targets[0],"machine_translation":by_id[uid]["machine_translated_text"]}
-                if len(payload["target_utterances"])==1:
-                    evidence_projection.validate(semantic["evidence_projection"],target,item,initial,payload)
-                elif "compact_evidence" in payload or "withheld_primary_ids" in payload:
-                    raise ValueError("Compact evidence on atomic allocation")
-            if semantic.get("primary_pressure_conditioning") and uid in by_id and by_id[uid].get("translation_review_proposal_request_sha256")==record.get("proposal_request_sha256") and record.get("proposal_request_sha256"):
-                initial=json.loads(record["requests"][record["proposal_request_sha256"]]["messages"][-1]["content"])
-                budgets=report["physical_display_budgets"]
-                expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in initial["target_utterances"] if r["utterance_id"] in budgets}
-                if initial.get("physical_display_budget")!=(expected or None):
-                    raise ValueError("Final physical budget projection mismatch")
-                if item.get("supplement_request_sha256"):
-                    supplemental=json.loads(record["requests"][item["supplement_request_sha256"]]["messages"][-1]["content"])
-                    expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in supplemental["target_utterances"] if r["utterance_id"] in budgets}
-                    if supplemental.get("physical_display_budget")!=(expected or None):
-                        raise ValueError("Final supplementary physical budget mismatch")
             ref = item.get("comparison_request_sha256")
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
                 bound[uid].append((batch_key, record, ref))
