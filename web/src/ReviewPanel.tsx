@@ -20,6 +20,8 @@ export function RenderControls({options, change}: {
         onChange={e => change({[key]: e.target.valueAsNumber})}/></label>)}
     <label className="text-xs"><input type="checkbox" checked={options.ass_opaque_box ?? false}
       onChange={e => change({ass_opaque_box: e.target.checked})}/> Opaque ASS background</label>
+    <label className="text-xs"><input type="checkbox" checked={options.schedule_aware_dwell ?? false}
+      onChange={e => change({schedule_aware_dwell: e.target.checked})}/> Schedule-aware dwell (opt-in; isolated partitions, both SRT and ASS)</label>
   </div>;
 }
 
@@ -34,7 +36,7 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
     max_chars: job.request.options.max_chars, max_lines: job.request.options.max_lines,
     min_display: job.request.options.min_display, max_display: job.request.options.max_display,
     target_cps: job.request.options.target_cps, ass_margin_v: job.request.options.ass_margin_v,
-    ass_opaque_box: job.request.options.ass_opaque_box});
+    ass_opaque_box: job.request.options.ass_opaque_box, schedule_aware_dwell: job.request.options.schedule_aware_dwell});
   const queryClient = useQueryClient();
   const inspectable = job.state === "complete" || job.state === "failed";
   const terminal = inspectable || job.state === "cancelled" || job.state === "interrupted";

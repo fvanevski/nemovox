@@ -659,7 +659,8 @@ def generate_subtitles(
     elapsed_s = round(time.perf_counter() - t0, 3)
     metadata = {
         "episode_stem": ep_stem,
-        "render_config": asdict(cfg.subtitles),
+        "render_config": {k: v for k, v in asdict(cfg.subtitles).items()
+                          if k != "schedule_aware_dwell" or v},
         "source_language": cfg.source_language or translated_contract.get("source_language"),
         "target_language": cfg.target_language,
         "files": {
@@ -679,6 +680,8 @@ def generate_subtitles(
         "translation_review": review_summary,
         "validation_overlay": overlay_summary,
         "subtitles": render_res["stats"],
+        **({"schedule_aware_dwell": render_res["schedule_aware_dwell"]}
+           if "schedule_aware_dwell" in render_res else {}),
         "presentation": {**render_res["presentation"],
                          **({"observations_sha256": hashlib.sha256(observations_path.read_bytes()).hexdigest()}
                             if presentation_observations is not None else {})},

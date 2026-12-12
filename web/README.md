@@ -32,3 +32,17 @@ Use an existing deployed service rather than a competing server. One Uvicorn wor
 Open a completed job and select **Inspect review and offline delivery**. Current compatible native checkpoints provide receipt-bound pages of complete comparison allocations. Missing or incompatible evidence is explicit. Choose presentation settings and queue an offline rerender to create a separate job without model inference or modifying the parent. Generated subtitle inventory is read-only; automatic deletion is disabled.
 
 The #78 practical context candidate is available through the existing semantic-processing JSON input: `{"version":1,"staged_selection":true,"comparison_context":"practical"}`. The API validates active specialist native review and dependencies; ordinary defaults are unchanged. See [semantic controls](../docs/model-resources/SEMANTIC_CONTROLS.md#78-practical-source-grounded-comparison-opt-in-candidate).
+
+### Schedule-aware subtitle dwell (opt-in)
+
+Enable `--schedule-aware-dwell` on `generate-subtitles`, including offline
+rerender, or select Schedule-aware dwell in Studio render options. Disabled
+by default. Both SRT and ASS must be requested. The compositor may redistribute
+centiseconds within an isolated coarse-text partition only when both ordinary
+physical schedules agree and peak reading pressure improves by at least 1 CPS
+without creating a new warning crossing. It preserves selected words, original
+owner/source timing, first onset, final horizon, lanes and region policy. Initial
+estimated allocation bounds remain provenance, not revised acoustic timing.
+Joint, overlapping, ambiguous, infeasible, capped or unmeasured automatic
+placement cases keep the ordinary schedule. No extra model calls are made.
+The optional schedule_aware_dwell metadata records decisions and reasons.

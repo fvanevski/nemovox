@@ -39,6 +39,7 @@ class SubtitleConfig:
     outline: float = 2.5
     shadow: float = 1.2
     speaker_prefixes_in_srt_overlap: bool = False
+    schedule_aware_dwell: bool = False
 
 
 @dataclass
@@ -1019,6 +1020,21 @@ def render_subtitles(
         if presentation["status"] == "measurement_unavailable":
             cfg = replace(cfg, ass_layout="raised_main")
             presentation["effective_layout"] = "raised_main"
+    schedule_report = None
+    if cfg.schedule_aware_dwell:
+        from nvidia_transcribe.schedule_dwell import improve_schedule
+        from nvidia_transcribe.presentation import _regions
+        if {"srt", "ass"} <= {f.strip().lower() for f in formats}:
+            schedule_report = improve_schedule(
+                utterances, cues, displayed, srt_displayed,
+                [*overflow, *unrenderable, *srt_overflow, *srt_unrenderable], cfg,
+                region_key=lambda start, end: _regions(cfg, observation, start, end),
+                scene_boundaries=(observation or {}).get("known_scene_boundaries_s", []),
+                measurement_available=presentation["status"] != "measurement_unavailable")
+        else:
+            schedule_report = {"schema": "nemovox-schedule-aware-dwell/v1",
+                               "state": "requires_both_formats", "decisions": [],
+                               "examined": 0, "allocated_ticks": 0, "budget_skipped": 0}
     all_renderable = list(srt_displayed) + list(srt_overflow)
     lang_tag = (target_language or "en").strip().lower()
     outputs: dict[str, str] = {}
@@ -1129,6 +1145,7 @@ def render_subtitles(
         "cue_lineage": lineage,
         "srt_cue_lineage": srt_lineage,
         "presentation": presentation,
+        **({"schedule_aware_dwell": schedule_report} if schedule_report is not None else {}),
         "no_renderable_dialogue":no_renderable_dialogue,
         "stats": {
             "total_input_utterances": len(utterances),

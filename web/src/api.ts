@@ -92,9 +92,10 @@ export interface JobOptions {
   target_cps?: number;
   ass_margin_v?: number;
   ass_opaque_box?: boolean;
+  schedule_aware_dwell?: boolean;
 }
 export type RenderOptions = Pick<JobOptions, "ass_layout" | "ass_max_lanes" | "formats" |
-  "max_chars" | "max_lines" | "min_display" | "max_display" | "target_cps" | "ass_margin_v" | "ass_opaque_box">;
+  "max_chars" | "max_lines" | "min_display" | "max_display" | "target_cps" | "ass_margin_v" | "ass_opaque_box" | "schedule_aware_dwell">;
 export interface JobRequest {
   source: { kind: MediaKind; value: string };
   task: TaskKind;
