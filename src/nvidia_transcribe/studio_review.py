@@ -205,8 +205,14 @@ def review_page(contract, checkpoint, *, offset, limit):
                                       "primary": row.get("machine_translated_text"), "proposal": proposal,
                                       "selected": row["translated_text"], "selection_status": status,
                                       "rejection_reason": rejection}]})
+    # Report-only diagnostics are already validated by replay_comparisons.
+    # Return them on the first page and count their bytes against the same cap.
+    gaps = review.get("advisory_gap_candidates") if offset == 0 else None
+    gap_projection = {"advisory_gap_candidates": gaps} if gaps is not None else {}
     page = []
-    used = 0
+    used = len(json.dumps(gap_projection, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+    if used + 4096 > MAX_PAGE:
+        raise EvidenceTooLarge("Caption advisory exceeds page limit")
     for item in items[offset:offset + limit]:
         size = len(json.dumps(item, ensure_ascii=False, allow_nan=False).encode("utf-8"))
         if used + size + 4096 > MAX_PAGE:
@@ -219,4 +225,5 @@ def review_page(contract, checkpoint, *, offset, limit):
     return {"state": "validated", "items": page, "total": len(items),
             "next_offset": end if end < len(items) else None,
             "decision_count": replay["decision_count"],
+            **gap_projection,
             "scope": "recorded_model_decisions_not_independent_source_truth"}

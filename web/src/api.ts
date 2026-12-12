@@ -139,9 +139,16 @@ export interface ReviewItem {
   findings: {dimension: string; criterion: string; source_basis: string; original: string; proposal: string}[];
   allocation: ReviewAllocation[];
 }
+export interface CaptionGapAdvisory {
+  caption_id: string; literal_text: string; requested_seek_s: number;
+  frame_sha256: string; observation_sha256: string;
+  status: "advisory_uncovered_caption_frame"; speech_status: "unverified";
+  canonical_source_changed: false;
+}
 export interface ReviewPage {
   state: string; items: ReviewItem[]; total: number | null; next_offset: number | null;
   contract_sha256: string | null; receipt: string | null; decision_count?: number;
+  advisory_gap_candidates?: CaptionGapAdvisory[];
 }
 export interface Artifact { name: string; path: string; url: string; }
 

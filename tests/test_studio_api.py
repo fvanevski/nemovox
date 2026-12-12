@@ -1279,3 +1279,25 @@ def test_offline_receipt_rejects_changed_missing_or_unexpected_observations(tmp_
     with pytest.raises(ValueError, match="Offline presentation snapshot changed"):
         verify_offline_delivery(tmp_path, {**binding, "observations_sha256": None}, ["srt", "ass"])
     assert verify_offline_delivery(tmp_path, binding, ["srt", "ass"])["input_contract_sha256"] == sha(raw)
+
+
+def test_scope80_independent_gap_and_pressure_config():
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    default=SemanticProcessingConfig().as_dict()
+    assert "advisory_gap_nomination" not in default and "primary_pressure_conditioning" not in default
+    gap=Options(source_language="zh",semantic_processing={"advisory_gap_nomination":True})
+    assert gap.semantic_processing["advisory_gap_nomination"] is True
+    assert not gap.semantic_processing.get("primary_pressure_conditioning")
+    with pytest.raises(ValueError):
+        Options(source_language="zh",translation_review="off",semantic_processing={"advisory_gap_nomination":True})
+    with pytest.raises(ValueError):
+        SemanticProcessingConfig.from_mapping({"advisory_gap_nomination":"true"})
+    with pytest.raises(ValueError):
+        SemanticProcessingConfig.from_mapping({"evidence_projection":"compact"})
+    sem={"staged_selection":True,"comparison_context":"practical","primary_pressure_conditioning":True}
+    with pytest.raises(ValueError):
+        Options(source_language="zh",semantic_processing=sem)
+    with pytest.raises(ValueError):
+        Options(source_language="zh",semantic_processing=sem,schedule_aware_dwell=True,formats=["srt"])
+    opts=Options(source_language="zh",semantic_processing=sem,schedule_aware_dwell=True)
+    assert opts.semantic_processing["primary_pressure_conditioning"] is True

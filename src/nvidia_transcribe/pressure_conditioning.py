@@ -84,8 +84,16 @@ def preview(contract, rows, cfg, presentation=None):
         return {}
     if cfg.ass_layout=="auto" and presentation is None:
         return {}
-    c={**contract,"utterances":[{**r,"translated_text":r.get("machine_translated_text",r.get("translated_text",""))}
-                              for r in rows]}
+    # Preview the independent primary allocation, not a previously reviewed
+    # unit or an unbound pre-review MT row. This matches the qualified primary
+    # render; the temporary bindings never modify the caller's rows.
+    primary=[{**r,"translated_text":r.get("machine_translated_text",r.get("translated_text","")),
+              "translation_review_status":"off"} for r in rows]
+    for row in primary:
+        row.pop("translation_unit",None)
+    connected_units.bind_selected_units(primary,connected_units.groups(primary),
+                                        {connected_units.uid(r) for r in primary})
+    c={**contract,"utterances":primary}
     c.pop("translation_review",None)
     with TemporaryDirectory(prefix="nemovox-primary-pressure-") as directory:
         actual=render_subtitles(c,output_dir=Path(directory),episode_stem="preview",
@@ -93,7 +101,7 @@ def preview(contract, rows, cfg, presentation=None):
             presentation_observations=presentation)
         if actual["presentation"].get("status")=="measurement_unavailable":
             return {}
-        return from_render(rows,actual,cfg)
+        return from_render(primary,actual,cfg)
 
 
 def validate(rows,budgets):

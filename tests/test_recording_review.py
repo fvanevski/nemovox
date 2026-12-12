@@ -2744,3 +2744,97 @@ def test_ordinary_native_uncertainty_does_not_freeze_primary_lexical_tokens(tmp_
     assert out[0]["review_source_uncertainty"]==rows[0]["review_source_uncertainty"]
     assert out[0]["source_text"]==rows[0]["source_text"]
     assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+
+
+@pytest.mark.parametrize("frame_id,text_kind,expected", [
+    ("frame-1","dialogue_caption",1),
+    ("frame-2","dialogue_caption",0),
+    ("frame-1","other_text",0),
+])
+def test_independent_caption_gap_report_and_zero_call_toggle(tmp_path,monkeypatch,frame_id,text_kind,expected):
+    """Real collector and report consumer; fixture vision, no new acquisition for M7."""
+    from nvidia_transcribe import caption_gap_advisory, moss_recording, studio_review
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    rows=[row(0,"杯子。","Cup.",start=1,end=2),
+          row(1,"走吧。","Go.",start=20,end=21)]
+    uid=rows[0]["id"]
+    body=caption_only_body()
+    body["visible_text"][0].update(frame_ids=[frame_id],text_kind=text_kind)
+    vision=FixtureVision(body)
+    provider=visual_fixture(tmp_path,monkeypatch,rows,vision)
+    def propose(t,p):
+        assert "advisory_gap_candidates" not in p
+        if t["utterance_id"]!=uid:
+            return {"corrected_text":"Go."}
+        result={"corrected_text":"Cup."}
+        if "supplementary_observations" not in p:
+            result["evidence_request"]={"kind":"visual","reference_id":uid,"question":"What is visible?",
+                                        "reason":"Inspect the object context.","focus":"scene"}
+        return result
+    cp=tmp_path/"review.json"
+    ordinary,report=run(rows,Model(propose),evidence_provider=provider,checkpoint_path=cp)
+    assert report["status"]=="completed"
+    assert len(vision.calls)==1 and len(report["supplementary_evidence"])==1
+    assert "advisory_gap_candidates" not in report
+    original_checkpoint=cp.read_bytes()
+    replay_provider=visual_fixture(tmp_path,monkeypatch,rows,FixtureVision(error=AssertionError("new vision")))
+    client=Model(lambda *a:pytest.fail("M7 changed inference"))
+    cfg=config(semantic_processing=SemanticProcessingConfig(advisory_gap_nomination=True))
+    selected,new=run(rows,client,cfg=cfg,evidence_provider=replay_provider,checkpoint_path=cp)
+    assert selected==ordinary and not client.calls and cp.read_bytes()==original_checkpoint
+    assert len(new["advisory_gap_candidates"])==expected
+    assert new["supplementary_evidence"]==report["supplementary_evidence"]
+    assert all(g["speech_status"]=="unverified" and not g["canonical_source_changed"]
+               for g in new["advisory_gap_candidates"])
+    contract={**provider.contract,"utterances":selected,"translation_review":new}
+    # The transport fixture is not a full MOSS recording contract; exercise
+    # actual Studio replay/projection with only the upstream schema check stubbed.
+    monkeypatch.setattr(moss_recording,"validate_moss_contract",lambda *a,**kw: None)
+    page=studio_review.review_page(contract,json.loads(original_checkpoint),offset=0,limit=10)
+    assert page["advisory_gap_candidates"]==new["advisory_gap_candidates"]
+    if expected:
+        bad=deepcopy(new)
+        bad["advisory_gap_candidates"]=[]
+        with pytest.raises(ValueError,match="Final advisory gap projection mismatch"):
+            caption_gap_advisory.validate_report(selected,bad)
+        bad=deepcopy(new)
+        bad["supplementary_evidence"][0]["target_id"]="other"
+        with pytest.raises(ValueError,match="Gap evidence is not bound"):
+            caption_gap_advisory.validate_report(selected,bad)
+
+
+def test_pressure_preview_from_unbound_primary_reaches_proposal_and_replay(tmp_path):
+    from nvidia_transcribe import pressure_conditioning as pc, review_projection
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    rows=[row(0,"必须在桥关闭之前离开。","It is absolutely necessary to leave before the bridge closes.",
+              start=1.0,end=3.1)]
+    contract={"source_language":"zh","target_language":"en","source":{"duration_s":3.1},"utterances":rows}
+    cfg=SubtitleConfig(ass_layout="standard",schedule_aware_dwell=True,min_display_s=.6,max_display_s=2.1)
+    frozen=deepcopy(rows)
+    budgets=pc.preview(contract,rows,cfg)
+    uid=rows[0]["id"]
+    assert set(budgets)=={uid} and rows==frozen
+    assert pc.validate(rows,budgets)==budgets
+    assert pc.preview(contract,rows,replace(cfg,schedule_aware_dwell=False))=={}
+    sem=SemanticProcessingConfig(staged_selection=True,comparison_context="practical",primary_pressure_conditioning=True)
+    review_cfg=config(semantic_processing=sem)
+    def propose(t,p):
+        assert p["physical_display_budget"]==budgets
+        return {"corrected_text":"We must leave before the bridge closes."}
+    def compare(p,kw):
+        return reply({"decisions":{c["key"]:{"preferred":"proposal","fallbacks":[],"vetoes":[],
+                    "reason":"Complete meaning and concise realization."} for c in owned_blocks(p)}})
+    cp=tmp_path/"pressure.json"
+    client=Model(propose,compare)
+    out,report=run(rows,client,cfg=review_cfg,checkpoint_path=cp,physical_display_budgets=budgets)
+    assert report["status"]=="completed"
+    assert out[0]["source_text"]==rows[0]["source_text"] and out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["translated_text"]=="We must leave before the bridge closes."
+    assert report["physical_display_budgets"]==budgets
+    review_projection.replay_comparisons({**contract,"utterances":out,"translation_review":report},json.loads(cp.read_text()))
+    replay=Model(lambda *a:pytest.fail("new replay inference"))
+    again,_=run(rows,replay,cfg=review_cfg,checkpoint_path=cp,physical_display_budgets=budgets)
+    assert again==out and not replay.calls
+    with pytest.raises(ValueError,match="Unexpected disabled physical"):
+        run(rows,replay,physical_display_budgets=budgets)
