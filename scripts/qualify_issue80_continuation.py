@@ -301,7 +301,10 @@ def main():
         visual=registry.resolve("visual_inspection")
         acoustic=registry.resolve("asr")
         runtime=frozen.observe_runtime(resource,root/"runtime-observation.json")
-        require(runtime==plan["runtime"],"Frozen runtime drift")
+        observed=read(root/"runtime-observation.json")
+        require(runtime==plan["runtime"]
+                and observed["observations"]==[plan["runtime"],plan["runtime"]]
+                and observed["changed_components"]==[],"Frozen runtime drift")
         port=urlsplit(resource.endpoint).port
         require(type(port) is int,"Owned endpoint port unavailable")
         capacity(root,"capacity-before.json",port)
@@ -386,11 +389,18 @@ def main():
         write_new(root/"failure.json",{"stage":current,"type":type(exc).__name__,"reason":str(exc)})
         raise
     finally:
+        # Include the failure arm's reservation and any unresolved cost record
+        # even when it never returned a result. Never infer a terminal attempt.
+        arm_costs={}
+        for key in TASKS:
+            cost_path=root/key/"cost.json"
+            if cost_path.is_file():
+                arm_costs[key]={"sha256":sha_file(cost_path),**read(cost_path)}
         write_new(root/"summary.json",{"state":state,"current":current,"claimed":claimed,
             "prior_cost":PRIOR_COST,"cost":total,
             "incremental_cost":{k:total[k]-PRIOR_COST[k] for k in total},
             "prior_elapsed_s":PRIOR_ELAPSED,"elapsed_s":time.monotonic()-started,
-            "incremental_elapsed_s":time.monotonic()-start,"results":results,
+            "incremental_elapsed_s":time.monotonic()-start,"results":results,"arm_costs":arm_costs,
             "not_reported":[k for k in TASKS if k not in results],"plan_sha256":plan_hash})
     
 
