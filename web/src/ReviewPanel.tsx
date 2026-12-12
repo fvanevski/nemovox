@@ -131,7 +131,7 @@ export function SemanticControls({draft, change}: {draft:string; change:(draft:s
     ["adjudication","Adjudication",["off","source_supported"]],
     ["proposal_source_projection","Proposal source projection",["standard","mask_targets","source_only"]],
     ["meaning_policy","Meaning policy",["standard","meaning_contrast"]],
-    ["lexical_evidence","Caption lexical evidence (ordinary bilingual review)",["off","linked","linked_masked"]],
+    ["lexical_evidence","Caption lexical evidence (bilingual review)",["off","linked","linked_masked"]],
     ["uncertainty_policy","Uncertainty policy",["advisory","preserve_primary_on_unresolved"]],
   ] as const;
   return <div className="space-y-2 text-xs">

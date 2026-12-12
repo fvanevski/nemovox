@@ -387,7 +387,9 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False):
     if "lexical_conflicts" in data:
         links = [x for x in data.pop("lexical_conflicts") if x["id"] in owned]
         if links:
+            from nvidia_transcribe.lexical_evidence import COMPARISON_GUIDANCE
             data["lexical_conflicts"] = links
+            alternate[0]["content"] += COMPARISON_GUIDANCE
     if "candidate_discourse_terms" in data:
         # Other decisions' relevant hypotheses remain context, never verdict
         # owners or accepted ledger entries, including during recovery.

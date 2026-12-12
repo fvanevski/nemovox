@@ -181,9 +181,10 @@ The optional schedule_aware_dwell metadata records decisions and reasons.
 Set `"lexical_evidence": "linked"` or `"linked_masked"` in the existing
 semantic JSON (`--semantic-config` or Studio's semantic controls).
 Default `off` preserves ordinary request/checkpoint identity. Supported
-with ordinary bilingual specialist native review, not combined with
-narrative/interpretation, alternate proposal projection or staged comparison
-policies in this qualification scope. Existing #78 settings are unchanged.
+with bilingual specialist native review and recording or practical comparison
+(including the existing #78 preferred/practical option). Not combined with
+narrative/interpretation, continuity smoothing or alternate proposal masking
+in this scope. Existing #78 settings are unchanged.
 
 Only the existing supplementary proposal for a singly owned, legible,
 same-language caption with verified observation/frame/owner binding can

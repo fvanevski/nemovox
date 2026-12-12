@@ -687,7 +687,7 @@ def _completed_unit(ids, entries, state):
 
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
                                advisories, semantic, groups, narrative=None, narrative_receipt=None,
-                               practical=None):
+                               practical=None, lexical_context=None):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     if practical is not None:
         practical_context.validate_record(state,practical)
@@ -735,6 +735,11 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
         if not isinstance(initial_request,dict) or digest(initial_request)!=initial_ref:
             raise ValueError("Native progress initial request missing")
         initial_payload=json.loads(initial_request["messages"][-1]["content"])
+        if semantic.lexical_evidence != "off":
+            actual = [(r["utterance_id"], r["source_text"]) for r in lexical_evidence.context_rows(initial_payload)]
+            expected = [(r["utterance_id"], r["source_text"]) for r in lexical_context]
+            if actual != expected:
+                raise ValueError("Retained lexical context source binding mismatch")
         validate_advisory_payload(initial_payload, advisories, ids,
                                   enabled=semantic.realization_use_interpretation)
         initial=_native_proposals({"choices":initial_request["response"]},targets,
@@ -1652,7 +1657,7 @@ def review_translated_utterances(
                                                reference_ids=reference_ids,
                                                advisories=advisories, semantic=semantic,
                                                narrative=narrative, narrative_receipt=narrative_receipt,
-                                               practical=practical,
+                                               practical=practical, lexical_context=before+targets+after,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
@@ -1888,7 +1893,6 @@ def review_translated_utterances(
                             comparison_payload["lexical_conflicts"] = links
                             comparison_messages[-1]["content"] = json.dumps(
                                 comparison_payload, ensure_ascii=False, separators=(",", ":"))
-                            comparison_messages[0]["content"] += lexical_evidence.COMPARISON_GUIDANCE
                     if native_review and semantic.comparison_context not in ("recording","practical"):
                         comparison_payload=json.loads(comparison_messages[-1]["content"])
                         if semantic.comparison_context == "source":

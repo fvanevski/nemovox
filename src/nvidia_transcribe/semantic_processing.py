@@ -134,10 +134,10 @@ class SemanticProcessingConfig:
                      f"{name} requires validated stage controls")
         if self.lexical_evidence != "off":
             _require(self.context_mode != "english" and self.interpretation == "off"
-                     and self.narrative_context == "off" and not self.staged_selection
-                     and self.comparison_context == "recording"
+                     and self.narrative_context == "off" and not self.continuity_smoothing
+                     and self.comparison_context in ("recording", "practical")
                      and self.proposal_source_projection == "standard",
-                     "Lexical evidence requires the ordinary bilingual proposal/comparison route")
+                     "Lexical evidence requires bilingual native review with recording or practical comparison")
         if self.interpretation == "off":
             _require(self.hypotheses == 1 and self.adjudication == "off"
                      and not self.realization_use_interpretation

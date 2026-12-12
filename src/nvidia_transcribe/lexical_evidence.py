@@ -9,6 +9,7 @@ import unicodedata
 
 from nvidia_transcribe.recording_context import digest, source_first_projection
 from nvidia_transcribe.review_execution import visual_digest
+from nvidia_transcribe.semantic_context import text_digest
 
 POLICY = "caption-lexical-link/v1"
 _MODES = ("linked", "linked_masked")
@@ -177,7 +178,7 @@ def build(target, observation, context):
         return None
     return {"policy": POLICY, "id": uid, "caption_id": c["caption_id"],
             "observation_sha256": observation["observation_sha256"],
-            "source_text_sha256": digest(target["source_text"]),
+            "source_text_sha256": text_digest(target["source_text"]),
             **link, "context_mentions": _context_mentions(context, uid, link["caption_literal"]),
             "authority": "english_hypothesis_only"}
 
