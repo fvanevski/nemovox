@@ -81,6 +81,26 @@ def replay_comparisons(contract, checkpoint):
         if preferred_schema(request["schema"]) != semantic.get("staged_selection",False):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
+        if semantic.get("lexical_evidence", "off") != "off":
+            from nvidia_transcribe import lexical_evidence
+            initial = json.loads(record["requests"][record["proposal_request_sha256"]]["messages"][-1]["content"])
+            for context_row in lexical_evidence.context_rows(initial):
+                actual = by_id.get(context_row["utterance_id"])
+                if actual is None or context_row["source_text"] != actual["source_text"]:
+                    raise ValueError("Lexical context source binding mismatch")
+            lexical_evidence.validate_comparison(
+                semantic["lexical_evidence"], passage_rows, record["entries"], initial, payload,
+                {mid for members in members_by_owner.values() for mid in members})
+            for target in passage_rows:
+                item = record["entries"][target["utterance_id"]]
+                if item.get("supplement_request_sha256"):
+                    supplement = record["requests"][item["supplement_request_sha256"]]
+                    if digest(supplement) != item["supplement_request_sha256"]:
+                        raise ValueError("Lexical supplement request digest mismatch")
+                    lexical_evidence.validate_supplement(semantic["lexical_evidence"], target,
+                        item, initial, json.loads(supplement["messages"][-1]["content"]))
+        elif "lexical_conflicts" in payload:
+            raise ValueError("Unexpected disabled lexical evidence projection")
         active = record.get("narrative_catalog_sha256")
         if active != catalog_receipt:
             raise ValueError("Comparison narrative receipt mismatch")

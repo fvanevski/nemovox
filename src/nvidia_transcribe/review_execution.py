@@ -384,6 +384,10 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False):
     del data["passage_checks"]
     restrict_advisory(data, owned)
     data["caption_interpretations"]=[x for x in data["caption_interpretations"] if x["id"] in owned]
+    if "lexical_conflicts" in data:
+        links = [x for x in data.pop("lexical_conflicts") if x["id"] in owned]
+        if links:
+            data["lexical_conflicts"] = links
     if "candidate_discourse_terms" in data:
         # Other decisions' relevant hypotheses remain context, never verdict
         # owners or accepted ledger entries, including during recovery.

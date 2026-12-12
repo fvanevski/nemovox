@@ -46,3 +46,28 @@ estimated allocation bounds remain provenance, not revised acoustic timing.
 Joint, overlapping, ambiguous, infeasible, capped or unmeasured automatic
 placement cases keep the ordinary schedule. No extra model calls are made.
 The optional schedule_aware_dwell metadata records decisions and reasons.
+
+### Owner-bound caption lexical evidence (opt-in)
+
+Set `"lexical_evidence": "linked"` or `"linked_masked"` in the existing
+semantic JSON (`--semantic-config` or Studio's semantic controls).
+Default `off` preserves ordinary request/checkpoint identity. Supported
+with ordinary bilingual specialist native review, not combined with
+narrative/interpretation, alternate proposal projection or staged comparison
+policies in this qualification scope. Existing #78 settings are unchanged.
+
+Only the existing supplementary proposal for a singly owned, legible,
+same-language caption with verified observation/frame/owner binding can
+receive a lexical link. A unique bounded replacement must have matching
+flanks; a partial literal is not a replacement utterance. Exact matching
+nearby source mentions are read-only contextual links, never entity aliases.
+The masked option withholds the initial target draft and its recording-table
+primary cell only when the initial candidate repeated primary English, with
+no operator translation example in the batch. This is a nomination, not
+proof of an error. Both complete actual English alternatives remain visible
+to the unchanged comparative selection and hard guards. No source rewrite,
+new acquisition, extra generation stage or new evidence cache is introduced.
+Unbound, uncertain, broad, connected or ambiguous conflicts retain ordinary
+behavior. Review progress retains exact prompts and observations; resume
+validates the same projection. This option is not a general caption-ASR
+correction or missing-dialogue recovery feature.

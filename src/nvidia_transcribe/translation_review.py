@@ -21,7 +21,7 @@ from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaw
 from nvidia_transcribe.refinement import GlossaryConfig
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context, lexical_evidence
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
@@ -600,6 +600,10 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "use only literal text from an admissible caption actually cited for that row; otherwise empty. "
                 "Keep the canonical source immutable. Return discourse_terms and caption_evidence_ids "
                 "(empty if none); do NOT return an evidence_request. No further acquisition.")
+            if len(subset) == 1:
+                alternate = lexical_evidence.apply(
+                    alternate, cfg.semantic_processing.lexical_evidence, subset[0],
+                    entries[ids[0]], json.loads(messages[-1]["content"]))
             schema=deepcopy(wire["response_format"]["schema"])
             items=schema["properties"]["reviews"]
             items["minItems"]=items["maxItems"]=len(subset)
@@ -747,6 +751,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             owned={x["utterance_id"] for x in payload["target_utterances"]}
             validate_advisory_payload(payload, advisories, sorted(owned),
                                       enabled=semantic.realization_use_interpretation)
+            lexical_evidence.validate_supplement(semantic.lexical_evidence, t, item,
+                                                 initial_payload, payload)
             revised=_native_proposals({"choices":request["response"]},
                 [x for x in targets if x["utterance_id"] in owned],
                 payload.get("response_keys"),supplemented=True)[uid]
@@ -777,6 +783,9 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             validate_advisory_payload(payload, advisories,
                                       [uid for members in members_by_owner.values() for uid in members],
                                       enabled=semantic.comparison_use_interpretation)
+            lexical_evidence.validate_comparison(
+                semantic.lexical_evidence, targets, entries, initial_payload, payload,
+                {uid for members in members_by_owner.values() for uid in members})
             if preferred_schema(record["schema"]) != semantic.staged_selection:
                 raise ValueError("Native progress comparison policy mismatch")
             narrative_context.validate_projection(record["messages"], narrative, narrative_receipt)
@@ -1870,6 +1879,16 @@ def review_translated_utterances(
                         )
                     elif semantic.meaning_policy == "meaning_contrast":
                         comparison_messages[0]["content"] += COMPARISON
+                    if native_review and semantic.lexical_evidence != "off":
+                        comparison_payload = json.loads(comparison_messages[-1]["content"])
+                        initial_payload = json.loads(state["requests"][state["proposal_request_sha256"]]["messages"][-1]["content"])
+                        links = lexical_evidence.comparison_links(
+                            semantic.lexical_evidence, targets, entries, initial_payload)
+                        if links:
+                            comparison_payload["lexical_conflicts"] = links
+                            comparison_messages[-1]["content"] = json.dumps(
+                                comparison_payload, ensure_ascii=False, separators=(",", ":"))
+                            comparison_messages[0]["content"] += lexical_evidence.COMPARISON_GUIDANCE
                     if native_review and semantic.comparison_context not in ("recording","practical"):
                         comparison_payload=json.loads(comparison_messages[-1]["content"])
                         if semantic.comparison_context == "source":
