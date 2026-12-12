@@ -110,3 +110,27 @@ def test_auto_srt_language_and_feasibility_bypass():
     assert format_srt([cue],config=impossible,admission=diagnostic)==format_srt(
         [cue],config=replace(impossible,constituent_srt_lines=False))
     assert diagnostic["state"]=="no_guarded_gain" and diagnostic["applied"]==0
+
+
+@pytest.mark.parametrize("language_fields", [
+    {"source_language":"en","target_language":"fr"},
+    {"source_language":"fr","target_language":"en","translation":{"backend":"none"}},
+])
+def test_actual_render_language_not_output_filename(tmp_path,language_fields):
+    from nvidia_transcribe.subtitles import render_subtitles
+    sentence="We need to speak to Dr. Carter before leaving."
+    contract={**language_fields,"source":{"duration_s":6.0},"utterances":[{
+        "id":"event-00000","source_text":sentence,"translated_text":sentence,
+        "speaker_id":"S1","source_start":0.0,"source_end":6.0,
+        "timestamp_provenance":{"backend":"moss_events","native_event_index":0,
+                                "timing_status":"observed_segment"},
+    }]}
+    cfg=SubtitleConfig(ass_layout="standard",max_chars=27)
+    for mode in (None,False):
+        folder=tmp_path/str(mode)
+        report=render_subtitles(contract,output_dir=folder,episode_stem="sample",
+                                target_language="en",formats=("srt",),
+                                config=replace(cfg,constituent_srt_lines=mode))
+        if mode is None:
+            assert report["adaptive_admission"]["constituent_srt_lines"]["state"]=="unsupported_target_language"
+    assert (tmp_path/"None"/"sample.en.srt").read_bytes()==(tmp_path/"False"/"sample.en.srt").read_bytes()

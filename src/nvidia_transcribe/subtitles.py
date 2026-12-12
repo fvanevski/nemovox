@@ -1112,7 +1112,14 @@ def render_subtitles(
     line_admission = decision(cfg.constituent_srt_lines,
         "not_requested_format", examined=0, applied=0)
     if "srt" in fmts:
-        srt_text = format_srt(all_renderable, config=cfg, target_language=lang_tag, admission=line_admission)
+        # The output language tag is a filename choice, not evidence that
+        # the selected text is English. Source-preserving translation keeps
+        # the original language even when its requested target is English.
+        selected_language = (contract.get("source_language")
+                             if (contract.get("translation") or {}).get("backend") == "none"
+                             else contract.get("target_language") or lang_tag)
+        srt_text = format_srt(all_renderable, config=cfg, target_language=selected_language or "",
+                              admission=line_admission)
         srt_out = output_dir / f"{episode_stem}.{lang_tag}.srt"
         _atomic_write(srt_out, srt_text)
         outputs["srt"] = str(srt_out)

@@ -106,9 +106,11 @@ def validate_report(rows, report):
         if not isinstance(admission, dict) or admission.get("mode") not in ("auto", "off", "request"):
             raise ValueError("Invalid advisory admission mode")
         override = {"auto": None, "off": False, "request": True}[admission["mode"]]
-    if not effective:
-        if "advisory_gap_candidates" in report:
-            raise ValueError("Unexpected disabled advisory gap projection")
+    if not effective and "advisory_gap_candidates" in report:
+        raise ValueError("Unexpected disabled advisory gap projection")
+    # Automatic abstention is an evidence-dependent decision, not an
+    # exemption from validating the final receipt inventory.
+    if not effective and (admission is None or override is False):
         if admission is not None:
             derived, candidates = project(rows, receipts, override)
             if derived != admission or candidates is not None:
@@ -130,7 +132,7 @@ def validate_report(rows, report):
         raise ValueError("Final advisory gap evidence inventory mismatch")
     if admission is not None:
         derived, candidates = project(rows, receipts, override)
-        if derived != admission or candidates is None:
+        if derived != admission or (candidates is not None) != (effective is True):
             raise ValueError("Final advisory admission mismatch")
     else:
         # Historical report validation uses its actual recorded effective flag.

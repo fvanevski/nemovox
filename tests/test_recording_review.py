@@ -2802,6 +2802,14 @@ def test_independent_caption_gap_report_and_zero_call_toggle(tmp_path,monkeypatc
     monkeypatch.setattr(moss_recording,"validate_moss_contract",lambda *a,**kw: None)
     page=studio_review.review_page(contract,json.loads(original_checkpoint),offset=0,limit=10)
     assert page["advisory_gap_candidates"]==new["advisory_gap_candidates"]
+    abstained=deepcopy(contract)
+    rev=abstained["translation_review"]
+    rev["semantic_processing"].pop("advisory_gap_nomination")
+    rev.pop("advisory_gap_candidates")
+    rev["supplementary_evidence"]=[]
+    rev["advisory_gap_admission"]={"policy_version":1,"mode":"auto","state":"no_observed_visual_receipts"}
+    with pytest.raises(ValueError,match="evidence inventory mismatch"):
+        studio_review.review_page(abstained,json.loads(original_checkpoint),offset=0,limit=10)
     if expected:
         from nvidia_transcribe.review_execution import visual_digest
         receipt=new["supplementary_evidence"][0]
