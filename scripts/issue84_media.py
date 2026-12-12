@@ -279,7 +279,7 @@ def window_rows(rows, start, end):
     return [r for r in rows if start <= r["start"] < r["end"] <= end+0.05]
 
 
-def bridge_cases(media, prepared, vision_results):
+def bridge_cases(media, prepared, vision_results, *, group_rows=None):
     """No construction scripts/expected labels or source gold enter the projection."""
     observations = {(r["case"], r["arm"]): r for r in vision_results}
     cases, gaps = [], []
@@ -287,8 +287,12 @@ def bridge_cases(media, prepared, vision_results):
         lang = c["language"]
         identifier = "B-"+lang
         frame_results = [observations[(identifier,"frame-"+str(i))] for i in range(3)]
-        target_rows = window_rows(rows, 2*SEGMENT_S, 3*SEGMENT_S)
-        groups = [window_rows(rows,i*SEGMENT_S,(i+1)*SEGMENT_S) for i in range(3)]
+        if group_rows is None:
+            target_rows = window_rows(rows, 2*SEGMENT_S, 3*SEGMENT_S)
+            groups = [window_rows(rows,i*SEGMENT_S,(i+1)*SEGMENT_S) for i in range(3)]
+        else:
+            groups = group_rows(c, rows)
+            target_rows = groups[2] if groups else []
         if sum(map(len,groups)) != len(rows) or not target_rows:
             gaps.append({"case": identifier, "status": "BLOCKED_CROSS_WINDOW_OR_NO_TARGET"})
             continue
