@@ -129,7 +129,7 @@ class MatchedClient:
         log = Path(guard.root)/"requests-private.jsonl"
         require(log.is_file() and not log.is_symlink() and log.stat().st_size <= 64*1024*1024,
                 "Native receipt log unavailable or outside bound")
-        rows = {hashlib.sha256(line).hexdigest():line for line in log.read_bytes().splitlines()}
+        rows = {hashlib.sha256(line).hexdigest():line for line in log.read_bytes().splitlines(keepends=True)}
         for idx, attempt in enumerate(reply["_client_request_diagnostics"]["completion_attempts"]):
             receipt = cost_receipt(attempt)
             for kind, field in (("start","native_start_sha256"),("done","native_log_sha256")):
