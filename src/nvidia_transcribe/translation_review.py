@@ -1449,7 +1449,9 @@ def review_translated_utterances(
                 base["practical_projection_sha256"]=digest(practical)
             state=progress.admit(base,terms,scenes,caption_context)
             if measured_pressure is not None:
-                if state.get("measured_pressure_preview_sha256",measured_pressure.identity)!=measured_pressure.identity:
+                if ((state["entries"] is not None or state["requests"] or state["split"] or
+                     "measured_pressure_preview_sha256" in state)
+                        and state.get("measured_pressure_preview_sha256")!=measured_pressure.identity):
                     raise ValueError("Native measured pressure preview mismatch")
                 state["measured_pressure_preview_sha256"]=measured_pressure.identity
             elif "measured_pressure_preview_sha256" in state:

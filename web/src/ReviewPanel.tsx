@@ -98,6 +98,7 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
             <p className="text-xs muted">{row.selection_status ?? "Status unavailable"} {row.rejection_reason ?? ""}</p>
           </div>)}
           {item.findings.map((f,j) => <p key={j} className="text-xs">{f.dimension}: {f.criterion} · {f.original} → {f.proposal} · {f.source_basis}</p>)}
+          {item.measured_physical_comparison && <p className="text-xs muted">Measured isolated preview: {item.measured_physical_comparison.primary_cps.toFixed(1)} → {item.measured_physical_comparison.proposal_cps.toFixed(1)} CPS (target {item.measured_physical_comparison.target_cps}). This is comparator advice, not proof of final delivery improvement.</p>}
           {item.reason && <p className="text-xs muted">Recorded comparator explanation: {item.reason}</p>}
           {item.request_sha256 && <p className="text-xs break-all muted">Request receipt: {item.request_sha256}</p>}
         </article>)}

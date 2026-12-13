@@ -2895,7 +2895,7 @@ def test_pressure_preview_from_unbound_primary_reaches_proposal_and_replay(tmp_p
         run(rows,replay,physical_display_budgets=budgets)
 
 
-@pytest.mark.parametrize("pressure_enabled,evidence_enabled", [(False,True),(True,True),(True,False)])
+@pytest.mark.parametrize("pressure_enabled,evidence_enabled", [(False,True),(True,True),(True,False),(None,True),(None,False)])
 def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
         tmp_path,monkeypatch,pressure_enabled,evidence_enabled):
     from nvidia_transcribe import subtitle_pipeline as pipeline, presentation, pressure_conditioning
@@ -2938,6 +2938,13 @@ def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
         previewed.append(presentation)
         return original_preview(contract,rows,cfg,presentation)
     monkeypatch.setattr(pressure_conditioning,"preview",preview)
+    from nvidia_transcribe import physical_comparison
+    measured_calls=[]
+    original_prepare=physical_comparison.prepare
+    def prepare(contract,rows,cfg,presentation=None):
+        measured_calls.append(presentation)
+        return original_prepare(contract,rows,cfg,presentation)
+    monkeypatch.setattr(physical_comparison,"prepare",prepare)
     semantic=SemanticProcessingConfig(staged_selection=True,comparison_context="practical",
                                       primary_pressure_conditioning=pressure_enabled)
     cfg=pipeline.SubtitlePipelineConfig(source_quality="off",review_evidence="auto" if evidence_enabled else "off",
@@ -2950,6 +2957,7 @@ def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
     assert len(acquired)==int(evidence_enabled)
     assert provided==([doc] if evidence_enabled else [])
     assert previewed==([doc if evidence_enabled else None] if pressure_enabled else [])
+    assert measured_calls==([doc if evidence_enabled else None] if pressure_enabled is None else [])
     assert (outdir/"presentation.observations.json").exists()==evidence_enabled
     final=json.loads((outdir/"translated.contract.json").read_text())
     assert final["utterances"][0]["machine_translated_text"]==primary
