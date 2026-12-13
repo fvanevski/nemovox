@@ -264,7 +264,7 @@ class Budget:
 
 def lifecycle_projection(receipts):
     fields=("identity","model","private_config_sha256","startup_s","wall_s","ready",
-            "endpoint","authentication",
+            "endpoint","authentication","authentication_checks",
             "stage_completed","gpu_restored","gpu_release_basis","minimum_free_mib",
             "before_free_mib","after_free_mib","sampled_owned_peak_mib",
             "sampled_device_peak_mib","sample_count","sample_errors",

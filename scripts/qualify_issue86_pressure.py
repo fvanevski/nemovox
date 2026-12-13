@@ -9,6 +9,8 @@ import argparse
 from copy import deepcopy
 from dataclasses import asdict
 import hashlib
+import io
+import tarfile
 import json
 import os
 from pathlib import Path
@@ -19,6 +21,7 @@ from nvidia_transcribe.delivery_validation import render_inventory
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
+from nvidia_transcribe.selected_models import QWEN4_ENDPOINT
 from nvidia_transcribe.review_projection import replay_comparisons
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
 from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
@@ -53,6 +56,16 @@ RENDER = SubtitleConfig(ass_layout="standard", schedule_aware_dwell=True,
                         min_display_s=.6, max_display_s=2.1)
 ARM_RESERVED = 3
 TOTAL_RESERVED = 24
+PRIOR_FAILURE_SHA256 = "7b106bef8ee66a72de23ffbd2161a8e48bac8a3316032fef692fbf2b82fb621d"
+PRIOR_FAILURE_BYTES = 82410
+PRIOR_HEAD = "113d8a57009598346d21595cdd4bb17c8a217663"
+# Reserve the full original per-arm measured ceilings for BOTH attempted
+# arms, including the unverified arm. Never book its unknown work as zero.
+CONTINUATION_LIMITS = {"reserved":18, **{k:TOTAL[k]-2*ARM[k]
+    for k in ("native_wall_s","work_tokens","wall_s")}}
+AUTH_CHECKS = {"health":200,"models_authenticated":200,
+    **{k:{route:401 for route in ("/v1/models","/v1/messages","/v1/chat/completions")}
+       for k in ("missing_credentials","wrong_credentials")}}
 
 
 def contract_for(case):
@@ -81,11 +94,57 @@ def preflight():
     return result
 
 
+def prior_failure(path):
+    """Authenticate the retained original failed campaign, without extraction.
+
+    This is a prospective continuation of unexecuted pairs, never a replay
+    or a successful completion of the original full four-pair experiment.
+    """
+    path=Path(path)
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size==PRIOR_FAILURE_BYTES,
+            "Original failed archive missing or unexpected size")
+    raw=path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest()==PRIOR_FAILURE_SHA256,
+            "Original failed archive identity mismatch")
+    with tarfile.open(fileobj=io.BytesIO(raw),mode="r:gz") as tf:
+        members={m.name.removeprefix("./"):m for m in tf.getmembers() if m.isfile()}
+        def document(name):
+            with tf.extractfile(members[name]) as fp:
+                return json.load(fp)
+        cases=document("native/cases.json")
+        plan=document("native/plan.json")
+        require(cases["source"]["commit"]==PRIOR_HEAD and cases["cases"]==json.loads(json.dumps(CASES))
+                and cases["render"]==json.loads(json.dumps(asdict(RENDER))),
+                "Frozen case or physical policy drift")
+        require(plan["arm_reserved"]==ARM_RESERVED and plan["total_reserved"]==TOTAL_RESERVED
+                and plan["arm_limits"]==ARM and plan["campaign_limits"]==TOTAL
+                and plan["orders"]=={c[0]:["off","auto"] if i%2==0 else ["auto","off"] for i,c in enumerate(CASES)},
+                "Original campaign policy drift")
+        require("native/result.json" not in members and not any(name.endswith("/pair.json") for name in members)
+                and "native/fr-equivalent/off/.checkpoint.json.ninfer-terminal" in members
+                and "native/fr-equivalent/auto/.checkpoint.json.ninfer-inflight" in members
+                and not any(name.startswith("native/"+case[0]+"/") for case in CASES[1:] for name in members),
+                "Original continuation boundary not established")
+        off=document("native/fr-equivalent/off/cost.json")
+        auto=document("native/fr-equivalent/auto/cost.json")
+        require(off["cost"]["reserved"]==1 and len(off["attempts"])==1
+                and auto["cost"]["reserved"]==1 and not auto["attempts"],
+                "Original attempt boundary changed")
+        require(document("owned-runtime-copy/request-000001/failure.json")["outcome"]=="UNVERIFIED_NO_REPLAY",
+                "Original unknown attempt not retained")
+        return {"archive_sha256":PRIOR_FAILURE_SHA256,"original_head":PRIOR_HEAD,
+                "original_status":"FAIL","excluded_pair":CASES[0][0],
+                "prior_reserved":2,"prior_unverified":1,
+                "unexecuted_pairs":[c[0] for c in CASES[1:]],
+                "original_runtime":plan["runtime"],"original_full_promotion_eligible":False}
+
+
 class MatchedClient:
-    def __init__(self, budget, directory, proposal):
+    def __init__(self, budget, directory, proposal, limits):
         self.budget = budget
         self.directory = directory
         self.proposal = proposal
+        self.limits = limits
         self.proposal_request = None
         self.comparison_request = None
         self.native_calls = 0
@@ -115,8 +174,11 @@ class MatchedClient:
             self.comparison_request = deepcopy(kwargs)
         reservation = 1 + int(kwargs.get("retry_max_tokens") is not None)
         require(self.budget.cost["reserved"] + reservation <= ARM_RESERVED
-                and self.budget.all_costs["reserved"] + reservation <= TOTAL_RESERVED,
-                "Issue 86 attempt ceiling")
+                and self.budget.all_costs["reserved"] + reservation <= self.limits["reserved"],
+                "Issue 86 continuation attempt ceiling")
+        require(time.monotonic()-self.budget.started<self.limits["wall_s"]
+                and all(self.budget.all_costs[k]<self.limits[k] for k in ("native_wall_s","work_tokens")),
+                "Issue 86 continuation cost ceiling")
         self.native_calls += 1
         stem = "native-%02d" % self.native_calls
         write_new(self.directory/(stem+"-request.json"), kwargs)
@@ -150,7 +212,7 @@ def normalized_comparison(request):
     return request
 
 
-def arm_run(directory, case, arm, resource, runtime, totals, started, registry, registry_sha):
+def arm_run(directory, case, arm, resource, runtime, totals, started, registry, registry_sha, limits):
     contract = contract_for(case)
     rows = contract["utterances"]
     candidate = arm == "auto"
@@ -166,7 +228,7 @@ def arm_run(directory, case, arm, resource, runtime, totals, started, registry, 
     client = None
     try:
         require(sha_file(registry)==registry_sha, "Registry changed")
-        require(time.monotonic()-started < TOTAL["wall_s"], "Campaign elapsed ceiling")
+        require(time.monotonic()-started < limits["wall_s"], "Campaign elapsed ceiling")
         with managed_text_client(lifecycle, resource, timeout_s=180, reasoning_effort="xhigh") as native:
             require_campaign_runtime(native, runtime)
             identity = native.execution_fingerprint
@@ -174,7 +236,7 @@ def arm_run(directory, case, arm, resource, runtime, totals, started, registry, 
             write_new(directory/"runtime.json", {"identity":identity, "binding":receipt["binding"],
                                                  "files":receipt["files"]})
             budget = Budget(native, directory, totals, started)
-            client = MatchedClient(budget, directory, case[4])
+            client = MatchedClient(budget, directory, case[4], limits)
             out, report = review_translated_utterances(deepcopy(rows), source_language=case[1],
                 config=cfg, text_client=client, checkpoint_path=checkpoint, resume=False,
                 measured_pressure=preview)
@@ -191,8 +253,12 @@ def arm_run(directory, case, arm, resource, runtime, totals, started, registry, 
             "Native attempt accounting mismatch")
     require(len(lifecycle.selected_stages)==1 and lifecycle.selected_stages[0].get("gpu_restored") is True
             and lifecycle.selected_stages[0].get("stage_completed") is True, "Owned stage release not proven")
-    require(all(budget.cost[k]<=ARM[k] and totals[k]<=TOTAL[k] for k in budget.cost)
-            and time.monotonic()-started<=TOTAL["wall_s"], "Measured cost ceiling exceeded")
+    stage=lifecycle.selected_stages[0]
+    require(stage.get("endpoint")==QWEN4_ENDPOINT and stage.get("authentication")=="session_bearer"
+            and stage.get("authentication_checks")==AUTH_CHECKS,
+            "Actual owned endpoint authentication not proven")
+    require(all(budget.cost[k]<=ARM[k] and totals[k]<=limits[k] for k in budget.cost)
+            and time.monotonic()-started<=limits["wall_s"], "Measured cost ceiling exceeded")
     result = {**contract,"utterances":out,"translation_review":report}
     write_new(directory/"selected.json", result)
     replay = replay_comparisons(result, read(checkpoint))
@@ -237,34 +303,45 @@ def arm_run(directory, case, arm, resource, runtime, totals, started, registry, 
 
 
 def run(args):
+    original = prior_failure(args.prior_failure_archive)
+    limits = CONTINUATION_LIMITS
     source = admit_source(args.root, args.commit)
     require(Path(physical.__file__).resolve().is_relative_to(args.root.resolve()/"src"),
             "Wrong measured comparison import")
     args.output_dir.mkdir(mode=0o700, parents=False, exist_ok=False)
     root = args.output_dir
     write_new(root/"cases.json", {"cases":CASES, "render":asdict(RENDER), "source":source,
-              "scope":"synthetic matched comparator, not ASR/MT or representative quality"})
+              "scope":"synthetic matched comparator, not ASR/MT or representative quality",
+              "continuation":original})
     write_new(root/"preflight.json", preflight())
     if args.preflight_only:
         return
     registry_sha = sha_file(args.registry)
     resource = load_model_resources(args.registry).resolve("translation_review", require_local_paths=True)
     runtime = observe_runtime(resource, root/"runtime-observation.json")
+    # Binding/policy changes are intended; do not change the installed model,
+    # binary, template or source observation between the original and continuation.
+    require(all(runtime[k]==original["original_runtime"][k] for k in
+                ("files","path_sha256","cwd_sha256","observed_source","declared_context_limit")),
+            "Installed runtime changed since original failed campaign")
     require(sha_file(args.registry)==registry_sha, "Registry changed during admission")
     write_new(root/"plan.json", {"runtime":runtime, "registry_sha256":registry_sha,
         "cases_sha256":sha_file(root/"cases.json"), "arm_reserved":ARM_RESERVED,
-        "total_reserved":TOTAL_RESERVED,"arm_limits":ARM,"campaign_limits":TOTAL,
-        "orders":{c[0]:["off","auto"] if i%2==0 else ["auto","off"] for i,c in enumerate(CASES)},
-        "gate":"No protected loss or physical regression, >=1 CPS novel gain in both formats; auto/off work <=1.30 and native wall <=1.50"})
+        "total_reserved":limits["reserved"],"arm_limits":ARM,"campaign_limits":limits,
+        "continuation":original,
+        "orders":{c[0]:["off","auto"] if i%2==0 else ["auto","off"] for i,c in enumerate(CASES) if i},
+        "gate":"Diagnostic subset only: unchanged no protected loss or physical regression, >=1 CPS novel gain in both formats on equivalent case; auto/off work <=1.30 and native wall <=1.50"})
     totals = {"reserved":0,"native_wall_s":0.0,"work_tokens":0}
     started = time.monotonic()
     results = []
     for i, case in enumerate(CASES):
+        if i==0:
+            continue  # both arms already dispatched; never replay either
         directory = private_dir(root/case[0])
         outcomes = {}
         for arm in (("off","auto") if i%2==0 else ("auto","off")):
             outcomes[arm] = arm_run(private_dir(directory/arm), case, arm, resource,
-                                    runtime, totals, started, args.registry, registry_sha)
+                                    runtime, totals, started, args.registry, registry_sha, limits)
         off, auto = outcomes["off"], outcomes["auto"]
         require(off["proposal_request"]==auto["proposal_request"], "Fixture proposal wire mismatch")
         require(normalized_comparison(off["comparison_request"])==normalized_comparison(auto["comparison_request"]),
@@ -283,11 +360,13 @@ def run(args):
     costs = {arm:{field:sum(x["outcomes"][arm]["cost"][field] for x in results)
                  for field in ("work_tokens","native_wall_s","reserved")} for arm in ("off","auto")}
     ratios = {field:costs["auto"][field]/costs["off"][field] for field in ("work_tokens","native_wall_s")}
+    equivalent={c[0] for c in CASES[1:] if c[6]}
     write_new(root/"result.json", {"cases":results,"costs":costs,"ratios":ratios,
-        "mechanical_screen":all(not x["protected_loss"] and min(x["gain"].values())>=-1e-6 for x in results)
-        and any(min(x["gain"].values())>=1 for x in results[:2])
+        "continuation":original,"original_full_promotion_eligible":False,
+        "remaining_mechanical_screen":all(not x["protected_loss"] and min(x["gain"].values())>=-1e-6 for x in results)
+        and any(min(x["gain"].values())>=1 for x in results if x["case"] in equivalent)
         and ratios["work_tokens"]<=1.30 and ratios["native_wall_s"]<=1.50,
-        "semantic_adjudication":"pending_central","status":"COMPLETE_FOR_CENTRAL_REVIEW"})
+        "semantic_adjudication":"pending_central","status":"CONTINUATION_COMPLETE_FOR_CENTRAL_REVIEW"})
 
 
 def main():
@@ -296,6 +375,7 @@ def main():
     p.add_argument("--commit",required=True)
     p.add_argument("--registry",type=Path,required=True)
     p.add_argument("--output-dir",type=Path,required=True)
+    p.add_argument("--prior-failure-archive",type=Path,required=True)
     p.add_argument("--preflight-only",action="store_true")
     os.umask(0o077)
     run(p.parse_args())

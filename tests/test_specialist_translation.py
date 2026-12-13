@@ -131,7 +131,7 @@ def test_owned_unit_cannot_release_unknown_invocation(monkeypatch,tmp_path):
     with pytest.raises(ValueError,match="release_identity"):unit.release()
 
 def test_owned_unit_rejects_changed_invocation_and_external_listener(tmp_path,monkeypatch):
-    unit=owned.OwnedUnit(tmp_path,"qwen4",["/bin/true"],tmp_path)
+    unit=owned.OwnedUnit(tmp_path,"qwen4",["/bin/true"],tmp_path,port=owned.QWEN4_PORT)
     unit.invocation="old"
     monkeypatch.setattr(owned,"unit_argv",lambda name:["/bin/true"])
     state={"LoadState":"loaded","Transient":"yes","Description":unit.description,

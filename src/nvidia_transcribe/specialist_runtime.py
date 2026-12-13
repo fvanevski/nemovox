@@ -166,6 +166,7 @@ def _health(api_key):
     # Observe the installed binary, not just its source. The negative POST
     # bodies are deliberately non-generating invalid requests. An auth gate
     # must reject them before payload validation, without any native starts.
+    auth_checks={"health":200,"missing_credentials":{},"wrong_credentials":{}}
     for path, data in (("/v1/models",None),("/v1/messages",b"{}"),
                        ("/v1/chat/completions",b"{}")):
         for key in (None,"invalid-nemovox-session-key"):
@@ -175,6 +176,7 @@ def _health(api_key):
             except urllib.error.HTTPError as exc:
                 try:
                     require(exc.code==401,"selected_endpoint_auth_not_enforced")
+                    auth_checks["missing_credentials" if key is None else "wrong_credentials"][path]=exc.code
                 finally:
                     exc.close()
     try:
@@ -184,7 +186,8 @@ def _health(api_key):
         raise ValueError("selected_endpoint_authenticated_readiness") from None
     require(isinstance(m,dict) and [row.get("id") for row in m.get("data",[]) if isinstance(row,dict)]==["chat"],
             "selected_endpoint_model_identity")
-    return True
+    auth_checks["models_authenticated"]=200
+    return auth_checks
 
 class _OwnedReviewGuard:
     """Callable ownership check plus a sticky, session-local failure outcome."""
@@ -240,7 +243,7 @@ def qwen4_session(resource,lifecycle,snapshot):
     sampler=SampledGPU(QWEN4["min_free_mib"])
     unit=OwnedUnit(root,"qwen4",[exe,"--config",str(cfg)],snapshot.cwd,runtime_max_s=QWEN4["runtime_max_s"],
                    journal=lifecycle.selected_journal,baseline=sampler.before,port=QWEN4_PORT)
-    ok=False;requests_started=False;release_verified=False
+    ok=False;requests_started=False;release_verified=False;auth_checks=None
     try:
         try:
             snapshot.check(source=True);unit.start();sampler.start(unit)
@@ -251,7 +254,8 @@ def qwen4_session(resource,lifecycle,snapshot):
                 if listeners(QWEN4_PORT):
                     unit.assert_listener(QWEN4_PORT,exe)
                     try:
-                        if _health(api_key):break
+                        auth_checks=_health(api_key)
+                        if auth_checks:break
                     except (OSError,urllib.error.URLError):pass
                 time.sleep(.5)
             else:raise ValueError("selected_qwen4_start_timeout")
@@ -282,7 +286,8 @@ def qwen4_session(resource,lifecycle,snapshot):
                 runtime=snapshot.receipt(),private_config_sha256=cfg_sha,
                 startup_s=locals().get("startup_s"),wall_s=time.monotonic()-before,
                 ready=requests_started,stage_completed=ok,
-                endpoint=QWEN4_ENDPOINT,authentication="session_bearer" if requests_started else "unverified")
+                endpoint=QWEN4_ENDPOINT,authentication="session_bearer" if requests_started else "unverified",
+                authentication_checks=auth_checks if requests_started else None)
             lifecycle.selected_stages.append(receipt)
             release_verified=True
     except ResourceLifecycleError:raise

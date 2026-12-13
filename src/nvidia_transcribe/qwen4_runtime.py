@@ -144,7 +144,8 @@ def private_config_text(text, checkpoint, request_log, *, api_key):
     expected.setdefault("logging", {}).update(logging)
     new = _private_table(text, "server", server)
     new = _private_table(new, "logging", logging)
-    require(tomllib.loads(new) == expected, "qwen4_private_config_derivative")
+    require(json.dumps(tomllib.loads(new),sort_keys=True) == json.dumps(expected,sort_keys=True),
+            "qwen4_private_config_derivative")
     return new
 
 
