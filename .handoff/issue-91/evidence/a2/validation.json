@@ -1,0 +1,178 @@
+{
+  "schema": "nemovox.issue91.a2.validation.v1",
+  "issue": 91,
+  "parent_gate": 90,
+  "slice": "A2",
+  "recorded_at_utc": "2026-12-13T19:51:38Z",
+  "harness": "antigravity",
+  "model": "Gemini 4 Neon (Medium)",
+  "source": {
+    "execution_head": "26cefd5b11a772112568e0fe4ab12982602e1f51",
+    "execution_tree": "f6cb47a48c6e53bee483eea950df6da008417bbf",
+    "accepted_main": "a63b64fb97020a869511f3f3d077126c1bcd298e",
+    "accepted_a1_execution": "19e9c795f9942ab18e69caf110ea60566168da47",
+    "accepted_a1_evidence": "cd90f9a8b2e035ae34f957fc4172bf4b1949621a",
+    "blobs": {
+      ".handoff/issue-91/slice-a2.md": "171de288ee451dd8987dfe198d8463a9802b6983",
+      "scripts/qualify_uncertainty_selection.py": "618e0468b2ed153665f7a50b0bc46a88dcf777ac",
+      "src/nvidia_transcribe/selection_contrast.py": "6a3ec0f8f3b2b43726c25750fd4efd573b1c3f2e",
+      "tests/test_selection_contrast.py": "b89333caf260baddf7379259992bfe1bae417785",
+      ".handoff/issue-91/a2-fixtures.json": "c917753fa0c13a64cfa9198f0a8779d8a41b4a05"
+    },
+    "isolated_worktree": true,
+    "owner_checkout_mutated": false
+  },
+  "t1_cpu_validation": {
+    "compileall_exit": 0,
+    "candidate_imports_verified": true,
+    "focused_pytest_exit": 0,
+    "focused_pytest_passed": 14,
+    "focused_pytest_failed": 0,
+    "git_diff_check_exit": 0,
+    "adjacent_pytest_exit": 0,
+    "adjacent_pytest_passed": 338,
+    "adjacent_pytest_failed": 0
+  },
+  "t2_freeze_and_inventory": {
+    "inventory_sha256": "c4c8c59389600eb9cbb57a9245878239b7389610811f153bd3c029866b4800f4",
+    "registry_sha256": "21cb005482b2d28fd894cc971e897c239d1a0a60b92b4fa6ae47803c01e50351",
+    "plan_sha256": "deb48de00f21002eb47600c30a9ac94fb4a6648ac9398100bbadb04526eafd54",
+    "blind_input_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "grades_sha256": "b262dc2c648c7970f25f4a675449ed3149794dfa5ce763313017256a1cef4f70",
+    "runtime_observation_sha256": "eed519c0775450a204b1bcc143e54580e6050cb2d63185b5a8867ff3a3fffb8b",
+    "fixture_sha256": "e4752fba8c6381762ed845a923f843174c04c4a118082d3206415834305b9810",
+    "exposure_sha256": "5ac64639e2a8fd12e069950b8fba26df734a431e16b8ec85f286427bb3f655e7",
+    "runtime_identity": "48e41ab10114527dc2193915b9e005e1ac41dcf32b1efa677b0632682e456a2f",
+    "runtime_binding": "1a890d710f0256989f15302e439f50b70c21ff736dbedab692301952a650a0c6",
+    "runtime_policy": "ninfer_qwen4_rolling/v3",
+    "prepare_exit": 0,
+    "blind_cases_count": 0,
+    "assessed_before_arms": true,
+    "a1_archive_sha256": "3222cde6e88ac2bc37e7b4e6a5fd8b84df52fc2dc4a0cecea88b1c9de3bc9d5d",
+    "a1_archive_bytes": 117777,
+    "a1_contract_sha256": "cb60558c8d375892e26f5af0c88d13bec52dd0ada91506bc411548ec1dddcf71",
+    "a1_checkpoint_sha256": "0c4cb6d5a3e7127becf311e45d4f297344f774487b0a1c7c5c80c1cef1a6a9e8",
+    "lineage_and_exposure_proof": {
+      "exposure_inventory_complete": true,
+      "retained_studio_jobs_scanned": 46,
+      "retained_zh_ja_jobs_with_current_mt_and_ordinary_review": 3,
+      "retained_zh_ja_excluded_same_a1_parent": 2,
+      "retained_zh_ja_excluded_exposed_series_family": 1,
+      "independent_unexposed_natural_families_admitted": 0,
+      "natural_full": false,
+      "natural_promotion_blocked_by_inventory": true,
+      "exposed_entries_count": 8,
+      "exposed_entries": [
+        {
+          "parent_media_sha256": "b0ffac39c3f6a638808d8c2829e70e855ef1399caf5b36c11c917daa5bb7ccdb",
+          "family_sha256": "51d98c71cce2585e20efb40179d686dc753a38ed8f4980edf3a437c6bd692540",
+          "evidence_sha256": "3222cde6e88ac2bc37e7b4e6a5fd8b84df52fc2dc4a0cecea88b1c9de3bc9d5d"
+        },
+        {
+          "parent_media_sha256": "5d2fc0564eaddfc58224b61b34794cb9a86ebf133d3f69597da307af3d584e04",
+          "family_sha256": "ef7095b9354f3e602cb2e6634b920497a7ba8aedb9932bcea8d219d2e3bf3a9b",
+          "evidence_sha256": "f0407ac3843bb705429d5c31d4c2c41decf01ecb8d28bf8d684172b76fde94b0"
+        },
+        {
+          "parent_media_sha256": "f9c73596d3c386928e4704657af4755f71ee592f3089da7bea41dbbb9e59be94",
+          "family_sha256": "48d545fc8ff564d08f2ee4ea83f52ee1edf06e652753ff48abd0e4c46ed1e082",
+          "evidence_sha256": "f0407ac3843bb705429d5c31d4c2c41decf01ecb8d28bf8d684172b76fde94b0"
+        },
+        {
+          "parent_media_sha256": "5a21d721d43401355c824ae3aff2d0ff681d7586589218ca4bcc76d18dfcff7a",
+          "family_sha256": "473cc26e15b4f2b3632f3380348d31ca1529a175e4034233b9b9bb2460e1a82c",
+          "evidence_sha256": "f0407ac3843bb705429d5c31d4c2c41decf01ecb8d28bf8d684172b76fde94b0"
+        },
+        {
+          "parent_media_sha256": "cf7fa8f758ab6e75ca8249bcd672826ea8fc359c5db0988e9d28e0c486ee02a0",
+          "family_sha256": "93c82a2c5b149c79c06142ae4d5a1a68f100d3196b0e0d4e31d4f3b0a5f1e3ca",
+          "evidence_sha256": "f0407ac3843bb705429d5c31d4c2c41decf01ecb8d28bf8d684172b76fde94b0"
+        },
+        {
+          "parent_media_sha256": "fd9b014c48cf5c47e78587dbea3fe808990f8bfcb4957c9c2aa97f838b10f8c4",
+          "family_sha256": "3914060d06f160c29a03283b67b30abe031d7a65b943a64d0b7af46f2f136408",
+          "evidence_sha256": "fd6c2a8a4e18ed589c3164a463355e64b40048fcd8bf529ef0c8eb1e2d529798"
+        },
+        {
+          "parent_media_sha256": "2fd3b8520a9878bb11a8f0ac9360e062b686eeb934e7a08e5e33bc40639d8674",
+          "family_sha256": "ca9a08650cc3034581f952437d92ceeb339f5bb630ffb974f44df5aee6e6d18c",
+          "evidence_sha256": "e733b03c04710b7544ce51fc791a303f9d24d0c144748f4ae4271c74eae83e6c"
+        },
+        {
+          "parent_media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+          "family_sha256": "88992192e4a8e7d5f4e7dd7eb404603c88eb94f734e897b9ee00271c66aab199",
+          "evidence_sha256": "e733b03c04710b7544ce51fc791a303f9d24d0c144748f4ae4271c74eae83e6c"
+        }
+      ],
+      "limitations": "Zero genuinely independent unexposed zh/ja recording families with retained distinct specialist MT and current ordinary bilingual native review checkpoints exist on host. No replacement natural candidate pool was generated; natural promotion is blocked."
+    }
+  },
+  "t3_live_execution": {
+    "run_exit": 1,
+    "status": "incomplete",
+    "physical_calls_reserved": 6,
+    "native_terminal_ids": 6,
+    "succeeded_calls": 5,
+    "verified_native_error_calls": 1,
+    "unverified_calls": 0,
+    "retries_performed": 0,
+    "elapsed_s": 45.07563244600897,
+    "failure_summary": {
+      "call_index": 6,
+      "arm": "practical",
+      "stage": "initial",
+      "failure_type": "VerifiedNativeError",
+      "failure_outcome": "verified_error_no_retry",
+      "native_outcome": "verified_error",
+      "error_type": "api_error",
+      "error_code": "grammar_rejected",
+      "http_status": 500,
+      "native_request_id": 6,
+      "engine_request_id": 7,
+      "wall_s": 2.388636754010804,
+      "work_tokens": null,
+      "application_validity_assessed": false
+    },
+    "lifecycle": {
+      "model": "neroued/Qwen4-35B-A3B-NInfer",
+      "ready": true,
+      "stage_completed": false,
+      "gpu_restored": true,
+      "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "before_free_mib": 28769,
+      "after_free_mib": 28947,
+      "sampled_owned_peak_mib": 25750,
+      "sampled_device_peak_mib": 29011,
+      "sample_errors": 0
+    },
+    "gpu_telemetry": {
+      "before_used_mib": 3278,
+      "before_free_mib": 28849,
+      "after_used_mib": 3180,
+      "after_free_mib": 28947
+    },
+    "pending_native_intent": {
+      ".qualification.checkpoint.json.ninfer-inflight": false,
+      ".qualification.checkpoint.json.basalt-inflight": false
+    },
+    "originals_preserved": true
+  },
+  "t4_sealing_and_delivery": {
+    "seal_exit": 0,
+    "private_attachment": {
+      "bytes": 273664,
+      "sha256": "cf517c24f568fe2efd2bbf0f6035e4f2296f9c475833fc3d9da8642d44964ad1",
+      "manifest_sha256": "394491d8d9e50e50100d7ac102740050a6c71d7eb9aebe4b6ff1efc80fc5ab02",
+      "regular_members": 27
+    },
+    "a3_delivery_exercised": false,
+    "trusted_verify_exercised": false
+  },
+  "criterion_dispositions": {
+    "A2-1": "PASS_WITH_INVENTORY_LIMITATION (freeze, exact source, CPU validation, exposure/lineage inventory, and pre-call blind freeze completed; 0 independent natural families available, blocking natural promotion)",
+    "A2-2": "INCOMPLETE_BLOCKED (5 of 24+ initial calls completed across diagnostic-1 all 4 arms and diagnostic-2 contrast; halted without retry on call-006 diagnostic-2 practical VerifiedNativeError grammar_rejected)",
+    "A2-3": "INCOMPLETE_BLOCKED (diagnostic-1 practical/contrast_practical and prospective_auto recorded; diagnostic-2 incomplete and all 4 authored control groups + capacity_stress expansion not reached after call-006 halt)",
+    "A2-4": "PASS (all 6 physical attempts accounted with verified native terminals; call-006 verified error wall recorded and work_tokens explicitly null/unknown; zero retries; owned GPU session released and restored; zero pending inflight intents; originals and registry preserved)",
+    "A2-5": "PASS (private archive verified and screened; public evidence packet screened, path-free, and published to origin/issue/91)"
+  }
+}

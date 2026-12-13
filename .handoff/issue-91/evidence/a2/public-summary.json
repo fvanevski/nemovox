@@ -1,0 +1,99 @@
+{
+  "schema": "nemovox-91-a2/v1",
+  "source": "26cefd5b11a772112568e0fe4ab12982602e1f51",
+  "runtime": "48e41ab10114527dc2193915b9e005e1ac41dcf32b1efa677b0632682e456a2f",
+  "plan_sha256": "deb48de00f21002eb47600c30a9ac94fb4a6648ac9398100bbadb04526eafd54",
+  "grades_sha256": "b262dc2c648c7970f25f4a675449ed3149794dfa5ce763313017256a1cef4f70",
+  "status": "incomplete",
+  "natural_full": false,
+  "group_counts": {
+    "exposed": 2,
+    "authored": 4
+  },
+  "cost": {
+    "ordinary": {
+      "initial": 1,
+      "expansion": 0,
+      "physical": 1,
+      "native_wall": 6.830987281980924,
+      "work": 28101,
+      "work_unknown_attempts": 0
+    },
+    "contrast": {
+      "initial": 2,
+      "expansion": 0,
+      "physical": 2,
+      "native_wall": 12.638190136029152,
+      "work": 59234,
+      "work_unknown_attempts": 0
+    },
+    "practical": {
+      "initial": 2,
+      "expansion": 0,
+      "physical": 2,
+      "native_wall": 7.347795023029903,
+      "work": 23556,
+      "work_unknown_attempts": 1
+    },
+    "contrast_practical": {
+      "initial": 1,
+      "expansion": 0,
+      "physical": 1,
+      "native_wall": 5.324454516987316,
+      "work": 24246,
+      "work_unknown_attempts": 0
+    }
+  },
+  "physical_calls_reserved": 6,
+  "native_terminal_ids": 6,
+  "elapsed_s": 45.07563244600897,
+  "pending_native_intent": {
+    ".qualification.checkpoint.json.ninfer-inflight": false,
+    ".qualification.checkpoint.json.basalt-inflight": false
+  },
+  "counts": {
+    "exposed:ordinary": {
+      "owners": 11,
+      "uncertain": 11,
+      "unresolved": 0,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0
+    },
+    "exposed:contrast": {
+      "owners": 11,
+      "uncertain": 11,
+      "unresolved": 0,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0
+    },
+    "exposed:practical": {
+      "owners": 11,
+      "uncertain": 11,
+      "unresolved": 0,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0
+    },
+    "exposed:contrast_practical": {
+      "owners": 11,
+      "uncertain": 11,
+      "unresolved": 0,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0
+    },
+    "exposed:prospective_auto": {
+      "owners": 11,
+      "uncertain": 11,
+      "unresolved": 0,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0
+    }
+  },
+  "originals_preserved": true,
+  "private_attachment": {
+    "bytes": 273664,
+    "sha256": "cf517c24f568fe2efd2bbf0f6035e4f2296f9c475833fc3d9da8642d44964ad1",
+    "manifest_sha256": "394491d8d9e50e50100d7ac102740050a6c71d7eb9aebe4b6ff1efc80fc5ab02",
+    "regular_members": 27
+  },
+  "assessment": "PENDING_CENTRAL_ADJUDICATION_PRE_GUARD_ONLY"
+}
