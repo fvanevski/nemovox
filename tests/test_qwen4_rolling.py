@@ -144,7 +144,7 @@ def test_dflash2_policy_and_rolling_compatible_draft_update(tmp_path):
     assert updated.identity != initial.identity
     assert updated.receipt()["requested_speculative"]["draft_tokens"] == 5
     config.write_text(config.read_text().replace('backend = "dflash2"', 'backend = "mtp"'))
-    with pytest.raises(ValueError, match="dflash2_required"):
+    with pytest.raises(ValueError, match="speculative_profile"):
         Qwen4Snapshot.observe(resource)
 
 def test_readiness_requires_same_registered_and_toml_checkpoint(tmp_path):
@@ -575,3 +575,24 @@ def test_actual_http_readiness_requires_owned_authenticated_binding(monkeypatch,
             ("/v1/messages","POST",None),("/v1/messages","POST","Bearer invalid-nemovox-session-key"),
             ("/v1/chat/completions","POST",None),("/v1/chat/completions","POST","Bearer invalid-nemovox-session-key"),
             ("/v1/models","GET","Bearer "+secret)]
+
+def test_explicit_non_speculative_profile_has_distinct_execution_identity(tmp_path):
+    import tomllib
+    resource, _, _, config = installation(tmp_path)
+    baseline = Qwen4Snapshot.observe(resource)
+    text = config.read_text().replace(
+        'backend = "dflash2"\ndraft_tokens = 7\nproposal_head = "full"\nlength_policy = "adaptive"',
+        'backend = "none"\ndraft_tokens = 0\nlength_policy = "default"')
+    config.write_text(text)
+    candidate = Qwen4Snapshot.observe(resource)
+    assert candidate.identity != baseline.identity
+    assert candidate.binding == baseline.binding
+    private = private_config_text(text, candidate.checkpoint, tmp_path/"private.jsonl", api_key="a"*64)
+    assert tomllib.loads(private)["speculative"] == tomllib.loads(text)["speculative"]
+    with pytest.raises(ValueError, match="changed_during_execution"):
+        baseline.check()
+    for illegal in ("draft_tokens = 3", "draft_tokens = true", 'draft_tokens = 0\nproposal_head = "full"'):
+        config.write_text(text.replace("draft_tokens = 0", illegal))
+        assert not available(resource)
+        with pytest.raises(ValueError, match="speculative_profile"):
+            Qwen4Snapshot.observe(resource)

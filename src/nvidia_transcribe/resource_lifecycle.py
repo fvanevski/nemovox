@@ -204,7 +204,7 @@ class _DeferredTextClient:
 
     def __init__(self, manager: ModelLifecycle, resource: ModelResource, *,
                  timeout_s: float = 180.0, reasoning_effort: str | None = None,
-                 wire_protocol: str = "ninfer_messages") -> None:
+                 wire_protocol: str = "ninfer_messages", recover_verified_errors: bool = False) -> None:
         if wire_protocol != "ninfer_messages" or resource.adapter != "ninfer_qwen4":
             raise ValueError("Unsupported managed text-review wire protocol")
         self.manager = manager
@@ -216,6 +216,9 @@ class _DeferredTextClient:
         self._client = None
         self._guard = None
         self.attempt_journal = None
+        self.verified_errors = []
+        self.recover_verified_errors = recover_verified_errors
+        self._completion_lock = threading.Lock()
         from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
         self.qwen_snapshot = Qwen4Snapshot.observe(resource)
 
@@ -250,6 +253,49 @@ class _DeferredTextClient:
         self.attempt_journal = journal
 
     def complete(self, **kwargs):
+        if not self._completion_lock.acquire(blocking=False):
+            raise ResourceLifecycleError("ninfer_concurrent_native_request")
+        try:
+            return self._complete_with_recovery(**kwargs)
+        finally:
+            self._completion_lock.release()
+
+    def _complete_with_recovery(self, **kwargs):
+        from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
+        try:
+            return self._complete_once(**kwargs)
+        except VerifiedNativeError as exc:
+            observed = {"receipt": exc.receipt, "recovery": "not_attempted"}
+            self.verified_errors.append(observed)
+            if not self.recover_verified_errors or not exc.recovery_eligible:
+                raise
+            try:
+                reserved = self.attempt_journal.reserve_error_recovery(exc.receipt)
+            except (OSError, ValueError, TypeError, KeyError) as failure:
+                raise ResourceLifecycleError("ninfer_error_recovery_reservation_unverified",
+                                             type(failure).__name__) from failure
+            if not reserved:
+                observed["recovery"] = "budget_exhausted"
+                raise
+            observed["recovery"] = "reserved"
+            # The failed native session is poisoned. A new request cannot be
+            # dispatched until normal owned cleanup and fresh admission pass.
+            try:
+                self.close()
+                self.check_execution_identity()
+                response = self._complete_once(recovery_receipt=exc.receipt, **kwargs)
+            except VerifiedNativeError as second:
+                observed["recovery"] = "verified_failure"
+                self.verified_errors.append({"receipt": second.receipt, "recovery": "not_attempted"})
+                raise
+            except BaseException:
+                observed["recovery"] = "failed_or_unverified"
+                raise
+            observed["recovery"] = "response_verified"
+            response["_client_request_diagnostics"]["verified_error_recovery"] = exc.receipt
+            return response
+
+    def _complete_once(self, *, recovery_receipt=None, **kwargs):
         if self.qwen_snapshot is not None:
             if self.attempt_journal is None:
                 raise ResourceLifecycleError("ninfer_job_journal_required")
@@ -275,6 +321,7 @@ class _DeferredTextClient:
                 owned_local_model=True, owner_guard=self._guard,
                 context_limit=self.qwen_snapshot.context_limit,
                 attempt_journal=self.attempt_journal,
+                **({"recovery_receipt": recovery_receipt} if recovery_receipt is not None else {}),
             )
         if self._guard is not None:self._guard()
         response=self._client.complete(**kwargs)
@@ -304,11 +351,13 @@ class _DeferredTextClient:
 def managed_text_client(manager: ModelLifecycle, resource: ModelResource, *,
                         timeout_s: float = 180.0,
                         reasoning_effort: str | None = None,
-                        wire_protocol: str = "ninfer_messages") -> Iterator[_DeferredTextClient]:
+                        wire_protocol: str = "ninfer_messages",
+                        recover_verified_errors: bool = False) -> Iterator[_DeferredTextClient]:
     """Use the owned native Messages lifecycle for bounded reasoning."""
     client = _DeferredTextClient(manager, resource, timeout_s=timeout_s,
                                  reasoning_effort=reasoning_effort,
-                                 wire_protocol=wire_protocol)
+                                 wire_protocol=wire_protocol,
+                                 recover_verified_errors=recover_verified_errors)
     exc_info = (None, None, None)
     try:
         yield client

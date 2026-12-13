@@ -114,3 +114,15 @@ Use the canonical selected review workflow with the default ordinary semantic po
 The #62 Basalt deployment is historical. The [#67 final accepted NInfer route](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263) is the operational control; refresh exact live config, assets and runtime before qualification. Preserve retired unresolved intents, not a dual serving path.
 
 For future candidate qualification use a private registry copy of the actual accepted config, changing only the prospectively authorized binding/settings. For the isolated Qwen4 successor, migrate explicit ninfer_qwen4 registry endpoints from 127.0.0.1:8001/v1 to 127.0.0.1:18082/v1. The operator-managed server TOML is an observed template (its loopback port may be 8001 or 18082), never the launched configuration: the private per-session derivative sets 18082 and a fresh internal key. Do not put API keys in the registry or change the resident LLM/LiteLLM/Hindsight configuration. The new runtime identity intentionally differs from the historical binding; historical unresolved attempt intents remain blocking. Preserve all unrelated supported bindings, visual inheritance, admitted specialist manifest and cooperative lock. Do not modify the deployed registry, services, user outputs or external model installations before separate activation. Keep unresolved intents and ownership journals blocking.
+
+### Explicit non-speculative reliability profile
+
+The operator-managed Qwen4 TOML may explicitly select the upstream-supported
+`[speculative]` profile `backend = "none"`, with `draft_tokens = 0` and
+`length_policy = "default"` optional; omit proposal-head and other draft
+settings. DFlash2 remains the unchanged installed/default profile unless a
+separate measured qualification and operator activation selects otherwise.
+This profile is not a per-request fallback. Its actual TOML bytes participate
+in the runtime identity, so incompatible review evidence is not silently
+reused. Endpoint, model pack, vision, ownership, authentication and admission
+requirements are unchanged.

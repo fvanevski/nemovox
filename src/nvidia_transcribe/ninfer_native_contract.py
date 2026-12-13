@@ -19,6 +19,10 @@ import tempfile
 
 SCHEMA = "ninfer-native-terminal/v1"
 INTENT_SCHEMA = "ninfer-native-intent/v1"
+ERROR_SCHEMA = "ninfer-native-error-terminal/v1"
+RECOVERY_SCHEMA = "ninfer-native-error-recovery/v1"
+GRAMMAR_ERROR = "selected token violates the request grammar"
+ERROR_CODES = ("grammar_rejected", "native_api_error")
 EFFORTS = ("low", "medium", "high", "xhigh")
 STOPS = ("end_turn", "max_tokens", "stop_sequence", "model_context_window_exceeded")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -180,6 +184,8 @@ class NInferAttemptJournal:
         self.pending=root/("."+checkpoint.name+".ninfer-inflight")
         self.terminal=root/("."+checkpoint.name+".ninfer-terminal")
         self.retired_pending=root/("."+checkpoint.name+".basalt-inflight")
+        self.error_prefix="."+checkpoint.name+".ninfer-error-"
+        self.recovery=root/("."+checkpoint.name+".ninfer-recovery")
 
     def check_clear(self):
         for path in (self.retired_pending,self.pending):
@@ -246,3 +252,90 @@ class NInferAttemptJournal:
             sync_parent(self.pending)
         finally:
             tmp.unlink(missing_ok=True)
+
+    def _error_path(self, client_request_id):
+        require(identity(client_request_id), "native_error_client_identity")
+        return self.pending.parent/(self.error_prefix+client_request_id+".json")
+
+    def _pending_intent(self, token):
+        dev, ino, body = token
+        fd = os.open(self.pending, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as handle:
+            st = os.fstat(handle.fileno())
+            require(private_stat(st) and (st.st_dev, st.st_ino) == (dev, ino)
+                    and handle.read(len(body)+1) == body, "native_intent_drift")
+        return json.loads(body)
+
+    @staticmethod
+    def _write_new(path, document):
+        # Exclusive durable receipt: a subsequent success must not erase an
+        # actual failed execution, and a collision cannot authorize recovery.
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(canonical(document)+b"\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+            require(private_stat(os.fstat(handle.fileno())), "unsafe_native_error_receipt")
+        sync_parent(path)
+
+    def finish_error(self, token, receipt):
+        """Settle a correlated failed execution, not an application result.
+
+        Caller must have authenticated the live owner and fresh start/error
+        pair, and persisted the actual wire bytes. An HTTP status alone is
+        never sufficient. Pending remains blocking on an interrupted write.
+        """
+        intent = self._pending_intent(token)
+        keys = ("session_id", "client_request_id", "request_sha256", "max_tokens")
+        require(all(receipt.get(k) == intent[k] for k in keys)
+                and type(receipt.get("max_tokens")) is int
+                and receipt.get("outcome") == "verified_error"
+                and type(receipt.get("http_status")) is int and receipt["http_status"] == 500
+                and receipt.get("error_type") == "api_error"
+                and receipt.get("error_code") in ERROR_CODES
+                and (receipt["error_code"] != "grammar_rejected"
+                     or receipt.get("error_message_sha256") == sha(GRAMMAR_ERROR.encode()))
+                and all(identity(receipt.get(k)) for k in
+                        ("server_instance_id", "http_request_id", "reserved_response_id"))
+                and all(integer(receipt.get(k)) for k in ("native_request_id", "engine_request_id"))
+                and all(hash_identity(receipt.get(k)) for k in
+                        ("response_sha256", "native_start_sha256", "native_log_sha256",
+                         "error_message_sha256", "runtime_identity"))
+                and receipt.get("application_validity_assessed") is False
+                and receipt.get("usage") is None,
+                "native_error_terminal_intent_mismatch")
+        path = self._error_path(intent["client_request_id"])
+        self._write_new(path, {"schema": ERROR_SCHEMA, "intent": intent, "receipt": receipt})
+        # Do not alter the last successful terminal; the error has its own
+        # immutable identity. Recheck exact pending preimage before removal.
+        self._pending_intent(token)
+        self.pending.unlink()
+        sync_parent(self.pending)
+
+    def reserve_error_recovery(self, receipt):
+        """One additional fresh-session attempt per bound checkpoint.
+
+        Reserve before release/reacquisition. A crash or failed recovery
+        consumes the reservation; it is never silently reset on restart.
+        """
+        self.check_clear()
+        require(receipt.get("error_code") == "grammar_rejected", "native_error_not_recoverable")
+        path = self._error_path(receipt.get("client_request_id"))
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as handle:
+            require(private_stat(os.fstat(handle.fileno())), "unsafe_native_error_receipt")
+            raw = handle.read(65537)
+        require(len(raw) <= 65536, "native_error_receipt_size")
+        document = json.loads(raw)
+        require(document.get("schema") == ERROR_SCHEMA and document.get("receipt") == receipt
+                and all(document["intent"].get(k) == receipt.get(k) for k in
+                        ("session_id", "client_request_id", "request_sha256", "max_tokens")),
+                "native_error_recovery_receipt_mismatch")
+        try:
+            self._write_new(self.recovery, {"schema": RECOVERY_SCHEMA,
+                "failed_terminal_sha256": sha(raw), "intent": document["intent"],
+                "runtime_identity": receipt["runtime_identity"]})
+        except FileExistsError:
+            return False
+        self.check_clear()
+        return True

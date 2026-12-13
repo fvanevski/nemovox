@@ -337,7 +337,7 @@ def generate_subtitles(
         return managed_text_client(lifecycle, resource,
             timeout_s=cfg.translation_review.timeout_s,
             reasoning_effort=cfg.translation_review.reasoning_effort,
-            wire_protocol=cfg.translation_review.wire_protocol)
+            wire_protocol=cfg.translation_review.wire_protocol, recover_verified_errors=True)
 
     from nvidia_transcribe.presentation import admit_observations, observe_media, verify_media_source
     from nvidia_transcribe.caption_context import merge_frame_observations

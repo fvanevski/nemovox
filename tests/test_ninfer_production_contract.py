@@ -15,6 +15,7 @@ class Guard:
     session_id="owned-session"
     endpoint=b.ENDPOINT
     _api_key="a"*64
+    runtime_identity="f"*64
     def __init__(self,root):
         self.root=root
         self.failed=False
@@ -77,6 +78,24 @@ def install(tmp_path,monkeypatch,mode):
         if mode=="wrong_usage":result["prompt_tokens"]=501
         if mode=="duplicate_start":append(row("request_start",request=req))
         if mode=="unknown_http":raise OSError("interrupted")
+        if mode.startswith("error_"):
+            req.update(protocol="anthropic_messages",model="chat",stream=False)
+            message = "other native failure" if mode=="error_other" else "selected token violates the request grammar"
+            err=row("request_error", request=copy.deepcopy(req), error={"message":message})
+            body={"type":"error","request_id":req["http_request_id"],"error":{"type":"api_error","message":message}}
+            if mode=="error_id": body["request_id"]="wrong"
+            if mode=="error_message": body["error"]["message"]="different"
+            if mode=="error_epoch": err["server_instance_id"]="wrong"
+            if mode=="error_schema": err["schema_version"]=34
+            if mode=="error_controls": err["request"]["requested_output_tokens"]=cap+1
+            if mode!="error_no_start": append(row("request_start",request=req))
+            if mode!="error_no_terminal": append(err)
+            if mode=="error_duplicate": append(err)
+            if mode=="error_mixed": append(row("request_done",request=req))
+            if mode=="error_malformed": return 500,b"{bad"
+            if mode=="error_wrong_status": return 503,json.dumps(body).encode()
+            if mode=="error_no_terminal": client.cursor.wait_s=0
+            return 500,json.dumps(body).encode()
         done=row("request_done",request=req,generation={"engine_request_id":n},
                  result=result,constraint={"complete":not limit,"terminated":True})
         if mode=="wrong_epoch":done["server_instance_id"]="server-other"
@@ -249,3 +268,145 @@ def test_transport_rejects_unbound_and_caller_supplied_credentials(tmp_path):
     with pytest.raises(ValueError,match="authenticated owned session"):
         b.NInferMessagesTextClient(**args)
     assert not journal.pending.exists()
+
+@pytest.mark.parametrize("mode,code", [("error_matched","grammar_rejected"),("error_other","native_api_error")])
+def test_verified_error_is_distinct_durable_terminal_not_success(tmp_path,monkeypatch,mode,code):
+    client,guard,journal,posts=install(tmp_path,monkeypatch,mode)
+    with pytest.raises(b.VerifiedNativeError) as exc:
+        request(client)
+    receipt=exc.value.receipt
+    assert receipt["error_code"]==code and receipt["usage"] is None
+    assert receipt["application_validity_assessed"] is False
+    assert exc.value.recovery_eligible is (code=="grammar_rejected")
+    assert guard.failed and not journal.pending.exists() and not journal.terminal.exists()
+    errors=list(tmp_path.glob(".*.ninfer-error-*.json"))
+    assert len(errors)==1
+    document=json.loads(errors[0].read_bytes())
+    assert document["receipt"]==receipt
+    assert document["schema"]=="ninfer-native-error-terminal/v1"
+    assert document["intent"]["request_sha256"]==receipt["request_sha256"]
+    assert b.sha((tmp_path/"request-000001"/"failed-response.json").read_bytes())==receipt["response_sha256"]
+    journal.check_clear()
+    with pytest.raises(ResourceLifecycleError):request(client)
+    assert len(posts)==1
+
+@pytest.mark.parametrize("mode",["error_id","error_message","error_epoch","error_schema","error_controls",
+    "error_no_start","error_no_terminal","error_duplicate","error_mixed","error_malformed","error_wrong_status"])
+def test_error_without_exact_fresh_correlation_remains_unknown(tmp_path,monkeypatch,mode):
+    client,guard,journal,posts=install(tmp_path,monkeypatch,mode)
+    with pytest.raises(ResourceLifecycleError) as exc:request(client)
+    assert not isinstance(exc.value,b.VerifiedNativeError)
+    assert guard.failed and journal.pending.exists() and not journal.terminal.exists()
+    assert not list(tmp_path.glob(".*.ninfer-error-*.json"))
+    before=journal.pending.read_bytes()
+    with pytest.raises(ResourceLifecycleError):request(client)
+    assert len(posts)==1 and journal.pending.read_bytes()==before
+
+def test_error_settlement_failure_preserves_pending(tmp_path,monkeypatch):
+    client,guard,journal,posts=install(tmp_path,monkeypatch,"error_matched")
+    def fail(*args): raise OSError("synthetic persistence failure")
+    monkeypatch.setattr(journal,"_write_new",fail)
+    with pytest.raises(ResourceLifecycleError) as exc:request(client)
+    assert not isinstance(exc.value,b.VerifiedNativeError)
+    assert journal.pending.exists() and guard.failed and len(posts)==1
+    assert (tmp_path/"request-000001"/"failed-response.json").is_file()
+
+@pytest.mark.parametrize("mode,posts_expected,success", [
+    ("recover",2,True), ("disabled",1,False), ("repeat_error",2,False),
+    ("unknown_retry",2,False), ("release_failure",1,False), ("same_session",1,False),
+    ("prior_completion",2,False), ("changed_request",1,False)])
+def test_managed_verified_error_recovery_uses_fresh_owned_scope_and_durable_budget(
+        tmp_path,monkeypatch,mode,posts_expected,success):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from nvidia_transcribe.resource_lifecycle import managed_text_client
+    from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
+    snapshot=SimpleNamespace(identity="f"*64,context_limit=262144,
+                             check=lambda **kw: None)
+    monkeypatch.setattr(Qwen4Snapshot,"observe",lambda resource:snapshot)
+    resource=SimpleNamespace(adapter="ninfer_qwen4",endpoint=b.ENDPOINT,model="chat")
+    events=[];posts=[];guards=[];messages=copy.deepcopy(MESSAGES)
+    checkpoint=tmp_path/"review.json"
+    journal=NInferAttemptJournal(checkpoint)
+    class Manager:
+        @contextmanager
+        def endpoint(self,resource,**kwargs):
+            assert kwargs["qwen_snapshot"] is snapshot
+            n=len(guards)
+            root=tmp_path/f"session-{n}"
+            root.mkdir(mode=0o700)
+            guard=Guard(root);guard.session_id="session-0" if mode=="same_session" else f"session-{n}"
+            guards.append(guard)
+            log=root/"requests-private.jsonl"
+            log.write_text("".join(json.dumps(row(e))+"\n" for e in ("startup_config","server_start")))
+            log.chmod(0o600)
+            events.append(("start",n))
+            try: yield guard
+            finally:
+                events.append(("release",n))
+                if n==0 and mode=="release_failure":
+                    raise ResourceLifecycleError("selected_release_unverified")
+                if n==0 and mode=="changed_request":
+                    messages[0]["content"]="changed during release"
+    def send(http,method,path,**kw):
+        raw=kw["content"];body=json.loads(raw);n=len(posts)
+        posts.append(raw)
+        assert journal.pending.exists()
+        assert json.loads(journal.pending.read_bytes())["request_sha256"]==b.sha(raw)
+        if n==1 and mode=="unknown_retry":raise OSError("ambiguous dispatch")
+        if len(guards)>1:
+            assert journal.recovery.exists() and events[:3]==[("start",0),("release",0),("start",1)]
+        req={"request_id":n+1,"engine_request_id":n+2,"response_id":f"msg_{n}",
+            "http_request_id":f"req_{n}","requested_output_tokens":body["max_tokens"],
+            "requested_output_tokens_source":"client","thinking_budget":1024,
+            "requested_reasoning_effort":"xhigh","enable_thinking":True,"sampling":{"temperature":0.0},
+            "protocol":"anthropic_messages","stream":False,"model":"chat"}
+        failed=(n==0 or mode=="repeat_error") and mode!="prior_completion" or (mode=="prior_completion" and n==1)
+        if failed:
+            message="selected token violates the request grammar"
+            end=row("request_error",request=req,error={"message":message})
+            status,reply=500,{"type":"error","request_id":req["http_request_id"],
+                                "error":{"type":"api_error","message":message}}
+        else:
+            limited=mode=="prior_completion"
+            count=body["max_tokens"] if limited else 1100
+            end=row("request_done",request=req,generation={"engine_request_id":req["engine_request_id"]},
+                result={"thinking_budget":1024,"prompt_tokens":500,"prefix_cache_hit_tokens":300,
+                    "completion_tokens":count,"computed_prefill_tokens":200,
+                    "model_thinking_tokens":1024,"thinking_control_tokens":23,
+                    "thinking_control_applied":True,"finish_reason":"output_limit" if limited else "stop_token"},
+                constraint={"complete":not limited,"terminated":True})
+            status,reply=200,{"type":"message","role":"assistant","model":"chat","id":req["response_id"],
+                "stop_reason":"max_tokens" if limited else "end_turn","content":[{"type":"text","text":"{}"}],
+                "usage":{"input_tokens":200,"cache_read_input_tokens":300,"output_tokens":count,
+                    "output_tokens_details":{"thinking_tokens":1047}}}
+        with (guards[-1].root/"requests-private.jsonl").open("a") as log:
+            for x in (row("request_start",request=req),end):log.write(json.dumps(x)+"\n")
+        return status,json.dumps(reply).encode()
+    monkeypatch.setattr(b,"read_response",send)
+    manager=Manager()
+    def execute():
+        with managed_text_client(manager,resource,recover_verified_errors=mode!="disabled") as client:
+            client.bind_native_attempt_journal(checkpoint)
+            reply=client.complete(messages=messages,max_tokens=8192,thinking_budget=1024,
+                reasoning_effort="xhigh",response_format=FORMAT,
+                retry_max_tokens=16384 if mode=="prior_completion" else None)
+            assert len(client.verified_errors)==1
+            assert client.verified_errors[0]["recovery"]=="response_verified"
+            return reply
+    if success:
+        reply=execute()
+        diag=reply["_client_request_diagnostics"]
+        failed=diag["verified_error_recovery"]
+        assert failed["request_sha256"]==diag["completion_attempts"][0]["request_sha256"]
+        assert failed["session_id"]!=diag["completion_attempts"][0]["session_id"]
+        assert posts[0]==posts[1] and not journal.pending.exists()
+        assert journal.terminal.exists() and journal.recovery.exists()
+    else:
+        with pytest.raises(ResourceLifecycleError):execute()
+    assert len(posts)==posts_expected
+    assert bool(journal.recovery.exists())==(mode not in ("disabled","prior_completion"))
+    assert journal.pending.exists()==(mode=="unknown_retry")
+    assert len(list(tmp_path.glob(".*.ninfer-error-*.json")))==(2 if mode=="repeat_error" else 1)
+    if mode=="prior_completion":
+        assert json.loads(journal.terminal.read_bytes())["receipt"]["stop_reason"]=="max_tokens"
