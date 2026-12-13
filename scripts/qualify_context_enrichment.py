@@ -47,6 +47,8 @@ MAX_BATCHES_PER_JOB = 8
 MAX_ROWS = 2000
 MAX_JSON = 64 * 1024 * 1024
 RENDER = SubtitleConfig(ass_layout="standard")
+RENDER_DOCUMENT = json.loads(json.dumps(asdict(RENDER)))
+ORDER = [["ordinary", "enriched"], ["enriched", "ordinary"], ["ordinary", "enriched"]]
 AUTH = {"health": 200, "models_authenticated": 200,
         **{k: {p: 401 for p in ("/v1/models", "/v1/messages", "/v1/chat/completions")}
            for k in ("missing_credentials", "wrong_credentials")}}
@@ -114,8 +116,9 @@ def read_inventory(path, sha):
             p = Path(item[name])
             require(p.is_file() and not p.is_symlink() and p.stat().st_size <= MAX_JSON,
                     "missing_or_oversize_retained_input")
-        for name in ("lineage_evidence", "exposure_evidence"):
-            require(sha_file(item[name]) == item[name+"_sha256"], "inventory_provenance_drift")
+        for name in ("lineage_evidence", "exposure_evidence", "job_record"):
+            if name in item:
+                require(sha_file(item[name]) == item[name+"_sha256"], "inventory_provenance_drift")
     return doc
 
 
@@ -420,17 +423,20 @@ def prepare(args):
                 directory = private_dir(root/("batch-%03d" % scanned))
                 preflight_case(contract, cfg, item, bundle, directory)
                 cases.append({**case, "mt_sha256": mt, "config": asdict(cfg),
-                              "preflight": "canonical_same_response_and_zero_call_pass"})
+                              "preflight": "canonical_same_response_and_zero_call_pass",
+                              "preflight_directory": directory.name,
+                              "preflight_checkpoint_sha256": {arm: sha_file(directory/(arm+".json"))
+                                  for arm in ("ordinary", "enriched")}})
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 rejected.append({"batch_key": batch, "contract_sha256": item["contract_sha256"],
                                  "reason": type(exc).__name__, "detail": str(exc)[:160]})
     chosen = select_cases(cases)
     plan = {"schema": SCHEMA, "source": source, "inventory_sha256": args.inventory_sha256,
-            "policy": POLICY, "limits": LIMITS, "render": asdict(RENDER), "scanned_batches": scanned,
+            "policy": POLICY, "limits": LIMITS, "render": RENDER_DOCUMENT, "scanned_batches": scanned,
             "eligible": cases, "rejections": rejected, "selected": chosen,
             "scope": "isolated_retained_batch_not_full_recording_integrated_quality",
             "assessment": "all affected owners blind Central source-relative assessment; protected owners are structural nonnominations, not certified adequate",
-            "order": [["ordinary", "enriched"], ["enriched", "ordinary"], ["ordinary", "enriched"]]}
+            "order": ORDER}
     if not chosen:
         plan["status"] = "DEFER_NO_DISCRIMINATING_INPUT"
     else:
@@ -557,7 +563,7 @@ def run(args):
     plan = stable_read(args.plan, args.plan_sha256)
     require(plan["schema"] == SCHEMA and plan["source"]["commit"] == args.commit
             and plan["status"] == "PREFLIGHT_QUALIFIED" and plan["limits"] == LIMITS
-            and plan["policy"] == POLICY and plan["render"] == asdict(RENDER)
+            and plan["policy"] == POLICY and plan["render"] == RENDER_DOCUMENT and plan["order"] == ORDER
             and plan["selected"] == select_cases(plan["eligible"])
             and len(plan["selected"]) == 3, "frozen_preflight_not_admitted")
     inventory = read_inventory(args.inventory, plan["inventory_sha256"])
@@ -571,8 +577,9 @@ def run(args):
     results, blind, unblind = [], {}, {}
     loaded = {}
     started = time.monotonic()
+    work = []
     try:
-        for i, case in enumerate(plan["selected"]):
+        for case in plan["selected"]:
             item = next(x for x in inventory["inputs"] if x["contract_sha256"] == case["contract_sha256"])
             if item["contract_sha256"] not in loaded:
                 loaded[item["contract_sha256"]] = load_item(item)
@@ -584,6 +591,12 @@ def run(args):
                     and bundle[0]["admission"]["status"] == "admitted"
                     and all(bundle[0]["admission"][k] == v for k, v in case["admission"].items()
                             if k != "context_limit"), "frozen_case_drift")
+            work.append((item, contract, cfg, bundle))
+        require(len(work) == 3 and time.monotonic()-started < LIMITS["wall_s"], "all_cases_not_admitted")
+        write_new(root/"all-inputs-admitted.json", {"cases": [b[0] for _, _, _, b in work],
+                   "plan_sha256": args.plan_sha256})
+        for i, (item, contract, cfg, bundle) in enumerate(work):
+            case = plan["selected"][i]
             directory = private_dir(root/("pair-%02d" % (i+1)))
             write_new(directory/"admission.json", bundle[0])
             write_new(directory/"proposal-visible.json", {"messages": bundle[1]["messages"],
@@ -605,6 +618,10 @@ def run(args):
                 {k: r[k] for k in ("id", "speaker", "interval", "source")}
                 for r in RecordingContext(contract["utterances"], "bilingual", cfg.context_max_bytes).rows
                 if r["id"] in exposed],
+                "common_source_observations": [{k: tr._entry(r, j)[k] for k in ("utterance_id",
+                    "source_quality_status", "source_caption_evidence", "source_semantic_resolution",
+                    "accepted_source_context", "unresolved_source_evidence")}
+                    for j, r in enumerate(contract["utterances"]) if connected_units.uid(r) in exposed],
                 "allocations": {label: [{"owner": d["owner"], "allocation": [
                     {k: a[k] for k in ("id", "source_text", "speaker_id", "source_start", "source_end",
                                        "primary", "proposal", "selected")} for a in d["allocation"]]}
@@ -613,6 +630,7 @@ def run(args):
         ordinary = {k: sum(r["costs"]["ordinary"][k] for r in results) for k in ("work_tokens", "native_wall_s")}
         enriched = {k: sum(r["costs"]["enriched"][k] for r in results) for k in ordinary}
         require(all(v > 0 for v in ordinary.values()), "invalid_cost_denominator")
+        require(time.monotonic()-started <= LIMITS["wall_s"], "measured_campaign_ceiling")
         ratios = {k: enriched[k]/ordinary[k] for k in ordinary}
         write_new(root/"result.json", {"status": "COMPLETE_FOR_CENTRAL_REVIEW", "pairs": results,
             "cost_ratios": ratios, "cost_screen": ratios["work_tokens"] <= 1.30 and ratios["native_wall_s"] <= 1.50,

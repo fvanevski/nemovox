@@ -13,7 +13,7 @@ from scripts.qualify_context_enrichment import (
 from test_recording_review import Model, config, row, structured_term, run
 
 
-def fixture(tmp_path):
+def fixture(tmp_path, *, provider=False):
     # Real canonical request/receipt, synthetic semantic inputs. The remote
     # cited row is deliberately omitted from the ordinary bounded table.
     rows = [row(i, "甲"*70, "English "*15) for i in range(7)]
@@ -22,15 +22,23 @@ def fixture(tmp_path):
     rows[0] = row(0, "王走了。" + "甲"*150, "The king left. " + "word "*20)
     target = [rows[3]["id"], rows[4]["id"]]
     cfg = config(context_max_bytes=1800, context_utterances_before=0,
-                 context_utterances_after=0, batch_size=2, max_evidence_requests_per_batch=0)
+                 context_utterances_after=0, batch_size=2, max_evidence_requests_per_batch=3 if provider else 0)
     def propose(t, p):
         if t["utterance_id"] == target[0]:
             return {"corrected_text": "The King arrived.",
                     "discourse_terms": [structured_term("王", "King", rows[0]["id"])]}
         return {"corrected_text": "Please leave."}
     path = tmp_path/"retained.json"
+    class Provider:
+        identity = {"fixture": True}
+        telemetry = {}
+        def caption_context(self, *args):
+            return {"video_status": "no_video"}
+        def collect(self, *args):
+            raise AssertionError("unexpected acquisition")
     selected, report = run(rows, Model(propose), cfg=cfg, checkpoint_path=path,
-                           target_utterance_ids=set(target))
+                           target_utterance_ids=set(target),
+                           evidence_provider=Provider() if provider else None)
     assert report["status"] == "completed", report["errors"]
     # Non-targets are independently bound primary units.
     connected_units.bind_selected_units(selected, connected_units.groups(selected),
@@ -121,3 +129,39 @@ def test_selection_requires_three_disjoint_batches_two_families_and_protected():
     assert select_cases([a,b,case("a","3",False)]) == []
     assert select_cases([case("a","1",False),b,c]) == []
     assert select_cases([a,case("a","1",False),c]) == []
+
+
+def test_retained_non_acquiring_provider_and_atomic_scope(tmp_path):
+    rows, cfg, item, contract, bundle = fixture(tmp_path, provider=True)
+    out = tmp_path/"provider-preflight"
+    out.mkdir(mode=0o700)
+    preflight_case(contract, cfg, item, bundle, out)
+    # A complete atomic keyed allocation must remain one owner.
+    from nvidia_transcribe.review_execution import keyed_schema, comparison_ownership
+    from nvidia_transcribe.semantic_context import text_digest
+    case, _, _, _, control, _ = bundle
+    atomic = deepcopy(control)
+    payload = json.loads(atomic["messages"][-1]["content"])
+    members = case["targets"]
+    owner = "passage:" + text_digest(json.dumps(members))
+    aliases, schema = keyed_schema([owner])
+    constituents = [r for block in payload["ordered_passage"] for r in block["constituents"]]
+    payload["ordered_passage"] = [{"key": next(iter(aliases)), "atomic": True,
+                                   "constituents": constituents}]
+    atomic["response_format"]["schema"] = schema
+    atomic["messages"][-1]["content"] = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    effective, receipt = enrich(atomic, rows, {owner: [rows[0]["id"]]},
+        max_bytes=cfg.context_max_bytes, context_limit=262144)
+    assert receipt["status"] == "admitted"
+    assert comparison_ownership(json.loads(effective["messages"][-1]["content"]), schema)[2] == {owner: members}
+
+
+def test_tampered_retained_snapshot_or_response_is_not_dispatched(tmp_path):
+    _, cfg, item, contract, bundle = fixture(tmp_path)
+    case, proposal, comparison, snapshot, control, treatment = bundle
+    bad = deepcopy(proposal)
+    bad["messages"][0]["content"] += "changed"
+    out = tmp_path/"tampered"
+    out.mkdir(mode=0o700)
+    with pytest.raises(ValueError, match="reconstruction_or_execution"):
+        preflight_case(contract, cfg, item, (case, bad, comparison, snapshot, control, treatment), out)
