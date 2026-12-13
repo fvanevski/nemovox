@@ -37,6 +37,7 @@ from starlette.datastructures import Headers, URL
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.formparsers import MultiPartException
 
+from nvidia_transcribe.adaptive_admission import override_args, requested
 from nvidia_transcribe.media import MediaInspectionError, inspect_audio_streams
 from nvidia_transcribe.contract import normalize_language_code
 from nvidia_transcribe.translation import is_english_source_to_english
@@ -265,8 +266,8 @@ class RenderOptions(BaseModel):
     target_cps: float = Field(default=18.0, ge=8, le=40)
     ass_margin_v: int = Field(default=150, ge=0, le=540)
     ass_opaque_box: bool = False
-    schedule_aware_dwell: bool = False
-    constituent_srt_lines: bool = False
+    schedule_aware_dwell: bool | None = None
+    constituent_srt_lines: bool | None = None
 
     @model_validator(mode="after")
     def validate_render(self):
@@ -280,8 +281,8 @@ class RenderOptions(BaseModel):
                 "--target-cps", str(self.target_cps), "--ass-margin-v", str(self.ass_margin_v),
                 "--ass-layout", self.ass_layout, "--ass-max-lanes", str(self.ass_max_lanes),
                 *(["--ass-opaque-box"] if self.ass_opaque_box else []),
-                *(["--schedule-aware-dwell"] if self.schedule_aware_dwell else []),
-                *(["--constituent-srt-lines"] if self.constituent_srt_lines else [])]
+                *override_args("--schedule-aware-dwell", self.schedule_aware_dwell),
+                *override_args("--constituent-srt-lines", self.constituent_srt_lines)]
 
 
 class OfflineRenderOptions(RenderOptions):
@@ -303,7 +304,7 @@ class Options(RenderOptions):
             semantic.validate_route(translator=self.translator, review_profile=self.translation_review,
                                     context_mode=self.review_context,
                                     same_language=is_english_source_to_english(self.source_language, self.target_language))
-            if semantic.primary_pressure_conditioning and (not self.schedule_aware_dwell or not {"srt","ass"}<=set(self.formats)):
+            if semantic.primary_pressure_conditioning and (not requested(self.schedule_aware_dwell) or not {"srt","ass"}<=set(self.formats)):
                 raise ValueError("Primary pressure conditioning requires schedule-aware dwell and both formats")
             self.semantic_processing = semantic.as_dict()
         return self
@@ -1439,14 +1440,16 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             ass_cues = sorted(unique.values(), key=lambda r:r["start"])
         if srt_path is None and ass_cues is not None:
             return {"kind": "subtitles", "cues": ass_cues, "ass_cues": ass_cues,
-                    "presentation": presentation, "display_stats": meta.get("subtitles")}
+                    "presentation": presentation, "display_stats": meta.get("subtitles"),
+                    "adaptive_admission": meta.get("adaptive_admission")}
         if srt_path is not None:
             try:
                 text = read_owned(root, str(srt_path.relative_to(root))).decode("utf-8")
             except (ValueError, OSError) as exc:
                 raise HTTPException(422, "Invalid or unsafe subtitle preview.") from exc
             return {"kind": "subtitles", "cues": _srt_cues(text),
-                    "ass_cues": ass_cues, "presentation": presentation, "display_stats": meta.get("subtitles")}
+                    "ass_cues": ass_cues, "presentation": presentation, "display_stats": meta.get("subtitles"),
+                    "adaptive_admission": meta.get("adaptive_admission")}
         try:
             relative = "output/translated.contract.json"
             if not owned_path(root, relative).is_file():

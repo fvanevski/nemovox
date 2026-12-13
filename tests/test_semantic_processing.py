@@ -260,3 +260,41 @@ def test_missing_owner_and_invalid_foreign_citation_does_not_recover(tmp_path):
     with pytest.raises(ValueError, match="Invalid source citation"):
         interpret_batch(client, progress, state, v, settings(), executed=attempts)
     assert len(client.calls) == len(attempts) == 1
+
+
+def test_caption_override_is_report_only_and_roundtrips():
+    from nvidia_transcribe.caption_gap_advisory import project
+    auto = SemanticProcessingConfig()
+    off = SemanticProcessingConfig(advisory_gap_nomination=False)
+    assert not auto.active and not off.active
+    assert "advisory_gap_nomination" not in auto.as_dict()
+    assert off.as_dict()["advisory_gap_nomination"] is False
+    assert SemanticProcessingConfig.from_mapping(off.as_dict()) == off
+    for cfg in (auto, off):
+        cfg.validate_route(translator="none", review_profile="off", native=False)
+    with pytest.raises(ValueError, match="active specialist"):
+        SemanticProcessingConfig(advisory_gap_nomination=True).validate_route(
+            translator="none", review_profile="off", native=False)
+    # No receipt means no opportunity, not an instruction to acquire one.
+    for receipts in ([], [{"status":"unavailable"}, {"status":"observed","kind":"acoustic"}]):
+        summary, candidates = project([], receipts, None)
+        assert summary["state"] == "no_observed_visual_receipts" and candidates is None
+        summary, candidates = project([], receipts, False)
+        assert summary["state"] == "disabled" and candidates is None
+    summary, candidates = project([], [], True)
+    assert summary["mode"] == "request" and candidates == []
+
+
+def test_unqualified_measured_pressure_is_not_an_automatic_semantic_route():
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    import pytest
+
+    assert SemanticProcessingConfig().primary_pressure_conditioning is False
+    assert SemanticProcessingConfig(staged_selection=True,
+        comparison_context="practical").primary_pressure_conditioning is False
+    explicit=SemanticProcessingConfig(staged_selection=True,
+        comparison_context="practical",primary_pressure_conditioning=True)
+    assert explicit.primary_pressure_conditioning is True
+    with pytest.raises(ValueError,match="primary_pressure_conditioning must be boolean"):
+        SemanticProcessingConfig(staged_selection=True,
+            comparison_context="practical",primary_pressure_conditioning=None)

@@ -789,6 +789,10 @@ def test_preview_and_artifacts_follow_latest_render_not_stale_files(client, form
     assert preview.status_code == 200, preview.text
     payload = preview.json()
     assert payload["cues"] == [{"start":1.0,"end":3.0,"text":"Hello."}]
+    assert payload["adaptive_admission"] == current["adaptive_admission"]
+    assert payload["adaptive_admission"]["constituent_srt_lines"]["applied"] == 0
+    assert payload["adaptive_admission"]["schedule_aware_dwell"]["state"] == (
+        "no_guarded_gain" if "ass" in formats else "requires_both_formats")
     if "ass" in formats:
         assert payload["ass_cues"] == [{"start":1.0,"end":3.0,"text":"Hello.",
                                         "utterance_id":"one","lane":0}]
@@ -1295,8 +1299,9 @@ def test_scope80_independent_gap_and_pressure_config():
     with pytest.raises(ValueError):
         SemanticProcessingConfig.from_mapping({"evidence_projection":"compact"})
     sem={"staged_selection":True,"comparison_context":"practical","primary_pressure_conditioning":True}
+    assert Options(source_language="zh",semantic_processing=sem).semantic_processing["primary_pressure_conditioning"] is True
     with pytest.raises(ValueError):
-        Options(source_language="zh",semantic_processing=sem)
+        Options(source_language="zh",semantic_processing=sem,schedule_aware_dwell=False)
     with pytest.raises(ValueError):
         Options(source_language="zh",semantic_processing=sem,schedule_aware_dwell=True,formats=["srt"])
     opts=Options(source_language="zh",semantic_processing=sem,schedule_aware_dwell=True)

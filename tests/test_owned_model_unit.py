@@ -126,3 +126,37 @@ def test_selected_release_waits_only_for_verified_natural_drain(tmp_path, monkey
     elif case in {"busy", "inspection_error", "inspection_unavailable"}:
         assert len(probes) > 1
         assert clock[0] == pytest.approx(3.0)
+
+
+@pytest.mark.parametrize("schema,port,expected", [
+    ("nemovox-selected-unit/v1",None,8001),
+    ("nemovox-selected-unit/v2",18082,18082),
+    ("nemovox-selected-unit/v2",8001,None),
+    ("nemovox-selected-unit/v2",None,None),
+    ("nemovox-selected-unit/v1",18082,None),
+])
+def test_orphan_recovery_never_retargets_historical_endpoint(tmp_path,monkeypatch,schema,port,expected):
+    import json
+    from pathlib import Path
+    from nvidia_transcribe import selected_gpu
+    name="nemovox-qwen4-"+"a"*32+".service"
+    path=tmp_path/"journal.json"
+    doc={"schema":schema,"unit":name,"description":"Nemovox owned "+name,
+         "argv":["engine","--config","private.toml"],"cwd":str(tmp_path),
+         "group":"/owned/"+name,"invocation":"b"*32,"owner_pid":123,
+         "owner_start":"100","boot_id":Path("/proc/sys/kernel/random/boot_id").read_text().strip()}
+    if port is not None:doc["port"]=port
+    path.write_text(json.dumps(doc))
+    path.chmod(0o600)
+    monkeypatch.setattr(units,"process_start",lambda _:None)
+    calls=[]
+    monkeypatch.setattr(units.OwnedUnit,"release",lambda self,port=None:calls.append(port))
+    monkeypatch.setattr(selected_gpu,"sample",lambda group:{"owned_pids":[]})
+    monkeypatch.setattr(selected_gpu,"released_sample",lambda group,pids:None)
+    if expected is None:
+        with pytest.raises(ValueError,match="selected_journal_port"):
+            units.recover_selected(path)
+        assert not calls and path.exists()
+    else:
+        assert units.recover_selected(path)
+        assert calls==[expected] and not path.exists()

@@ -363,6 +363,9 @@ Auto ASS shares bounded CPU picture sampling with review (observe_media max_samp
 |---|---|---|
 | --max-chars | 42 | Line fit |
 | --max-lines | 2 | Line count |
+| --target-cps | 18 | Reading-speed preference, not a semantic cap |
+| --schedule-aware-dwell / --no-schedule-aware-dwell | automatic | #86 candidate guarded dual-format allocation; advanced request/off |
+| --constituent-srt-lines / --no-constituent-srt-lines | automatic | #86 candidate guarded English SRT line breaks; advanced request/off |
 | --min-display | 1.2 s | Minimum reading dwell |
 | --max-display | 6.5 s | Per-cue dwell cap |
 | --overlap-threshold | 0.4 s | Overlap scheduling threshold |
@@ -376,7 +379,7 @@ Auto ASS shares bounded CPU picture sampling with review (observe_media max_samp
 | --overwrite-sidecar | false | Explicit overwrite permission |
 | --validation-overlay | unset | Explicit admitted viewing timing/polish overlay |
 
-Python-only SubtitleConfig fields in addition: target_cps=18.0, play_res=(1920,1080), font_name=DejaVu Sans, font_size=52, margin_h=54, margin_v=42, outline=2.5, shadow=1.2, speaker_prefixes_in_srt_overlap=false. These are development controls usable in deterministic rendering evaluation, not new CLI/Studio options. Exact delivery bytes depend on actual font/libass environment.
+Python-only SubtitleConfig fields in addition: play_res=(1920,1080), font_name=DejaVu Sans, font_size=52, margin_h=54, margin_v=42, outline=2.5, shadow=1.2, speaker_prefixes_in_srt_overlap=false. These are development controls usable in deterministic rendering evaluation, not new CLI/Studio options. Exact delivery bytes depend on actual font/libass environment.
 
 ### 8.3 Artifacts and resume authority
 
@@ -429,6 +432,8 @@ React/Vite -> local FastAPI -> one CLI-owned task execution. Source kinds path/u
 Options: source_language, target_language=en, audio_stream=0, translator=specialist, translation_review=balanced for specialist else off, semantic_processing=null, style=natural, glossary=null, ass_layout=auto, ass_max_lanes=3 (2 or 3), formats=[srt,ass]. Translation task uses internal SRT; exports independently selected. ExportPlan fields destination, artifacts, save_remote_media=false. Artifact kinds source_transcript, recording_contract, refined_contract, translated_contract, raw_source_transcript, refined_source_transcript, final_english, subtitle_metadata, presentation_observations, srt, ass. Not all CLI or host settings are browser options. Source/evidence ordinary defaults inherited from child CLI.
 
 One Uvicorn worker, ThreadPoolExecutor(max_workers=1), atomic file-backed state, subprocess progress, bounded logs and cancellable process group. Availability status is not inference or quality proof. Exports are collision-safe/idempotent copies with independent per-artifact receipts; preserve internal results if export fails. See [Studio architecture](gui/ARCHITECTURE.md), [outputs](gui/STUDIO_OUTPUTS.md) and [frontend](../web/README.md).
+
+The [adaptive admission inventory](ADAPTIVE_MECHANISM_SELECTION.md) maps all current controls to the #86 proposed operator/automatic policies and evidence boundaries. The A-slice implementation changes only the qualified M7/M13/M14 default admission and diagnostics; other model-mediated controls retain their existing defaults and dependencies. Candidate defaults are not deployed authority.
 
 ### 9.3 Environment and host files
 

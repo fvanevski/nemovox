@@ -2772,17 +2772,27 @@ def test_independent_caption_gap_report_and_zero_call_toggle(tmp_path,monkeypatc
                                         "reason":"Inspect the object context.","focus":"scene"}
         return result
     cp=tmp_path/"review.json"
-    ordinary,report=run(rows,Model(propose),evidence_provider=provider,checkpoint_path=cp)
+    # Explicit off is the frozen ordinary control; omitted override is now
+    # automatic. The inference and retained checkpoint must be identical.
+    off=config(semantic_processing=SemanticProcessingConfig(advisory_gap_nomination=False))
+    ordinary,report=run(rows,Model(propose),cfg=off,evidence_provider=provider,checkpoint_path=cp)
     assert report["status"]=="completed"
     assert len(vision.calls)==1 and len(report["supplementary_evidence"])==1
     assert "advisory_gap_candidates" not in report
+    assert report["advisory_gap_admission"]["state"]=="disabled"
     original_checkpoint=cp.read_bytes()
     replay_provider=visual_fixture(tmp_path,monkeypatch,rows,FixtureVision(error=AssertionError("new vision")))
     client=Model(lambda *a:pytest.fail("M7 changed inference"))
-    cfg=config(semantic_processing=SemanticProcessingConfig(advisory_gap_nomination=True))
-    selected,new=run(rows,client,cfg=cfg,evidence_provider=replay_provider,checkpoint_path=cp)
+    selected,new=run(rows,client,evidence_provider=replay_provider,checkpoint_path=cp)
     assert selected==ordinary and not client.calls and cp.read_bytes()==original_checkpoint
     assert len(new["advisory_gap_candidates"])==expected
+    assert new["advisory_gap_admission"]=={"policy_version":1,"mode":"auto",
+        "state":"advisory_available" if expected else "no_qualifying_point","candidates":expected}
+    # An explicit request is still guarded and changes no inference identity.
+    cfg=config(semantic_processing=SemanticProcessingConfig(advisory_gap_nomination=True))
+    again,requested_report=run(rows,client,cfg=cfg,evidence_provider=replay_provider,checkpoint_path=cp)
+    assert again==ordinary and not client.calls and cp.read_bytes()==original_checkpoint
+    assert requested_report["advisory_gap_candidates"]==new["advisory_gap_candidates"]
     assert new["supplementary_evidence"]==report["supplementary_evidence"]
     assert all(g["speech_status"]=="unverified" and not g["canonical_source_changed"]
                for g in new["advisory_gap_candidates"])
@@ -2792,6 +2802,14 @@ def test_independent_caption_gap_report_and_zero_call_toggle(tmp_path,monkeypatc
     monkeypatch.setattr(moss_recording,"validate_moss_contract",lambda *a,**kw: None)
     page=studio_review.review_page(contract,json.loads(original_checkpoint),offset=0,limit=10)
     assert page["advisory_gap_candidates"]==new["advisory_gap_candidates"]
+    abstained=deepcopy(contract)
+    rev=abstained["translation_review"]
+    rev["semantic_processing"].pop("advisory_gap_nomination")
+    rev.pop("advisory_gap_candidates")
+    rev["supplementary_evidence"]=[]
+    rev["advisory_gap_admission"]={"policy_version":1,"mode":"auto","state":"no_observed_visual_receipts"}
+    with pytest.raises(ValueError,match="evidence inventory mismatch"):
+        studio_review.review_page(abstained,json.loads(original_checkpoint),offset=0,limit=10)
     if expected:
         from nvidia_transcribe.review_execution import visual_digest
         receipt=new["supplementary_evidence"][0]

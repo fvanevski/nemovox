@@ -13,6 +13,8 @@ MESSAGES=[{"role":"user","content":"synthetic"}]
 
 class Guard:
     session_id="owned-session"
+    endpoint=b.ENDPOINT
+    _api_key="a"*64
     def __init__(self,root):
         self.root=root
         self.failed=False
@@ -41,10 +43,12 @@ def install(tmp_path,monkeypatch,mode):
     posts=[]
     def send(http,method,path,**kwargs):
         assert method=="POST" and path=="/v1/messages"
+        assert kwargs["headers"]["Authorization"]=="Bearer "+guard._api_key
         raw=kwargs["content"]
         body=json.loads(raw)
         intent=json.loads(journal.pending.read_text())
         assert intent["request_sha256"]==b.sha(raw)
+        assert guard._api_key.encode() not in raw and guard._api_key not in repr(intent)
         posts.append(body)
         n=len(posts)
         cap=body["max_tokens"]
@@ -132,7 +136,7 @@ def test_unknown_terminal_retains_original_intent_and_never_replays(tmp_path,mon
 
 def test_owned_binding_and_application_answer_reserve(tmp_path):
     journal=NInferAttemptJournal(tmp_path/"review.checkpoint.json")
-    for url in ("http://localhost:8001/v1","http://127.0.0.1:18081/v1"):
+    for url in ("http://localhost:18082/v1","http://127.0.0.1:18081/v1","http://127.0.0.1:8001/v1"):
         with pytest.raises(ValueError):
             b.NInferMessagesTextClient(base_url=url,model="chat",owner_guard=Guard(tmp_path),
                                        context_limit=262144,attempt_journal=journal)
@@ -228,3 +232,20 @@ def test_verified_length_retry_stays_bounded(tmp_path,monkeypatch,mode,expected_
         assert attempts[-1]["retry_suppressed_reason"]==suppressed
     assert not guard.failed and not journal.pending.exists()
     assert json.loads(journal.terminal.read_text())["receipt"]["stop_reason"]=="max_tokens"
+
+
+def test_transport_rejects_unbound_and_caller_supplied_credentials(tmp_path):
+    journal=NInferAttemptJournal(tmp_path/"checkpoint.json")
+    guard=Guard(tmp_path)
+    args=dict(base_url=b.ENDPOINT,model="chat",owner_guard=guard,
+              context_limit=262144,attempt_journal=journal)
+    with pytest.raises(ValueError):
+        b.NInferMessagesTextClient(**args,api_key=guard._api_key)
+    guard._api_key=None
+    with pytest.raises(ValueError,match="authenticated owned session"):
+        b.NInferMessagesTextClient(**args)
+    guard._api_key="b"*64
+    guard.endpoint="http://127.0.0.1:8001/v1"
+    with pytest.raises(ValueError,match="authenticated owned session"):
+        b.NInferMessagesTextClient(**args)
+    assert not journal.pending.exists()

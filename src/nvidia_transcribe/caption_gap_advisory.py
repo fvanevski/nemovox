@@ -7,6 +7,7 @@ to change an occurrence. No provider, model or renderer is invoked here.
 import math
 import re
 
+from nvidia_transcribe.adaptive_admission import decision, requested
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest
 
@@ -84,14 +85,38 @@ def gap_advisories(rows,receipts):
     return result
 
 
+def project(rows, receipts, override):
+    """Evaluate only already admitted visual evidence; never request more."""
+    if not requested(override):
+        return decision(override, "disabled"), None
+    if override is None and not any(_observed(obs) for obs in receipts):
+        return decision(override, "no_observed_visual_receipts"), None
+    candidates = gap_advisories(rows, receipts)
+    return decision(override, "advisory_available" if candidates else "no_qualifying_point",
+                    candidates=len(candidates)), candidates
+
+
 def validate_report(rows, report):
     """Validate the derived advisory against final row-bound receipts."""
-    if not (report.get("semantic_processing") or {}).get("advisory_gap_nomination"):
-        if "advisory_gap_candidates" in report:
-            raise ValueError("Unexpected disabled advisory gap projection")
+    effective = (report.get("semantic_processing") or {}).get("advisory_gap_nomination")
+    admission = report.get("advisory_gap_admission")
+    receipts = report.get("supplementary_evidence", [])
+    override = None
+    if admission is not None:
+        if not isinstance(admission, dict) or admission.get("mode") not in ("auto", "off", "request"):
+            raise ValueError("Invalid advisory admission mode")
+        override = {"auto": None, "off": False, "request": True}[admission["mode"]]
+    if not effective and "advisory_gap_candidates" in report:
+        raise ValueError("Unexpected disabled advisory gap projection")
+    # Automatic abstention is an evidence-dependent decision, not an
+    # exemption from validating the final receipt inventory.
+    if not effective and (admission is None or override is False):
+        if admission is not None:
+            derived, candidates = project(rows, receipts, override)
+            if derived != admission or candidates is not None:
+                raise ValueError("Final advisory admission mismatch")
         return []
     by_id = {str(row.get("utterance_id") or row.get("id")): row for row in rows}
-    receipts = report.get("supplementary_evidence", [])
     if (not isinstance(receipts, list)
             or any(not isinstance(o, dict) or o.get("target_id") not in by_id
                    or by_id[o["target_id"]].get("translation_review_evidence") != o
@@ -105,6 +130,13 @@ def validate_report(rows, report):
                 if uid in reviewed and "translation_review_evidence" in row]
     if receipts != expected:
         raise ValueError("Final advisory gap evidence inventory mismatch")
-    if report.get("advisory_gap_candidates") != gap_advisories(rows, receipts):
+    if admission is not None:
+        derived, candidates = project(rows, receipts, override)
+        if derived != admission or (candidates is not None) != (effective is True):
+            raise ValueError("Final advisory admission mismatch")
+    else:
+        # Historical report validation uses its actual recorded effective flag.
+        candidates = gap_advisories(rows, receipts)
+    if report.get("advisory_gap_candidates") != candidates:
         raise ValueError("Final advisory gap projection mismatch")
     return receipts

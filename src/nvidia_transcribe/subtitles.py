@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from nvidia_transcribe import connected_units
+from nvidia_transcribe.adaptive_admission import decision, requested
 
 _SENTENCE_END_CHARS = frozenset(".?!。？！")
 _CLAUSE_END_CHARS = frozenset(",;:—–、，；：")
@@ -40,8 +41,8 @@ class SubtitleConfig:
     outline: float = 2.5
     shadow: float = 1.2
     speaker_prefixes_in_srt_overlap: bool = False
-    schedule_aware_dwell: bool = False
-    constituent_srt_lines: bool = False
+    schedule_aware_dwell: bool | None = None
+    constituent_srt_lines: bool | None = None
 
 
 @dataclass
@@ -889,12 +890,15 @@ def _protected_line_boundary(words,index):
             "kg","g","mg","km","m","cm","mm","liters","litres","minutes","seconds","hours","days","percent"})
 
 
-def constituent_srt_wrap(text,cfg):
+def constituent_srt_wrap(text, cfg, *, ordinary=None):
     """Refine an already feasible two-line SRT cue only; no ASS/timing change."""
-    old=wrap_subtitle_lines(text,cfg.max_chars,cfg.max_lines)
+    old = wrap_subtitle_lines(text, cfg.max_chars, cfg.max_lines) if ordinary is None else ordinary
     if len(old)!=2 or cfg.max_lines!=2 or any(len(x)>cfg.max_chars for x in old):
         return old
     words=" ".join(old).split()
+    # Bound the quadratic candidate search for unusually wide CLI cues.
+    if len(words) > 256:
+        return old
     cut=len(old[0].split())
     if not _protected_line_boundary(words,cut):
         return old
@@ -911,15 +915,28 @@ def constituent_srt_wrap(text,cfg):
     return min(choices)[-1] if choices else old
 
 
-def format_srt(cues: Iterable[SubtitleCue], *, config: SubtitleConfig | None = None) -> str:
+def format_srt(cues: Iterable[SubtitleCue], *, config: SubtitleConfig | None = None,
+               target_language: str = "en", admission: dict | None = None) -> str:
     """Format all renderable cues (including overflow) into UTF-8 SRT text."""
     cfg = config or SubtitleConfig()
     ordered = sorted((c for c in cues if not c.unrenderable), key=lambda c: (c.start, c.display_order))
+    from nvidia_transcribe.translation import is_english_source_to_english
+    enabled = requested(cfg.constituent_srt_lines)
+    supported = is_english_source_to_english(target_language, "en")
+    evaluate = enabled and supported
+    changed = 0
     blocks: list[str] = []
     for i, cue in enumerate(ordered, start=1):
-        wrapped = "\n".join(constituent_srt_wrap(cue.text,cfg) if cfg.constituent_srt_lines else
-                            wrap_subtitle_lines(cue.text, max_chars=cfg.max_chars, max_lines=cfg.max_lines))
+        ordinary = wrap_subtitle_lines(cue.text, max_chars=cfg.max_chars, max_lines=cfg.max_lines)
+        lines = constituent_srt_wrap(cue.text, cfg, ordinary=ordinary) if evaluate else ordinary
+        changed += int(lines != ordinary)
+        wrapped = "\n".join(lines)
         blocks.append(f"{i}\n{_srt_timestamp(cue.start)} --> {_srt_timestamp(cue.end)}\n{wrapped}\n")
+    if admission is not None:
+        admission.update(decision(cfg.constituent_srt_lines,
+            "disabled" if not enabled else "unsupported_target_language" if not supported
+            else "applied" if changed else "no_guarded_gain",
+            examined=len(ordered) if evaluate else 0, applied=changed))
     return "\n".join(blocks)
 
 
@@ -1058,7 +1075,7 @@ def render_subtitles(
             cfg = replace(cfg, ass_layout="raised_main")
             presentation["effective_layout"] = "raised_main"
     schedule_report = None
-    if cfg.schedule_aware_dwell:
+    if requested(cfg.schedule_aware_dwell):
         from nvidia_transcribe.schedule_dwell import improve_schedule
         from nvidia_transcribe.presentation import _regions
         if {"srt", "ass"} <= {f.strip().lower() for f in formats}:
@@ -1086,8 +1103,23 @@ def render_subtitles(
 
     no_renderable_dialogue = bool(cues) and not (("srt" in fmts and all_renderable) or
                                                  ("ass" in fmts and displayed))
+    dwell_applied = sum(d["state"] == "applied" for d in (schedule_report or {}).get("decisions", []))
+    dwell_admission = decision(cfg.schedule_aware_dwell,
+        "disabled" if schedule_report is None else "applied" if dwell_applied
+        else "no_guarded_gain" if schedule_report["state"] == "evaluated" else schedule_report["state"],
+        examined=(schedule_report or {}).get("examined", 0), applied=dwell_applied,
+        budget_skipped=(schedule_report or {}).get("budget_skipped", 0))
+    line_admission = decision(cfg.constituent_srt_lines,
+        "not_requested_format", examined=0, applied=0)
     if "srt" in fmts:
-        srt_text = format_srt(all_renderable, config=cfg)
+        # The output language tag is a filename choice, not evidence that
+        # the selected text is English. Source-preserving translation keeps
+        # the original language even when its requested target is English.
+        selected_language = (contract.get("source_language")
+                             if (contract.get("translation") or {}).get("backend") == "none"
+                             else contract.get("target_language"))
+        srt_text = format_srt(all_renderable, config=cfg, target_language=selected_language or "",
+                              admission=line_admission)
         srt_out = output_dir / f"{episode_stem}.{lang_tag}.srt"
         _atomic_write(srt_out, srt_text)
         outputs["srt"] = str(srt_out)
@@ -1182,6 +1214,8 @@ def render_subtitles(
         "cue_lineage": lineage,
         "srt_cue_lineage": srt_lineage,
         "presentation": presentation,
+        "adaptive_admission": {"schedule_aware_dwell": dwell_admission,
+                               "constituent_srt_lines": line_admission},
         **({"schedule_aware_dwell": schedule_report} if schedule_report is not None else {}),
         "no_renderable_dialogue":no_renderable_dialogue,
         "stats": {

@@ -705,6 +705,12 @@ export default function App() {
                   {preview.data.presentation.caption_status && <> · caption evidence: {preview.data.presentation.caption_status.replaceAll("_", " ")}</>}
                   {preview.data.display_stats && <> · {preview.data.display_stats.ass_overflow_cues || 0} ASS overflow · {preview.data.display_stats.ass_placement_conflict_cues || 0} placement observations/conflicts</>}
                 </div>}
+                {preview.data?.adaptive_admission && <details className="px-5 py-2 text-xs muted border-b border-[#2b3c4c]">
+                  <summary className="cursor-pointer">{preview.data.adaptive_admission.schedule_aware_dwell.applied} dwell allocations adjusted · {preview.data.adaptive_admission.constituent_srt_lines.applied} SRT line breaks improved</summary>
+                  {Object.entries(preview.data.adaptive_admission).map(([key,result]) => <p key={key}>
+                    {key.replaceAll("_"," ")}: {result.mode}, {result.state.replaceAll("_"," ")} ({result.examined} examined, {result.applied} applied{result.budget_skipped ? ", " + result.budget_skipped + " work-limited" : ""})
+                  </p>)}
+                </details>}
                 <div className="preview-pane relative aspect-video w-full overflow-hidden">
                   {mediaState === "loading" || mediaState === "pending"
                     ? <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center" role="status">

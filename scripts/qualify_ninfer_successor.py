@@ -22,6 +22,7 @@ from nvidia_transcribe import connected_units as cu
 from nvidia_transcribe import ninfer_messages_client as native
 from nvidia_transcribe import review_execution as re
 from nvidia_transcribe.model_resources import load_model_resources
+from nvidia_transcribe.selected_models import QWEN4_PORT
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
@@ -193,7 +194,7 @@ def main():
     manager=ModelLifecycle(config_path=args.lifecycle,lock_path=lock)
     need(not manager.selected_journal.exists(),"existing_owned_journal")
     from nvidia_transcribe.owned_model_unit import listeners
-    need(not listeners(8001) and not listeners(18081),"existing_listener")
+    need(not listeners(QWEN4_PORT) and not listeners(18081),"existing_listener")
     registry=out/"candidate-registry.json"
     registry_sha=prepare_registry(args.registry,root/"configs/model-resources.example.json",registry)
     resources=load_model_resources(registry)
@@ -338,7 +339,7 @@ def main():
                         checks["native_log_retained"]=False
         checks["owned_release"]=(len(manager.selected_stages)==1 and all(
             s.get("stage_completed") and s.get("gpu_restored") for s in manager.selected_stages)
-            and not manager.selected_journal.exists() and not listeners(8001))
+            and not manager.selected_journal.exists() and not listeners(QWEN4_PORT))
         if checks["review_complete"] and checks["owned_release"]:
             stage="offline_resume"
             before=checkpoint.read_bytes()
