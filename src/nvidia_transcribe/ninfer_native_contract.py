@@ -293,6 +293,8 @@ class NInferAttemptJournal:
                 and type(receipt.get("http_status")) is int and receipt["http_status"] == 500
                 and receipt.get("error_type") == "api_error"
                 and receipt.get("error_code") in ERROR_CODES
+                and (receipt["error_code"] != "grammar_rejected"
+                     or receipt.get("error_message_sha256") == sha(GRAMMAR_ERROR.encode()))
                 and all(identity(receipt.get(k)) for k in
                         ("server_instance_id", "http_request_id", "reserved_response_id"))
                 and all(integer(receipt.get(k)) for k in ("native_request_id", "engine_request_id"))

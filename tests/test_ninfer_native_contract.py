@@ -115,7 +115,8 @@ def error_terminal():
         "outcome":"verified_error", "http_status":500,"error_type":"api_error",
         "error_code":"grammar_rejected","reserved_response_id":"msg_fixture",
         "server_instance_id":"server_fixture","native_request_id":1,"engine_request_id":2,
-        "native_start_sha256":"d"*64,"error_message_sha256":"e"*64,"runtime_identity":"f"*64,
+        "native_start_sha256":"d"*64,"error_message_sha256":__import__("hashlib").sha256(
+            b"selected token violates the request grammar").hexdigest(),"runtime_identity":"f"*64,
         "application_validity_assessed":False,"usage":None}
 
 def test_error_journal_preserves_prior_success_and_recovery_budget_across_restart(tmp_path):
