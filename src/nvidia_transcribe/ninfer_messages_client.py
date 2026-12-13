@@ -198,7 +198,8 @@ class VerifiedNativeError(ResourceLifecycleError):
 
 class NInferMessagesTextClient:
     def __init__(self,*,base_url,model,timeout_s=600.,reasoning_effort=None,
-                 owner_guard,context_limit,api_key=None,owned_local_model=True,attempt_journal=None):
+                 owner_guard,context_limit,api_key=None,owned_local_model=True,attempt_journal=None,
+                 recovery_receipt=None):
         if (base_url.rstrip("/")!=ENDPOINT or model!="chat" or api_key or not owned_local_model
                 or not callable(owner_guard) or type(context_limit) is not int
                 or not 256<context_limit<=262144):
@@ -216,6 +217,7 @@ class NInferMessagesTextClient:
         self.reasoning_effort=reasoning_effort
         self.context_limit=context_limit
         self.attempt_journal=attempt_journal
+        self._recovery_receipt=recovery_receipt
         self._busy=threading.Lock()
         self._poisoned=False
         self._serial=0
@@ -230,6 +232,13 @@ class NInferMessagesTextClient:
         dest.mkdir(mode=0o700)
         raw=wire_bytes(body)
         cap=body["max_tokens"]
+        if self._recovery_receipt is not None:
+            prior=self._recovery_receipt
+            require(sha(raw)==prior["request_sha256"] and cap==prior["max_tokens"]
+                    and self.owner_guard.runtime_identity==prior["runtime_identity"]
+                    and self.owner_guard.session_id!=prior["session_id"],
+                    "ninfer_error_recovery_identity")
+            self._recovery_receipt=None
         budget=body["thinking"].get("budget_tokens",0)
         effort=body["output_config"].get("effort","none")
         local_id="nemovox-"+uuid.uuid4().hex

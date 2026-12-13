@@ -100,3 +100,27 @@ execution or unverified cleanup for owner-local diagnosis. No request logs are e
 Every physical NInfer Messages attempt requires fresh schema-v33 native start/done rows, matching response and request identity, full cached plus uncached prompt accounting, effective budget and terminal state. Unknown transport/ownership/terminal outcome poisons the session and retains the durable intent. Only a verified native length stop permits bounded retry. Requested effort is distinct from an independently observed effective effort; the latter is not exposed by the observed log.
 
 Canonical review binds a private durable physical-request intent to its output directory before POST. An independently correlated terminal receipt is durably written before the intent is cleared. An unresolved intent blocks same-directory review after process/session restart, including fresh-translation flags and runtime changes. Preserve it and its owner-local diagnostic directory for adjudication; never manually delete a blocker to continue. A separately authorized new output directory is a new execution, not continuation of the unknown attempt. These hidden metadata files use non-artifact extensions and contain no raw dialogue or provider payloads. Normal complete-job continuation and offline rerender remain inference-free.
+
+### Verified native errors and bounded recovery
+
+A fresh owned v33 non-streaming Messages `request_start` / `request_error`
+pair plus the actual matching HTTP 500 API-error body can establish a failed
+execution, not a successful response. NemoVox verifies identity, requested
+controls, unique native IDs and exact byte commitments before settling the
+intent to an immutable `.ninfer-error-<client-request-id>.json` terminal
+beside the checkpoint. The last successful terminal is separate. Failed
+response text is not selected; native usage is unavailable, not zero. Raw
+request/response and native logs remain in the failed private session.
+
+The canonical subtitle review route permits one additional physical attempt
+per bound checkpoint for the specifically verified grammar-rejection error,
+only when no earlier physical completion in that logical call was admitted.
+A durable exclusive `.ninfer-recovery` reservation precedes release and
+fresh owned admission. The retry must have identical wire bytes, cap, runtime
+identity and a distinct session; the usual completion-length retry remains
+bounded. A second verified error stops, and any unverified outcome stays
+blocking. Research callers do not implicitly receive this extra allowance.
+The review summary separates `native_verified_errors` from successful
+`native_attempts`; successful-token totals exclude unknown failed work and
+cannot be treated as total device cost. No historical inflight marker is
+reclassified or removed by this implementation.

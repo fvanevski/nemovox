@@ -109,3 +109,44 @@ def test_intent_replacement_or_content_drift_blocks(tmp_path):
     with pytest.raises(ValueError,match="intent_drift"):
         j.finish(token,terminal())
     assert j.pending.exists() and not j.terminal.exists()
+
+def error_terminal():
+    return {k:v for k,v in terminal().items() if k not in ("stop_reason","response_id")} | {
+        "outcome":"verified_error", "http_status":500,"error_type":"api_error",
+        "error_code":"grammar_rejected","reserved_response_id":"msg_fixture",
+        "server_instance_id":"server_fixture","native_request_id":1,"engine_request_id":2,
+        "native_start_sha256":"d"*64,"error_message_sha256":"e"*64,"runtime_identity":"f"*64,
+        "application_validity_assessed":False,"usage":None}
+
+def test_error_journal_preserves_prior_success_and_recovery_budget_across_restart(tmp_path):
+    j=NInferAttemptJournal(tmp_path/"review.json")
+    first=j.begin(**intent());j.finish(first,terminal())
+    before=j.terminal.read_bytes()
+    second_intent={**intent(),"client_request_id":"local_error"}
+    second=j.begin(**second_intent)
+    receipt={**error_terminal(),"client_request_id":"local_error"}
+    with pytest.raises(ValueError,match="terminal_intent"):
+        j.finish_error(second,{**receipt,"request_sha256":"0"*64})
+    assert j.pending.exists()
+    j.finish_error(second,receipt)
+    assert not j.pending.exists() and j.terminal.read_bytes()==before
+    restarted=NInferAttemptJournal(tmp_path/"review.json")
+    assert restarted.reserve_error_recovery(receipt)
+    assert not NInferAttemptJournal(tmp_path/"review.json").reserve_error_recovery(receipt)
+    assert restarted.recovery.exists()
+    assert json.loads(restarted._error_path("local_error").read_bytes())["receipt"]==receipt
+    with pytest.raises(ValueError,match="receipt_mismatch"):
+        restarted.reserve_error_recovery({**receipt,"response_sha256":"9"*64})
+
+def test_error_journal_interrupted_receipt_write_never_clears_pending(tmp_path,monkeypatch):
+    j=NInferAttemptJournal(tmp_path/"review.json")
+    token=j.begin(**intent())
+    original=j._write_new
+    def fail_after_write(path,document):
+        original(path,document)
+        raise OSError("simulated failure after durable error write")
+    monkeypatch.setattr(j,"_write_new",fail_after_write)
+    with pytest.raises(OSError):j.finish_error(token,error_terminal())
+    assert j.pending.exists()
+    with pytest.raises(ValueError,match="unresolved"):
+        NInferAttemptJournal(tmp_path/"review.json").reserve_error_recovery(error_terminal())

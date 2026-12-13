@@ -15,6 +15,7 @@ class Guard:
     session_id="owned-session"
     endpoint=b.ENDPOINT
     _api_key="a"*64
+    runtime_identity="f"*64
     def __init__(self,root):
         self.root=root
         self.failed=False
@@ -77,6 +78,24 @@ def install(tmp_path,monkeypatch,mode):
         if mode=="wrong_usage":result["prompt_tokens"]=501
         if mode=="duplicate_start":append(row("request_start",request=req))
         if mode=="unknown_http":raise OSError("interrupted")
+        if mode.startswith("error_"):
+            req.update(protocol="anthropic_messages",model="chat",stream=False)
+            message = "other native failure" if mode=="error_other" else "selected token violates the request grammar"
+            err=row("request_error", request=copy.deepcopy(req), error={"message":message})
+            body={"type":"error","request_id":req["http_request_id"],"error":{"type":"api_error","message":message}}
+            if mode=="error_id": body["request_id"]="wrong"
+            if mode=="error_message": body["error"]["message"]="different"
+            if mode=="error_epoch": err["server_instance_id"]="wrong"
+            if mode=="error_schema": err["schema_version"]=34
+            if mode=="error_controls": err["request"]["requested_output_tokens"]=cap+1
+            if mode!="error_no_start": append(row("request_start",request=req))
+            if mode!="error_no_terminal": append(err)
+            if mode=="error_duplicate": append(err)
+            if mode=="error_mixed": append(row("request_done",request=req))
+            if mode=="error_malformed": return 500,b"{bad"
+            if mode=="error_wrong_status": return 503,json.dumps(body).encode()
+            if mode=="error_no_terminal": client.cursor.wait_s=0
+            return 500,json.dumps(body).encode()
         done=row("request_done",request=req,generation={"engine_request_id":n},
                  result=result,constraint={"complete":not limit,"terminated":True})
         if mode=="wrong_epoch":done["server_instance_id"]="server-other"
@@ -249,3 +268,45 @@ def test_transport_rejects_unbound_and_caller_supplied_credentials(tmp_path):
     with pytest.raises(ValueError,match="authenticated owned session"):
         b.NInferMessagesTextClient(**args)
     assert not journal.pending.exists()
+
+@pytest.mark.parametrize("mode,code", [("error_matched","grammar_rejected"),("error_other","native_api_error")])
+def test_verified_error_is_distinct_durable_terminal_not_success(tmp_path,monkeypatch,mode,code):
+    client,guard,journal,posts=install(tmp_path,monkeypatch,mode)
+    with pytest.raises(b.VerifiedNativeError) as exc:
+        request(client)
+    receipt=exc.value.receipt
+    assert receipt["error_code"]==code and receipt["usage"] is None
+    assert receipt["application_validity_assessed"] is False
+    assert exc.value.recovery_eligible is (code=="grammar_rejected")
+    assert guard.failed and not journal.pending.exists() and not journal.terminal.exists()
+    errors=list(tmp_path.glob(".*.ninfer-error-*.json"))
+    assert len(errors)==1
+    document=json.loads(errors[0].read_bytes())
+    assert document["receipt"]==receipt
+    assert document["schema"]=="ninfer-native-error-terminal/v1"
+    assert document["intent"]["request_sha256"]==receipt["request_sha256"]
+    assert b.sha((tmp_path/"request-000001"/"failed-response.json").read_bytes())==receipt["response_sha256"]
+    journal.check_clear()
+    with pytest.raises(ResourceLifecycleError):request(client)
+    assert len(posts)==1
+
+@pytest.mark.parametrize("mode",["error_id","error_message","error_epoch","error_schema","error_controls",
+    "error_no_start","error_no_terminal","error_duplicate","error_mixed","error_malformed","error_wrong_status"])
+def test_error_without_exact_fresh_correlation_remains_unknown(tmp_path,monkeypatch,mode):
+    client,guard,journal,posts=install(tmp_path,monkeypatch,mode)
+    with pytest.raises(ResourceLifecycleError) as exc:request(client)
+    assert not isinstance(exc.value,b.VerifiedNativeError)
+    assert guard.failed and journal.pending.exists() and not journal.terminal.exists()
+    assert not list(tmp_path.glob(".*.ninfer-error-*.json"))
+    before=journal.pending.read_bytes()
+    with pytest.raises(ResourceLifecycleError):request(client)
+    assert len(posts)==1 and journal.pending.read_bytes()==before
+
+def test_error_settlement_failure_preserves_pending(tmp_path,monkeypatch):
+    client,guard,journal,posts=install(tmp_path,monkeypatch,"error_matched")
+    def fail(*args): raise OSError("synthetic persistence failure")
+    monkeypatch.setattr(journal,"_write_new",fail)
+    with pytest.raises(ResourceLifecycleError) as exc:request(client)
+    assert not isinstance(exc.value,b.VerifiedNativeError)
+    assert journal.pending.exists() and guard.failed and len(posts)==1
+    assert (tmp_path/"request-000001"/"failed-response.json").is_file()
