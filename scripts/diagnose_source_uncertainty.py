@@ -208,7 +208,8 @@ def make_cases(nominations,index,rows,duration,owners):
                 and len(members)<=16 and all(isinstance(x,str) and x in by_id and x in values for x in members),
                 "Unbound occurrence IDs")
         require(n["kind"]=="control" or n["id"] in values,"Audit case/group identity unbound")
-        if n["kind"]=="reference_gap":
+        if n["gap_fields"] is not None:
+            require(n["kind"] in ("reference_gap","control"),"Only gap/control uses original interval fields")
             g=n["gap_fields"]
             require(isinstance(g,dict) and set(g)=={"record","start","end"}
                     and type(g["record"]) is int and 0<=g["record"]<len(records),
@@ -218,11 +219,14 @@ def make_cases(nominations,index,rows,duration,owners):
             require(all(type(x) in (int,float) and math.isfinite(x) for x in core)
                     and 0<=core[0]<core[1]<=duration,"Invalid original gap interval")
         else:
-            require(n["gap_fields"] is None and members,"Non-gap needs actual occurrence")
+            # Missing exact geometry is an unavailable observation, not a
+            # reason to invent timing or block the other frozen cases.
             spans=[interval(by_id[x]) for x in members]
-            core=[min(x[0] for x in spans),max(x[1] for x in spans)] if all(spans) else None
-        atomic={x for o in owners if set(o["constituent_ids"]) & set(members)
-                for x in o["constituent_ids"]}
+            core=[min(x[0] for x in spans),max(x[1] for x in spans)] if spans and all(spans) else None
+            if n["kind"]=="reference_gap":
+                core=None  # never replace a reference interval with ASR geometry
+        atomic={x for o in owners if set(o["members"]) & set(members)
+                for x in o["members"]}
         require(atomic<=set(by_id),"Unknown atomic context")
         context=set(members)|atomic
         if core:
@@ -230,7 +234,11 @@ def make_cases(nominations,index,rows,duration,owners):
                            interval(r)[0]<core[1]+2 and interval(r)[1]>core[0]-2)
         # Whole nominated span or explicit unavailable; never silently trim
         # away a consequential part of the audit case to make a clip fit.
-        clip=([round(max(0,core[0]-2),6),round(min(duration,core[1]+2),6)] if core else None)
+        geometry=core
+        if core and atomic and n["kind"]!="reference_gap":
+            spans=[interval(by_id[x]) for x in atomic]
+            geometry=[min(core[0],*(x[0] for x in spans)),max(core[1],*(x[1] for x in spans))] if all(spans) else None
+        clip=([round(max(0,geometry[0]-2),6),round(min(duration,geometry[1]+2),6)] if geometry else None)
         if clip and clip[1]-clip[0]>LIMITS["clip_seconds"]:
             clip=None
         cases.append({"id":n["id"],"kind":n["kind"],"class":n["class"],"source_ids":members,
@@ -304,10 +312,15 @@ def prepare(a):
     stream=native["source"]["selected_audio_stream"]
     probe=probe_media(media,audio_stream_index=stream)
     duration=native["native_dialogue"]["decoded_duration_s"]
-    require(abs(probe.duration_s-duration)<=1,"Original duration/stream mismatch")
+    require(probe.duration_s==native["source"]["duration_s"]
+            and probe.selected_audio_stream==stream and duration>0,
+            "Original media probe/stream mismatch")
     rows=translated["utterances"]; owners=parse(one["owner-ledger-projection.json"])
     require(len(owners)==277 and len(rows)==380 and sum(bool(o["atomic"]) for o in owners)==74,
             "A1 owner inventory mismatch")
+    require(all(isinstance(o["members"],list) and o["member_count"]==len(o["members"])
+                and len(o["members"])==len(set(o["members"])) and bool(o["members"])
+                for o in owners),"A1 retained owner membership mismatch")
     nominations=read(a.nominations)
     require(nominations["schema"]==SCHEMA and nominations["audit_sha256"]==AUDIT_SHA,
             "Nomination authority mismatch")
@@ -345,7 +358,7 @@ def prepare(a):
             "acquisition":row.get("translation_review_evidence"),
             "mt_receipt_sha256":row.get("mt_receipt_sha256"),
             "comparison_request_sha256":row.get("translation_review_comparison_request_sha256")})
-    matching=[o for o in owners if set(o["constituent_ids"]) & all_ids]
+    matching=[o for o in owners if set(o["members"]) & all_ids]
     # Retain exact selected comparison receipt commitments, not full raw checkpoints.
     record_refs={r["comparison_request_sha256"] for r in case_rows if r["comparison_request_sha256"]}
     requests={}
@@ -478,12 +491,45 @@ def acquire(a):
             "scope":"independent_model_observations_not_verified_speech; no English or source truth accepted"})
 
 
-def validate_assessments(plan,blind,labels,blind_sha):
+def validate_independent_freeze(plan,blind,initial,blind_sha):
+    require(initial["schema"]==SCHEMA and initial["blind_sha256"]==blind_sha
+            and isinstance(initial.get("assessor"),str) and initial["assessor"].strip(),
+            "Independent observation identity")
+    cases={c["id"] for c in plan["cases"]}
+    clips={x["id"]:x["sha256"] for x in blind.get("clips",[])}
+    values=initial["cases"]
+    require(isinstance(values,list) and len(values)==len(cases)
+            and {v["id"] for v in values}==cases,"Independent observation coverage")
+    for x in values:
+        require(set(x)=={"id","method","clip_sha256","spoken_class","source_observation","basis"}
+                and x["method"] in ("unavailable","model_only","human_listening","verified_transcript")
+                and x["clip_sha256"]==clips.get(x["id"])
+                and x["spoken_class"] in CLASSES
+                and all(isinstance(x[k],str) and 0<len(x[k])<=4000 for k in ("source_observation","basis")),
+                "Invalid initial observation")
+        if x["method"]=="model_only":
+            require(blind["observations"][x["id"]]["kind"] in
+                    ("retained_independent_model","new_independent_model"),
+                    "Missing independent model observation")
+        if x["method"] in ("unavailable","model_only"):
+            require(x["spoken_class"]=="unresolved",
+                    "ASR-only observation cannot establish spoken/nonspoken class")
+        else:
+            require(is_sha(x["clip_sha256"]),"Human/transcript observation must bind actual clip")
+    return {x["id"]:x for x in values}
+
+
+def validate_assessments(plan,blind,labels,blind_sha,*,initial=None,initial_sha=None):
     require(labels["schema"]==SCHEMA and labels["blind_sha256"]==blind_sha
             and isinstance(labels.get("assessor"),str) and labels["assessor"].strip()
             and labels.get("assessed_independent_before_baseline") is True,
             "Assessment identity/order")
     cases={c["id"]:c for c in plan["cases"]}
+    if initial is not None:
+        require(labels.get("initial_sha256")==initial_sha,"Independent observation freeze mismatch")
+        frozen=validate_independent_freeze(plan,blind,initial,blind_sha)
+    else:
+        frozen=None
     values=labels["cases"]
     require(isinstance(values,list) and len(values)==len(cases)
             and {v["id"] for v in values}==set(cases),"Assessment coverage")
@@ -499,6 +545,15 @@ def validate_assessments(plan,blind,labels,blind_sha):
         if x["assessment"]=="unverified":
             require(x["spoken_class"]=="unresolved" or x["boundary"]=="unresolved",
                     "Unverified assessment must retain unresolved disposition")
+        if frozen is not None:
+            first=frozen[x["id"]]
+            require(x["source_observation"]==first["source_observation"]
+                    and x["spoken_class"]==first["spoken_class"],"Independent observation rewritten")
+            allowed={"unavailable":("unverified",),
+                     "model_only":("independent_model_support","independent_model_conflict","unverified"),
+                     "human_listening":("independent_human_observation","unverified"),
+                     "verified_transcript":("independent_verified_transcript","unverified")}
+            require(x["assessment"] in allowed[first["method"]],"Assessment exceeds observed authority")
     return {"counts":dict(Counter(x["assessment"] for x in values)),
             "classes":dict(Counter(x["spoken_class"] for x in values)),
             "boundaries":dict(Counter(x["boundary"] for x in values)),
@@ -513,7 +568,10 @@ def finish(a):
     blind_sha=sha_file(acq/"blind-observations.json")
     require(sha_file(a.labels)==a.labels_sha256,"Label commitment mismatch")
     labels=read(a.labels)
-    summary=validate_assessments(plan,blind,labels,blind_sha)
+    require(sha_file(a.initial)==a.initial_sha256,"Initial observation commitment mismatch")
+    initial=read(a.initial)
+    summary=validate_assessments(plan,blind,labels,blind_sha,
+                                 initial=initial,initial_sha=a.initial_sha256)
     after=observed_files(admission)
     require(after==plan["original_artifacts"],"Original job artifact preservation failed")
     require(all(sha_file(acq/x["file"])==x["sha256"] for x in blind["clips"]),"Clip preservation failed")
@@ -522,8 +580,13 @@ def finish(a):
         if (acq/name).is_file():
             originals[name]=(acq/name).read_bytes()
     originals["labels.json"]=Path(a.labels).read_bytes()
+    originals["initial-observations.json"]=Path(a.initial).read_bytes()
     summary.update(schema=SCHEMA,source=plan["source"]["commit"],plan_sha256=a.plan_sha256,
-        blind_sha256=blind_sha,labels_sha256=a.labels_sha256,original_artifacts_preserved=True,
+        blind_sha256=blind_sha,initial_sha256=a.initial_sha256,labels_sha256=a.labels_sha256,
+        original_artifacts_preserved=True,
+        original_artifact_match_counts={scope:dict(Counter(
+            "matches_original" if x.get("matches_original") else x.get("status","changed")
+            for x in items.values())) for scope,items in after.items()},
         prior_archive_preserved=True,cohort=dict(Counter(c["kind"] for c in plan["cases"])),
         clip_count=len(blind["clips"]),observation_kinds=dict(Counter(x["kind"] for x in blind["observations"].values())),
         independent_source_truth_not_certified=True)
@@ -551,8 +614,8 @@ def main():
     for mode,fields in (("inspect",("a1","audit","output")),
                         ("prepare",("a1","audit","nominations","output")),
                         ("acquire",("plan","plan-sha256","output")),
-                        ("finish",("plan","plan-sha256","a1","audit","acquisition","labels",
-                                   "labels-sha256","output","archive","public-summary"))):
+                        ("finish",("plan","plan-sha256","a1","audit","acquisition","initial","initial-sha256",
+                                   "labels","labels-sha256","output","archive","public-summary"))):
         s=sub.add_parser(mode)
         for field in ("root","commit",*fields):
             s.add_argument("--"+field,required=True)
