@@ -103,7 +103,7 @@ current-run receipts, not mutable self-generated frame facts from a previous run
 
 Operator-managed NInfer D7-VL: Neroued Qwen4-35B-A3B pack, DFlash2 full/adaptive draft 7, INT8 KV, FP32 linear state, disk PLE, context 262144, vision enabled, one active request, 3 GiB memory headroom, prefix reuse with checkpoint interval 16384 and no host cache. Use the actual installed TOML; see `configs/qwen4-d7-vl.example.toml`. Explicit bounded greedy Messages controls override server generation defaults. The application preserves its conservative answer reserve and never silently falls back.
 
-Observe actual binary, model pack and TOML identities per execution. Only private request-log destination is derived; changes between jobs require qualification. No alternative backend or existing listener adoption. Binary/source and publisher provenance are separate claims.
+Observe actual binary, model pack and TOML identities per execution. Derive only the dedicated loopback port 18082, fresh private per-session authentication key and private request-log destination in the launched TOML; preserve every other parsed template setting. The resident port 8001 and operator-managed template remain untouched. Changes between jobs require qualification. No alternative backend or existing listener adoption. Binary/source and publisher provenance are separate claims.
 
 ### Meaning-level review authority
 
