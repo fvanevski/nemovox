@@ -542,11 +542,22 @@ def generate_subtitles(
                 and cfg.translation_review.wire_protocol == "ninfer_messages" and lifecycle is not None
                 and lifecycle_resources and "translation_review" in lifecycle_resources and text_client is None)
             pressure_budgets=None
-            if cfg.translation_review.semantic_processing.primary_pressure_conditioning:
+            measured_pressure=None
+            semantic=cfg.translation_review.semantic_processing
+            if semantic.primary_pressure_conditioning:
                 from nvidia_transcribe.pressure_conditioning import preview
                 # The preview must not latch an empty presentation document
                 # ahead of a consumer that would ordinarily acquire it.
                 pressure_budgets=preview(refined_contract,translated_utts,cfg.subtitles,
+                    load_presentation(contract.get("source") or {},
+                        acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence))
+            elif (semantic.measured_pressure_eligible and native_source
+                    and cfg.translation_review.profile!="off" and cfg.translation.backend=="specialist"
+                    and (semantic.context_mode or cfg.translation_review.context_mode)=="bilingual"
+                    and cfg.target_language.lower().split("-")[0]=="en" and not translation_errors
+                    and requested(cfg.subtitles.schedule_aware_dwell) and {"srt","ass"}<=set(cfg.formats)):
+                from nvidia_transcribe.physical_comparison import prepare
+                measured_pressure=prepare(refined_contract,translated_utts,cfg.subtitles,
                     load_presentation(contract.get("source") or {},
                         acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence))
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
@@ -567,6 +578,7 @@ def generate_subtitles(
                     checkpoint_path=out_dir / "translation-review.checkpoint.json",
                     resume=cfg.resume_translation_review,
                     **({"physical_display_budgets":pressure_budgets} if pressure_budgets is not None else {}),
+                    **({"measured_pressure":measured_pressure} if measured_pressure is not None else {}),
                     **({"recording_media_sha256": contract["source"]["content_sha256"]}
                        if cfg.translation_review.semantic_processing.narrative_context != "off" else {}),
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),

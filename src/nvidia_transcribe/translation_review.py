@@ -31,7 +31,7 @@ from nvidia_transcribe.source_interpretation import (
     restrict_advisory, preserve_group, validate_advisory_payload,
 )
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
-from nvidia_transcribe import caption_gap_advisory, pressure_conditioning
+from nvidia_transcribe import caption_gap_advisory, pressure_conditioning, physical_comparison
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, BUDGET_LIMIT_GUIDANCE)
@@ -689,10 +689,13 @@ def _completed_unit(ids, entries, state):
 
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
                                advisories, semantic, groups, narrative=None, narrative_receipt=None,
-                               practical=None, physical_budgets=None):
+                               practical=None, physical_budgets=None, measured_pressure=None):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     if practical is not None:
         practical_context.validate_record(state,practical)
+    for request in state["requests"].values():
+        if request["stage"] in ("comparison","comparison_recovery"):
+            physical_comparison.validate_request(request["messages"],preview=measured_pressure)
     ids=[t["utterance_id"] for t in targets]
     if set(entries)!=set(ids):
         raise ValueError("Native review progress occurrence mismatch")
@@ -838,7 +841,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
 
 def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_checks,
                         entries, cfg, progress, state, native_attempts, recoveries,
-                        narrative=None, narrative_receipt=None, practical=None):
+                        narrative=None, narrative_receipt=None, practical=None, measured_pressure=None):
     """First keyed batch, then smaller keyed groups; optionally expand unresolved owners once."""
     counts={"calls":0,"comparative":0,"retries":0,"initial":0,"recovery":0}
     def owned(decision):
@@ -852,6 +855,7 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
         alternate = narrative_context.condition(alternate, narrative, narrative_receipt)
         if practical is not None:
             alternate=practical_context.apply(alternate,practical,expanded=expanded)
+        alternate=physical_comparison.condition(alternate,measured_pressure)
         try:
             controls = _comparison_controls(cfg)
             response=client.complete(messages=alternate,max_tokens=controls.max_tokens,temperature=0.,
@@ -1196,6 +1200,7 @@ def review_translated_utterances(
     evidence_provider: Any = None,
     recording_media_sha256: str | None = None,
     physical_display_budgets: dict | None = None,
+    measured_pressure: physical_comparison.PhysicalComparison | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
@@ -1246,6 +1251,13 @@ def review_translated_utterances(
     elif physical_display_budgets is not None:
         raise ValueError("Unexpected disabled physical display budget")
     budgets=physical_display_budgets or {}
+    if measured_pressure is not None:
+        if (not isinstance(measured_pressure,physical_comparison.PhysicalComparison)
+                or not semantic.measured_pressure_eligible or not native_review
+                or cfg.context_mode!="bilingual" or cfg.target_language.lower().split("-")[0]!="en"
+                or target_utterance_ids is not None):
+            raise ValueError("Measured physical comparison requires complete practical bilingual native review")
+        measured_pressure.validate_rows(out)
     partitions = connected_units.groups(out) if native_review else []
     if native_review and any(0 < sum(all_ids[i] in selected for i in g) < len(g) for g in partitions):
         raise ValueError("Selective review must include the complete connected candidate")
@@ -1298,7 +1310,8 @@ def review_translated_utterances(
         "reasoning": cfg.reasoning_effort,
     }
     signature.update(wire_protocol=cfg.wire_protocol, thinking_budget=cfg.thinking_budget,
-                     semantic_processing={k:v for k,v in semantic.as_dict().items() if k!="advisory_gap_nomination"},
+                     semantic_processing={k:v for k,v in semantic.as_dict().items()
+                         if k!="advisory_gap_nomination" and not (k=="primary_pressure_conditioning" and v is False)},
                      effective_proposal=_proposal_controls(cfg).wire() | {"max_tokens": _proposal_controls(cfg).max_tokens},
                      effective_comparison=_effective_comparison(cfg, retry=not native_review),
                      effective_interpretation=semantic.interpretation_controls().wire() | {"max_tokens": semantic.interpretation_controls().max_tokens}
@@ -1313,6 +1326,8 @@ def review_translated_utterances(
                          evidence_budget=cfg.max_evidence_requests_per_batch)
     if semantic.primary_pressure_conditioning:
         signature["physical_display_budgets_sha256"]=digest(budgets)
+    if measured_pressure is not None:
+        signature["measured_physical_preview_sha256"]=measured_pressure.identity
     ckpt = Path(checkpoint_path) if checkpoint_path else None
     if semantic.continuity_smoothing and ckpt is None:
         raise ValueError("Continuity smoothing requires a durable review checkpoint")
@@ -1433,6 +1448,12 @@ def review_translated_utterances(
             if practical is not None:
                 base["practical_projection_sha256"]=digest(practical)
             state=progress.admit(base,terms,scenes,caption_context)
+            if measured_pressure is not None:
+                if state.get("measured_pressure_preview_sha256",measured_pressure.identity)!=measured_pressure.identity:
+                    raise ValueError("Native measured pressure preview mismatch")
+                state["measured_pressure_preview_sha256"]=measured_pressure.identity
+            elif "measured_pressure_preview_sha256" in state:
+                raise ValueError("Unexpected retained measured pressure preview")
             if narrative is not None:
                 if state.get("narrative_catalog_sha256", narrative_receipt) != narrative_receipt:
                     raise ValueError("Native narrative batch identity mismatch")
@@ -1670,6 +1691,7 @@ def review_translated_utterances(
                                                advisories=advisories, semantic=semantic,
                                                narrative=narrative, narrative_receipt=narrative_receipt,
                                                practical=practical,physical_budgets=budgets,
+                                               measured_pressure=measured_pressure,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
@@ -1910,7 +1932,8 @@ def review_translated_utterances(
                     if native_review:
                         counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
                             entries,cfg,progress,state,native_attempts,comparison_recoveries,
-                            narrative=narrative,narrative_receipt=narrative_receipt,practical=practical)
+                            narrative=narrative,narrative_receipt=narrative_receipt,practical=practical,
+                            measured_pressure=measured_pressure)
                         calls+=counts["calls"]
                         comparative_calls+=counts["comparative"]
                         completion_retries+=counts["retries"]
@@ -2352,6 +2375,7 @@ def review_translated_utterances(
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": effective_semantic,
         **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning else {}),
+        **({"measured_pressure_admission":measured_pressure.report()} if measured_pressure is not None else {}),
         **({"practical_context_max_bytes":cfg.context_max_bytes} if semantic.comparison_context=="practical" else {}),
         **({"continuity_smoothing":smoothing_report} if smoothing_report is not None else {}),
         "interpretation_receipts": interpretation_receipts,

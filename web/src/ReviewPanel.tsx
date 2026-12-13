@@ -172,7 +172,19 @@ export function SemanticControls({draft, change}: {draft:string; change:(draft:s
       <MechanismOverride label="Uncovered caption points (speech unverified; no extra acquisition)"
         value={config.advisory_gap_nomination} change={value=>set("advisory_gap_nomination",value)}/>
     </details>
-    <label className="block"><input type="checkbox" checked={config.primary_pressure_conditioning === true} onChange={e=>set("primary_pressure_conditioning",e.target.checked)}/> Primary physical display budget (requires practical selection and both formats, with dwell not disabled; may occasionally worsen reading speed)</label>
+    <details className="space-y-2">
+      <summary className="cursor-pointer muted">Physical reading-pressure override</summary>
+      <label className="block">Reading-pressure intervention
+        <select className="w-full rounded border border-slate-600 bg-slate-900 p-2"
+          value={config.primary_pressure_conditioning === true ? "request" : config.primary_pressure_conditioning === false ? "off" : "auto"}
+          onChange={e=>set("primary_pressure_conditioning",e.target.value==="auto"?null:e.target.value==="request")}>
+          <option value="auto">Automatic measured comparison (candidate)</option>
+          <option value="off">Off</option>
+          <option value="request">Explicit proposal conditioning (existing opt-in)</option>
+        </select>
+      </label>
+      <p className="muted">Auto uses only a compatible practical review and measured dual-format alternatives; no broader review policy is enabled. Explicit proposal conditioning can occasionally worsen reading speed.</p>
+    </details>
     <button className="btn btn-secondary" onClick={()=>change("")}>Clear optional semantic overrides</button>
   </div>;
 }

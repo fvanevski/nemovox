@@ -2954,3 +2954,65 @@ def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
     final=json.loads((outdir/"translated.contract.json").read_text())
     assert final["utterances"][0]["machine_translated_text"]==primary
     assert final["utterances"][0]["translated_text"]==primary
+
+
+def test_measured_pressure_comparison_uses_actual_alternatives_and_replays(tmp_path):
+    from nvidia_transcribe import physical_comparison as physical, review_projection
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    rows=[row(0,"必须在桥关闭之前离开。","It is absolutely necessary to leave before the bridge closes.",
+              start=1.0,end=3.1)]
+    contract={"source_language":"zh","target_language":"en","source":{"duration_s":3.1},"utterances":rows}
+    cfg=SubtitleConfig(ass_layout="standard",schedule_aware_dwell=True,min_display_s=.6,max_display_s=2.1)
+    before=deepcopy(rows)
+    measured=physical.prepare(contract,rows,cfg)
+    assert measured is not None and rows==before
+    uid=rows[0]["id"]
+    proposal="We must leave before the bridge closes."
+    sem=SemanticProcessingConfig(staged_selection=True,comparison_context="practical")
+    review_cfg=config(semantic_processing=sem)
+    def propose(t,p):
+        assert "physical_display_budget" not in p
+        return {"corrected_text":proposal}
+    def compare(p,kw):
+        projection=p[physical.FIELD][uid]
+        assert projection["primary_cps"]>projection["proposal_cps"]
+        assert projection["proposal_sha256"]==physical.digest(proposal)
+        return reply({"decisions":{c["key"]:{"preferred":"original","fallbacks":["proposal"],"vetoes":[],
+                    "reason":"Primary has a meaningful linguistic advantage."} for c in owned_blocks(p)}})
+    cp=tmp_path/"measured.json"
+    client=Model(propose,compare)
+    out,report=run(rows,client,cfg=review_cfg,checkpoint_path=cp,measured_pressure=measured)
+    assert len(client.calls)==2 and report["status"]=="completed"
+    assert out[0]["translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["translation_comparative_review"]["choice"]=="original"
+    assert report["measured_pressure_admission"]["projected_occurrences"]==[uid]
+    document={**contract,"utterances":out,"translation_review":report}
+    stored=json.loads(cp.read_text())
+    replayed=review_projection.replay_comparisons(document,stored)
+    assert replayed["decisions"][0]["measured_physical_comparison"]["occurrence_id"]==uid
+    replay=Model(lambda *a:pytest.fail("new replay inference"))
+    again,_=run(rows,replay,cfg=review_cfg,checkpoint_path=cp,
+                measured_pressure=physical.prepare(contract,rows,cfg))
+    assert again==out and not replay.calls
+    tampered=deepcopy(document)
+    tampered["translation_review"].pop("measured_pressure_admission")
+    with pytest.raises(ValueError,match="Final measured pressure preview mismatch"):
+        review_projection.replay_comparisons(tampered,stored)
+
+
+def test_measured_pressure_bypasses_unqualified_or_nonimproving_alternatives():
+    from nvidia_transcribe import physical_comparison as physical
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    rows=[row(0,"必须在桥关闭之前离开。","It is absolutely necessary to leave before the bridge closes.",
+              start=1.0,end=3.1)]
+    contract={"source_language":"zh","target_language":"en","source":{"duration_s":3.1},"utterances":rows}
+    cfg=SubtitleConfig(ass_layout="standard",schedule_aware_dwell=True,min_display_s=.6,max_display_s=2.1)
+    primary=rows[0]["machine_translated_text"]
+    uid=rows[0]["id"]
+    measured=physical.prepare(contract,rows,cfg)
+    assert measured is not None
+    assert measured.measure(uid,primary,primary+" Now.") is None
+    assert physical.prepare(contract,rows,replace(cfg,schedule_aware_dwell=False)) is None
+    assert physical.prepare(contract,[{**rows[0],"review_source_uncertainty":{"status":"unresolved"}}],cfg) is None
+    assert physical.prepare(contract,rows,replace(cfg,ass_layout="auto")) is None
