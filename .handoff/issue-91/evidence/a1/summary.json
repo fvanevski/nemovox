@@ -1,0 +1,361 @@
+{
+  "schema": "nemovox.issue91.a1.public_summary.v1",
+  "issue": 91,
+  "parent_gate": 90,
+  "slice": "A1",
+  "execution_head": "19e9c795f9942ab18e69caf110ea60566168da47",
+  "execution_tree": "03ef1d761c7f5c217026a4bf7a7f71d4fd5b75d6",
+  "accepted_main_head": "a63b64fb97020a869511f3f3d077126c1bcd298e",
+  "instruction_blob": "d8dc6e700a478287a35fbe422edd4d22c65b3066",
+  "runner_blob": "f00f6c897122251f9c707236cb924dc38d8820db",
+  "scope": "Offline zero-inference production replay and policy-only counterfactual sensitivity before post-selection guards. No quality improvement or promotion claim.",
+  "replay": {
+    "owners": 277,
+    "atomic": 74,
+    "counts": {
+      "baseline_original": 116,
+      "strict_original": 116,
+      "neutral_proposal": 165,
+      "neutral_changed": 4,
+      "optimistic_proposal": 165,
+      "optimistic_changed": 4,
+      "baseline_proposal": 161,
+      "strict_proposal": 161,
+      "neutral_original": 112,
+      "optimistic_original": 112
+    },
+    "transitions": [
+      {
+        "materiality": "consequential",
+        "original": "deficient",
+        "proposal": "deficient",
+        "count": 3
+      },
+      {
+        "materiality": "consequential",
+        "original": "deficient",
+        "proposal": "supported",
+        "count": 249
+      },
+      {
+        "materiality": "consequential",
+        "original": "deficient",
+        "proposal": "uncertain",
+        "count": 4
+      },
+      {
+        "materiality": "consequential",
+        "original": "supported",
+        "proposal": "deficient",
+        "count": 25
+      },
+      {
+        "materiality": "consequential",
+        "original": "supported",
+        "proposal": "supported",
+        "count": 174
+      },
+      {
+        "materiality": "consequential",
+        "original": "uncertain",
+        "proposal": "supported",
+        "count": 9
+      },
+      {
+        "materiality": "consequential",
+        "original": "uncertain",
+        "proposal": "uncertain",
+        "count": 4
+      }
+    ],
+    "not_compared": 17,
+    "contract_sha256": "cb60558c8d375892e26f5af0c88d13bec52dd0ada91506bc411548ec1dddcf71",
+    "checkpoint_sha256": "0c4cb6d5a3e7127becf311e45d4f297344f774487b0a1c7c5c80c1cef1a6a9e8",
+    "audit_sha256": "2fa10a3d394d73b0c10fd27b3c4a5902e440559759a06740b7582d73067f69d5",
+    "scope": "policy counterfactuals before post-selection guards; no quality or promotion claim"
+  },
+  "guard_and_delivery_consistency": {
+    "preferred_owners": 0,
+    "post_selection_rejection_reasons_count": 0,
+    "baseline_original_all_preserved_mt": 116,
+    "baseline_proposal_all_corrected_or_unchanged": 161
+  },
+  "denominators": {
+    "utterances_contract_total": 380,
+    "utterances_covered_by_replay_owners": 371,
+    "utterances_without_final_comparison_reference": 17,
+    "replay_owners_total": 277,
+    "replay_owners_atomic": 74,
+    "replay_owners_linked_to_graded_group": 63,
+    "replay_owners_linked_to_graded_systematic_panel": 51,
+    "replay_owners_linked_to_graded_targeted": 12,
+    "replay_owners_ungraded": 214,
+    "audit_effective_groups_total": 283,
+    "audit_eligible_groups_total": 264,
+    "audit_systematic_panel_graded": 51,
+    "audit_systematic_panel_uncertain": 2,
+    "audit_targeted_graded": 12,
+    "audit_targeted_uncertain": 2,
+    "audit_screening_only_ungraded": 216,
+    "audit_graded_across_cohorts_total": 63,
+    "graded_groups_matched_to_replay_owner": 62,
+    "graded_groups_without_replay_owner_count": 1,
+    "multi_owner_groups_count": 6
+  },
+  "changed_sensitivity_owners_summary": [
+    {
+      "owner_sha256": "ea9156c6a85ca50ae801f73433530f7bf04c5503d91bde38f276859e126c717d",
+      "atomic": false,
+      "member_count": 1,
+      "baseline_choice": "original",
+      "strict_choice": "original",
+      "neutral_choice": "proposal",
+      "optimistic_choice": "proposal",
+      "final_statuses": [
+        "review_rejected_comparative_preserved_machine_translation"
+      ],
+      "audit_case_ids": [
+        "NV-MAN-000"
+      ],
+      "audit_cohort": "targeted",
+      "audit_disposition": "graded",
+      "prior_grades": {
+        "primary": 1,
+        "proposal": 4,
+        "selected": 1
+      }
+    },
+    {
+      "owner_sha256": "ddd8c184404e90bfcc6d72541bbaabe224a9651f20f0095abf9d7b3b82965b7c",
+      "atomic": true,
+      "member_count": 2,
+      "baseline_choice": "original",
+      "strict_choice": "original",
+      "neutral_choice": "proposal",
+      "optimistic_choice": "proposal",
+      "final_statuses": [
+        "review_rejected_comparative_preserved_machine_translation",
+        "review_rejected_comparative_preserved_machine_translation"
+      ],
+      "audit_case_ids": [
+        "NV-MAN-096"
+      ],
+      "audit_cohort": "systematic_panel",
+      "audit_disposition": "graded",
+      "prior_grades": {
+        "primary": 1,
+        "proposal": 4,
+        "selected": 1
+      }
+    },
+    {
+      "owner_sha256": "c21e01fb60213f318816c669932e384edeac4193aab44c15ed17852d1c3899f3",
+      "atomic": false,
+      "member_count": 1,
+      "baseline_choice": "original",
+      "strict_choice": "original",
+      "neutral_choice": "proposal",
+      "optimistic_choice": "proposal",
+      "final_statuses": [
+        "review_rejected_comparative_preserved_machine_translation"
+      ],
+      "audit_case_ids": [],
+      "audit_cohort": "screening_only",
+      "audit_disposition": "ungraded",
+      "prior_grades": null
+    },
+    {
+      "owner_sha256": "5ddbc539dc1b814199f180f175eef95de052cacb49aa3098bb27fd4d542d06eb",
+      "atomic": false,
+      "member_count": 1,
+      "baseline_choice": "original",
+      "strict_choice": "original",
+      "neutral_choice": "proposal",
+      "optimistic_choice": "proposal",
+      "final_statuses": [
+        "review_rejected_comparative_preserved_machine_translation"
+      ],
+      "audit_case_ids": [],
+      "audit_cohort": "screening_only",
+      "audit_disposition": "ungraded",
+      "prior_grades": null
+    }
+  ],
+  "named_cases_summary": [
+    {
+      "case_id": "NV-MAN-000",
+      "earliest_supported_boundary": "selection_policy",
+      "severity": "major",
+      "owner_count": 1,
+      "baseline_choice": "original",
+      "strict_choice": "original",
+      "neutral_choice": "proposal",
+      "optimistic_choice": "proposal",
+      "prior_grades": {
+        "cohort": "targeted",
+        "disposition": "graded",
+        "primary": 1,
+        "proposal": 4,
+        "selected": 1
+      }
+    },
+    {
+      "case_id": "NV-MAN-096",
+      "earliest_supported_boundary": "selection_policy",
+      "severity": "major",
+      "owner_count": 1,
+      "baseline_choice": "original",
+      "strict_choice": "original",
+      "neutral_choice": "proposal",
+      "optimistic_choice": "proposal",
+      "prior_grades": {
+        "cohort": "systematic_panel",
+        "disposition": "graded",
+        "primary": 1,
+        "proposal": 4,
+        "selected": 1
+      }
+    },
+    {
+      "case_id": "NV-MAN-058",
+      "earliest_supported_boundary": "primary_translation_and_proposal",
+      "severity": "major",
+      "owner_count": 1,
+      "baseline_choice": "proposal",
+      "strict_choice": "proposal",
+      "neutral_choice": "proposal",
+      "optimistic_choice": "proposal",
+      "prior_grades": {
+        "cohort": "systematic_panel",
+        "disposition": "graded",
+        "primary": 1,
+        "proposal": 1,
+        "selected": 1
+      }
+    },
+    {
+      "case_id": "NV-MAN-223",
+      "earliest_supported_boundary": "contextual_proposal_and_comparison",
+      "severity": "material",
+      "owner_count": 1,
+      "baseline_choice": "proposal",
+      "strict_choice": "proposal",
+      "neutral_choice": "proposal",
+      "optimistic_choice": "proposal",
+      "prior_grades": {
+        "cohort": "systematic_panel",
+        "disposition": "graded",
+        "primary": 4,
+        "proposal": 2,
+        "selected": 2
+      }
+    },
+    {
+      "case_id": "NV-MAN-243",
+      "earliest_supported_boundary": "primary_translation_and_comparison",
+      "severity": "major",
+      "owner_count": 1,
+      "baseline_choice": "original",
+      "strict_choice": "original",
+      "neutral_choice": "original",
+      "optimistic_choice": "original",
+      "prior_grades": {
+        "cohort": "systematic_panel",
+        "disposition": "graded",
+        "primary": 1,
+        "proposal": 1,
+        "selected": 1
+      }
+    }
+  ],
+  "retained_review_settings": {
+    "review_status": "completed_with_deferred_evidence",
+    "review_statuses": {
+      "review_rejected_comparative_preserved_machine_translation": 135,
+      "corrected": 228,
+      "review_deferred_evidence_preserved_machine_translation": 1,
+      "unchanged": 16
+    },
+    "reviewed": 379,
+    "changed": 228,
+    "review_policy": {
+      "wire_protocol": "ninfer_messages",
+      "thinking_budget": 2048,
+      "reasoning_effort": "xhigh",
+      "max_tokens": 8192,
+      "context_before": 5,
+      "context_after": 4,
+      "temperature": 0.0,
+      "target_language": "en"
+    },
+    "semantic_policy": {
+      "version": 1,
+      "interpretation": "off",
+      "hypotheses": 1,
+      "adjudication": "off",
+      "realization_use_interpretation": false,
+      "comparison_use_interpretation": false,
+      "uncertainty_policy": "advisory",
+      "proposal_source_projection": "standard",
+      "meaning_policy": "standard",
+      "context_mode": null,
+      "context_max_bytes": null,
+      "context_before": null,
+      "context_after": null,
+      "batch_size": null,
+      "proposal": null,
+      "comparison": null,
+      "interpretation_inference": null,
+      "adjudication_inference": null,
+      "advisory_gap_nomination": true
+    },
+    "review_execution": {
+      "checkpoint_acquisition_reuses": 0,
+      "provider_requests": 48,
+      "proposal_reuses": 0,
+      "initial_comparison_requests": 33,
+      "recovery_comparison_requests": 0,
+      "evidence_refinement_requests": 42,
+      "evidence_proposal_recovery_requests": 0,
+      "visual_attempts": 44,
+      "acoustic_attempts": 4,
+      "in_memory_reuses": 0,
+      "visual_elapsed_s": 244.93410047408543,
+      "acoustic_elapsed_s": 47.273735143011436,
+      "caption_attempts": 16,
+      "caption_cache_reuses": 0
+    },
+    "review_recording_context": {
+      "Counter": {
+        "complete": 33
+      },
+      "included_occurrences": [
+        380
+      ]
+    },
+    "native_attempts_by_stage_counts": {
+      "comparison": 33,
+      "evidence_proposal": 42,
+      "proposal": 34,
+      "proposal_recovery": 1
+    },
+    "verified_native_errors": 0,
+    "review_errors": 0,
+    "completion_retries": 1
+  },
+  "criteria_dispositions": {
+    "A1-1": "PASS",
+    "A1-2": "PASS",
+    "A1-3": "PASS",
+    "A1-4": "PASS"
+  },
+  "private_attachment": {
+    "required": true,
+    "filename": "issue91-a1-private-evidence.tar.gz",
+    "bytes": 117777,
+    "sha256": "3222cde6e88ac2bc37e7b4e6a5fd8b84df52fc2dc4a0cecea88b1c9de3bc9d5d",
+    "manifest_sha256": "3359eed299da9b7ce8f88d76804717dd04fc5e742ba48edabf5eab71e11322bd",
+    "member_count": 6,
+    "delivery_route": "operator attaches private archive directly to Central"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": "nemovox.issue91.a1.public_manifest.v1",
+  "issue": 91,
+  "parent_gate": 90,
+  "slice": "A1",
+  "execution_head": "19e9c795f9942ab18e69caf110ea60566168da47",
+  "execution_tree": "03ef1d761c7f5c217026a4bf7a7f71d4fd5b75d6",
+  "manifest_scope": "All regular members under .handoff/issue-91/evidence/a1 excluding manifest.json itself",
+  "private_attachment": {
+    "required": true,
+    "filename": "issue91-a1-private-evidence.tar.gz",
+    "bytes": 117777,
+    "sha256": "3222cde6e88ac2bc37e7b4e6a5fd8b84df52fc2dc4a0cecea88b1c9de3bc9d5d",
+    "manifest_sha256": "3359eed299da9b7ce8f88d76804717dd04fc5e742ba48edabf5eab71e11322bd"
+  },
+  "members": [
+    {
+      "path": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "path": "preservation.json",
+      "bytes": 3102,
+      "sha256": "babf180cf5ce1b28ed52fd7d42abd2e53fa027b46713084b6dbb2898b5598d66"
+    },
+    {
+      "path": "summary.json",
+      "bytes": 11120,
+      "sha256": "00e678b9e71f3727743ff36cf9a237107b03f898e076577179f9231df275bace"
+    }
+  ]
+}

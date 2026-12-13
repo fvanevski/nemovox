@@ -1,0 +1,67 @@
+{
+  "schema": "nemovox.issue91.a1.public_preservation.v1",
+  "issue": 91,
+  "parent_gate": 90,
+  "slice": "A1",
+  "actual_harness": "Antigravity CLI (Gemini 4 Neon Medium; contract notes codex/Antigravity interchangeable)",
+  "source_identity": {
+    "execution_head": "19e9c795f9942ab18e69caf110ea60566168da47",
+    "execution_tree": "03ef1d761c7f5c217026a4bf7a7f71d4fd5b75d6",
+    "accepted_main_head": "a63b64fb97020a869511f3f3d077126c1bcd298e",
+    "accepted_main_tree": "88b32b8f143371d5a66ea296a66b62dc3b157df5",
+    "instruction_blob": "d8dc6e700a478287a35fbe422edd4d22c65b3066",
+    "runner_blob": "f00f6c897122251f9c707236cb924dc38d8820db",
+    "diff_from_accepted_main": [
+      "A\t.handoff/issue-91/replay-a1.py",
+      "A\t.handoff/issue-91/slice-a1.md"
+    ],
+    "mechanical_repairs_performed": 0,
+    "candidate_worktree_clean_before_evidence": true,
+    "owner_checkout_tracked_unchanged": true,
+    "evidence_path_consumers_count": 0
+  },
+  "input_commitments": {
+    "audit_archive_bytes": 409671,
+    "audit_archive_sha256_before": "2fa10a3d394d73b0c10fd27b3c4a5902e440559759a06740b7582d73067f69d5",
+    "audit_archive_sha256_after": "2fa10a3d394d73b0c10fd27b3c4a5902e440559759a06740b7582d73067f69d5",
+    "audit_manifest_sha256": "75ef57c9dd85f5d628e733de6a4a173259bc3c6e813ceac01506bf6a2fabe931",
+    "audit_regular_members": 22,
+    "audit_payloads_reconciled": 21,
+    "accepted_ass_sha256": "16400ad0784a30ef16a5cd064d59184291898f2aa74447869affa8a52c8cd3cc",
+    "accepted_srt_sha256": "99e4e0481294bc2fc09742ce92ceb955d07e20248c61f82032ca64bd700391e4",
+    "contract_bytes": 7945085,
+    "contract_sha256_before": "cb60558c8d375892e26f5af0c88d13bec52dd0ada91506bc411548ec1dddcf71",
+    "contract_sha256_after": "cb60558c8d375892e26f5af0c88d13bec52dd0ada91506bc411548ec1dddcf71",
+    "checkpoint_bytes": 11735974,
+    "checkpoint_sha256_before": "0c4cb6d5a3e7127becf311e45d4f297344f774487b0a1c7c5c80c1cef1a6a9e8",
+    "checkpoint_sha256_after": "0c4cb6d5a3e7127becf311e45d4f297344f774487b0a1c7c5c80c1cef1a6a9e8",
+    "internal_artifacts_count": 92,
+    "internal_artifacts_all_unchanged": true,
+    "internal_map_commitment": "e1422e9ef0223fe92b47286c985baef05fb90bd9f24362c419e45b2639e3c4f6",
+    "export_artifacts_count": 11,
+    "export_artifacts_all_unchanged": true,
+    "export_map_commitment": "3f1be27779f938f523ce5708b4147ec0fa0f0a3473bb20146ae700b1745f31b8"
+  },
+  "execution": {
+    "self_test_exit": 0,
+    "replay_exit": 0,
+    "replay_elapsed_s": 1.4149,
+    "replay_stderr_bytes": 0
+  },
+  "zero_inference_observation": {
+    "authorized_inference_calls": 0,
+    "executed_inference_calls": 0,
+    "gpu_calls": 0,
+    "network_model_calls": 0,
+    "services_modified": false,
+    "historical_jobs_modified": false,
+    "new_historical_jobs_created": false
+  },
+  "private_attachment": {
+    "required": true,
+    "filename": "issue91-a1-private-evidence.tar.gz",
+    "bytes": 117777,
+    "sha256": "3222cde6e88ac2bc37e7b4e6a5fd8b84df52fc2dc4a0cecea88b1c9de3bc9d5d",
+    "manifest_sha256": "3359eed299da9b7ce8f88d76804717dd04fc5e742ba48edabf5eab71e11322bd"
+  }
+}
