@@ -2344,6 +2344,7 @@ def review_translated_utterances(
                                           if all_ids[i] in selected)} if native_review else {}),
         "direction_grammar_rejections":direction_rejections,
         "native_attempts":native_attempts,
+        "native_verified_errors": list(getattr(client, "verified_errors", [])),
         **({"narrative_catalog": {"receipt_sha256": narrative_receipt,
                 "catalog_sha256": digest(narrative), "source_sha256": narrative["source_sha256"],
                 "mode": narrative["mode"], "complete": narrative["complete"],

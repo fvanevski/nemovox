@@ -192,11 +192,12 @@ def _health(api_key):
 class _OwnedReviewGuard:
     """Callable ownership check plus a sticky, session-local failure outcome."""
 
-    def __init__(self, check, root, session_id, *, api_key=None):
+    def __init__(self, check, root, session_id, *, api_key=None, runtime_identity=None):
         self._check = check
         self.failed = False
         self.root = root
         self.session_id = session_id
+        self.runtime_identity = runtime_identity
         self.endpoint = QWEN4_ENDPOINT
         self._api_key = api_key
         self._ownership_failed = False
@@ -268,7 +269,8 @@ def qwen4_session(resource,lifecycle,snapshot):
                 except (OSError,ValueError) as exc:
                     raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
                 _assert_ninfer_owner(unit,snapshot,QWEN4_PORT)
-            guard = _OwnedReviewGuard(check_owner,root,unit.invocation,api_key=api_key)
+            guard = _OwnedReviewGuard(check_owner,root,unit.invocation,api_key=api_key,
+                                      runtime_identity=snapshot.identity)
             guard();requests_started=True
             yield guard
             # The canonical review loop can retain primary MT and return a

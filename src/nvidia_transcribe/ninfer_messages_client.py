@@ -187,6 +187,15 @@ def normalize(answer):
     return "".join(text),"".join(thought)
 
 
+class VerifiedNativeError(ResourceLifecycleError):
+    """A positively settled execution failure; never an assistant response."""
+
+    def __init__(self, receipt):
+        self.receipt = receipt
+        self.recovery_eligible = False
+        super().__init__("ninfer_native_verified_error", receipt["error_code"])
+
+
 class NInferMessagesTextClient:
     def __init__(self,*,base_url,model,timeout_s=600.,reasoning_effort=None,
                  owner_guard,context_limit,api_key=None,owned_local_model=True,attempt_journal=None):
@@ -235,6 +244,19 @@ class NInferMessagesTextClient:
                            headers={"Content-Type":"application/json","Authorization":"Bearer "+self._api_key},timeout=self.timeout_s)
             wall=time.monotonic()-started
             self.owner_guard()
+            if status == 500:
+                projected, log_receipt = self.cursor.error_terminal(parse(reply), body)
+                error_receipt = {**projected, **log_receipt, **{
+                    "session_id": intent["session_id"], "client_request_id": local_id,
+                    "request_sha256": sha(raw), "response_sha256": sha(reply),
+                    "runtime_identity": self.owner_guard.runtime_identity, "wall_s": wall}}
+                private_write(dest/"failed-request.json", raw)
+                private_write(dest/"failed-response.json", reply)
+                private_write(dest/"error-terminal.json", error_receipt)
+                # The candidate receipt alone does not settle the intent.
+                self.owner_guard()
+                self.attempt_journal.finish_error(token, error_receipt)
+                raise VerifiedNativeError(error_receipt)
             require(status==200,"ninfer_native_http_failure")
             answer=parse(reply)
             text,thought=normalize(answer)
@@ -250,9 +272,14 @@ class NInferMessagesTextClient:
             private_write(dest/"receipt.json",receipt)
             self.attempt_journal.finish(token,receipt)
             return text,thought,receipt
+        except VerifiedNativeError:
+            raise
         except BaseException as exc:
-            private_write(dest/"failed-request.json",raw)
-            if reply is not None:
+            # An error during settlement may follow partial diagnostic writes.
+            # Keep the original evidence and never retry an ambiguous outcome.
+            if not (dest/"failed-request.json").exists():
+                private_write(dest/"failed-request.json",raw)
+            if reply is not None and not (dest/"failed-response.json").exists():
                 private_write(dest/"failed-response.json",reply)
             private_write(dest/"failure.json",{"error_type":type(exc).__name__,
                           "outcome":"UNVERIFIED_NO_REPLAY"})
@@ -289,6 +316,13 @@ class NInferMessagesTextClient:
                         raise ValueError("Declared context capacity admission failed")
                     try:
                         text,thought,receipt=self._attempt(http,body)
+                    except VerifiedNativeError as exc:
+                        self._poisoned = True
+                        self.owner_guard.mark_failed()
+                        # Never repeat a logical call that already consumed a
+                        # correlated completion (including a length retry).
+                        exc.recovery_eligible = not attempts and exc.receipt["error_code"] == "grammar_rejected"
+                        raise
                     except BaseException as exc:
                         self._poisoned=True
                         self.owner_guard.mark_failed()

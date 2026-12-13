@@ -95,11 +95,21 @@ def validate_config(text, checkpoint):
             "qwen4_config_checkpoint_binding")
     require(model.get("vision") is True, "qwen4_config_vision_required")
     speculative = config.get("speculative", {})
-    require(isinstance(speculative, dict)
-            and speculative.get("backend") == QWEN4["speculative_backend"]
-            and type(speculative.get("draft_tokens")) is int
-            and speculative["draft_tokens"] > 0,
-            "qwen4_config_dflash2_required")
+    # Upstream supports an explicit non-speculative profile. It is an
+    # operator-selected, identity-bound runtime, never a per-request fallback.
+    require(isinstance(speculative, dict), "qwen4_config_speculative_profile")
+    backend = speculative.get("backend")
+    if backend == "none":
+        require(set(speculative) <= {"backend", "draft_tokens", "length_policy"}
+                and type(speculative.get("draft_tokens", 0)) is int
+                and speculative.get("draft_tokens", 0) == 0
+                and speculative.get("length_policy", "default") == "default",
+                "qwen4_config_speculative_profile")
+    else:
+        require(backend == QWEN4["speculative_backend"]
+                and type(speculative.get("draft_tokens")) is int
+                and speculative["draft_tokens"] > 0,
+                "qwen4_config_speculative_profile")
     logging = config.get("logging", {})
     require(isinstance(logging, dict)
             and ("request_jsonl" not in logging or isinstance(logging["request_jsonl"], str)),

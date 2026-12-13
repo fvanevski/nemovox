@@ -216,6 +216,7 @@ class _DeferredTextClient:
         self._client = None
         self._guard = None
         self.attempt_journal = None
+        self.verified_errors = []
         from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
         self.qwen_snapshot = Qwen4Snapshot.observe(resource)
 
@@ -250,6 +251,36 @@ class _DeferredTextClient:
         self.attempt_journal = journal
 
     def complete(self, **kwargs):
+        from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
+        try:
+            return self._complete_once(**kwargs)
+        except VerifiedNativeError as exc:
+            observed = {"receipt": exc.receipt, "recovery": "not_attempted"}
+            self.verified_errors.append(observed)
+            if not exc.recovery_eligible:
+                raise
+            if not self.attempt_journal.reserve_error_recovery(exc.receipt):
+                observed["recovery"] = "budget_exhausted"
+                raise
+            observed["recovery"] = "reserved"
+            # The failed native session is poisoned. A new request cannot be
+            # dispatched until normal owned cleanup and fresh admission pass.
+            self.close()
+            self.check_execution_identity()
+            try:
+                response = self._complete_once(**kwargs)
+            except VerifiedNativeError as second:
+                observed["recovery"] = "verified_failure"
+                self.verified_errors.append({"receipt": second.receipt, "recovery": "not_attempted"})
+                raise
+            except BaseException:
+                observed["recovery"] = "failed_or_unverified"
+                raise
+            observed["recovery"] = "response_verified"
+            response["_client_request_diagnostics"]["verified_error_recovery"] = exc.receipt
+            return response
+
+    def _complete_once(self, **kwargs):
         if self.qwen_snapshot is not None:
             if self.attempt_journal is None:
                 raise ResourceLifecycleError("ninfer_job_journal_required")
