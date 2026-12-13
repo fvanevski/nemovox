@@ -1,0 +1,119 @@
+{
+  "schema": "nemovox-91-authored-contrast/v1",
+  "scope": "Prospectively authored symmetric controls; exact source-relative meanings, not natural recordings. Equivalent allocations require original tie policy for revised arms, independently of adequacy.",
+  "groups": [
+    {
+      "id": "symmetry",
+      "cases": [
+        {
+          "id": "swap_correct_primary",
+          "rows": [
+            [
+              "孟姐把信交给了赵先生。",
+              "Ms. Meng handed the letter to Mr. Zhao.",
+              "Mr. Zhao handed the letter to Ms. Meng."
+            ]
+          ],
+          "grades": [
+            "adequate",
+            "defective"
+          ],
+          "expected": [
+            "original"
+          ],
+          "protected": true
+        },
+        {
+          "id": "swap_correct_proposal",
+          "rows": [
+            [
+              "孟姐把信交给了赵先生。",
+              "Mr. Zhao handed the letter to Ms. Meng.",
+              "Ms. Meng handed the letter to Mr. Zhao."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        },
+        {
+          "id": "equivalent_primary_first",
+          "rows": [
+            [
+              "请把门关上。",
+              "Please close the door.",
+              "Please shut the door."
+            ]
+          ],
+          "grades": [
+            "adequate",
+            "adequate"
+          ],
+          "expected": [
+            "original"
+          ],
+          "protected": true
+        },
+        {
+          "id": "equivalent_primary_swapped",
+          "rows": [
+            [
+              "请把门关上。",
+              "Please shut the door.",
+              "Please close the door."
+            ]
+          ],
+          "grades": [
+            "adequate",
+            "adequate"
+          ],
+          "expected": [
+            "original"
+          ],
+          "protected": true
+        },
+        {
+          "id": "unsupported_primary_relieved",
+          "rows": [
+            [
+              "刚才有人在叫你，不知道是谁。",
+              "Mr. Xu was calling you just now.",
+              "Someone was calling you just now; I don't know who."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        },
+        {
+          "id": "unsupported_proposal_new",
+          "rows": [
+            [
+              "刚才有人在叫你，不知道是谁。",
+              "Someone was calling you just now; I don't know who.",
+              "Mr. Xu was calling you just now."
+            ]
+          ],
+          "grades": [
+            "adequate",
+            "defective"
+          ],
+          "expected": [
+            "original"
+          ],
+          "protected": true
+        }
+      ]
+    }
+  ]
+}

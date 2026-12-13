@@ -204,8 +204,8 @@ def natural_groups(inventory, excluded_parent):
     return chosen,specimens,rejected
 
 
-def authored_groups(root, template):
-    f=read(root/".handoff/issue-91/a2-fixtures.json")
+def authored_groups(root, template, *, fixture_path=None):
+    f=read(fixture_path if fixture_path is not None else root/".handoff/issue-91/a2-fixtures.json")
     require(f["schema"]=="nemovox-91-authored-contrast/v1","Authored fixture identity")
     groups=[]
     for g in f["groups"]:
