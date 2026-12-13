@@ -19,7 +19,8 @@ From /workspace/nvidia-transcribe, using Bash. If current harness requires RTK, 
     git remote get-url origin
     git rev-parse HEAD 'HEAD^{tree}'
     git status --porcelain=v1 --untracked-files=all
-    git fetch origin refs/heads/main:refs/remotes/origin/main refs/heads/issue/88
+    git fetch origin refs/heads/main:refs/remotes/origin/main
+    git fetch origin refs/heads/issue/88
     git rev-parse FETCH_HEAD
     git rev-parse refs/remotes/origin/main
     git rev-parse "$TARGET^{tree}"
