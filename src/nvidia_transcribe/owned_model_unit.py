@@ -15,7 +15,7 @@ import subprocess
 import time
 import uuid
 
-from nvidia_transcribe.selected_models import require
+from nvidia_transcribe.selected_models import require,QWEN4_PORT
 
 def ctl(*args,check=True,timeout=45):
     r=subprocess.run(["systemctl","--user",*args],capture_output=True,text=True,timeout=timeout)
@@ -88,9 +88,12 @@ def restored(before):
         time.sleep(.5)
 
 class OwnedUnit:
-    def __init__(self,root,kind,argv,cwd,*,runtime_max_s=18000,journal=None,baseline=None):
+    def __init__(self,root,kind,argv,cwd,*,runtime_max_s=18000,journal=None,baseline=None,port=None):
         self.root=Path(root);self.argv=list(argv);self.cwd=str(cwd)
         require(kind in {"hy","plamo","qwen4"},"selected_unit_kind")
+        require((kind=="qwen4" and type(port) is int and port==QWEN4_PORT)
+                or (kind!="qwen4" and port is None),"selected_unit_port")
+        self.port=port
         self.unit=f"nemovox-{kind}-{uuid.uuid4().hex}.service"
         self.description="Nemovox owned "+self.unit
         self.group=None;self.invocation=None;self.submitted=False
@@ -193,10 +196,11 @@ class OwnedUnit:
 
     def record(self,initial=False):
         if self.journal is None:return
-        doc={"schema":"nemovox-selected-unit/v1","unit":self.unit,"description":self.description,
+        doc={"schema":"nemovox-selected-unit/v2" if self.port is not None else "nemovox-selected-unit/v1","unit":self.unit,"description":self.description,
              "argv":self.argv,"cwd":self.cwd,"group":self.group,"invocation":self.invocation,
              "owner_pid":self.owner_pid,"owner_start":self.owner_start,"boot_id":self.boot_id,
              "baseline":self.baseline}
+        if self.port is not None:doc["port"]=self.port
         if initial:
             fd=os.open(self.journal,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
             with os.fdopen(fd,"w") as f:
@@ -226,7 +230,7 @@ def recover_selected(journal):
     require(stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077
             and st.st_nlink==1,"selected_journal_permissions")
     doc=json.loads(path.read_text())
-    require(doc["schema"]=="nemovox-selected-unit/v1" and
+    require(doc["schema"] in ("nemovox-selected-unit/v1","nemovox-selected-unit/v2") and
             re.fullmatch(r"nemovox-(hy|plamo|qwen4|basalt)-[0-9a-f]{32}\.service",doc["unit"])
             and doc["description"]=="Nemovox owned "+doc["unit"],"selected_journal_identity")
     same_boot=doc["boot_id"]==Path("/proc/sys/kernel/random/boot_id").read_text().strip()
@@ -237,7 +241,16 @@ def recover_selected(journal):
     u=object.__new__(OwnedUnit)
     u.unit=doc["unit"];u.description=doc["description"];u.argv=doc["argv"];u.cwd=doc["cwd"]
     u.group=doc["group"];u.invocation=doc["invocation"];u.submitted=True;u.journal=path
-    port=8001 if u.unit.startswith("nemovox-qwen4-") else (18081 if u.unit.startswith("nemovox-basalt-") else None)
+    if doc["schema"]=="nemovox-selected-unit/v2":
+        require(u.unit.startswith("nemovox-qwen4-") and type(doc.get("port")) is int
+                and doc["port"]==QWEN4_PORT,"selected_journal_port")
+        port=doc["port"]
+    else:
+        require("port" not in doc,"selected_journal_port")
+        # Historical journals must release their original endpoint, not the
+        # current selected binding. Never start a historical transport.
+        port=8001 if u.unit.startswith("nemovox-qwen4-") else (18081 if u.unit.startswith("nemovox-basalt-") else None)
+    u.port=port
     from nvidia_transcribe.selected_gpu import sample, released_sample
     # Capture only positively associated GPU contexts before releasing the
     # exact owned unit. Even if telemetry fails, perform the existing safe

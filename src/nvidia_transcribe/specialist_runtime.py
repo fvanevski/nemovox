@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import secrets
 import tempfile
 import time
 import subprocess
@@ -16,7 +17,7 @@ import urllib.request
 import urllib.error
 
 from nvidia_transcribe.selected_models import (MT,QWEN4,PACKAGES,MIN_MT_FREE_MIB,
-    file_sha,private_read,digest,require)
+    file_sha,private_read,digest,require,QWEN4_PORT,QWEN4_ENDPOINT)
 from nvidia_transcribe.owned_model_unit import OwnedUnit,listeners
 from nvidia_transcribe.selected_gpu import SampledGPU
 from nvidia_transcribe._specialist_mt_worker import write_private
@@ -127,9 +128,9 @@ def run_mt(resource,items,lifecycle,*,diagnostic_graph_mode=None,diagnostic_dir=
     shutil.rmtree(root)
     return rows,batch
 
-def private_qwen_config(root,snapshot):
+def private_qwen_config(root,snapshot,*,api_key):
     from nvidia_transcribe.qwen4_runtime import private_config_text
-    new=private_config_text(snapshot.config_text,snapshot.checkpoint,root/"requests-private.jsonl")
+    new=private_config_text(snapshot.config_text,snapshot.checkpoint,root/"requests-private.jsonl",api_key=api_key)
     snapshot.check()
     path=root/"selected.toml"
     fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
@@ -140,10 +141,17 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         raise ValueError("selected_endpoint_redirect")
 
-def _health():
+def _health(api_key):
     op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
-    def get(path):
-        with op.open("http://127.0.0.1:8001"+path,timeout=3) as r:
+    base=QWEN4_ENDPOINT.removesuffix("/v1")
+    def request(path, key=None, data=None):
+        headers={"Content-Type":"application/json"} if data is not None else {}
+        if key is not None:
+            headers["Authorization"]="Bearer "+key
+        req=urllib.request.Request(base+path, data=data, headers=headers)
+        return op.open(req,timeout=3)
+    def get(path,key=None):
+        with request(path,key) as r:
             require(r.status==200,"selected_endpoint_http")
             raw=r.read(250001)
             require(len(raw)<=250000,"selected_endpoint_response_size")
@@ -155,17 +163,39 @@ def _health():
         and not any(h.get(k) is True for k in ("loading","model_loading","is_loading"))
         and (h.get("ready") is True or str(h.get("status","")).lower() in {"ok","ready","healthy","running"}))
     if not healthy:return False
-    m=get("/v1/models")
-    return isinstance(m,dict) and [row.get("id") for row in m.get("data",[]) if isinstance(row,dict)]==["chat"]
+    # Observe the installed binary, not just its source. The negative POST
+    # bodies are deliberately non-generating invalid requests. An auth gate
+    # must reject them before payload validation, without any native starts.
+    for path, data in (("/v1/models",None),("/v1/messages",b"{}"),
+                       ("/v1/chat/completions",b"{}")):
+        for key in (None,"invalid-nemovox-session-key"):
+            try:
+                with request(path,key,data):
+                    raise ValueError("selected_endpoint_auth_not_enforced")
+            except urllib.error.HTTPError as exc:
+                try:
+                    require(exc.code==401,"selected_endpoint_auth_not_enforced")
+                finally:
+                    exc.close()
+    try:
+        m=get("/v1/models",api_key)
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        raise ValueError("selected_endpoint_authenticated_readiness") from None
+    require(isinstance(m,dict) and [row.get("id") for row in m.get("data",[]) if isinstance(row,dict)]==["chat"],
+            "selected_endpoint_model_identity")
+    return True
 
 class _OwnedReviewGuard:
     """Callable ownership check plus a sticky, session-local failure outcome."""
 
-    def __init__(self, check, root, session_id):
+    def __init__(self, check, root, session_id, *, api_key=None):
         self._check = check
         self.failed = False
         self.root = root
         self.session_id = session_id
+        self.endpoint = QWEN4_ENDPOINT
+        self._api_key = api_key
         self._ownership_failed = False
 
     def __call__(self):
@@ -196,19 +226,20 @@ class _OwnedReviewGuard:
 def qwen4_session(resource,lifecycle,snapshot):
     from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
     require(resource.adapter=="ninfer_qwen4" and resource.model=="chat"
-            and resource.endpoint=="http://127.0.0.1:8001/v1","selected_qwen4_resource")
+            and resource.endpoint==QWEN4_ENDPOINT,"selected_qwen4_resource")
     require(snapshot.binding==resource.fingerprint(),"selected_qwen4_snapshot_binding")
     from nvidia_transcribe.selected_models import stat_identity
     snapshot.check(source=True)
-    root=scratch("q4");cfg=private_qwen_config(root,snapshot)
+    require(not listeners(QWEN4_PORT),"selected_qwen4_port_already_bound")
+    api_key=secrets.token_hex(32)
+    root=scratch("q4");cfg=private_qwen_config(root,snapshot,api_key=api_key)
     cfg_stat=stat_identity(cfg);cfg_sha=file_sha(cfg)
     exe=snapshot.engine.path
     before=time.monotonic()
     # The caller holds the cooperative lifecycle lock through this context.
-    require(not listeners(8001),"selected_qwen4_port_already_bound")
     sampler=SampledGPU(QWEN4["min_free_mib"])
     unit=OwnedUnit(root,"qwen4",[exe,"--config",str(cfg)],snapshot.cwd,runtime_max_s=QWEN4["runtime_max_s"],
-                   journal=lifecycle.selected_journal,baseline=sampler.before)
+                   journal=lifecycle.selected_journal,baseline=sampler.before,port=QWEN4_PORT)
     ok=False;requests_started=False;release_verified=False
     try:
         try:
@@ -217,10 +248,10 @@ def qwen4_session(resource,lifecycle,snapshot):
             while time.monotonic()<deadline:
                 u=unit.state();sampler.check()
                 require(u["ActiveState"] in {"active","activating"} and u["SubState"]!="exited","selected_qwen4_start_failed")
-                if listeners(8001):
-                    unit.assert_listener(8001,exe)
+                if listeners(QWEN4_PORT):
+                    unit.assert_listener(QWEN4_PORT,exe)
                     try:
-                        if _health():break
+                        if _health(api_key):break
                     except (OSError,urllib.error.URLError):pass
                 time.sleep(.5)
             else:raise ValueError("selected_qwen4_start_timeout")
@@ -232,15 +263,15 @@ def qwen4_session(resource,lifecycle,snapshot):
                     require(stat_identity(cfg)==cfg_stat,"selected_ninfer_private_config_drift")
                 except (OSError,ValueError) as exc:
                     raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
-                _assert_ninfer_owner(unit,snapshot,8001)
-            guard = _OwnedReviewGuard(check_owner,root,unit.invocation)
+                _assert_ninfer_owner(unit,snapshot,QWEN4_PORT)
+            guard = _OwnedReviewGuard(check_owner,root,unit.invocation,api_key=api_key)
             guard();requests_started=True
             yield guard
             # The canonical review loop can retain primary MT and return a
             # failed summary instead of raising through this context.
             ok = not guard.failed
         finally:
-            receipt=_cleanup(unit,sampler,root,port=8001)
+            receipt=_cleanup(unit,sampler,root,port=QWEN4_PORT)
             try:
                 snapshot.check(source=True)
                 require(stat_identity(cfg)==cfg_stat and file_sha(cfg)==cfg_sha,
@@ -250,7 +281,8 @@ def qwen4_session(resource,lifecycle,snapshot):
             receipt.update(identity=snapshot.identity,model=QWEN4["model"],
                 runtime=snapshot.receipt(),private_config_sha256=cfg_sha,
                 startup_s=locals().get("startup_s"),wall_s=time.monotonic()-before,
-                ready=requests_started,stage_completed=ok)
+                ready=requests_started,stage_completed=ok,
+                endpoint=QWEN4_ENDPOINT,authentication="session_bearer" if requests_started else "unverified")
             lifecycle.selected_stages.append(receipt)
             release_verified=True
     except ResourceLifecycleError:raise

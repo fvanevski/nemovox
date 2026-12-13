@@ -97,6 +97,7 @@ def _normalize_messages(messages: list[dict[str, Any]]) -> tuple[list[dict[str, 
 
 
 import os
+import re
 from pathlib import Path
 import threading
 import time
@@ -109,7 +110,7 @@ from nvidia_transcribe.ninfer_native_contract import (correlate_native, sha, can
                                                      require, NInferAttemptJournal)
 from nvidia_transcribe.ninfer_request_log import NativeLogCursor, parse
 
-ENDPOINT = "http://127.0.0.1:8001/v1"
+from nvidia_transcribe.selected_models import QWEN4_ENDPOINT as ENDPOINT
 MAX_RESPONSE = 4 * 1024 * 1024
 
 
@@ -195,6 +196,11 @@ class NInferMessagesTextClient:
             raise ValueError("NInfer requires the dedicated owned Messages binding")
         if not isinstance(attempt_journal,NInferAttemptJournal):
             raise ValueError("Owned NInfer requires a durable job attempt journal")
+        session_key=getattr(owner_guard,"_api_key",None)
+        if (getattr(owner_guard,"endpoint",None)!=ENDPOINT or not isinstance(session_key,str)
+                or not re.fullmatch(r"[0-9a-f]{64}",session_key)):
+            raise ValueError("NInfer requires an authenticated owned session")
+        self._api_key=session_key
         self.owner_guard=owner_guard
         self.root=Path(owner_guard.root)
         self.timeout_s=timeout_s
@@ -226,7 +232,7 @@ class NInferMessagesTextClient:
         started=time.monotonic()
         try:
             status,reply=read_response(http,"POST","/v1/messages",content=raw,
-                           headers={"Content-Type":"application/json"},timeout=self.timeout_s)
+                           headers={"Content-Type":"application/json","Authorization":"Bearer "+self._api_key},timeout=self.timeout_s)
             wall=time.monotonic()-started
             self.owner_guard()
             require(status==200,"ninfer_native_http_failure")

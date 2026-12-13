@@ -15,10 +15,10 @@ import tomllib
 import subprocess
 import stat
 
-from nvidia_transcribe.selected_models import QWEN4, digest, file_sha, require, stat_identity
+from nvidia_transcribe.selected_models import QWEN4, QWEN4_PORT, QWEN4_ENDPOINT, digest, file_sha, require, stat_identity
 
-PORT=8001
-ENDPOINT="http://127.0.0.1:8001/v1"
+PORT=QWEN4_PORT
+ENDPOINT=QWEN4_ENDPOINT
 
 
 def locations(resource):
@@ -80,7 +80,8 @@ def validate_config(text, checkpoint):
     engine = config.get("engine", {})
     model = config.get("model", {})
     require(server.get("host") == "127.0.0.1"
-            and type(server.get("port")) is int and server["port"] == 8001
+            and type(server.get("port")) is int and server["port"] in (8001, PORT)
+            and isinstance(server.get("api_key", ""), str)
             and server.get("model_id") == "chat", "qwen4_config_owned_endpoint")
     require(type(engine.get("device")) is int and engine["device"] == 0,
             "qwen4_config_device")
@@ -106,34 +107,44 @@ def validate_config(text, checkpoint):
     return config
 
 
-def private_config_text(text, checkpoint, request_log):
-    """Preserve operator TOML except the explicitly private request log.
-
-    The native parser remains the settings authority. Reparse and compare
-    the complete TOML value so comments/quoting cannot alter other settings.
-    """
-    config = validate_config(text, checkpoint)
-    expected = tomllib.loads(text)
-    expected.setdefault("logging", {})["request_jsonl"] = str(request_log)
-    # Match the dedicated [logging] table, not a similarly named key in
-    # another table. Insert the key when it has not yet been configured.
-    section = re.search(r"(?m)^\s*\[logging\][ \t]*(?:#[^\n]*)?$", text)
-    value = "request_jsonl = " + json.dumps(str(request_log))
+def _private_table(text, table, updates):
+    """Edit only named scalar fields; the full parsed derivative is checked."""
+    current = tomllib.loads(text)
+    section = re.search(r"(?m)^[ \t]*\[" + re.escape(table) + r"\][ \t]*(?:#[^\n]*)?$", text)
+    values = {k: k + " = " + json.dumps(v) for k, v in updates.items()}
     if section:
         end = re.search(r"(?m)^[ \t]*\[", text[section.end():])
         stop = section.end() + end.start() if end else len(text)
         body = text[section.end():stop]
-        if "request_jsonl" in config.get("logging", {}):
-            body, count = re.subn(r"(?m)^[ \t]*request_jsonl[ \t]*=[^\n]*$",
-                                  lambda _: value, body)
-            require(count == 1, "qwen4_private_log_derivative")
-        else:
-            body = "\n" + value + "\n" + body
-        new = text[:section.end()] + body + text[stop:]
-    else:
-        require("logging" not in config, "qwen4_private_log_table")
-        new = text.rstrip() + "\n\n[logging]\n" + value + "\n"
-    require(json.dumps(tomllib.loads(new),sort_keys=True) == json.dumps(expected,sort_keys=True), "qwen4_private_log_derivative")
+        for key, value in values.items():
+            if key in current.get(table, {}):
+                body, count = re.subn(r"(?m)^[ \t]*" + re.escape(key) + r"[ \t]*=[^\n]*$",
+                                      lambda _: value, body)
+                require(count == 1, "qwen4_private_table_derivative")
+            else:
+                body = "\n" + value + "\n" + body
+        return text[:section.end()] + body + text[stop:]
+    require(table not in current, "qwen4_private_table_shape")
+    return text.rstrip() + "\n\n[" + table + "]\n" + "\n".join(values.values()) + "\n"
+
+
+def private_config_text(text, checkpoint, request_log, *, api_key):
+    """Derive an authenticated private session from the observed host template.
+
+    The template is never used directly for serving. Only the owned port, fresh
+    credential and private request-log destination may differ. No shared key,
+    resident endpoint or external resource is adopted.
+    """
+    expected = validate_config(text, checkpoint)
+    require(isinstance(api_key, str) and re.fullmatch(r"[0-9a-f]{64}", api_key),
+            "qwen4_private_session_key")
+    server = {"port": PORT, "api_key": api_key}
+    logging = {"request_jsonl": str(request_log)}
+    expected["server"].update(server)
+    expected.setdefault("logging", {}).update(logging)
+    new = _private_table(text, "server", server)
+    new = _private_table(new, "logging", logging)
+    require(tomllib.loads(new) == expected, "qwen4_private_config_derivative")
     return new
 
 
@@ -164,7 +175,7 @@ class Qwen4Snapshot:
     @classmethod
     def observe(cls, resource):
         require(resource.adapter == "ninfer_qwen4" and resource.model == "chat"
-                and resource.endpoint == "http://127.0.0.1:8001/v1",
+                and resource.endpoint == ENDPOINT,
                 "selected_qwen4_resource")
         loc = locations(resource)
         cwd_locator = resource.runtime_cwd or QWEN4["cwd"]

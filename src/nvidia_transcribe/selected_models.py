@@ -82,7 +82,7 @@ _SPEC = json.loads(r'''{
   },
   "qwen4": {
     "model": "neroued/Qwen4-35B-A3B-NInfer",
-    "identity_policy": "ninfer_qwen4_rolling/v2",
+    "identity_policy": "ninfer_qwen4_rolling/v3",
     "cwd": "/workspace/ninfer-qwen4",
     "engine_path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
     "runtime_config_path": "/workspace/ninfer-qwen4/qwen4-d7-vl.toml",
@@ -94,6 +94,9 @@ _SPEC = json.loads(r'''{
 }''')
 MT = _SPEC["mt"]
 QWEN4 = _SPEC["qwen4"]
+# The resident host LLM retains 8001. Never serve a selected session there.
+QWEN4_PORT = 18082
+QWEN4_ENDPOINT = f"http://127.0.0.1:{QWEN4_PORT}/v1"
 PACKAGES = _SPEC["runtime"]
 WORKER_PYTHON = _SPEC["worker_python"]
 METADATA_SHA256 = _SPEC["metadata_sha256"]

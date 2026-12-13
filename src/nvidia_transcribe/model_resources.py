@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlsplit
 
-from nvidia_transcribe.selected_models import MT, QWEN4, WORKER_PYTHON, DEFAULT_METADATA, selected_identity
+from nvidia_transcribe.selected_models import MT, QWEN4, QWEN4_ENDPOINT, WORKER_PYTHON, DEFAULT_METADATA, selected_identity
 
 
 class ResourceConfigError(ValueError):
@@ -51,7 +51,7 @@ _RESOURCE_DEFAULTS: dict[str, dict[str, str]] = {
               "checkpoint_path": MT[adapter]["destination"], "worker_python": WORKER_PYTHON,
               "device": "cuda:0", "manifest_path": DEFAULT_METADATA}
        for name, adapter in (("hy_mt3_local", "hy_mt3_worker"), ("plamo_local", "plamo_worker"))},
-    "qwen4_local": {"adapter": "ninfer_qwen4", "endpoint": "http://127.0.0.1:8001/v1", "model": "chat"},
+    "qwen4_local": {"adapter": "ninfer_qwen4", "endpoint": QWEN4_ENDPOINT, "model": "chat"},
     "moss_local": {
         "adapter": "moss_events",
         "model": "OpenMOSS-Team/MOSS-Transcribe-Diarize",
@@ -125,8 +125,8 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
                 and Path(spec.get("manifest_path","")).is_absolute()):
             raise ResourceConfigError("Specialist MT requires the admitted model, revision path, interpreter, CUDA device and local manifest")
     if adapter == "ninfer_qwen4":
-        if endpoint!="http://127.0.0.1:8001/v1" or spec.get("model")!="chat":
-            raise ResourceConfigError("Qwen4 requires the exact owned loopback endpoint and served identity")
+        if endpoint!=QWEN4_ENDPOINT or spec.get("model")!="chat":
+            raise ResourceConfigError("Qwen4 requires the dedicated owned loopback endpoint 127.0.0.1:18082/v1 and served identity; migrate only the NemoVox registry")
         # A host may advance either artifact or relocate the installed engine
         # without a source commit. The actual bytes are admitted at execution.
         spec = dict(spec)
