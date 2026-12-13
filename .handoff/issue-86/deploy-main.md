@@ -133,7 +133,8 @@ Promote registry using same-directory owner-only temporary file, fsync + os.repl
     fd,name=tempfile.mkstemp(prefix=".nemovox86-",dir=p.parent)
     with os.fdopen(fd,"wb") as f:
         os.fchmod(f.fileno(),stat.S_IMODE(st.st_mode)); f.write(new); f.flush(); os.fsync(f.fileno())
-    assert p.lstat()==st and p.read_bytes()==raw
+    stable=lambda v:(v.st_dev,v.st_ino,v.st_mode,v.st_uid,v.st_gid,v.st_nlink,v.st_size,v.st_mtime_ns,v.st_ctime_ns)
+    assert stable(p.lstat())==stable(st) and p.read_bytes()==raw
     load_model_resources(name)
     os.replace(name,p)
     dfd=os.open(p.parent,os.O_RDONLY|os.O_DIRECTORY)
@@ -144,7 +145,7 @@ Promote registry using same-directory owner-only temporary file, fsync + os.repl
     print("REGISTRY_PROMOTION=PASS",digest(p.read_bytes()))
     PY
 
-If actual already-migrated state authenticated, keep equal bytes; no repeat. For a pre-replace stat comparison, exclude atime-only drift (reading may update atime); verify dev/inode/mode/uid/nlink/size/mtime_ns/ctime_ns and digest, never relax content/identity. Ordinary pre-mutation path or atime-only correction allowed with friction recorded; do not run a second replace after ambiguous write. Read back actual registry and role fingerprints. Promote exact new dist from verified same-filesystem sibling, rename old dist to unique retained backup and staged dist to live path. Record hashes and actual promotion. No delete of old dist.
+If actual already-migrated state authenticated, keep equal bytes; no repeat. The pre-replace comparison excludes atime only (reading may update atime); device/inode/mode/uid/gid/nlink/size/mtime_ns/ctime_ns and bytes remain binding. Do not run a second replace after ambiguous write. Read back actual registry and role fingerprints. Promote exact new dist from verified same-filesystem sibling, rename old dist to unique retained backup and staged dist to live path. Record hashes and actual promotion. No delete of old dist.
 
     systemctl --user start "$UNIT"
     systemctl --user show "$UNIT" -p ActiveState -p SubState -p MainPID -p InvocationID -p ExecMainStartTimestampMonotonic -p WorkingDirectory -p ExecStart
