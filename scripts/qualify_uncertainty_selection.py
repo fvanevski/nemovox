@@ -14,6 +14,7 @@ import time
 
 from nvidia_transcribe import practical_context, selection_contrast as contrast
 from nvidia_transcribe.model_resources import load_model_resources
+from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
 from nvidia_transcribe.recording_context import RecordingContext, digest, encode
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_execution import (
@@ -72,7 +73,7 @@ def input_paths(inventory, selected):
     d = inventory["diagnostic"]
     result = {"a1_archive": d["archive"], "a1_contract": d["contract"], "a1_checkpoint": d["checkpoint"]}
     for i, item in enumerate(selected):
-        for kind in ("contract", "checkpoint", "media"):
+        for kind in ("contract", "checkpoint", "mt_checkpoint", "media"):
             result[f"natural_{i}_{kind}"] = item[kind]
     return result
 
@@ -141,12 +142,15 @@ def diagnostic_groups(inventory):
     for case_id in ("NV-MAN-000","NV-MAN-096"):
         found=[c for c in matches["named_audit_cases"] if c["case_id"]==case_id]
         require(len(found)==1 and len(found[0]["owners"])==1,"A1 named owner identity")
-        wanted.append(found[0]["owners"][0]["owner_id"])
+        record=found[0]["owners"][0]
+        wanted.append((record["owner_id"],record["bounded_exposure"]["request_sha256"],
+                       record["bounded_exposure"]["messages_sha256"],record["bounded_exposure"]["schema_sha256"]))
     available=candidate_requests(contract,checkpoint,diagnostic=True)
     chosen=[]
-    for owner in wanted:
-        q=[q for q in available if owner in q["owners"]]
-        require(len(q)==1,"Required diagnostic allocation unavailable")
+    for owner,ref,messages_sha,schema_sha in wanted:
+        q=[q for q in available if owner in q["owners"] and q["historical_request_sha256"]==ref]
+        require(len(q)==1 and digest(q[0]["messages"])==messages_sha
+                and digest(q[0]["schema"])==schema_sha,"Required A1 diagnostic wire identity unavailable")
         if q[0]["historical_request_sha256"] not in {x["historical_request_sha256"] for x in chosen}:
             chosen.append({**q[0],"id":f"diagnostic-{len(chosen)+1}","cohort":"exposed",
                            "language":"zh","parent_media_sha256":contract["source"]["content_sha256"]})
@@ -177,7 +181,11 @@ def natural_groups(inventory, excluded_parent):
                         and item.get("reference_conditioned") is False
                         and item.get("candidate_exposed") is False
                         and item.get("reference_exposed") is False,"Independence not established")
-                contract,_=admitted(item)
+                # The existing #78 helper admits the specialist MT cache,
+                # not the distinct native comparative-review checkpoint.
+                # Both retained authorities are mandatory for this fixed pool.
+                contract,_=admitted({**item,"checkpoint":item["mt_checkpoint"],
+                                      "checkpoint_sha256":item["mt_checkpoint_sha256"]})
                 checkpoint=stable_read(item["checkpoint"],item["checkpoint_sha256"])
                 possible=candidate_requests(contract,checkpoint)
                 require(possible,"No admissible complete ordinary request")
@@ -257,11 +265,28 @@ def blind_packet(groups):
             continue
         p=json.loads(g["messages"][-1]["content"])
         _,rows,members=comparison_ownership(p,g["schema"])
-        context=p["recording_context"]
-        keep=[i for i,k in enumerate(context["columns"]) if k!="provisional_english"]
-        source_context={"columns":[context["columns"][i] for i in keep],
-                        "dialogue":[[r[i] for i in keep] for r in context["dialogue"]],
-                        "coverage":context["coverage"]}
+        # Assess the alternatives against the union of actual source exposure
+        # across the planned arms, without candidate English or arm/rationale.
+        # Extra source is the declared projection treatment, not a reference.
+        by_id={}
+        for context in (p["recording_context"],g["projection"]["initial_context"],
+                        g["projection"]["expanded_context"]):
+            if context is None:
+                continue
+            cols=context["columns"]
+            for line in context["dialogue"]:
+                v=dict(zip(cols,line))
+                row={k:v[k] for k in ("id","speaker","start","end","source")}
+                require(row["id"] not in by_id or by_id[row["id"]]==row,
+                        "Conflicting source assessment exposure")
+                by_id[row["id"]]=row
+        for wire_row in p["context_before"]+rows+p["context_after"]:
+            row={"id":wire_row["utterance_id"],"speaker":wire_row["speaker"],
+                 "start":wire_row["start"],"end":wire_row["end"],"source":wire_row["source_text"]}
+            require(row["id"] not in by_id or by_id[row["id"]]==row,
+                    "Conflicting detailed source assessment exposure")
+            by_id[row["id"]]=row
+        source_context=sorted(by_id.values(),key=lambda x:(x["start"] is None,x["start"] or 0,x["id"]))
         for owner,ids in members.items():
             r=[x for x in rows if x["utterance_id"] in ids]
             order=["original","proposal"] if int(digest([g["id"],owner])[-1],16)%2 else ["proposal","original"]
@@ -272,14 +297,17 @@ def blind_packet(groups):
                 {k:x[k] for k in ("utterance_id","speaker","start","end","source_text")} for x in r],
                 "source_context":source_context,
                 "actual_observations":[x for x in p.get("supplementary_observations",[]) if x.get("target_id") in ids],
+                "associated_literal_alternatives":[x for x in p.get("caption_alternatives",[]) if x.get("id") in ids],
+                "observed_scene_context":p.get("advisory_scene_observations",[]),
                 "left":[x[fields[order[0]]] for x in r],"right":[x[fields[order[1]]] for x in r]})
     return cases,mapping
 
 
 def source(root, commit):
     result=admit_source(root,commit)
-    require(Path(contrast.__file__).resolve().is_relative_to(Path(root).resolve()/"src/nvidia_transcribe"),
-            "Candidate contrast import mismatch")
+    require(Path(contrast.__file__).resolve().is_relative_to(Path(root).resolve()/"src/nvidia_transcribe")
+            and Path(__file__).resolve().is_relative_to(Path(root).resolve()/"scripts"),
+            "Candidate contrast/runner import mismatch")
     return result
 
 
@@ -308,8 +336,9 @@ def prepare(a):
         "inventory_sha256":a.inventory_sha256,"registry_sha256":a.registry_sha256,
         "fixture_sha256":sha_file(root/".handoff/issue-91/a2-fixtures.json"),
         "input_identity":identity,"selected_specimens":[{
-            k:x[k] for k in ("contract_sha256","checkpoint_sha256","media_sha256","parent_media_sha256",
-                             "family_sha256","lineage_evidence_sha256","language")} for x in selected],
+            k:x[k] for k in ("contract_sha256","checkpoint_sha256","mt_checkpoint_sha256",
+                             "media_sha256","parent_media_sha256","family_sha256",
+                             "lineage_evidence_sha256","language")} for x in selected],
         "exposure_sha256":digest(inv["exposed"]),"rejections":rejected,
         "natural_full":tuple(g["language"] for g in natural)==FAMILIES,
         "groups":groups,"blind_input_sha256":sha_file(directory/"blind-input.json"),
@@ -339,7 +368,8 @@ class Campaign:
     def __init__(self,client,directory,plan):
         self.client=client; self.directory=directory; self.plan=plan
         self.started=time.monotonic(); self.calls=0
-        self.cost={arm:{"initial":0,"expansion":0,"physical":0,"native_wall":0.0,"work":0} for arm in contrast.ARMS}
+        self.cost={arm:{"initial":0,"expansion":0,"physical":0,"native_wall":0.0,
+                        "work":0,"work_unknown_attempts":0} for arm in contrast.ARMS}
         self.ids=set()
     def call(self,g,arm,owners=None):
         expanded=owners is not None
@@ -380,10 +410,11 @@ class Campaign:
             projected={"choices":[{"finish_reason":x.get("finish_reason"),
                                    "message":{"content":(x.get("message") or {}).get("content")}}
                                   for x in result["choices"]]}
-            decisions=contrast.decisions(projected,messages,schema,arm)
             write_new(name.with_suffix(".terminal.json"),{"group":g["id"],"arm":arm,"stage":stage,
                       "response_commitment":digest(result["choices"]),"response":projected,
-                      "attempt":receipt,"decisions":decisions})
+                      "attempt":receipt})
+            decisions=contrast.decisions(projected,messages,schema,arm)
+            write_new(name.with_suffix(".decision.json"),decisions)
             self.client.check_execution_identity()
             require(c["native_wall"]<=LIMITS["native_wall_per_arm"]
                     and c["work"]<=LIMITS["work_per_arm"]
@@ -392,8 +423,36 @@ class Campaign:
                     and time.monotonic()-self.started<=LIMITS["elapsed_total"],
                     "Measured cost ceiling exceeded")
             return decisions
+        except VerifiedNativeError as e:
+            # A correlated native failure is an actual physical terminal, not
+            # a zero-token success and not an unverified HTTP failure. The
+            # native contract explicitly has usage=None for this error.
+            fields=("outcome","error_type","error_code","http_status","session_id",
+                    "client_request_id","request_sha256","max_tokens","server_instance_id",
+                    "http_request_id","reserved_response_id","native_request_id","engine_request_id",
+                    "response_sha256","native_start_sha256","native_log_sha256",
+                    "error_message_sha256","runtime_identity","application_validity_assessed",
+                    "usage","wall_s")
+            receipt={k:e.receipt[k] for k in fields}
+            native_id=(receipt["session_id"],receipt["native_request_id"])
+            require(native_id not in self.ids,"Duplicate failed physical attempt")
+            self.ids.add(native_id)
+            require(type(receipt["wall_s"]) in (int,float) and math.isfinite(receipt["wall_s"])
+                    and receipt["wall_s"]>=0,"Invalid failed native wall receipt")
+            c["native_wall"]+=receipt["wall_s"]
+            c["work_unknown_attempts"]+=1
+            write_new(name.with_suffix(".terminal.json"),{"group":g["id"],"arm":arm,"stage":stage,
+                      "verified_native_error":receipt,"work_tokens":None})
+            write_new(name.with_suffix(".failure.json"),{"type":type(e).__name__,
+                      "outcome":"verified_error_no_retry","work_tokens":None})
+            raise
         except BaseException as e:
-            write_new(name.with_suffix(".failure.json"),{"type":type(e).__name__})
+            settled=name.with_suffix(".terminal.json").is_file()
+            if not settled:
+                c["work_unknown_attempts"]+=1
+            write_new(name.with_suffix(".failure.json"),{"type":type(e).__name__,
+                      "outcome":"terminal_retained" if settled else "unverified_or_not_dispatched",
+                      "work_tokens":None if not settled else "retained_terminal"})
             raise
 
 
@@ -421,6 +480,8 @@ def run(a):
     require(sha_file(a.registry)==plan["registry_sha256"],"Registry drift")
     require(sha_file(Path(a.root)/".handoff/issue-91/a2-fixtures.json")==plan["fixture_sha256"],
             "Answer-key drift")
+    require(sha_file(Path(a.plan).parent/"blind-input.json")==plan["blind_input_sha256"],
+            "Blind assessment input drift")
     grade=grades_for(plan,a.grades,a.grades_sha256)
     selected=[]
     for item in plan["selected_specimens"]:
@@ -474,7 +535,11 @@ def run(a):
         write_new(directory/"preservation.json",{"before":plan["input_identity"],"after":after,
                                                  "unchanged":preserved})
         write_new(directory/"lifecycle.json",lifecycle_projection(lifecycle.selected_stages))
+        pending={name:(directory/name).exists() for name in (
+            ".qualification.checkpoint.json.ninfer-inflight",
+            ".qualification.checkpoint.json.basalt-inflight")}
         write_new(directory/"results.json",{"status":status,"groups":completed,
+                  "pending_native_intent":pending,
                   "cost":campaign.cost if campaign else {},"physical_calls_reserved":campaign.calls if campaign else 0,
                   "native_terminal_ids":len(campaign.ids) if campaign else 0,
                   "elapsed_s":time.monotonic()-campaign.started if campaign else 0,
@@ -482,6 +547,7 @@ def run(a):
                   "runtime_identity":plan["runtime"]["identity"]})
         write_new(directory/"score.json",score(plan,grade,completed))
         require(preserved,"Frozen inputs changed")
+        require(status!="executed" or not any(pending.values()),"Pending native intent at success")
 
 
 def score(plan,grades,completed):
@@ -539,7 +605,7 @@ def seal(a):
         allow[name]=run_dir/name
     for i in range(1,result["physical_calls_reserved"]+1):
         prefix=f"call-{i:03d}"
-        for suffix in (".intent.json",".terminal.json",".failure.json"):
+        for suffix in (".intent.json",".terminal.json",".decision.json",".failure.json"):
             path=run_dir/(prefix+suffix)
             if path.is_file():
                 allow[prefix+suffix]=path
@@ -575,6 +641,7 @@ def seal(a):
             "group_counts":dict(Counter(g["cohort"] for g in plan["groups"])),
             "cost":result["cost"],"physical_calls_reserved":result["physical_calls_reserved"],
             "native_terminal_ids":result["native_terminal_ids"],"elapsed_s":result["elapsed_s"],
+            "pending_native_intent":result["pending_native_intent"],
             "counts":score_doc["counts"],"originals_preserved":read(run_dir/"preservation.json")["unchanged"],
             "private_attachment":{"bytes":archive.stat().st_size,"sha256":sha_file(archive),
                                   "manifest_sha256":hashlib.sha256(blob).hexdigest(),

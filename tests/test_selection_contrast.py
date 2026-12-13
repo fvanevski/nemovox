@@ -115,3 +115,53 @@ def test_post_guard_is_not_unassessed_primary_admission():
     assert preferred_selection.unresolved_guard_reason(result["canonical"][o],preferred_selection.POST_GUARDS[0])
     result=contrast.decisions(reply({"d01":preference("proposal",fallbacks=["original"])}),b,bs,"contrast")
     assert preferred_selection.unresolved_guard_reason(result["canonical"][o],preferred_selection.POST_GUARDS[0]) is None
+
+
+def test_authored_keys_never_enter_model_request_and_capacity_is_real():
+    from pathlib import Path
+    from scripts.qualify_uncertainty_selection import authored_groups
+    root=Path(__file__).resolve().parents[1]
+    m,_,_,_=specimen()
+    groups=authored_groups(root,m[0]["content"])
+    assert len(groups)==4 and sum(len(g["owners"]) for g in groups)==16
+    for g in groups:
+        p=json.loads(g["messages"][-1]["content"])
+        assert not {"gold","grades","expected","protected"} & set(p)
+        for block in p["ordered_passage"]:
+            assert set(block)=={"key","atomic","constituents"}
+        assert contrast.wire(g["messages"],g["schema"],"contrast_practical",g["projection"])
+    stress=next(g for g in groups if g["capacity_stress"])
+    p=stress["projection"]
+    assert p["initial"]["route"]=="local_first" and p["initial"]["coverage"]=="bounded"
+    assert p["expanded"]["route"]=="source_expanded"
+    m,a,s=contrast.wire(stress["messages"],stress["schema"],"contrast_practical",p,
+                        owners=stress["owners"],expanded=True)
+    assert set(a.values())==set(stress["owners"])
+    assert json.loads(m[-1]["content"])["practical_context"]==p["expanded"]
+    assert contrast.prospective_route(stress["messages"],stress["schema"],p)["arm"]=="ordinary"
+
+
+def test_natural_admission_binds_distinct_mt_and_review_checkpoints(monkeypatch):
+    from scripts import qualify_uncertainty_selection as q
+    seen=[]
+    def admit(item):
+        seen.append(("mt",item["checkpoint"],item["checkpoint_sha256"]))
+        return {}, {}
+    def stable(path,sha):
+        seen.append(("review",path,sha))
+        return {"review":True}
+    monkeypatch.setattr(q,"admitted",admit)
+    monkeypatch.setattr(q,"stable_read",stable)
+    monkeypatch.setattr(q,"candidate_requests",lambda c,p:[
+        {"start":1,"end":4,"total_occurrences":8,"owners":["u1"],"historical_request_sha256":"q"}])
+    item={"language":"zh","parent_media_sha256":"c"*64,"family_sha256":"d"*64,
+          "lineage_evidence_sha256":"e"*64,"reference_conditioned":False,
+          "candidate_exposed":False,"reference_exposed":False,
+          "checkpoint":"review","checkpoint_sha256":"1"*64,
+          "mt_checkpoint":"mt","mt_checkpoint_sha256":"2"*64,"contract_sha256":"3"*64}
+    inventory={"scope":"fixture","exposure_inventory_complete":True,
+               "exposed":[{"parent_media_sha256":"a"*64,"family_sha256":"b"*64,
+                           "evidence_sha256":"f"*64}],"inputs":[item]}
+    chosen,selected,rejected=q.natural_groups(inventory,"a"*64)
+    assert len(chosen)==1 and selected==[item] and not rejected
+    assert seen==[("mt","mt","2"*64),("review","review","1"*64)]
