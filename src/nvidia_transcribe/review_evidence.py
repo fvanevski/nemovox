@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -48,6 +49,46 @@ _VISUAL_SCHEMA = {"type": "object", "properties": {
     "required": ["observations", "visible_text"], "additionalProperties": False}
 _VISUAL_SCHEMA["properties"]["caption_absent_frame_ids"]={"type":"array","maxItems":8,
     "items":{"type":"string"}}
+
+
+def rejected_visual_receipt(response):
+    """Retain physical accounting of a returned but inadmissible observation.
+
+    The managed native client already authenticates its physical terminals.
+    This projection is not a new terminal verifier or semantic observation.
+    Missing/malformed transport diagnostics remain explicitly unavailable.
+    Never copy raw response text, reasoning, images, headers, or arbitrary
+    diagnostic fields. A rejection must not become reusable evidence.
+    """
+    unknown={"schema":"nemovox-rejected-visual-terminal/v1",
+             "application_validity":"rejected","accounting_status":"unavailable",
+             "completion_attempts":[]}
+    diagnostics=response.get("_client_request_diagnostics") if isinstance(response,dict) else None
+    attempts=diagnostics.get("completion_attempts") if isinstance(diagnostics,dict) else None
+    if not isinstance(attempts,list) or len(attempts)!=1 or not isinstance(attempts[0],dict):
+        return unknown
+    a=attempts[0]
+    ids=("session_id","client_request_id","response_id","http_request_id","server_instance_id")
+    hashes=("request_sha256","response_sha256","native_start_sha256","native_log_sha256")
+    counts=("native_request_id","engine_request_id","max_tokens","thinking_budget_sent",
+            "prompt_tokens","uncached_prompt_tokens","cached_prompt_tokens","output_tokens",
+            "computed_prefill_tokens","model_thinking_tokens","thinking_control_tokens",
+            "reported_thinking_tokens")
+    if (not all(isinstance(a.get(k),str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,160}",a[k]) for k in ids)
+            or not all(isinstance(a.get(k),str) and re.fullmatch(r"[0-9a-f]{64}",a[k]) for k in hashes)
+            or not all(type(a.get(k)) is int and a[k]>=0 for k in counts)
+            or a["max_tokens"]<=0
+            or a["prompt_tokens"]!=a["uncached_prompt_tokens"]+a["cached_prompt_tokens"]
+            or type(a.get("wall_s")) not in (int,float) or not math.isfinite(a["wall_s"]) or a["wall_s"]<0
+            or a.get("stop_reason") not in ("end_turn","stop_sequence","max_tokens","model_context_window_exceeded")
+            or a.get("native_finish_reason") not in ("stop_token","stop_string","output_limit","context_capacity")
+            or a.get("reasoning_effort_sent") not in ("none","low","medium","high","xhigh")
+            or a.get("application_validity_assessed") is not False):
+        return unknown
+    receipt={k:a[k] for k in (*ids,*hashes,*counts,"wall_s","stop_reason",
+                             "native_finish_reason","reasoning_effort_sent","application_validity_assessed")}
+    return {**unknown,"accounting_status":"native_terminal_retained",
+            "completion_attempts":[receipt]}
 
 
 def visual_seeks(start, end, duration, max_frames, focus):
@@ -341,6 +382,16 @@ class ReviewEvidenceProvider:
         if self.review_resource is None or self.visual_resource.fingerprint() != self.review_resource.fingerprint():
             raise ResourceLifecycleError("visual_resource_binding_mismatch", "Vision must share the configured review resource")
         response = inspect(self.review_client)
+        try:
+            return self._admit_visual_response(response, frames, reference_id, focus, stream_index)
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            # The request has already returned. Preserve the physical terminal
+            # even if the application rejects its content. Transport/ownership
+            # failures raised before this boundary still follow existing policy.
+            return {"status":"acquisition_failed","error_type":type(exc).__name__,
+                    "model_receipt":rejected_visual_receipt(response)}
+
+    def _admit_visual_response(self, response, frames, reference_id, focus, stream_index):
         choice = response["choices"][0]
         if choice["finish_reason"] != "stop":
             raise ValueError("Incomplete visual observations")
