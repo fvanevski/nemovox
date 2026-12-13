@@ -1,0 +1,35 @@
+{
+  "schema": "nemovox.issue91.a2r.public_manifest.v1",
+  "issue": 91,
+  "parent_gate": 90,
+  "slice": "A2R",
+  "execution_head": "e1e2d5600c78ffb99a95387afa7ee4c50e9c014c",
+  "execution_tree": "1ee34f7190f30ea87b1173371faa18925961abea",
+  "runtime_identity": "48e41ab10114527dc2193915b9e005e1ac41dcf32b1efa677b0632682e456a2f",
+  "manifest_scope": "All regular members under .handoff/issue-91/evidence/a2r excluding manifest.json itself",
+  "private_attachment": {
+    "required": true,
+    "filename": "issue91-a2r-private-evidence.tar.gz",
+    "bytes": 397725,
+    "sha256": "f833e0990d7fcedb5050fe552f4a895e9cc1ab48cb610032678ea46cd2f89028",
+    "manifest_sha256": "7ad92028b04a7add5d31e60f48a8041d893e01fee889f3ca29c4ba2b0a6a9314",
+    "regular_members": 143
+  },
+  "members": [
+    {
+      "path": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "path": "public-summary.json",
+      "bytes": 4157,
+      "sha256": "13c42061b874a5d1a5553e291ff0c32a80fbd733446cd0d6031530d3603ffdec"
+    },
+    {
+      "path": "validation.json",
+      "bytes": 12824,
+      "sha256": "f4c058ab7acf3849b46e55e1d5f24505cf6abab1b263273937c5b71b8f0c45ea"
+    }
+  ]
+}

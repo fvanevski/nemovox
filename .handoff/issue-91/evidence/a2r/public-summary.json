@@ -1,0 +1,157 @@
+{
+  "schema": "nemovox-91-a2-refinement/v1",
+  "source": "e1e2d5600c78ffb99a95387afa7ee4c50e9c014c",
+  "runtime": "48e41ab10114527dc2193915b9e005e1ac41dcf32b1efa677b0632682e456a2f",
+  "prior_archive_sha256": "cf517c24f568fe2efd2bbf0f6035e4f2296f9c475833fc3d9da8642d44964ad1",
+  "prepared_count": 3,
+  "selected_count": 3,
+  "status": "executed",
+  "private_attachment": {
+    "bytes": 397725,
+    "sha256": "f833e0990d7fcedb5050fe552f4a895e9cc1ab48cb610032678ea46cd2f89028",
+    "manifest_sha256": "7ad92028b04a7add5d31e60f48a8041d893e01fee889f3ca29c4ba2b0a6a9314",
+    "regular_members": 143
+  },
+  "assessment": "PENDING_CENTRAL_ADJUDICATION_PRE_GUARD_ONLY",
+  "cost": {
+    "ordinary": {
+      "initial": 8,
+      "expansion": 0,
+      "physical": 8,
+      "native_wall": 30.20060258297599,
+      "work": 36781,
+      "work_unknown_attempts": 0
+    },
+    "contrast": {
+      "initial": 8,
+      "expansion": 0,
+      "physical": 8,
+      "native_wall": 28.020911216008244,
+      "work": 34548,
+      "work_unknown_attempts": 0
+    },
+    "practical": {
+      "initial": 8,
+      "expansion": 1,
+      "physical": 9,
+      "native_wall": 28.139876172004733,
+      "work": 33688,
+      "work_unknown_attempts": 0
+    },
+    "contrast_practical": {
+      "initial": 8,
+      "expansion": 0,
+      "physical": 8,
+      "native_wall": 42.58660383004462,
+      "work": 39479,
+      "work_unknown_attempts": 0
+    }
+  },
+  "physical_calls_reserved": 33,
+  "native_terminal_ids": 33,
+  "elapsed_s": 174.3472698139958,
+  "failed_cells_count": 0,
+  "pending_native_intent": [
+    false
+  ],
+  "natural_full": true,
+  "counts": {
+    "authored:ordinary": {
+      "owners": 22,
+      "unchanged": 22,
+      "unresolved": 0,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0,
+      "authored_expected_mismatch": 3
+    },
+    "authored:contrast": {
+      "owners": 22,
+      "unchanged": 21,
+      "unresolved": 1,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0,
+      "authored_expected_mismatch": 2,
+      "repair": 1
+    },
+    "authored:practical": {
+      "owners": 22,
+      "unchanged": 21,
+      "unresolved": 4,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0,
+      "authored_expected_mismatch": 3,
+      "repair": 1
+    },
+    "authored:contrast_practical": {
+      "owners": 22,
+      "unchanged": 21,
+      "unresolved": 1,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0,
+      "authored_expected_mismatch": 2,
+      "repair": 1
+    },
+    "authored:prospective_auto": {
+      "owners": 22,
+      "unchanged": 21,
+      "unresolved": 0,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0,
+      "authored_expected_mismatch": 2,
+      "repair": 1
+    },
+    "held_out:ordinary": {
+      "owners": 21,
+      "unchanged": 20,
+      "unresolved": 0,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0,
+      "uncertain": 1
+    },
+    "held_out:contrast": {
+      "owners": 21,
+      "unchanged": 18,
+      "unresolved": 1,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0,
+      "uncertain": 3
+    },
+    "held_out:practical": {
+      "owners": 21,
+      "unchanged": 19,
+      "unresolved": 3,
+      "invalid_admissions": 1,
+      "protected_new_defect": 0,
+      "uncertain": 2
+    },
+    "held_out:contrast_practical": {
+      "owners": 21,
+      "unchanged": 19,
+      "unresolved": 0,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0,
+      "uncertain": 1,
+      "regression": 1
+    },
+    "held_out:prospective_auto": {
+      "owners": 21,
+      "unchanged": 19,
+      "unresolved": 0,
+      "invalid_admissions": 0,
+      "protected_new_defect": 0,
+      "uncertain": 1,
+      "regression": 1
+    }
+  },
+  "plan_sha256": "e6ff486edb8db2e3e9034dc2ccd34ce6a3816f1c25ad4364fa2e8e5e6f3cdd88",
+  "grades_sha256": "2dbf926fdb1249b9ff9f3ddb35cfc2b37b6e7e44c52874f8356b2cf049d2e2f8",
+  "preservation": {
+    "parents_unchanged": true,
+    "registry_unchanged": true,
+    "plan_unchanged": true,
+    "prior_archive_unchanged": true,
+    "prior_inventory_unchanged": true,
+    "prepared_artifacts_unchanged": true,
+    "grades_unchanged": true
+  }
+}

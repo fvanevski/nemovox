@@ -1,0 +1,308 @@
+{
+  "schema": "nemovox.issue91.a2r.validation.v1",
+  "issue": 91,
+  "parent_gate": 90,
+  "slice": "A2R",
+  "r1_source_validation": {
+    "execution_head": "e1e2d5600c78ffb99a95387afa7ee4c50e9c014c",
+    "execution_tree": "1ee34f7190f30ea87b1173371faa18925961abea",
+    "accepted_main_identity": "a63b64fb97020a869511f3f3d077126c1bcd298e",
+    "prior_a2_execution_identity": "26cefd5b11a772112568e0fe4ab12982602e1f51",
+    "prior_a2_evidence_identity": "7d7132e8079a20adab2edb26c22a1f53081432ca",
+    "staged_blobs": {
+      ".handoff/issue-91/slice-a2r.md": "324c67ddae1627171d028e946ee6d136a70327e0",
+      "scripts/qualify_symmetric_selection.py": "6cfca70017cef0a5e5b591d710ed58f3215cf709",
+      "scripts/qualify_uncertainty_selection.py": "ea8d502cf963279824126539492d1b37db29cb04",
+      "src/nvidia_transcribe/selection_contrast.py": "2968d6db924a70bca34a8eb51895edf8a85e808b",
+      "tests/test_symmetric_selection.py": "b62909cb19168ac499b8a656386bf66f3492e5dc",
+      ".handoff/issue-91/a2r-fixtures.json": "a03b820cc53eeca841b73971a859d12909b02f1b"
+    },
+    "compileall_exit": 0,
+    "pytest_exit": 0,
+    "pytest_passed": 374,
+    "pytest_warnings": 1,
+    "git_diff_check_exit": 0,
+    "candidate_imports_verified": true,
+    "trusted_verify_status": "not_dispatched_per_connector_policy",
+    "prior_a2_archive": {
+      "bytes": 273664,
+      "sha256": "cf517c24f568fe2efd2bbf0f6035e4f2296f9c475833fc3d9da8642d44964ad1"
+    },
+    "prior_a2_inventory": {
+      "bytes": 3764,
+      "sha256": "c4c8c59389600eb9cbb57a9245878239b7389610811f153bd3c029866b4800f4"
+    }
+  },
+  "r2_preparation_and_independence": {
+    "inventory_sha256": "374be5a1877acd8313484a783214778799f29c1ff9c6bb60530a0acd7943a8ac",
+    "registry_sha256": "21cb005482b2d28fd894cc971e897c239d1a0a60b92b4fa6ae47803c01e50351",
+    "runtime_identity": "48e41ab10114527dc2193915b9e005e1ac41dcf32b1efa677b0632682e456a2f",
+    "exposure_inventory_complete": true,
+    "exposed_entries_count": 8,
+    "metadata_candidates_probed": 13,
+    "inventory_inputs_count": 5,
+    "selected_count": 3,
+    "prepared_count": 3,
+    "natural_full": true,
+    "no_comparisons_dispatched": true,
+    "preparation_elapsed_s": 639.249249586981,
+    "preparation_physical_counts": {
+      "excerpts": 3,
+      "moss_acquisitions": 3,
+      "mt_primary_batches": 3,
+      "mt_fallback_batches": 0,
+      "proposal_requests": 3,
+      "proposal_work_tokens_total": 27018,
+      "proposal_wall_s_total": 20.15370934898965,
+      "proposal_unknown_usage_attempts": 0
+    },
+    "pools": [
+      {
+        "pool": "pool-01",
+        "language": "zh",
+        "parent_sha256": "18e0b7958d486d13570d64ee663c24a49e58d4f08217f498925622daaf117d5a",
+        "family_sha256": "16dedb762ffc373a51be6c6d5e0b85a2eecebea9fa1067587e96cb923883d44e",
+        "lineage_evidence_sha256": "e6fc17b731b2b5daddee7273a820031744b9f857cd285ef9bb39896e4fb7f52a",
+        "source_offset_s": 690.8985,
+        "duration_s": 119.99975,
+        "parent_duration_s": 1501.797,
+        "source_time_basis": "excerpt_relative_add_source_offset_for_parent",
+        "excerpt_sha256": "4b7c19db83f96ed380b6cae37276a1059f81b82db9d09ceb0f9d706f952f17de",
+        "asr": {
+          "recording_sha256": "d6680c17776e261da9404770b143d8a5a5f32c8d2f3552c0e2da01d7a060394d",
+          "manifest_sha256": "23a8ecc4908e3aae8e3ead54bbd0998d73f54eca7a74b025fa00edfa54277741",
+          "generation_file_sha256": "22d8e5f3eb5fc6efd4f399439c26f6ffeea7b5e7e520c2c40c04033ff038e1d0",
+          "resource_identity_sha256": "b9fa3f82c6a394f862607400881236f81f59b426bb7b97c18a70c1cfcde63922",
+          "generated_tokens": 1156,
+          "max_new_tokens": 4096,
+          "device": "cuda:0",
+          "dtype": "torch.bfloat16",
+          "wall_s": 32.4812,
+          "native_events": 56
+        },
+        "mt": {
+          "contract_sha256": "019ecfb6f0d17a5287a37efe8caef2aa60f880940a5efaffe991c1a9ea4d06e1",
+          "checkpoint_sha256": "7109236ddbace400f4eacd9386f19f7f25cfb5c824378fbd3dc4c8095fdbb55a",
+          "inventory_sha256": "8b5c4c7f1c6f3fd7e4a8c36e6ae59ba78bc1f77277bdf48d8bc58dab5b6be118",
+          "attempt_counts": [
+            {
+              "kind": "connected",
+              "adapter": "hy_mt3_worker",
+              "state": "succeeded",
+              "count": 11
+            },
+            {
+              "kind": "required",
+              "adapter": "hy_mt3_worker",
+              "state": "succeeded",
+              "count": 56
+            }
+          ],
+          "batch_commitments": [
+            "6aa3f6d34023deae424d60d4b38d8a25a32ea8dc50132ce1957f4621dff4f461"
+          ],
+          "adapters": [
+            "hy_mt3_worker"
+          ],
+          "gpu_restored": true
+        },
+        "proposal": {
+          "checkpoint_sha256": "0d3951960e8fcf58ef55240b746b7db40aca4e0d739fcdbf98a833997e202052",
+          "wall_s": 6.401922852994176,
+          "uncached_prompt_tokens": 8178,
+          "output_tokens": 3495,
+          "work_tokens": 11673,
+          "target_count": 8
+        },
+        "elapsed_s": 327.91228602000047,
+        "native_intent_clear": true,
+        "status": "frozen",
+        "group_sha256": "751618c51b12b17b159b0325643466cff24ab9c024322cc77704279cbf744ad9"
+      },
+      {
+        "pool": "pool-02",
+        "language": "zh",
+        "parent_sha256": "3b03d6475042aa5c443c0d905477b518a836ecc19f5b343b2c084ee0493e63dc",
+        "family_sha256": "8b6713ad387e1171bd287ee939596f2e6d9ee178b66b858e2169dba78e0bf3f5",
+        "lineage_evidence_sha256": "96a88867027a61e1c29df4c36f2558ba6672692af6364d09fcb48df08f721c8a",
+        "source_offset_s": 820.3195,
+        "duration_s": 119.999687,
+        "parent_duration_s": 1760.639,
+        "source_time_basis": "excerpt_relative_add_source_offset_for_parent",
+        "excerpt_sha256": "4a42c62d2b4df12242d44562f13c657cc58ba2fe528d769227e42788a30a6964",
+        "asr": {
+          "recording_sha256": "3ab42a1c0b2b80f6edcc1a91fe86bfab517cfcaf5822653cba7be88b83227e78",
+          "manifest_sha256": "5cb7c76d88c5d25a547f648f30985d8ae6cb300d08f701ac97e31bda0e117733",
+          "generation_file_sha256": "27abd5a864e10dc6609d1cd4da629baa37e09d7756675c8a709dff02fd5c429a",
+          "resource_identity_sha256": "b9fa3f82c6a394f862607400881236f81f59b426bb7b97c18a70c1cfcde63922",
+          "generated_tokens": 141,
+          "max_new_tokens": 4096,
+          "device": "cuda:0",
+          "dtype": "torch.bfloat16",
+          "wall_s": 13.0134,
+          "native_events": 6
+        },
+        "mt": {
+          "contract_sha256": "e1a668e3a2bbb286e22c49e0039355402925629fe7d25ec47dcf44f2cfeb582f",
+          "checkpoint_sha256": "f941ae5d37be477c7728c37a1977aae800f688e1f810482c5f2f471d2728f9d8",
+          "inventory_sha256": "e348c0eb349ec9b4a2e55981ea745b8672fe7ad82d40c39553f951b20d20fe9d",
+          "attempt_counts": [
+            {
+              "kind": "required",
+              "adapter": "hy_mt3_worker",
+              "state": "succeeded",
+              "count": 6
+            }
+          ],
+          "batch_commitments": [
+            "e4b2209d99a7cafc45698d32ffa346b2e10139beb87f4f3c6a5de6d97fff7aae"
+          ],
+          "adapters": [
+            "hy_mt3_worker"
+          ],
+          "gpu_restored": true
+        },
+        "proposal": {
+          "checkpoint_sha256": "775a3be0b61e6d357e409514140483faf4432e9ffdae7504add6581de617a776",
+          "wall_s": 6.055011230986565,
+          "uncached_prompt_tokens": 2705,
+          "output_tokens": 2968,
+          "work_tokens": 5673,
+          "target_count": 6
+        },
+        "elapsed_s": 142.4261545079935,
+        "native_intent_clear": true,
+        "status": "frozen",
+        "group_sha256": "3e732606742969bb7607745ea87d34b32b86395417acaedab3169d3e2e3fd4c5"
+      },
+      {
+        "pool": "pool-03",
+        "language": "ja",
+        "parent_sha256": "69cc3a1d7666660a35d44a92789b79ee5750547828d42d85a37d4439a1022ddf",
+        "family_sha256": "a8c5ed9b586da7f8c4bd81c31c549193ce89208dd8d1d41c6d7e0cddf297ce30",
+        "lineage_evidence_sha256": "6c5cdda0753ad5d1ab37a664a1ac0a17b104d496910e2482656e4b3b276f3225",
+        "source_offset_s": 659.5125,
+        "duration_s": 120.0,
+        "parent_duration_s": 1439.025,
+        "source_time_basis": "excerpt_relative_add_source_offset_for_parent",
+        "excerpt_sha256": "64a5edc43871637118cab8bb16bdf8e1605e68ec37f3c24bb92cf5524b54d63d",
+        "asr": {
+          "recording_sha256": "980c27a7d3ea88c3249a4dd0558b00361fdb600931755c9ab86b0ee13d4273ba",
+          "manifest_sha256": "5f36a795957a4bbd2cfb5ab8e14a4b2e6209dacd74f5ad7203ca03a8b0875adb",
+          "generation_file_sha256": "4e2ff79abb8e7e11efbbefceea389002fc6dcb494905cc818c5194a79aaae78e",
+          "resource_identity_sha256": "b9fa3f82c6a394f862607400881236f81f59b426bb7b97c18a70c1cfcde63922",
+          "generated_tokens": 754,
+          "max_new_tokens": 4096,
+          "device": "cuda:0",
+          "dtype": "torch.bfloat16",
+          "wall_s": 24.2468,
+          "native_events": 24
+        },
+        "mt": {
+          "contract_sha256": "f0427e98f5cf2c54b5abc10157e76b7499d7db2c41010ebc6f1e94ed738f921b",
+          "checkpoint_sha256": "ac9fc1573cf33ccfdb3f8f68b2f2ddc4db419e58ade6f4f419ea9fc67832a53b",
+          "inventory_sha256": "46aa341966856babecbd41b12aebce5ae668e925149d67d9e1f9a50ddce2be16",
+          "attempt_counts": [
+            {
+              "kind": "required",
+              "adapter": "hy_mt3_worker",
+              "state": "succeeded",
+              "count": 24
+            }
+          ],
+          "batch_commitments": [
+            "f05d45e5a44ae642f48fd33220a1a73b193d4208ab6712c7afe375cb81bd3cbf"
+          ],
+          "adapters": [
+            "hy_mt3_worker"
+          ],
+          "gpu_restored": true
+        },
+        "proposal": {
+          "checkpoint_sha256": "642b20a1513756df7f29355235feab3498ec21f2c23898eb8b473f9eb7f234dd",
+          "wall_s": 7.69677526500891,
+          "uncached_prompt_tokens": 6193,
+          "output_tokens": 3479,
+          "work_tokens": 9672,
+          "target_count": 12
+        },
+        "elapsed_s": 152.16043965198332,
+        "native_intent_clear": true,
+        "status": "frozen",
+        "group_sha256": "90aabb1ebbc520fff2d4a48ff002fcb3941f91d5569fb8899875657a2bd0efc8"
+      }
+    ],
+    "limitations": "Excerpt-complete 120s centered context is not whole-episode coverage; no independent audio-truth or destination-reference claim; series-level independence verified by host metadata/filename/hash cross-check against all 8 prior exposure records, retained Studio jobs, and handoff records."
+  },
+  "r3_r4_scored_qualification": {
+    "plan_sha256": "e6ff486edb8db2e3e9034dc2ccd34ce6a3816f1c25ad4364fa2e8e5e6f3cdd88",
+    "blind_input_sha256": "ed2d944cccf512d9a06379ab6a565361201c02e85457b05462687cb09f88f735",
+    "grades_sha256": "2dbf926fdb1249b9ff9f3ddb35cfc2b37b6e7e44c52874f8356b2cf049d2e2f8",
+    "grades_frozen_utc": "2026-12-13T20:31:50.032973+00:00",
+    "blind_items_graded": 21,
+    "assessed_before_arms": true,
+    "status": "executed",
+    "physical_calls_reserved": 33,
+    "native_terminal_ids": 33,
+    "failed_cells_count": 0,
+    "verified_failure_continuations_used": 0,
+    "sessions_count": 1,
+    "elapsed_s": 174.3472698139958,
+    "cost": {
+      "ordinary": {
+        "initial": 8,
+        "expansion": 0,
+        "physical": 8,
+        "native_wall": 30.20060258297599,
+        "work": 36781,
+        "work_unknown_attempts": 0
+      },
+      "contrast": {
+        "initial": 8,
+        "expansion": 0,
+        "physical": 8,
+        "native_wall": 28.020911216008244,
+        "work": 34548,
+        "work_unknown_attempts": 0
+      },
+      "practical": {
+        "initial": 8,
+        "expansion": 1,
+        "physical": 9,
+        "native_wall": 28.139876172004733,
+        "work": 33688,
+        "work_unknown_attempts": 0
+      },
+      "contrast_practical": {
+        "initial": 8,
+        "expansion": 0,
+        "physical": 8,
+        "native_wall": 42.58660383004462,
+        "work": 39479,
+        "work_unknown_attempts": 0
+      }
+    },
+    "pending_native_intent": [
+      false
+    ],
+    "gpu_restored": true,
+    "gpu_free_mib_before": 28946,
+    "gpu_free_mib_after": 28946,
+    "preservation": {
+      "parents_unchanged": true,
+      "registry_unchanged": true,
+      "plan_unchanged": true,
+      "prior_archive_unchanged": true,
+      "prior_inventory_unchanged": true,
+      "prepared_artifacts_unchanged": true,
+      "grades_unchanged": true
+    },
+    "assessment": "PENDING_CENTRAL_ADJUDICATION_PRE_GUARD_ONLY"
+  },
+  "r5_private_attachment": {
+    "bytes": 397725,
+    "sha256": "f833e0990d7fcedb5050fe552f4a895e9cc1ab48cb610032678ea46cd2f89028",
+    "manifest_sha256": "7ad92028b04a7add5d31e60f48a8041d893e01fee889f3ca29c4ba2b0a6a9314",
+    "regular_members": 143
+  }
+}
