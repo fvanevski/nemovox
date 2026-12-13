@@ -113,6 +113,8 @@ def test_auto_srt_language_and_feasibility_bypass():
 
 
 @pytest.mark.parametrize("language_fields", [
+    {"source_language":"fr"},  # missing selected language cannot inherit the filename tag
+    {"source_language":"fr","target_language":""},
     {"source_language":"en","target_language":"fr"},
     {"source_language":"fr","target_language":"en","translation":{"backend":"none"}},
 ])

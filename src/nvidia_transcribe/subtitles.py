@@ -1117,7 +1117,7 @@ def render_subtitles(
         # the original language even when its requested target is English.
         selected_language = (contract.get("source_language")
                              if (contract.get("translation") or {}).get("backend") == "none"
-                             else contract.get("target_language") or lang_tag)
+                             else contract.get("target_language"))
         srt_text = format_srt(all_renderable, config=cfg, target_language=selected_language or "",
                               admission=line_admission)
         srt_out = output_dir / f"{episode_stem}.{lang_tag}.srt"
