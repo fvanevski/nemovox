@@ -566,8 +566,10 @@ def test_actual_http_readiness_requires_owned_authenticated_binding(monkeypatch,
         with pytest.raises(ValueError,match="auth_not_enforced|model_identity"):
             runtime._health(secret)
     else:
-        from scripts.qualify_issue86_pressure import AUTH_CHECKS
-        assert runtime._health(secret)==AUTH_CHECKS
+        expected={"health":200,"models_authenticated":200,
+            "missing_credentials":{"/v1/models":401,"/v1/messages":401,"/v1/chat/completions":401},
+            "wrong_credentials":{"/v1/models":401,"/v1/messages":401,"/v1/chat/completions":401}}
+        assert runtime._health(secret)==expected
         assert calls==[("/health","GET",None),
             ("/v1/models","GET",None),("/v1/models","GET","Bearer invalid-nemovox-session-key"),
             ("/v1/messages","POST",None),("/v1/messages","POST","Bearer invalid-nemovox-session-key"),

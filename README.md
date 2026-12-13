@@ -198,16 +198,8 @@ preference, not a player-specific pixel measurement or general parser.
 
 Both use the existing CLI `--semantic-config` JSON or Studio advanced
 semantic-processing controls. In the #86 candidate, caption advisory is
-automatic (omitted/null). The historical proposal-conditioning mechanism
-remains an explicit opt-in. Omitted/null primary_pressure_conditioning now
-considers a narrower measured-comparison candidate only on an already
-selected practical bilingual review route; it does not change the ordinary
-review policy. False disables both interventions. The measured route
-compares actual isolated dual-format alternatives with stable ownership and
-timing, without adding a proposal directive or new required inference stage.
-Meaning and vetoes take precedence. The inspector distinguishes preview CPS
-from final selected text. Native qualification is pending, not authorization
-for deployment or default activation. See docs/model-resources/SEMANTIC_CONTROLS.md.
+automatic (omitted/null), while pressure conditioning is still explicit
+default-off.
 
 - Caption advisory reports at most 16 qualifying uncovered
   caption frame seeks from already acquired, row-bound visual observations.

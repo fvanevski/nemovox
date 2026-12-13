@@ -98,7 +98,6 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
             <p className="text-xs muted">{row.selection_status ?? "Status unavailable"} {row.rejection_reason ?? ""}</p>
           </div>)}
           {item.findings.map((f,j) => <p key={j} className="text-xs">{f.dimension}: {f.criterion} · {f.original} → {f.proposal} · {f.source_basis}</p>)}
-          {item.measured_physical_comparison && <p className="text-xs muted">Measured isolated preview: {item.measured_physical_comparison.primary_cps.toFixed(1)} → {item.measured_physical_comparison.proposal_cps.toFixed(1)} CPS (target {item.measured_physical_comparison.target_cps}). This is comparator advice, not proof of final delivery improvement.</p>}
           {item.reason && <p className="text-xs muted">Recorded comparator explanation: {item.reason}</p>}
           {item.request_sha256 && <p className="text-xs break-all muted">Request receipt: {item.request_sha256}</p>}
         </article>)}
@@ -173,19 +172,7 @@ export function SemanticControls({draft, change}: {draft:string; change:(draft:s
       <MechanismOverride label="Uncovered caption points (speech unverified; no extra acquisition)"
         value={config.advisory_gap_nomination} change={value=>set("advisory_gap_nomination",value)}/>
     </details>
-    <details className="space-y-2">
-      <summary className="cursor-pointer muted">Physical reading-pressure override</summary>
-      <label className="block">Reading-pressure intervention
-        <select className="w-full rounded border border-slate-600 bg-slate-900 p-2"
-          value={config.primary_pressure_conditioning === true ? "request" : config.primary_pressure_conditioning === false ? "off" : "auto"}
-          onChange={e=>set("primary_pressure_conditioning",e.target.value==="auto"?null:e.target.value==="request")}>
-          <option value="auto">Automatic measured comparison (candidate)</option>
-          <option value="off">Off</option>
-          <option value="request">Explicit proposal conditioning (existing opt-in)</option>
-        </select>
-      </label>
-      <p className="muted">Auto uses only a compatible practical review and measured dual-format alternatives; no broader review policy is enabled. Explicit proposal conditioning can occasionally worsen reading speed.</p>
-    </details>
+    <label className="block"><input type="checkbox" checked={config.primary_pressure_conditioning === true} onChange={e=>set("primary_pressure_conditioning",e.target.checked)}/> Primary physical display budget (requires practical selection and both formats, with dwell not disabled; may occasionally worsen reading speed)</label>
     <button className="btn btn-secondary" onClick={()=>change("")}>Clear optional semantic overrides</button>
   </div>;
 }

@@ -104,7 +104,7 @@ class SemanticProcessingConfig:
     comparison_context: str = "recording"
     continuity_smoothing: bool = False
     advisory_gap_nomination: bool | None = None  # automatic report-only admission
-    primary_pressure_conditioning: bool | None = None
+    primary_pressure_conditioning: bool = False
 
     def __post_init__(self):
         _require(type(self.version) is int and self.version == SCHEMA_VERSION,
@@ -133,8 +133,7 @@ class SemanticProcessingConfig:
             value = getattr(self, name)
             _require(value is None or isinstance(value, StageInference),
                      f"{name} requires validated stage controls")
-        _require(self.primary_pressure_conditioning is None or type(self.primary_pressure_conditioning) is bool,
-                 "primary_pressure_conditioning must be boolean or null")
+        _require(type(self.primary_pressure_conditioning) is bool, "primary_pressure_conditioning must be boolean")
         _require(self.advisory_gap_nomination is None or type(self.advisory_gap_nomination) is bool,
                  "advisory_gap_nomination must be boolean or null")
         if self.primary_pressure_conditioning:
@@ -201,7 +200,7 @@ class SemanticProcessingConfig:
         # review signature excludes this field in every mode.
         if self.advisory_gap_nomination is None:
             del data["advisory_gap_nomination"]
-        if self.primary_pressure_conditioning is None:
+        if not self.primary_pressure_conditioning:
             del data["primary_pressure_conditioning"]
         return data
 
@@ -209,17 +208,8 @@ class SemanticProcessingConfig:
     def active(self):
         # Report-only automatic/default or explicit opt-out does not activate
         # review or require native source ownership on bypass routes.
-        return replace(self,
-            advisory_gap_nomination=None if self.advisory_gap_nomination is False else self.advisory_gap_nomination,
-            primary_pressure_conditioning=None if self.primary_pressure_conditioning is False
-                else self.primary_pressure_conditioning) != SemanticProcessingConfig()
-
-    @property
-    def measured_pressure_eligible(self):
-        # Never enable a broader semantic prerequisite merely for physical advice.
-        return (self.primary_pressure_conditioning is None and self.staged_selection
-                and self.comparison_context == "practical" and self.interpretation == "off"
-                and not self.continuity_smoothing and self.context_mode != "english")
+        return (replace(self, advisory_gap_nomination=None) if self.advisory_gap_nomination is False
+                else self) != SemanticProcessingConfig()
 
     def validate_route(self, *, translator, review_profile, wire_protocol=None,
                        context_mode=None, native=None, same_language=False):

@@ -166,7 +166,7 @@ def review_page(contract, checkpoint, *, offset, limit):
     for d in replay["decisions"]:
         item = {k: d[k] for k in ("owner", "atomic", "request_sha256", "response_sha256",
                                  "replayed_choice", "findings", "reason", "allocation")}
-        for key in ("context_exposure", "initial_comparison_request_sha256", "measured_physical_comparison"):
+        for key in ("context_exposure", "initial_comparison_request_sha256"):
             if key in d:
                 item[key] = d[key]
         item["comparison_state"] = "compared"

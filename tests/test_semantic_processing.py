@@ -86,21 +86,6 @@ def test_defaults_and_explicit_stage_controls():
         cfg.validate_route(translator="specialist", review_profile="off")
 
 
-def test_measured_pressure_mode_does_not_enable_semantic_prerequisites():
-    assert not SemanticProcessingConfig().measured_pressure_eligible
-    off=SemanticProcessingConfig(primary_pressure_conditioning=False)
-    assert not off.active and off.as_dict()["primary_pressure_conditioning"] is False
-    assert SemanticProcessingConfig.from_mapping(off.as_dict())==off
-    practical=SemanticProcessingConfig(staged_selection=True,comparison_context="practical")
-    assert practical.measured_pressure_eligible
-    assert "primary_pressure_conditioning" not in practical.as_dict()
-    for disabled in (False,True):
-        assert not SemanticProcessingConfig(staged_selection=True,comparison_context="practical",
-            primary_pressure_conditioning=disabled).measured_pressure_eligible
-    with pytest.raises(ValueError,match="Primary pressure"):
-        SemanticProcessingConfig(primary_pressure_conditioning=True)
-
-
 def test_source_projection_is_owned_and_source_only():
     v = view()
     assert list(v["owned_keys"].values()) == ["b", "c"]
@@ -298,3 +283,18 @@ def test_caption_override_is_report_only_and_roundtrips():
         assert summary["state"] == "disabled" and candidates is None
     summary, candidates = project([], [], True)
     assert summary["mode"] == "request" and candidates == []
+
+
+def test_unqualified_measured_pressure_is_not_an_automatic_semantic_route():
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    import pytest
+
+    assert SemanticProcessingConfig().primary_pressure_conditioning is False
+    assert SemanticProcessingConfig(staged_selection=True,
+        comparison_context="practical").primary_pressure_conditioning is False
+    explicit=SemanticProcessingConfig(staged_selection=True,
+        comparison_context="practical",primary_pressure_conditioning=True)
+    assert explicit.primary_pressure_conditioning is True
+    with pytest.raises(ValueError,match="primary_pressure_conditioning must be boolean"):
+        SemanticProcessingConfig(staged_selection=True,
+            comparison_context="practical",primary_pressure_conditioning=None)

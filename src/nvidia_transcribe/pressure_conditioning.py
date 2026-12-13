@@ -80,35 +80,29 @@ def from_render(rows, render, cfg):
     return result
 
 
-def primary_allocation(rows):
-    # Bind independent primary units without modifying caller rows.
+def preview(contract, rows, cfg, presentation=None):
+    if len(rows)>MAX_ROWS or not requested(cfg.schedule_aware_dwell):
+        return {}
+    if cfg.ass_layout=="auto" and presentation is None:
+        return {}
+    # Preview the independent primary allocation, not a previously reviewed
+    # unit or an unbound pre-review MT row. This matches the qualified primary
+    # render; the temporary bindings never modify the caller's rows.
     primary=[{**r,"translated_text":r.get("machine_translated_text",r.get("translated_text","")),
               "translation_review_status":"off"} for r in rows]
     for row in primary:
         row.pop("translation_unit",None)
     connected_units.bind_selected_units(primary,connected_units.groups(primary),
                                         {connected_units.uid(r) for r in primary})
-    return primary
-
-
-def render_allocation(contract, rows, cfg, presentation=None):
-    c={**contract,"utterances":rows}
+    c={**contract,"utterances":primary}
     c.pop("translation_review",None)
     with TemporaryDirectory(prefix="nemovox-primary-pressure-") as directory:
-        return render_subtitles(c,output_dir=Path(directory),episode_stem="preview",
-            config=cfg,formats=("srt","ass"),presentation_observations=presentation)
-
-
-def preview(contract, rows, cfg, presentation=None):
-    if len(rows)>MAX_ROWS or not requested(cfg.schedule_aware_dwell):
-        return {}
-    if cfg.ass_layout=="auto" and presentation is None:
-        return {}
-    primary=primary_allocation(rows)
-    actual=render_allocation(contract,primary,replace(cfg,constituent_srt_lines=False),presentation)
-    if actual["presentation"].get("status")=="measurement_unavailable":
-        return {}
-    return from_render(primary,actual,cfg)
+        actual=render_subtitles(c,output_dir=Path(directory),episode_stem="preview",
+            config=replace(cfg,constituent_srt_lines=False),formats=("srt","ass"),
+            presentation_observations=presentation)
+        if actual["presentation"].get("status")=="measurement_unavailable":
+            return {}
+        return from_render(primary,actual,cfg)
 
 
 def validate(rows,budgets):

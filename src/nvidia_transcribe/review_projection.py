@@ -4,8 +4,6 @@ import json
 
 from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe import physical_comparison
-from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema
 
 
@@ -42,22 +40,6 @@ def replay_comparisons(contract, checkpoint):
         validate(rows,report.get("physical_display_budgets"))
     elif "physical_display_budgets" in report:
         raise ValueError("Unexpected disabled physical display budgets")
-    measured=report.get("measured_pressure_admission")
-    if measured is not None:
-        if (not SemanticProcessingConfig.from_mapping(semantic).measured_pressure_eligible
-                or not isinstance(measured,dict) or measured.get("policy")!=physical_comparison.POLICY
-                or measured.get("mode")!="auto" or not isinstance(measured.get("preview_sha256"),str)
-                or len(measured["preview_sha256"])!=64
-                or not isinstance(measured.get("nominated_occurrences"),list)
-                or not 0<len(measured["nominated_occurrences"])<=physical_comparison.MAX_TARGETS
-                or len(set(measured["nominated_occurrences"]))!=len(measured["nominated_occurrences"])
-                or not set(measured["nominated_occurrences"])<=set(by_id)
-                or not isinstance(measured.get("projected_occurrences"),list)
-                or len(set(measured["projected_occurrences"]))!=len(measured["projected_occurrences"])
-                or not set(measured["projected_occurrences"])<=set(measured["nominated_occurrences"])):
-            raise ValueError("Invalid measured pressure admission report")
-    measured_bound=set()
-    measured_batches=set()
     from nvidia_transcribe.caption_gap_advisory import validate_report
     gap_receipts = {obs["target_id"]: obs for obs in validate_report(rows, report)}
     gap_bound = set()
@@ -85,13 +67,6 @@ def replay_comparisons(contract, checkpoint):
                         and item.get("supplement_request_sha256") == actual.get("translation_review_supplement_request_sha256")):
                     gap_bound.add(uid)
             if final_proposal:
-                if batch_key not in measured_batches:
-                    if record.get("measured_pressure_preview_sha256")!=(measured or {}).get("preview_sha256"):
-                        raise ValueError("Final measured pressure preview mismatch")
-                    for q in record["requests"].values():
-                        if q["stage"] in ("comparison","comparison_recovery"):
-                            measured_bound.update(physical_comparison.validate_request(q["messages"],report=measured))
-                    measured_batches.add(batch_key)
                 initial=json.loads(record["requests"][proposal_ref]["messages"][-1]["content"])
                 expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in initial["target_utterances"] if r["utterance_id"] in budgets}
                 if initial.get("physical_display_budget")!=(expected or None):
@@ -104,8 +79,6 @@ def replay_comparisons(contract, checkpoint):
             ref = item.get("comparison_request_sha256")
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
                 bound[uid].append((batch_key, record, ref))
-    if measured_bound != set((measured or {}).get("projected_occurrences",[])):
-        raise ValueError("Measured pressure report projection inventory mismatch")
     if gap_bound != set(gap_receipts):
         raise ValueError("Final advisory gap evidence lacks matching checkpoint receipt")
     owners = {}
@@ -140,7 +113,6 @@ def replay_comparisons(contract, checkpoint):
         if preferred_schema(request["schema"]) != semantic.get("staged_selection",False):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
-        measured_projection=physical_comparison.validate_request(request["messages"],report=measured)
         active = record.get("narrative_catalog_sha256")
         if active != catalog_receipt:
             raise ValueError("Comparison narrative receipt mismatch")
@@ -241,7 +213,6 @@ def replay_comparisons(contract, checkpoint):
             **({"context_exposure":payload["practical_context"],
                 "initial_comparison_request_sha256":(record.get("practical_escalation") or {}).get("initial_refs",{}).get(owner)}
                if semantic.get("comparison_context")=="practical" else {}),
-            **({"measured_physical_comparison":measured_projection[owner]} if owner in measured_projection else {}),
             "native_diagnostics": request.get("diagnostics", {})}
     return {"schema": "nemovox-private-comparison-replay/v1",
             "decision_count": len(owners), "decisions": list(owners.values()),

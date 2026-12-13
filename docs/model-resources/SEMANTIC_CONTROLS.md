@@ -8,7 +8,7 @@ CLI: `generate-subtitles --semantic-config PATH ...`. Studio: advanced semantic 
 |---|---|---|
 | version | 1 | 1 |
 | advisory_gap_nomination | null (automatic) | false (off), true (request on admissible native review); report-only |
-| primary_pressure_conditioning | null (guarded measured-comparison candidate) | false (off), true (historical proposal-conditioning opt-in); requires practical bilingual staged selection, both formats and dwell not disabled for intervention |
+| primary_pressure_conditioning | false | true with practical bilingual staged selection, both formats and dwell not disabled |
 | narrative_context / narrative_reconcile | off / false | global, progressive; reconciliation requires progressive |
 | staged_selection / comparison_context | false / recording | staged selection; recording, local, source, practical (requires staged selection; alternative to narrative catalog) |
 | continuity_smoothing | false | true with staged selection |
@@ -121,7 +121,8 @@ as local-only or infer token savings solely from comparison context.
 
 Both use the existing CLI `--semantic-config` JSON or Studio advanced
 semantic-processing controls. In the #86 candidate, caption advisory is
-automatic (omitted/null). The historical proposal-conditioning intervention remains explicit opt-in; the #86 measured-comparison candidate is a distinct guarded automatic route.
+automatic (omitted/null), while pressure conditioning is still explicit
+default-off.
 
 - Caption advisory reports at most 16 qualifying uncovered
   caption frame seeks from already acquired, row-bound visual observations.
@@ -156,7 +157,3 @@ automatic (omitted/null). The historical proposal-conditioning intervention rema
   speed or general semantic superiority. Disable it to return to ordinary
   review. No default activation, new automatic acquisition, or material
   semantic risk waiver is implied.
-
-### #86 candidate measured-pressure comparison (not deployment authorization)
-
-Omitted/null does not enable practical review or another semantic stage. On an already selected practical bilingual native specialist review route, with both physical formats, dwell not disabled, interpretation and smoothing off, and no MT failure, evaluate the isolated primary preview and at most four alternative previews for jobs of at most 2,000 rows. Only a measurable single-owner gain (at least 1 CPS, primary above target + 4) with identical physical interval in both formats, no other-owner lineage changes and no disqualifying conflict reaches the existing comparison request. Connected, uncertain, interpreted, overlapping, unmeasured or otherwise ineligible owners bypass. No proposal shortening directive in automatic mode. A fallback is not proof of equivalence; the existing comparator and downstream guards retain their authority. The Studio inspector reports validated isolated preview CPS separately from final selected text. No additional required inference stage, but existing recovery and cost can vary. False disables both routes; true retains the earlier proposal-conditioning behavior and dependencies. A changed admitted preview identity conservatively invalidates dependent review progress, not independent primary MT. Offline replay checks retained projection/owner/metric binding, not independent rerender or linguistic truth. The original p07 regression remains evidence against unrestricted promotion. Actual utility, protected-case safety and incremental cost require the frozen #86 paired native test; default activation and deployment remain separate decisions.

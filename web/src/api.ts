@@ -141,7 +141,6 @@ export interface ReviewItem {
   owner: string; atomic: boolean; comparison_state: string;
   request_sha256?: string; response_sha256?: string; replayed_choice?: string; reason?: string;
   findings: {dimension: string; criterion: string; source_basis: string; original: string; proposal: string}[];
-  measured_physical_comparison?: {primary_cps: number; proposal_cps: number; target_cps: number};
   allocation: ReviewAllocation[];
 }
 export interface CaptionGapAdvisory {
