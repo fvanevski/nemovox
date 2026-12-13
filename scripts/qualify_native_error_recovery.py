@@ -104,6 +104,38 @@ def non_speculative(text):
     require(count==1 and tomllib.loads(candidate)==expected,"profile_derivative")
     return candidate
 
+def actual_startup(guard, profile):
+    log=Path(guard.root)/"requests-private.jsonl"
+    deadline=time.monotonic()+5
+    while True:
+        guard()
+        if log.is_file():
+            lines=private_read(log).splitlines(keepends=True)
+            rows=[(parse(line),line) for line in lines if line.endswith(b"\n")]
+            start=[(row,line) for row,line in rows if row["event"]=="server_start"]
+            if start:
+                require(len(start)==1 and all(row["event"] in
+                    ("startup_config","server_start","throughput") for row,_ in rows),
+                    "startup_not_fresh")
+                row,line=start[0]
+                engine=row["engine"];server=row["server"]
+                require(engine["speculative_backend"]==profile
+                        and (engine["speculative_draft_window"]==0 if profile=="none"
+                             else engine["speculative_draft_window"]==7)
+                        and engine["device"]==0 and engine["max_context"]==262144
+                        and engine["max_concurrency"]==1 and engine["vision"] is True
+                        and server["port"]==QWEN4_PORT and server["host"]=="127.0.0.1"
+                        and server["api_key_configured"] is True,"actual_startup_profile")
+                guard()
+                return {"server_instance_id":row["server_instance_id"],
+                    "timestamp_unix_ms":row["timestamp_unix_ms"],"raw_line_sha256":sha(line),
+                    "engine":{k:engine[k] for k in ("speculative_backend","speculative_draft_window",
+                        "speculative_length_policy","proposal_head","device","max_context",
+                        "max_concurrency","vision","kv_cache","linear_state_dtype","cuda_graph")},
+                    "server":{k:server[k] for k in ("host","port","public_model_id","api_key_configured")}}
+        require(time.monotonic()<deadline,"startup_log_missing")
+        time.sleep(.05)
+
 def main(argv=None):
     p=argparse.ArgumentParser()
     for key in ("expected-commit","incident-request","registry","lifecycle","lock","output"):
@@ -158,11 +190,14 @@ def main(argv=None):
             record={"profile":label,"runtime":snapshot.receipt(),"cases":[],"state":"started"}
             arms.append(record)
             journal=NInferAttemptJournal(arm/"diagnostic-checkpoint.json")
+            stage_offset=len(manager.selected_stages)
             try:
                 with manager.endpoint(resource,qwen_snapshot=snapshot) as guard:
                     client=native.NInferMessagesTextClient(base_url=resource.endpoint,model=resource.model,
                         owner_guard=guard,context_limit=snapshot.context_limit,timeout_s=600,attempt_journal=journal)
                     try:
+                        record["actual_startup"]=actual_startup(guard,label)
+                        write(arm/"startup-projection.json",record["actual_startup"])
                         for name,kw,validate in cases:
                             require(time.monotonic()-started<ADMISSION_S,"diagnostic_wall_admission")
                             rec={"case":name,"request_sha256":commitments[name],"cap":kw["max_tokens"]}
@@ -220,11 +255,11 @@ def main(argv=None):
                 record["resource_status"]=getattr(exc,"status",None)
                 stop="blocked_or_unknown"
             record["pending"]=journal.pending.exists()
-            record["lifecycle"]=manager.selected_stages[-1:] if manager.selected_stages else []
+            record["lifecycle"]=manager.selected_stages[stage_offset:]
             record["idle_after"]=not manager.selected_journal.exists() and not listeners(QWEN4_PORT)
             write(arm/"summary.json",record)
             if (stop!="complete" or record["pending"] or not record["idle_after"]
-                or not record["lifecycle"] or not record["lifecycle"][-1].get("gpu_restored")):
+                or len(record["lifecycle"])!=1 or not record["lifecycle"][0].get("gpu_restored")):
                 stop="blocked_or_unknown";break
             baseline.check(source=True)
             require(sha(private_read(args.incident_request))==INCIDENT_SHA
