@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
-from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaway_whitespace
+from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaway_whitespace, ENDPOINT
 from nvidia_transcribe.refinement import GlossaryConfig
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
@@ -113,7 +113,7 @@ class TranslationReviewConfig:
     context_utterances_before: int = 5
     context_utterances_after: int = 4
     batch_size: int = 12
-    base_url: str = "http://127.0.0.1:8001/v1"
+    base_url: str = ENDPOINT
     model: str = "chat"
     resource_fingerprint: str = ""
     api_key: str | None = None

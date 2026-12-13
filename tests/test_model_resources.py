@@ -29,7 +29,7 @@ def test_default_resource_roles_preserve_current_local_services():
 def test_configured_reasoning_binding_is_single_and_cannot_be_overridden(tmp_path):
     path = _file(tmp_path, {
         "version": 1,
-        "resources": {"reviewer": {"adapter": "ninfer_qwen4", "endpoint": "http://127.0.0.1:8001/v1", "model": "chat"}},
+        "resources": {"reviewer": {"adapter": "ninfer_qwen4", "endpoint": "http://127.0.0.1:18082/v1", "model": "chat"}},
         "roles": {"translation_review": "reviewer"},
     })
     reg = load_model_resources(path, environ={})
@@ -158,7 +158,7 @@ def test_generic_adapter_rejected_even_when_unbound(tmp_path):
         load_model_resources(path, environ={})
 
 
-@pytest.mark.parametrize("endpoint", ["http://127.0.0.1:9000/v1", "http://localhost:8001/v1", "https://remote.example/v1"])
+@pytest.mark.parametrize("endpoint", ["http://127.0.0.1:9000/v1", "http://localhost:18082/v1", "http://127.0.0.1:8001/v1", "https://remote.example/v1"])
 def test_qwen_endpoint_is_exact(tmp_path, endpoint):
     path = _file(tmp_path, {"version": 1, "resources": {"qwen4_local": {"endpoint": endpoint}}})
     with pytest.raises(ResourceConfigError, match="exact owned loopback"):

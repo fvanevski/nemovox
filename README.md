@@ -48,7 +48,7 @@ Explicit `--model-resources PATH` wins over registry environment selection. Thes
 
 ### NInfer selected profile
 
-The canonical translation_review and visual_inspection roles share exact ninfer_qwen4 identity at owned loopback `http://127.0.0.1:8001/v1`, alias chat. Operator-managed NInfer D7-VL: Neroued Qwen4-35B-A3B pack, DFlash2 full/adaptive draft 7, INT8 KV, FP32 linear state, disk PLE, context 262144, vision enabled, one active request, 3 GiB memory headroom, prefix reuse with checkpoint interval 16384 and no host cache. Use the actual installed TOML; see `configs/qwen4-d7-vl.example.toml`. Explicit bounded greedy Messages controls override server generation defaults. The application preserves its conservative answer reserve and never silently falls back.
+The canonical translation_review and visual_inspection roles share exact ninfer_qwen4 identity at owned loopback `http://127.0.0.1:18082/v1`, alias chat. Operator-managed NInfer D7-VL: Neroued Qwen4-35B-A3B pack, DFlash2 full/adaptive draft 7, INT8 KV, FP32 linear state, disk PLE, context 262144, vision enabled, one active request, 3 GiB memory headroom, prefix reuse with checkpoint interval 16384 and no host cache. Use the actual installed TOML as a template; see `configs/qwen4-d7-vl.example.toml`. Each owned session derives a private configuration with its own authentication key and dedicated port, never the resident host LLM route on 8001. Explicit bounded greedy Messages controls override server generation defaults. The application preserves its conservative answer reserve and never silently falls back.
 
 ## CLI workflows
 

@@ -126,7 +126,7 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
             raise ResourceConfigError("Specialist MT requires the admitted model, revision path, interpreter, CUDA device and local manifest")
     if adapter == "ninfer_qwen4":
         if endpoint!=QWEN4_ENDPOINT or spec.get("model")!="chat":
-            raise ResourceConfigError("Qwen4 requires the dedicated owned loopback endpoint 127.0.0.1:18082/v1 and served identity; migrate only the NemoVox registry")
+            raise ResourceConfigError("Qwen4 requires the exact owned loopback endpoint 127.0.0.1:18082/v1 and served identity; migrate only the NemoVox registry")
         # A host may advance either artifact or relocate the installed engine
         # without a source commit. The actual bytes are admitted at execution.
         spec = dict(spec)

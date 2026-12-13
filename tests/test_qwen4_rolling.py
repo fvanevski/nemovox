@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from nvidia_transcribe.model_resources import load_model_resources
-from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot, private_config_text, available
+from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot, private_config_text, available, PORT, ENDPOINT
 
 
 def installation(tmp_path):
@@ -93,9 +93,10 @@ def test_private_config_preserves_every_other_value(tmp_path):
     resource,binary,checkpoint,config = installation(tmp_path)
     original = config.read_text()
     snap = Qwen4Snapshot.observe(resource)
-    out = private_config_text(snap.config_text,snap.checkpoint,tmp_path/"private.jsonl")
+    out = private_config_text(snap.config_text,snap.checkpoint,tmp_path/"private.jsonl",api_key="a"*64)
     expected = tomllib.loads(original)
     expected["logging"]["request_jsonl"] = str(tmp_path/"private.jsonl")
+    expected["server"].update(port=PORT,api_key="a"*64)
     assert tomllib.loads(out) == expected
     assert config.read_text() == original
     assert snap.identity == Qwen4Snapshot.observe(resource).identity
@@ -201,6 +202,7 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
         roots.append(path)
         return path
     events = []
+    session_keys = []
 
     class FakeUnit:
         group = "/owned"
@@ -217,10 +219,10 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
             return {"ActiveState": "active", "SubState": "running"}
 
         def assert_listener(self, port, exe):
-            assert state["active"] and port == 8001
+            assert state["active"] and port == PORT
 
         def release(self, port=None):
-            assert port == 8001
+            assert port == PORT
             events.append("release")
             if outcome == "release_failure":
                 raise ValueError("synthetic release failure")
@@ -254,6 +256,13 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
     class FakeClient:
         def __init__(self, **kwargs):
             assert kwargs["owned_local_model"] is True
+            import tomllib
+            guard=kwargs["owner_guard"]
+            config=tomllib.loads((roots[-1]/"selected.toml").read_text())
+            assert config["server"]["port"]==PORT and guard.endpoint==ENDPOINT
+            assert config["server"]["api_key"]==guard._api_key
+            assert guard._api_key not in session_keys and len(guard._api_key)==64
+            session_keys.append(guard._api_key)
 
         def complete(self, **kwargs):
             (roots[-1] / "requests-private.jsonl").write_text("synthetic request\n")
@@ -323,6 +332,8 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
             assert events == ["start", "release", "finalize"] * 2
             assert [stage["stage_completed"] for stage in manager.selected_stages] == [False, True]
             assert all(stage["gpu_restored"] for stage in manager.selected_stages)
+            assert len(set(session_keys))==2
+            assert all(key not in repr(manager.selected_stages) for key in session_keys)
             assert not state["active"]
             assert (root / "selected.toml").is_file()
             assert not roots[1].exists()
@@ -498,3 +509,66 @@ def test_application_failure_marker_does_not_forge_ownership_loss(tmp_path):
     guard.mark_failed()
     guard()
     assert guard.failed and calls == [1]
+
+
+@pytest.mark.parametrize("template_port", [8001, PORT])
+def test_session_derivative_replaces_resident_key_without_touching_template(tmp_path, template_port):
+    import tomllib
+    resource, _, _, config = installation(tmp_path)
+    text=config.read_text().replace("port = 8001",f"port = {template_port}\napi_key = \"resident-secret\"")
+    config.write_text(text)
+    snap=Qwen4Snapshot.observe(resource)
+    for key in ("a"*64,"b"*64):
+        derived=private_config_text(text,snap.checkpoint,tmp_path/"request.jsonl",api_key=key)
+        expected=tomllib.loads(text)
+        expected["server"].update(port=PORT,api_key=key)
+        expected["logging"]["request_jsonl"]=str(tmp_path/"request.jsonl")
+        assert tomllib.loads(derived)==expected
+        assert "resident-secret" not in derived and config.read_text()==text
+        assert key not in repr(snap.receipt())
+    with pytest.raises(ValueError,match="session_key"):
+        private_config_text(text,snap.checkpoint,tmp_path/"request.jsonl",api_key="resident-secret")
+
+
+@pytest.mark.parametrize("fault", [None, "no_auth", "wrong_auth", "no_model_auth", "bad_identity"])
+def test_actual_http_readiness_requires_owned_authenticated_binding(monkeypatch,fault):
+    import io
+    import json
+    import urllib.error
+    from urllib.parse import urlsplit
+    from nvidia_transcribe import specialist_runtime as runtime
+
+    secret="c"*64
+    calls=[]
+    class Response(io.BytesIO):
+        status=200
+    class Opener:
+        def open(self,req,timeout):
+            url=urlsplit(req.full_url)
+            assert url.hostname=="127.0.0.1" and url.port==PORT and timeout==3
+            auth=req.get_header("Authorization")
+            calls.append((url.path,req.get_method(),auth))
+            if url.path=="/health":
+                assert auth is None
+                return Response(b'{"ready":true}')
+            if auth=="Bearer "+secret:
+                assert url.path=="/v1/models"
+                return Response(json.dumps({"data":[{"id":"other" if fault=="bad_identity" else "chat"}]}).encode())
+            if req.get_method()=="POST":
+                assert req.data==b"{}"
+            if ((fault=="no_auth" and auth is None and url.path=="/v1/messages")
+                    or (fault=="wrong_auth" and auth is not None and url.path=="/v1/chat/completions")
+                    or (fault=="no_model_auth" and url.path=="/v1/models")):
+                return Response(b"{}")
+            raise urllib.error.HTTPError(req.full_url,401,"Unauthorized",{},io.BytesIO(b"{}"))
+    monkeypatch.setattr(runtime.urllib.request,"build_opener",lambda *args:Opener())
+    if fault:
+        with pytest.raises(ValueError,match="auth_not_enforced|model_identity"):
+            runtime._health(secret)
+    else:
+        assert runtime._health(secret)
+        assert calls==[("/health","GET",None),
+            ("/v1/models","GET",None),("/v1/models","GET","Bearer invalid-nemovox-session-key"),
+            ("/v1/messages","POST",None),("/v1/messages","POST","Bearer invalid-nemovox-session-key"),
+            ("/v1/chat/completions","POST",None),("/v1/chat/completions","POST","Bearer invalid-nemovox-session-key"),
+            ("/v1/models","GET","Bearer "+secret)]
