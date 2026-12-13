@@ -1,0 +1,175 @@
+{
+  "schema": "nemovox-92-b1-validation/v1",
+  "issue": 92,
+  "parent_gate": 90,
+  "predecessor_issue": 91,
+  "slice": "B1_PLUS_DETERMINISTIC_B2",
+  "branch": "issue/92",
+  "harness": "antigravity",
+  "model": "Gemini 4 Neon (Medium)",
+  "source_identity": {
+    "starting_commit": "b0294c9d61b7b7f7631089711c9e98b5d918718e",
+    "starting_tree": "6b4a4a9b6f215534798c4ac79a691a973bf9c321",
+    "accepted_main_commit": "a63b64fb97020a869511f3f3d077126c1bcd298e",
+    "accepted_main_tree": "88b32b8f143371d5a66ea296a66b62dc3b157df5",
+    "staged_blobs": {
+      ".handoff/issue-92/b1-b2-contract.md": "9b5e4fedcade47111c200de44e186c46d0ef2c85",
+      "scripts/diagnose_source_uncertainty.py": "6f259a2983002b9f788c755f191efd58b30795a0",
+      "src/nvidia_transcribe/review_evidence.py": "ad8f00713c60218c3532fbe358f4a7e280c58f65",
+      "tests/test_source_uncertainty_diagnosis.py": "d5d325eeee18c3e8610340001535edfe47f97b1c",
+      ".handoff/issue-92/source-uncertainty-options.md": "33e005edd2bfae729d31caa433c9a17690264e0f"
+    },
+    "candidate_imports_verified_under_worktree": [
+      "src/nvidia_transcribe/__init__.py",
+      "src/nvidia_transcribe/review_evidence.py",
+      "scripts/diagnose_source_uncertainty.py"
+    ]
+  },
+  "t1_validation": {
+    "scope": "scoped_host_cpu_validation_not_trusted_actions_pr_gate",
+    "python_version": "3.13.15",
+    "commands": [
+      {
+        "command": "python -m compileall -q src scripts tests",
+        "exit_code": 0
+      },
+      {
+        "command": "python -m pytest -q tests/test_source_uncertainty_diagnosis.py tests/test_recording_review.py tests/test_translation_review.py tests/test_source_recovery.py tests/test_source_recovery_evaluation.py tests/test_source_assessment.py tests/test_semantic_evidence_foundation.py tests/test_semantic_processing.py -m 'not gpu'",
+        "exit_code": 0,
+        "passed": 332,
+        "failed": 0,
+        "warnings": 1,
+        "warning_summary": "PytestRemovedIn10Warning in anyio/pytest_plugin.py:14 (CallSpec2)",
+        "duration_s": 3.75
+      },
+      {
+        "command": "git diff --check a63b64fb97020a869511f3f3d077126c1bcd298e HEAD",
+        "exit_code": 0
+      }
+    ]
+  },
+  "original_evidence_admission": {
+    "job_id": "1989d67ac1114950b1960f179699c954",
+    "a1_archive": {
+      "bytes": 117777,
+      "sha256": "3222cde6e88ac2bc37e7b4e6a5fd8b84df52fc2dc4a0cecea88b1c9de3bc9d5d",
+      "manifest_sha256": "3359eed299da9b7ce8f88d76804717dd04fc5e742ba48edabf5eab71e11322bd"
+    },
+    "audit_archive": {
+      "bytes": 409671,
+      "sha256": "2fa10a3d394d73b0c10fd27b3c4a5902e440559759a06740b7582d73067f69d5",
+      "manifest_sha256": "75ef57c9dd85f5d628e733de6a4a173259bc3c6e813ceac01506bf6a2fabe931"
+    },
+    "contract_sha256": "cb60558c8d375892e26f5af0c88d13bec52dd0ada91506bc411548ec1dddcf71",
+    "checkpoint_sha256": "0c4cb6d5a3e7127becf311e45d4f297344f774487b0a1c7c5c80c1cef1a6a9e8",
+    "original_artifacts_preserved": true,
+    "internal_92_matched": 92,
+    "export_11_matched": 11,
+    "mt_inventory_sha256": "f5cabf6fecbba9c15bf599776d21dd3ccc6b1731a3967fae6324cd4759627c78",
+    "mt_attempt_counts": [
+      {
+        "kind": "connected",
+        "adapter": "hy_mt3_worker",
+        "state": "succeeded",
+        "count": 74
+      },
+      {
+        "kind": "required",
+        "adapter": "hy_mt3_worker",
+        "state": "succeeded",
+        "count": 380
+      }
+    ]
+  },
+  "cohort_and_acquisition": {
+    "nominated_cases": 20,
+    "source_hypotheses": 10,
+    "reference_gaps": 4,
+    "controls": 6,
+    "control_classes_covered": [
+      "valid_rare_names_homophone",
+      "valid_figurative_speech",
+      "interruption_or_rapid_turn",
+      "non_dialogue_song",
+      "missing_supplementary_evidence",
+      "generated_only_recovered_vocalization"
+    ],
+    "eligible_clips": 20,
+    "unavailable_geometry": 0,
+    "total_clip_duration_s": 126.44,
+    "prior_pcm_reuses": 0,
+    "new_cpu_challenger_observations": 20,
+    "challenger_resource": {
+      "role": "source_challenger",
+      "resource_id": "challenger_cpu",
+      "adapter": "whisper_challenger",
+      "model": "local faster-whisper-large-v3-turbo",
+      "device": "cpu",
+      "physical_batches": 1,
+      "terminal_status": "completed",
+      "worker_wall_s": 88.686,
+      "acquire_elapsed_s": 91.717,
+      "receipt_sha256": "d0205e710f69b54cf030ae9df2a3981997684b4eb3927f11ce50e6bc105bf36f"
+    },
+    "independent_assessment_method": "model_only",
+    "assessed_independent_before_baseline": true,
+    "source_truth_accepted": false,
+    "limitations": [
+      "No human audio listening or independently verified spoken transcript was available; all 20 cases use method=model_only and spoken_class=unresolved.",
+      "Prior audit metadata used to freeze the cohort makes this an exposed diagnostic cohort, not a held-out promotion cohort.",
+      "Model agreement or conflict with faster-whisper-large-v3-turbo does not certify spoken ground truth, especially for Mandarin homophones."
+    ]
+  },
+  "native_receipt_reconciliation": {
+    "audit_native_index_rows": 110,
+    "audit_native_index_stages": {
+      "evidence_proposal": 42,
+      "proposal": 34,
+      "comparison": 33,
+      "proposal_recovery": 1
+    },
+    "application_unique_terminals": 153,
+    "application_unique_terminal_stages": {
+      "visual": 43,
+      "evidence_proposal": 42,
+      "proposal": 34,
+      "comparison": 33,
+      "proposal_recovery": 1
+    },
+    "execution_visual_attempts": 44,
+    "execution_acoustic_attempts": 4,
+    "supplementary_statuses": {
+      "observed": 47,
+      "acquisition_failed": 1,
+      "batch_budget_exhausted": 2
+    },
+    "historical_native_only_visual_terminal_count": 1,
+    "historical_limitation": "One historical visual attempt failed post-response validation with ValueError and was discarded by the pre-fix provider; historical missing receipt cannot be retroactively manufactured from the final contract alone."
+  },
+  "b2_inventory_corroboration": {
+    "cpu_challenger_configured_and_admitted": true,
+    "gpu_acquisition_performed": false,
+    "qwen_inference_performed": false,
+    "key_diagnostic_opportunities": [
+      "8 of 10 source hypotheses show challenger lexical/orthographic conflict with MOSS, dominated by Mandarin homophone and domain-lexical errors where a second general ASR model also fails disambiguation.",
+      "Visual/scene or caption checks ran on 5 of 10 source hypotheses without resolving spoken homophones because this release lacks burned-in source captions.",
+      "Protected controls confirm MOSS outperforms the CPU Whisper challenger on rare proper names and background speech, ruling out blind challenger substitution.",
+      "2 of 4 reference gaps show short challenger vocalizations/tokens while 2 of 4 remain unverified/unresolved (empty ASR does not prove silence)."
+    ],
+    "promotion": "NOT_ASSESSED"
+  },
+  "criterion_dispositions": {
+    "B1-1": "PASS",
+    "B1-2": "PASS",
+    "B1-3": "PASS_WITH_MODEL_ONLY_LIMITATION",
+    "B2-deterministic": "PASS_SCOPED_CPU_VALIDATION",
+    "B2-inventory": "PASS",
+    "Delivery": "PASS"
+  },
+  "private_archive": {
+    "bytes": 197442,
+    "sha256": "4ed48535ff19df0a146fc69974a772ab3711d2b35d0db45fa33cf26627682e7b",
+    "manifest_sha256": "cde676ea4f54f69556881278d58a1d76dea096440f6f14f274b47d5ea84f8c03",
+    "regular_members": 12
+  }
+}
