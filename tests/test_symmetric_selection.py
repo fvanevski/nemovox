@@ -86,12 +86,60 @@ def test_proposal_only_refuses_second_or_retry(tmp_path):
 
 
 def test_budget_and_cells_do_not_schedule_old_diagnostics():
-    groups=[{"id":"protected","arm_order":list(contrast.ARMS)}]
+    groups=[{"id":"protected","cohort":"authored","arm_order":list(contrast.ARMS)}]
     cells=r.dispatch_cells({"groups":groups})
     assert len(cells)==4 and len({(g["id"],a) for g,a in cells})==4
+    with pytest.raises(ValueError):
+        r.dispatch_cells({"groups":[{**groups[0],"cohort":"exposed"}]})
+    with pytest.raises(ValueError):
+        r.dispatch_cells({"groups":groups+groups})
     c=SimpleNamespace(calls=48,cost={"ordinary":{"initial":0,"expansion":0}})
     with pytest.raises(ValueError):
         r.assert_budget(c,"ordinary",False)
     c.calls=0; c.cost["ordinary"]["initial"]=8
     with pytest.raises(ValueError):
         r.assert_budget(c,"ordinary",False)
+
+
+def test_real_canonical_proposal_capture_and_immutable_binding(tmp_path,monkeypatch):
+    """Exercise the actual review producer with a CPU fake, not a model call."""
+    from test_recording_review import row, Model
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
+    tmp_path.chmod(0o700)
+    rows=[row(i,"门外有人。","A man is outside.") for i in range(6)]
+    class Client(Model):
+        def check_execution_identity(self):
+            return None
+        def complete(self,*,messages,**kwargs):
+            assert "target_utterances" in json.loads(messages[-1]["content"])
+            response=super().complete(messages=messages,**kwargs)
+            response["_client_request_diagnostics"]={"completion_attempts":[
+                {"wall_s":1.0,"uncached_prompt_tokens":100,"output_tokens":40}]}
+            return response
+    monkeypatch.setattr(r,"require_campaign_runtime",lambda client,runtime:None)
+    monkeypatch.setattr(r,"cost_receipt",lambda x:x)
+    client=Client(lambda t,p:{"corrected_text":"Someone is outside."})
+    capture=r.ProposalOnlyClient(client,tmp_path,{})
+    checkpoint=tmp_path/"proposal.checkpoint.json"
+    cfg=TranslationReviewConfig(profile="balanced",max_tokens=8192,max_evidence_requests_per_batch=0,
+         semantic_processing=SemanticProcessingConfig(proposal=r.PROPOSAL,comparison=q.CONTROLS))
+    with pytest.raises(r.PoolBoundary):
+        review_translated_utterances(rows,source_language="zh",config=cfg,text_client=capture,
+             checkpoint_path=checkpoint,resume=False,target_utterance_ids={x["id"] for x in rows})
+    assert len(client.calls)==1 and capture.proposals==1
+    document=r.read(checkpoint)
+    group=r.bind_capture(capture.wire,document,rows,list(range(6)),
+                          intent=r.read(tmp_path/"proposal-intent.json"),
+                          terminal=r.read(tmp_path/"proposal-terminal.json"))
+    assert len(group["owners"])==6
+    assert group["start"]==0 and group["end"]==6
+    from copy import deepcopy
+    changed=deepcopy(capture.wire)
+    payload=json.loads(changed["messages"][-1]["content"])
+    payload["ordered_passage"][0]["constituents"][0]["proposed_translation"]="Not the actual proposal."
+    changed["messages"][-1]["content"]=json.dumps(payload)
+    with pytest.raises(ValueError):
+        r.bind_capture(changed,document,rows,list(range(6)),
+                       intent=r.read(tmp_path/"proposal-intent.json"),
+                       terminal=r.read(tmp_path/"proposal-terminal.json"))

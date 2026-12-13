@@ -100,7 +100,11 @@ def choose_parents(inventory, previous):
     candidates=inventory["inputs"]
     require(isinstance(candidates,list) and len(candidates)<=24,"Bounded metadata inventory")
     accepted=[]; rejected=[]
+    seen_parents=set()
     for item in candidates:
+        parent=item.get("parent_media_sha256")
+        require(parent not in seen_parents,"Duplicate or conflicting parent inventory")
+        seen_parents.add(parent)
         valid=(item.get("language") in FAMILIES and item.get("lineage")=="original_recording"
                and all(is_sha(item.get(k)) for k in
                        ("parent_media_sha256","family_sha256","lineage_evidence_sha256"))
@@ -131,8 +135,11 @@ def parent_admission(item):
     media=Path(item["media"]).resolve(strict=True)
     identity=q.file_identity(media)
     require(identity["sha256"]==item["parent_media_sha256"],"Parent bytes mismatch")
-    proof=q.stable_read(item["lineage_evidence"],item["lineage_evidence_sha256"])
-    require(proof.get("parent_media_sha256")==identity["sha256"]
+    proof_path=Path(item["lineage_evidence"])
+    require(proof_path.stat().st_size<=16384,"Lineage evidence exceeds bounded record")
+    proof=q.stable_read(proof_path,item["lineage_evidence_sha256"])
+    require(set(proof)=={"parent_media_sha256","family_sha256","language","family_basis","exposure_basis"}
+            and proof.get("parent_media_sha256")==identity["sha256"]
             and proof.get("family_sha256")==item["family_sha256"]
             and proof.get("language")==item["language"]
             and isinstance(proof.get("family_basis"),str) and 0<len(proof["family_basis"])<=2000
@@ -232,7 +239,7 @@ class ProposalOnlyClient:
         return reply
 
 
-def bind_capture(wire,checkpoint,rows,indices):
+def bind_capture(wire,checkpoint,rows,indices,*,intent=None,terminal=None):
     """Verify canonical saved proposal identity, exact allocations and context."""
     payload=json.loads(wire["messages"][-1]["content"])
     aliases,targets,members=comparison_ownership(payload,wire["schema"])
@@ -246,6 +253,17 @@ def bind_capture(wire,checkpoint,rows,indices):
     ref=record["proposal_request_sha256"]; req=record["requests"][ref]
     require(set(record["requests"])=={ref} and digest(req)==ref and req["stage"]=="proposal",
             "Unexpected comparative/recovery progress")
+    if intent is not None or terminal is not None:
+        require(intent is not None and terminal is not None
+                and intent["request_sha256"]==digest(intent["request"])
+                and req["messages"]==intent["request"]["messages"]
+                and req["schema"]==intent["request"]["response_format"]["schema"]
+                and digest(req["response"])==terminal["response_commitment"],
+                "Proposal request/response receipt mismatch")
+        projected={"choices":[{"finish_reason":x.get("finish_reason"),
+                   "message":{"content":(x.get("message") or {}).get("content")}}
+                   for x in req["response"]]}
+        require(projected==terminal["response"],"Proposal final JSON mismatch")
     entries=record["entries"]
     require(set(entries)=={r["utterance_id"] for r in targets},"Proposal ownership mismatch")
     for row in targets:
@@ -283,6 +301,11 @@ def prepare_pool(admitted, directory, resources, runtime, registry_path, registr
         "language":item["language"],"source_offset_s":admitted["source_offset_s"],
         "requested_duration_s":admitted["requested_duration_s"],"audio_stream":item["audio_stream"],
         "lineage_evidence_sha256":item["lineage_evidence_sha256"],"bindings":bindings})
+    proof=Path(item["lineage_evidence"]).read_bytes()
+    require(len(proof)<=16384 and hashlib.sha256(proof).hexdigest()==item["lineage_evidence_sha256"],
+            "Lineage evidence drift")
+    with (directory/"lineage.json").open("xb") as out:
+        out.write(proof)
     clip=directory/"excerpt.wav"
     actual=extract_wav_segment(item["media"],start_s=admitted["source_offset_s"],
         duration_s=admitted["requested_duration_s"],out_wav=clip,audio_stream_index=item["audio_stream"])
@@ -385,7 +408,9 @@ def prepare_pool(admitted, directory, resources, runtime, registry_path, registr
         summary["status"]="no_changed_candidates"
         write_new(directory/"pool-summary.json",summary)
         return None,summary
-    group=bind_capture(capture.wire,read(review_cp),rows,indices)
+    group=bind_capture(capture.wire,read(review_cp),rows,indices,
+                       intent=read(directory/"proposal-intent.json"),
+                       terminal=read(directory/"proposal-terminal.json"))
     summary["status"]="frozen"
     summary["group_sha256"]=digest(group)
     write_new(directory/"pool-summary.json",summary)
@@ -393,6 +418,25 @@ def prepare_pool(admitted, directory, resources, runtime, registry_path, registr
             "parent_media_sha256":item["parent_media_sha256"],"family_sha256":item["family_sha256"],
             "excerpt_sha256":clip_sha,"source_offset_s":admitted["source_offset_s"],
             "lineage_evidence_sha256":item["lineage_evidence_sha256"]},summary
+
+
+POOL_FILES=("excerpt.wav","lineage.json","asr/recording.contract.json","asr/manifest.json",
+            "asr/native-dialogue.raw.json","translated.contract.json","translation.checkpoint.json",
+            "proposal.checkpoint.json","proposal-intent.json","proposal-terminal.json",
+            "proposal-lifecycle.json","comparison-wire.json","pool-summary.json","asr-evidence.json",
+            "mt-evidence.json")
+
+
+def pool_file_map(directory,summary):
+    require(summary["status"] in ("frozen","no_changed_candidates"),"Pool terminal state")
+    names=[name for name in POOL_FILES
+           if name!="comparison-wire.json" or summary["status"]=="frozen"]
+    return {name:q.file_identity(directory/name) for name in names}
+
+
+def prepared_file_map(directory,preparation):
+    return {f"pool-{i:02d}":pool_file_map(directory/f"pool-{i:02d}",summary)
+            for i,summary in enumerate(preparation["pools"],1)}
 
 
 def prepare(a):
@@ -412,7 +456,8 @@ def prepare(a):
         "schema":SCHEMA,"source":src,"prior_archive_sha256":PRIOR_ARCHIVE,
         "prior_inventory_sha256":PRIOR_INVENTORY,"inventory_sha256":a.inventory_sha256,
         "exposure_sha256":digest(inventory["exposed"]),"registry_sha256":a.registry_sha256,
-        "bindings":bindings,"runtime":runtime,"limits":PREP,"selected":[
+        "bindings":bindings,"runtime":runtime,"limits":PREP,
+        "exposed":inventory["exposed"],"selected":[
             {k:v for k,v in x.items() if k!="item"} | {k:x["item"][k] for k in
             ("language","parent_media_sha256","family_sha256","audio_stream","lineage_evidence_sha256")}
             for x in admitted],"rejections":rejected})
@@ -450,10 +495,12 @@ def prepare(a):
         require(g["route"]["arm"] in contrast.ARMS,"Unexpected no-op in scored group")
     blind,mapping=q.blind_packet(groups)
     write_new(directory/"blind-input.json",blind)
-    write_new(directory/"preparation-summary.json",{"pools":pool_summaries,
-             "selected_count":len(selected),"elapsed_s":time.monotonic()-started,
-             "natural_full":tuple(g["language"] for g in groups if g["cohort"]=="held_out")==FAMILIES,
-             "no_comparisons_dispatched":True})
+    preparation={"pools":pool_summaries,"selected_count":len(selected),
+                 "elapsed_s":time.monotonic()-started,
+                 "natural_full":tuple(g["language"] for g in groups if g["cohort"]=="held_out")==FAMILIES,
+                 "no_comparisons_dispatched":True}
+    preparation["pool_files"]=prepared_file_map(directory,preparation)
+    write_new(directory/"preparation-summary.json",preparation)
     write_new(directory/"plan.json",{"schema":q.SCHEMA,"refinement_schema":SCHEMA,"policy":contrast.POLICY,
         "source":src,"runtime":runtime,"bindings":bindings,"registry_sha256":a.registry_sha256,
         "inventory_sha256":a.inventory_sha256,"prior_archive_sha256":PRIOR_ARCHIVE,
@@ -482,8 +529,13 @@ def scored_plan(a):
         require(sha_file(pdir/name)==plan[key],"Frozen preparation artifact drift")
     require(sha_file(root/".handoff/issue-91/a2r-fixtures.json")==plan["fixture_sha256"],
             "Symmetry fixture drift")
+    require(sha_file(a.prior_archive)==PRIOR_ARCHIVE
+            and sha_file(a.prior_inventory)==PRIOR_INVENTORY,"Prior A2 artifact drift")
     inventory=q.stable_read(a.inventory,plan["inventory_sha256"])
     pp=read(pdir/"preparation-plan.json")
+    preparation=read(pdir/"preparation-summary.json")
+    require(prepared_file_map(pdir,preparation)==preparation["pool_files"],
+            "Prepared source/MT/proposal artifacts changed")
     parents=[]
     for item in pp["selected"]:
         matches=[x for x in inventory["inputs"] if x["parent_media_sha256"]==item["parent_media_sha256"]
@@ -491,11 +543,17 @@ def scored_plan(a):
         require(len(matches)==1,"Selected parent inventory mismatch")
         parents.append((matches[0]["media"],item["parent_identity"]))
     require(all(q.file_identity(path)==identity for path,identity in parents),"Parent drift")
-    return plan,parents
+    return plan,parents,preparation
 
 
 def dispatch_cells(plan):
-    return [(g,arm) for g in plan["groups"] for arm in g["arm_order"]]
+    groups=plan["groups"]
+    require(len(groups)<=8 and len({g["id"] for g in groups})==len(groups)
+            and all(g["cohort"] in ("authored","held_out")
+                    and len(g["arm_order"])==len(contrast.ARMS)
+                    and set(g["arm_order"])==set(contrast.ARMS) for g in groups),
+            "Invalid or exposed scored cell schedule")
+    return [(g,arm) for g in groups for arm in g["arm_order"]]
 
 
 def assert_budget(campaign,arm,expanded):
@@ -532,7 +590,7 @@ def execute_cell(campaign,g,arm):
 
 def run(a):
     require(a.confirm_live,"Explicit prospective scored execution required")
-    plan,parents=scored_plan(a)
+    plan,parents,preparation=scored_plan(a)
     grades=q.grades_for(plan,a.grades,a.grades_sha256)
     resources,bindings=resource_state(a.registry,plan["registry_sha256"])
     require(bindings==plan["bindings"],"Scored resource drift")
@@ -593,7 +651,12 @@ def run(a):
     finally:
         preservation={"parents_unchanged":all(q.file_identity(path)==identity for path,identity in parents),
                       "registry_unchanged":sha_file(a.registry)==plan["registry_sha256"],
-                      "plan_unchanged":sha_file(a.plan)==a.plan_sha256}
+                      "plan_unchanged":sha_file(a.plan)==a.plan_sha256,
+                      "prior_archive_unchanged":sha_file(a.prior_archive)==PRIOR_ARCHIVE,
+                      "prior_inventory_unchanged":sha_file(a.prior_inventory)==PRIOR_INVENTORY,
+                      "prepared_artifacts_unchanged":prepared_file_map(Path(a.plan).parent,preparation)
+                          ==preparation["pool_files"],
+                      "grades_unchanged":sha_file(a.grades)==a.grades_sha256}
         pending=[any(p.exists() for p in (NInferAttemptJournal(cp).pending,
                                         NInferAttemptJournal(cp).retired_pending)) for cp in journals]
         result={"status":status,"groups":completed,"failed_cells":failures,"cells_dispatched_or_failed":cursor,
@@ -621,7 +684,7 @@ def seal(a):
             allow[name]=prep/name
     for i in range(1,PREP["max_parents"]+1):
         pool=prep/f"pool-{i:02d}"
-        for name in ("pool-intent.json","asr-intent.json","asr-evidence.json","mt-intent.json",
+        for name in ("pool-intent.json","lineage.json","asr-intent.json","asr-evidence.json","mt-intent.json",
                      "mt-evidence.json","proposal-intent.json","proposal-terminal.json",
                      "proposal-failure.json","comparison-wire.json","proposal-lifecycle.json","pool-summary.json"):
             path=pool/name
@@ -701,7 +764,8 @@ def main():
         prep.add_argument("--"+k,required=True)
     prep.add_argument("--confirm-live",action="store_true")
     runp=sub.add_parser("run")
-    for k in ("root","commit","inventory","registry","plan","plan-sha256","grades","grades-sha256","output"):
+    for k in ("root","commit","prior-archive","prior-inventory","inventory","registry",
+              "plan","plan-sha256","grades","grades-sha256","output"):
         runp.add_argument("--"+k,required=True)
     runp.add_argument("--confirm-live",action="store_true")
     sealp=sub.add_parser("seal")
