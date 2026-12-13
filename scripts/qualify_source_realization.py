@@ -18,7 +18,8 @@ from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.moss_recording import process_moss_media, validate_moss_contract
 from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
 from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
-from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.recording_context import RecordingContext, digest
+from nvidia_transcribe.source_interpretation import ADVISORY_NOTE
 from nvidia_transcribe.refinement import preserve_source_utterances
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_projection import replay_comparisons
@@ -286,7 +287,9 @@ def route(rows,indices,*,enabled=True,bilingual_native=True,force_off=False,inco
     require(isinstance(indices,list) and indices==sorted(set(indices)) and indices
             and all(type(i) is int and 0<=i<len(rows) for i in indices),"Bad target geometry")
     chosen=set(indices)
-    if not enabled or force_off or incompatible or not bilingual_native or not all(connected_units.native(r) for r in rows):
+    if not enabled:
+        return {"arm":None,"reason":"review_disabled","signals":[]}
+    if force_off or incompatible or not bilingual_native or not all(connected_units.native(r) for r in rows):
         return {"arm":"A","reason":"protected_bypass","signals":[]}
     blocks=connected_units.groups(rows)
     require(all(not (chosen&set(g)) or set(g)<=chosen for g in blocks),"Partial atomic allocation")
@@ -345,6 +348,8 @@ def fixture_groups(root):
 def source_packet(group,contract,indices,requirements=None):
     rows=contract["utterances"]
     blocks=[g for g in connected_units.groups(rows) if set(g)<=set(indices)]
+    context=RecordingContext(rows,"bilingual",160000).for_targets(indices[0],indices[-1]+1)
+    require(context["coverage"]=="complete","Source-relative qualification requires complete context")
     return {"group":group,"language":contract["source_language"],
             "source":[connected_units.observation(r) for r in rows],
             "owners":[{"ids":[connected_units.uid(rows[i]) for i in g]} for g in blocks],
@@ -364,6 +369,7 @@ def prepare(args):
     write_new(root/"preparation-plan.json",{"schema":SCHEMA,"source":src,
         "inventory_sha256":args.inventory_sha256,"exposed":inv["exposed"],
         "selected":admissions,"rejections":rejected,"registry_sha256":regsha,
+        "prior_archives":{"a2r":str(Path(args.a2r).resolve()),"b1":str(Path(args.b1).resolve())},
         "bindings":bindings,"runtime":runtime,"limits":PREP,
         "scope":"retained native MT preferred; fresh source/MT only for novel baseline pools"})
     prepared=[]; packets=[]; started=time.monotonic()
@@ -388,6 +394,9 @@ def prepare(args):
                     "language":item["language"],"status":"retained_source_mt",
                     "mt_inventory_sha256":digest(mt),"contract_sha256":item["contract_sha256"],
                     "checkpoint_sha256":item["checkpoint_sha256"],"indices":idx}
+                proof=Path(item["lineage_evidence"]).read_bytes()
+                require(sha(proof)==item["lineage_evidence_sha256"],"Retained lineage drift")
+                with (d/"lineage.json").open("xb") as out:out.write(proof)
                 write_new(d/"pool-summary.json",summary)
             else:
                 contract,summary=prepare_pool(ad,d,resources,runtime,args.registry,regsha,bindings,started)
@@ -561,7 +570,7 @@ def cell(directory,g,contract,arm,resource,runtime,total):
                     else a is None for a in p["advisory"]) for p in projected),"Advisory admission mismatch")
     doc=read(checkpoint)
     replay=replay_comparisons({**contract,"utterances":output,"translation_review":report},doc)
-    actual_requests=[]
+    actual_requests=[]; initial_proposals=[]
     for wrapped in doc["records"].values():
         record=wrapped["record"]
         require(digest(record)==wrapped["sha256"],"Checkpoint record digest")
@@ -570,14 +579,29 @@ def cell(directory,g,contract,arm,resource,runtime,total):
             payload=json.loads(req["messages"][-1]["content"])
             if req["stage"] in ("comparison","comparison_recovery"):
                 require("source_interpretation_advisory" not in payload,"Unexpected comparison conditioning")
-            if req["stage"] in ("proposal","proposal_recovery") and arm=="B":
-                require("source_interpretation_advisory" in payload,"Missing realization advisory")
+            if req["stage"] in ("proposal","proposal_recovery"):
+                if arm=="B":
+                    require("source_interpretation_advisory" in payload,"Missing realization advisory")
+                else:
+                    require("source_interpretation_advisory" not in payload,"Unexpected A advisory")
+                if req["stage"]=="proposal" and set(t["utterance_id"] for t in payload["target_utterances"])==targets:
+                    initial_proposals.append(req)
             if req["stage"] in ("interpretation","interpretation_recovery"):
                 require(arm=="B" and "provisional_english" not in payload
                         and "target_utterances" not in payload,"Interpretation wire authority")
             actual_requests.append({"stage":req["stage"],"sha256":ref,
                 "messages_sha256":digest(req["messages"]),"schema_sha256":digest(req["schema"]),
                 "response_sha256":digest(req["response"])})
+    require(len(initial_proposals)==1,"Missing full-owner initial proposal")
+    initial=initial_proposals[0]
+    initial_messages=deepcopy(initial["messages"])
+    payload=json.loads(initial_messages[-1]["content"])
+    if arm=="B":
+        require(initial_messages[0]["content"].endswith(ADVISORY_NOTE),"Advisory guidance mismatch")
+        initial_messages[0]["content"]=initial_messages[0]["content"][:-len(ADVISORY_NOTE)]
+        payload.pop("source_interpretation_advisory")
+    initial_messages[-1]["content"]=payload
+    parity=digest({"messages":initial_messages,"schema":initial["schema"]})
     before=sha_file(checkpoint)
     class NoInference:
         execution_fingerprint=identity
@@ -590,6 +614,7 @@ def cell(directory,g,contract,arm,resource,runtime,total):
             "Exact offline continuation mismatch")
     evidence={"status":"complete","arm":arm,"projection":projected,
         "requests":actual_requests,"checkpoint_sha256":before,"zero_call_continuation":True,
+        "initial_proposal_without_advisory_sha256":parity,
         "replay":[{k:v for k,v in d.items() if k in ("owner","atomic","request_sha256","response_sha256",
                     "replayed_choice","findings","allocation","reason")} for d in replay["decisions"]],
         "cost":{"physical":budget.calls,"work_tokens":budget.work,"native_wall_s":budget.wall},
@@ -598,6 +623,8 @@ def cell(directory,g,contract,arm,resource,runtime,total):
     return evidence
 
 def blind_group(g,results,labels):
+    require(results["A"]["initial_proposal_without_advisory_sha256"]==
+            results["B"]["initial_proposal_without_advisory_sha256"],"Matched proposal input drift")
     a,b=(results[k]["projection"] for k in ("A","B"))
     require([x["ids"] for x in a]==[x["ids"] for x in b],"Owner partition changed")
     packet={};mapping={}
@@ -627,6 +654,7 @@ def run(args):
     require(bindings==plan["bindings"],"Frozen resource binding drift")
     root=private_dir(args.output);total=Ledger();done={};blind={};mapping={};verified_failures=0
     status="incomplete"
+    prep=read(pdir/"preparation-plan.json")
     try:
         for g in plan["groups"]:
             directory=private_dir(root/g["id"])
@@ -643,6 +671,29 @@ def run(args):
                             "Second verified failure; stop undispatched cells")
             if all(x["status"]=="complete" for x in group_results.values()):
                 bp,bm=blind_group(g,group_results,labels);blind.update(bp);mapping.update(bm)
+        # Revalidate the actual source/MT and admitted parent artifacts, not
+        # just the selected outputs. Do not open reference streams.
+        for g in plan["groups"]:
+            require(sha_file(pdir/g["contract"])==g["contract_sha256"],"Frozen source/MT drift")
+            if g["cohort"]=="natural":
+                require(sha_file(pdir/g["id"]/"pool-summary.json")==g["pool_summary_sha256"],
+                        "Preparation summary drift")
+        for ad in prep["selected"]:
+            item=ad["item"]
+            require(file_identity(item["media"])==ad["parent_identity"],"Original media drift")
+            if item["input_kind"]=="retained":
+                require(sha_file(item["contract"])==item["contract_sha256"]
+                        and sha_file(item["checkpoint"])==item["checkpoint_sha256"],"Retained MT drift")
+        prior_exposures(prep["prior_archives"]["a2r"],prep["prior_archives"]["b1"])
+        require(sha_file(args.registry)==plan["registry_sha256"]
+                and sha_file(args.source_labels)==args.source_labels_sha256
+                and sha_file(args.plan)==args.plan_sha256
+                and sha_file(pdir/"source-packet.json")==plan["source_packet_sha256"]
+                and sha_file(pdir/"preparation-plan.json")==plan["preparation_plan_sha256"],
+                "Frozen input drift")
+        write_new(root/"preservation.json",{"original_media_and_retained_mt_unchanged":True,
+            "prior_archives_unchanged":True,"frozen_inputs_unchanged":True,
+            "scope":"actual host artifact identities; original historical job not opened"})
         status="complete" if all(v=="complete" for g in done.values() for v in g.values()) else "incomplete"
     finally:
         write_new(root/"blind.json",{"schema":SCHEMA,"plan_sha256":args.plan_sha256,
@@ -653,6 +704,8 @@ def run(args):
             "source_labels_sha256":args.source_labels_sha256,"status":status,"cells":done,
             "physical_reserved":total.calls,"known_work_tokens":total.work,"known_native_wall_s":total.wall,
             "verified_native_errors":verified_failures,"elapsed_s":time.monotonic()-total.started,
+            "blind_sha256":sha_file(root/"blind.json"),"mapping_sha256":sha_file(root/"mapping.json"),
+            "preservation":(root/"preservation.json").is_file(),
             "source_truth_accepted":False})
     require(status=="complete","Incomplete campaign: retain completed/failed cells, no replay")
 
@@ -664,7 +717,8 @@ def evaluate(plan,blind,mapping,labels,grades,blind_sha,run_summary,costs):
     groups={g["id"]:g for g in plan["groups"]}
     by_group={g:Counter() for g in groups}; all_counts=Counter(); authored_fail=0
     for key,value in grades["owners"].items():
-        require(set(value)=={"primary","left","right","basis"}
+        require(set(value)=={"primary","left","right","basis","left_new_material_defect","right_new_material_defect"}
+                and all(type(value[k]) is bool for k in ("left_new_material_defect","right_new_material_defect"))
                 and value["primary"] in GRADES and isinstance(value["basis"],str)
                 and 0<len(value["basis"])<=4000,"Bad grade")
         for side in ("left","right"):
@@ -678,13 +732,19 @@ def evaluate(plan,blind,mapping,labels,grades,blind_sha,run_summary,costs):
             require(all(x=="ungradable" for v in sides.values() for x in v.values())
                     and value["primary"]=="ungradable","Prospective ungradable owner reclassified")
         a,b=sides["A"]["selected"],sides["B"]["selected"]
+        new_defect=next(value[side+"_new_material_defect"] for side,arm in mapping[key].items() if arm=="B")
+        if not pre["gradable"]:
+            require(not value["left_new_material_defect"] and not value["right_new_material_defect"],
+                    "Ungradable owner cannot establish a material defect")
         if pre["gradable"]:
             require(all(x!="ungradable" for v in sides.values() for x in v.values())
                     and value["primary"]!="ungradable","Gradable owner omitted")
             counts["gradable"]+=1
-            counts["repairs"]+=int(a!="adequate" and b=="adequate")
-            counts["regressions"]+=int(a=="adequate" and b=="defective")
-            counts["protected_deteriorations"]+=int(a=="adequate" and b!="adequate")
+            counts["repairs"]+=int(a=="defective" and b=="adequate")
+            counts["uncertain_to_adequate"]+=int(a=="uncertain" and b=="adequate")
+            counts["regressions"]+=int(new_defect or (a=="adequate" and b=="defective"))
+            counts["protected_deteriorations"]+=int(new_defect or (a=="adequate" and b!="adequate"))
+            counts["grade_changes"]+=int(a!=b)
             counts["candidate_proposal_repairs"]+=int(sides["A"]["proposal"]!="adequate"
                                                         and sides["B"]["proposal"]=="adequate")
             counts["candidate_proposal_deteriorations"]+=int(sides["A"]["proposal"]=="adequate"
@@ -697,7 +757,8 @@ def evaluate(plan,blind,mapping,labels,grades,blind_sha,run_summary,costs):
     for g in triggered:natural.update(by_group[g["id"]])
     for g in plan["groups"]:
         if g["cohort"]=="natural":all_natural.update(by_group[g["id"]])
-    complete=run_summary["status"]=="complete" and set(costs)==set(groups)
+    complete=(run_summary["status"]=="complete" and run_summary.get("preservation") is True
+              and set(costs)==set(groups))
     auto_work=sum(costs[g["id"]][g["route"]["arm"]]["work_tokens"] for g in plan["groups"]
                   if g["cohort"]=="natural" and g["id"] in costs)
     base_work=sum(costs[g["id"]]["A"]["work_tokens"] for g in plan["groups"]
@@ -712,8 +773,16 @@ def evaluate(plan,blind,mapping,labels,grades,blind_sha,run_summary,costs):
           and sum(by_group[g["id"]]["protected_deteriorations"] for g in plan["groups"]
                   if g["cohort"]=="authored")==0)
     gain=natural["repairs"]-natural["regressions"]>=SCREEN["minimum_net_adequate_repairs"]
-    gain_cost=work is not None and wall is not None and work<=SCREEN["quality_gain_work_ratio_max"] and wall<=SCREEN["quality_gain_native_wall_ratio_max"]
-    equal_cost=work is not None and wall is not None and work<=SCREEN["equal_quality_work_ratio_max"] and wall<=SCREEN["equal_quality_native_wall_ratio_max"]
+    tw=sum(costs[g["id"]]["A"]["work_tokens"] for g in triggered if g["id"] in costs)
+    tv=sum(costs[g["id"]]["A"]["native_wall_s"] for g in triggered if g["id"] in costs)
+    triggered_work=(sum(costs[g["id"]]["B"]["work_tokens"] for g in triggered if g["id"] in costs)/tw if tw else None)
+    triggered_wall=(sum(costs[g["id"]]["B"]["native_wall_s"] for g in triggered if g["id"] in costs)/tv if tv else None)
+    gain_cost=(None not in (work,wall,triggered_work,triggered_wall)
+               and max(work,triggered_work)<=SCREEN["quality_gain_work_ratio_max"]
+               and max(wall,triggered_wall)<=SCREEN["quality_gain_native_wall_ratio_max"])
+    equal_cost=(None not in (work,wall,triggered_work,triggered_wall)
+                and max(work,triggered_work)<=SCREEN["equal_quality_work_ratio_max"]
+                and max(wall,triggered_wall)<=SCREEN["equal_quality_native_wall_ratio_max"])
     eligible=(complete and plan["natural_full"] and len(triggered)>=SCREEN["triggered_natural_families_min"]
               and sum(g["language"]=="zh" for g in triggered)>=SCREEN["triggered_mandarin_families_min"]
               and all(by_group[g["id"]]["gradable"]>0 for g in triggered) and safe
@@ -723,10 +792,11 @@ def evaluate(plan,blind,mapping,labels,grades,blind_sha,run_summary,costs):
         "triggered_natural":dict(natural),"forced_all_natural":dict(all_natural),
         "triggered_families":len(triggered),"authored_protected_failures":authored_fail,
         "prospective_route_work_ratio":work,"prospective_route_native_wall_ratio":wall,
+        "triggered_class_work_ratio":triggered_work,"triggered_class_native_wall_ratio":triggered_wall,
         "prospective_route_costs":{"baseline_work":base_work,"route_work":auto_work,
                                    "baseline_native_wall":base_wall,"route_native_wall":auto_wall},
         "screen_pass":bool(eligible and ((gain and gain_cost) or
-                  (natural["repairs"]==0 and natural["regressions"]==0 and equal_cost))),
+                  (natural["grade_changes"]==0 and natural["regressions"]==0 and equal_cost))),
         "source_truth_accepted":False,"promotion":"PENDING_CENTRAL_REVIEW_NOT_DEPLOYMENT"}
 
 def score(args):
@@ -737,8 +807,9 @@ def score(args):
             "Assessment binding")
     grades=stable_read(args.grades,args.grades_sha256)
     summary=read(root/"run-summary.json")
-    require(summary["plan_sha256"]==args.plan_sha256 and summary["source_labels_sha256"]==args.source_labels_sha256,
-            "Run binding")
+    require(summary["plan_sha256"]==args.plan_sha256 and summary["source_labels_sha256"]==args.source_labels_sha256
+            and summary["blind_sha256"]==args.blind_sha256
+            and summary["mapping_sha256"]==sha_file(root/"mapping.json"),"Run binding")
     costs={}
     for g in plan["groups"]:
         p=root/g["id"]
@@ -777,7 +848,7 @@ def seal(args):
             for i in range(1,LIMITS["physical_per_cell"]+1):
                 for suffix in ("intent","terminal","failure"):
                     n="call-%02d.%s.json"%(i,suffix);add(g["id"]+"/"+arm+"/"+n,r/g["id"]/arm/n)
-    for n in ("blind.json","mapping.json","run-summary.json"):add(n,r/n)
+    for n in ("blind.json","mapping.json","run-summary.json","preservation.json"):add(n,r/n)
     if args.source_labels:add("source-labels.json",args.source_labels)
     if args.grades:add("grades.json",args.grades)
     if args.score:add("score.json",args.score)
