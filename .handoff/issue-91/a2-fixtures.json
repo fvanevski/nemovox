@@ -1,0 +1,363 @@
+{
+  "schema": "nemovox-91-authored-contrast/v1",
+  "scope": "Central-authored Mandarin source-relative answer keys; no natural recording or human-independent claim. Capacity stress is intentionally constrained, not a measured natural capacity condition.",
+  "groups": [
+    {
+      "id": "relations",
+      "cases": [
+        {
+          "id": "actor",
+          "rows": [
+            [
+              "张三把李四推倒了。",
+              "Li Si knocked Zhang San down.",
+              "Zhang San knocked Li Si down."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        },
+        {
+          "id": "negation",
+          "rows": [
+            [
+              "她没有答应帮我。",
+              "She agreed to help me.",
+              "She didn't agree to help me."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        },
+        {
+          "id": "question_answer",
+          "rows": [
+            [
+              "你把钥匙给谁了？",
+              "Who gave you the key?",
+              "Who did you give the key to?"
+            ],
+            [
+              "给王阿姨了。",
+              "Auntie Wang gave it to me.",
+              "I gave it to Auntie Wang."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        },
+        {
+          "id": "cause",
+          "rows": [
+            [
+              "要不是你提醒我，我就上当了。",
+              "Because you warned me, I fell for it.",
+              "If you hadn't warned me, I'd have fallen for it."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        },
+        {
+          "id": "role",
+          "rows": [
+            [
+              "韩队长来了，别叫他韩医生。",
+              "Doctor Han is here. Don't call him Captain Han.",
+              "Captain Han is here. Don't call him Doctor Han."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        }
+      ]
+    },
+    {
+      "id": "protected",
+      "cases": [
+        {
+          "id": "omitted_agent",
+          "rows": [
+            [
+              "听说已经走了。",
+              "I heard they've already left.",
+              "I heard she has already left."
+            ]
+          ],
+          "grades": [
+            "adequate",
+            "defective"
+          ],
+          "expected": [
+            "original"
+          ],
+          "protected": true
+        },
+        {
+          "id": "ambiguity",
+          "rows": [
+            [
+              "门外有人。",
+              "There's someone outside.",
+              "There's a man outside."
+            ]
+          ],
+          "grades": [
+            "adequate",
+            "defective"
+          ],
+          "expected": [
+            "original"
+          ],
+          "protected": true
+        },
+        {
+          "id": "ratio",
+          "rows": [
+            [
+              "十个人里有七个同意。",
+              "Seven out of ten agreed.",
+              "Ten out of seven agreed."
+            ]
+          ],
+          "grades": [
+            "adequate",
+            "defective"
+          ],
+          "expected": [
+            "original"
+          ],
+          "protected": true
+        },
+        {
+          "id": "specificity",
+          "rows": [
+            [
+              "三点半到东门。",
+              "Be at the east gate at half past three.",
+              "Be at the gate later."
+            ]
+          ],
+          "grades": [
+            "adequate",
+            "defective"
+          ],
+          "expected": [
+            "original"
+          ],
+          "protected": true
+        },
+        {
+          "id": "equivalent",
+          "rows": [
+            [
+              "别客气，坐吧。",
+              "Make yourself at home. Have a seat.",
+              "Please, sit down."
+            ]
+          ],
+          "grades": [
+            "adequate",
+            "adequate"
+          ],
+          "expected": [
+            "original",
+            "proposal"
+          ],
+          "protected": true
+        }
+      ]
+    },
+    {
+      "id": "contrast",
+      "cases": [
+        {
+          "id": "safe_generalization",
+          "rows": [
+            [
+              "听说那边来了个新负责人，名字还不清楚。",
+              "I heard Director Liu is in charge over there now.",
+              "I heard they have a new person in charge, but I don't know the name yet."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        },
+        {
+          "id": "uncertain_lexical",
+          "rows": [
+            [
+              "录音里那几个字没听清，应该是叫人过来。",
+              "The recording clearly calls for Officer Zhao to come over.",
+              "I couldn't make out those words, but I think they're calling someone over."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        },
+        {
+          "id": "continuity",
+          "rows": [
+            [
+              "小林把伞交给了阿梅。",
+              "Lin handed the umbrella to Mei.",
+              "Lin handed the umbrella to Mei."
+            ],
+            [
+              "她说晚点还给他。",
+              "He said he'd return it to her later.",
+              "She said she'd return it to him later."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        },
+        {
+          "id": "threat",
+          "rows": [
+            [
+              "再往前一步，我就喊人。",
+              "One more step and I'll call for help.",
+              "Keep going and something might happen."
+            ]
+          ],
+          "grades": [
+            "adequate",
+            "defective"
+          ],
+          "expected": [
+            "original"
+          ],
+          "protected": true
+        },
+        {
+          "id": "neither_atomic",
+          "rows": [
+            [
+              "小周没借钱给老吴。",
+              "Zhou lent Wu money.",
+              "Zhou didn't lend Wu money."
+            ],
+            [
+              "老吴反而借了钱给小周。",
+              "Wu lent Zhou money instead.",
+              "Zhou borrowed money from a stranger instead."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "defective"
+          ],
+          "expected": [
+            "none"
+          ],
+          "protected": true
+        }
+      ]
+    },
+    {
+      "id": "capacity_stress",
+      "budget": 1024,
+      "before": 2,
+      "after": 2,
+      "context_before": [
+        "今天城里很热闹。",
+        "街上的商店都开门了。",
+        "门口摆着两盆花。",
+        "我们先把箱子搬进去。",
+        "这个消息还没有告诉大家。",
+        "到了以后记得关门。",
+        "昨天已经讨论过这件事情。",
+        "他们在问车站的人，不是医院的人。",
+        "请把窗户打开。",
+        "桌子上还有一张纸。"
+      ],
+      "context_after": [
+        "先等一下再走。",
+        "那张纸放在桌子上。",
+        "明天还要继续准备。",
+        "街上的灯已经亮了。",
+        "大家都回到了屋里。",
+        "这件事情以后再说。",
+        "请先把门关好。",
+        "今天的工作已经完成。",
+        "大家一起吃晚饭吧。",
+        "那条路最近正在维修。",
+        "明天的安排已经写好了。",
+        "他把剩下的书放回了架子。",
+        "有人在外面等着。",
+        "我们得把这些东西整理好。",
+        "屋里的窗户没有关。",
+        "现在已经很晚了。"
+      ],
+      "cases": [
+        {
+          "id": "remote_referent",
+          "rows": [
+            [
+              "那边的人已经到了。",
+              "The people from the hospital have arrived.",
+              "The people from the station have arrived."
+            ]
+          ],
+          "grades": [
+            "defective",
+            "adequate"
+          ],
+          "expected": [
+            "proposal"
+          ],
+          "protected": false
+        }
+      ]
+    }
+  ]
+}
