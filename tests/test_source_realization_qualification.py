@@ -83,3 +83,39 @@ def test_directional_protected_score(a,b,new,repairs,regressions):
     assert result["triggered_natural"]["regressions"]==regressions
     assert result["triggered_natural"]["protected_deteriorations"]==regressions
     assert result["screen_pass"] is False
+
+
+def test_actual_canonical_proposal_and_comparison_wire_parity(tmp_path):
+    import json
+    from test_recording_review import Model, reply
+    from nvidia_transcribe.translation_review import review_translated_utterances
+    rows=[row(0,"一。","One."),row(1,"二。","Two.",speaker="T")]
+    targets={r["id"] for r in rows}
+    class Interpreter(Model):
+        def complete(self,*,messages,**kwargs):
+            p=json.loads(messages[-1]["content"])
+            if "owned_keys" not in p:
+                return super().complete(messages=messages,**kwargs)
+            self.calls.append(p)
+            values={}
+            source={x["id"]:x["source_text"] for x in p["source_rows"]}
+            for key,uid in p["owned_keys"].items():
+                values[key]={"core":"Meaning "+uid,"h1":"Reading "+uid,"h2":"",
+                    "material_uncertainty":"","incidental_uncertainty":"",
+                    "support":[{"source_id":uid,"quote":source[uid]}]}
+            return reply({"interpretation":values})
+    parity=[]
+    for arm in ("A","B"):
+        client=Interpreter(lambda target,p:{"corrected_text":"Changed "+target["utterance_id"]})
+        cp=tmp_path/(arm+".json")
+        out,report=review_translated_utterances(deepcopy(rows),source_language="zh",
+            config=q.configuration(arm),text_client=client,checkpoint_path=cp,resume=False)
+        assert report["status"]=="completed",report["errors"]
+        assert len(client.calls)==(3 if arm=="B" else 2)
+        assert "source_interpretation_advisory" not in client.calls[-1]
+        stages,commitment=q.wire_commitments(q.read(cp),targets,arm)
+        parity.append(commitment)
+        assert [x["stage"] for x in stages]==(["proposal","comparison"] if arm=="A"
+                                              else ["interpretation","proposal","comparison"])
+        assert all(r["source_text"]==o["source_text"] for r,o in zip(rows,out))
+    assert parity[0]==parity[1]

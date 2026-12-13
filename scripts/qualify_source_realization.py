@@ -526,15 +526,58 @@ def projection(contract,output,indices):
     for block in connected_units.groups(rows):
         if not set(block)<=selected:continue
         out=[output[i] for i in block]
+        require(all(isinstance(r.get("translation_reviewed_text"),str)
+                    and r["translation_reviewed_text"].strip()
+                    and is_sha(r.get("translation_review_proposal_request_sha256")) for r in out),
+                "Missing actual canonical proposal allocation")
         result.append({"ids":[connected_units.uid(r) for r in out],
             "primary":[rows[i]["machine_translated_text"] for i in block],
-            "proposal":[r.get("translation_reviewed_text",r["machine_translated_text"]) for r in out],
+            "proposal":[r["translation_reviewed_text"] for r in out],
             "selected":[r["translated_text"] for r in out],
             "status":[r.get("translation_review_status") for r in out],
             "advisory":[r.get("translation_review_interpretation") for r in out],
             "proposal_refs":[r.get("translation_review_proposal_request_sha256") for r in out],
             "comparison_refs":[r.get("translation_review_comparison_request_sha256") for r in out]})
     return result
+
+def wire_commitments(doc,targets,arm):
+    """Require actual canonical parity after stripping only the B advisory."""
+    actual_requests=[]; initial_proposals=[]
+    for wrapped in doc["records"].values():
+        record=wrapped["record"]
+        require(digest(record)==wrapped["sha256"],"Checkpoint record digest")
+        for ref,req in record["requests"].items():
+            require(digest(req)==ref,"Checkpoint request digest")
+            payload=json.loads(req["messages"][-1]["content"])
+            if req["stage"] in ("comparison","comparison_recovery"):
+                require("source_interpretation_advisory" not in payload,"Unexpected comparison conditioning")
+            if req["stage"] in ("proposal","proposal_recovery"):
+                if arm=="B":
+                    require("source_interpretation_advisory" in payload,"Missing realization advisory")
+                else:
+                    require("source_interpretation_advisory" not in payload,"Unexpected A advisory")
+                if req["stage"]=="proposal" and set(t["utterance_id"] for t in payload["target_utterances"])==targets:
+                    initial_proposals.append(req)
+            if req["stage"] in ("interpretation","interpretation_recovery"):
+                require(arm=="B" and set(payload)=={"schema","source_language","coverage",
+                        "total_occurrences","source_rows","owned_keys","max_hypotheses"}
+                        and all(set(row)=={"id","source_text","speaker_id","interval",
+                            "native_event_index","source_unit_ids","source_anchor_sha256"}
+                            for row in payload["source_rows"]),"Interpretation wire authority")
+            actual_requests.append({"stage":req["stage"],"sha256":ref,
+                "messages_sha256":digest(req["messages"]),"schema_sha256":digest(req["schema"]),
+                "response_sha256":digest(req["response"])})
+    require(len(initial_proposals)==1,"Missing full-owner initial proposal")
+    initial=initial_proposals[0]
+    initial_messages=deepcopy(initial["messages"])
+    payload=json.loads(initial_messages[-1]["content"])
+    if arm=="B":
+        require(initial_messages[0]["content"].endswith(ADVISORY_NOTE),"Advisory guidance mismatch")
+        initial_messages[0]["content"]=initial_messages[0]["content"][:-len(ADVISORY_NOTE)]
+        payload.pop("source_interpretation_advisory")
+    initial_messages[-1]["content"]=payload
+    return actual_requests,digest({"messages":initial_messages,"schema":initial["schema"]})
+
 
 def cell(directory,g,contract,arm,resource,runtime,total):
     root=private_dir(directory/arm); cfg=configuration(arm)
@@ -570,38 +613,7 @@ def cell(directory,g,contract,arm,resource,runtime,total):
                     else a is None for a in p["advisory"]) for p in projected),"Advisory admission mismatch")
     doc=read(checkpoint)
     replay=replay_comparisons({**contract,"utterances":output,"translation_review":report},doc)
-    actual_requests=[]; initial_proposals=[]
-    for wrapped in doc["records"].values():
-        record=wrapped["record"]
-        require(digest(record)==wrapped["sha256"],"Checkpoint record digest")
-        for ref,req in record["requests"].items():
-            require(digest(req)==ref,"Checkpoint request digest")
-            payload=json.loads(req["messages"][-1]["content"])
-            if req["stage"] in ("comparison","comparison_recovery"):
-                require("source_interpretation_advisory" not in payload,"Unexpected comparison conditioning")
-            if req["stage"] in ("proposal","proposal_recovery"):
-                if arm=="B":
-                    require("source_interpretation_advisory" in payload,"Missing realization advisory")
-                else:
-                    require("source_interpretation_advisory" not in payload,"Unexpected A advisory")
-                if req["stage"]=="proposal" and set(t["utterance_id"] for t in payload["target_utterances"])==targets:
-                    initial_proposals.append(req)
-            if req["stage"] in ("interpretation","interpretation_recovery"):
-                require(arm=="B" and "provisional_english" not in payload
-                        and "target_utterances" not in payload,"Interpretation wire authority")
-            actual_requests.append({"stage":req["stage"],"sha256":ref,
-                "messages_sha256":digest(req["messages"]),"schema_sha256":digest(req["schema"]),
-                "response_sha256":digest(req["response"])})
-    require(len(initial_proposals)==1,"Missing full-owner initial proposal")
-    initial=initial_proposals[0]
-    initial_messages=deepcopy(initial["messages"])
-    payload=json.loads(initial_messages[-1]["content"])
-    if arm=="B":
-        require(initial_messages[0]["content"].endswith(ADVISORY_NOTE),"Advisory guidance mismatch")
-        initial_messages[0]["content"]=initial_messages[0]["content"][:-len(ADVISORY_NOTE)]
-        payload.pop("source_interpretation_advisory")
-    initial_messages[-1]["content"]=payload
-    parity=digest({"messages":initial_messages,"schema":initial["schema"]})
+    actual_requests,parity=wire_commitments(doc,targets,arm)
     before=sha_file(checkpoint)
     class NoInference:
         execution_fingerprint=identity
@@ -724,6 +736,8 @@ def evaluate(plan,blind,mapping,labels,grades,blind_sha,run_summary,costs):
         for side in ("left","right"):
             require(set(value[side])=={"proposal","selected"}
                     and all(v in GRADES for v in value[side].values()),"Bad arm grade")
+            require(not value[side+"_new_material_defect"] or value[side]["selected"]=="defective",
+                    "Directional defect contradicts selected grade")
         gid=key.split(":",1)[0];g=groups[gid]; counts=by_group[gid]
         pre=labels["owners"][key]
         sides={arm:value[side] for side,arm in mapping[key].items()}

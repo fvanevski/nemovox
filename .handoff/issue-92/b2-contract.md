@@ -35,7 +35,7 @@ Write private "$RUN/inventory.json":
     {"schema":"nemovox-92-b2-realization/v1","scope":"actual bounded host exposure search","exposure_inventory_complete":true,"exposed":[{"parent_media_sha256":"actual","family_sha256":"actual","evidence_sha256":"actual"}],"inputs":[{"input_kind":"fresh","language":"zh","media":"actual original path","parent_media_sha256":"actual","family_sha256":"actual","lineage":"original_recording","lineage_evidence":"private proof path","lineage_evidence_sha256":"actual","audio_stream":0,"reference_exposed":false,"candidate_exposed":false,"reference_conditioned":false}]}
 For retained candidate use input_kind retained, contract and contract_sha256, checkpoint and checkpoint_sha256 (actual specialist MT checkpoint), media_sha256 equal original parent, actual translation_review.status disabled; no reference or prior candidate exposure. Do not invent a retained input or rekey anything. Registry actual NEMOVOX_MODEL_RESOURCES or owner configs/model-resources.local.json; no modification/download/external eviction. Selected adapters moss_events/hy_mt3_worker/plamo_worker/ninfer_qwen4. Freeze actual current rolling runtime.
 
-    A2R=<actual digest-matched previous A2R archive>
+    A2R=/workspace/nemovox-91-a2r.w5SgZC60/issue91-a2r-private-evidence.tar.gz
     B1=/workspace/nemovox-92-b1.BQSifwF5/issue92-b1-private-evidence.tar.gz
     REGISTRY="$OWNER/configs/model-resources.local.json"
 If NEMOVOX_MODEL_RESOURCES is set, use its actual value instead of default.
@@ -80,4 +80,4 @@ Return all criteria, exact identities, failures and limitations, archive path/di
       events: []
       omitted_sensitive_values: "no"
     COMMANDS_MATCH_HANDOFF: "yes"
-For nonempty events actual requested_shape, effective_shape, rewrite_provenance, event_kind, execution_effect, correction_or_annotation, replacement_shape, recipe_reference, resource_reference, contract_conflict, durable_gap_candidate, sensitive omission. No erasing recovered friction. Attach private archive via operator. Stop for Central adjudication; no source edits or further campaigns.
+For nonempty events include scenario, actual requested_shape, effective_shape, rewrite_provenance, event_kind, execution_effect, correction_or_annotation, replacement_shape, recipe_reference, resource_reference, contract_conflict, durable_gap_candidate, sensitive omission. No erasing recovered friction. Attach private archive via operator. Stop for Central adjudication; no source edits or further campaigns.
