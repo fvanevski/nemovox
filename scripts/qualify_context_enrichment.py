@@ -43,6 +43,7 @@ LIMITS = {"dispatches": 6, "reserved": 18, "native_wall_s": 240,
           "work_tokens": 120000, "wall_s": 900}
 MAX_JOBS = 8
 MAX_BATCHES = 64
+MAX_BATCHES_PER_JOB = 8
 MAX_ROWS = 2000
 MAX_JSON = 64 * 1024 * 1024
 RENDER = SubtitleConfig(ass_layout="standard")
@@ -75,7 +76,7 @@ def config_for(report, item):
         context_utterances_before=p["context_before"], context_utterances_after=p["context_after"],
         batch_size=report["batch_size"], max_tokens=p["max_tokens"],
         temperature=p["temperature"], thinking_budget=p["thinking_budget"],
-        reasoning_effort=p["reasoning_effort"], max_evidence_requests_per_batch=0,
+        reasoning_effort=p["reasoning_effort"], max_evidence_requests_per_batch=item.get("evidence_budget", 0),
         semantic_processing=semantic)
     cfg = replace(cfg, **{k: v for k, v in {
         "context_mode": semantic.context_mode, "context_max_bytes": semantic.context_max_bytes,
@@ -171,8 +172,7 @@ def verified_ledger(contract, checkpoint, targets, snapshot):
                 ledger.append(term)
     require(relevant_terms(ledger, [entries[uid] for uid in targets]) == snapshot["discourse_terms"],
             "prior_snapshot_not_reconstructed")
-    require(not snapshot["scene_observations"] and snapshot["caption_context"] is None,
-            "provider_dependent_snapshot")
+    require(not snapshot["scene_observations"], "provider_observations_not_reconstructed")
     return ledger, entries
 
 
@@ -192,6 +192,10 @@ def inspect_batch(contract, checkpoint, replay, cfg, item, batch_key, *, context
     targets = [r["utterance_id"] for r in p["target_utterances"]]
     require(set(targets) == set(record["entries"]) and len(targets) == len(set(targets))
             and not set(targets).intersection(item["known_scored_ids"]), "exposed_or_incomplete_batch")
+    require(all(entry["evidence_request"]["kind"] == "none" and entry.get("supplement_done")
+                and not any(entry.get(k) for k in ("supplement_request_sha256", "supplementary_observation",
+                                                 "supplement_error", "budget_limited_review"))
+                for entry in record["entries"].values()), "requires_no_selected_batch_acquisition")
     cp = json.loads(comparison["messages"][-1]["content"])
     _, passage, owners = comparison_ownership(cp, comparison["schema"])
     require([r["utterance_id"] for r in passage] == targets, "batch_order")
@@ -255,6 +259,7 @@ class FrozenBatchClient:
             self.live.native.mark_review_failed()
 
     def complete(self, **kwargs):
+        require(not self.violated, "qualification_client_poisoned")
         if self.proposals == 0 and self.comparisons == 0:
             if (kwargs["messages"] == self.proposal["messages"]
                     and kwargs["response_format"]["schema"] == self.proposal["schema"]):
@@ -281,6 +286,21 @@ def execute_batch(rows, cfg, language, case, proposal, comparison, snapshot,
     """
     expected = treatment if arm == "enriched" else control
     client = FrozenBatchClient(proposal, expected, comparison["response"], live, runtime)
+    evidence_schema = proposal["schema"]["properties"]["reviews"]["items"]["properties"]["evidence_request"]
+    provider = None
+    if "anyOf" in evidence_schema:
+        require(cfg.max_evidence_requests_per_batch > 0, "provider_configuration_not_bound")
+        class NoAcquisitionProvider:
+            # Snapshot-only qualification identity; not a live provider receipt.
+            identity = {"qualification_snapshot_sha256": digest(snapshot)}
+            telemetry = {}
+            def caption_context(self, *args):
+                return deepcopy(snapshot["caption_context"])
+            def collect(self, *args):
+                raise AssertionError("no_supplementary_acquisition_permitted")
+        provider = NoAcquisitionProvider()
+    else:
+        require(snapshot["caption_context"] is None, "unexpected_disabled_provider_context")
     original_admit = tr.ReviewProgress.admit
     original_keyed = tr.keyed_messages
     snapshot_count = comparison_count = 0
@@ -305,7 +325,7 @@ def execute_batch(rows, cfg, language, case, proposal, comparison, snapshot,
     with patch.object(tr.ReviewProgress, "admit", restore_snapshot), patch.object(tr, "keyed_messages", keyed):
         out, report = tr.review_translated_utterances(deepcopy(rows), source_language=language,
             config=cfg, text_client=client, checkpoint_path=path, resume=False,
-            target_utterance_ids=set(case["targets"]))
+            target_utterance_ids=set(case["targets"]), evidence_provider=provider)
     require(not client.violated and client.proposals == client.comparisons == snapshot_count == comparison_count == 1
             and report["status"] == "completed" and not report["errors"]
             and not report["comparison_recoveries"] and not report["proposal_recoveries"],
@@ -333,7 +353,7 @@ def execute_batch(rows, cfg, language, case, proposal, comparison, snapshot,
 
     again, again_report = tr.review_translated_utterances(deepcopy(rows), source_language=language,
         config=cfg, text_client=NoInference(), checkpoint_path=path, resume=True,
-        target_utterance_ids=set(case["targets"]))
+        target_utterance_ids=set(case["targets"]), evidence_provider=provider)
     require(again == out and again_report["api_calls"] == 0 and sha_file(path) == before,
             "zero_call_continuation_mismatch")
     return out, report, replay
@@ -376,15 +396,17 @@ def prepare(args):
     inventory = read_inventory(args.inventory, args.inventory_sha256)
     root = private_dir(args.output)
     cases, rejected = [], []
+    loaded = {}
     scanned = 0
     for item in sorted(inventory["inputs"], key=lambda x: (x["parent_media_sha256"], x["contract_sha256"])):
         try:
             contract, checkpoint, replay, cfg, mt = load_item(item)
+            loaded[item["contract_sha256"]] = (contract, checkpoint, replay, cfg, mt)
         except (ValueError, KeyError, TypeError, OSError) as exc:
             rejected.append({"contract_sha256": item["contract_sha256"], "reason": type(exc).__name__,
                              "detail": str(exc)[:160]})
             continue
-        for batch in sorted(checkpoint["records"]):
+        for batch in sorted(checkpoint["records"])[:MAX_BATCHES_PER_JOB]:
             if scanned >= MAX_BATCHES:
                 break
             scanned += 1
@@ -422,7 +444,7 @@ def prepare(args):
         # Do not substitute cases after observing actual runtime capacity.
         for case in chosen:
             item = next(x for x in inventory["inputs"] if x["contract_sha256"] == case["contract_sha256"])
-            contract, checkpoint, replay, cfg, mt = load_item(item)
+            contract, checkpoint, replay, cfg, mt = loaded[item["contract_sha256"]]
             actual = inspect_batch(contract, checkpoint, replay, cfg, item, case["batch_key"],
                                   context_limit=plan["runtime"]["declared_context_limit"])[0]
             if actual["treatment_sha256"] != case["treatment_sha256"] or actual["admission"]["status"] != "admitted":
@@ -547,11 +569,14 @@ def run(args):
     require(current == runtime, "frozen_runtime_drift")
     totals = {"dispatches": 0, "reserved": 0, "native_wall_s": 0., "work_tokens": 0}
     results, blind, unblind = [], {}, {}
+    loaded = {}
     started = time.monotonic()
     try:
         for i, case in enumerate(plan["selected"]):
             item = next(x for x in inventory["inputs"] if x["contract_sha256"] == case["contract_sha256"])
-            contract, checkpoint, replay, cfg, mt = load_item(item)
+            if item["contract_sha256"] not in loaded:
+                loaded[item["contract_sha256"]] = load_item(item)
+            contract, checkpoint, replay, cfg, mt = loaded[item["contract_sha256"]]
             bundle = inspect_batch(contract, checkpoint, replay, cfg, item, case["batch_key"],
                                    context_limit=runtime["declared_context_limit"])
             require(mt == case["mt_sha256"] and asdict(cfg) == case["config"]
@@ -580,7 +605,10 @@ def run(args):
                 {k: r[k] for k in ("id", "speaker", "interval", "source")}
                 for r in RecordingContext(contract["utterances"], "bilingual", cfg.context_max_bytes).rows
                 if r["id"] in exposed],
-                "allocations": {label: arms[arm]["allocations"] for label, arm in unblind[key].items()}}
+                "allocations": {label: [{"owner": d["owner"], "allocation": [
+                    {k: a[k] for k in ("id", "source_text", "speaker_id", "source_start", "source_end",
+                                       "primary", "proposal", "selected")} for a in d["allocation"]]}
+                    for d in arms[arm]["allocations"]] for label, arm in unblind[key].items()}}
             results.append({"pair": key, "costs": {a: v["cost"] for a, v in arms.items()}})
         ordinary = {k: sum(r["costs"]["ordinary"][k] for r in results) for k in ("work_tokens", "native_wall_s")}
         enriched = {k: sum(r["costs"]["enriched"][k] for r in results) for k in ordinary}

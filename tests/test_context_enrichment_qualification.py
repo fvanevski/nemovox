@@ -16,10 +16,10 @@ from test_recording_review import Model, config, row, structured_term, run
 def fixture(tmp_path):
     # Real canonical request/receipt, synthetic semantic inputs. The remote
     # cited row is deliberately omitted from the ordinary bounded table.
-    rows = [row(i, "甲"*250, "English "*80) for i in range(7)]
-    rows[3] = row(3, "王来了。", "A ruler came.")
-    rows[4] = row(4, "请走。", "Please go.")
-    rows[0] = row(0, "王走了。", "The king left.")
+    rows = [row(i, "甲"*70, "English "*15) for i in range(7)]
+    rows[3] = row(3, "王来了。" + "甲"*120, "A ruler came. " + "word "*25)
+    rows[4] = row(4, "请走。" + "甲"*65, "Please go. " + "word "*15)
+    rows[0] = row(0, "王走了。" + "甲"*150, "The king left. " + "word "*20)
     target = [rows[3]["id"], rows[4]["id"]]
     cfg = config(context_max_bytes=1800, context_utterances_before=0,
                  context_utterances_after=0, batch_size=2, max_evidence_requests_per_batch=0)
