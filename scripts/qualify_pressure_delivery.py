@@ -42,14 +42,15 @@ B2R_MANIFEST="b3cebc0bcc01dba700ae2a0b103506419d08e070969f2a85fcf75d7329e201c8"
 LIMITS={"physical_per_arm":16,"physical_total":144,"work_per_arm":360000,
         "work_total":2200000,"native_wall_per_arm":420,"native_wall_total":2400,
         "elapsed_total":5400,"timeout_s":180,"verified_error_continuations":0,
-        "max_natural_families":2,"max_natural_inventory":24,"max_natural_rows":600}
+        "max_natural_families":2,"max_natural_inventory":24,"max_natural_rows":600,
+        "physical_preference_cpu_wall_per_recording":120}
 SCREEN={"minimum_synthetic_eligible_groups":2,"minimum_synthetic_gain_groups":2,
         "minimum_gain_owners":2,"minimum_gain_cps_both_formats":pd.MIN_CPS_GAIN,
         "minimum_relative_gain_both_formats":pd.MIN_RELATIVE_GAIN,
         "protected_pressure_tolerance_cps":.5,"new_material_defects_max":0,
         "natural_minimum":0,"maximum_additional_native_stage_calls":0,
         "preference_requires_incremental_selected_gain_over_B":True,
-        "source_truth_accepted":False}
+        "source_truth_accepted":False,"qualification_class":"clamp_limited_singleton"}
 ARMS=("A","B","C")
 
 
@@ -133,7 +134,7 @@ def native_cfg():
             proposal=StageInference("xhigh",2048,8192),comparison=StageInference("xhigh",1024,8192)))
 
 
-def capture_primary(contract,obs):
+def capture_primary(contract,obs,directory):
     """One canonical scratch preview, old/new opportunity map on same render."""
     capture={};original=pc.render_subtitles
     def observer(c,**kw):
@@ -145,6 +146,10 @@ def capture_primary(contract,obs):
         meta={"files":result["outputs"],"subtitles":result["stats"],"cue_lineage":result["cue_lineage"],
               "srt_cue_lineage":result["srt_cue_lineage"]}
         actual=pd.physical_snapshot(c,meta,files)
+        for fmt,blob in files.items():
+            with (directory/("primary."+fmt)).open("xb") as handle:
+                handle.write(blob)
+        write_new(directory/"primary-render.json",meta)
         # Verify both maps against the same actual rendered physical allocation.
         old=pc.from_render(c["utterances"],result,cfg())
         expanded=pc.from_render(c["utterances"],result,cfg(),permit_next_clamp=True)
@@ -156,11 +161,15 @@ def capture_primary(contract,obs):
         budgets=pc.preview(contract,contract["utterances"],cfg(),obs,permit_next_clamp=True)
     require(budgets==capture.get("expanded_budgets",{}),"Primary preview map mismatch")
     rows={connected_units.uid(r):r for r in contract["utterances"]}
-    admitted_budgets={k:v for k,v in budgets.items() if pc.qualification_eligible(rows[k])}
+    # Initial class is specifically the newly admitted measured clamp, not
+    # an implicit promotion of the earlier ordinary M15 opt-in class.
+    clamp_only=set(budgets)-set(capture.get("old_budgets",{}))
+    admitted_budgets={k:v for k,v in budgets.items() if k in clamp_only and pc.qualification_eligible(rows[k])}
     pc.validate(contract["utterances"],admitted_budgets)
     return {"state":capture.get("state","early_bypass"),"capture":capture,
             "budgets":admitted_budgets,"stratum_excluded":sorted(set(budgets)-set(admitted_budgets)),
-            "clamp_only":sorted(set(budgets)-set(capture.get("old_budgets",{})))}
+            "clamp_only":sorted(clamp_only),
+            "primary_render_sha256":sha_file(directory/"primary-render.json") if capture.get("state")=="rendered" else None}
 
 
 def natural_window(rows,budgets):
@@ -247,7 +256,7 @@ def prepare(args):
     def add(gid,family,c,obs,indices,labels=None,admission=None):
         c={**c,"utterances":primary_rows(c)}
         d=private_dir(root/gid)
-        preview=capture_primary(c,obs)
+        preview=capture_primary(c,obs,d)
         if indices is None:indices=natural_window(c["utterances"],preview["budgets"])
         target={connected_units.uid(c["utterances"][i]) for i in indices}
         budgets={k:v for k,v in preview["budgets"].items() if k in target}
@@ -289,7 +298,8 @@ def prepare(args):
           "prior_exposure_sha256":digest(prior),"natural_rejections":rejected,
           "c1_sha256":sha_file(root/"c1-applicability.json"),
           "registry_sha256":args.registry_sha256,"runtime":runtime,"resource_binding":resource.fingerprint(),
-          "limits":LIMITS,"screen":SCREEN,"renderer":asdict(cfg()),"groups":groups,
+          "limits":LIMITS,"screen":SCREEN,"renderer":asdict(cfg()),
+          "native_controls_sha256":digest(asdict(native_cfg())),"groups":groups,
           "order":{g["id"]:(["A","B"] if i%2==0 else ["B","A"]) for i,g in enumerate(groups)},
           "eligible_synthetic_groups":eligible,"protected_bypass_groups":protected_bypass,
           "ready_for_inference":ready,"natural_preparation":"retained_only_no_new_ASR_MT",
@@ -300,7 +310,8 @@ def prepare(args):
 def plan_inputs(args):
     plan=stable_read(args.plan,args.plan_sha256);root=Path(args.plan).parent
     require(plan["schema"]==SCHEMA and plan["limits"]==LIMITS and plan["screen"]==SCREEN
-            and digest(plan["renderer"])==digest(asdict(cfg())),"Frozen plan contract")
+            and digest(plan["renderer"])==digest(asdict(cfg()))
+            and plan["native_controls_sha256"]==digest(asdict(native_cfg())),"Frozen plan contract")
     require(sha_file(root/"source-packet.json")==plan["source_packet_sha256"]
             and sha_file(root/"inventory.json")==plan["inventory_copy_sha256"]
             and sha_file(root/"c1-applicability.json")==plan["c1_sha256"],"Frozen preparation drift")
@@ -324,9 +335,12 @@ def plan_inputs(args):
 class Ledger:
     def __init__(self):
         self.calls=0;self.work=0;self.wall=0.;self.started=time.monotonic();self.identities=set();self.stopped=False
+        self.unknown_work_attempts=0;self.native_failures=0
     def record(self):
         return {"physical":self.calls,"work_tokens":self.work,"native_wall_s":self.wall,
-                "elapsed_s":time.monotonic()-self.started,"settled":len(self.identities),"stopped":self.stopped}
+                "elapsed_s":time.monotonic()-self.started,"settled":len(self.identities),"stopped":self.stopped,
+                "unknown_work_attempts":self.unknown_work_attempts,"native_failures":self.native_failures,
+                "cost_scope":"known_positive_terminal_work_and_available_failed_native_wall"}
 
 
 class Bounded:
@@ -364,7 +378,8 @@ class Bounded:
                         "semantic_response_sha256":digest(choices),"full_response_private_host_only":True})
             return reply
         except BaseException as exc:
-            self.total.stopped=True
+            self.total.stopped=True;self.total.native_failures+=1
+            if len(self.receipts)<self.calls:self.total.unknown_work_attempts+=1
             record={"status":"native_or_accounting_failure_no_replay","error_type":type(exc).__name__}
             receipt=getattr(exc,"receipt",None)
             if isinstance(receipt,dict):
@@ -373,6 +388,9 @@ class Bounded:
                     "session_id","native_request_id","engine_request_id","wall_s","request_sha256",
                     "native_log_sha256","response_id","stop_reason") if k in receipt}
                 record["work_tokens"]=None
+                wall=receipt.get("wall_s")
+                if len(self.receipts)<self.calls and type(wall) in (int,float) and math.isfinite(wall) and wall>=0:
+                    self.wall+=wall;self.total.wall+=wall
             write_new(p.with_suffix(".failure.json"),record)
             raise
     def record(self):
@@ -437,6 +455,9 @@ def ordinary(directory,g,c,obs,arm,resource,runtime,total):
             and len(life.selected_stages)==1 and life.selected_stages[0].get("gpu_restored") is True
             and life.selected_stages[0].get("stage_completed") is True,"Native settlement and release")
     require([cost_receipt(x) for x in report["native_attempts"]]==budget.receipts,"Application accounting mismatch")
+    require(not report.get("native_verified_errors") and not report.get("supplementary_evidence")
+            and all(x["stage"] in ("proposal","proposal_recovery","comparison","comparison_recovery")
+                    for x in report["native_attempts"]),"Unexpected additional native stage or acquisition")
     require(budget.work<=LIMITS["work_per_arm"] and budget.wall<=LIMITS["native_wall_per_arm"]
             and total.work<=LIMITS["work_total"] and total.wall<=LIMITS["native_wall_total"]
             and time.monotonic()-total.started<=LIMITS["elapsed_total"],"Measured ceiling overshoot")
@@ -479,11 +500,13 @@ def ordinary(directory,g,c,obs,arm,resource,runtime,total):
         text_client=NoInference(),checkpoint_path=cp,resume=True,target_utterance_ids=targets,
         recording_media_sha256=c["source"]["content_sha256"],**kwargs)
     require(again==out and rep["api_calls"]==0 and sha_file(cp)==cp_sha,"Zero-call continuation mismatch")
+    render_started=time.monotonic()
     snap=render(root,result_contract,obs)
+    render_wall=time.monotonic()-render_started
     write_new(root/"selected.json",result_contract) # host-only full original result
     result={"status":"complete","rows":[row_projection(row) for row in out],"physical":snap,
             "comparison":replay,"checkpoint_sha256":cp_sha,"selected_sha256":sha_file(root/"selected.json"),
-            "zero_call_continuation":True,"cost":budget.record(),
+            "zero_call_continuation":True,"cost":budget.record(),"cpu_render_wall_s":render_wall,
             "ordinary_request_bindings":[{"request_sha256":k,"stage":req["stage"],
                 "message_sha256":digest(req["messages"]),"schema_sha256":digest(req["schema"]),
                 "response_sha256":digest(req["response"])}
@@ -501,32 +524,43 @@ def physical_preference(directory,g,c,obs,b,bres):
     trial["pressure_delivery_trial"]={"schema":pd.SCHEMA,"ordinary_B_sha256":bres["selected_sha256"]}
     before=bres["physical"];decisions={x["owner"]:x for x in bres["comparison"] if not x["atomic"]}
     rows={connected_units.uid(r):i for i,r in enumerate(trial["utterances"])}
-    interventions=[]
+    interventions=[];cpu_wall=0.;final_render="B";budget_ok=True
     for n,(uid,budget) in enumerate(g["budgets"].items(),1):
+        if cpu_wall>=LIMITS["physical_preference_cpu_wall_per_recording"]:
+            interventions.append({"owner":uid,"status":"cpu_budget_bypass"})
+            continue
         d=decisions.get(uid);idx=rows[uid]
         alternate=pd.trial_allocation(trial["utterances"][idx],d,budget) if d else None
         if alternate is None:
             interventions.append({"owner":uid,"status":"no_positive_supported_tie"})
             continue
         candidate=deepcopy(trial);candidate["utterances"][idx]=alternate
-        td=private_dir(root/("trial-%02d"%n));after=render(td,candidate,obs)
-        gain=pd.physical_gain(before,after,uid,budget["target_cps"])
-        status="selected_physical_preference" if gain else "preserved_ordinary_physical_guard"
+        td=private_dir(root/("trial-%02d"%n));started=time.monotonic()
+        after=render(td,candidate,obs)
+        elapsed=time.monotonic()-started;cpu_wall+=elapsed
+        budget_ok=cpu_wall<=LIMITS["physical_preference_cpu_wall_per_recording"]
+        gain=pd.physical_gain(before,after,uid,budget["target_cps"]) if budget_ok else None
+        status=("selected_physical_preference" if gain else "preserved_ordinary_physical_guard"
+                if budget_ok else "preserved_ordinary_cpu_ceiling")
         interventions.append({"owner":uid,"status":status,"gain":gain,
             "ordinary_comparison":d,"receipt":alternate["pressure_preference_trial"],
-            "before_sha256":digest(before),"after_sha256":digest(after),"trial_directory":td.name})
+            "before_sha256":digest(before),"after_sha256":digest(after),"trial_directory":td.name,
+            "cpu_render_wall_s":elapsed})
         write_new(td/"decision.json",interventions[-1])
         if gain:
-            trial=candidate;before=after
-    # Final actual emitted artifacts, revalidate complete selected owner proof.
-    final=render(root,trial,obs)
-    require(final==before,"Final physical trial does not reproduce admitted allocation")
+            trial=candidate;before=after;final_render="C/"+td.name
+    # Last accepted actual whole-recording render is the final physical
+    # evidence. Do not rerender B on no tie, or regenerate identical bytes
+    # merely to create another evidence artifact.
+    final=before
+    connected_units.validate_selected_units(trial["utterances"],require_complete=True)
     require(all(immutable(a)==immutable(b) or
         {k:v for k,v in immutable(b).items() if k!="pressure_preference_trial"}==immutable(a)
         for a,b in zip(b["utterances"],trial["utterances"],strict=True)),"Trial source/MT mutation")
     write_new(root/"selected-trial.json",trial)
     result={"status":"complete","rows":[row_projection(r) for r in trial["utterances"]],
             "physical":final,"interventions":interventions,"zero_extra_native_calls":True,
+            "final_render_directory":final_render,"cpu_render_wall_s":cpu_wall,"cpu_budget_ok":budget_ok,
             "cost":bres["cost"],"ordinary_B_sha256":bres["selected_sha256"],
             "trial_sha256":sha_file(root/"selected-trial.json")}
     write_new(root/"result.json",result)
@@ -563,6 +597,12 @@ def preservation(root,plan,args):
         for file,key in (("contract.json","contract_sha256"),("presentation.json","presentation_sha256"),
                          ("primary.json","primary_sha256")):
             require(sha_file(d/file)==g[key],"Frozen group artifact changed")
+        primary=read(d/"primary.json")
+        if primary["state"]=="rendered":
+            require(sha_file(d/"primary-render.json")==primary["primary_render_sha256"],
+                    "Frozen primary metadata changed")
+            for fmt,proof in primary["capture"]["physical"].items():
+                require(sha_file(d/("primary."+fmt))==proof["sha256"],"Frozen primary bytes changed")
         if g.get("admission"):
             item=g["admission"]["item"]
             for name in ("contract","checkpoint","media","presentation","lineage_evidence"):
@@ -665,7 +705,7 @@ def delivery_regressions(a,b,budgets):
                 defects.append({"format":fmt,"owner":uid,"reason":"changed_display_coverage"});continue
             # Do not demand literal event count parity for valid reallocation,
             # but retain actual earliest emitted onset and no new collision.
-            if min(e["event"][0] for e in p)!=min(e["event"][0] for e in q):
+            if min(pd._seconds(e["event"][0]) for e in p)!=min(pd._seconds(e["event"][0]) for e in q):
                 defects.append({"format":fmt,"owner":uid,"reason":"changed_emitted_onset"})
             allowed={pd.CLAMP} if uid in budgets else set()
             prior={v for e in p for v in pd.nonpressure_conflicts(e)}
@@ -738,7 +778,8 @@ def evaluate(plan,labels,blind,mapping,grades,results,summary):
         eligible=(complete and len(authored_gains)>=SCREEN["minimum_synthetic_gain_groups"]
                   and len(gains)>=SCREEN["minimum_gain_owners"] and not semantic and not physical
                   and any(x["bypass"] for x in results.values())
-                  and (arm!="C" or all(x["arms"]["C"]["cost"]==x["arms"]["B"]["cost"] for x in results.values())))
+                  and (arm!="C" or all(x["arms"]["C"]["cost"]==x["arms"]["B"]["cost"]
+                        and x["arms"]["C"].get("cpu_budget_ok",True) for x in results.values())))
         arms[arm]={"eligible":eligible,"gains":gains,"semantic_repairs_vs_A":repairs,
                    "new_material_defects":semantic,"physical_regressions":physical,
                    "synthetic_gain_groups":len(authored_gains),"cost":summarize_cost(results,arm)}
@@ -755,13 +796,34 @@ def evaluate(plan,labels,blind,mapping,grades,results,summary):
             if len(ids)==1 and ids[0] in g["budgets"] and grade(v["C"],criteria)=="adequate":
                 gain=paired_gain(b["physical"],c["physical"],ids[0],g["budgets"][ids[0]])
                 if gain:incremental.append({"owner":key,"physical":gain})
+    elicitation=[]
+    for gid,x in results.items():
+        g=groups[gid]
+        for ids in g["owners"]:
+            if len(ids)!=1 or ids[0] not in g["budgets"]:continue
+            key=gid+":"+ids[0];v=values[key];criteria=labels["owners"][key]
+            options=blind["owners"][key]["alternatives"]
+            entry={"owner":key,"budget":g["budgets"][ids[0]]["max_characters"]}
+            for variant in ("primary","A_candidate","B_candidate","A","B","C"):
+                if variant not in mapping[key]:continue
+                text=options[mapping[key][variant]][0]
+                entry[variant]={"characters":len(" ".join(text.split())),"grade":grade(v[variant],criteria)}
+            elicitation.append(entry)
+    ordinary_cost=summarize_cost(results,"A")
+    for arm in ("B","C"):
+        arms[arm]["work_ratio_vs_A"]=(arms[arm]["cost"]["work_tokens"]/ordinary_cost["work_tokens"]
+                                       if ordinary_cost["work_tokens"] else None)
+        arms[arm]["native_wall_ratio_vs_A"]=(arms[arm]["cost"]["native_wall_s"]/ordinary_cost["native_wall_s"]
+                                             if ordinary_cost["native_wall_s"] else None)
+        arms[arm]["cpu_render_wall_s"]=sum(x["arms"][arm].get("cpu_render_wall_s",0.) for x in results.values())
     selected=None
     if arms["B"]["eligible"]:selected="B"
     if arms["C"]["eligible"] and incremental and not incremental_defects:
         selected="C"
     return {"schema":SCHEMA,"screen_pass":selected is not None,"qualified_route":selected,
             "arms":arms,"C_incremental_vs_B":incremental,"C_incremental_defects":incremental_defects,
-            "ordinary_cost":summarize_cost(results,"A"),"required_pairs_complete":complete,
+            "ordinary_cost":ordinary_cost,"required_pairs_complete":complete,
+            "candidate_elicitation":elicitation,"candidate_length_scope":"nominal_not_physical_gain",
             "natural_families":sum(g["cohort"]=="natural" for g in groups.values()),
             "unpaired_natural_families":sum(g["cohort"]=="natural" and g["id"] not in results for g in groups.values()),
             "actual_nominations":sum(len(g["budgets"]) for g in groups.values()),
@@ -790,14 +852,19 @@ def score(args):
 
 
 def seal(args):
-    p=Path(args.prepared);r=Path(args.run);plan=read(p/"plan.json")
+    p=Path(args.prepared);r=Path(args.run)
+    plan_available=(p/"plan.json").is_file()
+    plan=read(p/"plan.json") if plan_available else {
+        "source":{"commit":args.commit},"groups":[],"eligible_synthetic_groups":None}
+    require(plan["source"]["commit"]==args.commit,"Sealing execution identity")
     data={}
     def add(name,path):
         path=Path(path)
         if path.is_file():
             require(not path.is_symlink() and path.stat().st_size<=8_000_000,"Bounded private evidence member")
             data[name]=path.read_bytes()
-    for name in ("inventory.json","c1-applicability.json","runtime-observation.json","source-packet.json","plan.json"):
+    for name in ("inventory.json","c1-applicability.json","runtime-observation.json","source-packet.json","plan.json",
+                 "preparation-failure.json"):
         add("prepared/"+name,p/name)
     for g in plan["groups"]:
         gid=g["id"];c=stable_read(p/gid/"contract.json",g["contract_sha256"])
@@ -810,7 +877,8 @@ def seal(args):
                 x["translation_unit_candidate"].items() if k!="mt_receipt"}}
                 for x in c["utterances"] if x.get("translation_unit_candidate")]},
             ensure_ascii=False,allow_nan=False).encode()
-        for name in ("primary.json","presentation.json"):add("prepared/"+gid+"/"+name,p/gid/name)
+        for name in ("primary.json","presentation.json","primary-render.json","primary.ass","primary.srt"):
+            add("prepared/"+gid+"/"+name,p/gid/name)
         add("run/"+gid+"/group-result.json",r/gid/"group-result.json")
         for arm in ARMS:
             d=r/gid/arm
@@ -843,7 +911,8 @@ def seal(args):
                 and {m.name for m in members}==set(data)
                 and all(tar.extractfile(m).read()==data[m.name] for m in members),"Archive readback")
     score=read(args.score) if args.score else None
-    summary=read(r/"run-summary.json") if (r/"run-summary.json").is_file() else {"status":"not_run"}
+    summary=read(r/"run-summary.json") if (r/"run-summary.json").is_file() else {
+        "status":"not_run" if plan_available else "preparation_incomplete"}
     public={"schema":SCHEMA,"source":plan["source"]["commit"],"run_status":summary["status"],
             "ledger":summary.get("ledger"),"eligible_synthetic_groups":plan["eligible_synthetic_groups"],
             "natural_families":sum(g["cohort"]=="natural" for g in plan["groups"]),
@@ -866,7 +935,7 @@ def main():
             "run":("root","commit","plan","plan-sha256","source-labels","source-labels-sha256","registry","output"),
             "score":("plan","plan-sha256","source-labels","source-labels-sha256","run","run-summary-sha256",
                      "blind-sha256","grades","grades-sha256","output"),
-            "seal":("prepared","run","archive","public-summary")}
+            "seal":("prepared","run","commit","archive","public-summary")}
     for mode,fields in shapes.items():
         p=sub.add_parser(mode)
         for f in fields:p.add_argument("--"+f,required=True)
@@ -874,7 +943,15 @@ def main():
         if mode=="seal":
             for f in ("source-labels","grades","score","validation","friction"):p.add_argument("--"+f)
     args=parser.parse_args()
-    {"prepare":prepare,"run":run,"score":score,"seal":seal}[args.mode](args)
+    try:
+        {"prepare":prepare,"run":run,"score":score,"seal":seal}[args.mode](args)
+    except Exception as exc:
+        if args.mode=="prepare":
+            root=Path(args.output)
+            if root.is_dir() and not (root/"plan.json").exists() and not (root/"preparation-failure.json").exists():
+                write_new(root/"preparation-failure.json",{"status":"failed_no_substitution",
+                    "source":args.commit,"error_type":type(exc).__name__,"error_sha256":c1.sha(str(exc).encode())})
+        raise
 
 
 if __name__=="__main__":

@@ -2954,3 +2954,47 @@ def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
     final=json.loads((outdir/"translated.contract.json").read_text())
     assert final["utterances"][0]["machine_translated_text"]==primary
     assert final["utterances"][0]["translated_text"]==primary
+
+
+def test_scoped_ordinary_pressure_comparison_and_resume(tmp_path):
+    from nvidia_transcribe import pressure_conditioning as pc, review_projection
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    rows=[row(0,"必须在桥关闭之前离开。","It is absolutely necessary to leave before the bridge closes.",
+              start=1.0,end=3.1)]
+    contract={"source_language":"zh","target_language":"en","source":{"duration_s":3.1},"utterances":rows}
+    budgets=pc.preview(contract,rows,SubtitleConfig(ass_layout="standard",schedule_aware_dwell=True,
+                                                   min_display_s=.6,max_display_s=2.1))
+    uid=rows[0]["id"]
+    assert set(budgets)=={uid}
+    review_cfg=config(max_evidence_requests_per_batch=0)
+    candidate="Leave before the bridge closes."
+    finding={"criterion":"complete_material_meaning","dimension":"meaning","materiality":"consequential",
+             "source_basis":"Leaving before closure is required.","original":"supported","proposal":"supported"}
+    def propose(target,payload):
+        assert payload["physical_display_budget"]==budgets
+        return {"corrected_text":candidate}
+    def compare(payload,kw):
+        assert payload["pressure_equivalence_targets"]==[uid]
+        return reply({"decisions":{c["key"]:{"findings":[finding],"reason":"Both preserve the required relation."}
+                                  for c in owned_blocks(payload)}})
+    cp=tmp_path/"pressure-trial.json";client=Model(propose,compare)
+    out,report=run(rows,client,cfg=review_cfg,checkpoint_path=cp,qualify_pressure=True,
+                   physical_display_budgets=budgets)
+    assert len(client.calls)==2 and report["status"]=="completed"
+    assert report["pressure_qualification"]=="ordinary-pressure/v1"
+    assert report["semantic_processing"].get("staged_selection",False) is False
+    assert out[0]["translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["translation_reviewed_text"]==candidate
+    actual={**contract,"utterances":out,"translation_review":report}
+    proof=review_projection.replay_comparisons(actual,json.loads(cp.read_text()))
+    assert proof["decisions"][0]["replayed_choice"]=="original"
+    replay=Model(lambda *a:pytest.fail("Unexpected continuation inference"))
+    again,rep=run(rows,replay,cfg=review_cfg,checkpoint_path=cp,qualify_pressure=True,
+                  physical_display_budgets=budgets)
+    assert again==out and rep["api_calls"]==0 and not replay.calls
+    with pytest.raises(ValueError,match="Incompatible scoped pressure"):
+        run(rows,replay,cfg=review_cfg,qualify_pressure=True,physical_display_budgets={})
+    ordinary=Model(lambda t,p:{"corrected_text":rows[0]["machine_translated_text"]})
+    _,off=run(rows,ordinary,cfg=review_cfg)
+    assert "physical_display_budget" not in ordinary.calls[0]
+    assert "pressure_qualification" not in off

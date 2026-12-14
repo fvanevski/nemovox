@@ -46,3 +46,9 @@ def test_preference_has_no_automatic_credit_for_semantic_tie():
     a=geometry(30.);b=geometry(24.)
     b["ass"]["events"][1]["conflicts"].append("placement_caption_region_conflict")
     assert q.delivery_regressions(a,b,{"u":{}})
+
+
+def test_natural_window_is_geometry_only_and_complete():
+    rows=[{"id":str(i),"source_start":float(i),"source_end":i+.9} for i in range(20)]
+    selected=q.natural_window(rows,{"18":{}})
+    assert 18 in selected and 6<=len(selected)<=12
