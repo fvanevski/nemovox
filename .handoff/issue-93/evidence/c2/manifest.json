@@ -1,0 +1,24 @@
+{
+  "schema": "nemovox-c2/v1",
+  "candidate_commit": "96f953e7f3d1184af5aab834b523d9f573be35ac",
+  "private_archive": {
+    "bytes": 112732,
+    "sha256": "3c95233df2001a3c41e4b0ac13cd5260d9d7d8fd407984759ce2315e97e288ee",
+    "manifest_sha256": "90f6efd0827d483a78a670bb67679fad835539ab84a2212fdb3d1944b7c791e5",
+    "regular_members": 122
+  },
+  "public_files": {
+    ".handoff/issue-93/evidence/c2/public-summary.json": {
+      "bytes": 1515,
+      "sha256": "01520bddf1d6fe259500983678c069f0eab6c8c862f0f791a76e99ba06221fa4"
+    },
+    ".handoff/issue-93/evidence/c2/validation.json": {
+      "bytes": 7434,
+      "sha256": "659302ea00c460f2702dc204fe631130bcd7dc2f899e1ce51dbe54dd0f2c0032"
+    },
+    ".handoff/issue-93/evidence/c2/friction.yaml": {
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  }
+}

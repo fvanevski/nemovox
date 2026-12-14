@@ -1,0 +1,56 @@
+{
+  "schema": "nemovox-c2/v1",
+  "source": "96f953e7f3d1184af5aab834b523d9f573be35ac",
+  "run_status": "incomplete",
+  "ledger": {
+    "physical": 6,
+    "work_tokens": 24727,
+    "native_wall_s": 22.5509077260067,
+    "elapsed_s": 141.13971237299847,
+    "settled": 6,
+    "stopped": false,
+    "unknown_work_attempts": 0,
+    "native_failures": 0,
+    "cost_scope": "known_positive_terminal_work_and_available_failed_native_wall"
+  },
+  "eligible_synthetic_groups": 9,
+  "natural_families": 0,
+  "screen": {
+    "screen_pass": false,
+    "qualified_route": null,
+    "arms": {
+      "B": {
+        "eligible": false,
+        "gains": 0,
+        "synthetic_gain_groups": 0,
+        "cost": {
+          "physical": 2,
+          "work_tokens": 8500,
+          "native_wall_s": 7.531229396001436
+        },
+        "new_material_defects": 0,
+        "physical_regressions": 2
+      },
+      "C": {
+        "eligible": false,
+        "gains": 0,
+        "synthetic_gain_groups": 0,
+        "cost": {
+          "physical": 2,
+          "work_tokens": 8500,
+          "native_wall_s": 7.531229396001436
+        },
+        "new_material_defects": 0,
+        "physical_regressions": 2
+      }
+    },
+    "C_incremental_gains": 0,
+    "source_truth_accepted": false
+  },
+  "private_attachment": {
+    "bytes": 112732,
+    "sha256": "3c95233df2001a3c41e4b0ac13cd5260d9d7d8fd407984759ce2315e97e288ee",
+    "manifest_sha256": "90f6efd0827d483a78a670bb67679fad835539ab84a2212fdb3d1944b7c791e5",
+    "regular_members": 122
+  }
+}
