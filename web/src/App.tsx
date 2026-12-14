@@ -553,6 +553,11 @@ export default function App() {
                   <option value="auto">Automatic when configured</option><option value="off">Off</option>
                   {selectedSource?.kind !== "contract" && <option value="on">Explicit acoustic assessment</option>}
                 </Select></Field>
+                <Field title="Adaptive semantic assistance" hint="Let NemoVox use supported context, interpretation and pressure opportunities. Baseline disables additional automatic semantic routing; explicit advanced controls take precedence.">
+                  <Select value={options.adaptive_semantics ?? "auto"} onChange={v => option("adaptive_semantics", v as JobOptions["adaptive_semantics"])}>
+                    <option value="auto">Automatic when applicable</option><option value="off">Ordinary baseline</option>
+                  </Select>
+                </Field>
                 <Field title="Adaptive review evidence"><Select value={options.review_evidence ?? "auto"} onChange={v => option("review_evidence", v as JobOptions["review_evidence"])}>
                   <option value="auto">Automatic when applicable</option><option value="off">Off</option>
                 </Select></Field>
@@ -569,7 +574,7 @@ export default function App() {
                     className="w-full rounded-lg border border-[#344c5f] bg-[#12202d] p-3 font-mono text-xs"
                     value={semanticDraft} onChange={e => setSemanticDraft(e.target.value)}
                     placeholder={'{"interpretation":"source","hypotheses":2,"realization_use_interpretation":true}'}/>
-                  <p className="mt-2 text-xs muted">Controls include interpretation, adjudication, proposal and comparison conditioning, uncertainty policy, context bounds, and per-stage reasoning budgets. New stages are off by default.</p>
+                  <p className="mt-2 text-xs muted">Controls include interpretation, adjudication, proposal and comparison conditioning, uncertainty policy, context bounds, and per-stage reasoning budgets. Explicit advanced mechanisms retain their own dependency checks.</p>
                 </Field>
                 <Field title="Localization style"
                   hint={options.translation_review === "off"

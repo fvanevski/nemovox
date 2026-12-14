@@ -105,3 +105,10 @@ default-off.
   speed or general semantic superiority. Disable it to return to ordinary
   review. No default activation, new automatic acquisition, or material
   semantic risk waiver is implied.
+
+
+Adaptive semantic assistance defaults to application-managed opportunities
+for ordinary native bilingual review. **Ordinary baseline** disables these
+additional automatic decisions without disabling existing review/evidence or
+presentation controls. Explicit advanced semantic settings retain their
+validated dependencies. Offline rerender uses the retained selected contract.

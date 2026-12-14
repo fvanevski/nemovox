@@ -129,6 +129,10 @@ def stage_messages(view, stage, hypotheses=None):
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))}]
 
 
+class RejectedInterpretationResponse(ValueError):
+    """A received native response failed application parsing, not admission or transport."""
+
+
 class MissingOwnedCitation(ValueError):
     """A complete otherwise valid response omitted required owner support."""
 
@@ -257,12 +261,17 @@ def _execute(client, progress, state, view, stage, controls, hypotheses, execute
         recovery_slot = slot.setdefault("recovery", {})
         recovered, recovery_ref = attempt(recovery_slot, stage + "_recovery",
                                           recovery_messages, recovery=True)
-        return _parse(recovered, view, stage, hypotheses), recovery_ref
+        try:
+            return _parse(recovered, view, stage, hypotheses), recovery_ref
+        except (ValueError, TypeError, KeyError, IndexError) as rejected:
+            raise RejectedInterpretationResponse(str(rejected)) from rejected
+    except (ValueError, TypeError, KeyError, IndexError) as rejected:
+        raise RejectedInterpretationResponse(str(rejected)) from rejected
     _require("recovery" not in slot, "Unexpected retained interpretation recovery")
     return result, ref
 
 
-def interpret_batch(client, progress, state, view, config, *, executed=None):
+def interpret_batch(client, progress, state, view, config, *, executed=None, conditional_adjudication=False):
     # Caller owns this list so completed attempts survive a parse failure.
     if executed is None:
         executed = []
@@ -270,7 +279,11 @@ def interpret_batch(client, progress, state, view, config, *, executed=None):
                                 config.interpretation_controls(), None, executed)
     decisions = None
     aref = None
-    if config.adjudication == "source_supported":
+    needs_adjudication = (not conditional_adjudication or any(
+        h["h2"].strip() and h["material_uncertainty"].strip() for h in hypotheses.values()))
+    if conditional_adjudication and not needs_adjudication and "adjudication" in state.get("interpretation_stages", {}):
+        raise ValueError("Unexpected retained automatic adjudication")
+    if config.adjudication == "source_supported" and needs_adjudication:
         decisions, aref = _execute(client, progress, state, view, "adjudication",
                                    config.adjudication_controls(), hypotheses, executed)
     rows = {row["id"]: row for row in view["source_rows"]}

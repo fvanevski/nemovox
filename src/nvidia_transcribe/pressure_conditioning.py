@@ -91,7 +91,7 @@ def from_render(rows, render, cfg, *, permit_next_clamp=False):
         budget=min(cfg.max_chars*cfg.max_lines,math.floor(seconds*cfg.target_cps))
         if not 12<=budget<len(text):
             continue
-        result[uid]={"schema":"primary-physical-display-budget/v1","interval_s":interval,
+        result[uid]={"schema":"primary-physical-display-budget/v1","interval_s":list(interval),
                      "max_characters":budget,"primary_characters":len(text),
                      "target_cps":cfg.target_cps,"primary_sha256":digest(primary)}
         if len(result)>=MAX_TARGETS:

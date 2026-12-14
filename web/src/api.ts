@@ -83,6 +83,7 @@ export interface JobOptions {
   formats: ("srt" | "ass")[];
   source_quality?: "auto" | "on" | "off";
   review_evidence?: "auto" | "off";
+  adaptive_semantics?: "auto" | "off";
   review_context?: "english" | "bilingual";
   review_evidence_per_batch?: number;
   max_chars?: number;

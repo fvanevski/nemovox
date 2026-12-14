@@ -327,6 +327,7 @@ class Options(RenderOptions):
     glossary: str | None = Field(default=None, max_length=512)
     source_quality: Literal["auto", "on", "off"] = "auto"
     review_evidence: Literal["auto", "off"] = "auto"
+    adaptive_semantics: Literal["auto", "off"] = "auto"
     review_context: Literal["english", "bilingual"] = "bilingual"
     review_evidence_per_batch: int = Field(default=3, ge=0, le=16)
 
@@ -903,6 +904,7 @@ class JobRunner:
                     "--translation-review", opt.translation_review,
                     "--style", opt.style, *opt.render_args(),
                     "--source-quality", opt.source_quality, "--review-evidence", opt.review_evidence,
+                    "--adaptive-semantics", opt.adaptive_semantics,
                     "--review-context", opt.review_context,
                     "--review-evidence-per-batch", str(opt.review_evidence_per_batch),
                     "--formats", ",".join(opt.formats if spec.task == "subtitles" else ["srt"]),

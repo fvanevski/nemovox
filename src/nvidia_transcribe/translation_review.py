@@ -28,10 +28,10 @@ from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
 from nvidia_transcribe.source_interpretation import (
     source_view, source_projection, interpret_batch, condition_messages,
-    restrict_advisory, preserve_group, validate_advisory_payload,
+    restrict_advisory, preserve_group, validate_advisory_payload, RejectedInterpretationResponse,
 )
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
-from nvidia_transcribe import caption_gap_advisory, pressure_conditioning
+from nvidia_transcribe import caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, BUDGET_LIMIT_GUIDANCE)
@@ -855,7 +855,8 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
                     preferred=cfg.semantic_processing.staged_selection)
         alternate = narrative_context.condition(alternate, narrative, narrative_receipt)
         if practical is not None:
-            alternate=practical_context.apply(alternate,practical,expanded=expanded)
+            alternate=practical_context.apply(alternate,practical,expanded=expanded,
+                preferred=cfg.semantic_processing.staged_selection)
         try:
             controls = _comparison_controls(cfg)
             response=client.complete(messages=alternate,max_tokens=controls.max_tokens,temperature=0.,
@@ -1201,6 +1202,7 @@ def review_translated_utterances(
     recording_media_sha256: str | None = None,
     physical_display_budgets: dict | None = None,
     qualify_pressure: bool = False,
+    adaptive_semantics: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
@@ -1244,6 +1246,18 @@ def review_translated_utterances(
     semantic.validate_route(translator="specialist", review_profile=cfg.profile,
                             wire_protocol=cfg.wire_protocol, context_mode=cfg.context_mode,
                             native=native_review)
+    if type(adaptive_semantics) is not bool:
+        raise ValueError("Adaptive semantic admission flag must be boolean")
+    if adaptive_semantics and (qualify_pressure or not adaptive.ordinary(cfg,out)):
+        raise ValueError("Incompatible automatic semantic admission")
+    auto_pressure = adaptive_semantics and bool(physical_display_budgets)
+    if auto_pressure and (not isinstance(physical_display_budgets,dict)
+            or not set(physical_display_budgets)<=selected
+            or cfg.profile not in ("balanced","expressive") or cfg.style=="literal"
+            or any(not pressure_conditioning.qualification_eligible(
+                       row,physical_display_budgets[connected_units.uid(row)])
+                   for row in out if connected_units.uid(row) in physical_display_budgets)):
+        raise ValueError("Invalid automatic pressure opportunity")
     if type(qualify_pressure) is not bool:
         raise ValueError("Pressure qualification flag must be boolean")
     if qualify_pressure:
@@ -1258,7 +1272,7 @@ def review_translated_utterances(
                            row,physical_display_budgets[connected_units.uid(row)])
                        for row in out if connected_units.uid(row) in physical_display_budgets)):
             raise ValueError("Incompatible scoped pressure qualification")
-    if semantic.primary_pressure_conditioning or qualify_pressure:
+    if semantic.primary_pressure_conditioning or qualify_pressure or auto_pressure:
         if physical_display_budgets is None:
             raise ValueError("Primary pressure conditioning requires canonical renderer preview")
         physical_display_budgets=pressure_conditioning.validate(out,physical_display_budgets)
@@ -1422,6 +1436,10 @@ def review_translated_utterances(
                 ranges[-1] = (ranges[-1][0], hi)
             else:
                 ranges.append((lo, hi))
+    base_semantic = semantic
+    automatic_interpretation = (adaptive.first_interpretation(out,recording_context,ranges,cfg,ckpt)
+                                if adaptive_semantics else None)
+    adaptive_records = {}
     boundaries = {g[0] for g in partitions}
     def split_points(start, end):
         return [i for i in range(start+1, end) if not native_review or i in boundaries]
@@ -1432,6 +1450,11 @@ def review_translated_utterances(
         subdivisions.append({"stage":stage,"target_ids":all_ids[start:end],
                              "subranges":[all_ids[start:mid],all_ids[mid:end]]})
     for range_index,(start,end) in enumerate(ranges):
+        semantic = base_semantic
+        nomination = (automatic_interpretation[2] if automatic_interpretation
+                      and automatic_interpretation[:2] == (start,end) else None)
+        if nomination is not None:
+            semantic = adaptive.interpretation_config(base_semantic)
         if blocked_reason is not None:
             for i in range(start, end):
                 out[i]["translation_review_status"] = "review_error_preserved_machine_translation"
@@ -1443,7 +1466,13 @@ def review_translated_utterances(
         practical = (practical_context.plan(recording_context,start,end,
                      cfg.context_utterances_before,cfg.context_utterances_after)
                      if semantic.comparison_context == "practical" else None)
+        if adaptive_semantics:
+            practical = practical_context.adaptive_plan(recording_context,start,end,
+                         cfg.context_utterances_before,cfg.context_utterances_after,global_context)
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
+        batch_budgets={uid:budgets[uid] for uid in all_ids[start:end] if uid in budgets}
+        automatic_plan = (adaptive.plan_for_batch(practical,nomination,batch_budgets,terms)
+                          if adaptive_semantics else {})
         scenes = scene_projection(scene_ledger, targets) if native_review else []
         caption_context=None
         if native_review and callable(getattr(evidence_provider,"caption_context",None)):
@@ -1453,7 +1482,12 @@ def review_translated_utterances(
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
             if practical is not None:
                 base["practical_projection_sha256"]=digest(practical)
+            if automatic_plan:
+                base["adaptive_semantics"] = automatic_plan
             state=progress.admit(base,terms,scenes,caption_context)
+            adaptive.bind_plan(state,automatic_plan)
+            if automatic_plan:
+                adaptive_records[state["base_sha256"]] = automatic_plan
             if narrative is not None:
                 if state.get("narrative_catalog_sha256", narrative_receipt) != narrative_receipt:
                     raise ValueError("Native narrative batch identity mismatch")
@@ -1655,6 +1689,8 @@ def review_translated_utterances(
                     )
                 if batch_budgets:
                     messages[0]["content"]+=pressure_conditioning.GUIDANCE
+                if automatic_plan:
+                    messages[0]["content"]+=adaptive.CONTEXT_GUARD
                 direct_schema["properties"]["reviews"]["minItems"] = len(ids)
                 direct_schema["properties"]["reviews"]["maxItems"] = len(ids)
                 wire = {"response_format": {"type": "json_schema", "schema": direct_schema},
@@ -1669,8 +1705,18 @@ def review_translated_utterances(
                     executed = []
                     try:
                         advisories, _ = interpret_batch(client, progress, state, view, semantic,
-                                                        executed=executed)
+                                                        executed=executed,
+                                                        conditional_adjudication=nomination is not None)
                         receipt["status"] = "admitted_advisory"
+                    except RejectedInterpretationResponse:
+                        if nomination is None:
+                            receipt["status"] = "failed"
+                            raise
+                        # Known received application rejection is not a reason
+                        # to fail the ordinary review or retry the optional call.
+                        receipt["status"] = "automatic_advisory_rejected"
+                        semantic = base_semantic
+                        advisories = {}
                     except Exception:
                         receipt["status"] = "failed"
                         raise
@@ -1926,6 +1972,8 @@ def review_translated_utterances(
                             del comparison_payload["recording_context"]
                         comparison_messages[-1]["content"]=json.dumps(
                             comparison_payload,ensure_ascii=False,separators=(",",":"))
+                    if automatic_plan:
+                        comparison_messages[0]["content"] += adaptive.CONTEXT_GUARD
                     if qualify_pressure and batch_budgets:
                         # Explicit positive coverage assessment in the existing
                         # findings format. Ordinary reducer remains authoritative.
@@ -2287,6 +2335,7 @@ def review_translated_utterances(
                     out[i]["translation_review_status"]="review_rejected_dependent_passage_preserved_machine_translation"
                     dependent_rejections+=1
                 changed_count-=1
+    semantic = base_semantic
     # A mandatory guard may reject a preferred proposal after comparison.
     # Preserve primary as the safe delivery fallback, but do not represent an
     # explicitly vetoed or unassessed primary as a newly admitted alternative.
@@ -2380,7 +2429,10 @@ def review_translated_utterances(
                 "rejected_units": narrative["rejected"], "reconciliation_status": narrative["reconciliation_status"],
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": effective_semantic,
-        **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning or qualify_pressure else {}),
+        **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning or qualify_pressure or auto_pressure else {}),
+        **({"adaptive_semantics":{"policy":adaptive.POLICY,"mode":"auto",
+                "context_max_bytes":cfg.context_max_bytes,"batches":adaptive_records}}
+           if adaptive_semantics else {}),
         **({"pressure_qualification":"ordinary-pressure/v1"} if qualify_pressure else {}),
         **({"practical_context_max_bytes":cfg.context_max_bytes} if semantic.comparison_context=="practical" else {}),
         **({"continuity_smoothing":smoothing_report} if smoothing_report is not None else {}),
