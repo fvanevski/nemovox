@@ -10,6 +10,7 @@ import argparse
 from collections import Counter
 from copy import deepcopy
 from dataclasses import asdict
+from contextlib import contextmanager
 import io
 import json
 import math
@@ -30,13 +31,21 @@ from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, Stag
 from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
 from scripts import qualify_pressure_applicability as c1
+from scripts import pressure_alternatives as pa
+from scripts.qualify_practical_review import runtime_projection
 from scripts.qualify_practical_review import (admitted, stable_read, private_dir, primary_rows,
     immutable, observe_runtime, require_campaign_runtime, lifecycle_projection, window)
 from scripts.semantic_evidence import admit_source
 from scripts.native_cost_receipt import cost_receipt
 from scripts.reference_qc import read, require, sha_file, write_new, is_sha
 
-SCHEMA="nemovox-c2/v1"
+SCHEMA="nemovox-c2r/v1"
+FIXTURE_SCHEMA="nemovox-c2/v1"
+PRIOR_C2_SHA="3c95233df2001a3c41e4b0ac13cd5260d9d7d8fd407984759ce2315e97e288ee"
+PRIOR_C2_MANIFEST="90f6efd0827d483a78a670bb67679fad835539ab84a2212fdb3d1944b7c791e5"
+RUNTIME_HEAD="10fed7e83b7c219f5c94af41de441cf2ad24c608"
+RUNTIME_TREE="4c0b05f32e68018aaaca3229e6468b0f48402c8b"
+EXPOSED_GROUPS={"zh-lock","ja-condition"}
 FIXTURE=".handoff/issue-93/c2-fixtures.json"
 B2R_SHA="67a78aec6d1223b97343de040d12fae1606060a82309fae92576a944d90dc2d3"
 B2R_MANIFEST="b3cebc0bcc01dba700ae2a0b103506419d08e070969f2a85fcf75d7329e201c8"
@@ -93,7 +102,7 @@ def prior_exposures(path):
 
 def authored(root):
     doc=read(Path(root)/FIXTURE)
-    require(doc["schema"]==SCHEMA and len(doc["groups"])==12,"Authored fixture schema")
+    require(doc["schema"]==FIXTURE_SCHEMA and len(doc["groups"])==12,"Authored fixture schema")
     for g in doc["groups"]:
         rows=[];checks=[]
         for i,(speaker,start,end,source,mt,criteria) in enumerate(g["rows"]):
@@ -252,86 +261,107 @@ def historical_commitments(root,old):
     return result
 
 
+def prior_c2(path):
+    require(Path(path).stat().st_size==112732 and sha_file(path)==PRIOR_C2_SHA,"Original C2 archive identity")
+    with tarfile.open(path,"r:gz") as tar:
+        members=tar.getmembers()
+        require(len(members)==122 and all(m.isfile() for m in members)
+                and len({m.name for m in members})==122,"Original C2 members")
+        data={m.name:tar.extractfile(m).read() for m in members}
+    require(c1.sha(data["manifest.json"])==PRIOR_C2_MANIFEST,"Original C2 manifest")
+    manifest=json.loads(data["manifest.json"])
+    require({m["path"] for m in manifest["members"]}|{"manifest.json"}==set(data)
+            and all(len(data[m["path"]])==m["bytes"] and c1.sha(data[m["path"]])==m["sha256"]
+                    for m in manifest["members"]),"Original C2 payload")
+    plan=json.loads(data["prepared/plan.json"])
+    require(c1.sha(data["prepared/plan.json"])=="12c4f922390e46bb5e1aaa84367a2f8ea293184af6006f006acdefe967539cd9"
+            and plan["schema"]==FIXTURE_SCHEMA
+            and plan["source"]["commit"]=="96f953e7f3d1184af5aab834b523d9f573be35ac","Original plan identity")
+    return data,plan
+
+
+def copy_committed(path,blob):
+    with Path(path).open("xb") as out:
+        out.write(blob)
+
+
 def prepare(args):
     source=source_identity(args.root,args.commit)
     root=private_dir(args.output)
-    prior=prior_exposures(args.b2r)
-    inventory=stable_read(args.inventory,args.inventory_sha256)
-    selected,rejected=natural_inputs(inventory,prior)
-    write_new(root/"inventory.json",inventory)
-    # Corrected C1 preflight, once. Its independent diagnostic failure cannot
-    # erase valid synthetic geometry; it remains unresolved, never a pass.
-    old=c1.prior_projection(args.c1_archive)
-    historical=historical_commitments(args.historical,old)
-    try:
-        c1_result=c1.c1(Path(args.historical),old)
-        c1_result["status"]="completed"
-    except (ValueError,KeyError,TypeError,OSError) as exc:
-        c1_result={"status":"failed","error_type":type(exc).__name__,
-                   "error_sha256":c1.sha(str(exc).encode()),"inference_calls":0}
-        if str(exc)=="Physical subtitle text/timing/style mismatch":
-            c1_result["failure_invariant"]=str(exc)
-    require(historical_commitments(args.historical,old)==historical,"Historical input changed")
-    c1_result["historical_commitments"]=historical
-    write_new(root/"c1-applicability.json",c1_result)
+    prior,old=prior_c2(args.prior_c2)
+    # Original C1 accepted. Only authenticate original historical files, no render.
+    c1old=c1.prior_projection(args.c1_archive)
+    historical=historical_commitments(args.historical,c1old)
+    c1_result=json.loads(prior["prepared/c1-applicability.json"])
+    require(c1_result["status"]=="completed" and c1_result["historical_commitments"]==historical,
+            "Accepted C1 evidence identity")
+    copy_committed(root/"c1-applicability.json",prior["prepared/c1-applicability.json"])
+    inventory=json.loads(prior["prepared/inventory.json"])
+    require(not inventory["inputs"] and all(g["cohort"]=="synthetic" for g in old["groups"]),
+            "C2R uses fixed synthetic cohort only")
+    copy_committed(root/"inventory.json",prior["prepared/inventory.json"])
+    require(sha_file(Path(args.root)/FIXTURE)==old["fixture_sha256"]
+            and digest(asdict(cfg()))==digest(old["renderer"])
+            and digest(asdict(native_cfg()))==old["native_controls_sha256"],"Fixture/renderer/control drift")
     require(sha_file(args.registry)==args.registry_sha256,"Registry identity")
     resource=load_model_resources(args.registry).resolve("translation_review",require_local_paths=True)
     require(resource.adapter=="ninfer_qwen4","Wrong reasoning resource")
     runtime=observe_runtime(resource,root/"runtime-observation.json")
+    observed=runtime.get("observed_source") or {}
+    require(observed.get("commit")==RUNTIME_HEAD and observed.get("tree")==RUNTIME_TREE
+            and observed.get("tracked_diff_sha256")=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "Updated runtime source identity not admitted")
     require(sha_file(args.registry)==args.registry_sha256,"Registry drift")
-    groups=[];source_packet={};authored_labels={}
-    def add(gid,family,c,obs,indices,labels=None,admission=None):
-        c={**c,"utterances":primary_rows(c)}
+    originals=Path(args.prior_prepared)
+    require(sha_file(originals/"plan.json")==c1.sha(prior["prepared/plan.json"]),"Prior host plan identity")
+    old_packet=json.loads(prior["prepared/source-packet.json"])
+    require(c1.sha(prior["prepared/source-packet.json"])==old["source_packet_sha256"],"Prior source packet")
+    authored_by_id={gid:(c,obs,indices,labels) for gid,_,c,obs,indices,labels in authored(args.root)}
+    groups=[];packet={};labels={}
+    for g in old["groups"]:
+        gid=g["id"]
+        if gid in EXPOSED_GROUPS:continue
         d=private_dir(root/gid)
-        preview=capture_primary(c,obs,d)
-        if indices is None:indices=natural_window(c["utterances"],preview["budgets"])
-        target={connected_units.uid(c["utterances"][i]) for i in indices}
-        budgets={k:v for k,v in preview["budgets"].items() if k in target}
-        require(not any(0<len(target.intersection(connected_units.uid(c["utterances"][i]) for i in group))<len(group)
-                    for group in connected_units.groups(c["utterances"])),"Split authored/natural owner")
-        write_new(d/"contract.json",c);write_new(d/"presentation.json",obs);write_new(d/"primary.json",preview)
-        owners=[[connected_units.uid(c["utterances"][i]) for i in group] for group in connected_units.groups(c["utterances"])
-                if set(group)<=set(indices)]
-        g={"id":gid,"family":family,"cohort":"synthetic" if labels is not None else "natural",
-            "language":c["source_language"],"indices":indices,"owners":owners,"budgets":budgets,
-            "clamp_only":sorted(set(budgets)&set(preview["clamp_only"])),
-            "contract_sha256":sha_file(d/"contract.json"),"presentation_sha256":sha_file(d/"presentation.json"),
-            "primary_sha256":sha_file(d/"primary.json"),"primary_state":preview["state"]}
-        if admission:g["admission"]=admission
-        if labels is not None:
-            require(set(labels)=={gid+":"+":".join(ids) for ids in owners},"Authored criteria coverage")
-            authored_labels.update(labels)
-        # No English MT, candidate, or output in source-only preassessment.
-        source_packet[gid]={"language":g["language"],"owners":owners,
-            "source":[connected_units.observation(r) for r in c["utterances"]],
-            "synthetic_criteria":labels}
-        groups.append(g)
-    for gid,family,c,obs,indices,labels in authored(args.root):add(gid,family,c,obs,indices,labels)
-    for i,(item,c,obs,mt,proof) in enumerate(selected,1):
-        gid="natural-%02d"%i
-        admission={"item":item,"mt_inventory_sha256":mt,"lineage":proof}
-        add(gid,item["family_sha256"],c,obs,None,admission=admission)
-    write_new(root/"source-packet.json",{"schema":SCHEMA,"groups":source_packet,"authored_labels":authored_labels,
-                                       "source_truth_accepted":False})
-    eligible=sum(bool(g["budgets"]) for g in groups if g["cohort"]=="synthetic")
-    protected_bypass=sum(not g["budgets"] and g["family"].startswith("protected") for g in groups)
-    # Before a first paid request, geometry must actually expose a testable
-    # class. Preserve an unsuccessful preflight, do not engineer it after seeing outputs.
-    ready=(eligible>=SCREEN["minimum_synthetic_eligible_groups"] and protected_bypass>0
-           and all(g["primary_state"]=="rendered" for g in groups if g["cohort"]=="synthetic"))
-    plan={"schema":SCHEMA,"source":source,"fixture_sha256":sha_file(Path(args.root)/FIXTURE),
+        c,obs,indices,keys=authored_by_id[gid]
+        raw=(originals/gid/"contract.json").read_bytes()
+        require(c1.sha(raw)==g["contract_sha256"] and json.loads(raw)=={**c,"utterances":primary_rows(c)},
+                "Prior host contract identity")
+        copy_committed(d/"contract.json",raw)
+        for name in ("presentation.json","primary.json","primary-render.json","primary.ass","primary.srt"):
+            copy_committed(d/name,prior["prepared/"+gid+"/"+name])
+        require(sha_file(d/"presentation.json")==g["presentation_sha256"] and read(d/"presentation.json")==obs
+                and sha_file(d/"primary.json")==g["primary_sha256"],"Prior prepared identity")
+        preview=read(d/"primary.json")
+        require(preview["state"]=="rendered" and sha_file(d/"primary-render.json")==preview["primary_render_sha256"],
+                "Prior primary render identity")
+        require(all(sha_file(d/("primary."+fmt))==v["sha256"]
+                    for fmt,v in preview["capture"]["physical"].items()),"Prior physical bytes")
+        require(g["indices"]==indices and keys==old_packet["groups"][gid]["synthetic_criteria"],
+                "Authored owner/criteria identity")
+        require(g["budgets"]==preview["budgets"],"Prior measured budget identity")
+        pc.validate(primary_rows(c),g["budgets"])
+        groups.append(deepcopy(g));packet[gid]=old_packet["groups"][gid];labels.update(keys)
+    require(len(groups)==10 and len(labels)==29 and set(authored_by_id)-{g["id"] for g in groups}==EXPOSED_GROUPS,
+            "Untouched scored cohort identity")
+    write_new(root/"source-packet.json",{"schema":SCHEMA,"groups":packet,"authored_labels":labels,
+                                        "source_truth_accepted":False})
+    eligible=sum(bool(g["budgets"]) for g in groups)
+    bypass=sum(not g["budgets"] and g["family"].startswith("protected") for g in groups)
+    plan={"schema":SCHEMA,"source":source,"fixture_sha256":old["fixture_sha256"],
           "source_packet_sha256":sha_file(root/"source-packet.json"),
-          "inventory_sha256":args.inventory_sha256,"inventory_copy_sha256":sha_file(root/"inventory.json"),
-          "prior_exposure_sha256":digest(prior),"natural_rejections":rejected,
+          "inventory_sha256":old["inventory_sha256"],"inventory_copy_sha256":sha_file(root/"inventory.json"),
           "c1_sha256":sha_file(root/"c1-applicability.json"),
           "historical":{"path":str(Path(args.historical).resolve()),"commitments":historical},
           "registry_sha256":args.registry_sha256,"runtime":runtime,"resource_binding":resource.fingerprint(),
           "limits":LIMITS,"screen":SCREEN,"renderer":asdict(cfg()),
           "native_controls_sha256":digest(asdict(native_cfg())),"groups":groups,
           "order":{g["id"]:(["A","B"] if i%2==0 else ["B","A"]) for i,g in enumerate(groups)},
-          "eligible_synthetic_groups":eligible,"protected_bypass_groups":protected_bypass,
-          "ready_for_inference":ready,"natural_preparation":"retained_only_no_new_ASR_MT",
-          "prior_archive":{"b2r":str(Path(args.b2r).resolve()),"c1":str(Path(args.c1_archive).resolve())}}
+          "eligible_synthetic_groups":eligible,"protected_bypass_groups":bypass,
+          "ready_for_inference":eligible>=SCREEN["minimum_synthetic_eligible_groups"] and bypass>0,
+          "natural_preparation":"none_reuse_original_inventory",
+          "prior_c2":{"path":str(Path(args.prior_c2).resolve()),"sha256":PRIOR_C2_SHA,
+                      "plan_sha256":c1.sha(prior["prepared/plan.json"]),"excluded_exposed_groups":sorted(EXPOSED_GROUPS)},
+          "prior_archive":{"c1":str(Path(args.c1_archive).resolve())}}
     write_new(root/"plan.json",plan)
 
 
@@ -460,20 +490,62 @@ def projected_decisions(replay):
                 "findings","reason","allocation")} for d in replay["decisions"]]
 
 
+@contextmanager
+def admitted_runtime(life,resource,runtime,root,total):
+    # One initial admission and at most one re-observation, only before any
+    # acquisition or native reservation and only after clean context exit.
+    for i in (1,2):
+        with managed_text_client(life,resource,timeout_s=LIMITS["timeout_s"],reasoning_effort="xhigh",
+                                 recover_verified_errors=False) as client:
+            observed=runtime_projection(client.qwen_snapshot)
+            changed=[k for k in runtime if runtime[k]!=observed.get(k)]
+            write_new(root/("runtime-admission-%d.json"%i),{
+                "frozen":runtime,"observed":observed,"changed_components":changed,
+                "acquired":False,"physical_before_admission":total.calls})
+            if not changed:
+                require_campaign_runtime(client,runtime)
+                yield client
+                return
+        require(not life.selected_stages,"Unexpected owned acquisition during admission")
+    total.stopped=True
+    raise ValueError("Frozen campaign runtime drift after bounded pre-acquisition re-observation")
+
+
+def replay_extended(root,adapter,budget):
+    class Retained:
+        calls=0
+        def complete(self,**wire):
+            self.calls+=1
+            intent=read(root/("call-%02d.intent.json"%self.calls))
+            require(wire==intent["kwargs"] and digest(wire)==intent["request_sha256"],"Retained physical wire mismatch")
+            terminal=read(root/("call-%02d.terminal.json"%self.calls))
+            require(digest(terminal["choices"])==terminal["semantic_response_sha256"],"Retained terminal mismatch")
+            return {"choices":terminal["choices"]}
+    transport=Retained()
+    def check(call,proof):
+        require(proof==adapter.projections[call],"Retained projection replay mismatch")
+    replay=pa.AlternativeClient(transport,adapter.budgets,check)
+    for i in range(1,budget.calls+1):
+        intent=read(root/("call-%02d.intent.json"%i))
+        kwargs=adapter.projections[i]["ordinary_kwargs"] if i in adapter.projections else intent["kwargs"]
+        replay.complete(**kwargs)
+    require(replay.candidates==adapter.candidates and replay.assessments==adapter.assessments
+            and replay.projections==adapter.projections,"Retained side admission replay mismatch")
+
+
 def ordinary(directory,g,c,obs,arm,resource,runtime,total):
     root=private_dir(directory/arm);rows=primary_rows(c);targets={uid for ids in g["owners"] for uid in ids}
     budgets=g["budgets"] if arm=="B" else {}
     require(arm=="A" or budgets,"No-signal B dispatch")
-    life=ModelLifecycle();budget=None;cp=root/"checkpoint.json";kwargs={}
-    if budgets:kwargs={"physical_display_budgets":budgets,"qualify_pressure":True}
+    life=ModelLifecycle();budget=None;adapter=None;cp=root/"checkpoint.json";kwargs={}
     try:
-        with managed_text_client(life,resource,timeout_s=LIMITS["timeout_s"],reasoning_effort="xhigh",
-                                 recover_verified_errors=False) as client:
-            require_campaign_runtime(client,runtime)
+        with admitted_runtime(life,resource,runtime,root,total) as client:
             identity=client.execution_fingerprint;receipt=client.execution_receipt
             budget=Bounded(client,root,total)
+            if budgets:
+                adapter=pa.AlternativeClient(budget,budgets,lambda call,proof:write_new(root/("call-%02d.projection.json"%call),proof))
             out,report=review_translated_utterances(deepcopy(rows),source_language=g["language"],config=native_cfg(),
-                text_client=budget,checkpoint_path=cp,resume=False,target_utterance_ids=targets,
+                text_client=adapter if adapter is not None else budget,checkpoint_path=cp,resume=False,target_utterance_ids=targets,
                 recording_media_sha256=c["source"]["content_sha256"],**kwargs)
     finally:
         write_new(root/"lifecycle.json",lifecycle_projection(life.selected_stages))
@@ -505,6 +577,9 @@ def ordinary(directory,g,c,obs,arm,resource,runtime,total):
     # Authenticate exact admitted request/response against retained native wire.
     # Full checkpoint remains host-only; private archive gets semantic wire and
     # replayed owner allocations, not raw thinking or raw runtime logs.
+    if adapter is not None:
+        replay_extended(root,adapter,budget)
+    joined={}
     for wrapped in checkpoint["records"].values():
         record=wrapped["record"]
         require(digest(record)==wrapped["sha256"],"Progress commitment")
@@ -515,11 +590,15 @@ def ordinary(directory,g,c,obs,arm,resource,runtime,total):
                 intent=read(root/("call-%02d.intent.json"%i));terminal=read(root/("call-%02d.terminal.json"%i))
                 semantic=[{"finish_reason":x["finish_reason"],"message":{"role":x["message"]["role"],
                           "content":x["message"]["content"]}} for x in request["response"]]
-                if (intent["kwargs"]["messages"]==request["messages"]
-                    and intent["kwargs"]["response_format"]["schema"]==request["schema"]
-                    and semantic==terminal["choices"]):
+                proof=adapter.projections.get(i) if adapter is not None else None
+                kwargs_ordinary=proof["ordinary_kwargs"] if proof else intent["kwargs"]
+                choices_ordinary=proof["projected_choices"] if proof else terminal["choices"]
+                if (kwargs_ordinary["messages"]==request["messages"]
+                    and kwargs_ordinary["response_format"]["schema"]==request["schema"]
+                    and semantic==choices_ordinary):
                     matches.append(i)
-            require(len(matches)==1,"Checkpoint request/actual native terminal join")
+            require(len(matches)==1,"Checkpoint request/actual native terminal or verified projection join")
+            joined[key]=matches[0]
     class NoInference:
         execution_fingerprint=identity
         execution_receipt=receipt
@@ -528,12 +607,33 @@ def ordinary(directory,g,c,obs,arm,resource,runtime,total):
         text_client=NoInference(),checkpoint_path=cp,resume=True,target_utterance_ids=targets,
         recording_media_sha256=c["source"]["content_sha256"],**kwargs)
     require(again==out and rep["api_calls"]==0 and sha_file(cp)==cp_sha,"Zero-call continuation mismatch")
+    side={}
+    if adapter is not None:
+        by={connected_units.uid(row):row for row in out}
+        for uid,candidate in adapter.candidates.items():
+            row=by[uid]
+            assessment=adapter.assessments.get(uid)
+            # Bind side record to the ACTUALLY admitted ordinary proposal and
+            # comparison; a recovery, invalid owner or stale candidate cannot
+            # borrow an optional assessment from a different request.
+            if (joined.get(row.get("translation_review_proposal_request_sha256"))!=candidate["proposal_call"]
+                    or row.get("translation_reviewed_text")!=candidate["ordinary"]):
+                continue
+            entry={"candidate":candidate,"assessment":None}
+            if (assessment and joined.get(row.get("translation_review_comparison_request_sha256"))==assessment["comparison_call"]
+                    and assessment["target"]["primary"]==row["machine_translated_text"]
+                    and assessment["target"]["ordinary"]==candidate["ordinary"]
+                    and assessment["target"]["compact"]==candidate["compact"]
+                    and assessment["target"]["source_text"]==row["source_text"]):
+                entry["assessment"]=assessment
+            side[uid]=entry
     render_started=time.monotonic()
     snap=render(root,result_contract,obs)
     render_wall=time.monotonic()-render_started
     write_new(root/"selected.json",result_contract) # host-only full original result
     result={"status":"complete","rows":[row_projection(row) for row in out],"physical":snap,
-            "comparison":replay,"checkpoint_sha256":cp_sha,"selected_sha256":sha_file(root/"selected.json"),
+            "comparison":replay,"side_alternatives":side,"ordinary_wire_projection":adapter is not None,
+            "checkpoint_sha256":cp_sha,"selected_sha256":sha_file(root/"selected.json"),
             "zero_call_continuation":True,"cost":budget.record(),"cpu_render_wall_s":render_wall,
             "ordinary_request_bindings":[{"request_sha256":k,"stage":req["stage"],
                 "message_sha256":digest(req["messages"]),"schema_sha256":digest(req["schema"]),
@@ -543,51 +643,107 @@ def ordinary(directory,g,c,obs,arm,resource,runtime,total):
     return result_contract,result
 
 
+def side_trial(row,decision,budget,side,variant):
+    uid=connected_units.uid(row)
+    value=side.get("assessment")
+    if not value or not pc.qualification_eligible(row,budget):
+        return None
+    candidate=side["candidate"]
+    if (decision is None or decision.get("atomic") is not False
+            or decision.get("owner")!=uid or len(decision.get("allocation",[]))!=1
+            or decision.get("request_sha256")!=row.get("translation_review_comparison_request_sha256")
+            or row.get("translation_review_polarity_nomination")
+            or row.get("translation_review_uncertainty_nomination")
+            or row.get("translation_review_rejection_reason")
+            or row.get("translation_review_budget_limited")
+            or row.get("translation_review_evidence")
+            or row.get("translation_review_passage")
+            or not pa.positively_supported(value["value"],variant)):
+        return None
+    allocation=decision["allocation"][0]
+    if (allocation["id"]!=uid or allocation["primary"]!=row["machine_translated_text"]
+            or allocation["proposal"]!=candidate["ordinary"] or allocation["selected"]!=row["translated_text"]
+            or value["target"]["primary"]!=allocation["primary"] or value["target"]["ordinary"]!=allocation["proposal"]
+            or value["target"]["compact"]!=candidate["compact"]):
+        return None
+    if variant=="ordinary" and any(f["dimension"]=="meaning" and f.get("materiality","consequential")!="minor"
+                                   and f["proposal"]!="supported" for f in decision["findings"]):
+        return None
+    text=candidate[variant]
+    if text==row["translated_text"]:
+        return None
+    from nvidia_transcribe.translation_review import _bad_joined_direction,_unsupported_polarity_inversion
+    if _bad_joined_direction(text) or _unsupported_polarity_inversion(
+            row["source_text"],row["machine_translated_text"],text,side["language"]):
+        return None
+    result=deepcopy(row)
+    result["translated_text"]=text
+    result["translation_unit"]=connected_units.selected_unit([result],jointly_adjudicated=False)
+    result["pressure_preference_trial"]={"schema":"nemovox-c2r-preference/v1","owner":uid,
+        "variant":variant,"source_sha256":digest(connected_units.observation(row)),
+        "ordinary_selected_sha256":digest(row["translated_text"]),"candidate_sha256":digest(text),
+        "budget_sha256":digest(budget),"ordinary_request_sha256":decision["request_sha256"],
+        "side_receipt_sha256":digest(value),"proposal_receipt_sha256":digest(candidate)}
+    return result
+
+
+def intact_speech(snapshot,uid,row):
+    start,end=connected_units.interval(row)
+    for fmt in ("ass","srt"):
+        events=owner_events(snapshot,uid,fmt)
+        if len(events)!=1:return False
+        event=events[0]["event"]
+        if round(float(pd._seconds(event[0]))*100)>round(start*100) or round(float(pd._seconds(event[1]))*100)<round(end*100):
+            return False
+    return True
+
+
 def physical_preference(directory,g,c,obs,b,bres):
-    """C uses actual B, never another model call or overwritten review proof."""
     root=private_dir(directory/"C")
-    # Remove ordinary report from the independent render-only trial contract;
-    # retain exact B contract and replay authority separately.
     trial={k:deepcopy(v) for k,v in b.items() if k!="translation_review"}
-    trial["pressure_delivery_trial"]={"schema":pd.SCHEMA,"ordinary_B_sha256":bres["selected_sha256"]}
+    trial["pressure_delivery_trial"]={"schema":"nemovox-c2r-preference/v1","ordinary_B_sha256":bres["selected_sha256"]}
     before=bres["physical"];decisions={x["owner"]:x for x in bres["comparison"] if not x["atomic"]}
     rows={connected_units.uid(r):i for i,r in enumerate(trial["utterances"])}
-    interventions=[];cpu_wall=0.;final_render="B";budget_ok=True
-    for n,(uid,budget) in enumerate(g["budgets"].items(),1):
-        if cpu_wall>=LIMITS["physical_preference_cpu_wall_per_recording"]:
-            interventions.append({"owner":uid,"status":"cpu_budget_bypass"})
+    interventions=[];cpu_wall=0.;final_render="B";budget_ok=True;n=0
+    for uid,budget in g["budgets"].items():
+        side=bres["side_alternatives"].get(uid)
+        if not side or not side.get("assessment"):
+            interventions.append({"owner":uid,"status":"no_bound_side_assessment"})
             continue
-        d=decisions.get(uid);idx=rows[uid]
-        alternate=pd.trial_allocation(trial["utterances"][idx],d,budget) if d else None
-        if alternate is None:
-            interventions.append({"owner":uid,"status":"no_positive_supported_tie"})
-            continue
-        candidate=deepcopy(trial);candidate["utterances"][idx]=alternate
-        td=private_dir(root/("trial-%02d"%n));started=time.monotonic()
-        after=render(td,candidate,obs)
-        elapsed=time.monotonic()-started;cpu_wall+=elapsed
-        budget_ok=cpu_wall<=LIMITS["physical_preference_cpu_wall_per_recording"]
-        gain=pd.physical_gain(before,after,uid,budget["target_cps"]) if budget_ok else None
-        status=("selected_physical_preference" if gain else "preserved_ordinary_physical_guard"
-                if budget_ok else "preserved_ordinary_cpu_ceiling")
-        interventions.append({"owner":uid,"status":status,"gain":gain,
-            "ordinary_comparison":d,"receipt":alternate["pressure_preference_trial"],
-            "before_sha256":digest(before),"after_sha256":digest(after),"trial_directory":td.name,
-            "cpu_render_wall_s":elapsed})
-        write_new(td/"decision.json",interventions[-1])
-        if gain:
-            trial=candidate;before=after;final_render="C/"+td.name
-    # Last accepted actual whole-recording render is the final physical
-    # evidence. Do not rerender B on no tie, or regenerate identical bytes
-    # merely to create another evidence artifact.
-    final=before
+        side={**side,"language":g["language"]}
+        idx=rows[uid];ordinary_row=b["utterances"][idx]
+        # Try each admissible alternative against the same current owner
+        # incumbent. Never discard an accepted ordinary route if compact fails.
+        best=None
+        for variant in ("ordinary","compact"):
+            if cpu_wall>=LIMITS["physical_preference_cpu_wall_per_recording"]:
+                interventions.append({"owner":uid,"variant":variant,"status":"cpu_budget_bypass"});continue
+            alternate=side_trial(ordinary_row,decisions.get(uid),budget,side,variant)
+            if alternate is None:
+                interventions.append({"owner":uid,"variant":variant,"status":"not_independently_admissible"});continue
+            candidate=deepcopy(trial);candidate["utterances"][idx]=alternate
+            n+=1;td=private_dir(root/("trial-%02d"%n));started=time.monotonic()
+            after=render(td,candidate,obs)
+            elapsed=time.monotonic()-started;cpu_wall+=elapsed
+            budget_ok=cpu_wall<=LIMITS["physical_preference_cpu_wall_per_recording"]
+            gain=pd.physical_gain(before,after,uid,budget["target_cps"]) if budget_ok and intact_speech(after,uid,ordinary_row) else None
+            rec={"owner":uid,"variant":variant,"status":"eligible_physical_trial" if gain else "preserved_ordinary_physical_guard",
+                 "gain":gain,"receipt":alternate["pressure_preference_trial"],"before_sha256":digest(before),
+                 "after_sha256":digest(after),"trial_directory":td.name,"cpu_render_wall_s":elapsed}
+            interventions.append(rec);write_new(td/"decision.json",rec)
+            if gain:
+                rank=(max(v["after"] for v in gain.values()),sum(v["after"] for v in gain.values()),variant!="ordinary")
+                if best is None or rank<best[0]:best=(rank,candidate,after,td.name,variant)
+        if best is not None and budget_ok:
+            _,trial,before,td,variant=best;final_render="C/"+td
+            interventions.append({"owner":uid,"variant":variant,"status":"selected_physical_preference",
+                                  "trial_directory":td,"selected_physical_sha256":digest(before)})
     connected_units.validate_selected_units(trial["utterances"],require_complete=True)
-    require(all(immutable(a)==immutable(b) or
-        {k:v for k,v in immutable(b).items() if k!="pressure_preference_trial"}==immutable(a)
-        for a,b in zip(b["utterances"],trial["utterances"],strict=True)),"Trial source/MT mutation")
+    require(all({k:v for k,v in immutable(new).items() if k!="pressure_preference_trial"}==immutable(old)
+                for old,new in zip(b["utterances"],trial["utterances"],strict=True)),"Trial source/MT mutation")
     write_new(root/"selected-trial.json",trial)
     result={"status":"complete","rows":[row_projection(r) for r in trial["utterances"]],
-            "physical":final,"interventions":interventions,"zero_extra_native_calls":True,
+            "physical":before,"interventions":interventions,"zero_extra_native_calls":True,
             "final_render_directory":final_render,"cpu_render_wall_s":bres["cpu_render_wall_s"]+cpu_wall,
             "incremental_cpu_render_wall_s":cpu_wall,"cpu_budget_ok":budget_ok,
             "cost":bres["cost"],"ordinary_B_sha256":bres["selected_sha256"],
@@ -606,6 +762,9 @@ def blind_group(g,results,labels):
         for arm in ("A","B"):
             candidate=[by[arm][uid].get("translation_reviewed_text") for uid in ids]
             if all(isinstance(x,str) for x in candidate):values[arm+"_candidate"]=candidate
+        if len(ids)==1:
+            side=results["B"].get("side_alternatives",{}).get(ids[0])
+            if side:values["B_compact"]=[side["candidate"]["compact"]]
         unique={digest(v):v for v in values.values()}
         ordered=sorted(unique,key=lambda h:digest([g["contract_sha256"],key,h]))
         names={h:"v%02d"%(i+1) for i,h in enumerate(ordered)}
@@ -618,8 +777,8 @@ def blind_group(g,results,labels):
 def preservation(root,plan,args):
     require(sha_file(args.plan)==args.plan_sha256 and sha_file(args.source_labels)==args.source_labels_sha256
             and sha_file(args.registry)==plan["registry_sha256"],"Plan/labels/registry changed")
-    require(digest(prior_exposures(plan["prior_archive"]["b2r"]))==plan["prior_exposure_sha256"],
-            "Prior exposure changed")
+    prior,old_plan=prior_c2(plan["prior_c2"]["path"])
+    require(c1.sha(prior["prepared/plan.json"])==plan["prior_c2"]["plan_sha256"],"Prior C2 evidence changed")
     old=c1.prior_projection(plan["prior_archive"]["c1"])
     require(historical_commitments(plan["historical"]["path"],old)==plan["historical"]["commitments"],
             "Historical input changed")
@@ -682,6 +841,12 @@ def run(args):
         preserved=preservation(prepared,plan,args)
         status="complete" if all(v["status"]=="complete" for v in cells.values()) else "partial"
     finally:
+        # Read-only preservation even on a stopped or incomplete campaign.
+        try:
+            preserved=preservation(prepared,plan,args)
+        except (ValueError,KeyError,TypeError,OSError) as exc:
+            preserved=False
+            write_new(root/"preservation-failure.json",{"type":type(exc).__name__,"error_sha256":c1.sha(str(exc).encode())})
         write_new(root/"blind.json",{"schema":SCHEMA,"plan_sha256":args.plan_sha256,
                     "source_labels_sha256":args.source_labels_sha256,"owners":blind,
                     "source_context":{k:v["source"] for k,v in packet["groups"].items()}})
@@ -835,7 +1000,7 @@ def evaluate(plan,labels,blind,mapping,grades,results,summary):
             key=gid+":"+ids[0];v=values[key];criteria=labels["owners"][key]
             options=blind["owners"][key]["alternatives"]
             entry={"owner":key,"budget":g["budgets"][ids[0]]["max_characters"]}
-            for variant in ("primary","A_candidate","B_candidate","A","B","C"):
+            for variant in ("primary","A_candidate","B_candidate","B_compact","A","B","C"):
                 if variant not in mapping[key]:continue
                 text=options[mapping[key][variant]][0]
                 entry[variant]={"characters":len(" ".join(text.split())),"grade":grade(v[variant],criteria)}
@@ -913,18 +1078,18 @@ def seal(args):
         add("run/"+gid+"/group-result.json",r/gid/"group-result.json")
         for arm in ARMS:
             d=r/gid/arm
-            for name in ("lifecycle.json","cost.json","result.json","render.json","physical.json",
+            for name in ("runtime-admission-1.json","runtime-admission-2.json","lifecycle.json","cost.json","result.json","render.json","physical.json",
                          "qualification.en.ass","qualification.en.srt"):
                 add("run/"+gid+"/"+arm+"/"+name,d/name)
             for i in range(1,LIMITS["physical_per_arm"]+1):
-                for kind in ("intent","terminal","failure"):
+                for kind in ("intent","terminal","failure","projection"):
                     name="call-%02d.%s.json"%(i,kind);add("run/"+gid+"/"+arm+"/"+name,d/name)
             if arm=="C":
-                for i in range(1,pc.MAX_TARGETS+1):
+                for i in range(1,2*pc.MAX_TARGETS+1):
                     td="trial-%02d"%i
                     for name in ("decision.json","render.json","physical.json","qualification.en.ass","qualification.en.srt"):
                         add("run/"+gid+"/C/"+td+"/"+name,d/td/name)
-    for name in ("blind.json","mapping.json","run-summary.json"):add("run/"+name,r/name)
+    for name in ("blind.json","mapping.json","run-summary.json","preservation-failure.json"):add("run/"+name,r/name)
     for name,path in (("source-labels.json",args.source_labels),("grades.json",args.grades),("score.json",args.score),
                       ("validation.json",args.validation),("friction.json",args.friction)):
         if path:add(name,path)
@@ -961,7 +1126,7 @@ def seal(args):
 def main():
     os.umask(0o077)
     parser=argparse.ArgumentParser(description=__doc__);sub=parser.add_subparsers(dest="mode",required=True)
-    shapes={"prepare":("root","commit","c1-archive","b2r","historical","inventory","inventory-sha256",
+    shapes={"prepare":("root","commit","c1-archive","prior-c2","prior-prepared","historical",
                         "registry","registry-sha256","output"),
             "run":("root","commit","plan","plan-sha256","source-labels","source-labels-sha256","registry","output"),
             "score":("plan","plan-sha256","source-labels","source-labels-sha256","run","run-summary-sha256",
