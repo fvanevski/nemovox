@@ -682,7 +682,11 @@ def side_trial(row,decision,budget,side,variant):
     if (allocation["id"]!=uid or allocation["primary"]!=row["machine_translated_text"]
             or allocation["proposal"]!=candidate["ordinary"] or allocation["selected"]!=row["translated_text"]
             or value["target"]["primary"]!=allocation["primary"] or value["target"]["ordinary"]!=allocation["proposal"]
-            or value["target"]["compact"]!=candidate["compact"]):
+            or value["target"]["compact"]!=candidate["compact"]
+            or value["target"]["source_text"]!=row["source_text"]
+            or decision["replayed_choice"] not in ("original","proposal")
+            or allocation["selected"]!=allocation["primary" if decision["replayed_choice"]=="original" else "proposal"]):
+
         return None
     if variant=="ordinary" and any(f["dimension"]=="meaning" and f.get("materiality","consequential")!="minor"
                                    and f["proposal"]!="supported" for f in decision["findings"]):

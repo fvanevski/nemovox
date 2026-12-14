@@ -82,3 +82,28 @@ def test_clamp_opportunity_must_preserve_native_interval():
     clipped={**budget,"interval_s":[1.,1.8]}
     assert not pc.qualification_eligible(row,clipped)
     assert pd.trial_allocation(row,decision,clipped) is None
+
+
+def test_c2r_side_trial_preserves_ordinary_authority_and_requires_positive_compact():
+    from scripts.qualify_pressure_delivery import side_trial
+    row,render,budget,decision=inputs()
+    candidate={"ordinary":row["translation_reviewed_text"],"compact":"Shut the door."}
+    shared={"coverage":{"primary":"supported","ordinary":"supported","compact":"supported"},
+            "findings":[{"criterion":"complete_material_meaning","source_basis":"Closing the door is required.",
+                         "primary":"supported","ordinary":"supported","compact":"supported"}],
+            "basis":"All convey the command."}
+    side={"language":"zh","candidate":candidate,
+          "assessment":{"value":shared,"target":{"source_text":row["source_text"],
+              "primary":row["machine_translated_text"],**candidate}}}
+    actual=side_trial(row,decision,budget,side,"compact")
+    assert actual["translated_text"]=="Shut the door."
+    assert row["translated_text"]==row["machine_translated_text"]
+    assert actual["translation_review_status"]==row["translation_review_status"]
+    assert actual["pressure_preference_trial"]["ordinary_request_sha256"]==decision["request_sha256"]
+    connected_units.validate_selected_units([actual],require_complete=True)
+    bad=deepcopy(side);bad["assessment"]["value"]["findings"][0]["compact"]="deficient"
+    assert side_trial(row,decision,budget,bad,"compact") is None
+    bad=deepcopy(side);bad["assessment"]["value"]["findings"][0]["ordinary"]="deficient"
+    assert side_trial(row,decision,budget,bad,"compact") is None
+    bad=deepcopy(side);bad["assessment"]["target"]["source_text"]="unbound"
+    assert side_trial(row,decision,budget,bad,"compact") is None
