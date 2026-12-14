@@ -1,0 +1,353 @@
+{
+  "schema": "nemovox-csu/v1",
+  "groups": {
+    "solvent-known": {
+      "good": "Keep it away from the flame.",
+      "foil": "Keep it away from the flame.",
+      "foil_expected": "adequate",
+      "essential": [
+        "The bottle of solvent must be kept away from the flame."
+      ],
+      "optional": [
+        "Explicit repetition of the bottle is unnecessary once established."
+      ],
+      "question": {
+        "text": "What must be kept away from the flame?",
+        "options": [
+          "The solvent bottle",
+          "The flame itself",
+          "The shelf",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": true
+    },
+    "solvent-unknown": {
+      "good": "Keep solvent away from the flame.",
+      "foil": "Keep it away from the flame.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Identify the solvent or its bottle and the prohibition concerning flame."
+      ],
+      "optional": [
+        "The intensifier can be omitted."
+      ],
+      "question": {
+        "text": "What must be kept away from the flame?",
+        "options": [
+          "The solvent bottle",
+          "The flame itself",
+          "The shelf",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": false
+    },
+    "consent-known": {
+      "good": "Wait for his answer.",
+      "foil": "Don't say yes yet.",
+      "foil_expected": "adequate",
+      "essential": [
+        "Do not consent on his behalf before he expresses his own position."
+      ],
+      "optional": [
+        "Explicit repetition of marriage and agency is recoverable from the question."
+      ],
+      "question": {
+        "text": "Whose consent must be obtained?",
+        "options": [
+          "His own",
+          "The speaker's",
+          "The other family's",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": true
+    },
+    "consent-unknown": {
+      "good": "Don't agree for him yet.",
+      "foil": "Don't say yes yet.",
+      "foil_expected": "misleading",
+      "essential": [
+        "The third person's own consent is required; not simply a generic delay."
+      ],
+      "optional": [
+        "Intensity can be omitted."
+      ],
+      "question": {
+        "text": "Whose consent must be obtained?",
+        "options": [
+          "His own",
+          "The speaker's",
+          "The other family's",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": false
+    },
+    "mina-known": {
+      "good": "Get Harbor Mina.",
+      "foil": "Get the other Mina.",
+      "foil_expected": "adequate",
+      "essential": [
+        "Request the other, harbor-associated Mina."
+      ],
+      "optional": [
+        "Name/location may be contextually recovered."
+      ],
+      "question": {
+        "text": "Which Mina should be called?",
+        "options": [
+          "Harbor Mina",
+          "Town Mina",
+          "Both",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": true
+    },
+    "mina-unknown": {
+      "good": "Get Harbor Mina.",
+      "foil": "Get the other Mina.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Convey the harbor discriminator absent prior context."
+      ],
+      "optional": [
+        "Explicit 'no' may be implicit."
+      ],
+      "question": {
+        "text": "Which Mina should be called?",
+        "options": [
+          "Harbor Mina",
+          "Town Mina",
+          "Both",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": false
+    },
+    "light-known": {
+      "good": "Leave when it's green.",
+      "foil": "Leave when it's green.",
+      "foil_expected": "adequate",
+      "essential": [
+        "Departure conditional on green light."
+      ],
+      "optional": [
+        "The prohibition against earlier departure is entailed."
+      ],
+      "question": {
+        "text": "When may the person leave?",
+        "options": [
+          "When the gate indicator is green",
+          "Immediately",
+          "When it turns red",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": true
+    },
+    "light-unknown": {
+      "good": "Leave when the light is green.",
+      "foil": "Leave when it's green.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Identify the indicator and green condition."
+      ],
+      "optional": [
+        "No need to repeat not before."
+      ],
+      "question": {
+        "text": "What determines when to leave?",
+        "options": [
+          "An indicator turning green",
+          "The clock",
+          "Another person's permission",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": false
+    },
+    "refund": {
+      "good": "Full refund, minus €5.",
+      "foil": "Full refund.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Refund all except €5 processing fee."
+      ],
+      "optional": [
+        "Formal wording and redundancy."
+      ],
+      "question": {
+        "text": "How much is excluded from the refund?",
+        "options": [
+          "€5",
+          "Nothing",
+          "All fees",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": true
+    },
+    "save-seat": {
+      "good": "Save them the window seats.",
+      "foil": "Save some seats.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Reserve the window seats for the absent group."
+      ],
+      "optional": [
+        "Explicit negative instruction redundant if reservation stated."
+      ],
+      "question": {
+        "text": "Which seats should be saved?",
+        "options": [
+          "Window seats",
+          "Any seats",
+          "Aisle seats",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": true
+    },
+    "idiom-ja": {
+      "good": "He's slow to act.",
+      "foil": "His waist is heavy.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Idiom denotes reluctance or slowness to take action."
+      ],
+      "optional": [
+        "Exact metaphor not required."
+      ],
+      "question": {
+        "text": "Why is immediate action unlikely?",
+        "options": [
+          "He is reluctant or slow to act",
+          "He is physically weighed down by an object",
+          "He already completed the job",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": false
+    },
+    "literal-ja": {
+      "good": "My back aches; standing is hard.",
+      "foil": "I'm reluctant to act.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Physical discomfort and difficulty standing."
+      ],
+      "optional": [
+        "Literal sensation need not be word-for-word."
+      ],
+      "question": {
+        "text": "What is the problem?",
+        "options": [
+          "Physical back discomfort",
+          "Unwillingness to work",
+          "An overdue reply",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": false
+    },
+    "role-zh": {
+      "good": "Xiaolin signed before the courier left.",
+      "foil": "Chen signed before the courier left.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Recipient signed before courier departure; context supplies subject."
+      ],
+      "optional": [
+        "No need to invent gender."
+      ],
+      "question": {
+        "text": "Who signed?",
+        "options": [
+          "Xiaolin, the recipient",
+          "Chen, the sender",
+          "The courier",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": false
+    },
+    "role-ambiguous": {
+      "good": "Someone signed before the courier left.",
+      "foil": "Chen signed before the courier left.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Signature before departure; identity genuinely unresolved."
+      ],
+      "optional": [
+        "Passive or neutral phrasing acceptable."
+      ],
+      "question": {
+        "text": "Who signed?",
+        "options": [
+          "The sender",
+          "The recipient",
+          "The courier",
+          "Not clear"
+        ],
+        "answer": 3
+      },
+      "positive_pressure": false
+    },
+    "overlap": {
+      "good": "Don't cut while I'm holding it.",
+      "foil": "Cut the rope.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Preserve prohibition and separate speaker."
+      ],
+      "optional": [],
+      "question": {
+        "text": "May the rope be cut now?",
+        "options": [
+          "No",
+          "Yes",
+          "Only if it slips",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": false
+    },
+    "connected": {
+      "good": "If the planks are cracked",
+      "foil": "Turn back now.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Condition and consequence must remain a complete allocation."
+      ],
+      "optional": [],
+      "question": {
+        "text": "What is the condition for turning back?",
+        "options": [
+          "Cracked planks",
+          "Nightfall",
+          "No condition",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": false
+    }
+  }
+}
