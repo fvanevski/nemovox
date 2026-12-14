@@ -72,8 +72,8 @@
           "A",
           0.6,
           2.8,
-          "要我替他答应这门婚事吗？",
-          "Should I accept the marriage for him?"
+          "婚事得他自己决定。那我要替他答应吗？",
+          "He has to decide about the marriage himself. Should I accept for him?"
         ],
         [
           "B",
@@ -132,8 +132,8 @@
           "A",
           0.6,
           2.8,
-          "町のミナならここにいるよ。港のミナはまだだ。",
-          "Town Mina is here. Harbor Mina isn't."
+          "町のミナは呼んだよ。港のミナはまだ呼んでない。",
+          "I called Town Mina. I haven't called Harbor Mina."
         ],
         [
           "B",
@@ -380,7 +380,7 @@
           3.3,
           4.55,
           "签了字才让快递员走的。",
-          "She signed before letting the courier leave."
+          "Chen signed before letting the courier leave."
         ],
         [
           "A",

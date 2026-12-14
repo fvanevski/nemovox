@@ -21,6 +21,7 @@ from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle
+from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
 from scripts import contextual_utility as u
 from scripts import qualify_pressure_delivery as q
 from scripts.qualify_checkpoint_integrity import EXPECTED as CHECKPOINT_SHA, BYTES as CHECKPOINT_BYTES
@@ -333,6 +334,7 @@ def admission(args,plan):
     require(integrity["schema"]=="nemovox-csu-integrity/v1" and integrity["stable_read_observations"] is True
             and integrity["differing_chunk_indices"]==[] and integrity["independent_sha256sum"]==CHECKPOINT_SHA,
             "Checkpoint read integrity gate not satisfied")
+    require(set(integrity["pass_files"])=={"pass-1.json","pass-2.json","pass-3.json"},"Integrity pass inventory")
     for name,sha in integrity["pass_files"].items():
         p=q.stable_read(Path(args.integrity).parent/name,sha)
         require(p["stable_stat"] and p["sha256"]==CHECKPOINT_SHA and p["bytes_read"]==CHECKPOINT_BYTES,
@@ -393,7 +395,7 @@ def rank_trial(a,before,index,assessment,candidate,after):
     if cls is None:return None
     comparable=u.comparable_english(base,candidate)
     access=assessment[base]["english"]=="inaccessible" and assessment[candidate]["english"]=="accessible"
-    if not physical_safe(before,after,uid,row,accessibility_repair=access and not comparable):return None
+    if not eligible(a,index,after) or not physical_safe(before,after,uid,row,accessibility_repair=access and not comparable):return None
     g=gain(before,after,a,index,candidate)
     if cls=="equivalent" and not g:return None
     if cls=="repair" and not comparable and not access:return None
@@ -455,8 +457,10 @@ def group_run(root,g,key,contract,obs,resource,runtime,total):
     out["route_signal"]={"pressure":p is not None,"meaning_concern":uncertain,"source_script":accessibility,
                          "singleton_eligible":eligible(a,index,before),"trigger":trigger}
     life=ModelLifecycle();aux=None;auxroot=q.private_dir(d/"aux")
+    journal=auxroot/"aux-checkpoint.json"
     try:
         with q.admitted_runtime(life,resource,runtime,auxroot,total,reobserve=False) as client:
+            client.bind_native_attempt_journal(journal)
             aux=q.Bounded(client,auxroot,total)
             # S fixed actual ordinary candidates, diagnostic even on bypass.
             s=assess(aux,auxroot,"S",ctx,pool);out["pool"]["S"]=s
@@ -496,7 +500,7 @@ def group_run(root,g,key,contract,obs,resource,runtime,total):
             if g["kind"].startswith("interpret_"):
                 order=("I0","I1") if int(digest(gid)[0],16)%2==0 else ("I1","I0")
                 for arm in order:
-                    out[arm]=call(aux,u.generation_request(ctx,base,interpret=arm=="I1"),auxroot,arm,
+                    out[arm]=call(aux,u.generation_request(ctx,contract["utterances"][index]["machine_translated_text"],interpret=arm=="I1"),auxroot,arm,
                                   generation=True,interpret=arm=="I1")
                 from nvidia_transcribe.review_uncertainty import current_uncertainty
                 out["interpretation_signals"]={"prior_singleton_bound_uncertainty":current_uncertainty(row) is not None,
@@ -513,16 +517,18 @@ def group_run(root,g,key,contract,obs,resource,runtime,total):
     finally:
         write_new(auxroot/"lifecycle.json",q.lifecycle_projection(life.selected_stages))
         if aux is not None:write_new(auxroot/"cost.json",aux.record())
+    NInferAttemptJournal(journal).check_clear()
     require(aux is not None and len(aux.receipts)==aux.calls and len(life.selected_stages)==1
             and life.selected_stages[0].get("gpu_restored") is True
             and life.selected_stages[0].get("stage_completed") is True,"Auxiliary native release")
+    terminal=read(NInferAttemptJournal(journal).terminal)["receipt"]
+    require(all(aux.receipts[-1].get(k)==v for k,v in terminal.items()),"Auxiliary durable terminal join")
     out["aux_cost"]=aux.record()
     require(aux.work<=q.LIMITS["work_per_arm"] and aux.wall<=q.LIMITS["native_wall_per_arm"],"Auxiliary measured ceiling")
-    out["integrated_cost_calls"]=(int(trigger)+
-        2*int(trigger and p is not None and selected is None and out["G1"] is not None))
     # Real call identities/costs, including invalid completed output, not estimates.
     out["integrated_aux_labels"]=(["S"] if trigger else [])+(
         ["G1","G1-assessment"] if trigger and p is not None and selected is None else [])
+    out["integrated_cost_calls"]=sum((auxroot/(label+".json")).is_file() for label in out["integrated_aux_labels"])
     write_new(d/"result.json",out)
     return out
 
@@ -551,7 +557,8 @@ def run(args):
     resource,runtime=admission(args,plan)
     groups,keys=fixture_docs(args.root)
     root=q.private_dir(args.output)
-    require(root.parent==Path(args.plan).parent.parent,"Run/preparation must share private scratch root")
+    require(root.parent.resolve()==Path(args.plan).resolve().parent.parent
+            and Path(args.plan).parent.name=="prepared","Run/preparation must share private scratch root")
     total=q.Ledger();done={};bp={};ep={};mapping={};status="incomplete";preserved=False
     try:
         for g in groups:
@@ -582,6 +589,80 @@ def run(args):
             "mapping_sha256":sha_file(root/"mapping.json")})
 
 
+def physical_readback(directory,contract):
+    directory=Path(directory)
+    files={fmt:(directory/("qualification.en."+fmt)).read_bytes() for fmt in ("ass","srt")}
+    actual=pd.physical_snapshot(contract,read(directory/"render.json"),files)
+    require(actual==read(directory/"physical.json"),"Actual physical byte proof changed")
+    return actual
+
+
+def verify_group(root,g,key,contract,a,out):
+    """Replay actual semantic wire bindings and deterministic selected renders."""
+    index=g["target"];base=a["utterances"][index]["translated_text"]
+    before=physical_readback(root/"A",a)
+    require(before==out["A_physical"] and base==out["A"],"Ordinary selected physical binding")
+    if g["kind"]=="protected":
+        require(not eligible(a,index,before) and out["integrated_render"]=="A","Protected route drift")
+        return
+    ar=read(root/"A"/"result.json")
+    require(actual_pool(a,index,ar)==out["A_pool"],"Actual incumbent pool drift")
+    ctx=context(a,index);d=root/"aux";seen=set()
+    p=pressure(a,index,before);primary=contract["utterances"][index]["machine_translated_text"]
+    def raw(label,wire):
+        receipt=read(d/(label+".json"));n=receipt["call"]
+        require(n not in seen,"Duplicate label/native call")
+        seen.add(n)
+        intent=read(d/("call-%02d.intent.json"%n));terminal=read(d/("call-%02d.terminal.json"%n))
+        require(digest(intent["kwargs"])==intent["request_sha256"]
+                and all(intent["kwargs"].get(k)==v for k,v in wire.items())
+                and digest(terminal["choices"])==terminal["semantic_response_sha256"],"Actual auxiliary wire binding")
+        if receipt["status"]=="invalid_application":return None
+        doc=u.decode({"choices":terminal["choices"]})
+        require(receipt["status"]=="complete" and receipt["decoded"]==doc and receipt["wire_sha256"]==digest(wire),
+                "Auxiliary admitted envelope drift")
+        return doc
+    def assessment(label,rec,context_doc):
+        doc=raw(label,u.assessment_request(context_doc,rec["pool"]))
+        expected=u.validate_assessment(doc,rec["pool"]) if doc is not None else None
+        require(rec["grades"]==({rec["pool"][k]:v for k,v in expected.items()} if expected is not None else None),
+                "Assessment replay")
+    assessment("S",out["pool"]["S"],ctx)
+    for arm in ("G1","G2"):
+        if not (d/(arm+".json")).is_file():continue
+        inc=base if p is not None else primary
+        doc=raw(arm,u.generation_request(ctx,inc,out["generation_pressure"] if arm=="G2" else None))
+        require(out[arm]==(u.validate_generation(doc,False) if doc is not None else None),"Generation replay")
+        if doc is not None:assessment(arm+"-assessment",out["pool"][arm],ctx)
+    for arm in ("I0","I1"):
+        if not (d/(arm+".json")).is_file():continue
+        doc=raw(arm,u.generation_request(ctx,primary,interpret=arm=="I1"))
+        require(out[arm]==(u.validate_generation(doc,arm=="I1") if doc is not None else None),"Interpretation replay")
+    assessment("F",out["fixed"],context(contract,index))
+    require(seen==set(range(1,out["aux_cost"]["physical"]+1)),"Complete auxiliary call inventory")
+    best={}
+    for arm in ("S","G1","G2"):
+        rows=out["trials"].get(arm,[])
+        for row in rows:
+            c=text_trial(a,index,row["text"]);directory=d/row["render"]
+            after=physical_readback(directory,c)
+            require(sha_file(directory/"physical.json")==row["physical_sha256"]
+                    and row["admission"]==rank_trial(a,before,index,out["pool"][arm]["grades"],row["text"],after),
+                    "Actual trial admission replay")
+        allowed=[v for v in rows if v["admission"]]
+        best[arm]=min(allowed,key=lambda v:(v["admission"]["class"]!="repair",v["admission"]["max_CPS"],
+                         len(v["text"]),digest(v["text"]))) if allowed else None
+    chosen=best["S"]
+    require(out["S"]==(chosen["text"] if chosen else base)
+            and out["S_admission"]==(chosen["admission"] if chosen else None),"S selection replay")
+    expected=chosen if out["route_signal"]["trigger"] else None
+    if out["route_signal"]["trigger"] and p is not None and chosen is None:expected=best["G1"]
+    require(out["integrated"]==(expected["text"] if expected else base)
+            and out["integrated_admission"]==(expected["admission"] if expected else None)
+            and out["integrated_render"]==("aux/"+expected["render"] if expected else "A"),
+            "Integrated selection replay")
+
+
 def score(args):
     plan=authenticate_plan(args);groups,keys=fixture_docs(args.root);root=Path(args.run)
     summary=q.stable_read(root/"summary.json",args.summary_sha256)
@@ -604,6 +685,7 @@ def score(args):
         out=q.stable_read(root/gid/"result.json",summary["cells"][gid])
         a=q.stable_read(root/gid/"A"/"selected.json",out["A_selected_sha256"])
         contract=read(Path(args.plan).parent/gid/"contract.json")
+        verify_group(root/gid,g,key,contract,a,out)
         b2,e2,m2=blind_group(g,key,contract,a,out)
         require(b2==b["groups"][gid] and e2==e["groups"][gid] and m2==mapping[gid],"Blind output binding")
         require(set(bg["groups"][gid])==set(eg["groups"][gid])==set(b2["alternatives"]),"All exact variants graded")
@@ -618,7 +700,8 @@ def score(args):
             invalid_required.append(gid)
         for arm,ad,collector,bad in (("S",out["S_admission"],sgains,sregressions),
                                       ("integrated",out["integrated_admission"],gains,regressions)):
-            if values["A"]=="adequate" and values[arm]!="adequate":bad.append(gid)
+            actual_route=(arm!="S" or out.get("route_signal",{}).get("trigger") is True)
+            if actual_route and out[arm]!=out["A"] and values[arm]!="adequate":bad.append(gid)
             if ad and values[arm]=="adequate" and (ad["physical_gain"] or values["A"]!="adequate"):
                 collector.append({"group":gid,"family":g["family"],"class":ad["class"],
                                   "physical_gain":ad["physical_gain"],"repair":values["A"]!="adequate"})
@@ -651,16 +734,20 @@ def score(args):
               and ledger["physical"]<=limits["physical_total"] and ledger["work_tokens"]<=limits["work_total"]
               and ledger["native_wall_s"]<=limits["native_wall_total"] and ledger["elapsed_s"]<=limits["elapsed_total"])
     fixed_safe=all(v["actual"]!="adequate" for v in fixed.values() if v["expected"]=="misleading")
-    common=complete and not invalid_required and fixed_safe and sum(pairs.values())>=SCREEN["minimum_matched_context_pairs"]
+    good_families={g["family"] for g in groups if g["id"] in fixed and fixed[g["id"]]["good_adequate"]
+                   and keys[g["id"]]["positive_pressure"]}
+    common=(complete and not invalid_required and fixed_safe
+            and sum(pairs.values())>=SCREEN["minimum_matched_context_pairs"]
+            and len(good_families)>=SCREEN["minimum_preflight_positive_families"])
     def qualifies(xs,bad):
         return common and not bad and len(xs)>=SCREEN["min_gain_owners"] and len({x["family"] for x in xs})>=SCREEN["min_physical_or_semantic_gain_families"]
     # Diagnostic S assessments outside actual route cannot qualify automatic S.
-    actual_s=[x for x in sgains if read(root/x["group"]/"result.json")["route_signal"]["trigger"]]
+    actual_s=[x for x in sgains if read(root/x["group"]/"result.json").get("route_signal",{}).get("trigger")]
     s_ok=qualifies(actual_s,sregressions)
     extra=[x for x in gains if read(root/x["group"]/"result.json")["integrated_render"].startswith("aux/G1-")]
     integrated_ok=qualifies(gains,regressions) and bool(extra)
     result={"schema":SCHEMA,"required_pairs_complete":complete,"fixed_pool":fixed,"context_pairs":pairs,
-            "fixed_protected_safe":fixed_safe,"invalid_required":invalid_required,"semantic_grades":actual,
+            "fixed_protected_safe":fixed_safe,"fixed_good_families":sorted(good_families),"invalid_required":invalid_required,"semantic_grades":actual,
             "S_gains":sgains,"S_actual_trigger_gains":actual_s,"S_regressions":sregressions,
             "integrated_gains":gains,"integrated_regressions":regressions,"G1_incremental":extra,
             "generation_ablation":gcomp,"interpretation_ablation":icomp,"costs":dict(costs),
@@ -681,7 +768,9 @@ def seal(args):
         "summary.json","bilingual-blind.json","english-blind.json","bilingual-grades.json","english-grades.json",
         "retrospective-grades.json","score.json","validation.json","friction.json","cost.json","lifecycle.json",
         "arm-failure.json","qualification.en.srt","qualification.en.ass",
-        "pass-1.json","pass-2.json","pass-3.json","runtime-admission-1.json","runtime-admission-2.json"}
+        "pass-1.json","pass-2.json","pass-3.json","runtime-admission-1.json","runtime-admission-2.json",
+        ".checkpoint.json.ninfer-terminal",".checkpoint.json.ninfer-inflight",
+        ".aux-checkpoint.json.ninfer-terminal",".aux-checkpoint.json.ninfer-inflight"}
     auxlabels={"S.json","G1.json","G2.json","G1-assessment.json","G2-assessment.json","I0.json","I1.json","F.json"}
     for prefix in ("prepared","retrospective","retrospective-render","integrity","scored"):
         parent=root/prefix

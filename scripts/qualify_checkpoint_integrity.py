@@ -89,7 +89,75 @@ def run(registry,out):
     return good
 
 
+def diagnostics(registry,output):
+    """Read-only host signals; absence of messages never means hardware healthy."""
+    import json
+    import re
+    resource=load_model_resources(registry).resolve("translation_review",require_local_paths=True)
+    path=Path(locations(resource)["checkpoint"]).resolve(strict=True)
+    report={"schema":"nemovox-csu-host-diagnostics/v1","registry_sha256":sha_file(registry),
+            "scope":"read_only_no_scrub_no_repair_no_stress","observations":{}}
+    def command(argv,timeout=45):
+        try:
+            r=subprocess.run(argv,capture_output=True,text=True,errors="replace",timeout=timeout)
+            receipt={"exit":r.returncode,"stdout_sha256":hashlib.sha256(r.stdout.encode()).hexdigest(),
+                     "stderr_sha256":hashlib.sha256(r.stderr.encode()).hexdigest()}
+            return receipt,r.stdout
+        except (OSError,subprocess.TimeoutExpired) as exc:
+            return {"status":"unavailable","error_type":type(exc).__name__},""
+    m,raw=command(["findmnt","--json","--target",str(path),"-o","SOURCE,TARGET,FSTYPE"])
+    devices=[];mount=None
+    if m.get("exit")==0:
+        fs=json.loads(raw)["filesystems"][0];mount=fs["target"];source=fs["source"].split("[")[0]
+        m["fstype"]=fs["fstype"];m["mount_sha256"]=hashlib.sha256(mount.encode()).hexdigest()
+        if fs["fstype"]=="btrfs":
+            d,body=command(["btrfs","device","stats",mount])
+            d["counters"]=[{"counter":x,"count":int(y)} for x,y in re.findall(
+                r"\]\.(write_io_errs|read_io_errs|flush_io_errs|corruption_errs|generation_errs)\s+(\d+)",body)]
+            report["observations"]["btrfs_device_stats"]=d
+            d,body=command(["btrfs","filesystem","show","--raw",mount])
+            devices=re.findall(r"\bpath\s+(/dev/\S+)",body)
+            d["device_count"]=len(set(devices));report["observations"]["btrfs_filesystem_show"]=d
+        elif source.startswith("/dev/"):devices=[source]
+    report["observations"]["mount"]=m
+    # Resolve device parents through lsblk, not an assumed nvme name.
+    hardware=[]
+    for dev in sorted(set(devices)):
+        d,body=command(["lsblk","-ndo","PKNAME",dev])
+        parent=body.strip().splitlines()
+        disk="/dev/"+parent[0] if d.get("exit")==0 and len(parent)==1 and parent[0] else dev
+        if disk not in hardware:hardware.append(disk)
+    for i,disk in enumerate(hardware):
+        d,body=command(["smartctl","-a","-j",disk])
+        try:
+            j=json.loads(body)
+            nv=j.get("nvme_smart_health_information_log") or {}
+            d["smart_passed"]=(j.get("smart_status") or {}).get("passed")
+            d["nvme_health"]={k:nv[k] for k in ("critical_warning","media_errors","num_err_log_entries",
+                       "unsafe_shutdowns","available_spare","percentage_used","temperature") if k in nv}
+            table=(j.get("ata_smart_attributes") or {}).get("table",[])
+            d["ata_relevant"]=[{"id":x.get("id"),"raw":(x.get("raw") or {}).get("value")}
+                for x in table if x.get("id") in (5,187,188,197,198,199)]
+        except (ValueError,TypeError,AttributeError):d["parsed_health"]="unavailable"
+        report["observations"]["device_%d"%i]=d
+    d,body=command(["journalctl","-k","--since","14 days ago","--no-pager","-o","cat"])
+    patterns={"machine_check":r"\bmce\b|machine check|hardware error","edac":r"\bedac\b",
+              "storage_io":r"I/O error|blk_update_request|buffer i/o|nvme.*(reset|timeout|abort)",
+              "btrfs_corruption":r"btrfs.*(corrupt|checksum|csum|parent transid|read error)",
+              "pcie_aer":r"\baer:|pcie.*error"}
+    d["line_count"]=len(body.splitlines())
+    d["matching_line_counts"]={k:sum(bool(re.search(v,line,re.I)) for line in body.splitlines()) for k,v in patterns.items()}
+    report["observations"]["kernel_14d"]=d
+    report["memory_cpu_stability"]="NOT_ESTABLISHED_BY_READ_ONLY_LOGS"
+    report["hardware_root_cause"]="UNVERIFIED"
+    report["native_execution_authorized"]=False
+    write_new(output,report)
+
+
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--registry",required=True);p.add_argument("--output",required=True)
-    a=p.parse_args();raise SystemExit(0 if run(a.registry,a.output) else 2)
+    p.add_argument("--diagnostics",action="store_true")
+    a=p.parse_args()
+    if a.diagnostics:diagnostics(a.registry,a.output)
+    else:raise SystemExit(0 if run(a.registry,a.output) else 2)
