@@ -631,29 +631,48 @@ def evaluate(plan,labels,blind,mapping,grades,results,summary):
             "synthetic_tested_groups_in_class":len(tested_groups),
             "natural_activated_owners":len(keys)-len(synthetic),"arms":checks,"proposed":choice,
             "C_vs_B":tally(keys,"B","C")}
-    overall=Counter();natural=Counter();synthetic=Counter();increment=zero()
-    policy_by_recording={}; repaired_groups=set()
-    for key,x in values.items():
-        gid=key.split(":",1)[0]
-        chosen=provisional.get(routes.get(key),"A")
-        delta=transition(x["A0"],x[chosen],labels["owners"][key])
-        overall.update(delta)
-        if chosen in ("B","C") and delta["repair"]:
-            repaired_groups.add(gid)
-        (natural if groups[gid]["cohort"]=="natural" else synthetic).update(delta)
-        if chosen in ("B","C"):
-            per=policy_by_recording.setdefault(gid,zero())
-            for field in increment:
-                increment[field]+=costs[key][chosen][field]
-                per[field]+=costs[key][chosen][field]
-    budget_ok=all(v["physical"]<=ar.POLICY["max_supplementary_physical_per_recording"]
-                  and v["work_tokens"]<=ar.POLICY["max_supplementary_work_tokens"]
-                  and v["native_wall_s"]<=ar.POLICY["max_supplementary_native_wall_s"]
-                  for v in policy_by_recording.values())
-    bypass_count=len(values)-len(routes)
-    passed=bool(complete and provisional and bypass_count>0 and budget_ok
-                and len(repaired_groups)>=SCREEN["minimum_distinct_repaired_groups_combined"]
-                and net(overall)>=SCREEN["minimum_net_repairs_vs_ordinary"] and acceptable(overall))
+    def combined(policy):
+        overall=Counter();natural=Counter();synthetic=Counter();increment=zero()
+        per_recording={};repaired_groups=set();activated=0
+        for key,x in values.items():
+            gid=key.split(":",1)[0]
+            chosen=policy.get(routes.get(key),"A")
+            delta=transition(x["A0"],x[chosen],labels["owners"][key])
+            overall.update(delta)
+            if chosen in ("B","C") and delta["repair"]:
+                repaired_groups.add(gid)
+            (natural if groups[gid]["cohort"]=="natural" else synthetic).update(delta)
+            if chosen in ("B","C"):
+                activated+=1
+                per=per_recording.setdefault(gid,zero())
+                for field in increment:
+                    increment[field]+=costs[key][chosen][field]
+                    per[field]+=costs[key][chosen][field]
+        budget_ok=all(v["physical"]<=ar.POLICY["max_supplementary_physical_per_recording"]
+                      and v["work_tokens"]<=ar.POLICY["max_supplementary_work_tokens"]
+                      and v["native_wall_s"]<=ar.POLICY["max_supplementary_native_wall_s"]
+                      for v in per_recording.values())
+        bypass_count=len(values)-len(routes)
+        passed=bool(complete and policy and bypass_count>0 and budget_ok
+                    and len(repaired_groups)>=SCREEN["minimum_distinct_repaired_groups_combined"]
+                    and net(overall)>=SCREEN["minimum_net_repairs_vs_ordinary"] and acceptable(overall))
+        return {"policy":policy,"overall":dict(overall),"natural":dict(natural),
+                "synthetic":dict(synthetic),"increment":increment,"per_recording":per_recording,
+                "budget_ok":budget_ok,"passed":passed,"repaired_groups":len(repaired_groups),
+                "activated":activated}
+    # Fixed finite class policies, never per-witness rescue or a new experiment.
+    # If all qualifying classes together exceed the prospective combined
+    # budget/risk, retain the best independently qualified safe subset.
+    categories=sorted(provisional)
+    candidates=[combined({c:provisional[c] for i,c in enumerate(categories) if mask&(1<<i)})
+                for mask in range(1,1<<len(categories))]
+    viable=[x for x in candidates if x["passed"]]
+    chosen=(min(viable,key=lambda x:(-net(x["overall"]),-x["repaired_groups"],
+                x["increment"]["work_tokens"],-len(x["policy"]),tuple(sorted(x["policy"].items()))))
+            if viable else combined(provisional))
+    overall=chosen["overall"];natural=chosen["natural"];synthetic=chosen["synthetic"]
+    increment=chosen["increment"];policy_by_recording=chosen["per_recording"]
+    budget_ok=chosen["budget_ok"];passed=chosen["passed"];bypass_count=len(values)-len(routes)
     aggregate={}
     for cohort in ("synthetic","natural","all"):
         gids=[gid for gid in results if cohort=="all" or groups[gid]["cohort"]==cohort]
@@ -667,12 +686,17 @@ def evaluate(plan,labels,blind,mapping,grades,results,summary):
             "native_wall_ratio":routed["native_wall_s"]/baseline_cost["A0"]["native_wall_s"]
                 if baseline_cost["A0"]["native_wall_s"] else None}
     return {"schema":SCHEMA,"class_results":class_results,"provisional_policy":provisional,
-            "qualified_policy":provisional if passed else {},"screen_pass":passed,
+            "qualified_policy":chosen["policy"] if passed else {},"screen_pass":passed,
+            "combined_policy_candidates":[{"policy":x["policy"],"passed":x["passed"],
+                "net_material_repairs":net(x["overall"]),"repaired_groups":x["repaired_groups"],
+                "supplement_work":x["increment"]["work_tokens"],"budget_ok":x["budget_ok"]}
+                for x in candidates],
             "ordinary_nomination_effect":tally(values,"A0","A"),
             "overall_vs_true_ordinary":dict(overall),"synthetic_vs_true_ordinary":dict(synthetic),
             "natural_vs_true_ordinary":dict(natural),"natural_families":sum(g["cohort"]=="natural" for g in groups.values()),
             "actual_nominations":len(routes),"bypass_owners":bypass_count,
-            "distinct_repaired_groups":len(repaired_groups),"net_material_repairs":net(overall),
+            "distinct_repaired_groups":chosen["repaired_groups"],"net_material_repairs":net(overall),
+            "prospective_activated_owners":chosen["activated"],
             "prospective_supplement_cost":increment,"per_recording_supplement_cost":policy_by_recording,
             "prospective_total_costs":aggregate,
             "budget_ok":budget_ok,"required_synthetic_and_available_pairs_complete":complete,

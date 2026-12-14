@@ -465,6 +465,8 @@ class Bounded:
     def __getattr__(self,name):
         return getattr(self.client,name)
     def complete(self,**kw):
+        if self.verified_error and self.limits.get("verified_error_continuations",1)==0:
+            raise StopCampaign("Verified native failure: no subsequent dispatch")
         if (kw.get("retry_max_tokens") is not None or self.calls>=self.limits["physical_per_cell"]
             or self.total.calls>=self.limits["physical_total"] or self.work>=self.limits["work_per_cell"]
             or self.total.work>=self.limits["work_total"] or self.wall>=self.limits["native_wall_per_cell"]
