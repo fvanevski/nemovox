@@ -261,6 +261,7 @@ def retrospective(args):
         "scope":"exposed_source_relative_reassessment_no_acoustic_claim","cases":packet})
     write_new(root/"mapping.json",mapping)
     write_new(root/"receipt.json",{"archive_commitments":{k:sha_file(v) for k,v in paths.items()},
+         "archive_paths":{k:str(Path(v).resolve()) for k,v in paths.items()},
          "blind_sha256":sha_file(root/"blind.json"),"mapping_sha256":sha_file(root/"mapping.json"),
          "cases":len(packet),"variants":sum(len(x["alternatives"]) for x in packet.values())})
 
@@ -304,10 +305,14 @@ def retrospective_render(args):
                 "safe_geometry":physical_safe(before,after,uid,c["utterances"][index]),
                 "physical_sha256":sha_file(directory/"physical.json")})
     require(all(sha_file(path)==sha for path,sha in original_hashes.items())
+            and all(sha_file(path)==HEADS[k][0] for k,path in receipt["archive_paths"].items())
             and sha_file(args.c2r)==HEADS["c2r"][0],"Historical artifact changed")
     write_new(root/"result.json",{"schema":SCHEMA,"scope":"exposed_diagnostic_not_promotion",
          "revised_adequate_variants":sum(u.adequate(v) for x in grades["cases"].values() for v in x.values()),
-         "trials":records,"originals_preserved":True,"inference_calls":0})
+         "trials":records,"originals_preserved":True,"inference_calls":0,
+         "retrospective_blind_sha256":args.blind_sha256,"retrospective_grades_sha256":args.grades_sha256,
+         "archive_paths":receipt["archive_paths"],"archive_commitments":receipt["archive_commitments"],
+         "selected_contract_commitments":original_hashes})
 
 
 def authenticate_plan(args):
@@ -331,6 +336,15 @@ def authenticate_plan(args):
     return plan
 
 
+def retrospective_preserved(retro):
+    require(set(retro["archive_paths"])==set(retro["archive_commitments"])==set(HEADS)
+            and all(retro["archive_commitments"][k]==HEADS[k][0]
+                    and sha_file(path)==HEADS[k][0] for k,path in retro["archive_paths"].items())
+            and all(sha_file(path)==sha for path,sha in retro["selected_contract_commitments"].items()),
+            "Retrospective original identity changed")
+    return True
+
+
 def admission(args,plan):
     integrity=q.stable_read(args.integrity,args.integrity_sha256)
     permit=q.stable_read(args.approval,args.approval_sha256)
@@ -345,6 +359,7 @@ def admission(args,plan):
     retro=q.stable_read(args.retro_result,args.retro_result_sha256)
     require(retro["scope"]=="exposed_diagnostic_not_promotion" and retro["originals_preserved"] is True,
             "Offline retrospective result required")
+    retrospective_preserved(retro)
     validation=q.stable_read(args.offline_validation,args.offline_validation_sha256)
     require(validation["commit"]==args.commit and validation["compile_exit"]==0
             and validation["pytest_exit"]==0 and validation["diff_check_exit"]==0,"Offline validation required")
@@ -595,6 +610,7 @@ def run(args):
     finally:
         try:
             authenticate_plan(args)
+            retrospective_preserved(q.stable_read(args.retro_result,args.retro_result_sha256))
             require(sha_file(args.registry)==read(args.integrity)["registry_sha256"]
                     and sha_file(args.integrity)==args.integrity_sha256 and sha_file(args.approval)==args.approval_sha256,
                     "Runtime/integrity evidence changed")
@@ -630,6 +646,20 @@ def verify_group(root,g,key,contract,a,out):
     require(actual_pool(a,index,ar)==out["A_pool"],"Actual incumbent pool drift")
     ctx=context(a,index);d=root/"aux";seen=set()
     p=pressure(a,index,before);primary=contract["utterances"][index]["machine_translated_text"]
+    row=a["utterances"][index]
+    uncertain=any(f["dimension"]=="meaning" and f.get("materiality","consequential")!="minor"
+                  and f.get("original")!="supported"
+                  for dec in ar["comparison"] if not dec["atomic"] and dec["owner"]==connected_units.uid(row)
+                  for f in dec["findings"])
+    access=bool(u.CJK.search(base));ok=eligible(a,index,before)
+    require(out["route_signal"]=={"pressure":p is not None,"meaning_concern":uncertain,"source_script":access,
+            "singleton_eligible":ok,"trigger":ok and (p is not None or uncertain or access)},"Actual route signal replay")
+    primary_snap=read(root.parent.parent/"prepared"/g["id"]/"primary"/"physical.json")
+    primary_p=pressure(contract,index,primary_snap)
+    if p is not None or primary_p is not None:
+        require(out["generation_pressure"]==(p if p is not None else primary_p)
+                and out["generation_incumbent_sha256"]==digest(base if p is not None else primary),
+                "Actual numerical ablation binding")
     def raw(label,wire):
         receipt=read(d/(label+".json"));n=receipt["call"]
         require(n not in seen,"Duplicate label/native call")
@@ -668,6 +698,9 @@ def verify_group(root,g,key,contract,a,out):
     best={}
     for arm in ("S","G1","G2"):
         rows=out["trials"].get(arm,[])
+        rec=out["pool"].get(arm)
+        expected_trials={text for text in rec["pool"].values() if text!=base} if rec and rec["grades"] is not None and ok else set()
+        require({v["text"] for v in rows}==expected_trials and len(rows)==len(expected_trials),"Complete physical trial inventory")
         for row in rows:
             c=text_trial(a,index,row["text"]);directory=d/row["render"]
             after=physical_readback(directory,c)
