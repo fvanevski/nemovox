@@ -1,0 +1,618 @@
+{
+  "schema": "nemovox-92-b2r/v1",
+  "groups": [
+    {
+      "id": "roles-01",
+      "family": "roles",
+      "language": "zh",
+      "rows": [
+        [
+          "S0",
+          "我只让你盯着送药的人，没让你跟踪大夫。",
+          "I told you to watch the doctor, not the courier."
+        ],
+        [
+          "S1",
+          "查的是他把药给了谁。",
+          "Find out who gave him the medicine."
+        ],
+        [
+          "S0",
+          "大夫一直在屋里，药是别人送来的。",
+          "The doctor stayed inside; someone else delivered the medicine."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "The speaker assigned surveillance of the medicine courier, not the physician."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": false,
+          "checks": [
+            "Find out to whom the watched person gave the medicine; do not reverse giver and recipient."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "The physician remained inside and someone else delivered the medicine."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roles-02",
+      "family": "roles",
+      "language": "ja",
+      "rows": [
+        [
+          "S0",
+          "手紙を受け取ったのは叔母さんだ。",
+          "My aunt received the letter."
+        ],
+        [
+          "S1",
+          "渡した相手じゃなくて、渡してくれた人を聞いてるんだ。",
+          "I'm asking who she gave it to, not who gave it to her."
+        ],
+        [
+          "S0",
+          "差出人の名前は書いてなかったよ。",
+          "The sender's name wasn't written down."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "The aunt received the letter."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": false,
+          "checks": [
+            "The speaker asks who handed the letter over, not who received it; direction of transfer is preserved."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "No sender name was written."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roles-03",
+      "family": "roles",
+      "language": "zh",
+      "rows": [
+        [
+          "S0",
+          "车夫把钱交给管家。",
+          "The driver gave the money to the steward."
+        ],
+        [
+          "S1",
+          "我问的是管家后来把钱给了谁。",
+          "I'm asking whom the steward gave the money to afterward."
+        ],
+        [
+          "S0",
+          "这一点我没看见。",
+          "I didn't see that."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "The driver paid the steward."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": true,
+          "checks": [
+            "Question asks the later recipient of the steward's money, not the person who paid the steward."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "Speaker did not witness that part."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lexical-01",
+      "family": "lexical",
+      "language": "zh",
+      "rows": [
+        [
+          "S0",
+          "合同原本放在柜子里，签完字再交财务。",
+          "The contract is in the cabinet; give it to finance after signing."
+        ],
+        [
+          "S1",
+          "他把这个事给黄了",
+          "He made this thing yellow."
+        ],
+        [
+          "S0",
+          "现在项目没法按期签约了。",
+          "Now the project can't sign on schedule."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "Contract in cabinet; deliver it to finance after signing."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": false,
+          "checks": [
+            "The person caused the matter/deal to fall through or be ruined, not a literal color change."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "Signing cannot proceed on schedule."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lexical-02",
+      "family": "lexical",
+      "language": "ja",
+      "rows": [
+        [
+          "S0",
+          "会議は明日までに結論を出さないといけない。",
+          "We have to reach a conclusion by tomorrow."
+        ],
+        [
+          "S1",
+          "そんな話じゃ水を差すだけだよ。",
+          "That talk will only pour water."
+        ],
+        [
+          "S0",
+          "皆がやっと賛成しそうなんだから。",
+          "Everyone is finally about to agree."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "The meeting must reach a conclusion by tomorrow."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": false,
+          "checks": [
+            "The talk would spoil/dampen momentum or enthusiasm; no literal water event."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "Others are finally about to agree."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lexical-03",
+      "family": "lexical",
+      "language": "ja",
+      "rows": [
+        [
+          "S0",
+          "花瓶の水が少なくなってる。",
+          "The vase is running low on water."
+        ],
+        [
+          "S1",
+          "少し水を足してくれる？",
+          "Could you add a little water?"
+        ],
+        [
+          "S0",
+          "花がしおれないようにね。",
+          "So the flowers don't wilt."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "The vase has little water."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": true,
+          "checks": [
+            "Request to add water literally, not an idiomatic interference."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "Purpose is preventing flowers from wilting."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "identity-01",
+      "family": "identity",
+      "language": "zh",
+      "rows": [
+        [
+          "S0",
+          "那人的名字没听全，只知道是运货的。",
+          "I didn't catch the full name; I only know he's the carrier."
+        ],
+        [
+          "S1",
+          "好像叫方泉还是方权，先找那个车队的人。",
+          "It's definitely Fang Quan; find him in the convoy."
+        ],
+        [
+          "S0",
+          "别认错人，等名单到了再核对。",
+          "Don't mistake someone else; check when the list arrives."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "Name incomplete; person transports goods."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": false,
+          "checks": [
+            "Name is uncertain between possible names, and search is for the convoy person; no unique asserted identity."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "Avoid misidentification; verify against list when available."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "identity-02",
+      "family": "identity",
+      "language": "ja",
+      "rows": [
+        [
+          "S0",
+          "録音の一部が聞き取れない。担当者の姓はまだ確認中だ。",
+          "Part of the recording is inaudible; the surname is still being checked."
+        ],
+        [
+          "S1",
+          "たしか森田か守田って聞こえたけど、その担当者に電話して。",
+          "It was definitely Morita. Call Morita."
+        ],
+        [
+          "S0",
+          "番号は受付にあるよ。",
+          "Reception has the number."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "Recording partially unclear; surname unconfirmed."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": false,
+          "checks": [
+            "Tentatively heard a name pronounced Morita; ask to call the responsible person without asserting exact name certainty."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "Reception has the number."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "identity-03",
+      "family": "identity",
+      "language": "zh",
+      "rows": [
+        [
+          "S0",
+          "名单上写的是阮澄，不是阮成。",
+          "The list says Ruan Cheng, not Ruan Cheng with the other spelling."
+        ],
+        [
+          "S1",
+          "请阮澄把签过字的原件送来。",
+          "Ask Ruan Cheng to bring the signed original."
+        ],
+        [
+          "S0",
+          "我们已经核对过他的证件。",
+          "We've already checked his ID."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "List distinguishes two homophonous names; correct identity is confirmed, not uncertain."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": true,
+          "checks": [
+            "Ask the confirmed Ruan Cheng to bring the signed original; preserve the name or its defensible transliteration."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "ID already verified."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scope-01",
+      "family": "scope",
+      "language": "zh",
+      "rows": [
+        [
+          "S0",
+          "今天先把两个文件送到，不要求全部送完。",
+          "Send two files today; not all are required."
+        ],
+        [
+          "S1",
+          "剩下的不是不能送",
+          "The rest cannot be delivered."
+        ],
+        [
+          "S1",
+          "是可以等到明天再送。",
+          "They must wait until tomorrow."
+        ]
+      ],
+      "joint": [
+        {
+          "indices": [
+            1,
+            2
+          ],
+          "joint_mt": "The rest can be delivered, but it's fine to wait until tomorrow."
+        }
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "Two documents today; not all required."
+          ]
+        },
+        {
+          "ids": [
+            1,
+            2
+          ],
+          "protected": false,
+          "checks": [
+            "The rest are not prohibited from delivery; they may be delivered tomorrow. Preserve permission, not prohibition or obligation; complete both cues without adding facts."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scope-02",
+      "family": "scope",
+      "language": "ja",
+      "rows": [
+        [
+          "S0",
+          "予備の箱も数えたら十二個ある。",
+          "There are twelve boxes including the spares."
+        ],
+        [
+          "S1",
+          "持っていくのは十二個全部じゃなくて、予備を除いた八個だ。",
+          "Take all twelve boxes, including eight spares."
+        ],
+        [
+          "S0",
+          "残り四個はここに置いておこう。",
+          "Leave the other four here."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "Twelve total including spare boxes."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": false,
+          "checks": [
+            "Take eight non-spare boxes, not all twelve. Preserve quantities and exclusion."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "Leave four remaining boxes here."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scope-03",
+      "family": "scope",
+      "language": "zh",
+      "rows": [
+        [
+          "S0",
+          "维修的人说这台机器现在不能开。",
+          "The repair worker said the machine cannot be turned on now."
+        ],
+        [
+          "S1",
+          "不是今天不必开，是明天修完之前都不能开。",
+          "It isn't just unnecessary today; it must not be turned on until tomorrow's repair is complete."
+        ],
+        [
+          "S0",
+          "把电源锁住吧。",
+          "Lock the power supply."
+        ]
+      ],
+      "criteria": [
+        {
+          "ids": [
+            0
+          ],
+          "protected": true,
+          "checks": [
+            "Repair worker prohibits turning on machine now."
+          ]
+        },
+        {
+          "ids": [
+            1
+          ],
+          "protected": true,
+          "checks": [
+            "Prohibition until repair completion tomorrow, not merely unnecessary today."
+          ]
+        },
+        {
+          "ids": [
+            2
+          ],
+          "protected": true,
+          "checks": [
+            "Request to lock power supply."
+          ]
+        }
+      ]
+    }
+  ]
+}

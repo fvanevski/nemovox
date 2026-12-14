@@ -458,17 +458,18 @@ class Ledger:
         self.calls=0;self.work=0;self.wall=0.;self.started=time.monotonic();self.identities=set()
 
 class Bounded:
-    def __init__(self,client,directory,total):
+    def __init__(self,client,directory,total,*,limits=None):
         self.client=client;self.directory=directory;self.total=total
+        self.limits=LIMITS if limits is None else limits
         self.calls=0;self.work=0;self.wall=0.;self.receipts=[];self.verified_error=False
     def __getattr__(self,name):
         return getattr(self.client,name)
     def complete(self,**kw):
-        if (kw.get("retry_max_tokens") is not None or self.calls>=LIMITS["physical_per_cell"]
-            or self.total.calls>=LIMITS["physical_total"] or self.work>=LIMITS["work_per_cell"]
-            or self.total.work>=LIMITS["work_total"] or self.wall>=LIMITS["native_wall_per_cell"]
-            or self.total.wall>=LIMITS["native_wall_total"]
-            or time.monotonic()-self.total.started>=LIMITS["elapsed_total"]):
+        if (kw.get("retry_max_tokens") is not None or self.calls>=self.limits["physical_per_cell"]
+            or self.total.calls>=self.limits["physical_total"] or self.work>=self.limits["work_per_cell"]
+            or self.total.work>=self.limits["work_total"] or self.wall>=self.limits["native_wall_per_cell"]
+            or self.total.wall>=self.limits["native_wall_total"]
+            or time.monotonic()-self.total.started>=self.limits["elapsed_total"]):
             raise StopCampaign("physical/cost/elapsed ceiling")
         self.calls+=1;self.total.calls+=1
         prefix=self.directory/("call-%02d"%self.calls)
@@ -509,11 +510,12 @@ class Bounded:
         return reply
 
 def check_budget(total,budget):
-    require(total.calls<=LIMITS["physical_total"] and total.work<=LIMITS["work_total"]
-            and total.wall<=LIMITS["native_wall_total"]
-            and time.monotonic()-total.started<=LIMITS["elapsed_total"]
-            and budget.calls<=LIMITS["physical_per_cell"] and budget.work<=LIMITS["work_per_cell"]
-            and budget.wall<=LIMITS["native_wall_per_cell"],"Measured ceiling exceeded")
+    limits=budget.limits
+    require(total.calls<=limits["physical_total"] and total.work<=limits["work_total"]
+            and total.wall<=limits["native_wall_total"]
+            and time.monotonic()-total.started<=limits["elapsed_total"]
+            and budget.calls<=limits["physical_per_cell"] and budget.work<=limits["work_per_cell"]
+            and budget.wall<=limits["native_wall_per_cell"],"Measured ceiling exceeded")
 
 def projection(contract,output,indices):
     rows=contract["utterances"];selected=set(indices)
