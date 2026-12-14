@@ -979,9 +979,15 @@ def evaluate(plan,labels,blind,mapping,grades,results,summary):
         for v in variants.values():grade(v,labels["owners"][key])
         values[key]={a:variants[mapping[key][a]] for a in mapping[key]}
     synthetic={gid for gid,g in groups.items() if g["cohort"]=="synthetic"}
-    complete=(summary["status"] in ("complete","partial") and summary["originals_preserved"] is True
-              and summary["ledger"]["physical"]==summary["ledger"]["settled"]
-              and summary["ledger"]["stopped"] is False and synthetic<=set(results))
+    ledger=summary["ledger"]
+    complete=(summary["status"]=="complete" and summary["originals_preserved"] is True
+              and ledger["physical"]==ledger["settled"] and not ledger["unknown_work_attempts"]
+              and not ledger["native_failures"] and ledger["stopped"] is False
+              and ledger["physical"]<=LIMITS["physical_total"]
+              and ledger["work_tokens"]<=LIMITS["work_total"]
+              and ledger["native_wall_s"]<=LIMITS["native_wall_total"]
+              and ledger["elapsed_s"]<=LIMITS["elapsed_total"]
+              and synthetic<=set(results))
     arms={}
     for arm in ("B","C"):
         gains=[];semantic=[];physical=[];repairs=0

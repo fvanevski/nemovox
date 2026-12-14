@@ -75,7 +75,7 @@ def assessment_schema():
 
 def extend(ordinary, budgets, candidates):
     """Derive one actual request from the exact ordinary request.
-    
+
     Optional compact generation is only in the initial array proposal.
     Optional assessment is only in a canonical owned singleton comparison
     whose actual proposed string matches the generated ordinary string.
