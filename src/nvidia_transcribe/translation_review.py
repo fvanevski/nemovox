@@ -1196,7 +1196,6 @@ def review_translated_utterances(
     evidence_provider: Any = None,
     recording_media_sha256: str | None = None,
     physical_display_budgets: dict | None = None,
-    nominate_source_opportunity: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
@@ -1240,15 +1239,6 @@ def review_translated_utterances(
     semantic.validate_route(translator="specialist", review_profile=cfg.profile,
                             wire_protocol=cfg.wire_protocol, context_mode=cfg.context_mode,
                             native=native_review)
-    if type(nominate_source_opportunity) is not bool:
-        raise ValueError("Invalid source opportunity nomination mode")
-    if nominate_source_opportunity and (not native_review or cfg.context_mode != "bilingual"
-            or semantic.interpretation != "off" or semantic.staged_selection
-            or semantic.narrative_context != "off" or semantic.continuity_smoothing
-            or semantic.primary_pressure_conditioning or semantic.proposal_source_projection != "standard"
-            or semantic.comparison_context != "recording" or semantic.meaning_policy != "standard"
-            or evidence_provider is not None):
-        raise ValueError("Qualification nomination requires ordinary native bilingual text-only review")
     if semantic.primary_pressure_conditioning:
         if physical_display_budgets is None:
             raise ValueError("Primary pressure conditioning requires canonical renderer preview")
@@ -1315,8 +1305,6 @@ def review_translated_utterances(
                          if semantic.interpretation == "source" else None,
                      effective_adjudication=semantic.adjudication_controls().wire() | {"max_tokens": semantic.adjudication_controls().max_tokens}
                          if semantic.adjudication == "source_supported" else None)
-    if nominate_source_opportunity:
-        signature["source_opportunity_nomination"] = "v1"
     if native_review:
         signature.update(recording_context_sha256=recording_context.identity,
                          selected_occurrences_sha256=digest(sorted(selected)),
@@ -1644,9 +1632,6 @@ def review_translated_utterances(
                            "For none use empty reference_id and question, focus none, with reason. Do not investigate routine lexical corrections. "
                            if evidence_provider is not None else "Acquisition is disabled: return kind none with empty reference_id and question, focus none and reason. ")
                     )
-                if nominate_source_opportunity:
-                    from nvidia_transcribe.adaptive_realization import NOMINATION_GUIDANCE
-                    messages[0]["content"] += NOMINATION_GUIDANCE
                 if batch_budgets:
                     messages[0]["content"]+=pressure_conditioning.GUIDANCE
                 direct_schema["properties"]["reviews"]["minItems"] = len(ids)
