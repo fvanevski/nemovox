@@ -157,3 +157,30 @@ default-off.
   speed or general semantic superiority. Disable it to return to ordinary
   review. No default activation, new automatic acquisition, or material
   semantic risk waiver is implied.
+
+## #92 source-side mechanism disposition and rejected-acquisition accounting
+
+The bounded #92 investigation completed B1, B2 and the final B2R synthetic-first qualification. See the [Central final adjudication](https://github.com/fvanevski/nemovox/issues/92#issuecomment-7686406334), the [frozen B2R contract](https://github.com/fvanevski/nemovox/blob/84b7f80f22820e3a41b5521528d35ad8165a938e/.handoff/issue-92/b2r-contract.md) and the [screened evidence at the exact historical research head](https://github.com/fvanevski/nemovox/tree/b5b2ba22cc7c00c00e33d4c6692b9e8b5bcfc66b/.handoff/issue-92/evidence). The original negative/mixed observations and qualification source remain recoverable at those ancestral commits. They are not an alternate production pipeline or default selector.
+
+### Automatic and advanced controls
+
+| Mechanism | Disposition |
+|---|---|
+| M1/M2/M4 selective existing evidence acquisition | Retain existing automatic behavior, including no-media/no-use abstention and actual observed-evidence requirements. |
+| M6 exact compatible observation reuse | Retain; failed or rejected acquisitions are not observations and are not reusable evidence. |
+| M7 caption-gap advisory and source-quality automatic reporting | Retain existing report-only/automatic behavior; no new acquisition or source truth implied. |
+| M3/M5 additional acquisition | Deferred, no demonstrated need for broad additional acquisition. |
+| Source interpretation (P2), one/two hypotheses, source-supported adjudication | Existing explicit advanced controls; automatic class not established. |
+| Interpretation-conditioned realization/comparison | Existing explicit advanced controls only; promising scoped source-relative mechanism evidence, no new default. |
+| Uncertainty policy | Advisory remains default; hard preserve-primary-on-unresolved advanced only. |
+| Proposal source projection | Standard remains default; mask_targets and source_only are advanced alternatives. |
+| Meaning policy | Standard remains default; meaning_contrast advanced only. |
+| Stage inference numeric controls | Retain existing explicit advanced settings; no automatic numeric tuning qualified. |
+| B2R nomination and supplemental incumbent-relative realization | Research-only, nonpromoted; not shipped as an automatic policy or a parallel production path. |
+| M15 pressure conditioning | Existing compatibility contract unchanged; #93 owns its separate qualification. |
+
+B1's independent CPU challenger evidence was model-only; the source hypotheses and dialogue-reference gaps remain unresolved where competent independent acoustic confirmation is unavailable. No canonical source correction, independent spoken-truth, ASR recall or population-quality claim follows. B2 forced P2 showed two source-relative selected repairs in 34 natural owners, but the prospective trigger admitted none and the frozen screen failed. B2R used authored proposition requirements and two novel natural families (77 owners). Its unchanged ordinary A0 and nomination-enabled A both graded 74 adequate; both optional diagnostic routes graded 75. The supplemental repair under frozen grades restores a correct ordinary A0 allocation lost in A; A's independent idiom repair precedes optional inference. No natural selected repair and no incremental C benefit over B on the frozen grades. The matched-class and combined gates failed; removing the matched-class restriction alone would not establish incremental treatment utility over A0. Preserve the frozen scores, including the noted independently reviewed homophonous-name grading limitation. No new empirical campaign or automatic semantic activation follows. The previous #91 selection residual is not resolved by this package.
+
+### Returned but rejected visual terminal
+
+The visual provider retains a bounded allowlisted native terminal receipt when a physical response returns but fails visual application admission. A rejected receipt has schema nemovox-rejected-visual-terminal/v1, application_validity rejected, and accounting_status native_terminal_retained when the scalar native commitment/cost fields are present and valid; otherwise accounting_status unavailable with no claimed completion attempt. Unavailable is not zero cost. No raw response, reasoning, frame/image data, arbitrary diagnostics or credentials are copied. The receipt is stored in the existing failed acquisition record, checkpoint and output review summary. It is excluded from semantic comparison/refinement prompt accounting metadata. The failure remains acquisition_failed, no observation hash, no observation-cache admission, no downstream assertion of seen content, and no changed selection or evidence authority. Unknown native transport/ownership outcomes remain governed by the existing fail-closed/no-replay contract. Historical absent receipts cannot be manufactured by rerender, continuation or this correction; previously retained evidence remains unchanged. No inference, acquisition or UI control is added by this change. The existing ordinary CLI/Studio review-off, no-media, export and offline rerender paths remain unchanged.
