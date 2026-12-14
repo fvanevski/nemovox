@@ -2998,3 +2998,71 @@ def test_scoped_ordinary_pressure_comparison_and_resume(tmp_path):
     _,off=run(rows,ordinary,cfg=review_cfg)
     assert "physical_display_budget" not in ordinary.calls[0]
     assert "pressure_qualification" not in off
+
+
+def test_c2r_side_alternatives_keep_ordinary_projection_and_bound_comparison(tmp_path):
+    from scripts import pressure_alternatives as pa
+    from nvidia_transcribe import review_projection
+    uid="event-00000"
+    rows=[row(0,"橋が閉まる前に出てください。","Please make sure to leave before the bridge closes.")]
+    ordinary="Please leave before the bridge closes."
+    compact="Leave before bridge closure."
+    coverage={"coverage":{"primary":"supported","ordinary":"supported","compact":"supported"},
+              "findings":[{"criterion":"departure before closure","source_basis":"Source explicitly orders departure before closure.",
+                           "primary":"supported","ordinary":"supported","compact":"supported"}],
+              "basis":"All render the required relation."}
+    finding={"criterion":"departure before closure","dimension":"meaning","materiality":"consequential",
+             "source_basis":"Source explicitly orders departure before closure.","original":"supported","proposal":"supported"}
+    class Wire:
+        calls=0
+        def complete(self,**kw):
+            self.calls+=1
+            p=json.loads(kw["messages"][-1]["content"])
+            if "target_utterances" in p:
+                assert set(p["compact_budgets"])=={uid}
+                value={"reviews":[{"utterance_id":uid,"corrected_text":ordinary,"reason":"source",
+                        "discourse_terms":[],"evidence_request":{"kind":"none","reference_id":"","question":"",
+                        "reason":"text sufficient","focus":"none"}}],"compact_alternatives":{uid:compact}}
+            else:
+                assert p["compact_targets"][uid]["ordinary"]==ordinary
+                assert p["compact_targets"][uid]["compact"]==compact
+                value={"decisions":{block["key"]:{"findings":[finding],"reason":"Both preserve the relation."}
+                                    for block in owned_blocks(p)},"compact_assessments":{uid:coverage}}
+            result=reply(value);result["choices"][0]["message"]["role"]="assistant"
+            return result
+    proof={}
+    wire=Wire();adapter=pa.AlternativeClient(wire,{uid:{"max_characters":25}},lambda i,p:proof.update({i:p}))
+    cp=tmp_path/"c2r.json"
+    cfg=config(max_evidence_requests_per_batch=0)
+    out,report=run(rows,adapter,cfg=cfg,checkpoint_path=cp)
+    assert report["status"]=="completed" and wire.calls==2
+    assert out[0]["translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["translation_reviewed_text"]==ordinary
+    assert adapter.candidates[uid]["compact"]==compact and adapter.assessments[uid]["value"]==coverage
+    assert set(proof)=={1,2} and all(x["projection_applied"] for x in proof.values())
+    assert "compact_assessments" not in json.loads(proof[2]["projected_choices"][0]["message"]["content"])
+    result={"source_language":"zh","target_language":"en","utterances":out,"translation_review":report}
+    replay=review_projection.replay_comparisons(result,json.loads(cp.read_text()))
+    assert replay["decisions"][0]["replayed_choice"]=="original"
+    again,rep=run(rows,Model(lambda *a:pytest.fail("Unexpected repeat")),cfg=cfg,checkpoint_path=cp)
+    assert again==out and rep["api_calls"]==0
+
+
+def test_c2r_no_ordinary_change_withholds_compact_without_new_judge(tmp_path):
+    from scripts import pressure_alternatives as pa
+    rows=[row(0,"行け。","Go.")]
+    uid=rows[0]["id"]
+    class Wire:
+        calls=0
+        def complete(self,**kw):
+            self.calls+=1
+            assert self.calls==1
+            value={"reviews":[{"utterance_id":uid,"corrected_text":"Go.","reason":"source",
+                        "discourse_terms":[],"evidence_request":{"kind":"none","reference_id":"","question":"",
+                        "reason":"text sufficient","focus":"none"}}],"compact_alternatives":{uid:"Go"}}
+            result=reply(value);result["choices"][0]["message"]["role"]="assistant"
+            return result
+    wire=Wire();adapter=pa.AlternativeClient(wire,{uid:{"max_characters":2}},lambda *a:None)
+    out,report=run(rows,adapter,cfg=config(max_evidence_requests_per_batch=0),checkpoint_path=tmp_path/"no-change.json")
+    assert report["status"]=="completed" and wire.calls==1
+    assert out[0]["translated_text"]=="Go." and not adapter.assessments

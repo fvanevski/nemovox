@@ -169,6 +169,20 @@ def positively_supported(value,variant):
             and all(f[variant]=="supported" for f in value["findings"]))
 
 
+def compatible_shared_findings(value,ordinary_findings):
+    if not valid_assessment(value):
+        return False
+    normalize=lambda text:" ".join(text.casefold().split())
+    side={normalize(f["criterion"]):f for f in value["findings"]}
+    for f in ordinary_findings:
+        if f["dimension"]!="meaning" or f.get("materiality","consequential")=="minor":
+            continue
+        other=side.get(normalize(f["criterion"]))
+        if other and (other["primary"]!=f["original"] or other["ordinary"]!=f["proposal"]):
+            return False
+    return True
+
+
 class AlternativeClient:
     """Delegate native lifecycle/accounting, retain separately bound projections."""
     def __init__(self,client,budgets,record):

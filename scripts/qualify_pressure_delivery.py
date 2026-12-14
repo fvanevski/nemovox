@@ -1,8 +1,8 @@
-"""#93 C2 matched ordinary pressure qualification; no production activation.
+"""#93 C2R matched multi-alternative pressure qualification; no activation.
 
-Prepare and freeze all source/MT, actual primary geometry, authored criteria,
-cohorts and runtime before generation. B is the ordinary conditioned route;
-C is a separate, zero-inference physical preference trial on exact B ties.
+Reuse authenticated C1 and unexposed primary geometry. Freeze the updated
+runtime before both arms. B retains ordinary selection with an optional
+compact side alternative; C is the bound, inference-free physical trial.
 """
 from __future__ import annotations
 
@@ -60,14 +60,15 @@ SCREEN={"minimum_synthetic_eligible_groups":2,"minimum_synthetic_gain_groups":2,
         "protected_pressure_tolerance_cps":.5,"new_material_defects_max":0,
         "natural_minimum":0,"maximum_additional_native_stage_calls":0,
         "preference_requires_incremental_selected_gain_over_B":True,
-        "source_truth_accepted":False,"qualification_class":"clamp_limited_singleton"}
+        "source_truth_accepted":False,"qualification_class":"clamp_limited_singleton",
+        "requires_compact_selected_incremental_gain":True,"ordinary_B_diagnostic_only":True}
 ARMS=("A","B","C")
 
 
 def source_identity(root,commit):
     result=admit_source(root,commit)
     root=Path(root).resolve()
-    for m in (pc,pd,c1):
+    for m in (pc,pd,c1,pa):
         require(Path(m.__file__).resolve().is_relative_to(root),"Wrong qualification import")
     require(Path(__file__).resolve().is_relative_to(root/"scripts"),"Wrong runner import")
     return result
@@ -312,6 +313,9 @@ def prepare(args):
             and observed.get("tracked_diff_sha256")=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
             "Updated runtime source identity not admitted")
     require(sha_file(args.registry)==args.registry_sha256,"Registry drift")
+    require(runtime["binding"]==old["runtime"]["binding"]
+            and runtime["files"]["checkpoint"]==old["runtime"]["files"]["checkpoint"],
+            "Unapproved model/binding change")
     originals=Path(args.prior_prepared)
     require(sha_file(originals/"plan.json")==c1.sha(prior["prepared/plan.json"]),"Prior host plan identity")
     old_packet=json.loads(prior["prepared/source-packet.json"])
@@ -360,7 +364,9 @@ def prepare(args):
           "ready_for_inference":eligible>=SCREEN["minimum_synthetic_eligible_groups"] and bypass>0,
           "natural_preparation":"none_reuse_original_inventory",
           "prior_c2":{"path":str(Path(args.prior_c2).resolve()),"sha256":PRIOR_C2_SHA,
-                      "plan_sha256":c1.sha(prior["prepared/plan.json"]),"excluded_exposed_groups":sorted(EXPOSED_GROUPS)},
+                      "plan_sha256":c1.sha(prior["prepared/plan.json"]),"excluded_exposed_groups":sorted(EXPOSED_GROUPS),
+                      "prior_prepared":str(originals.resolve()),"old_runtime":old["runtime"],
+                      "changed_runtime_components":[k for k in runtime if runtime[k]!=old["runtime"].get(k)]},
           "prior_archive":{"c1":str(Path(args.c1_archive).resolve())}}
     write_new(root/"plan.json",plan)
 
@@ -373,6 +379,9 @@ def plan_inputs(args):
     require(sha_file(root/"source-packet.json")==plan["source_packet_sha256"]
             and sha_file(root/"inventory.json")==plan["inventory_copy_sha256"]
             and sha_file(root/"c1-applicability.json")==plan["c1_sha256"],"Frozen preparation drift")
+    prior,old=prior_c2(plan["prior_c2"]["path"])
+    require(plan["groups"]==[g for g in old["groups"] if g["id"] not in EXPOSED_GROUPS]
+            and plan["prior_c2"]["plan_sha256"]==c1.sha(prior["prepared/plan.json"]),"Scored cohort drift")
     packet=read(root/"source-packet.json")
     labels=stable_read(args.source_labels,args.source_labels_sha256)
     require(labels["schema"]==SCHEMA and labels["source_packet_sha256"]==plan["source_packet_sha256"]
@@ -547,6 +556,12 @@ def ordinary(directory,g,c,obs,arm,resource,runtime,total):
             out,report=review_translated_utterances(deepcopy(rows),source_language=g["language"],config=native_cfg(),
                 text_client=adapter if adapter is not None else budget,checkpoint_path=cp,resume=False,target_utterance_ids=targets,
                 recording_media_sha256=c["source"]["content_sha256"],**kwargs)
+    except BaseException as exc:
+        total.stopped=True
+        write_new(root/"arm-failure.json",{"error_type":type(exc).__name__,"error_sha256":c1.sha(str(exc).encode()),
+            "native_reservations":budget.calls if budget is not None else 0,
+            "owned_stages":len(life.selected_stages)})
+        raise
     finally:
         write_new(root/"lifecycle.json",lifecycle_projection(life.selected_stages))
         if budget is not None:write_new(root/"cost.json",budget.record())
@@ -652,6 +667,9 @@ def side_trial(row,decision,budget,side,variant):
     if (decision is None or decision.get("atomic") is not False
             or decision.get("owner")!=uid or len(decision.get("allocation",[]))!=1
             or decision.get("request_sha256")!=row.get("translation_review_comparison_request_sha256")
+            or row.get("translation_review_status") not in ("corrected","review_rejected_comparative_preserved_machine_translation")
+            or (row.get("translation_unit") or {}).get("selection")!="independent"
+            or (row.get("translation_unit") or {}).get("constituents")!=[connected_units.observation(row)]
             or row.get("translation_review_polarity_nomination")
             or row.get("translation_review_uncertainty_nomination")
             or row.get("translation_review_rejection_reason")
@@ -670,7 +688,9 @@ def side_trial(row,decision,budget,side,variant):
                                    and f["proposal"]!="supported" for f in decision["findings"]):
         return None
     text=candidate[variant]
-    if text==row["translated_text"]:
+    if text in (row["translated_text"],row["machine_translated_text"]):
+        return None
+    if not pa.compatible_shared_findings(value["value"],decision["findings"]):
         return None
     from nvidia_transcribe.translation_review import _bad_joined_direction,_unsupported_polarity_inversion
     if _bad_joined_direction(text) or _unsupported_polarity_inversion(
@@ -779,6 +799,10 @@ def preservation(root,plan,args):
             and sha_file(args.registry)==plan["registry_sha256"],"Plan/labels/registry changed")
     prior,old_plan=prior_c2(plan["prior_c2"]["path"])
     require(c1.sha(prior["prepared/plan.json"])==plan["prior_c2"]["plan_sha256"],"Prior C2 evidence changed")
+    original=Path(plan["prior_c2"]["prior_prepared"])
+    require(sha_file(original/"plan.json")==plan["prior_c2"]["plan_sha256"],"Original host plan changed")
+    for g in plan["groups"]:
+        require(sha_file(original/g["id"]/"contract.json")==g["contract_sha256"],"Original host contract changed")
     old=c1.prior_projection(plan["prior_archive"]["c1"])
     require(historical_commitments(plan["historical"]["path"],old)==plan["historical"]["commitments"],
             "Historical input changed")
@@ -811,6 +835,7 @@ def run(args):
     require(resource.fingerprint()==plan["resource_binding"],"Resource binding changed")
     total=Ledger();cells={};blind={};mapping={};status="incomplete";preserved=False
     try:
+        require(preservation(prepared,plan,args),"Frozen inputs changed before inference")
         if not plan["ready_for_inference"]:
             status="geometry_preflight_nonpromotion"
             preserved=preservation(prepared,plan,args)
@@ -824,6 +849,7 @@ def run(args):
             actual={};results={}
             order=plan["order"][g["id"]] if g["budgets"] else ["A"]
             for arm in order:
+                cells[g["id"]]={"status":"in_progress","arm":arm,"completed_arms":list(results)}
                 actual[arm],results[arm]=ordinary(d,g,c,obs,arm,resource,plan["runtime"],total)
             if not all(r["status"]=="complete" for r in results.values()):
                 cells[g["id"]]={"status":"unpaired_application","arms":{a:r["status"] for a,r in results.items()}}
@@ -1012,12 +1038,21 @@ def evaluate(plan,labels,blind,mapping,grades,results,summary):
         arms[arm]["native_wall_ratio_vs_A"]=(arms[arm]["cost"]["native_wall_s"]/ordinary_cost["native_wall_s"]
                                              if ordinary_cost["native_wall_s"] else None)
         arms[arm]["cpu_render_wall_s"]=sum(x["arms"][arm].get("cpu_render_wall_s",0.) for x in results.values())
-    selected=None
-    if arms["B"]["eligible"]:selected="B"
-    if arms["C"]["eligible"] and incremental and not incremental_defects:
-        selected="C"
+    # B measures the ordinary response in the multi-alternative request;
+    # incidental B changes are not evidence of compact-delivery utility.
+    compact_gains=[]
+    incremental_keys={x["owner"] for x in incremental}
+    gain_keys={x["owner"] for x in arms["C"]["gains"]}
+    for gid,x in results.items():
+        for rec in x["arms"]["C"].get("interventions",[]):
+            key=gid+":"+rec["owner"]
+            if (rec["status"]=="selected_physical_preference" and rec["variant"]=="compact"
+                    and key in incremental_keys and key in gain_keys):
+                compact_gains.append(key)
+    selected="C" if arms["C"]["eligible"] and compact_gains and not incremental_defects else None
     return {"schema":SCHEMA,"screen_pass":selected is not None,"qualified_route":selected,
             "arms":arms,"C_incremental_vs_B":incremental,"C_incremental_defects":incremental_defects,
+            "compact_incremental_A_relative_gain_owners":compact_gains,"B_diagnostic_only":True,
             "ordinary_cost":ordinary_cost,"required_pairs_complete":complete,
             "candidate_elicitation":elicitation,"candidate_length_scope":"nominal_not_physical_gain",
             "natural_families":sum(g["cohort"]=="natural" for g in groups.values()),
@@ -1078,7 +1113,7 @@ def seal(args):
         add("run/"+gid+"/group-result.json",r/gid/"group-result.json")
         for arm in ARMS:
             d=r/gid/arm
-            for name in ("runtime-admission-1.json","runtime-admission-2.json","lifecycle.json","cost.json","result.json","render.json","physical.json",
+            for name in ("runtime-admission-1.json","runtime-admission-2.json","arm-failure.json","lifecycle.json","cost.json","result.json","render.json","physical.json",
                          "qualification.en.ass","qualification.en.srt"):
                 add("run/"+gid+"/"+arm+"/"+name,d/name)
             for i in range(1,LIMITS["physical_per_arm"]+1):
@@ -1117,7 +1152,9 @@ def seal(args):
                         "synthetic_gain_groups":v["synthetic_gain_groups"],"cost":v["cost"],
                         "new_material_defects":len(v["new_material_defects"]),"physical_regressions":len(v["physical_regressions"])}
                         for a,v in score["arms"].items()},
-              "C_incremental_gains":len(score["C_incremental_vs_B"]),"source_truth_accepted":False},
+              "C_incremental_gains":len(score["C_incremental_vs_B"]),
+              "compact_incremental_A_relative_gains":len(score["compact_incremental_A_relative_gain_owners"]),
+              "B_diagnostic_only":True,"source_truth_accepted":False},
             "private_attachment":{"bytes":dest.stat().st_size,"sha256":sha_file(dest),
                                   "manifest_sha256":c1.sha(blob),"regular_members":len(data)}}
     write_new(args.public_summary,public)

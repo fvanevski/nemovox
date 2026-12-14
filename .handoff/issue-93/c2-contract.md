@@ -35,7 +35,7 @@ PY="$OWNER/.venv/bin/python"
 git diff --check 86d2630d5ef33d274d8dd1451e18e20add1bbe6a HEAD
 ```
 
-Record actual commands, exits, counts, warnings, exact candidate commit/tree and imported module paths. Candidate tests are not independent final release Verify. Use already qualified base trusted profile for applicable deterministic checks; exact-head final PR Verify remains a C3 gate. No GPU campaign if deterministic gates fail. Return actual error/invariant with evidence rather than source patch or weakened test. 
+Record actual commands, exits, counts, warnings, exact candidate commit/tree and imported module paths. Candidate tests are not independent final release Verify. Use already qualified base trusted profile for applicable deterministic checks; exact-head final PR Verify remains a C3 gate. No GPU campaign if deterministic gates fail. Return actual error/invariant with evidence rather than source patch or weakened test.
 
 ## T2 inventory, corrected C1, and frozen geometry
 

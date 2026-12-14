@@ -52,3 +52,40 @@ def test_natural_window_is_geometry_only_and_complete():
     rows=[{"id":str(i),"source_start":float(i),"source_end":i+.9} for i in range(20)]
     selected=q.natural_window(rows,{"18":{}})
     assert 18 in selected and 6<=len(selected)<=12
+
+
+def test_runtime_mismatch_observed_then_exact_restored(tmp_path,monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    expected={"identity":"frozen","files":{"engine":{"sha256":"a"}}}
+    rejected={"identity":"other","files":{"engine":{"sha256":"b"}}}
+    seen=[]
+    @contextmanager
+    def managed(*a,**kw):
+        obs=[rejected,expected][len(seen)]
+        seen.append(obs)
+        yield SimpleNamespace(qwen_snapshot=obs)
+    monkeypatch.setattr(q,"managed_text_client",managed)
+    monkeypatch.setattr(q,"runtime_projection",lambda snapshot:snapshot)
+    monkeypatch.setattr(q,"require_campaign_runtime",lambda client,runtime:None)
+    ledger=q.Ledger();life=SimpleNamespace(selected_stages=[])
+    with q.admitted_runtime(life,None,expected,tmp_path,ledger):
+        assert len(seen)==2 and ledger.calls==0
+    assert q.read(tmp_path/"runtime-admission-1.json")["changed_components"]==["identity","files"]
+    assert q.read(tmp_path/"runtime-admission-2.json")["changed_components"]==[]
+
+
+def test_runtime_persistent_mismatch_never_yields(tmp_path,monkeypatch):
+    import pytest
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    @contextmanager
+    def managed(*a,**kw):
+        yield SimpleNamespace(qwen_snapshot={"identity":"wrong"})
+    monkeypatch.setattr(q,"managed_text_client",managed)
+    monkeypatch.setattr(q,"runtime_projection",lambda x:x)
+    ledger=q.Ledger();life=SimpleNamespace(selected_stages=[])
+    with pytest.raises(ValueError,match="Frozen campaign runtime drift"):
+        with q.admitted_runtime(life,None,{"identity":"frozen"},tmp_path,ledger):
+            pytest.fail("Runtime drift admitted")
+    assert ledger.stopped and ledger.calls==0
