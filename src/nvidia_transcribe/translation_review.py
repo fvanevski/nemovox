@@ -1466,12 +1466,15 @@ def review_translated_utterances(
         practical = (practical_context.plan(recording_context,start,end,
                      cfg.context_utterances_before,cfg.context_utterances_after)
                      if semantic.comparison_context == "practical" else None)
-        if adaptive_semantics:
-            practical = practical_context.adaptive_plan(recording_context,start,end,
-                         cfg.context_utterances_before,cfg.context_utterances_after,global_context)
         terms = relevant_terms(discourse_ledger, targets) if native_review else []
+        if adaptive_semantics:
+            references = adaptive.source_references(out,recording_context,start,end,terms)
+            practical = practical_context.adaptive_plan(recording_context,start,end,
+                         cfg.context_utterances_before,cfg.context_utterances_after,global_context,
+                         references=references)
         batch_budgets={uid:budgets[uid] for uid in all_ids[start:end] if uid in budgets}
-        automatic_plan = (adaptive.plan_for_batch(practical,nomination,batch_budgets,terms)
+        continuity = adaptive.continuity_opportunities(out[start:end],terms) if adaptive_semantics else []
+        automatic_plan = (adaptive.plan_for_batch(practical,nomination,batch_budgets,continuity)
                           if adaptive_semantics else {})
         scenes = scene_projection(scene_ledger, targets) if native_review else []
         caption_context=None

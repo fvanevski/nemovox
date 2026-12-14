@@ -100,9 +100,59 @@ def interpretation_config(semantic):
                    realization_use_interpretation=True, comparison_use_interpretation=True)
 
 
-def plan_for_batch(practical, nomination, budgets, terms):
-    # Already admitted discourse is cheap context. Never synthesize a catalog or
-    # invoke a blanket rollback pass just because a term exists.
+def source_references(rows, recording, start, end, terms):
+    """Bound raw-source opportunities, not a claim of identity or semantic need."""
+    targets = rows[start:end]
+    wanted = set()
+    for row in targets:
+        uncertainty = current_uncertainty(row)
+        if uncertainty and not uncertainty.get("source_quality_status","").startswith("unresolved_wording"):
+            for n in uncertainty.get("nominations",[]):
+                if n.get("kind") not in ("entity_variant","relationship"):
+                    continue
+                for cite in n.get("citations",[]):
+                    literal = cite.get("quote","").strip()
+                    if len(literal) >= 2:
+                        wanted.update(r["id"] for r in recording.rows
+                                      if r["id"] != connected_units.uid(row) and literal in r["source"])
+    # Only source-cited, previously admitted advisory terms; neither English
+    # agreement nor a shared title establishes co-reference.
+    by_id = {r["id"]:r for r in recording.rows}
+    for term in terms:
+        literal = term.get("source","")
+        if (len(literal.strip()) >= 2 and term.get("interpretation",{}).get("confidence")=="supported"
+                and any(literal in row.get("source_text","") for row in targets)):
+            wanted.update(uid for uid in term.get("reference_ids",[])
+                          if uid in by_id and literal in by_id[uid]["source"])
+    return sorted(wanted)[:32]
+
+
+def continuity_opportunities(rows, terms):
+    """Nominate potential drift only from actual prior cited interpretations."""
+    from nvidia_transcribe.recording_context import term_applies
+    import re
+    result = []
+    for row in rows:
+        uid = connected_units.uid(row)
+        for term in terms:
+            literal, english = term.get("source",""), term.get("english","")
+            if (term.get("interpretation",{}).get("confidence")!="supported"
+                    or len(literal.strip())<2 or not english.strip()
+                    or not term.get("reference_ids")
+                    or uid in term.get("accepted_target_ids",[])
+                    or literal not in row.get("source_text","")
+                    or not term_applies(term,{"utterance_id":uid,"source_text":row["source_text"]})):
+                continue
+            primary = row.get("machine_translated_text","")
+            if not re.search(r"(?<!\\w)"+re.escape(english.casefold())+r"(?!\\w)", primary.casefold()):
+                result.append({"owner":uid,"prior_term_sha256":digest(term)})
+                break
+    return result[:12]
+
+
+def plan_for_batch(practical, nomination, budgets, continuity):
+    # Actual admitted discourse is cheap context. A nomination is not a veto
+    # and does not authorize a new translation or unconditional rollback.
     plan = {}
     if practical:
         plan["source_context"] = digest(practical)
@@ -110,6 +160,8 @@ def plan_for_batch(practical, nomination, budgets, terms):
         plan["interpretation"] = nomination
     if budgets:
         plan["pressure_budget_sha256"] = digest(budgets)
+    if continuity:
+        plan["continuity"] = continuity
     if plan:
         plan["policy"] = POLICY
     return plan
@@ -159,12 +211,15 @@ def validate_record(rows, contract, report, record, batch_key):
     settings = report["review_policy"]
     before, after = settings["context_before"], settings["context_after"]
     global_context = ctx.for_targets(start,end)
-    projection = practical_context.adaptive_plan(ctx,start,end,before,after,global_context)
+    terms = record["snapshot"]["discourse_terms"]
+    references = source_references(rows,ctx,start,end,terms)
+    projection = practical_context.adaptive_plan(ctx,start,end,before,after,global_context,references=references)
     nomination = (interpretation_nomination(rows,ctx,start,end,before,after)
                   if "interpretation" in actual else None)
     budgets = {uid:report["physical_display_budgets"][uid] for uid in ids
                if uid in report.get("physical_display_budgets",{})}
-    if actual != plan_for_batch(projection,nomination,budgets,[]):
+    continuity = continuity_opportunities(rows[start:end],terms)
+    if actual != plan_for_batch(projection,nomination,budgets,continuity):
         raise ValueError("Automatic semantic opportunity mismatch")
     advisories = {}
     if nomination:
@@ -188,6 +243,8 @@ def validate_record(rows, contract, report, record, batch_key):
                           "comparison","comparison_recovery"):
             continue
         doc = json.loads(req["messages"][-1]["content"])
+        if stage in ("proposal","comparison","comparison_recovery") and CONTEXT_GUARD not in req["messages"][0]["content"]:
+            raise ValueError("Missing automatic contextual guidance")
         if stage.startswith("comparison"):
             from nvidia_transcribe.review_execution import comparison_ownership
             _,_,members = comparison_ownership(doc,req["schema"])

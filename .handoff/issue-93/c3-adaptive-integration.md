@@ -13,16 +13,19 @@ quality satisfaction. This candidate has not yet passed exact-head Verify.
 One stage-local package, no new controller, no new model or extra universal
 judge. Ordinary selection and source/MT/ownership/timing/evidence authority
 remain unchanged. Complete-source practical projection uses an actual
-coverage opportunity in ordinary comparison, with no preferred reducer or
-new comparison request. Pressure uses bounded canonical primary preview
+coverage opportunity in ordinary comparison; bounded raw projection must
+strictly add coverage and a bound relevant reference. No preferred reducer
+or new comparison request. Pressure uses bounded canonical primary preview
 and scoped soft guidance, never a hard cap or automatic semantic-tie override.
 One initial batch per job can receive existing source interpretation
 when a bound entity/relationship nomination has an additional visible literal
 anchor; competing material readings alone admit source-supported adjudication.
 Interpretation is advisory only. Known settled application rejection
 falls back to ordinary review; unknown/pending/identity violations do not.
-No automatic whole-recording catalog or broad smoothing pass; retain
-actual cited term/scene evidence and ordinary continuity assessment.
+No automatic whole-recording catalog or broad smoothing pass; use actual
+cited term/scene evidence, targeted raw-source exposure and nominated
+continuity assessment in the existing comparison. A differing rendering
+of a recurring supported cited term is an opportunity, not a defect.
 This is a causal narrowing of useful functions, not validation of every
 historical experimental bundle. Full catalogs/smoothing and preferred
 fallbacks are explicit residuals if no defensible additional role is found.

@@ -198,6 +198,9 @@ non-native, review-off and offline routes remain unchanged.
 - Practical source exposure: if ordinary bilingual coverage actually omits
   source rows and complete raw source fits the existing byte budget, use it
   in the existing ordinary comparison alongside detailed local English.
+  When complete source cannot fit, a bounded raw projection must strictly
+  extend actual exposed source coverage and add an actual relevant source
+  reference from bound uncertainty or admitted cited discourse.
   No preferred reducer substitution or optional expansion call.
 - Pressure: canonical primary preview, actual isolated dual-format single
   event, source coverage, guarded clamp/padding, bounded existing nomination,
@@ -213,8 +216,11 @@ non-native, review-off and offline routes remain unchanged.
   preserves ordinary review, while transport/identity/pending errors retain
   the existing fail-closed boundary. No acoustic correction or forced
   primary preservation. Explicit legacy modes retain their contracts.
-- Narrative/continuity: preserve existing cited discourse/scene context,
-  direct source exposure and ordinary contextual adequacy/continuity findings.
+- Narrative/continuity: targeted direct-source context uses actual cited
+  relationships where an additional source reference is exposed. A supported
+  prior cited term recurring in the current literal source with different
+  provisional English nominates continuity assessment inside the existing
+  proposal/comparison, never forced name matching or global replacement.
   Do not create whole-recording narrative catalogs or a rollback pass
   automatically without evidence of incremental need or an admitted fallback.
   The existing advanced stages are not silently enabled merely because another

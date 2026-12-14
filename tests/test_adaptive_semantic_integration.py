@@ -120,3 +120,81 @@ def test_conditional_adjudication_and_rejected_application_replay(tmp_path):
     with pytest.raises(RejectedInterpretationResponse):
         interpret_batch(fresh,progress,state,v,settings(),conditional_adjudication=True)
     assert not fresh.calls
+
+
+def test_targeted_bounded_raw_source_requires_actual_relevant_additional_reference():
+    rows=[row(i,"短い会話"+str(i)+"。","Long English "*100) for i in range(80)]
+    ctx=RecordingContext(rows,"bilingual",2048)
+    start,end=30,31
+    ordinary=ctx.for_targets(start,end)
+    base=pc.plan(ctx,start,end,0,0)
+    assert base["initial"]["route"]=="local_first" and base["expanded"] is not None
+    prior={r[0] for r in ordinary["dialogue"]}|{rows[start]["id"]}
+    extra=({r[0] for r in base["expanded_context"]["dialogue"]}|{rows[start]["id"]})-prior
+    assert extra
+    assert pc.adaptive_plan(ctx,start,end,0,0,ordinary) is None
+    plan=pc.adaptive_plan(ctx,start,end,0,0,ordinary,references=sorted(extra))
+    assert plan and plan["initial"]["route"]=="adaptive_source_targeted"
+    assert plan["expanded"] is None
+
+
+def test_continuity_nomination_is_not_english_uniformity_authority():
+    rows=[row(0,"明皇来了。","The emperor came."),row(1,"明皇走了。","The bright king left.")]
+    term={"source":"明皇","english":"emperor","reference_ids":[rows[1]["id"]],
+          "accepted_target_id":rows[0]["id"],"accepted_target_ids":[rows[0]["id"]],
+          "interpretation":{"kind":"title","confidence":"supported","mentions":[]}}
+    signals=auto.continuity_opportunities(rows[1:],[term])
+    assert signals==[{"owner":rows[1]["id"],"prior_term_sha256":digest(term)}]
+    assert not auto.continuity_opportunities(rows[:1],[term])
+    assert not auto.continuity_opportunities(rows[1:],[{**term,"interpretation":{"confidence":"tentative"}}])
+
+
+def test_actual_automatic_interpretation_adjudication_and_application_rejection(tmp_path):
+    from test_recording_review import reply
+    rows=[row(0,"明皇来了。","Emperor came."),row(1,"明皇走了。","Emperor left.")]
+    r=rows[0]
+    r["review_source_uncertainty"]={"schema":"nemovox-review-source-uncertainty/v1",
+        "source_id":r["id"],"source_text_sha256":text_digest(r["source_text"]),
+        "source_unit_ids":[],"source_truth_accepted":False,
+        "source_quality_status":"","nominations":[{"kind":"entity_variant","proposal_id":"p",
+        "citations":[{"source_id":r["id"],"character_span":[0,2],"quote":"明皇"}]}]}
+    cfg=config(batch_size=1)
+    class Integrated(Model):
+        def __init__(self, rejected):
+            super().__init__(lambda t,p:{"corrected_text":"A defensible candidate."})
+            self.rejected=rejected
+            self.advisory_calls=[]
+        def complete(self, *, messages, **kwargs):
+            p=json.loads(messages[-1]["content"])
+            if "owned_keys" not in p:
+                return super().complete(messages=messages,**kwargs)
+            self.advisory_calls.append(p)
+            sources={r["id"]:r["source_text"] for r in p["source_rows"]}
+            stage="adjudication" if "hypotheses" in p else "interpretation"
+            value={}
+            for key,uid in p["owned_keys"].items():
+                support=[{"source_id":uid,"quote":sources[uid]}]
+                if self.rejected:
+                    support=[{"source_id":"foreign","quote":"bad"}]
+                value[key]=({"core":"core","h1":"first","h2":"second",
+                             "material_uncertainty":"identity","incidental_uncertainty":"",
+                             "support":support} if stage=="interpretation" else
+                            {"choice":"unresolved","core":"core","reason":"ambiguity remains","support":support})
+            return reply({stage:value})
+    for rejected in (False,True):
+        path=tmp_path/("rejected.json" if rejected else "accepted.json")
+        model=Integrated(rejected)
+        out,report=run(rows,model,cfg=cfg,checkpoint_path=path,adaptive_semantics=True)
+        assert report["status"]=="completed",report["errors"]
+        assert len(model.advisory_calls)==(1 if rejected else 2)
+        assert len(report["interpretation_receipts"])==1
+        assert ("source_interpretation_advisory" in model.calls[0]) is not rejected
+        assert all("source_interpretation_advisory" not in call for call in model.calls[2:])
+        assert ("translation_review_interpretation" in out[0]) is not rejected
+        assert "translation_review_interpretation" not in out[1]
+        before=path.read_bytes()
+        replay_comparisons({"utterances":out,"source_language":"zh","translation_review":report},
+                           json.loads(before))
+        second=Integrated(rejected)
+        again,rep=run(rows,second,cfg=cfg,checkpoint_path=path,adaptive_semantics=True)
+        assert again==out and not second.calls and not second.advisory_calls and path.read_bytes()==before

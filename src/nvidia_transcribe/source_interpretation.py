@@ -230,6 +230,11 @@ def _execute(client, progress, state, view, stage, controls, hypotheses, execute
             slot.update(status="failed", request_sha256=ref)
             progress.save()
             raise
+        if response.get("transport_error") is not None:
+            ref = progress.request(state,label,wire_messages,schema,response)
+            slot.update(status="failed",request_sha256=ref)
+            progress.save()
+            raise ValueError("Unresolved interpretation transport outcome; no replay")
         # Count completed attempts even if validation or durable save fails.
         executed.append((label, response))
         ref = progress.request(state, label, wire_messages, schema, response)
