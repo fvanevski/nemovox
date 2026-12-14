@@ -198,3 +198,26 @@ def test_actual_automatic_interpretation_adjudication_and_application_rejection(
         second=Integrated(rejected)
         again,rep=run(rows,second,cfg=cfg,checkpoint_path=path,adaptive_semantics=True)
         assert again==out and not second.calls and not second.advisory_calls and path.read_bytes()==before
+
+def test_public_controls_default_to_auto_and_allow_explicit_off():
+    from nvidia_transcribe.cli import build_parser
+    from nvidia_transcribe.studio_api import Options
+    from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig
+    parser=build_parser()
+    args=["generate-subtitles","--output-dir","unused"]
+    assert parser.parse_args(args).adaptive_semantics=="auto"
+    assert parser.parse_args(args+["--adaptive-semantics","off"]).adaptive_semantics=="off"
+    assert Options().adaptive_semantics=="auto"
+    assert Options(adaptive_semantics="off").model_dump()["adaptive_semantics"]=="off"
+    assert SubtitlePipelineConfig().adaptive_semantics=="auto"
+    assert SubtitlePipelineConfig(adaptive_semantics="off").adaptive_semantics=="off"
+    with pytest.raises(ValueError,match="Unsupported adaptive semantic mode"):
+        SubtitlePipelineConfig(adaptive_semantics="always")
+
+
+def test_continuity_word_boundary_does_not_nominate_existing_exact_term():
+    rows=[row(0,"明皇来了。","The emperor came."),row(1,"明皇走了。","The emperor left.")]
+    term={"source":"明皇","english":"emperor","reference_ids":[rows[1]["id"]],
+          "accepted_target_ids":[rows[0]["id"]],
+          "interpretation":{"kind":"title","confidence":"supported","mentions":[]}}
+    assert auto.continuity_opportunities(rows[1:],[term])==[]

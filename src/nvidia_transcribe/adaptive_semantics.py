@@ -144,7 +144,7 @@ def continuity_opportunities(rows, terms):
                     or not term_applies(term,{"utterance_id":uid,"source_text":row["source_text"]})):
                 continue
             primary = row.get("machine_translated_text","")
-            if not re.search(r"(?<!\\w)"+re.escape(english.casefold())+r"(?!\\w)", primary.casefold()):
+            if not re.search(r"(?<!\w)"+re.escape(english.casefold())+r"(?!\w)", primary.casefold()):
                 result.append({"owner":uid,"prior_term_sha256":digest(term)})
                 break
     return result[:12]
