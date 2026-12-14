@@ -24,6 +24,15 @@ GUIDANCE=(" For targets with a physical_display_budget, prefer natural concise E
           "relationships or uncertainty to fit.")
 
 
+def qualification_eligible(row):
+    """Initial text-only ordinary singleton stratum, not all advanced combinations."""
+    return (connected_units.native(row) and not row.get("translation_unit_candidate")
+            and not any(row.get(k) for k in ("source_lineage","source_caption_evidence",
+                       "source_semantic_resolution","review_source_uncertainty",
+                       "semantic_context","source_quality_status","condensation_applied",
+                       "merged_into","fragment_suppressed","overlay_suppressed","suppressed_duplicate_of")))
+
+
 def from_render(rows, render, cfg, *, permit_next_clamp=False):
     """Only actual emitted lineage establishes the physical opportunity."""
     if not requested(cfg.schedule_aware_dwell) or render.get("no_renderable_dialogue"):
