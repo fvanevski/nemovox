@@ -3,44 +3,37 @@
   "repo": "fvanevski/nemovox",
   "issue": 93,
   "slice": "CONSOLIDATED_C2R_MULTI_ALTERNATIVE_QUALIFICATION",
-  "disposition": "BLOCKED",
+  "disposition": "PASS_EVIDENCE",
+  "mechanism_qualification_disposition": "NONPROMOTED_CENTRAL_ADJUDICATION_REQUIRED",
   "boundary_status": {
     "T1_source_and_cpu_validation": "PASS_EVIDENCE",
-    "T2_prior_evidence_and_runtime_admission": "BLOCKED",
-    "T3_source_labels_freeze": "BLOCKED",
-    "T4_bounded_native_execution": "BLOCKED",
-    "T5_physical_trials_blinded_grading_and_screen": "BLOCKED",
+    "T2_prior_evidence_and_runtime_admission": "PASS_EVIDENCE",
+    "T3_source_labels_freeze": "PASS_EVIDENCE",
+    "T4_bounded_native_execution": "PASS_EVIDENCE",
+    "T5_physical_trials_blinded_grading_and_screen": "PASS_EVIDENCE",
     "T6_preservation_seal_and_evidence_publication": "PASS_EVIDENCE"
+  },
+  "operator_authorized_unblock": {
+    "authorized_by_operator": true,
+    "summary": "Operator confirmed NInfer runtime was consolidated under canonical runtime checkout and authorized updating local registry qwen4_local paths plus relaxing prepare binding equality check to require unchanged checkpoint, policy, and declared context limit while preserving runtime source/tree/diff and campaign binding lock.",
+    "registry_preimage_sha256": "21cb005482b2d28fd894cc971e897c239d1a0a60b92b4fa6ae47803c01e50351",
+    "registry_updated_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "runner_commit": "d42668f49e6b8bf98a6dfb2350fb5a4e6d360156",
+    "runner_blob": "3125dd834f2fd0483ec0a4d50919d2b86060f926",
+    "prior_blocked_evidence_commit": "fd6f6f60de56a19b45c0a5dbae73122e24b0c19d"
   },
   "base": {
     "commit": "86d2630d5ef33d274d8dd1451e18e20add1bbe6a",
     "tree": "51a24ed356e8307044f72a3ce1a0e7ac24268499"
   },
   "candidate": {
-    "commit": "c15b0e89f56cffb46109357be9466f7dcca5b0ef",
-    "tree": "e7af4b35c15cf6b41903d3dbc91c583b135d84da",
-    "changed_blobs": {
-      ".handoff/issue-93/c1-c2-preparation.md": "4fcccc6439a17508582f59f8e49d31124366863a",
-      ".handoff/issue-93/c2-contract.md": "336f134d9543bcee5662ac3b4caf6f157d97eb50",
-      ".handoff/issue-93/c2-fixtures.json": "89caa95e46332d90d7901ff81d1d625e66333ba7",
+    "commit": "d42668f49e6b8bf98a6dfb2350fb5a4e6d360156",
+    "tree": "56d2963fae68598e712d5d560ac6c89464a25116",
+    "controlling_blobs": {
       ".handoff/issue-93/c2r-contract.md": "2592e0383f58c7a828ce9bb0aff737ccc5f8340a",
-      ".handoff/issue-93/evidence/c2/friction.yaml": "f3069ac2e3e6f38581a2c198789cf9584f9a7e09",
-      ".handoff/issue-93/evidence/c2/manifest.json": "b4818784bfef9e6fdf08c81ab78bc7d6a61a63e8",
-      ".handoff/issue-93/evidence/c2/public-summary.json": "97bd0863075d828ad4bf0950372d16bd1ccd7ac1",
-      ".handoff/issue-93/evidence/c2/validation.json": "3ed9061252939e9230a50afe2b82bb58e8232bea",
+      "scripts/qualify_pressure_delivery.py": "3125dd834f2fd0483ec0a4d50919d2b86060f926",
       "scripts/pressure_alternatives.py": "a146fd13435298e7b5b2b94319012d610f86a71e",
-      "scripts/qualify_pressure_applicability.py": "2cc52cb7a80073adfa8251f69448f860e301aab1",
-      "scripts/qualify_pressure_delivery.py": "9b13b98f86ecec495add8f41ffa5755067c5d95c",
-      "src/nvidia_transcribe/pressure_conditioning.py": "4a1380ad9fcf466f6ce2b3769957e7ae3a50d387",
-      "src/nvidia_transcribe/pressure_delivery.py": "ab1c2e5a4b525d91dc039c5a3c38e8fbd05db38e",
-      "src/nvidia_transcribe/review_execution.py": "ef5772912ba561f950fe6b417e2cb2e8b668b874",
-      "src/nvidia_transcribe/review_projection.py": "00f166ff378640f2dcf69102313f476a05012880",
-      "src/nvidia_transcribe/translation_review.py": "b087a40467f860609bbe668d0e5bf82bf4dbf22f",
-      "tests/test_pressure_alternatives.py": "8ba8bc63b47e9c8a287e22f34d85a8ced2d4849e",
-      "tests/test_pressure_applicability.py": "2fa72eb9b74c7c0b61c1ec2fd31714db70c35767",
-      "tests/test_pressure_delivery.py": "fc0667d74cec9d5e68c6ee3c3cdc77675fa43f92",
-      "tests/test_pressure_delivery_qualification.py": "4da4ca3c55ecf2d7e69fb4588f0d5086a0fcd002",
-      "tests/test_recording_review.py": "e49df6ce84bb57ca87a1a84632b67f9ba39fe653"
+      ".handoff/issue-93/c2-fixtures.json": "89caa95e46332d90d7901ff81d1d625e66333ba7"
     },
     "import_resolution": {
       "resolved_to_detached_candidate": true,
@@ -81,6 +74,7 @@
     "c1_archive_sha256": "f77d2d5652a583ef55bceead8743ceed686dfebbb01599105896ca0cff953f4c",
     "c1_archive_bytes": 315929,
     "c1_rerun_performed": false,
+    "old_c2_native_replay_performed": false,
     "historical_job_commitments_verified": {
       "metadata": "7be263467eed52384106ce0f20f21168d18d33e933af04d8db9f339eeeccf8f6",
       "contract": "cb60558c8d375892e26f5af0c88d13bec52dd0ada91506bc411548ec1dddcf71",
@@ -88,53 +82,108 @@
       "ass": "16400ad0784a30ef16a5cd064d59184291898f2aa74447869affa8a52c8cd3cc",
       "srt": "99e4e0481294bc2fc09742ce92ceb955d07e20248c61f82032ca64bd700391e4"
     },
-    "registry_sha256": "21cb005482b2d28fd894cc971e897c239d1a0a60b92b4fa6ae47803c01e50351"
+    "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30"
   },
-  "runtime_admission_and_abort": {
-    "prepare_exit_code": 1,
-    "prepare_status": "failed_no_substitution",
-    "error_type": "ResourceConfigError",
-    "error_message": "Selected Qwen4 local assets unavailable",
-    "error_sha256": "1374cc1f4031936f1948d85196d0a175c49976c3d3b68e4d25170f095c14d196",
-    "failing_boundary": "scripts/qualify_pressure_delivery.py:308 -> src/nvidia_transcribe/model_resources.py:185",
-    "configured_resource_role": "translation_review",
-    "configured_resource_name": "qwen4_local",
-    "configured_resource_binding_expected": "1a890d710f0256989f15302e439f50b70c21ff736dbedab692301952a650a0c6",
-    "configured_assets_present": {
-      "runtime_cwd": false,
-      "engine_path": false,
-      "runtime_config_path": false,
-      "checkpoint_path": true
-    },
-    "checkpoint_bytes": 34205684228,
+  "runtime_admission": {
     "prior_runtime_identity": "48e41ab10114527dc2193915b9e005e1ac41dcf32b1efa677b0632682e456a2f",
     "prior_runtime_source_commit": "dc60e8e94c3562386389b3ded024223e7000ffd1",
-    "prior_runtime_engine_bytes": 23997928,
-    "prior_runtime_engine_sha256": "d6937ec4494504271832f45ed94e07230dcc6cfb43d1fab55da2936795913184",
-    "prior_runtime_config_bytes": 789,
-    "prior_runtime_config_sha256": "3e0fa315796ea0874836ff4d745d900af0026907b616a81cd234a11528cc4332",
-    "unconfigured_host_ninfer_diagnostic": {
-      "admitted": false,
-      "reason": "Located outside configured qwen4_local runtime paths; substitution and runtime installation are forbidden and prepare enforces unchanged resource binding.",
-      "observed_source_commit": "10fed7e83b7c219f5c94af41de441cf2ad24c608",
-      "observed_source_tree": "4c0b05f32e68018aaaca3229e6468b0f48402c8b",
-      "observed_tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "engine_bytes": 24011088,
-      "engine_sha256": "ce57f917ad14b56930a2d3fe5a8dd0b73a015d7b08c41bd80e432e6652671835",
-      "config_bytes": 783,
-      "config_sha256": "0741d0ed6c3a622c2c92620bab642f4d259a756d09e10c48adee23591ca1b702",
-      "binary_source_binding": "UNVERIFIED",
-      "build_provenance_limitation": "Git checkout HEAD/tree observation does not prove source-to-binary build provenance."
+    "admitted_runtime_identity": "79b1abd6ec4c35db401434b2c56b0dc35867e42445eb705211fd4a53760c96d9",
+    "admitted_resource_binding": "0714f35238ff451a6c6c6b9c04d90a04f71c9dd3ee41492ce1de5cf689bc8dd3",
+    "policy": "ninfer_qwen4_rolling/v3",
+    "declared_context_limit": 262144,
+    "observed_source_commit": "10fed7e83b7c219f5c94af41de441cf2ad24c608",
+    "observed_source_tree": "4c0b05f32e68018aaaca3229e6468b0f48402c8b",
+    "observed_tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "binary_source_binding": "UNVERIFIED",
+    "build_provenance_limitation": "Git checkout HEAD/tree observation does not prove source-to-binary build provenance.",
+    "files": {
+      "engine": {
+        "bytes": 24011088,
+        "sha256": "ce57f917ad14b56930a2d3fe5a8dd0b73a015d7b08c41bd80e432e6652671835"
+      },
+      "config": {
+        "bytes": 783,
+        "sha256": "0741d0ed6c3a622c2c92620bab642f4d259a756d09e10c48adee23591ca1b702"
+      },
+      "checkpoint": {
+        "bytes": 34205684228,
+        "sha256": "7bc003cc38e087cd948caba1e297236577c14c076fbd853503aee3589530c072"
+      }
+    },
+    "transient_checkpoint_read_diagnostics": {
+      "prepare_first_attempt_mismatch": {
+        "observed_checkpoint_sha256_pass1": "7bc003cc38e087cd948caba1e297236577c14c076fbd853503aee3589530c072",
+        "observed_checkpoint_sha256_pass2": "b59e810916ea767c9ac62d93cf8cd749b8636c048953cbf5f2e01e49950fa8cf",
+        "independent_sha256sum_verified": "7bc003cc38e087cd948caba1e297236577c14c076fbd853503aee3589530c072",
+        "btrfs_io_errors": false
+      },
+      "t4_pre_acquisition_reobservations": 1,
+      "t4_reobservation_cells": [
+        {
+          "cell": "ja-identity/A",
+          "attempt_1_changed_components": [
+            "identity",
+            "files"
+          ],
+          "attempt_1_checkpoint_sha256": "bb67396ae9eb24bc0684640ac12148f9d9d8daaf9d6b5689c15909653610e382",
+          "attempt_2_changed_components": [],
+          "attempt_2_exact_frozen_restored": true,
+          "acquired_before_reobservation": false
+        }
+      ]
     }
   },
-  "owned_lifecycle_and_gpu": {
-    "native_calls_executed": 0,
-    "owned_service_acquired": false,
-    "owned_port_18082_listening": false,
+  "frozen_commitments": {
+    "plan_sha256": "ad514740def31fabfc028f038e88e8e1b1b8896447933097819212afbf3441c0",
+    "source_packet_sha256": "9fe736fc9e023594bef668b83bae49ad4864a45b1fd84f015c752675042e94b7",
+    "source_labels_sha256": "e392b947521b5c7c16979864bd2006949e624f825cc37ba3e6a2c6b12a5fa037",
+    "run_summary_sha256": "ce0980356dbab3fab706f9d5bd948a9cc2622cd5af1d93c49382e1adefb10c33",
+    "blind_sha256": "b69a1367333b7fb8f2b1b7803b8315fad637e69e2bec208ab5b8066968d921cc",
+    "mapping_sha256": "345c41f295afd38d0ede13b96e97d257a850d87c498fd623c3ebbe10190e3f96",
+    "grades_sha256": "fecb1c514f6fb6c1a55f99d841a4181a201b568c2899b5b1871e27ad498f3000",
+    "score_sha256": "29c010dd79e6123805f589f92f67965ca0ce6ebd8f76556d937bea5db5729e16",
+    "excluded_exposed_groups": [
+      "ja-condition",
+      "zh-lock"
+    ],
+    "scored_groups_count": 10,
+    "scored_owners_count": 29,
+    "eligible_synthetic_groups": 7,
+    "protected_bypass_groups": 2
+  },
+  "native_execution_and_lifecycle": {
+    "run_exit_code": 0,
+    "run_status": "complete",
+    "physical_calls": 37,
+    "settled_calls": 37,
+    "unknown_work_attempts": 0,
+    "native_failures": 0,
+    "work_tokens": 153723,
+    "native_wall_s": 138.41895409399876,
+    "elapsed_s": 693.420680272,
     "gpu_model": "NVIDIA GeForce RTX 5090",
     "gpu_vram_total_mib": 32607,
-    "gpu_vram_free_mib": 30254,
+    "gpu_vram_free_before_mib": 30314,
+    "gpu_vram_free_after_mib": 30260,
+    "owned_port_18082_listening_after": false,
     "external_service_eviction_or_restart": false
+  },
+  "blinded_assessment_and_screen": {
+    "assessor": "Antigravity CLI / Gemini 4 Neon (independent from owned local Qwen4; model-mediated assessment, not human ground truth or acoustic truth)",
+    "assessed_without_mapping": true,
+    "score_exit_code": 0,
+    "screen_pass": false,
+    "qualified_route": null,
+    "required_pairs_complete": true,
+    "actual_nominations": 7,
+    "bypass_groups": 3,
+    "B_new_material_defects": 1,
+    "B_physical_regressions": 4,
+    "C_new_material_defects": 1,
+    "C_physical_regressions": 2,
+    "C_incremental_vs_B_count": 1,
+    "compact_incremental_A_relative_gain_owners": 0,
+    "disposition": "CENTRAL_ADJUDICATION_REQUIRED_NOT_ACTIVATION"
   },
   "preservation": {
     "owner_checkout_head_unchanged": true,
@@ -144,7 +193,7 @@
     "prior_c2_archive_unchanged": true,
     "prior_c2_plan_unchanged": true,
     "c1_archive_unchanged": true,
-    "registry_file_unchanged": true,
-    "prior_c2_public_evidence_unchanged": true
+    "prior_c2_public_evidence_unchanged": true,
+    "originals_preserved": true
   }
 }
