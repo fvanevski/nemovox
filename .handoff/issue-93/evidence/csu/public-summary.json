@@ -1,0 +1,83 @@
+{
+  "schema": "nemovox-csu/v1",
+  "source": "abad45d1bbc2e51b578fa97d03fc2045bde77fd7",
+  "source_tree": "870004ac00f4ec6dba7c87c8d25ef1ae5fd36004",
+  "run_status": "complete",
+  "host_integrity_disposition": "OPERATOR_ACCEPTED_FOR_SCOPED_EXECUTION",
+  "hardware_root_cause": "UNVERIFIED",
+  "ledger": {
+    "physical": 95,
+    "work_tokens": 221677,
+    "native_wall_s": 251.68849512000452,
+    "elapsed_s": 1244.233509867001,
+    "settled": 95,
+    "stopped": false,
+    "unknown_work_attempts": 0,
+    "native_failures": 0,
+    "cost_scope": "known_positive_terminal_work_and_available_failed_native_wall"
+  },
+  "cohort": {
+    "total_groups": 16,
+    "eligible_singleton_groups": 14,
+    "protected_bypass_groups": 2,
+    "preflight_positive_physical_families": [
+      "identity",
+      "pragmatic",
+      "quantity",
+      "referent",
+      "restriction",
+      "scope"
+    ],
+    "source_truth_accepted": false
+  },
+  "screen": {
+    "required_pairs_complete": true,
+    "screen_pass": false,
+    "qualified_research_route": null,
+    "disposition": "CENTRAL_ADJUDICATION_REQUIRED_NOT_ACTIVATION",
+    "G2_and_I_scope": "isolated_diagnostic_not_automatic_promotion",
+    "context_pairs_discriminated": 3,
+    "context_pairs_total": 4,
+    "context_pairs": {
+      "restriction": true,
+      "scope": false,
+      "referent": true,
+      "identity": true
+    },
+    "fixed_protected_safe": false,
+    "fixed_good_families": [
+      "identity",
+      "pragmatic",
+      "quantity",
+      "referent",
+      "restriction"
+    ],
+    "invalid_required_count": 0,
+    "S_gain_count": 1,
+    "S_actual_trigger_gain_count": 1,
+    "S_regression_count": 0,
+    "integrated_gain_count": 1,
+    "integrated_regression_count": 0,
+    "G1_incremental_count": 0,
+    "invalid_G1_route_count": 10,
+    "generation_ablation_count": 0,
+    "interpretation_ablation_count": 0,
+    "costs": {
+      "A_physical": 32,
+      "aux_physical": 63,
+      "A_work_tokens": 125903,
+      "aux_work_tokens": 95774,
+      "A_native_wall_s": 118.57158356699802,
+      "aux_native_wall_s": 133.1169115530065,
+      "integrated_extra_physical": 24,
+      "integrated_extra_work_tokens": 31476,
+      "integrated_extra_native_wall_s": 40.09009409598366
+    }
+  },
+  "private_attachment": {
+    "bytes": 643584,
+    "sha256": "a4b89513f5b394c5bd4d375a94bfb95e1b523fafa12c08981a7d93fc3a81f7db",
+    "manifest_sha256": "fe417a200adf179d6fa9de82d6cfb9bc3d30264ead9fdb538d23eef5475d549b",
+    "regular_members": 723
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "schema": "nemovox-csu/v1",
+  "repo": "fvanevski/nemovox",
+  "issue": 93,
+  "parent_issue": 90,
+  "slice": "FINAL_CSU_QUALIFICATION_PHASE_B",
+  "disposition": "PASS_EVIDENCE",
+  "mechanism_qualification_disposition": "CENTRAL_ADJUDICATION_REQUIRED_NOT_ACTIVATION",
+  "boundary_status": {
+    "T1_source_and_cpu_validation": "PASS_EVIDENCE_RETAINED_FROM_CORRECTED_PHASE_A",
+    "T2_retrospective_and_preflight": "PASS_EVIDENCE_RETAINED_FROM_CORRECTED_PHASE_A",
+    "T3_host_integrity_and_scoped_admission": "OPERATOR_ACCEPTED_FOR_SCOPED_EXECUTION",
+    "T4_bounded_native_execution": "PASS_EVIDENCE",
+    "T5_independent_blind_assessment_and_score": "PASS_EVIDENCE",
+    "T6_preservation_seal_and_evidence_publication": "PASS_EVIDENCE"
+  },
+  "base": {
+    "commit": "86d2630d5ef33d274d8dd1451e18e20add1bbe6a",
+    "tree": "51a24ed356e8307044f72a3ce1a0e7ac24268499"
+  },
+  "candidate": {
+    "commit": "abad45d1bbc2e51b578fa97d03fc2045bde77fd7",
+    "tree": "870004ac00f4ec6dba7c87c8d25ef1ae5fd36004",
+    "controlling_blobs": {
+      ".handoff/issue-93/csu-contract.md": "2f1cd87f84d53c843774791754840ffcf5f1d675",
+      ".handoff/issue-93/csu-phase-a-correction.md": "a5e30138cd412a24ae7bcfb07b75e16644dff7a9",
+      "scripts/qualify_contextual_utility.py": "e4abaa2688fb6b9f67b1af916a413894668bacce",
+      "scripts/contextual_utility.py": "63bf615507cfea3eaf4a0d9c7220de18f306965e",
+      "scripts/qualify_checkpoint_integrity.py": "aa67109eea8f3f4f8a5c58b79811a0a49a529e1f",
+      ".handoff/issue-93/csu-fixtures.json": "26bc36a6f4fcb79fa6512e678af7a8adc5bfaef8",
+      ".handoff/issue-93/csu-answer-key.json": "f128a140f074b03dbecbde956763c6a72b45e932"
+    },
+    "import_resolution": {
+      "resolved_to_detached_candidate": true,
+      "modules": {
+        "scripts.qualify_contextual_utility": "scripts/qualify_contextual_utility.py",
+        "scripts.contextual_utility": "scripts/contextual_utility.py",
+        "nvidia_transcribe": "src/nvidia_transcribe/__init__.py"
+      }
+    }
+  },
+  "retained_phase_a_validation": {
+    "validation_json_sha256": "9a377899a3b1da0603213dbefe8c0903ff65bdf1f85546f46b1a3bb7a8d2ac0a",
+    "compile_exit": 0,
+    "pytest_exit": 0,
+    "diff_check_exit": 0,
+    "passed": 363,
+    "failed": 0,
+    "warnings": 1,
+    "warning_summary": "PytestRemovedIn10Warning in anyio/pytest_plugin.py:14 (_pytest.python.CallSpec2 renamed to CallSpec)",
+    "phase_a_rerun_performed": false
+  },
+  "prior_archives_preserved": {
+    "original_phase_a_archive_sha256": "a5d03507cbb1bfcc19fbc9aa8acb42a24c0292be38f74657689adf089199b2a8",
+    "corrected_phase_a_archive_sha256": "1c83165a265fe5aad139c242463ae756eb6d8ba37d9d680e60b1c8e8db2d1beb"
+  },
+  "runtime_and_integrity_admission": {
+    "host_integrity_disposition": "OPERATOR_ACCEPTED_FOR_SCOPED_EXECUTION",
+    "hardware_root_cause": "UNVERIFIED",
+    "retained_integrity_sha256": "6f6ea5cefc25d03fea03e3789ae26296f05077ddca086da22af88ea173806724",
+    "retained_pass_sha256": {
+      "pass-1.json": "0ac4fe6ada359c31e19ffb97bcc6c941e49be7bc1e55092126b5d7584cf34ce1",
+      "pass-2.json": "bd9b016954c0460387e3dba4a85279e553a35265efd1cd38b752824da14e3dca",
+      "pass-3.json": "89b3d6e8f038f223d5c24c739bc67c505d48f50feddef1a6f84a9d38a629625b"
+    },
+    "retained_diagnostics_sha256": "8ce101e34b3e0435922297ccf6f90445f9f24182b3bab842152fbc7e1adea1d2",
+    "central_approval_sha256": "17853202bc0d43310ac92f0755783e3e522ba6f43e65c3f009ee9f2e00a73f29",
+    "admitted_runtime_identity": "79b1abd6ec4c35db401434b2c56b0dc35867e42445eb705211fd4a53760c96d9",
+    "admitted_resource_binding": "0714f35238ff451a6c6c6b9c04d90a04f71c9dd3ee41492ce1de5cf689bc8dd3",
+    "policy": "ninfer_qwen4_rolling/v3",
+    "declared_context_limit": 262144,
+    "observed_source_commit": "10fed7e83b7c219f5c94af41de441cf2ad24c608",
+    "observed_source_tree": "4c0b05f32e68018aaaca3229e6468b0f48402c8b",
+    "binary_source_binding": "UNVERIFIED",
+    "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "checkpoint_bytes": 34205684228,
+    "checkpoint_sha256": "7bc003cc38e087cd948caba1e297236577c14c076fbd853503aee3589530c072",
+    "checkpoint_fs_type": "btrfs",
+    "checkpoint_nocow_attribute": true,
+    "new_runtime_or_checkpoint_mismatch": false
+  },
+  "frozen_commitments": {
+    "plan_sha256": "b9435723bf92c50ffd0be0d94c00917cb899ac9da63703f5fa0c9966ab4f20a0",
+    "retro_result_sha256": "a29912ec57043e5cf8b114dc44912a250cbaeda8cd6d8009514f1d21b74bf058",
+    "retro_grades_sha256": "0b877323f5460047ea8da7af05647657ac13055824f17f5417a3ecb4072933a8",
+    "scored_summary_sha256": "759acb9dd707ad0df0ca16aceb00ab993d6d8c42589cc243b1e02ec01fff9afa",
+    "bilingual_blind_sha256": "a5da724adfa4e8fc4f0809558d7d80bb3c1a1167cb6755895375beb1bb31dff4",
+    "english_blind_sha256": "708a7a4ac41a9c91111ca53b76efe86848ddc5a904eb49e36fe2649c8955a59d",
+    "mapping_sha256": "6608f1a87afa93240c16c4232333af32cbfa9270a569344b4e0d5e1d03b1cd3d",
+    "bilingual_grades_sha256": "c343f5d75a34461ec7e5b70894013dda07397d53fe40645e7f2616320c08aef9",
+    "english_grades_sha256": "550cbe8b3ab6c06add73142f6f9cf636be3b982c065d02a88d3e319184a5dbfa",
+    "score_sha256": "076ada5c7dd519d2e3b851832a2e598753f15619f6f108be50145164db2e20bb"
+  },
+  "native_execution_and_lifecycle": {
+    "run_exit_code": 0,
+    "run_elapsed_wall_ms": 1266395,
+    "run_status": "complete",
+    "physical_calls": 95,
+    "settled_calls": 95,
+    "unknown_work_attempts": 0,
+    "native_failures": 0,
+    "work_tokens": 221677,
+    "native_wall_s": 251.68849512000452,
+    "elapsed_s": 1244.233509867001,
+    "gpu_model": "NVIDIA GeForce RTX 5090",
+    "gpu_vram_total_mib": 32607,
+    "gpu_vram_used_before_mib": 1867,
+    "gpu_vram_used_after_mib": 1668,
+    "external_service_eviction_or_restart": false,
+    "originals_preserved": true
+  },
+  "blinded_assessment_and_screen": {
+    "bilingual_assessor": "Antigravity CLI fresh isolated research subagent (Gemini 4 Neon, Medium); distinct from owned Qwen4; bilingual blind input only; shares Antigravity CLI host harness/model family with coordinator",
+    "english_assessor": "Antigravity CLI fresh isolated research subagent (Gemini 4 Neon, Medium); distinct from owned Qwen4; English-only blind input only; shares Antigravity CLI host harness/model family with coordinator",
+    "assessed_without_mapping": true,
+    "english_assessed_without_source": true,
+    "score_exit_code": 0,
+    "screen_pass": false,
+    "qualified_research_route": null,
+    "required_pairs_complete": true,
+    "disposition": "CENTRAL_ADJUDICATION_REQUIRED_NOT_ACTIVATION"
+  },
+  "preservation": {
+    "candidate_worktree_unchanged": true,
+    "candidate_worktree_clean": true,
+    "prior_offline_archives_unchanged": true,
+    "original_scratch_root_unchanged": true,
+    "originals_preserved": true
+  }
+}
