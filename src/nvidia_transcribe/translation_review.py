@@ -1196,6 +1196,7 @@ def review_translated_utterances(
     evidence_provider: Any = None,
     recording_media_sha256: str | None = None,
     physical_display_budgets: dict | None = None,
+    qualify_pressure: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
@@ -1239,7 +1240,17 @@ def review_translated_utterances(
     semantic.validate_route(translator="specialist", review_profile=cfg.profile,
                             wire_protocol=cfg.wire_protocol, context_mode=cfg.context_mode,
                             native=native_review)
-    if semantic.primary_pressure_conditioning:
+    if type(qualify_pressure) is not bool:
+        raise ValueError("Pressure qualification flag must be boolean")
+    if qualify_pressure:
+        # Internal C2 path only; no public control or automatic default.
+        # Do not inherit the unqualified practical comparator to obtain M15.
+        if (not native_review or evidence_provider is not None
+                or cfg.max_evidence_requests_per_batch != 0 or cfg.context_mode != "bilingual"
+                or replace(semantic,proposal=None,comparison=None) != SemanticProcessingConfig()
+                or not physical_display_budgets or not set(physical_display_budgets)<=selected):
+            raise ValueError("Incompatible scoped pressure qualification")
+    if semantic.primary_pressure_conditioning or qualify_pressure:
         if physical_display_budgets is None:
             raise ValueError("Primary pressure conditioning requires canonical renderer preview")
         physical_display_budgets=pressure_conditioning.validate(out,physical_display_budgets)
@@ -1311,8 +1322,10 @@ def review_translated_utterances(
                          context_mode=cfg.context_mode, context_max_bytes=cfg.context_max_bytes,
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
-    if semantic.primary_pressure_conditioning:
+    if semantic.primary_pressure_conditioning or qualify_pressure:
         signature["physical_display_budgets_sha256"]=digest(budgets)
+    if qualify_pressure:
+        signature["pressure_qualification"]="ordinary-pressure/v1"
     ckpt = Path(checkpoint_path) if checkpoint_path else None
     if semantic.continuity_smoothing and ckpt is None:
         raise ValueError("Continuity smoothing requires a durable review checkpoint")
@@ -1905,6 +1918,13 @@ def review_translated_utterances(
                             del comparison_payload["recording_context"]
                         comparison_messages[-1]["content"]=json.dumps(
                             comparison_payload,ensure_ascii=False,separators=(",",":"))
+                    if qualify_pressure and batch_budgets:
+                        # Explicit positive coverage assessment in the existing
+                        # findings format. Ordinary reducer remains authoritative.
+                        comparison_payload=json.loads(comparison_messages[-1]["content"])
+                        comparison_payload["pressure_equivalence_targets"]=sorted(batch_budgets)
+                        comparison_messages[-1]["content"]=json.dumps(
+                            comparison_payload,ensure_ascii=False,separators=(",",":"))
                     if semantic.comparison_use_interpretation:
                         comparison_messages = condition_messages(comparison_messages, advisories, ids)
                     if native_review:
@@ -2352,7 +2372,8 @@ def review_translated_utterances(
                 "rejected_units": narrative["rejected"], "reconciliation_status": narrative["reconciliation_status"],
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": effective_semantic,
-        **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning else {}),
+        **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning or qualify_pressure else {}),
+        **({"pressure_qualification":"ordinary-pressure/v1"} if qualify_pressure else {}),
         **({"practical_context_max_bytes":cfg.context_max_bytes} if semantic.comparison_context=="practical" else {}),
         **({"continuity_smoothing":smoothing_report} if smoothing_report is not None else {}),
         "interpretation_receipts": interpretation_receipts,

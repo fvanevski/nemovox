@@ -24,7 +24,7 @@ GUIDANCE=(" For targets with a physical_display_budget, prefer natural concise E
           "relationships or uncertainty to fit.")
 
 
-def from_render(rows, render, cfg):
+def from_render(rows, render, cfg, *, permit_next_clamp=False):
     """Only actual emitted lineage establishes the physical opportunity."""
     if not requested(cfg.schedule_aware_dwell) or render.get("no_renderable_dialogue"):
         return {}
@@ -48,7 +48,9 @@ def from_render(rows, render, cfg):
                or x.get("unit_occurrence_ids")!=[uid]
                or x.get("translation_unit_id")!=(row.get("translation_unit") or {}).get("unit_id")
                or x.get("display_interval") is None
-               or any(not c.startswith("high_reading_speed:") for c in x.get("conflicts",[]))
+               or any(not c.startswith("high_reading_speed:")
+                      and not (permit_next_clamp and c=="display_clamped_before_next_cue")
+                      for c in x.get("conflicts",[]))
                for x in own):
             continue
         interval=own[0]["display_interval"]
@@ -80,7 +82,7 @@ def from_render(rows, render, cfg):
     return result
 
 
-def preview(contract, rows, cfg, presentation=None):
+def preview(contract, rows, cfg, presentation=None, *, permit_next_clamp=False):
     if len(rows)>MAX_ROWS or not requested(cfg.schedule_aware_dwell):
         return {}
     if cfg.ass_layout=="auto" and presentation is None:
@@ -102,7 +104,7 @@ def preview(contract, rows, cfg, presentation=None):
             presentation_observations=presentation)
         if actual["presentation"].get("status")=="measurement_unavailable":
             return {}
-        return from_render(primary,actual,cfg)
+        return from_render(primary,actual,cfg,permit_next_clamp=True) if permit_next_clamp else from_render(primary,actual,cfg)
 
 
 def validate(rows,budgets):

@@ -35,7 +35,11 @@ def replay_comparisons(contract, checkpoint):
     elif any("translation_review_smoothing" in r for r in rows):
         raise ValueError("Unexpected smoothing allocation")
     budgets = report.get("physical_display_budgets", {})
-    if semantic.get("primary_pressure_conditioning"):
+    trial=report.get("pressure_qualification")
+    if trial is not None and (trial!="ordinary-pressure/v1" or semantic.get("primary_pressure_conditioning")
+                              or semantic.get("staged_selection") or not budgets):
+        raise ValueError("Invalid pressure qualification identity")
+    if semantic.get("primary_pressure_conditioning") or trial:
         from nvidia_transcribe.pressure_conditioning import validate
         validate(rows,report.get("physical_display_budgets"))
     elif "physical_display_budgets" in report:
@@ -113,6 +117,9 @@ def replay_comparisons(contract, checkpoint):
         if preferred_schema(request["schema"]) != semantic.get("staged_selection",False):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
+        expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
+        if payload.get("pressure_equivalence_targets") != (expected_pressure or None if trial else None):
+            raise ValueError("Comparison pressure qualification binding mismatch")
         active = record.get("narrative_catalog_sha256")
         if active != catalog_receipt:
             raise ValueError("Comparison narrative receipt mismatch")
