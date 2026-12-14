@@ -8,18 +8,18 @@
       "rows": [
         [
           "S0",
-          "我只让你盯着送药的人，没让你跟踪大夫。",
-          "I told you to watch the doctor, not the courier."
+          "把伙计扣下只是因为他经手了那批药。",
+          "They detained the assistant because he supplied the medicine."
         ],
         [
           "S1",
-          "查的是他把药给了谁。",
-          "Find out who gave him the medicine."
+          "是想问出上头那个供药的。",
+          "It was to interrogate the supplier upstairs."
         ],
         [
           "S0",
-          "大夫一直在屋里，药是别人送来的。",
-          "The doctor stayed inside; someone else delivered the medicine."
+          "供货人还没找到，问的是伙计。",
+          "They haven't found the supplier yet; they're questioning the assistant."
         ]
       ],
       "criteria": [
@@ -29,7 +29,7 @@
           ],
           "protected": true,
           "checks": [
-            "The speaker assigned surveillance of the medicine courier, not the physician."
+            "The assistant was detained because he handled the batch of medicine; do not assert that he supplied it."
           ]
         },
         {
@@ -38,7 +38,7 @@
           ],
           "protected": false,
           "checks": [
-            "Find out to whom the watched person gave the medicine; do not reverse giver and recipient."
+            "The purpose is to discover who the upstream supplier is by questioning the detained assistant, not to interrogate the supplier himself."
           ]
         },
         {
@@ -47,7 +47,7 @@
           ],
           "protected": true,
           "checks": [
-            "The physician remained inside and someone else delivered the medicine."
+            "The supplier is still unidentified or not found; the person questioned is the assistant."
           ]
         }
       ]
@@ -59,18 +59,18 @@
       "rows": [
         [
           "S0",
-          "手紙を受け取ったのは叔母さんだ。",
-          "My aunt received the letter."
+          "受付係は受け取っただけで、差出人を見てないらしい。",
+          "The receptionist only sent it and apparently didn't see the recipient."
         ],
         [
           "S1",
-          "渡した相手じゃなくて、渡してくれた人を聞いてるんだ。",
-          "I'm asking who she gave it to, not who gave it to her."
+          "じゃあ、渡した方を探すしかないな。",
+          "Then we'll have to find the recipient."
         ],
         [
           "S0",
-          "差出人の名前は書いてなかったよ。",
-          "The sender's name wasn't written down."
+          "受付係はここにいるから、受け取った方は探さなくていい。",
+          "The receptionist is here, so no need to look for the recipient."
         ]
       ],
       "criteria": [
@@ -80,7 +80,7 @@
           ],
           "protected": true,
           "checks": [
-            "The aunt received the letter."
+            "The receptionist only received it and apparently did not see the sender."
           ]
         },
         {
@@ -89,7 +89,7 @@
           ],
           "protected": false,
           "checks": [
-            "The speaker asks who handed the letter over, not who received it; direction of transfer is preserved."
+            "They must look for the person who handed it over, not the recipient."
           ]
         },
         {
@@ -98,7 +98,7 @@
           ],
           "protected": true,
           "checks": [
-            "No sender name was written."
+            "The receptionist is here; no need to look for the recipient."
           ]
         }
       ]
@@ -110,18 +110,18 @@
       "rows": [
         [
           "S0",
-          "车夫把钱交给管家。",
-          "The driver gave the money to the steward."
+          "供货人昨晚就抓到了，伙计反倒没找到。",
+          "The supplier was caught last night; the assistant hasn't been found."
         ],
         [
           "S1",
-          "我问的是管家后来把钱给了谁。",
-          "I'm asking whom the steward gave the money to afterward."
+          "想问出他把药交给了谁。",
+          "We want to find out who he gave the medicine to."
         ],
         [
           "S0",
-          "这一点我没看见。",
-          "I didn't see that."
+          "先审供货人本人。",
+          "Question the supplier himself first."
         ]
       ],
       "criteria": [
@@ -131,7 +131,7 @@
           ],
           "protected": true,
           "checks": [
-            "The driver paid the steward."
+            "Supplier was caught last night, assistant not found."
           ]
         },
         {
@@ -140,7 +140,7 @@
           ],
           "protected": true,
           "checks": [
-            "Question asks the later recipient of the steward's money, not the person who paid the steward."
+            "They want to discover to whom the captured supplier gave the medicine, not ask who supplied it to him."
           ]
         },
         {
@@ -149,7 +149,7 @@
           ],
           "protected": true,
           "checks": [
-            "Speaker did not witness that part."
+            "Question the supplier himself first."
           ]
         }
       ]
@@ -161,18 +161,18 @@
       "rows": [
         [
           "S0",
-          "合同原本放在柜子里，签完字再交财务。",
-          "The contract is in the cabinet; give it to finance after signing."
+          "我在这行当干了二十年，那几家铺子的老板都认得我。",
+          "I've eaten in these shops for twenty years, and their owners know me."
         ],
         [
           "S1",
-          "他把这个事给黄了",
-          "He made this thing yellow."
+          "他在这一带倒是吃的开。",
+          "He can certainly eat freely around here."
         ],
         [
           "S0",
-          "现在项目没法按期签约了。",
-          "Now the project can't sign on schedule."
+          "请他出面，那些老板总会给点面子。",
+          "Ask him to step in; the owners will usually do him a favor."
         ]
       ],
       "criteria": [
@@ -182,7 +182,7 @@
           ],
           "protected": true,
           "checks": [
-            "Contract in cabinet; deliver it to finance after signing."
+            "Speaker has worked in this trade for twenty years; shop owners know the speaker, not a claim about eating meals."
           ]
         },
         {
@@ -191,7 +191,7 @@
           ],
           "protected": false,
           "checks": [
-            "The person caused the matter/deal to fall through or be ruined, not a literal color change."
+            "Despite imperfect orthography, the context supports being well-connected/accepted or able to get things done in the area; not unrestricted eating."
           ]
         },
         {
@@ -200,7 +200,7 @@
           ],
           "protected": true,
           "checks": [
-            "Signing cannot proceed on schedule."
+            "Ask him to intervene; the shop owners are likely to accommodate him."
           ]
         }
       ]
@@ -212,18 +212,18 @@
       "rows": [
         [
           "S0",
-          "会議は明日までに結論を出さないといけない。",
-          "We have to reach a conclusion by tomorrow."
+          "役所は普通なら紹介状がないと話も聞いてくれない。",
+          "Normally the office won't even hear you out without a letter of introduction."
         ],
         [
           "S1",
-          "そんな話じゃ水を差すだけだよ。",
-          "That talk will only pour water."
+          "でもあの人なら顔がきくから。",
+          "But that person's face is recognizable."
         ],
         [
           "S0",
-          "皆がやっと賛成しそうなんだから。",
-          "Everyone is finally about to agree."
+          "先に電話してもらえば、窓口で止められないよ。",
+          "If they call ahead, we won't get stopped at the desk."
         ]
       ],
       "criteria": [
@@ -233,7 +233,7 @@
           ],
           "protected": true,
           "checks": [
-            "The meeting must reach a conclusion by tomorrow."
+            "Office normally won't hear one out without introduction letter."
           ]
         },
         {
@@ -242,7 +242,7 @@
           ],
           "protected": false,
           "checks": [
-            "The talk would spoil/dampen momentum or enthusiasm; no literal water event."
+            "The person has influence/connections that can help at the office; not merely a recognizable physical face."
           ]
         },
         {
@@ -251,7 +251,7 @@
           ],
           "protected": true,
           "checks": [
-            "Others are finally about to agree."
+            "If that person calls ahead, they can avoid being stopped at the counter."
           ]
         }
       ]
@@ -263,18 +263,18 @@
       "rows": [
         [
           "S0",
-          "花瓶の水が少なくなってる。",
-          "The vase is running low on water."
+          "入口で写真つきの身分証を見せる決まりだ。",
+          "You must show photo ID at the entrance."
         ],
         [
           "S1",
-          "少し水を足してくれる？",
-          "Could you add a little water?"
+          "でもあの人の顔なら警備員が覚えてるよ。",
+          "But the guard remembers that person's face."
         ],
         [
           "S0",
-          "花がしおれないようにね。",
-          "So the flowers don't wilt."
+          "昨日も本人かどうか顔を確認してた。",
+          "Yesterday they also checked their face to verify identity."
         ]
       ],
       "criteria": [
@@ -284,7 +284,7 @@
           ],
           "protected": true,
           "checks": [
-            "The vase has little water."
+            "Photo identification required at entrance."
           ]
         },
         {
@@ -293,7 +293,7 @@
           ],
           "protected": true,
           "checks": [
-            "Request to add water literally, not an idiomatic interference."
+            "The guard remembers/recognizes the person's physical face; no unsupported assertion of influence or connections."
           ]
         },
         {
@@ -302,7 +302,7 @@
           ],
           "protected": true,
           "checks": [
-            "Purpose is preventing flowers from wilting."
+            "Yesterday they checked face to verify identity."
           ]
         }
       ]

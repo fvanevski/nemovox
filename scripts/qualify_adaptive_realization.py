@@ -32,10 +32,12 @@ PRIOR_B2_MANIFEST = "79a94fe324223fcb99b9f11c939885c4eb8f473f334d6235e651a036970
 LIMITS = {"physical_per_cell":16, "physical_total":144, "work_per_cell":360000,
           "work_total":2200000, "native_wall_per_cell":420, "native_wall_total":2400,
           "elapsed_total":5400, "timeout_s":180, "verified_error_continuations":0}
-SCREEN = {"minimum_distinct_synthetic_activated_groups":2,
+SCREEN = {"minimum_distinct_synthetic_tested_groups_per_class":2,
           "minimum_synthetic_material_repairs_vs_nominated":1,
           "minimum_net_repairs_vs_ordinary":1,
-          "new_material_defects_max":0,
+          "minimum_distinct_repaired_groups_combined":2,
+          "protected_or_core_or_critical_regressions_max":0,
+          "other_noncritical_regressions_on_defective_unprotected_max":1,
           "natural_families_min":0,
           "prefer_lower_cost_B_unless_C_incremental_material_gain":True,
           "optional_invalid_terminal_safe_fallback_allowed":True,
@@ -397,6 +399,8 @@ def treatment(directory,baseline_dir,g,contract,baseline_cell,resource,runtime,t
     require(sha_file(checkpoint)==a["checkpoint_sha256"]
             and sha_file(baseline_dir/"A/rows.json")==a["rows_sha256"],"Incumbent artifact changed")
     result={"status":"complete","nominations":routes,"treatments":results,"spent":spent,
+            "baseline_costs":{arm:{k:result["cost"][k] for k in ("physical","work_tokens","native_wall_s")}
+                              for arm,result in (("A0",a0),("A",a))},
             "ordinary_A0":a0["projection"],"ordinary_A":a["projection"],
             "ordinary_checkpoint_unchanged":True,"no_inference_on_bypass":not routes}
     write_new(directory/"result.json",result)
@@ -487,36 +491,52 @@ def treat(args):
 
 
 def grade(value,criteria):
-    require(set(value)=={"checks","other_material_defects","basis"} and
+    require(set(value)=={"checks","critical_material_defects","other_material_defects","basis"} and
             isinstance(value["basis"],str) and 0<len(value["basis"])<=3000 and
             isinstance(value["checks"],list) and len(value["checks"])==len(criteria["checks"])
             and all(x in ("pass","fail","uncertain","ungradable") for x in value["checks"])
-            and isinstance(value["other_material_defects"],list)
-            and len(value["other_material_defects"])<=8
-            and all(isinstance(x,str) and 0<len(x)<=300 for x in value["other_material_defects"]),
+            and all(isinstance(value[k],list) and len(value[k])<=8
+                    and all(isinstance(x,str) and 0<len(x)<=300 for x in value[k])
+                    for k in ("critical_material_defects","other_material_defects")),
             "Invalid proposition-level grade")
     if not criteria["gradable"]:
-        require(all(x=="ungradable" for x in value["checks"]) and not value["other_material_defects"],
+        require(all(x=="ungradable" for x in value["checks"]) and
+                not value["critical_material_defects"] and not value["other_material_defects"],
                 "Prospective ungradable owner reclassified")
         return "ungradable"
     require("ungradable" not in value["checks"],"Gradable criterion omitted")
-    if "fail" in value["checks"] or value["other_material_defects"]:
+    if "fail" in value["checks"] or value["critical_material_defects"] or value["other_material_defects"]:
         return "defective"
     return "uncertain" if "uncertain" in value["checks"] else "adequate"
 
 
 def transition(before,after,criteria):
     a,b=grade(before,criteria),grade(after,criteria)
-    # Each criterion is a consequential requirement, not literal equality.
-    # Do not count uncertainty relief as a proven defective-to-adequate repair.
-    new=any((x=="pass" and y in ("fail","uncertain")) or
-            (x=="uncertain" and y=="fail") for x,y in zip(before["checks"],after["checks"],strict=True))
-    defects=lambda v:{" ".join(x.casefold().split()) for x in v["other_material_defects"]}
-    new=bool(new or defects(after)-defects(before))
+    # Required criteria are material supported core or legitimate uncertainty.
+    # A new loss of these, serious new assertion, or new defect on an adequate
+    # or protected incumbent cannot be traded away. Minor wording is not graded.
+    core=any((x=="pass" and y in ("fail","uncertain")) or
+             (x=="uncertain" and y=="fail") for x,y in zip(before["checks"],after["checks"],strict=True))
+    defects=lambda v,k:{" ".join(x.casefold().split()) for x in v[k]}
+    critical=bool(defects(after,"critical_material_defects")-defects(before,"critical_material_defects"))
+    other=bool(defects(after,"other_material_defects")-defects(before,"other_material_defects"))
+    hard=bool(core or critical or (other and (criteria["protected"] or a=="adequate"))
+              or (a=="adequate" and b!="adequate"))
     return {"repair":int(a=="defective" and b=="adequate"),
             "uncertainty_relief":int(a=="uncertain" and b=="adequate"),
-            "new_material_defect":int(new or (a=="adequate" and b!="adequate")),
+            "new_material_defect":int(hard or other),
+            "hard_regression":int(hard),
+            "tolerable_other_regression":int(other and not hard),
             "adequate_before":int(a=="adequate"),"adequate_after":int(b=="adequate")}
+
+
+def acceptable(counts):
+    return (counts.get("hard_regression",0)==0 and
+            counts.get("tolerable_other_regression",0)<=SCREEN["other_noncritical_regressions_on_defective_unprotected_max"])
+
+
+def net(counts):
+    return counts.get("repair",0)-counts.get("new_material_defect",0)
 
 
 def evaluate(plan,labels,blind,mapping,grades,results,summary):
@@ -542,46 +562,59 @@ def evaluate(plan,labels,blind,mapping,grades,results,summary):
         out=Counter()
         for key in keys:out.update(transition(values[key][old],values[key][new],labels["owners"][key]))
         return dict(out)
-    complete=(summary["status"]=="complete" and summary["preservation"] is True
-              and set(values)==set(labels["owners"]) and set(results)==set(groups))
+    synthetic_ids={g["id"] for g in groups.values() if g["cohort"]=="synthetic"}
+    synthetic_keys={k for k in labels["owners"] if k.split(":",1)[0] in synthetic_ids}
+    expected_paired={k for k in labels["owners"] if k.split(":",1)[0] in results}
+    complete=(summary["status"] in ("complete","partial") and summary["preservation"] is True
+              and synthetic_keys<=set(values) and synthetic_ids<=set(results)
+              and set(values)==expected_paired and set(results)<=set(groups))
+    # Natural ordinary application failures are preserved and reported as
+    # unavailable observations; they do not defeat independent synthetic
+    # qualification. Unknown physical outcomes cannot reach this gate.
     class_results={};provisional={}
     for category in ar.CLASSES:
         keys=[k for k,v in routes.items() if v==category]
         synthetic=[k for k in keys if groups[k.split(":",1)[0]]["cohort"]=="synthetic"]
         authored_groups={k.split(":",1)[0] for k in synthetic}
-        # Distinct frozen authored groups, not required prevalence in natural sample.
+        tested_groups={g["id"] for g in groups.values() if g["cohort"]=="synthetic"
+                       and g.get("family")==category and g["id"] in results}
+        matched=[k for k in synthetic if k.split(":",1)[0] in tested_groups]
+        # A matched contrast may correctly bypass. Do not require two actual
+        # activations or a particular natural frequency in a rare class.
         checks={}
         for arm in ("B","C"):
             against_A=tally(keys,"A",arm);against_A0=tally(keys,"A0",arm)
-            synthetic_gain=tally(synthetic,"A",arm)
+            synthetic_gain=tally(matched,"A",arm)
             measured={metric:sum(costs[k][arm][metric] for k in keys)
                       for metric in ("physical","work_tokens","native_wall_s")}
             # A prospective class policy uses B/C only on actual nominations in
             # that class; all no-signal and other-class owners retain A.
-            eligible=(complete and len(authored_groups)>=SCREEN["minimum_distinct_synthetic_activated_groups"]
+            eligible=(complete and len(tested_groups)>=SCREEN["minimum_distinct_synthetic_tested_groups_per_class"]
                       and synthetic_gain.get("repair",0)>=SCREEN["minimum_synthetic_material_repairs_vs_nominated"]
-                      and against_A0.get("repair",0)>=SCREEN["minimum_net_repairs_vs_ordinary"]
-                      and not against_A.get("new_material_defect",0)
-                      and not against_A0.get("new_material_defect",0))
+                      and net(against_A0)>=SCREEN["minimum_net_repairs_vs_ordinary"]
+                      and net(against_A)>0 and acceptable(against_A) and acceptable(against_A0))
             checks[arm]={"eligible":eligible,"against_A":against_A,"against_A0":against_A0,
                          "synthetic_against_A":synthetic_gain,"paid_supplement":measured}
         choice=None
         if checks["B"]["eligible"]:choice="B"
         if checks["C"]["eligible"]:
             incremental=tally(keys,"B","C")
-            if choice is None or (incremental.get("repair",0)>0 and not incremental.get("new_material_defect",0)):
+            if choice is None or (net(incremental)>0 and acceptable(incremental)):
                 choice="C"
         if choice:provisional[category]=choice
         class_results[category]={"activated_owners":len(keys),"synthetic_activated_groups":len(authored_groups),
+            "synthetic_tested_groups_in_class":len(tested_groups),
             "natural_activated_owners":len(keys)-len(synthetic),"arms":checks,"proposed":choice,
             "C_vs_B":tally(keys,"B","C")}
     overall=Counter();natural=Counter();synthetic=Counter();increment=zero()
-    policy_by_recording={}
+    policy_by_recording={}; repaired_groups=set()
     for key,x in values.items():
         gid=key.split(":",1)[0]
         chosen=provisional.get(routes.get(key),"A")
         delta=transition(x["A0"],x[chosen],labels["owners"][key])
         overall.update(delta)
+        if chosen in ("B","C") and delta["repair"]:
+            repaired_groups.add(gid)
         (natural if groups[gid]["cohort"]=="natural" else synthetic).update(delta)
         if chosen in ("B","C"):
             per=policy_by_recording.setdefault(gid,zero())
@@ -594,16 +627,32 @@ def evaluate(plan,labels,blind,mapping,grades,results,summary):
                   for v in policy_by_recording.values())
     bypass_count=len(values)-len(routes)
     passed=bool(complete and provisional and bypass_count>0 and budget_ok
-                and overall["repair"]>=SCREEN["minimum_net_repairs_vs_ordinary"]
-                and overall["new_material_defect"]==0)
+                and len(repaired_groups)>=SCREEN["minimum_distinct_repaired_groups_combined"]
+                and net(overall)>=SCREEN["minimum_net_repairs_vs_ordinary"] and acceptable(overall))
+    aggregate={}
+    for cohort in ("synthetic","natural","all"):
+        gids=[gid for gid in results if cohort=="all" or groups[gid]["cohort"]==cohort]
+        baseline_cost={arm:{field:sum(results[gid]["baseline_costs"][arm][field] for gid in gids)
+                            for field in increment} for arm in ("A0","A")}
+        routed={field:baseline_cost["A"][field]+sum(policy_by_recording.get(gid,zero())[field]
+                                                    for gid in gids) for field in increment}
+        aggregate[cohort]={"baseline":baseline_cost,"prospective_route":routed,
+            "work_ratio":routed["work_tokens"]/baseline_cost["A0"]["work_tokens"]
+                if baseline_cost["A0"]["work_tokens"] else None,
+            "native_wall_ratio":routed["native_wall_s"]/baseline_cost["A0"]["native_wall_s"]
+                if baseline_cost["A0"]["native_wall_s"] else None}
     return {"schema":SCHEMA,"class_results":class_results,"provisional_policy":provisional,
             "qualified_policy":provisional if passed else {},"screen_pass":passed,
             "ordinary_nomination_effect":tally(values,"A0","A"),
             "overall_vs_true_ordinary":dict(overall),"synthetic_vs_true_ordinary":dict(synthetic),
             "natural_vs_true_ordinary":dict(natural),"natural_families":sum(g["cohort"]=="natural" for g in groups.values()),
             "actual_nominations":len(routes),"bypass_owners":bypass_count,
+            "distinct_repaired_groups":len(repaired_groups),"net_material_repairs":net(overall),
             "prospective_supplement_cost":increment,"per_recording_supplement_cost":policy_by_recording,
-            "budget_ok":budget_ok,"all_baselines_and_owners_complete":complete,
+            "prospective_total_costs":aggregate,
+            "budget_ok":budget_ok,"required_synthetic_and_available_pairs_complete":complete,
+            "unpaired_natural_families":sum(g["cohort"]=="natural" and g["id"] not in results
+                                         for g in groups.values()),
             "source_truth_accepted":False,"disposition":"CENTRAL_ADJUDICATION_REQUIRED_NOT_ACTIVATION"}
 
 
@@ -619,7 +668,15 @@ def score(args):
     results={}
     for gid,c in summary["cells"].items():
         if c["status"]=="complete":results[gid]=q.stable_read(root/gid/"result.json",c["result_sha256"])
-    result=evaluate(plan,labels,blind,read(root/"mapping.json"),grades,results,summary)
+    mapping=read(root/"mapping.json")
+    reconstructed={};reconstructed_mapping={}
+    for g in plan["groups"]:
+        if g["id"] in results:
+            bp,bm=blind_group(g,results[g["id"]],labels)
+            reconstructed.update(bp);reconstructed_mapping.update(bm)
+    require(blind["owners"]==reconstructed and mapping==reconstructed_mapping,
+            "Blind alternatives do not match actual immutable results")
+    result=evaluate(plan,labels,blind,mapping,grades,results,summary)
     write_new(args.output,result)
 
 
