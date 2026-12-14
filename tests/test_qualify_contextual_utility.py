@@ -43,5 +43,48 @@ def test_new_trials_require_actual_selected_unit():
     groups,keys=q.fixture_docs(Path(__file__).resolve().parents[1])
     g=next(x for x in groups if x["id"]=="connected")
     c,_=q.authored(g)
+    assert q.connected_units.groups(c["utterances"])==[[0],[1,2]]
+    assert c["utterances"][1]["speaker_id"]==c["utterances"][2]["speaker_id"]
     with pytest.raises(ValueError):
         q.text_trial(c,g["target"],"Turn back now.")
+    from copy import deepcopy
+    invalid=deepcopy(g)
+    invalid["rows"][2][0]="A"
+    with pytest.raises(ValueError,match="Candidate violates protected boundary"):
+        q.authored(invalid)
+
+
+def test_authored_pressure_geometry_before_actual_render():
+    """Prevent accidental split or cross-lane fixture construction.
+
+    Full actual ASS/SRT reconciliation and witness gain remain mandatory in
+    prepare; this test exercises the canonical scheduling primitives.
+    """
+    from nvidia_transcribe.subtitles import build_display_cues, assign_subtitle_lanes
+    groups,keys=q.fixture_docs(Path(__file__).resolve().parents[1])
+    cfg=q.q.cfg()
+    positive=set()
+    for g in groups:
+        if not keys[g["id"]]["positive_pressure"]:
+            continue
+        c,_=q.authored(g)
+        uid="event-00001"
+        cues=build_display_cues(c["utterances"],config=cfg)
+        assert len([x for x in cues if x.utterance_id==uid])==1,g["id"]
+        results=[]
+        for stack in (True,False):
+            display,_,_=assign_subtitle_lanes(cues,utterances=c["utterances"],
+                overlap_threshold_s=cfg.overlap_threshold_s,max_lanes=cfg.ass_max_lanes,
+                target_cps=cfg.target_cps,max_display_s=cfg.max_display_s,
+                min_display_s=cfg.min_display_s,allow_sequential_stacking=stack)
+            target=[x for x in display if x.utterance_id==uid]
+            assert len(target)==1,g["id"]
+            target=target[0]
+            assert target.raw_end<=target.end and target.raw_start==target.start,g["id"]
+            assert len(target.text)/(target.end-target.start)>cfg.target_cps+4,g["id"]
+            assert not any(x.utterance_id!=uid and x.start<target.end and target.start<x.end
+                           for x in display),g["id"]
+            results.append((target.start,target.end))
+        assert results[0]==results[1],g["id"]
+        positive.add(g["family"])
+    assert len(positive)==6

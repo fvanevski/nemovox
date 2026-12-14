@@ -187,6 +187,14 @@ def gain(before,after,c,index,text):
     return pd.physical_gain(before,after,uid,q.cfg().target_cps)
 
 
+def geometry_observation(c,index,snap):
+    """Retain actual eligibility diagnostics without changing admission."""
+    uid=connected_units.uid(c["utterances"][index])
+    return {fmt:[{"interval":x["event"][:2],"cps":x["cps"],"characters":x["characters"],
+                  "owners":x["ids"],"unit_owners":x["unit_ids"],"conflicts":x["conflicts"]}
+                 for x in q.owner_events(snap,uid,fmt)] for fmt in ("ass","srt")}
+
+
 def prepare(args):
     src=source(args.root,args.commit);root=q.private_dir(args.output)
     groups,keys=fixture_docs(args.root);records={};positive=set()
@@ -200,9 +208,13 @@ def prepare(args):
                       for block in connected_units.groups(c["utterances"])],
             "contract_sha256":sha_file(d/"contract.json"),"presentation_sha256":sha_file(d/"presentation.json"),
             "primary_physical_sha256":sha_file(d/"primary"/"physical.json"),
-            "measured_pressure":p,"eligible":eligible(c,index,before),"known_positive_gain":None}
+            "measured_pressure":p,"eligible":eligible(c,index,before),"known_positive_gain":None,
+            "positive_expected":keys[gid]["positive_pressure"],
+            "actual_target_geometry":geometry_observation(c,index,before)}
         if g["kind"]=="protected":
-            require(not record["eligible"],"Protected fixture not actually excluded")
+            if record["eligible"]:
+                write_new(d/"preflight-record.json",record)
+                raise ValueError("Protected fixture not actually excluded")
         elif keys[gid]["positive_pressure"] and record["eligible"]:
             good=keys[gid]["good"];trial=text_trial(c,index,good)
             after=q.render(q.private_dir(d/"authored-witness"),trial,obs)
@@ -210,6 +222,7 @@ def prepare(args):
             record["known_positive_gain"]=measured
             record["witness_physical_sha256"]=sha_file(d/"authored-witness"/"physical.json")
             if measured:positive.add(g["family"])
+        write_new(d/"preflight-record.json",record)
         records[gid]=record
     plan={"schema":SCHEMA,"source":src,"fixture_sha256":sha_file(Path(args.root)/FIXTURE),
           "key_sha256":sha_file(Path(args.root)/KEY),"records":records,
@@ -837,7 +850,7 @@ def seal(args):
     root=Path(args.root).resolve();dest=Path(args.archive).resolve()
     require(not dest.is_relative_to(root),"Archive must be outside evidence root")
     data={}
-    allowed={"plan.json","contract.json","presentation.json","physical.json","render.json","result.json",
+    allowed={"plan.json","preflight-record.json","contract.json","presentation.json","physical.json","render.json","result.json",
         "blind.json","mapping.json","receipt.json","integrity.json","diagnostics.json","approval.json",
         "summary.json","bilingual-blind.json","english-blind.json","bilingual-grades.json","english-grades.json",
         "retrospective-grades.json","score.json","validation.json","friction.json","cost.json","lifecycle.json",

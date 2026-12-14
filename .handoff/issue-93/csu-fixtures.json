@@ -10,24 +10,24 @@
       "rows": [
         [
           "A",
-          0.6,
-          2.8,
+          0.3,
+          4.8,
           "Voici la bouteille de solvant.",
           "Here's the solvent bottle."
         ],
         [
           "B",
-          3.3,
-          4.55,
+          5.8,
+          7.05,
           "Ne pose surtout pas la bouteille de solvant près de la flamme.",
-          "Make absolutely sure that you do not put the bottle of solvent anywhere near the flame."
+          "Make sure the solvent bottle is nowhere near the open flame."
         ],
         [
-          "A",
-          4.72,
-          6.3,
-          "Compris, je la range.",
-          "Understood. I'll put it away."
+          "B",
+          7.22,
+          9.82,
+          "Je vais libérer un peu de place sur l'autre étagère.",
+          "I'll clear a bit more space on the other shelf for later."
         ]
       ]
     },
@@ -40,24 +40,24 @@
       "rows": [
         [
           "A",
-          0.6,
-          2.8,
+          0.3,
+          4.8,
           "Qu'est-ce que je dois faire ?",
           "What should I do?"
         ],
         [
           "B",
-          3.3,
-          4.55,
+          5.8,
+          7.05,
           "Ne pose surtout pas la bouteille de solvant près de la flamme.",
-          "Make absolutely sure that you do not put the bottle of solvent anywhere near the flame."
+          "Make sure the solvent bottle is nowhere near the open flame."
         ],
         [
-          "A",
-          4.72,
-          6.3,
-          "Compris, je la range.",
-          "Understood. I'll put it away."
+          "B",
+          7.22,
+          9.82,
+          "Je vais libérer un peu de place sur l'autre étagère.",
+          "I'll clear a bit more space on the other shelf for later."
         ]
       ]
     },
@@ -70,24 +70,24 @@
       "rows": [
         [
           "A",
-          0.6,
-          2.8,
+          0.3,
+          4.8,
           "婚事得他自己决定。那我要替他答应吗？",
           "He has to decide about the marriage himself. Should I accept for him?"
         ],
         [
           "B",
-          3.3,
-          4.55,
+          5.8,
+          7.05,
           "他还没有表态，你可千万别替他答应。",
-          "He has not yet expressed his opinion, and you must absolutely not agree on his behalf."
+          "He hasn't spoken yet, so you must not agree on his behalf."
         ],
         [
-          "A",
-          4.72,
-          6.3,
-          "那就等他自己说吧。",
-          "Then let's wait for him to speak."
+          "B",
+          7.22,
+          9.82,
+          "我们还有时间把剩下的事情商量清楚。",
+          "We still have time to talk through everything else properly."
         ]
       ]
     },
@@ -100,24 +100,24 @@
       "rows": [
         [
           "A",
-          0.6,
-          2.8,
+          0.3,
+          4.8,
           "对方在等我们的回复。",
           "They're waiting for our reply."
         ],
         [
           "B",
-          3.3,
-          4.55,
+          5.8,
+          7.05,
           "他还没有表态，你可千万别替他答应。",
-          "He has not yet expressed his opinion, and you must absolutely not agree on his behalf."
+          "He hasn't spoken yet, so you must not agree on his behalf."
         ],
         [
-          "A",
-          4.72,
-          6.3,
-          "那就等他自己说吧。",
-          "Then let's wait for him to speak."
+          "B",
+          7.22,
+          9.82,
+          "我们还有时间把剩下的事情商量清楚。",
+          "We still have time to talk through everything else properly."
         ]
       ]
     },
@@ -130,24 +130,24 @@
       "rows": [
         [
           "A",
-          0.6,
-          2.8,
+          0.3,
+          4.8,
           "町のミナは呼んだよ。港のミナはまだ呼んでない。",
           "I called Town Mina. I haven't called Harbor Mina."
         ],
         [
           "B",
-          3.3,
-          4.55,
+          5.8,
+          7.05,
           "違う、港のミナを呼んでほしいんだ。",
-          "No, I want you to call Mina, the one from the harbor, not the other person."
+          "No, what I want is for you to call Mina from the harbor."
         ],
         [
-          "A",
-          4.72,
-          6.3,
-          "すぐ呼ぶよ。",
-          "I'll call her."
+          "B",
+          7.22,
+          9.82,
+          "できるだけ早く、みんなが集まる前に頼むよ。",
+          "Please do it as soon as possible, before everyone gets here."
         ]
       ]
     },
@@ -160,24 +160,24 @@
       "rows": [
         [
           "A",
-          0.6,
-          2.8,
+          0.3,
+          4.8,
           "ミナならさっき見かけたよ。",
           "I saw Mina earlier."
         ],
         [
           "B",
-          3.3,
-          4.55,
+          5.8,
+          7.05,
           "違う、港のミナを呼んでほしいんだ。",
-          "No, I want you to call Mina, the one from the harbor, not the other person."
+          "No, what I want is for you to call Mina from the harbor."
         ],
         [
-          "A",
-          4.72,
-          6.3,
-          "すぐ呼ぶよ。",
-          "I'll call her."
+          "B",
+          7.22,
+          9.82,
+          "できるだけ早く、みんなが集まる前に頼むよ。",
+          "Please do it as soon as possible, before everyone gets here."
         ]
       ]
     },
@@ -190,24 +190,24 @@
       "rows": [
         [
           "A",
-          0.6,
-          2.8,
+          0.3,
+          4.8,
           "Les deux badges sont sur la table, un rouge et un bleu.",
           "The two badges are on the table, one red and one blue."
         ],
         [
           "B",
-          3.3,
-          4.55,
+          5.8,
+          7.05,
           "Ne prends que le badge bleu, surtout pas le rouge.",
-          "Take only the blue badge, and make absolutely sure you do not take the red one."
+          "Make sure you take only the blue badge, not the red one."
         ],
         [
-          "A",
-          4.72,
-          6.3,
-          "D'accord, je m'en occupe.",
-          "Okay, I'll handle it."
+          "B",
+          7.22,
+          9.82,
+          "Le reste de la procédure, je te l'expliquerai plus tard.",
+          "I'll explain the rest of the procedure to you a little later."
         ]
       ]
     },
@@ -220,24 +220,24 @@
       "rows": [
         [
           "A",
-          0.6,
-          2.8,
+          0.3,
+          4.8,
           "On doit se dépêcher.",
           "We need to hurry."
         ],
         [
           "B",
-          3.3,
-          4.55,
+          5.8,
+          7.05,
           "Ne prends que le badge bleu, surtout pas le rouge.",
-          "Take only the blue badge, and make absolutely sure you do not take the red one."
+          "Make sure you take only the blue badge, not the red one."
         ],
         [
-          "A",
-          4.72,
-          6.3,
-          "D'accord, je m'en occupe.",
-          "Okay, I'll handle it."
+          "B",
+          7.22,
+          9.82,
+          "Le reste de la procédure, je te l'expliquerai plus tard.",
+          "I'll explain the rest of the procedure to you a little later."
         ]
       ]
     },
@@ -250,24 +250,24 @@
       "rows": [
         [
           "A",
-          0.6,
-          2.8,
+          0.3,
+          4.8,
           "Et les frais de dossier ?",
           "What about the processing fee?"
         ],
         [
           "B",
-          3.3,
-          4.55,
+          5.8,
+          7.05,
           "Tu seras remboursé de la totalité des frais, sauf les cinq euros de dossier.",
-          "You will receive a refund of the entire amount of the fees, apart from the five euros for processing."
+          "You'll get all the fees back except the €5 processing fee."
         ],
         [
-          "A",
-          4.72,
-          6.3,
-          "D'accord, merci.",
-          "Okay, thanks."
+          "B",
+          7.22,
+          9.82,
+          "Je vais t'envoyer la confirmation par courrier dès demain.",
+          "I'll send you the written confirmation as early as tomorrow."
         ]
       ]
     },
@@ -280,24 +280,24 @@
       "rows": [
         [
           "A",
-          0.6,
-          2.8,
+          0.3,
+          4.8,
           "他们还没到。",
           "They aren't here yet."
         ],
         [
           "B",
-          3.3,
-          4.55,
+          5.8,
+          7.05,
           "别把靠窗的座位让给别人，给他们留着就行。",
-          "Do not give the seats by the window to somebody else; simply keep those seats reserved for them."
+          "Don't give away the window seats; keep them for the group."
         ],
         [
-          "A",
-          4.72,
-          6.3,
-          "行，我知道了。",
-          "Okay, got it."
+          "B",
+          7.22,
+          9.82,
+          "他们到了以后我会过来安排其他的事。",
+          "Once they arrive, I'll come over and take care of the rest."
         ]
       ]
     },
@@ -474,7 +474,7 @@
           "If the planks are cracked"
         ],
         [
-          "A",
+          "B",
           4.72,
           6.3,
           "引き返してくれ。",
