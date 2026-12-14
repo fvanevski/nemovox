@@ -313,8 +313,9 @@ def prepare(args):
             and observed.get("tracked_diff_sha256")=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
             "Updated runtime source identity not admitted")
     require(sha_file(args.registry)==args.registry_sha256,"Registry drift")
-    require(runtime["binding"]==old["runtime"]["binding"]
-            and runtime["files"]["checkpoint"]==old["runtime"]["files"]["checkpoint"],
+    require(runtime["files"]["checkpoint"]==old["runtime"]["files"]["checkpoint"]
+            and runtime["policy"]==old["runtime"]["policy"]
+            and runtime["declared_context_limit"]==old["runtime"]["declared_context_limit"],
             "Unapproved model/binding change")
     originals=Path(args.prior_prepared)
     require(sha_file(originals/"plan.json")==c1.sha(prior["prepared/plan.json"]),"Prior host plan identity")
