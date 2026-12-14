@@ -182,62 +182,62 @@
       ]
     },
     {
-      "id": "light-known",
+      "id": "badge-known",
       "language": "fr",
       "kind": "context_positive",
-      "family": "condition",
+      "family": "restriction",
       "target": 1,
       "rows": [
         [
           "A",
           0.6,
           2.8,
-          "Surveille le voyant vert du portail.",
-          "Watch the gate's green indicator."
+          "Les deux badges sont sur la table, un rouge et un bleu.",
+          "The two badges are on the table, one red and one blue."
         ],
         [
           "B",
           3.3,
           4.55,
-          "Ne pars qu'une fois le voyant passé au vert, surtout pas avant.",
-          "Do not leave until the indicator light has changed to green, and absolutely not before then."
+          "Ne prends que le badge bleu, surtout pas le rouge.",
+          "Take only the blue badge, and make absolutely sure you do not take the red one."
         ],
         [
           "A",
           4.72,
           6.3,
-          "Je vais attendre.",
-          "I'll wait."
+          "D'accord, je m'en occupe.",
+          "Okay, I'll handle it."
         ]
       ]
     },
     {
-      "id": "light-unknown",
+      "id": "badge-unknown",
       "language": "fr",
       "kind": "context_negative",
-      "family": "condition",
+      "family": "restriction",
       "target": 1,
       "rows": [
         [
           "A",
           0.6,
           2.8,
-          "On doit partir bientôt.",
-          "We have to leave soon."
+          "On doit se dépêcher.",
+          "We need to hurry."
         ],
         [
           "B",
           3.3,
           4.55,
-          "Ne pars qu'une fois le voyant passé au vert, surtout pas avant.",
-          "Do not leave until the indicator light has changed to green, and absolutely not before then."
+          "Ne prends que le badge bleu, surtout pas le rouge.",
+          "Take only the blue badge, and make absolutely sure you do not take the red one."
         ],
         [
           "A",
           4.72,
           6.3,
-          "Je vais attendre.",
-          "I'll wait."
+          "D'accord, je m'en occupe.",
+          "Okay, I'll handle it."
         ]
       ]
     },
@@ -372,8 +372,8 @@
           "A",
           0.6,
           2.8,
-          "小林收到了陈姐寄来的包裹。",
-          "Xiaolin received a parcel sent by Chen."
+          "小林亲自收了陈姐寄来的包裹，快递员把签收单递给她。",
+          "Xiaolin received Chen's parcel herself. The courier handed her the receipt."
         ],
         [
           "B",

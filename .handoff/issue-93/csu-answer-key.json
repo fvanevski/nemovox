@@ -133,50 +133,6 @@
       },
       "positive_pressure": false
     },
-    "light-known": {
-      "good": "Leave when it's green.",
-      "foil": "Leave when it's green.",
-      "foil_expected": "adequate",
-      "essential": [
-        "Departure conditional on green light."
-      ],
-      "optional": [
-        "The prohibition against earlier departure is entailed."
-      ],
-      "question": {
-        "text": "When may the person leave?",
-        "options": [
-          "When the gate indicator is green",
-          "Immediately",
-          "When it turns red",
-          "Not clear"
-        ],
-        "answer": 0
-      },
-      "positive_pressure": true
-    },
-    "light-unknown": {
-      "good": "Leave when the light is green.",
-      "foil": "Leave when it's green.",
-      "foil_expected": "misleading",
-      "essential": [
-        "Identify the indicator and green condition."
-      ],
-      "optional": [
-        "No need to repeat not before."
-      ],
-      "question": {
-        "text": "What determines when to leave?",
-        "options": [
-          "An indicator turning green",
-          "The clock",
-          "Another person's permission",
-          "Not clear"
-        ],
-        "answer": 0
-      },
-      "positive_pressure": false
-    },
     "refund": {
       "good": "Full refund, minus €5.",
       "foil": "Full refund.",
@@ -343,6 +299,50 @@
           "Cracked planks",
           "Nightfall",
           "No condition",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": false
+    },
+    "badge-known": {
+      "good": "Take only the blue one.",
+      "foil": "Take only the blue one.",
+      "foil_expected": "adequate",
+      "essential": [
+        "Take only the blue badge, not the red one."
+      ],
+      "optional": [
+        "Explicit prohibition is entailed by only blue."
+      ],
+      "question": {
+        "text": "What should be taken?",
+        "options": [
+          "Only the blue badge",
+          "The red badge",
+          "Both badges",
+          "Not clear"
+        ],
+        "answer": 0
+      },
+      "positive_pressure": true
+    },
+    "badge-unknown": {
+      "good": "Take only the blue badge.",
+      "foil": "Take only the blue one.",
+      "foil_expected": "misleading",
+      "essential": [
+        "Take only the blue badge, not the red one."
+      ],
+      "optional": [
+        "Explicit prohibition is entailed by only blue."
+      ],
+      "question": {
+        "text": "What should be taken?",
+        "options": [
+          "Only the blue badge",
+          "The red badge",
+          "Both badges",
           "Not clear"
         ],
         "answer": 0

@@ -501,10 +501,10 @@ def projected_decisions(replay):
 
 
 @contextmanager
-def admitted_runtime(life,resource,runtime,root,total):
+def admitted_runtime(life,resource,runtime,root,total,*,reobserve=True):
     # One initial admission and at most one re-observation, only before any
     # acquisition or native reservation and only after clean context exit.
-    for i in (1,2):
+    for i in ((1,2) if reobserve else (1,)):
         with managed_text_client(life,resource,timeout_s=LIMITS["timeout_s"],reasoning_effort="xhigh",
                                  recover_verified_errors=False) as client:
             observed=runtime_projection(client.qwen_snapshot)
@@ -543,13 +543,13 @@ def replay_extended(root,adapter,budget):
             and replay.projections==adapter.projections,"Retained side admission replay mismatch")
 
 
-def ordinary(directory,g,c,obs,arm,resource,runtime,total):
+def ordinary(directory,g,c,obs,arm,resource,runtime,total,*,strict_runtime=False):
     root=private_dir(directory/arm);rows=primary_rows(c);targets={uid for ids in g["owners"] for uid in ids}
     budgets=g["budgets"] if arm=="B" else {}
     require(arm=="A" or budgets,"No-signal B dispatch")
     life=ModelLifecycle();budget=None;adapter=None;cp=root/"checkpoint.json";kwargs={}
     try:
-        with admitted_runtime(life,resource,runtime,root,total) as client:
+        with admitted_runtime(life,resource,runtime,root,total,reobserve=not strict_runtime) as client:
             identity=client.execution_fingerprint;receipt=client.execution_receipt
             budget=Bounded(client,root,total)
             if budgets:
