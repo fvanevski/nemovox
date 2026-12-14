@@ -689,7 +689,7 @@ def _completed_unit(ids, entries, state):
 
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
                                advisories, semantic, groups, narrative=None, narrative_receipt=None,
-                               practical=None, physical_budgets=None):
+                               practical=None, physical_budgets=None, qualify_pressure=False):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     if practical is not None:
         practical_context.validate_record(state,practical)
@@ -791,6 +791,10 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                                       enabled=semantic.comparison_use_interpretation)
             if preferred_schema(record["schema"]) != semantic.staged_selection:
                 raise ValueError("Native progress comparison policy mismatch")
+            expected_pressure=sorted(set(physical_budgets or {}).intersection(
+                mid for members in members_by_owner.values() for mid in members))
+            if payload.get("pressure_equivalence_targets")!=((expected_pressure or None) if qualify_pressure else None):
+                raise ValueError("Native progress pressure qualification scope mismatch")
             narrative_context.validate_projection(record["messages"], narrative, narrative_receipt)
             actual_order = [by_id[key] for key in record["schema"]["properties"]["decisions"]["required"]]
             if (any(expected_owners.get(owner) != members
@@ -1685,7 +1689,7 @@ def review_translated_utterances(
                                                reference_ids=reference_ids,
                                                advisories=advisories, semantic=semantic,
                                                narrative=narrative, narrative_receipt=narrative_receipt,
-                                               practical=practical,physical_budgets=budgets,
+                                               practical=practical,physical_budgets=budgets,qualify_pressure=qualify_pressure,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
