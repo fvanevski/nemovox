@@ -1254,7 +1254,8 @@ def review_translated_utterances(
                 or replace(semantic,proposal=None,comparison=None) != SemanticProcessingConfig()
                 or not isinstance(physical_display_budgets,dict) or not physical_display_budgets
                 or not set(physical_display_budgets)<=selected
-                or any(not pressure_conditioning.qualification_eligible(row)
+                or any(not pressure_conditioning.qualification_eligible(
+                           row,physical_display_budgets[connected_units.uid(row)])
                        for row in out if connected_units.uid(row) in physical_display_budgets)):
             raise ValueError("Incompatible scoped pressure qualification")
     if semantic.primary_pressure_conditioning or qualify_pressure:

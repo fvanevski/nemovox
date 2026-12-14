@@ -24,8 +24,16 @@ GUIDANCE=(" For targets with a physical_display_budget, prefer natural concise E
           "relationships or uncertainty to fit.")
 
 
-def qualification_eligible(row):
-    """Initial text-only ordinary singleton stratum, not all advanced combinations."""
+def qualification_eligible(row,budget=None):
+    """Initial text-only singleton stratum; a clamp may remove only display padding."""
+    if budget is not None:
+        source=connected_units.interval(row)
+        physical=budget.get("interval_s") if isinstance(budget,dict) else None
+        if (not isinstance(source,list) or not isinstance(physical,list) or len(physical)!=2
+                or not all(type(x) in (int,float) and math.isfinite(x) for x in [*source,*physical])
+                or round(physical[0]*100)>round(source[0]*100)
+                or round(physical[1]*100)<round(source[1]*100)):
+            return False
     return (connected_units.native(row) and not row.get("translation_unit_candidate")
             and not any(row.get(k) for k in ("source_lineage","source_caption_evidence",
                        "source_semantic_resolution","review_source_uncertainty",

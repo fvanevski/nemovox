@@ -75,7 +75,7 @@ def semantic_tie(row, decision, budget):
     """No preference based on tied deficiency, uncertainty or missing coverage."""
     uid=connected_units.uid(row)
     from nvidia_transcribe.pressure_conditioning import qualification_eligible
-    if (not qualification_eligible(row)
+    if (not qualification_eligible(row,budget)
         or (row.get("translation_unit") or {}).get("selection")!="independent"
         or (row.get("translation_unit") or {}).get("constituents")!=[connected_units.observation(row)]
         or row.get("translation_review_status")!="review_rejected_comparative_preserved_machine_translation"

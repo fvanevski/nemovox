@@ -23,6 +23,7 @@ from nvidia_transcribe import connected_units, presentation, pressure_conditioni
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
 from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.render_receipt import rendered_artifact_paths
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_projection import replay_comparisons
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
@@ -164,7 +165,7 @@ def capture_primary(contract,obs,directory):
     # Initial class is specifically the newly admitted measured clamp, not
     # an implicit promotion of the earlier ordinary M15 opt-in class.
     clamp_only=set(budgets)-set(capture.get("old_budgets",{}))
-    admitted_budgets={k:v for k,v in budgets.items() if k in clamp_only and pc.qualification_eligible(rows[k])}
+    admitted_budgets={k:v for k,v in budgets.items() if k in clamp_only and pc.qualification_eligible(rows[k],v)}
     pc.validate(contract["utterances"],admitted_budgets)
     return {"state":capture.get("state","early_bypass"),"capture":capture,
             "budgets":admitted_budgets,"stratum_excluded":sorted(set(budgets)-set(admitted_budgets)),
@@ -230,6 +231,27 @@ def natural_inputs(inventory,prior):
     return selected,rejected
 
 
+def historical_commitments(root,old):
+    root=Path(root)
+    require(root.name==old["job"],"Historical job identity")
+    meta=c1.read_owned(root,"output/subtitles.metadata.json")
+    require(c1.sha(meta)==old["metadata_sha256"],"Historical metadata identity")
+    raw=c1.read_owned(root,"output/translated.contract.json")
+    require(c1.sha(raw)==old["contract_sha256"],"Historical contract identity")
+    result={"metadata":c1.sha(meta),"contract":c1.sha(raw)}
+    if old["presentation_sha256"]:
+        obs=c1.read_owned(root,"output/presentation.observations.json")
+        require(c1.sha(obs)==old["presentation_sha256"],"Historical presentation identity")
+        result["presentation"]=c1.sha(obs)
+    physical=rendered_artifact_paths(root/"output",c1.parse_document(meta))
+    expected={"ass":"16400ad0784a30ef16a5cd064d59184291898f2aa74447869affa8a52c8cd3cc",
+              "srt":"99e4e0481294bc2fc09742ce92ceb955d07e20248c61f82032ca64bd700391e4"}
+    for fmt,sha in expected.items():
+        require(fmt in physical and sha_file(physical[fmt])==sha,"Historical physical identity")
+        result[fmt]=sha
+    return result
+
+
 def prepare(args):
     source=source_identity(args.root,args.commit)
     root=private_dir(args.output)
@@ -240,12 +262,17 @@ def prepare(args):
     # Corrected C1 preflight, once. Its independent diagnostic failure cannot
     # erase valid synthetic geometry; it remains unresolved, never a pass.
     old=c1.prior_projection(args.c1_archive)
+    historical=historical_commitments(args.historical,old)
     try:
         c1_result=c1.c1(Path(args.historical),old)
         c1_result["status"]="completed"
     except (ValueError,KeyError,TypeError,OSError) as exc:
         c1_result={"status":"failed","error_type":type(exc).__name__,
                    "error_sha256":c1.sha(str(exc).encode()),"inference_calls":0}
+        if str(exc)=="Physical subtitle text/timing/style mismatch":
+            c1_result["failure_invariant"]=str(exc)
+    require(historical_commitments(args.historical,old)==historical,"Historical input changed")
+    c1_result["historical_commitments"]=historical
     write_new(root/"c1-applicability.json",c1_result)
     require(sha_file(args.registry)==args.registry_sha256,"Registry identity")
     resource=load_model_resources(args.registry).resolve("translation_review",require_local_paths=True)
@@ -297,6 +324,7 @@ def prepare(args):
           "inventory_sha256":args.inventory_sha256,"inventory_copy_sha256":sha_file(root/"inventory.json"),
           "prior_exposure_sha256":digest(prior),"natural_rejections":rejected,
           "c1_sha256":sha_file(root/"c1-applicability.json"),
+          "historical":{"path":str(Path(args.historical).resolve()),"commitments":historical},
           "registry_sha256":args.registry_sha256,"runtime":runtime,"resource_binding":resource.fingerprint(),
           "limits":LIMITS,"screen":SCREEN,"renderer":asdict(cfg()),
           "native_controls_sha256":digest(asdict(native_cfg())),"groups":groups,
@@ -560,7 +588,8 @@ def physical_preference(directory,g,c,obs,b,bres):
     write_new(root/"selected-trial.json",trial)
     result={"status":"complete","rows":[row_projection(r) for r in trial["utterances"]],
             "physical":final,"interventions":interventions,"zero_extra_native_calls":True,
-            "final_render_directory":final_render,"cpu_render_wall_s":cpu_wall,"cpu_budget_ok":budget_ok,
+            "final_render_directory":final_render,"cpu_render_wall_s":bres["cpu_render_wall_s"]+cpu_wall,
+            "incremental_cpu_render_wall_s":cpu_wall,"cpu_budget_ok":budget_ok,
             "cost":bres["cost"],"ordinary_B_sha256":bres["selected_sha256"],
             "trial_sha256":sha_file(root/"selected-trial.json")}
     write_new(root/"result.json",result)
@@ -591,7 +620,9 @@ def preservation(root,plan,args):
             and sha_file(args.registry)==plan["registry_sha256"],"Plan/labels/registry changed")
     require(digest(prior_exposures(plan["prior_archive"]["b2r"]))==plan["prior_exposure_sha256"],
             "Prior exposure changed")
-    c1.prior_projection(plan["prior_archive"]["c1"])
+    old=c1.prior_projection(plan["prior_archive"]["c1"])
+    require(historical_commitments(plan["historical"]["path"],old)==plan["historical"]["commitments"],
+            "Historical input changed")
     for g in plan["groups"]:
         d=root/g["id"]
         for file,key in (("contract.json","contract_sha256"),("presentation.json","presentation_sha256"),
