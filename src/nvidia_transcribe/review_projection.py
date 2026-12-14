@@ -35,9 +35,21 @@ def replay_comparisons(contract, checkpoint):
     elif any("translation_review_smoothing" in r for r in rows):
         raise ValueError("Unexpected smoothing allocation")
     budgets = report.get("physical_display_budgets", {})
-    if semantic.get("primary_pressure_conditioning"):
-        from nvidia_transcribe.pressure_conditioning import validate
+    from nvidia_transcribe import adaptive_semantics as adaptive
+    automatic = report.get("adaptive_semantics") or {}
+    auto = automatic.get("mode") == "auto"
+    if auto and (automatic.get("policy") != adaptive.POLICY
+                 or not isinstance(automatic.get("batches"),dict)):
+        raise ValueError("Invalid automatic semantic report")
+    trial=report.get("pressure_qualification")
+    if trial is not None and (trial!="ordinary-pressure/v1" or semantic.get("primary_pressure_conditioning")
+                              or semantic.get("staged_selection") or not budgets):
+        raise ValueError("Invalid pressure qualification identity")
+    if semantic.get("primary_pressure_conditioning") or trial or (auto and budgets):
+        from nvidia_transcribe.pressure_conditioning import validate, qualification_eligible
         validate(rows,report.get("physical_display_budgets"))
+        if auto and any(not qualification_eligible(by_id[uid],budget) for uid,budget in budgets.items()):
+            raise ValueError("Invalid retained automatic pressure opportunity")
     elif "physical_display_budgets" in report:
         raise ValueError("Unexpected disabled physical display budgets")
     from nvidia_transcribe.caption_gap_advisory import validate_report
@@ -47,6 +59,7 @@ def replay_comparisons(contract, checkpoint):
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")
     bound = defaultdict(list)
+    checked_automatic = set()
     for batch_key, wrapped in records.items():
         record = wrapped["record"]
         if digest(record) != wrapped["sha256"] or record["base_sha256"] != batch_key:
@@ -67,6 +80,10 @@ def replay_comparisons(contract, checkpoint):
                         and item.get("supplement_request_sha256") == actual.get("translation_review_supplement_request_sha256")):
                     gap_bound.add(uid)
             if final_proposal:
+                if batch_key not in checked_automatic:
+                    from nvidia_transcribe.adaptive_semantics import validate_record as validate_adaptive
+                    validate_adaptive(rows,contract,report,record,batch_key)
+                    checked_automatic.add(batch_key)
                 initial=json.loads(record["requests"][proposal_ref]["messages"][-1]["content"])
                 expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in initial["target_utterances"] if r["utterance_id"] in budgets}
                 if initial.get("physical_display_budget")!=(expected or None):
@@ -97,9 +114,10 @@ def replay_comparisons(contract, checkpoint):
         if len(matches) != 1:
             raise ValueError("Missing or ambiguous final comparison binding")
         batch_key, record, ref = matches[0]
-        if semantic.get("comparison_context")=="practical" and batch_key not in checked_practical:
-            projection=practical_context.replay_plan(rows,record,report)
-            if projection is None:
+        auto_context = bool((record.get("adaptive_semantics") or {}).get("source_context"))
+        if (semantic.get("comparison_context")=="practical" or auto_context) and batch_key not in checked_practical:
+            projection=practical_context.replay_plan(rows,record,report,adaptive=auto_context)
+            if projection is None or (auto_context and digest(projection)!=record["adaptive_semantics"]["source_context"]):
                 raise ValueError("Missing practical comparison projection")
             practical_context.validate_record(record,projection,
                 require_completed=report.get("status")=="completed")
@@ -110,9 +128,14 @@ def replay_comparisons(contract, checkpoint):
                 or request.get("transport_error")):
             raise ValueError("Invalid referenced comparison request")
         payload = json.loads(request["messages"][-1]["content"])
+        if ("practical_context" in payload) != (semantic.get("comparison_context")=="practical" or auto_context):
+            raise ValueError("Unexpected or missing practical context exposure")
         if preferred_schema(request["schema"]) != semantic.get("staged_selection",False):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
+        expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
+        if payload.get("pressure_equivalence_targets") != (expected_pressure or None if trial else None):
+            raise ValueError("Comparison pressure qualification binding mismatch")
         active = record.get("narrative_catalog_sha256")
         if active != catalog_receipt:
             raise ValueError("Comparison narrative receipt mismatch")
@@ -212,7 +235,7 @@ def replay_comparisons(contract, checkpoint):
                if decision.get("selection_policy")=="preferred" else {}),
             **({"context_exposure":payload["practical_context"],
                 "initial_comparison_request_sha256":(record.get("practical_escalation") or {}).get("initial_refs",{}).get(owner)}
-               if semantic.get("comparison_context")=="practical" else {}),
+               if semantic.get("comparison_context")=="practical" or auto_context else {}),
             "native_diagnostics": request.get("diagnostics", {})}
     return {"schema": "nemovox-private-comparison-replay/v1",
             "decision_count": len(owners), "decisions": list(owners.values()),

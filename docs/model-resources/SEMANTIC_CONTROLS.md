@@ -184,3 +184,52 @@ B1's independent CPU challenger evidence was model-only; the source hypotheses a
 ### Returned but rejected visual terminal
 
 The visual provider retains a bounded allowlisted native terminal receipt when a physical response returns but fails visual application admission. A rejected receipt has schema nemovox-rejected-visual-terminal/v1, application_validity rejected, and accounting_status native_terminal_retained when the scalar native commitment/cost fields are present and valid; otherwise accounting_status unavailable with no claimed completion attempt. Unavailable is not zero cost. No raw response, reasoning, frame/image data, arbitrary diagnostics or credentials are copied. The receipt is stored in the existing failed acquisition record, checkpoint and output review summary. It is excluded from semantic comparison/refinement prompt accounting metadata. The failure remains acquisition_failed, no observation hash, no observation-cache admission, no downstream assertion of seen content, and no changed selection or evidence authority. Unknown native transport/ownership outcomes remain governed by the existing fail-closed/no-replay contract. Historical absent receipts cannot be manufactured by rerender, continuation or this correction; previously retained evidence remains unchanged. No inference, acquisition or UI control is added by this change. The existing ordinary CLI/Studio review-off, no-media, export and offline rerender paths remain unchanged.
+
+
+## #93 adaptive semantic integration candidate
+
+Ordinary CLI/Studio review evaluates application-owned opportunities (CLI
+`--adaptive-semantics auto|off`, Studio **Adaptive semantic assistance**).
+Explicit advanced semantic mechanisms take precedence; `off` suppresses only
+the new automatic semantic routing, not ordinary review, existing evidence
+acquisition, caption advisory, dwell or SRT wrapping. Same-language,
+non-native, review-off and offline routes remain unchanged.
+
+- Practical source exposure: if ordinary bilingual coverage actually omits
+  source rows and complete raw source fits the existing byte budget, use it
+  in the existing ordinary comparison alongside detailed local English.
+  When complete source cannot fit, a bounded raw projection must strictly
+  extend actual exposed source coverage and add an actual relevant source
+  reference from bound uncertainty or admitted cited discourse.
+  No preferred reducer substitution or optional expansion call.
+- Pressure: canonical primary preview, actual isolated dual-format single
+  event, source coverage, guarded clamp/padding, bounded existing nomination,
+  nonliteral balanced/expressive review. Supply soft guidance to the
+  existing proposal and contextual adequacy guidance to comparison.
+  Ordinary selection remains authoritative; no unconditional shortest
+  selection, semantic tie override, separate rewrite or hard length cap.
+- Interpretation: at most one initial packed batch (<=12 owners) nominated
+  by a current source-bound relational/entity question with a distinct
+  literal anchor in admitted source context. Existing advisory interpretation
+  is source-relative; conditional adjudication only for actual competing
+  readings with material uncertainty. Known returned application rejection
+  preserves ordinary review, while transport/identity/pending errors retain
+  the existing fail-closed boundary. No acoustic correction or forced
+  primary preservation. Explicit legacy modes retain their contracts.
+- Narrative/continuity: targeted direct-source context uses actual cited
+  relationships where an additional source reference is exposed. A supported
+  prior cited term recurring in the current literal source with different
+  provisional English nominates continuity assessment inside the existing
+  proposal/comparison, never forced name matching or global replacement.
+  Do not create whole-recording narrative catalogs or a rollback pass
+  automatically without evidence of incremental need or an admitted fallback.
+  The existing advanced stages are not silently enabled merely because another
+  mechanism is eligible. Reassess actual remaining long-range and eligible
+  rollback opportunity at C3 acceptance, without reviving failed global routes.
+
+Actual affected batch plans and automatic interpretation stages are retained
+in review progress and final review summary; ordinary no-op batch identities
+are unchanged. The historical C2/C2R/CSU negative screens remain negative;
+this candidate changes invocation and context composition, not the
+experimental acceptance results. Native quality benefit and release remain
+separate from deterministic integration and scoped operational acceptance.

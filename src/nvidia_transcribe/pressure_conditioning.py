@@ -24,7 +24,24 @@ GUIDANCE=(" For targets with a physical_display_budget, prefer natural concise E
           "relationships or uncertainty to fit.")
 
 
-def from_render(rows, render, cfg):
+def qualification_eligible(row,budget=None):
+    """Initial text-only singleton stratum; a clamp may remove only display padding."""
+    if budget is not None:
+        source=connected_units.interval(row)
+        physical=budget.get("interval_s") if isinstance(budget,dict) else None
+        if (not isinstance(source,list) or not isinstance(physical,list) or len(physical)!=2
+                or not all(type(x) in (int,float) and math.isfinite(x) for x in [*source,*physical])
+                or round(physical[0]*100)>round(source[0]*100)
+                or round(physical[1]*100)<round(source[1]*100)):
+            return False
+    return (connected_units.native(row) and not row.get("translation_unit_candidate")
+            and not any(row.get(k) for k in ("source_lineage","source_caption_evidence",
+                       "source_semantic_resolution","review_source_uncertainty",
+                       "semantic_context","source_quality_status","condensation_applied",
+                       "merged_into","fragment_suppressed","overlay_suppressed","suppressed_duplicate_of")))
+
+
+def from_render(rows, render, cfg, *, permit_next_clamp=False):
     """Only actual emitted lineage establishes the physical opportunity."""
     if not requested(cfg.schedule_aware_dwell) or render.get("no_renderable_dialogue"):
         return {}
@@ -48,7 +65,9 @@ def from_render(rows, render, cfg):
                or x.get("unit_occurrence_ids")!=[uid]
                or x.get("translation_unit_id")!=(row.get("translation_unit") or {}).get("unit_id")
                or x.get("display_interval") is None
-               or any(not c.startswith("high_reading_speed:") for c in x.get("conflicts",[]))
+               or any(not c.startswith("high_reading_speed:")
+                      and not (permit_next_clamp and c=="display_clamped_before_next_cue")
+                      for c in x.get("conflicts",[]))
                for x in own):
             continue
         interval=own[0]["display_interval"]
@@ -72,7 +91,7 @@ def from_render(rows, render, cfg):
         budget=min(cfg.max_chars*cfg.max_lines,math.floor(seconds*cfg.target_cps))
         if not 12<=budget<len(text):
             continue
-        result[uid]={"schema":"primary-physical-display-budget/v1","interval_s":interval,
+        result[uid]={"schema":"primary-physical-display-budget/v1","interval_s":list(interval),
                      "max_characters":budget,"primary_characters":len(text),
                      "target_cps":cfg.target_cps,"primary_sha256":digest(primary)}
         if len(result)>=MAX_TARGETS:
@@ -80,7 +99,7 @@ def from_render(rows, render, cfg):
     return result
 
 
-def preview(contract, rows, cfg, presentation=None):
+def preview(contract, rows, cfg, presentation=None, *, permit_next_clamp=False):
     if len(rows)>MAX_ROWS or not requested(cfg.schedule_aware_dwell):
         return {}
     if cfg.ass_layout=="auto" and presentation is None:
@@ -102,7 +121,7 @@ def preview(contract, rows, cfg, presentation=None):
             presentation_observations=presentation)
         if actual["presentation"].get("status")=="measurement_unavailable":
             return {}
-        return from_render(primary,actual,cfg)
+        return from_render(primary,actual,cfg,permit_next_clamp=True) if permit_next_clamp else from_render(primary,actual,cfg)
 
 
 def validate(rows,budgets):

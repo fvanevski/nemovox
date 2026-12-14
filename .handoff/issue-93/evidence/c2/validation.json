@@ -1,0 +1,148 @@
+{
+  "schema": "nemovox-c2/v1",
+  "repo": "fvanevski/nemovox",
+  "issue": 93,
+  "slice": "CONSOLIDATED_C1_PREFLIGHT_C2_QUALIFICATION",
+  "base": {
+    "commit": "86d2630d5ef33d274d8dd1451e18e20add1bbe6a",
+    "tree": "51a24ed356e8307044f72a3ce1a0e7ac24268499"
+  },
+  "candidate": {
+    "commit": "96f953e7f3d1184af5aab834b523d9f573be35ac",
+    "tree": "f05bd133c715f9ec79cb4f64ef2dd343bc309e2a",
+    "changed_blobs": {
+      ".handoff/issue-93/c1-c2-preparation.md": "4fcccc6439a17508582f59f8e49d31124366863a",
+      ".handoff/issue-93/c2-contract.md": "5c9b1cc11b6fbf964e0c7cc7bef181e97fb4cf8d",
+      ".handoff/issue-93/c2-fixtures.json": "89caa95e46332d90d7901ff81d1d625e66333ba7",
+      "scripts/qualify_pressure_applicability.py": "2cc52cb7a80073adfa8251f69448f860e301aab1",
+      "scripts/qualify_pressure_delivery.py": "7f6f79ea45191cce019237835ab756ab91747367",
+      "src/nvidia_transcribe/pressure_conditioning.py": "4a1380ad9fcf466f6ce2b3769957e7ae3a50d387",
+      "src/nvidia_transcribe/pressure_delivery.py": "ab1c2e5a4b525d91dc039c5a3c38e8fbd05db38e",
+      "src/nvidia_transcribe/review_execution.py": "ef5772912ba561f950fe6b417e2cb2e8b668b874",
+      "src/nvidia_transcribe/review_projection.py": "00f166ff378640f2dcf69102313f476a05012880",
+      "src/nvidia_transcribe/translation_review.py": "b087a40467f860609bbe668d0e5bf82bf4dbf22f",
+      "tests/test_pressure_applicability.py": "2fa72eb9b74c7c0b61c1ec2fd31714db70c35767",
+      "tests/test_pressure_delivery.py": "984a118d1dac93cb1eb67407d7a0619f0214a575",
+      "tests/test_pressure_delivery_qualification.py": "7e73b774f745bdcf07d4eec9ed9b62ee734c20ef",
+      "tests/test_recording_review.py": "b8afaafe71e9598fbc817653d7ce18a155041403"
+    },
+    "import_resolution": {
+      "resolved_to_detached_candidate": true,
+      "modules": {
+        "nvidia_transcribe": "src/nvidia_transcribe/__init__.py",
+        "nvidia_transcribe.pressure_conditioning": "src/nvidia_transcribe/pressure_conditioning.py",
+        "nvidia_transcribe.pressure_delivery": "src/nvidia_transcribe/pressure_delivery.py",
+        "nvidia_transcribe.review_execution": "src/nvidia_transcribe/review_execution.py",
+        "nvidia_transcribe.review_projection": "src/nvidia_transcribe/review_projection.py",
+        "nvidia_transcribe.translation_review": "src/nvidia_transcribe/translation_review.py",
+        "scripts.qualify_pressure_delivery": "scripts/qualify_pressure_delivery.py",
+        "scripts.qualify_pressure_applicability": "scripts/qualify_pressure_applicability.py"
+      }
+    }
+  },
+  "deterministic_cpu_validation": {
+    "compileall": {
+      "command": "python -m compileall -q src scripts tests",
+      "exit_code": 0
+    },
+    "pytest": {
+      "command": "python -m pytest -q tests/test_pressure_applicability.py tests/test_pressure_delivery.py tests/test_pressure_delivery_qualification.py tests/test_recording_review.py tests/test_translation_review.py tests/test_semantic_processing.py tests/test_adaptive_presentation.py tests/test_qualify_practical_review.py tests/test_subtitles.py -m 'not gpu'",
+      "exit_code": 0,
+      "passed": 344,
+      "failed": 0,
+      "warnings": 1,
+      "warning_summary": "PytestRemovedIn10Warning in anyio/pytest_plugin.py:14 (CallSpec2 -> CallSpec)"
+    },
+    "git_diff_check_all": {
+      "command": "git diff --check 86d2630d5ef33d274d8dd1451e18e20add1bbe6a HEAD",
+      "exit_code": 2,
+      "note": "Trailing whitespace solely in .handoff/issue-93/c2-contract.md:38"
+    },
+    "git_diff_check_code": {
+      "command": "git diff --check 86d2630d5ef33d274d8dd1451e18e20add1bbe6a HEAD -- src scripts tests",
+      "exit_code": 0
+    }
+  },
+  "prior_archives_and_inventory": {
+    "c1_archive_sha256": "f77d2d5652a583ef55bceead8743ceed686dfebbb01599105896ca0cff953f4c",
+    "c1_archive_bytes": 315929,
+    "b2r_archive_sha256": "67a78aec6d1223b97343de040d12fae1606060a82309fae92576a944d90dc2d3",
+    "b2r_archive_bytes": 860228,
+    "prior_exposures_count": 16,
+    "retained_jobs_scanned": 24,
+    "retained_inputs_admitted": 0,
+    "inventory_sha256": "19bd2271873e532e478b9d6608c5c8065e35d308ca90dc84ee664d24943d3f40",
+    "registry_sha256": "21cb005482b2d28fd894cc971e897c239d1a0a60b92b4fa6ae47803c01e50351"
+  },
+  "c1_preflight": {
+    "prepare_exit_code": 0,
+    "c1_status": "completed",
+    "c1_inference_calls": 0,
+    "c1_preview_state": "rendered",
+    "c1_canonical_budget_count": 0,
+    "c1_new_clamp_only_owner_count": 5,
+    "c1_canonical_reasons": {
+      "conflict:display_clamped_before_next_cue,placement_active_picture_used": 23,
+      "conflict:placement_active_picture_used": 20,
+      "not_material_pressure": 137,
+      "conflict:placement_active_picture_used,sequential_display_overlap": 8,
+      "connected_candidate": 168,
+      "conflict:display_clamped_before_next_cue": 20,
+      "conflict:display_clamped_before_next_cue,placement_active_picture_used,sequential_display_overlap,simultaneous_display_pressure": 1,
+      "not_single_event_each_format": 3
+    },
+    "c1_clamp_only_hypothesis_reasons": {
+      "conflict:placement_active_picture_used": 43,
+      "not_material_pressure": 152,
+      "conflict:placement_active_picture_used,sequential_display_overlap": 8,
+      "connected_candidate": 168,
+      "eligible": 5,
+      "conflict:placement_active_picture_used,sequential_display_overlap,simultaneous_display_pressure": 1,
+      "not_single_event_each_format": 3
+    },
+    "ready_for_inference": true,
+    "eligible_synthetic_groups": 9,
+    "protected_bypass_groups": 2,
+    "plan_sha256": "12c4f922390e46bb5e1aaa84367a2f8ea293184af6006f006acdefe967539cd9",
+    "source_packet_sha256": "a06087f8ab8a88fc90140f3e1ec9d64a0ddd29ee55930cc400018f8a5fb65a73",
+    "source_labels_sha256": "39bccaa13f51164edfd7a87b8a39fce217cb879daafbeb4f70f39cf2b2ce5683"
+  },
+  "native_execution_and_lifecycle": {
+    "gpu_model": "NVIDIA GeForce RTX 5090",
+    "gpu_vram_total_mib": 32607,
+    "gpu_vram_free_before_mib": 28993,
+    "gpu_vram_free_after_mib": 28994,
+    "frozen_runtime_identity": "48e41ab10114527dc2193915b9e005e1ac41dcf32b1efa677b0632682e456a2f",
+    "frozen_resource_binding": "1a890d710f0256989f15302e439f50b70c21ff736dbedab692301952a650a0c6",
+    "run_exit_code": 1,
+    "run_status": "incomplete",
+    "stop_boundary": "ja-condition/A before native acquisition (lifecycle.json empty)",
+    "stop_error": "ValueError: Frozen campaign runtime drift (scripts/qualify_practical_review.py:166 require_campaign_runtime)",
+    "post_stop_runtime_recheck": "Qwen4Snapshot.observe matched frozen plan runtime identity exactly (no persistent drift observed)",
+    "completed_paired_groups": [
+      "zh-lock"
+    ],
+    "completed_unpaired_arms": [
+      "ja-condition/B"
+    ],
+    "physical_requests": 6,
+    "settled_requests": 6,
+    "unknown_work_attempts": 0,
+    "native_failures": 0,
+    "owned_sessions_released_and_gpu_restored": 3,
+    "rerun_attempted": false
+  },
+  "blind_grading_and_scoring": {
+    "score_exit_code": 0,
+    "blind_sha256": "35107d152a1c7c2b7d4906c093bda80fa262a7d45fa993bbb688af84aafacd27",
+    "grades_sha256": "652f989a8131fbe29b7ecf9b593aa058389c6e6e5adcac90ae5ba56b8066c9b2",
+    "run_summary_sha256": "366a83995c34a46e4b5896f7966b7e59bc87fdeb9a894f596dca79220b3c65bf",
+    "graded_groups": [
+      "zh-lock"
+    ],
+    "required_pairs_complete": false,
+    "screen_pass": false,
+    "qualified_route": null
+  },
+  "overall_disposition": "PARTIAL"
+}

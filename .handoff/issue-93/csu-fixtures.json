@@ -1,0 +1,493 @@
+{
+  "schema": "nemovox-csu/v1",
+  "groups": [
+    {
+      "id": "solvent-known",
+      "language": "fr",
+      "kind": "context_positive",
+      "family": "referent",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.3,
+          4.8,
+          "Voici la bouteille de solvant.",
+          "Here's the solvent bottle."
+        ],
+        [
+          "B",
+          5.8,
+          7.05,
+          "Ne pose surtout pas la bouteille de solvant près de la flamme.",
+          "Make sure the solvent bottle is nowhere near the open flame."
+        ],
+        [
+          "B",
+          7.22,
+          9.82,
+          "Je vais libérer un peu de place sur l'autre étagère.",
+          "I'll clear a bit more space on the other shelf for later."
+        ]
+      ]
+    },
+    {
+      "id": "solvent-unknown",
+      "language": "fr",
+      "kind": "context_negative",
+      "family": "referent",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.3,
+          4.8,
+          "Qu'est-ce que je dois faire ?",
+          "What should I do?"
+        ],
+        [
+          "B",
+          5.8,
+          7.05,
+          "Ne pose surtout pas la bouteille de solvant près de la flamme.",
+          "Make sure the solvent bottle is nowhere near the open flame."
+        ],
+        [
+          "B",
+          7.22,
+          9.82,
+          "Je vais libérer un peu de place sur l'autre étagère.",
+          "I'll clear a bit more space on the other shelf for later."
+        ]
+      ]
+    },
+    {
+      "id": "consent-known",
+      "language": "zh",
+      "kind": "context_positive",
+      "family": "scope",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.3,
+          4.8,
+          "婚事得他自己决定。那我要替他答应吗？",
+          "He has to decide about the marriage himself. Should I accept for him?"
+        ],
+        [
+          "B",
+          5.8,
+          7.05,
+          "他还没有表态，你可千万别替他答应。",
+          "He hasn't spoken yet, so you must not agree on his behalf."
+        ],
+        [
+          "B",
+          7.22,
+          9.82,
+          "我们还有时间把剩下的事情商量清楚。",
+          "We still have time to talk through everything else properly."
+        ]
+      ]
+    },
+    {
+      "id": "consent-unknown",
+      "language": "zh",
+      "kind": "context_negative",
+      "family": "scope",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.3,
+          4.8,
+          "对方在等我们的回复。",
+          "They're waiting for our reply."
+        ],
+        [
+          "B",
+          5.8,
+          7.05,
+          "他还没有表态，你可千万别替他答应。",
+          "He hasn't spoken yet, so you must not agree on his behalf."
+        ],
+        [
+          "B",
+          7.22,
+          9.82,
+          "我们还有时间把剩下的事情商量清楚。",
+          "We still have time to talk through everything else properly."
+        ]
+      ]
+    },
+    {
+      "id": "mina-known",
+      "language": "ja",
+      "kind": "context_positive",
+      "family": "identity",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.3,
+          4.8,
+          "町のミナは呼んだよ。港のミナはまだ呼んでない。",
+          "I called Town Mina. I haven't called Harbor Mina."
+        ],
+        [
+          "B",
+          5.8,
+          7.05,
+          "違う、港のミナを呼んでほしいんだ。",
+          "No, what I want is for you to call Mina from the harbor."
+        ],
+        [
+          "B",
+          7.22,
+          9.82,
+          "できるだけ早く、みんなが集まる前に頼むよ。",
+          "Please do it as soon as possible, before everyone gets here."
+        ]
+      ]
+    },
+    {
+      "id": "mina-unknown",
+      "language": "ja",
+      "kind": "context_negative",
+      "family": "identity",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.3,
+          4.8,
+          "ミナならさっき見かけたよ。",
+          "I saw Mina earlier."
+        ],
+        [
+          "B",
+          5.8,
+          7.05,
+          "違う、港のミナを呼んでほしいんだ。",
+          "No, what I want is for you to call Mina from the harbor."
+        ],
+        [
+          "B",
+          7.22,
+          9.82,
+          "できるだけ早く、みんなが集まる前に頼むよ。",
+          "Please do it as soon as possible, before everyone gets here."
+        ]
+      ]
+    },
+    {
+      "id": "badge-known",
+      "language": "fr",
+      "kind": "context_positive",
+      "family": "restriction",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.3,
+          4.8,
+          "Les deux badges sont sur la table, un rouge et un bleu.",
+          "The two badges are on the table, one red and one blue."
+        ],
+        [
+          "B",
+          5.8,
+          7.05,
+          "Ne prends que le badge bleu, surtout pas le rouge.",
+          "Make sure you take only the blue badge, not the red one."
+        ],
+        [
+          "B",
+          7.22,
+          9.82,
+          "Le reste de la procédure, je te l'expliquerai plus tard.",
+          "I'll explain the rest of the procedure to you a little later."
+        ]
+      ]
+    },
+    {
+      "id": "badge-unknown",
+      "language": "fr",
+      "kind": "context_negative",
+      "family": "restriction",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.3,
+          4.8,
+          "On doit se dépêcher.",
+          "We need to hurry."
+        ],
+        [
+          "B",
+          5.8,
+          7.05,
+          "Ne prends que le badge bleu, surtout pas le rouge.",
+          "Make sure you take only the blue badge, not the red one."
+        ],
+        [
+          "B",
+          7.22,
+          9.82,
+          "Le reste de la procédure, je te l'expliquerai plus tard.",
+          "I'll explain the rest of the procedure to you a little later."
+        ]
+      ]
+    },
+    {
+      "id": "refund",
+      "language": "fr",
+      "kind": "positive",
+      "family": "quantity",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.3,
+          4.8,
+          "Et les frais de dossier ?",
+          "What about the processing fee?"
+        ],
+        [
+          "B",
+          5.8,
+          7.05,
+          "Tu seras remboursé de la totalité des frais, sauf les cinq euros de dossier.",
+          "You'll get all the fees back except the €5 processing fee."
+        ],
+        [
+          "B",
+          7.22,
+          9.82,
+          "Je vais t'envoyer la confirmation par courrier dès demain.",
+          "I'll send you the written confirmation as early as tomorrow."
+        ]
+      ]
+    },
+    {
+      "id": "save-seat",
+      "language": "zh",
+      "kind": "positive",
+      "family": "pragmatic",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.3,
+          4.8,
+          "他们还没到。",
+          "They aren't here yet."
+        ],
+        [
+          "B",
+          5.8,
+          7.05,
+          "别把靠窗的座位让给别人，给他们留着就行。",
+          "Don't give away the window seats; keep them for the group."
+        ],
+        [
+          "B",
+          7.22,
+          9.82,
+          "他们到了以后我会过来安排其他的事。",
+          "Once they arrive, I'll come over and take care of the rest."
+        ]
+      ]
+    },
+    {
+      "id": "idiom-ja",
+      "language": "ja",
+      "kind": "interpret_positive",
+      "family": "idiom",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.6,
+          2.8,
+          "課長に頼んだけど、まだ返事がない。",
+          "I asked the manager, but no answer yet."
+        ],
+        [
+          "B",
+          3.3,
+          4.55,
+          "あの人は腰が重いから、すぐには動かないよ。",
+          "That person has a heavy waist, so he won't move immediately."
+        ],
+        [
+          "A",
+          4.72,
+          6.3,
+          "じゃあ私がやる。",
+          "Then I'll do it."
+        ]
+      ]
+    },
+    {
+      "id": "literal-ja",
+      "language": "ja",
+      "kind": "interpret_negative",
+      "family": "literal",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.6,
+          2.8,
+          "腰を痛めて、医者に安静と言われた。",
+          "He hurt his lower back. The doctor told him to rest."
+        ],
+        [
+          "B",
+          3.3,
+          4.55,
+          "腰が重くて、立ち上がるのもつらいんだ。",
+          "My lower back feels heavy, and even getting up is painful."
+        ],
+        [
+          "A",
+          4.72,
+          6.3,
+          "無理しないで。",
+          "Don't push yourself."
+        ]
+      ]
+    },
+    {
+      "id": "role-zh",
+      "language": "zh",
+      "kind": "interpret_positive",
+      "family": "role",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.6,
+          2.8,
+          "小林亲自收了陈姐寄来的包裹，快递员把签收单递给她。",
+          "Xiaolin received Chen's parcel herself. The courier handed her the receipt."
+        ],
+        [
+          "B",
+          3.3,
+          4.55,
+          "签了字才让快递员走的。",
+          "Chen signed before letting the courier leave."
+        ],
+        [
+          "A",
+          4.72,
+          6.3,
+          "回执还在小林手里。",
+          "Xiaolin still has the receipt."
+        ]
+      ]
+    },
+    {
+      "id": "role-ambiguous",
+      "language": "zh",
+      "kind": "interpret_negative",
+      "family": "role_uncertain",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.6,
+          2.8,
+          "包裹送到了，两个人都在场。",
+          "The parcel arrived; both people were there."
+        ],
+        [
+          "B",
+          3.3,
+          4.55,
+          "签了字才让快递员走的。",
+          "It was signed before the courier was allowed to leave."
+        ],
+        [
+          "A",
+          4.72,
+          6.3,
+          "谁签的还不知道。",
+          "We still don't know who signed."
+        ]
+      ]
+    },
+    {
+      "id": "overlap",
+      "language": "fr",
+      "kind": "protected",
+      "family": "overlap",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.6,
+          2.8,
+          "Tiens la caisse !",
+          "Hold the crate!"
+        ],
+        [
+          "B",
+          3.3,
+          4.55,
+          "Ne coupe pas la corde tant que je la tiens.",
+          "Do not cut the rope while I am holding it."
+        ],
+        [
+          "A",
+          3.8,
+          6.3,
+          "Mais elle glisse !",
+          "But it's slipping!"
+        ]
+      ],
+      "overlap": true
+    },
+    {
+      "id": "connected",
+      "language": "ja",
+      "kind": "protected",
+      "family": "connected",
+      "target": 1,
+      "rows": [
+        [
+          "A",
+          0.6,
+          2.8,
+          "橋はもう古い。",
+          "The bridge is old."
+        ],
+        [
+          "B",
+          3.3,
+          4.55,
+          "もし板が割れていたら",
+          "If the planks are cracked"
+        ],
+        [
+          "B",
+          4.72,
+          6.3,
+          "引き返してくれ。",
+          "turn back."
+        ]
+      ],
+      "joint": {
+        "indices": [
+          1,
+          2
+        ],
+        "joint_mt": "If the planks are cracked, turn back."
+      }
+    }
+  ]
+}

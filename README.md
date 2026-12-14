@@ -234,3 +234,15 @@ default-off.
   speed or general semantic superiority. Disable it to return to ordinary
   review. No default activation, new automatic acquisition, or material
   semantic risk waiver is implied.
+
+
+### Adaptive semantic assistance (#93 candidate)
+
+Ordinary native bilingual review can use application-managed semantic
+opportunities without an advanced JSON file. Use
+`--adaptive-semantics off` for the ordinary baseline, or select **Ordinary
+baseline** in Studio. Explicit advanced semantic controls take precedence.
+See [canonical semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md)
+for the measured pressure, source-context and bounded interpretation rules,
+protected authority and remaining limitations. This is an integration
+candidate, not a claim of universal quality or deployed superiority.

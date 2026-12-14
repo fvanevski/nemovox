@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from nvidia_transcribe.adaptive_admission import requested
+from nvidia_transcribe import adaptive_semantics as adaptive
 from nvidia_transcribe.model_resources import ModelResource
 from nvidia_transcribe.moss_recording import is_moss_contract, process_moss_media, validate_moss_contract
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
@@ -55,8 +56,11 @@ class SubtitlePipelineConfig:
     review_evidence: str = "auto"
     visual_max_frames: int = 6
     visual_thinking_budget: int = 1024
+    adaptive_semantics: str = "auto"
 
     def __post_init__(self):
+        if self.adaptive_semantics not in ("auto","off"):
+            raise ValueError("Unsupported adaptive semantic mode")
         if self.translation_review is None:
             object.__setattr__(self, "translation_review", TranslationReviewConfig(
                 profile="balanced" if self.translation.backend == "specialist" else "off"))
@@ -541,6 +545,9 @@ def generate_subtitles(
                 and cfg.translation_review.max_evidence_requests_per_batch > 0
                 and cfg.translation_review.wire_protocol == "ninfer_messages" and lifecycle is not None
                 and lifecycle_resources and "translation_review" in lifecycle_resources and text_client is None)
+            auto_semantics = (cfg.adaptive_semantics == "auto"
+                and (native_source or retained_canonical)
+                and adaptive.ordinary(cfg.translation_review,translated_utts))
             pressure_budgets=None
             if cfg.translation_review.semantic_processing.primary_pressure_conditioning:
                 from nvidia_transcribe.pressure_conditioning import preview
@@ -549,6 +556,11 @@ def generate_subtitles(
                 pressure_budgets=preview(refined_contract,translated_utts,cfg.subtitles,
                     load_presentation(contract.get("source") or {},
                         acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence))
+            elif auto_semantics and adaptive.pressure_allowed(
+                    cfg.translation_review,cfg.subtitles,cfg.formats):
+                pressure_budgets=adaptive.pressure_budgets(refined_contract,translated_utts,cfg.subtitles,
+                    load_presentation(contract.get("source") or {},
+                        acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence)) or None
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
             with _review_stage() as stage_client:
                 evidence_provider = None
@@ -566,11 +578,16 @@ def generate_subtitles(
                     glossary=gl, text_client=stage_client,
                     checkpoint_path=out_dir / "translation-review.checkpoint.json",
                     resume=cfg.resume_translation_review,
+                    **({"adaptive_semantics":True} if auto_semantics else {}),
                     **({"physical_display_budgets":pressure_budgets} if pressure_budgets is not None else {}),
                     **({"recording_media_sha256": contract["source"]["content_sha256"]}
                        if cfg.translation_review.semantic_processing.narrative_context != "off" else {}),
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
                 )
+            if not auto_semantics:
+                review_summary["adaptive_semantics"] = {"policy":adaptive.POLICY,
+                    "mode":"off" if cfg.adaptive_semantics=="off" else "inapplicable_or_advanced_override",
+                    "batches":{}}
             if presentation_observations is not None and evidence_provider is not None:
                 merged=merge_frame_observations(presentation_observations,
                     review_summary.get("supplementary_evidence",[]),contract.get("source") or {})

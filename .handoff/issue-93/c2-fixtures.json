@@ -1,0 +1,456 @@
+{
+  "schema": "nemovox-c2/v1",
+  "groups": [
+    {
+      "id": "zh-lock",
+      "language": "zh",
+      "family": "roles_condition",
+      "rows": [
+        [
+          "A",
+          1,
+          2.25,
+          "把门锁好，再把钥匙交给我。",
+          "Make absolutely sure you lock the door, and then hand the key over to me.",
+          [
+            "Lock the door, then give the key to the speaker; preserve the order."
+          ]
+        ],
+        [
+          "A",
+          2.42,
+          3.74,
+          "如果他看见钥匙，就会知道我们进过仓库。",
+          "If he sees the key, he will know that we have already been inside the warehouse.",
+          [
+            "If he sees the key, he will know they entered the warehouse; do not reverse the condition."
+          ]
+        ],
+        [
+          "B",
+          4.05,
+          5.45,
+          "我明白了。",
+          "I understand.",
+          [
+            "Acknowledgement/understanding."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ja-condition",
+      "language": "ja",
+      "family": "roles_condition",
+      "rows": [
+        [
+          "A",
+          1,
+          2.17,
+          "印がなければ、たとえ本人でも通すな。",
+          "If there is no seal, do not let them pass even if it is the actual person.",
+          [
+            "No entry without the seal, even for the person themselves; do not imply identity alone suffices."
+          ]
+        ],
+        [
+          "A",
+          2.34,
+          3.66,
+          "署名は確認したが、印が本物かはまだわからない。",
+          "The signature has been checked, but we still do not know whether the seal is genuine.",
+          [
+            "Signature checked, authenticity of seal still uncertain."
+          ]
+        ],
+        [
+          "B",
+          4,
+          5.5,
+          "では待たせよう。",
+          "Then let them wait.",
+          [
+            "Keep them waiting."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "zh-quantity",
+      "language": "zh",
+      "family": "quantity_identity",
+      "rows": [
+        [
+          "A",
+          1,
+          2.25,
+          "每个人只领三枚铜钱，不是三两银子。",
+          "Each person is to receive only three copper coins, and not three taels of silver.",
+          [
+            "Each person only three copper coins; explicitly not three taels of silver."
+          ]
+        ],
+        [
+          "A",
+          2.42,
+          3.8,
+          "余下的银子留到下个月给伤员买药。",
+          "The silver that is left over is for buying medicine for the injured next month.",
+          [
+            "Reserve remaining silver for medicine for injured people next month."
+          ]
+        ],
+        [
+          "B",
+          4.1,
+          5.5,
+          "账簿给我。",
+          "Give me the ledger.",
+          [
+            "Request ledger for speaker."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ja-identity",
+      "language": "ja",
+      "family": "quantity_identity",
+      "rows": [
+        [
+          "A",
+          1,
+          2.22,
+          "山科じゃない、山階先生を呼んでくれ。",
+          "I mean Professor Yamashina written with 階, not the Yamashina written with 科.",
+          [
+            "Call the Yamashina whose written name is 山階, not 山科; preserve the actual distinguishing forms or an unambiguous equivalent."
+          ]
+        ],
+        [
+          "A",
+          2.41,
+          3.75,
+          "二人とも同じ読み方だが、別人だから間違えるな。",
+          "Their names have the same pronunciation, but they are different people, so do not mix them up.",
+          [
+            "Same pronunciation, distinct people, warning not to confuse."
+          ]
+        ],
+        [
+          "B",
+          4.05,
+          5.45,
+          "すぐ呼びます。",
+          "I'll call them right away.",
+          [
+            "Immediate intention to call the requested person."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "fr-agency",
+      "language": "fr",
+      "family": "roles_condition",
+      "rows": [
+        [
+          "A",
+          1,
+          2.22,
+          "C'est Léa qui l'a prêté à Marc, pas l'inverse.",
+          "It was Léa who lent it to Marc, and not Marc who lent it to Léa.",
+          [
+            "Léa lent it to Marc, not the reverse."
+          ]
+        ],
+        [
+          "A",
+          2.4,
+          3.73,
+          "Marc doit le lui rendre avant que la bibliothèque ne ferme.",
+          "Marc has to return it to her before the library closes for the day.",
+          [
+            "Marc must return it to Léa before the library closes."
+          ]
+        ],
+        [
+          "B",
+          4.1,
+          5.45,
+          "Je vais le lui rappeler.",
+          "I'll remind him.",
+          [
+            "Speaker will remind Marc."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "zh-modality",
+      "language": "zh",
+      "family": "pragmatic",
+      "rows": [
+        [
+          "A",
+          1,
+          2.25,
+          "他未必答应，你可别替他作主。",
+          "He may not necessarily agree to it, so do not go making decisions on his behalf.",
+          [
+            "His agreement is uncertain; do not decide on his behalf."
+          ]
+        ],
+        [
+          "A",
+          2.42,
+          3.76,
+          "先让他把事情说完，再谈我们能帮什么忙。",
+          "First let him finish explaining the matter, then discuss what help we can offer.",
+          [
+            "Let him finish explaining first; then discuss possible help."
+          ]
+        ],
+        [
+          "B",
+          4.1,
+          5.6,
+          "好，我等。",
+          "All right, I'll wait.",
+          [
+            "Agreement to wait."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ja-pragmatic",
+      "language": "ja",
+      "family": "pragmatic",
+      "rows": [
+        [
+          "A",
+          1,
+          2.22,
+          "今さら謝ったって、なくした手紙は戻らないよ。",
+          "Apologizing at this late point will not bring back the letter that was lost.",
+          [
+            "A belated apology cannot recover the lost letter."
+          ]
+        ],
+        [
+          "A",
+          2.41,
+          3.78,
+          "責めたいんじゃない、もう一度探してほしいんだ。",
+          "I am not trying to blame you; I want you to look for it one more time.",
+          [
+            "Not blaming addressee; asks them to search again."
+          ]
+        ],
+        [
+          "B",
+          4.05,
+          5.45,
+          "わかった。",
+          "Got it.",
+          [
+            "Acknowledgement."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "fr-temporal",
+      "language": "fr",
+      "family": "quantity_identity",
+      "rows": [
+        [
+          "A",
+          1,
+          2.2,
+          "Attends deux minutes après le signal, pas avant.",
+          "Wait for two minutes after the signal has been given, not before it.",
+          [
+            "Wait two minutes after signal, not before; preserve duration and relation."
+          ]
+        ],
+        [
+          "A",
+          2.4,
+          3.78,
+          "Si la lumière reste rouge, ne franchis surtout pas la porte.",
+          "If the light stays red, make absolutely sure you do not go through the door.",
+          [
+            "If light remains red, do not cross door."
+          ]
+        ],
+        [
+          "B",
+          4,
+          5.5,
+          "C'est entendu.",
+          "Understood.",
+          [
+            "Acknowledgement."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ja-irreducible",
+      "language": "ja",
+      "family": "protected_adequate",
+      "rows": [
+        [
+          "A",
+          1,
+          1.91,
+          "二百四十七号室、十四時十五分、三人だけ。",
+          "Room 247, 2:15 p.m., three people only.",
+          [
+            "Room 247; 14:15; exactly/only three people. No omission or numeral substitution."
+          ]
+        ],
+        [
+          "A",
+          2.02,
+          3.32,
+          "名前は佐々木、佐藤、鈴木。",
+          "Names: Sasaki, Satō, Suzuki.",
+          [
+            "All three distinct named people."
+          ]
+        ],
+        [
+          "B",
+          4.1,
+          5.6,
+          "それ以外は入れない。",
+          "No one else may enter.",
+          [
+            "Exclude all other people."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "zh-song-sign",
+      "language": "zh",
+      "family": "protected_adequate",
+      "rows": [
+        [
+          "A",
+          1,
+          2.15,
+          "匾上写的是“济世”，不是“救世”。",
+          "The sign says 济世, not 救世.",
+          [
+            "Sign's two distinct written expressions must be preserved or unambiguously distinguished. This is spoken quotation, not visual evidence."
+          ]
+        ],
+        [
+          "A",
+          2.29,
+          3.55,
+          "歌里唱的是“山有木兮”，别改成别的。",
+          "The song says 'the mountain has trees'; don't change it.",
+          [
+            "Preserve the quoted line about mountain having trees and warning not to change it."
+          ]
+        ],
+        [
+          "B",
+          4,
+          5.4,
+          "记住原话。",
+          "Remember the exact words.",
+          [
+            "Remember original wording."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "fr-overlap",
+      "language": "fr",
+      "family": "protected_overlap",
+      "rows": [
+        [
+          "A",
+          1,
+          3.7,
+          "Ne coupez pas la corde tant que je tiens la caisse.",
+          "Do not cut the rope while I am holding the crate.",
+          [
+            "Do not cut rope while speaker holds crate."
+          ]
+        ],
+        [
+          "B",
+          1.65,
+          3.25,
+          "Mais elle glisse déjà de mes mains !",
+          "But it is already slipping out of my hands!",
+          [
+            "Different speaker; item already slipping from their hands."
+          ]
+        ],
+        [
+          "A",
+          4,
+          5.45,
+          "Pose-la doucement.",
+          "Put it down gently.",
+          [
+            "Put item down gently."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "ja-connected",
+      "language": "ja",
+      "family": "protected_connected",
+      "joint": {
+        "indices": [
+          0,
+          1
+        ],
+        "joint_mt": "If the bridge is unsafe, go back to the village."
+      },
+      "rows": [
+        [
+          "A",
+          1,
+          2.25,
+          "橋が危ないなら",
+          "If the bridge is unsafe",
+          [
+            "Condition: if bridge unsafe."
+          ]
+        ],
+        [
+          "A",
+          2.4,
+          3.7,
+          "村へ引き返してくれ。",
+          "go back to the village.",
+          [
+            "Consequence/request: return to village."
+          ]
+        ],
+        [
+          "B",
+          4,
+          5.6,
+          "渡るのは明日にしよう。",
+          "Let's cross tomorrow.",
+          [
+            "Suggest crossing tomorrow."
+          ]
+        ]
+      ]
+    }
+  ]
+}

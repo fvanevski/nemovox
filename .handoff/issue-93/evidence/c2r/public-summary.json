@@ -1,0 +1,58 @@
+{
+  "schema": "nemovox-c2r/v1",
+  "source": "d42668f49e6b8bf98a6dfb2350fb5a4e6d360156",
+  "run_status": "complete",
+  "ledger": {
+    "physical": 37,
+    "work_tokens": 153723,
+    "native_wall_s": 138.41895409399876,
+    "elapsed_s": 693.420680272,
+    "settled": 37,
+    "stopped": false,
+    "unknown_work_attempts": 0,
+    "native_failures": 0,
+    "cost_scope": "known_positive_terminal_work_and_available_failed_native_wall"
+  },
+  "eligible_synthetic_groups": 7,
+  "natural_families": 0,
+  "screen": {
+    "screen_pass": false,
+    "qualified_route": null,
+    "arms": {
+      "B": {
+        "eligible": false,
+        "gains": 0,
+        "synthetic_gain_groups": 0,
+        "cost": {
+          "physical": 23,
+          "work_tokens": 100085,
+          "native_wall_s": 90.70278380699892
+        },
+        "new_material_defects": 1,
+        "physical_regressions": 4
+      },
+      "C": {
+        "eligible": false,
+        "gains": 0,
+        "synthetic_gain_groups": 0,
+        "cost": {
+          "physical": 23,
+          "work_tokens": 100085,
+          "native_wall_s": 90.70278380699892
+        },
+        "new_material_defects": 1,
+        "physical_regressions": 2
+      }
+    },
+    "C_incremental_gains": 1,
+    "compact_incremental_A_relative_gains": 0,
+    "B_diagnostic_only": true,
+    "source_truth_accepted": false
+  },
+  "private_attachment": {
+    "bytes": 444212,
+    "sha256": "3ca094aed352b10ee8a5b2bd829b73d481d1e3806326d1b2444157468584ffe3",
+    "manifest_sha256": "058fe7b509a18ef78037d0c084e1ac77ce21cb0975fbb8155cb1d9dfd39182df",
+    "regular_members": 319
+  }
+}

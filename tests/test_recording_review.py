@@ -2954,3 +2954,115 @@ def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
     final=json.loads((outdir/"translated.contract.json").read_text())
     assert final["utterances"][0]["machine_translated_text"]==primary
     assert final["utterances"][0]["translated_text"]==primary
+
+
+def test_scoped_ordinary_pressure_comparison_and_resume(tmp_path):
+    from nvidia_transcribe import pressure_conditioning as pc, review_projection
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    rows=[row(0,"必须在桥关闭之前离开。","It is absolutely necessary to leave before the bridge closes.",
+              start=1.0,end=3.1)]
+    contract={"source_language":"zh","target_language":"en","source":{"duration_s":3.1},"utterances":rows}
+    budgets=pc.preview(contract,rows,SubtitleConfig(ass_layout="standard",schedule_aware_dwell=True,
+                                                   min_display_s=.6,max_display_s=2.1))
+    uid=rows[0]["id"]
+    assert set(budgets)=={uid}
+    review_cfg=config(max_evidence_requests_per_batch=0)
+    candidate="Leave before the bridge closes."
+    finding={"criterion":"complete_material_meaning","dimension":"meaning","materiality":"consequential",
+             "source_basis":"Leaving before closure is required.","original":"supported","proposal":"supported"}
+    def propose(target,payload):
+        assert payload["physical_display_budget"]==budgets
+        return {"corrected_text":candidate}
+    def compare(payload,kw):
+        assert payload["pressure_equivalence_targets"]==[uid]
+        return reply({"decisions":{c["key"]:{"findings":[finding],"reason":"Both preserve the required relation."}
+                                  for c in owned_blocks(payload)}})
+    cp=tmp_path/"pressure-trial.json";client=Model(propose,compare)
+    out,report=run(rows,client,cfg=review_cfg,checkpoint_path=cp,qualify_pressure=True,
+                   physical_display_budgets=budgets)
+    assert len(client.calls)==2 and report["status"]=="completed"
+    assert report["pressure_qualification"]=="ordinary-pressure/v1"
+    assert report["semantic_processing"].get("staged_selection",False) is False
+    assert out[0]["translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["translation_reviewed_text"]==candidate
+    actual={**contract,"utterances":out,"translation_review":report}
+    proof=review_projection.replay_comparisons(actual,json.loads(cp.read_text()))
+    assert proof["decisions"][0]["replayed_choice"]=="original"
+    replay=Model(lambda *a:pytest.fail("Unexpected continuation inference"))
+    again,rep=run(rows,replay,cfg=review_cfg,checkpoint_path=cp,qualify_pressure=True,
+                  physical_display_budgets=budgets)
+    assert again==out and rep["api_calls"]==0 and not replay.calls
+    with pytest.raises(ValueError,match="Incompatible scoped pressure"):
+        run(rows,replay,cfg=review_cfg,qualify_pressure=True,physical_display_budgets={})
+    ordinary=Model(lambda t,p:{"corrected_text":rows[0]["machine_translated_text"]})
+    _,off=run(rows,ordinary,cfg=review_cfg)
+    assert "physical_display_budget" not in ordinary.calls[0]
+    assert "pressure_qualification" not in off
+
+
+def test_c2r_side_alternatives_keep_ordinary_projection_and_bound_comparison(tmp_path):
+    from scripts import pressure_alternatives as pa
+    from nvidia_transcribe import review_projection
+    uid="event-00000"
+    rows=[row(0,"橋が閉まる前に出てください。","Please make sure to leave before the bridge closes.")]
+    ordinary="Please leave before the bridge closes."
+    compact="Leave before bridge closure."
+    coverage={"coverage":{"primary":"supported","ordinary":"supported","compact":"supported"},
+              "findings":[{"criterion":"departure before closure","source_basis":"Source explicitly orders departure before closure.",
+                           "primary":"supported","ordinary":"supported","compact":"supported"}],
+              "basis":"All render the required relation."}
+    finding={"criterion":"departure before closure","dimension":"meaning","materiality":"consequential",
+             "source_basis":"Source explicitly orders departure before closure.","original":"supported","proposal":"supported"}
+    class Wire:
+        calls=0
+        def complete(self,**kw):
+            self.calls+=1
+            p=json.loads(kw["messages"][-1]["content"])
+            if "target_utterances" in p:
+                assert set(p["compact_budgets"])=={uid}
+                value={"reviews":[{"utterance_id":uid,"corrected_text":ordinary,"reason":"source",
+                        "discourse_terms":[],"evidence_request":{"kind":"none","reference_id":"","question":"",
+                        "reason":"text sufficient","focus":"none"}}],"compact_alternatives":{uid:compact}}
+            else:
+                assert p["compact_targets"][uid]["ordinary"]==ordinary
+                assert p["compact_targets"][uid]["compact"]==compact
+                value={"decisions":{block["key"]:{"findings":[finding],"reason":"Both preserve the relation."}
+                                    for block in owned_blocks(p)},"compact_assessments":{uid:coverage}}
+            result=reply(value);result["choices"][0]["message"]["role"]="assistant"
+            return result
+    proof={}
+    wire=Wire();adapter=pa.AlternativeClient(wire,{uid:{"max_characters":25}},lambda i,p:proof.update({i:p}))
+    cp=tmp_path/"c2r.json"
+    cfg=config(max_evidence_requests_per_batch=0)
+    out,report=run(rows,adapter,cfg=cfg,checkpoint_path=cp)
+    assert report["status"]=="completed" and wire.calls==2
+    assert out[0]["translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["translation_reviewed_text"]==ordinary
+    assert adapter.candidates[uid]["compact"]==compact and adapter.assessments[uid]["value"]==coverage
+    assert set(proof)=={1,2} and all(x["projection_applied"] for x in proof.values())
+    assert "compact_assessments" not in json.loads(proof[2]["projected_choices"][0]["message"]["content"])
+    result={"source_language":"zh","target_language":"en","utterances":out,"translation_review":report}
+    replay=review_projection.replay_comparisons(result,json.loads(cp.read_text()))
+    assert replay["decisions"][0]["replayed_choice"]=="original"
+    again,rep=run(rows,Model(lambda *a:pytest.fail("Unexpected repeat")),cfg=cfg,checkpoint_path=cp)
+    assert again==out and rep["api_calls"]==0
+
+
+def test_c2r_no_ordinary_change_withholds_compact_without_new_judge(tmp_path):
+    from scripts import pressure_alternatives as pa
+    rows=[row(0,"行け。","Go.")]
+    uid=rows[0]["id"]
+    class Wire:
+        calls=0
+        def complete(self,**kw):
+            self.calls+=1
+            assert self.calls==1
+            value={"reviews":[{"utterance_id":uid,"corrected_text":"Go.","reason":"source",
+                        "discourse_terms":[],"evidence_request":{"kind":"none","reference_id":"","question":"",
+                        "reason":"text sufficient","focus":"none"}}],"compact_alternatives":{uid:"Go"}}
+            result=reply(value);result["choices"][0]["message"]["role"]="assistant"
+            return result
+    wire=Wire();adapter=pa.AlternativeClient(wire,{uid:{"max_characters":2}},lambda *a:None)
+    out,report=run(rows,adapter,cfg=config(max_evidence_requests_per_batch=0),checkpoint_path=tmp_path/"no-change.json")
+    assert report["status"]=="completed" and wire.calls==1
+    assert out[0]["translated_text"]=="Go." and not adapter.assessments

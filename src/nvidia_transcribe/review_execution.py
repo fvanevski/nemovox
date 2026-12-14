@@ -383,6 +383,22 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False):
     del data["comparisons"]
     del data["passage_checks"]
     restrict_advisory(data, owned)
+    pressure=data.pop("pressure_equivalence_targets",[])
+    if pressure:
+        if preferred or not isinstance(pressure,list) or any(not isinstance(uid,str) for uid in pressure):
+            raise ValueError("Invalid pressure comparison scope")
+        pressure=sorted(set(pressure)&owned)
+        if pressure:
+            data["pressure_equivalence_targets"]=pressure
+            alternate[0]["content"]+=(
+                " For each singleton decision whose occurrence ID is in pressure_equivalence_targets, "
+                "include a consequential meaning finding with criterion exactly complete_material_meaning. "
+                "Independently evaluate whether each exact English allocation conveys all materially "
+                "supported propositions, roles, polarity, conditions, quantities, identities and relevant "
+                "uncertainty, without invented facts or harmful omissions. Use supported only for positive "
+                "adequacy, deficient for a material defect, uncertain when unresolved. In source_basis "
+                "state the decisive source-supported propositions. Keep other distinct consequential "
+                "contrasts; this is not a vote for the shorter text or permission to erase detail.")
     data["caption_interpretations"]=[x for x in data["caption_interpretations"] if x["id"] in owned]
     if "candidate_discourse_terms" in data:
         # Other decisions' relevant hypotheses remain context, never verdict

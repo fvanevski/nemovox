@@ -76,7 +76,33 @@ def plan(recording, start, end, before, after):
             "targets":rows[start:end], "after":rows[end:hi]}
 
 
-def apply(messages, projection, *, expanded=False):
+def adaptive_plan(recording, start, end, before, after, ordinary, *, references=()):
+    """Use complete or reference-supported additional raw source coverage.
+
+    The ordinary comparator and detailed local English stay unchanged.
+    No extra comparison/expansion is implied by this opportunity.
+    """
+    if recording.mode != "bilingual" or ordinary["coverage"] == "complete":
+        return None
+    result = plan(recording, start, end, before, after)
+    local = {r["id"] for r in recording.rows[max(0,start-before):end+after]}
+    exposed = local | {row[0] for row in ordinary["dialogue"]}
+    if len(exposed) == len(recording.rows):
+        return None
+    if result["initial"]["route"] == "source_complete":
+        return result
+    if result["expanded"] is None:
+        return None
+    additional = local | {row[0] for row in result["expanded_context"]["dialogue"]}
+    # Do not discard previously exposed source rows. For a still-bounded
+    # raw projection require an actual additional relevant source reference.
+    if not exposed < additional or not (additional-exposed).intersection(references):
+        return None
+    return {**result,"initial":{**result["expanded"],"route":"adaptive_source_targeted"},
+            "initial_context":result["expanded_context"],"expanded":None,"expanded_context":None}
+
+
+def apply(messages, projection, *, expanded=False, preferred=True):
     result = [dict(m) for m in messages]
     payload = json.loads(result[-1]["content"])
     key = "expanded" if expanded else "initial"
@@ -88,7 +114,11 @@ def apply(messages, projection, *, expanded=False):
         payload["recording_context"] = context
     payload["practical_context"] = metadata
     result[-1]["content"] = encode(payload)
-    result[0]["content"] += GUIDANCE
+    result[0]["content"] += (GUIDANCE if preferred else
+        " Read the detailed local dialogue first. The admitted raw source table supplies "
+        "additional read-only source context, not final English or new decision owners. "
+        "Distinguish unsupported interpretations from actual contradictions; retain the "
+        "ordinary findings authority and do not invent a third rendering.")
     return result
 
 
@@ -199,7 +229,7 @@ def validate_record(record, projection, *, require_completed=False):
                     raise ValueError("Practical expansion final reference mismatch")
 
 
-def replay_plan(rows, record, report):
+def replay_plan(rows, record, report, *, adaptive=False):
     """Reconstruct exposure from the actual contract, not a retained prompt."""
     from nvidia_transcribe.review_execution import comparison_ownership
     candidates=[q for q in record["requests"].values()
@@ -210,8 +240,16 @@ def replay_plan(rows, record, report):
         return None
     first=candidates[0]
     _,targets,_=comparison_ownership(json.loads(first["messages"][-1]["content"]),first["schema"])
-    context=RecordingContext(rows,"bilingual",report["practical_context_max_bytes"])
+    limit = (report["adaptive_semantics"]["context_max_bytes"] if adaptive
+             else report["practical_context_max_bytes"])
+    context=RecordingContext(rows,"bilingual",limit)
     positions={r["id"]:i for i,r in enumerate(context.rows)}
     start=positions[targets[0]["utterance_id"]]
     settings=report["review_policy"]
-    return plan(context,start,start+len(targets),settings["context_before"],settings["context_after"])
+    end = start + len(targets)
+    if adaptive:
+        from nvidia_transcribe.adaptive_semantics import source_references
+        refs=source_references(rows,context,start,end,record["snapshot"]["discourse_terms"])
+        return adaptive_plan(context,start,end,settings["context_before"],settings["context_after"],
+                             context.for_targets(start,end),references=refs)
+    return plan(context,start,end,settings["context_before"],settings["context_after"])
