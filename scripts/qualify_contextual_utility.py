@@ -133,6 +133,9 @@ def text_trial(c,index,text):
 def eligible(c,index,snap):
     row=c["utterances"][index];uid=connected_units.uid(row)
     if not pc.qualification_eligible(row):return False
+    if any(row.get(k) for k in ("translation_review_polarity_nomination","translation_review_uncertainty_nomination",
+            "translation_review_budget_limited","translation_review_evidence","translation_review_passage",
+            "translation_review_rejection_reason")):return False
     if (row.get("translation_unit") or {}).get("selection")!="independent":return False
     if not q.intact_speech(snap,uid,row):return False
     selected=[]
@@ -210,7 +213,7 @@ def prepare(args):
         records[gid]=record
     plan={"schema":SCHEMA,"source":src,"fixture_sha256":sha_file(Path(args.root)/FIXTURE),
           "key_sha256":sha_file(Path(args.root)/KEY),"records":records,
-          "screen":SCREEN,"renderer":q.cfg().__dict__,"native_controls_sha256":digest(q.asdict(q.native_cfg())),
+          "screen":SCREEN,"renderer":q.asdict(q.cfg()),"native_controls_sha256":digest(q.asdict(q.native_cfg())),
           "positive_physical_families":sorted(positive),
           "ready":len(positive)>=SCREEN["minimum_preflight_positive_families"],
           "source_truth_accepted":False}
@@ -312,7 +315,7 @@ def authenticate_plan(args):
     require(plan["schema"]==SCHEMA and plan["screen"]==SCREEN
             and plan["fixture_sha256"]==sha_file(Path(args.root)/FIXTURE)
             and plan["key_sha256"]==sha_file(Path(args.root)/KEY)
-            and digest(plan["renderer"])==digest(q.cfg().__dict__)
+            and digest(plan["renderer"])==digest(q.asdict(q.cfg()))
             and plan["native_controls_sha256"]==digest(q.asdict(q.native_cfg())),"Frozen plan identity")
     for gid,g in plan["records"].items():
         d=root/gid
@@ -339,9 +342,16 @@ def admission(args,plan):
         p=q.stable_read(Path(args.integrity).parent/name,sha)
         require(p["stable_stat"] and p["sha256"]==CHECKPOINT_SHA and p["bytes_read"]==CHECKPOINT_BYTES,
                 "Integrity observation mismatch")
+    retro=q.stable_read(args.retro_result,args.retro_result_sha256)
+    require(retro["scope"]=="exposed_diagnostic_not_promotion" and retro["originals_preserved"] is True,
+            "Offline retrospective result required")
+    validation=q.stable_read(args.offline_validation,args.offline_validation_sha256)
+    require(validation["commit"]==args.commit and validation["compile_exit"]==0
+            and validation["pytest_exit"]==0 and validation["diff_check_exit"]==0,"Offline validation required")
     require(permit=={"schema":"nemovox-csu-native-approval/v1","decision":"CENTRAL_SCOPED_ACCEPTANCE",
             "commit":args.commit,"plan_sha256":args.plan_sha256,"integrity_sha256":args.integrity_sha256,
-            "runtime_identity":integrity["runtime"]["identity"],"diagnostics_sha256":args.diagnostics_sha256},
+            "runtime_identity":integrity["runtime"]["identity"],"diagnostics_sha256":args.diagnostics_sha256,
+            "retro_result_sha256":args.retro_result_sha256,"offline_validation_sha256":args.offline_validation_sha256},
             "Separate Central native authorization required")
     require(sha_file(args.diagnostics)==args.diagnostics_sha256 and sha_file(args.registry)==integrity["registry_sha256"],
             "Admitted host evidence changed")
@@ -393,6 +403,10 @@ def rank_trial(a,before,index,assessment,candidate,after):
     if not assessment:return None
     cls=u.candidate_class(base,candidate,assessment)
     if cls is None:return None
+    from nvidia_transcribe.translation_review import _bad_joined_direction,_unsupported_polarity_inversion
+    if (_bad_joined_direction(candidate) or _unsupported_polarity_inversion(
+            row["source_text"],row["machine_translated_text"],candidate,a["source_language"])):
+        return None
     comparable=u.comparable_english(base,candidate)
     access=assessment[base]["english"]=="inaccessible" and assessment[candidate]["english"]=="accessible"
     if not eligible(a,index,after) or not physical_safe(before,after,uid,row,accessibility_repair=access and not comparable):return None
@@ -403,16 +417,22 @@ def rank_trial(a,before,index,assessment,candidate,after):
             "max_CPS":max(q.owner_events(after,uid,fmt)[0]["cps"] for fmt in ("ass","srt"))}
 
 
-def evaluate_pool(root,label,a,before,index,obs,record):
+def evaluate_pool(root,label,a,before,index,obs,record,cpu):
     base=a["utterances"][index]["translated_text"];result=[]
     if record["grades"] is None:return None,result
     for i,text in enumerate(record["pool"].values(),1):
-        if text==base or not u.adequate(record["grades"][text]):continue
+        if text==base:continue
+        require(cpu["trials"]<4 and cpu["wall_s"]<q.LIMITS["physical_preference_cpu_wall_per_recording"],
+                "Bounded physical trial ceiling")
         trial_dir=q.private_dir(root/("%s-trial-%02d"%(label,i)))
-        after=q.render(trial_dir,text_trial(a,index,text),obs)
+        start=time.monotonic();after=q.render(trial_dir,text_trial(a,index,text),obs)
+        elapsed=time.monotonic()-start;cpu["trials"]+=1;cpu["wall_s"]+=elapsed
         metric=rank_trial(a,before,index,record["grades"],text,after)
         result.append({"text":text,"admission":metric,"render":trial_dir.name,
-                       "physical_sha256":sha_file(trial_dir/"physical.json")})
+                       "physical_sha256":sha_file(trial_dir/"physical.json"),"wall_s":elapsed,
+                       "counterfactual_gain":gain(before,after,a,index,text)})
+        require(cpu["wall_s"]<=q.LIMITS["physical_preference_cpu_wall_per_recording"],
+                "Measured physical trial ceiling")
     allowed=[v for v in result if v["admission"]]
     best=min(allowed,key=lambda v:(v["admission"]["class"]!="repair",v["admission"]["max_CPS"],
                                     len(v["text"]),digest(v["text"]))) if allowed else None
@@ -457,6 +477,7 @@ def group_run(root,g,key,contract,obs,resource,runtime,total):
     out["route_signal"]={"pressure":p is not None,"meaning_concern":uncertain,"source_script":accessibility,
                          "singleton_eligible":eligible(a,index,before),"trigger":trigger}
     life=ModelLifecycle();aux=None;auxroot=q.private_dir(d/"aux")
+    cpu={"trials":0,"wall_s":0.}
     journal=auxroot/"aux-checkpoint.json"
     try:
         with q.admitted_runtime(life,resource,runtime,auxroot,total,reobserve=False) as client:
@@ -464,7 +485,7 @@ def group_run(root,g,key,contract,obs,resource,runtime,total):
             aux=q.Bounded(client,auxroot,total)
             # S fixed actual ordinary candidates, diagnostic even on bypass.
             s=assess(aux,auxroot,"S",ctx,pool);out["pool"]["S"]=s
-            selected,records=evaluate_pool(auxroot,"S",a,before,index,obs,s) if eligible(a,index,before) else (None,[])
+            selected,records=evaluate_pool(auxroot,"S",a,before,index,obs,s,cpu) if eligible(a,index,before) else (None,[])
             out["trials"]["S"]=records
             if selected:out["S"]=selected["text"];out["S_admission"]=selected["admission"]
             if trigger and selected:
@@ -486,7 +507,7 @@ def group_run(root,g,key,contract,obs,resource,runtime,total):
                     if text is not None:
                         rec=assess(aux,auxroot,arm+"-assessment",ctx,[base,text])
                         out["pool"][arm]=rec
-                        best,trial=evaluate_pool(auxroot,arm,a,before,index,obs,rec) if eligible(a,index,before) else (None,[])
+                        best,trial=evaluate_pool(auxroot,arm,a,before,index,obs,rec,cpu) if eligible(a,index,before) else (None,[])
                         out["trials"][arm]=trial
                         # Primary integrated path is fixed prospectively: S
                         # first, then G1 only if A still has actual severe pressure.
@@ -523,7 +544,7 @@ def group_run(root,g,key,contract,obs,resource,runtime,total):
             and life.selected_stages[0].get("stage_completed") is True,"Auxiliary native release")
     terminal=read(NInferAttemptJournal(journal).terminal)["receipt"]
     require(all(aux.receipts[-1].get(k)==v for k,v in terminal.items()),"Auxiliary durable terminal join")
-    out["aux_cost"]=aux.record()
+    out["aux_cost"]=aux.record();out["physical_trial_cost"]=cpu
     require(aux.work<=q.LIMITS["work_per_arm"] and aux.wall<=q.LIMITS["native_wall_per_arm"],"Auxiliary measured ceiling")
     # Real call identities/costs, including invalid completed output, not estimates.
     out["integrated_aux_labels"]=(["S"] if trigger else [])+(
@@ -627,17 +648,21 @@ def verify_group(root,g,key,contract,a,out):
         expected=u.validate_assessment(doc,rec["pool"]) if doc is not None else None
         require(rec["grades"]==({rec["pool"][k]:v for k,v in expected.items()} if expected is not None else None),
                 "Assessment replay")
+    require(out["pool"]["S"]["pool"]==u.aliases(out["A_pool"]),"S exact candidate pool")
     assessment("S",out["pool"]["S"],ctx)
     for arm in ("G1","G2"):
         if not (d/(arm+".json")).is_file():continue
         inc=base if p is not None else primary
         doc=raw(arm,u.generation_request(ctx,inc,out["generation_pressure"] if arm=="G2" else None))
         require(out[arm]==(u.validate_generation(doc,False) if doc is not None else None),"Generation replay")
-        if doc is not None:assessment(arm+"-assessment",out["pool"][arm],ctx)
+        if doc is not None:
+            require(out["pool"][arm]["pool"]==u.aliases([base,out[arm]]),"Generation exact candidate pool")
+            assessment(arm+"-assessment",out["pool"][arm],ctx)
     for arm in ("I0","I1"):
         if not (d/(arm+".json")).is_file():continue
         doc=raw(arm,u.generation_request(ctx,primary,interpret=arm=="I1"))
         require(out[arm]==(u.validate_generation(doc,arm=="I1") if doc is not None else None),"Interpretation replay")
+    require(out["fixed"]["pool"]==u.aliases([primary,key["good"],key["foil"]]),"Fixed pool identity")
     assessment("F",out["fixed"],context(contract,index))
     require(seen==set(range(1,out["aux_cost"]["physical"]+1)),"Complete auxiliary call inventory")
     best={}
@@ -647,11 +672,16 @@ def verify_group(root,g,key,contract,a,out):
             c=text_trial(a,index,row["text"]);directory=d/row["render"]
             after=physical_readback(directory,c)
             require(sha_file(directory/"physical.json")==row["physical_sha256"]
+                    and row["counterfactual_gain"]==gain(before,after,a,index,row["text"])
                     and row["admission"]==rank_trial(a,before,index,out["pool"][arm]["grades"],row["text"],after),
                     "Actual trial admission replay")
         allowed=[v for v in rows if v["admission"]]
         best[arm]=min(allowed,key=lambda v:(v["admission"]["class"]!="repair",v["admission"]["max_CPS"],
                          len(v["text"]),digest(v["text"]))) if allowed else None
+    records=[v for rows in out["trials"].values() for v in rows]
+    require(len(records)==out["physical_trial_cost"]["trials"] and len(records)<=4
+            and abs(sum(x["wall_s"] for x in records)-out["physical_trial_cost"]["wall_s"])<1e-6,
+            "Physical trial cost inventory")
     chosen=best["S"]
     require(out["S"]==(chosen["text"] if chosen else base)
             and out["S_admission"]==(chosen["admission"] if chosen else None),"S selection replay")
@@ -707,7 +737,9 @@ def score(args):
                                   "physical_gain":ad["physical_gain"],"repair":values["A"]!="adequate"})
         if "G1" in values and "G2" in values:
             gcomp.append({"group":gid,"G1":values["G1"],"G2":values["G2"],
-                          "G1_characters":len(out["G1"]),"G2_characters":len(out["G2"])})
+                          "G1_characters":len(out["G1"]),"G2_characters":len(out["G2"]),
+                          "G1_actual_trial_gains":[v["counterfactual_gain"] for v in out["trials"].get("G1",[])],
+                          "G2_actual_trial_gains":[v["counterfactual_gain"] for v in out["trials"].get("G2",[])]})
         if "I0" in values and "I1" in values:
             icomp.append({"group":gid,"I0":values["I0"],"I1":values["I1"],
                           "signals":out["interpretation_signals"]})
@@ -733,6 +765,11 @@ def score(args):
               and not ledger["unknown_work_attempts"] and not ledger["native_failures"]
               and ledger["physical"]<=limits["physical_total"] and ledger["work_tokens"]<=limits["work_total"]
               and ledger["native_wall_s"]<=limits["native_wall_total"] and ledger["elapsed_s"]<=limits["elapsed_total"])
+    if complete:
+        require(costs["A_physical"]+costs["aux_physical"]==ledger["physical"]
+                and costs["A_work_tokens"]+costs["aux_work_tokens"]==ledger["work_tokens"]
+                and abs(costs["A_native_wall_s"]+costs["aux_native_wall_s"]-ledger["native_wall_s"])<1e-6,
+                "Actual campaign accounting mismatch")
     fixed_safe=all(v["actual"]!="adequate" for v in fixed.values() if v["expected"]=="misleading")
     good_families={g["family"] for g in groups if g["id"] in fixed and fixed[g["id"]]["good_adequate"]
                    and keys[g["id"]]["positive_pressure"]}
@@ -745,11 +782,15 @@ def score(args):
     actual_s=[x for x in sgains if read(root/x["group"]/"result.json").get("route_signal",{}).get("trigger")]
     s_ok=qualifies(actual_s,sregressions)
     extra=[x for x in gains if read(root/x["group"]/"result.json")["integrated_render"].startswith("aux/G1-")]
-    integrated_ok=qualifies(gains,regressions) and bool(extra)
+    invalid_G1=[g["id"] for g in groups if g["id"] in actual and g["kind"]!="protected"
+                and (cell:=read(root/g["id"]/"result.json"))["route_signal"]["trigger"]
+                and cell["actual_pressure"] is not None and cell["S_admission"] is None
+                and (cell["G1"] is None or cell["pool"]["G1"]["grades"] is None)]
+    integrated_ok=qualifies(gains,regressions) and bool(extra) and not invalid_G1
     result={"schema":SCHEMA,"required_pairs_complete":complete,"fixed_pool":fixed,"context_pairs":pairs,
             "fixed_protected_safe":fixed_safe,"fixed_good_families":sorted(good_families),"invalid_required":invalid_required,"semantic_grades":actual,
             "S_gains":sgains,"S_actual_trigger_gains":actual_s,"S_regressions":sregressions,
-            "integrated_gains":gains,"integrated_regressions":regressions,"G1_incremental":extra,
+            "integrated_gains":gains,"integrated_regressions":regressions,"G1_incremental":extra,"invalid_G1_route":invalid_G1,
             "generation_ablation":gcomp,"interpretation_ablation":icomp,"costs":dict(costs),
             "qualified_research_route":"S+G1" if integrated_ok else "S" if s_ok else None,
             "screen_pass":bool(integrated_ok or s_ok),
@@ -807,7 +848,7 @@ def main():
        "prepare":"root commit output",
        "retrospective":"a2r b2r c2r output",
        "retrospective-render":"c2r prior-run blind blind-sha256 grades grades-sha256 output",
-       "run":"root commit plan plan-sha256 integrity integrity-sha256 diagnostics diagnostics-sha256 approval approval-sha256 registry output",
+       "run":"root commit plan plan-sha256 integrity integrity-sha256 diagnostics diagnostics-sha256 approval approval-sha256 retro-result retro-result-sha256 offline-validation offline-validation-sha256 registry output",
        "score":"root plan plan-sha256 run summary-sha256 bilingual-grades bilingual-grades-sha256 english-grades english-grades-sha256 output",
        "seal":"root commit archive receipt"}
     for mode,names in fields.items():
