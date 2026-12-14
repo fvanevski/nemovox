@@ -100,6 +100,8 @@ def scan_window(rows):
     """Frozen chronological scan; select later interventions only by actual nomination."""
     indices=[]
     for group in connected_units.groups(rows):
+        if any(connected_units.interval(rows[i]) is None for i in group):
+            continue
         if len(indices)+len(group)>24:
             break
         indices.extend(group)
@@ -128,7 +130,8 @@ def prepare(args):
     admissions=[q.parent_admission(x) for x in selected]
     write_new(root/"inventory.json",inv)
     write_new(root/"preparation-plan.json",{"schema":SCHEMA,"source":src,
-        "inventory_sha256":args.inventory_sha256,"exposed":inv["exposed"],
+        "inventory_sha256":args.inventory_sha256,"inventory_copy_sha256":sha_file(root/"inventory.json"),
+        "exposed":inv["exposed"],
         "selected":admissions,"rejections":rejected,
         "prior_archives":{"a2r":str(Path(args.a2r).resolve()),"b1":str(Path(args.b1).resolve()),
                           "b2":str(Path(args.b2).resolve())},
@@ -294,7 +297,9 @@ def ordinary(directory,contract,g,arm,resource,runtime,total):
     result={"status":"complete","projection":proj,"nominations":routes,
             "rows_sha256":sha_file(root/"rows.json"),"checkpoint_sha256":cp_sha,
             "zero_call_continuation":True,"runtime_identity":identity,
-            "replay":replay["decisions"],"cost":cell_cost(budget)}
+            "replay":[{k:v for k,v in d.items() if k in ("owner","atomic","request_sha256",
+            "response_sha256","replayed_choice","findings","reason","allocation")} for d in replay["decisions"]],
+        "cost":cell_cost(budget)}
     write_new(root/"result.json",result)
     return result
 
@@ -374,14 +379,32 @@ def treatment(directory,baseline_dir,g,contract,baseline_cell,resource,runtime,t
                     key=":".join(n["ids"]);results[key]={}
                     order=("B","C") if int(digest([g["id"],key])[:2],16)%2==0 else ("C","B")
                     for arm in order:
-                        previous=deepcopy(spent[arm])
+                        previous=deepcopy(spent[arm]);first_call=budget.calls+1
+                        budget_abstained=False
                         try:
                             result=ar.attempt(rows,n,doc,g["language"],arm,ArmBudget(budget,spent[arm]))
                         except BudgetAbstention as exc:
+                            budget_abstained=True
                             incumbent={uid:rows[idx]["translated_text"] for uid,idx in zip(n["ids"],n["indices"])}
                             result={"schema":ar.SCHEMA,"arm":arm,"nomination":n,"incumbent":incumbent,
                                     "candidate":None,"selected":incumbent,"status":"preserved_incumbent",
                                     "source_truth_accepted":False,"reason":str(exc),"stages":[]}
+                        # Verify this exact optional attempt from its captured
+                        # actual terminal contents, never regenerate inference.
+                        records=[]
+                        for call in range(first_call,budget.calls+1):
+                            prefix=directory/("call-%02d"%call)
+                            intent=read(prefix.with_suffix(".intent.json"))
+                            terminal=read(prefix.with_suffix(".terminal.json"))
+                            response=ar.semantic_response(terminal)
+                            require(digest(intent["kwargs"])==intent["request_sha256"],
+                                    "Retained optional intent mismatch")
+                            records.append({"request_sha256":intent["request_sha256"],
+                                "response":response,"response_sha256":digest(response)})
+                        if not budget_abstained:
+                            ar.replay_attempt(rows,n,doc,g["language"],arm,records,result)
+                        result["zero_call_reconstruction"]=not budget_abstained
+                        result["physical_call_range"]=[first_call,budget.calls] if records else []
                         result["cost"]={k:spent[arm][k]-previous[k] for k in previous}
                         results[key][arm]=result
                         write_new(directory/("owner-%02d-%s.json"%(i+1,arm)),result)
@@ -431,7 +454,9 @@ def blind_group(g,result,labels):
 
 
 def preserve(p,plan,args):
-    prep=read(p/"preparation-plan.json")
+    prep=q.stable_read(p/"preparation-plan.json",plan["preparation_plan_sha256"])
+    require(sha_file(p/"inventory.json")==prep["inventory_copy_sha256"]
+            and sha_file(p/"source-packet.json")==plan["source_packet_sha256"],"Preparation drift")
     exposure(**prep["prior_archives"])
     for ad in prep["selected"]:
         item=ad["item"]

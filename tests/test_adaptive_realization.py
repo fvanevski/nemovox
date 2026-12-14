@@ -138,3 +138,22 @@ def test_existing_evidence_is_not_discarded(tmp_path):
     _,out,cp,_=ordinary(tmp_path)
     out[1]["translation_review_evidence"]={"status":"observed"}
     assert a.nominations(out,{r["id"] for r in out})==[]
+
+
+def test_optional_reconstruction_exact_request_and_terminal(tmp_path):
+    _,out,cp,_=ordinary(tmp_path)
+    n,=a.nominations(out,{r["id"] for r in out})
+    records=[]
+    class Capture:
+        def complete(self,**kw):
+            response=reply({"interpretation":{}})
+            projection=a.semantic_response(response)
+            records.append({"request_sha256":a.digest(kw),"response":projection,
+                            "response_sha256":a.digest(projection)})
+            return response
+    result=a.attempt(out,n,cp,"zh","C",Capture())
+    assert a.replay_attempt(out,n,cp,"zh","C",records,result)==result
+    broken=deepcopy(records);broken[0]["request_sha256"]="x"*64
+    with pytest.raises(ValueError,match="request identity"):a.replay_attempt(out,n,cp,"zh","C",broken,result)
+    broken=deepcopy(records);broken[0]["response"]["choices"][0]["message"]["content"]="{}"
+    with pytest.raises(ValueError,match="response identity"):a.replay_attempt(out,n,cp,"zh","C",broken,result)

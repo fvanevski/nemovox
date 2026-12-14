@@ -113,6 +113,9 @@ def nominations(rows, selected_ids, *, enabled=True):
         result.append({"ids": ids, "indices": group, "class": categories[0],
                        "batch_sha256": batch, "proposal_sha256": next(iter(refs)),
                        "source_sha256": digest([connected_units.observation(r) for r in chunk]),
+                       "primary_sha256": digest([{"text":r["machine_translated_text"],
+                           "receipt":r.get("mt_receipt_sha256"),
+                           "connected_candidate":r.get("translation_unit_candidate")} for r in chunk]),
                        "incumbent_sha256": digest([r["translated_text"] for r in chunk])})
         used_batches.add(batch)
         if len(result) >= POLICY["max_owners_per_recording"]:
@@ -127,6 +130,9 @@ def bind_owner(rows, nomination):
             "Adaptive owner binding mismatch")
     chunk = [rows[i] for i in group]
     require(nomination["source_sha256"] == digest([connected_units.observation(r) for r in chunk])
+            and nomination["primary_sha256"] == digest([{"text":r["machine_translated_text"],
+                "receipt":r.get("mt_receipt_sha256"),"connected_candidate":r.get("translation_unit_candidate")}
+                for r in chunk])
             and nomination["incumbent_sha256"] == digest([r["translated_text"] for r in chunk]),
             "Adaptive source/incumbent changed")
     require(nomination in nominations(rows, set(connected_units.uid(r) for r in rows)),
@@ -225,6 +231,34 @@ def _call(client, messages, schema, controls):
         **controls.wire(include_retry=False), stop_on_whitespace_loop=True)
 
 
+def semantic_response(response):
+    """Exact application-facing content only, never raw model thought."""
+    return {"choices":[{"finish_reason":c.get("finish_reason"),
+             "message":{"content":(c.get("message") or {}).get("content")}}
+             for c in response.get("choices",[])]}
+
+
+def replay_attempt(rows, nomination, checkpoint, language, arm, records, expected):
+    """Reconstruct the optional stage from actual ordered terminal content.
+
+    No client, endpoint or live dispatch route is available to this replay.
+    Only exact previously captured request semantics may consume a response.
+    """
+    class Replay:
+        pos=0
+        def complete(self,**kw):
+            require(self.pos<len(records),"Missing retained optional terminal")
+            record=records[self.pos];self.pos+=1
+            require(record["request_sha256"]==digest(kw),"Optional request identity mismatch")
+            require(record["response_sha256"]==digest(record["response"]),
+                    "Optional response identity mismatch")
+            return deepcopy(record["response"])
+    client=Replay()
+    result=attempt(rows,nomination,checkpoint,language,arm,client)
+    require(client.pos==len(records) and result==expected,"Optional replay mismatch")
+    return result
+
+
 def terminal_content(response):
     # Native transport/physical accounting is admitted by the owned client
     # and bounded caller before this semantic check. A normal stop is not
@@ -310,7 +344,7 @@ def attempt(rows, nomination, checkpoint, language, arm, client):
         view, im, ischema = interpretation_request(rows, nomination, language)
         response = _call(client, im, ischema, INTERPRETATION)
         result["stages"].append({"stage": "interpretation", "request_sha256": digest([im, ischema]),
-                                 "response_sha256": digest(response.get("choices"))})
+                                 "response_sha256": digest(semantic_response(response))})
         try:
             advisory = compact_advisory(response, view)
         except (ValueError, TypeError, KeyError, IndexError):
@@ -324,7 +358,7 @@ def attempt(rows, nomination, checkpoint, language, arm, client):
         result["source_view_sha256"] = digest(view)
     response = _call(client, messages, schema, PROPOSAL)
     result["stages"].append({"stage": "realization", "request_sha256": digest([messages, schema]),
-                             "response_sha256": digest(response.get("choices"))})
+                             "response_sha256": digest(semantic_response(response))})
     if not terminal_content(response):
         result["reason"] = "incomplete_optional_proposal"
         return result
@@ -345,7 +379,7 @@ def attempt(rows, nomination, checkpoint, language, arm, client):
     cm, aliases, cschema = incumbent_comparison(rows, nomination, candidate, language)
     response = _call(client, cm, cschema, COMPARISON_CONTROLS)
     result["stages"].append({"stage": "incumbent_comparison", "request_sha256": digest([cm, cschema]),
-                             "response_sha256": digest(response.get("choices"))})
+                             "response_sha256": digest(semantic_response(response))})
     try:
         decision, = keyed_decisions(response, aliases, schema=cschema).values()
     except (ValueError, TypeError, KeyError, IndexError):
