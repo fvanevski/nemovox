@@ -74,3 +74,11 @@ def test_physical_preference_protects_other_events_both_formats():
     assert pd.physical_gain(a,b,"u",18.) is None
     a,b=snapshots();b["ass"]["events"][0]["conflicts"].append("sequential_display_overlap")
     assert pd.physical_gain(a,b,"u",18.) is None
+
+
+def test_clamp_opportunity_must_preserve_native_interval():
+    row,render,budget,decision=inputs()
+    assert pc.qualification_eligible(row,budget)
+    clipped={**budget,"interval_s":[1.,1.8]}
+    assert not pc.qualification_eligible(row,clipped)
+    assert pd.trial_allocation(row,decision,clipped) is None
