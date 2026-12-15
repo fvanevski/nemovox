@@ -278,6 +278,22 @@ class PhysicalContrast:
                 ranked.append((-max(rates),group[0],members))
         self.admitted={members for _,_,members in sorted(ranked)[:MAX_OWNERS]}
 
+    def authority_measure(self,members,proposals):
+        result=self.measure(members,proposals)
+        if result is not None:
+            return result
+        members=tuple(members)
+        # No known pressure opportunity => ordinary semantic comparison.
+        # If the baseline failed, or an admitted owner could not be measured,
+        # fail closed on physical preference, not on independent meaning repair.
+        if (members not in self.admitted and self.baseline is not None) or not all(
+                uid in self.by_id and _eligible(self.rows[self.by_id[uid]]) for uid in members):
+            return None
+        from nvidia_transcribe.physical_authority import unavailable_contrast
+        wire=[{"utterance_id":uid,"machine_translation":self.rows[self.by_id[uid]]["machine_translated_text"],
+               "proposed_translation":text} for uid,text in zip(members,proposals,strict=True)]
+        return unavailable_contrast(self.identity,wire)
+
     def measure(self,members,proposals):
         members=tuple(members)
         if len(members)!=len(proposals) or any(not isinstance(v,str) or not v.strip() for v in proposals):
@@ -306,24 +322,29 @@ class PhysicalContrast:
         if after is None:
             self.cache[key]=None
             return None
-        result=allocation_gain(self.baseline,after,list(members))
-        formats={}
-        for fmt,v in result["formats"].items():
-            if v["before_peak"] is None or v["after_peak"] is None:
-                self.cache[key]=None
-                return None
-            formats[fmt]={k:v[k] for k in ("before_peak","after_peak","gain","material_worsening","protected","reasons")}
-            formats[fmt].update(before_sha256=self.baseline[fmt]["sha256"],after_sha256=after[fmt]["sha256"])
-            formats[fmt]["proof"]={"before_events":v["before_events"],"after_events":v["after_events"],
-                **{phase+"_neighbors_sha256":digest([e for e in snapshot[fmt]["events"]
-                    if not set(e["ids"]).intersection(members)])
-                   for phase,snapshot in (("before",self.baseline),("after",after))},
-                **{phase+"_nondisplay_sha256":digest(snapshot[fmt]["nondisplay"])
-                   for phase,snapshot in (("before",self.baseline),("after",after))}}
-        value={"schema":POLICY,"context_sha256":self.identity,"alternatives_sha256":_alternatives(wire),
-               "formats":formats,"protected_gain":result["physical_gain"]}
-        self.cache[key]=validate_measurement(value,wire)
-        return deepcopy(value)
+        self.cache[key]=measurement_from_snapshots(self.identity,wire,self.baseline,after)
+        return deepcopy(self.cache[key])
+
+
+def measurement_from_snapshots(context_identity,wire,before,after):
+    """One canonical proof producer for isolated and combined admission."""
+    members=[r["utterance_id"] for r in wire]
+    result=allocation_gain(before,after,members)
+    formats={}
+    for fmt,v in result["formats"].items():
+        if v["before_peak"] is None or v["after_peak"] is None:
+            return None
+        formats[fmt]={k:v[k] for k in ("before_peak","after_peak","gain","material_worsening","protected","reasons")}
+        formats[fmt].update(before_sha256=before[fmt]["sha256"],after_sha256=after[fmt]["sha256"])
+        formats[fmt]["proof"]={"before_events":v["before_events"],"after_events":v["after_events"],
+            **{phase+"_neighbors_sha256":digest([e for e in snapshot[fmt]["events"]
+                if not set(e["ids"]).intersection(members)])
+               for phase,snapshot in (("before",before),("after",after))},
+            **{phase+"_nondisplay_sha256":digest(snapshot[fmt]["nondisplay"])
+               for phase,snapshot in (("before",before),("after",after))}}
+    return validate_measurement({"schema":POLICY,"context_sha256":context_identity,
+        "alternatives_sha256":_alternatives(wire),"formats":formats,
+        "protected_gain":result["physical_gain"]},wire)
 
 
 def physical_context_for(contract,rows,config,presentation):

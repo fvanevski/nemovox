@@ -29,9 +29,15 @@ def finding(criterion=ap.MEANING_CRITERION,original="supported",proposal="suppor
             "materiality":materiality,"source_basis":"Authored semantic assessment fixture."}
 
 
-def assessed(findings,measurement):
-    return evaluate_findings(ap.apply_measured_finding(
-        {"findings":findings,"reason":"Fixture assessment, not linguistic proof."},measurement))
+def adequacy(original="supported",proposal="supported"):
+    return {k:{"status":v,"basis":"Authored assessment fixture."}
+            for k,v in (("original",original),("proposal",proposal))}
+
+
+def assessed(findings,measurement,assessment=None):
+    from nvidia_transcribe.physical_authority import reduce_assessment
+    return reduce_assessment({"findings":findings,"reason":"Fixture assessment, not linguistic proof.",
+        "allocation_adequacy":adequacy() if assessment is None else assessment},measurement)
 
 
 def test_actual_dual_format_proof_and_semantic_guard():
@@ -44,7 +50,12 @@ def test_actual_dual_format_proof_and_semantic_guard():
         assert measurement is not None and measurement["protected_gain"], measurement
         assert all(v["protected"] and not v["material_worsening"] for v in measurement["formats"].values())
         assert assessed([finding()],measurement)["choice"]=="proposal"
-        assert assessed([finding("particular_role")],measurement)["choice"]=="original"
+        assert assessed([finding("particular_role")],measurement)["choice"]=="proposal"
+        assert assessed([finding("particular_role")],measurement,adequacy(proposal="uncertain"))["choice"]=="original"
+        # Missing typed coverage cannot be substituted by a criterion string.
+        from nvidia_transcribe.physical_authority import reduce_assessment
+        with pytest.raises(ValueError,match="Missing typed"):
+            reduce_assessment({"findings":[finding()],"reason":"No typed coverage."},measurement)
         assert assessed([finding(proposal="uncertain")],measurement)["choice"]=="original"
         assert assessed([finding(),finding("count",proposal="deficient")],measurement)["choice"]=="original"
         assert assessed([finding(),finding("source uncertainty",original="uncertain",proposal="uncertain")],
@@ -105,7 +116,8 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
             if "ordered_passage" in payload:
                 aliases,_,_=comparison_ownership(payload,wire["response_format"]["schema"])
                 assert all("physical_contrast" in b for b in payload["ordered_passage"] if "key" in b)
-                body={"decisions":{key:{"findings":[finding()],"reason":"Fixture positive adequacy."}
+                body={"decisions":{key:{"findings":[finding("material relation")],
+                    "allocation_adequacy":adequacy(),"reason":"Fixture positive adequacy."}
                                    for key in aliases}}
                 response={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(body)}}]}
             return response

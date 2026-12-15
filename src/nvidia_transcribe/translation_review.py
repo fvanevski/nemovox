@@ -39,7 +39,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
-_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v6"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v7"
 _MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v2"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
@@ -788,7 +788,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 # Keep the strict wire validator's reason while identifying
                 # the rejected retained-progress boundary for the caller.
                 raise ValueError(f"Native progress comparison ownership mismatch: {exc}") from exc
-            validate_physical_binding(payload,physical_context_sha256)
+            validate_physical_binding(payload,physical_context_sha256,schema=record["schema"],require_typed=True)
             validate_advisory_payload(payload, advisories,
                                       [uid for members in members_by_owner.values() for uid in members],
                                       enabled=semantic.comparison_use_interpretation)
@@ -864,7 +864,7 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
                        entries[uid].get("supplement_error") or entries[uid].get("budget_limited_review")
                        for uid in members):
                     continue
-                value=physical_context.measure(members,[entries[uid]["corrected_text"] for uid in members])
+                value=physical_context.authority_measure(members,[entries[uid]["corrected_text"] for uid in members])
                 if value is not None:
                     measured[owner]=value
         alternate,aliases,schema=keyed_messages(messages,ids,recovery=recovery,
@@ -2289,7 +2289,10 @@ def review_translated_utterances(
                     item = entries[uid]
                     # A budget-limited rendering may improve the subtitle,
                     # but must not propagate its unverified interpretation.
-                    if item.get("budget_limited_review"):
+                    if (item.get("budget_limited_review") or
+                            (item.get("comparative_review") or {}).get("selection_authority")=="measured_physical"):
+                        # A contingent physical preference must not affect later
+                        # semantic requests before its final delivery admission.
                         continue
                     accepted = supported_terms(item, source_entries[uid], source_entries)
                     for term in accepted:
