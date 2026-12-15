@@ -1,0 +1,22 @@
+{
+  "stage": "T1",
+  "disposition": "PASS",
+  "source_commit": "fb46ba5f993c4b5d63597a3a0be70594e72372e0",
+  "source_tree": "ece4ece2a209591d3fca3fb57f10f145b125cf28",
+  "instruction_path": ".handoff/issue-97/slice-3.md",
+  "instruction_blob": "4c57a195ba30b933ba634c2d3ed804b931e54427",
+  "interpreter": "Python 3.13.15",
+  "ffmpeg_system": "ffmpeg version n9.1 (/usr/bin/ffmpeg; /usr/local/bin/ffmpeg broken due to missing libx265.so.217)",
+  "imports_isolated_to_worktree": true,
+  "compileall_exit": 0,
+  "git_diff_check_range": "3ad948410d042d87423e310bc44c9b76c47388b5...fb46ba5f993c4b5d63597a3a0be70594e72372e0",
+  "git_diff_check_exit": 0,
+  "pytest_command": "pytest -m 'not gpu' -ra",
+  "pytest_exit": 0,
+  "pytest_passed": 1201,
+  "pytest_failed": 0,
+  "pytest_warnings": 1,
+  "pytest_duration_s": 16.07,
+  "receipt_scope": "local_deterministic_fallback_not_github_actions",
+  "web_source_changed": false
+}
