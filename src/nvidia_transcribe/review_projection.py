@@ -21,6 +21,17 @@ def replay_comparisons(contract, checkpoint):
     if len(by_id) != len(rows) or any(not uid for uid in by_id):
         raise ValueError("Invalid contract occurrence identity")
     report = contract.get("translation_review") or {}
+    reconciliation=report.get("physical_reconciliation")
+    if report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7":
+        from nvidia_transcribe.physical_authority import validate_final_record, WITHDRAWN
+        physical_rows=[r for r in rows if (r.get("translation_comparative_review") or {}).get("selection_authority")=="measured_physical"
+                       and r.get("translation_review_status") in ("corrected",WITHDRAWN)]
+        if bool(physical_rows)!=(reconciliation is not None):
+            raise ValueError("Missing or unexpected final physical reconciliation")
+        if reconciliation is not None:
+            if checkpoint.get("physical_reconciliation")!={"record":reconciliation,"sha256":digest(reconciliation)}:
+                raise ValueError("Final physical reconciliation checkpoint mismatch")
+            validate_final_record(rows,reconciliation,report.get("physical_context_sha256"))
     semantic=report.get("semantic_processing") or {}
     mode=semantic.get("narrative_context","off")
     active_catalog=mode!="off"

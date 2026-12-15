@@ -2398,6 +2398,20 @@ def review_translated_utterances(
             changed_count-=rolled_back
             native_attempts.extend({"stage":"continuity_smoothing",**a} for a in smoothing_attempts)
             calls+=smoothing_calls
+    physical_reconciliation=None
+    reconciliation_attempts=0
+    if native_review and physical_context is not None:
+        from nvidia_transcribe.physical_authority import reconcile, WITHDRAWN
+        # Match the exact rows the ordinary renderer will consume, including
+        # read-only neighbors of selective review. No final text publication yet.
+        if target_utterance_ids is not None:
+            out=[u if all_ids[i] in selected else {**utterances[i]} for i,u in enumerate(out)]
+        connected_units.bind_selected_units(out,partitions,selected)
+        before=sum(r.get("translation_review_status")=="corrected" for r in out)
+        out,physical_reconciliation,reconciliation_attempts=reconcile(
+            physical_context,out,partitions,selected,progress,evidence_receipts)
+        withdrawn=before-sum(r.get("translation_review_status")=="corrected" for r in out)
+        changed_count-=withdrawn
     if native_review:
         for i,row in enumerate(out):
             if all_ids[i] in selected and row.get("translation_review_caption_interpretation"):
@@ -2470,8 +2484,10 @@ def review_translated_utterances(
         **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning or qualify_pressure or auto_pressure else {}),
         **({"physical_context_sha256":physical_context_sha256,
             "physical_preview_execution":{"owner_attempts_this_invocation":physical_context.attempted,
-                "abstentions_this_invocation":physical_context.abstentions}}
+                "abstentions_this_invocation":physical_context.abstentions,
+                "reconciliation_owner_attempts_this_invocation":reconciliation_attempts}}
            if physical_context_sha256 is not None else {}),
+        **({"physical_reconciliation":physical_reconciliation} if physical_reconciliation is not None else {}),
         **({"adaptive_semantics":{"policy":adaptive.POLICY,"mode":"auto",
                 "context_max_bytes":cfg.context_max_bytes,"batches":adaptive_records}}
            if adaptive_semantics else {}),

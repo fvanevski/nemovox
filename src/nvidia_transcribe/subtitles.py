@@ -1002,11 +1002,58 @@ def render_subtitles(
     sidecar_dir: Path | None = None,
     overwrite_sidecar: bool = False,
     presentation_observations: dict[str, Any] | None = None,
+    require_reconciled_delivery: bool = False,
 ) -> dict[str, Any]:
-    """Render SRT and/or ASS subtitles from an admitted translated contract."""
-    return _render_subtitles(contract,output_dir=output_dir,episode_stem=episode_stem,
-        target_language=target_language,formats=formats,config=config,sidecar_dir=sidecar_dir,
+    """Render admitted selections; verify actual geometry before sidecar publication.
+
+    Explicit offline rerender with a different render context does not rewrite
+    English or claim fresh physical qualification.
+    """
+    from nvidia_transcribe.physical_authority import (
+        validate_final_record,render_context_identity,geometry_identity,WITHDRAWN)
+    report=contract.get("translation_review") or {}
+    record=report.get("physical_reconciliation")
+    rows=contract.get("utterances") or []
+    active=any((r.get("translation_comparative_review") or {}).get("selection_authority")=="measured_physical"
+               and r.get("translation_review_status") in ("corrected",WITHDRAWN) for r in rows)
+    if active!=(record is not None):
+        raise ValueError("Missing or unexpected physical delivery receipt")
+    verify=False
+    if record is not None:
+        retained=validate_final_record(rows,record,report.get("physical_context_sha256"))
+        same_context=(record["render_context_sha256"]==render_context_identity(
+            contract,config or SubtitleConfig(),presentation_observations)
+            and {"ass","srt"}<=set(formats))
+        if require_reconciled_delivery and retained and not same_context:
+            raise ValueError("Ordinary physical delivery context changed")
+        verify=bool(retained and same_context)
+    result=_render_subtitles(contract,output_dir=output_dir,episode_stem=episode_stem,
+        target_language=target_language,formats=formats,config=config,sidecar_dir=None if verify else sidecar_dir,
         overwrite_sidecar=overwrite_sidecar,presentation_observations=presentation_observations)
+    if record is not None:
+        result["physical_reconciliation_check"]={"status":"no_retained_preference" if not retained else
+            "not_requalified_different_render_context","receipt_sha256":None}
+    if verify:
+        from nvidia_transcribe.pressure_delivery import physical_snapshot
+        from nvidia_transcribe.recording_context import digest
+        files={fmt:Path(path).read_bytes() for fmt,path in result["outputs"].items()}
+        snapshot=physical_snapshot(contract,{**result,"files":result["outputs"],"subtitles":result["stats"]},files)
+        if geometry_identity(snapshot)!=record["final_geometry_sha256"]:
+            raise ValueError("Actual emitted geometry differs from reconciled delivery")
+        result["physical_reconciliation_check"]={"status":"verified",
+            "receipt_sha256":digest(record),"geometry_sha256":record["final_geometry_sha256"]}
+        if sidecar_dir is not None:
+            # Same names, overwrite policy and canonical bytes as ordinary
+            # renderer; never publish an unverified measured sidecar.
+            for fmt,filename in result["outputs"].items():
+                destination=Path(sidecar_dir)/Path(filename).name
+                if destination.exists() and not overwrite_sidecar:
+                    raise FileExistsError(f"Refusing to overwrite existing sidecar without overwrite_sidecar=True: {destination}")
+            for fmt,filename in result["outputs"].items():
+                destination=Path(sidecar_dir)/Path(filename).name
+                _atomic_write(destination,files[fmt].decode("utf-8"))
+                result["sidecars"][fmt]=str(destination)
+    return result
 
 
 def _render_subtitles(

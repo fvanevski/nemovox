@@ -219,7 +219,9 @@ class PhysicalContrast:
         self.rows=deepcopy(rows)
         self.config=config
         self.presentation=deepcopy(presentation)
+        from nvidia_transcribe.physical_authority import render_context_identity
         self.identity=digest({"policy":POLICY,"rows_sha256":self.rows_sha256,
+            "render_context_sha256":render_context_identity(self.contract,config,presentation),
             "source":self.contract.get("source"),"source_interpretation":self.contract.get("source_interpretation"),
             "config":asdict(config),"presentation":presentation})
         self.groups=connected_units.groups(self.rows)
@@ -236,9 +238,9 @@ class PhysicalContrast:
         self.attempted=0
         self.abstentions={}
 
-    def _snapshot(self,rows,members=()):
+    def _snapshot(self,rows,members=(),presentation=None):
         try:
-            return self._render_snapshot(rows,members)
+            return self._render_snapshot(rows,members,presentation)
         except (ValueError,OSError) as exc:
             # Optional physical evidence must fail closed, not turn a failed
             # measurement into a semantic selection or a new inference stage.
@@ -246,13 +248,14 @@ class PhysicalContrast:
             self.abstentions[key]=self.abstentions.get(key,0)+1
             return None
 
-    def _render_snapshot(self,rows,members=()):
+    def _render_snapshot(self,rows,members=(),presentation=None):
         from nvidia_transcribe.subtitles import _render_subtitles
         from nvidia_transcribe.pressure_delivery import physical_snapshot
         c={**self.contract,"utterances":rows}
         with TemporaryDirectory(prefix="nemovox-physical-contrast-") as d:
             rendered=_render_subtitles(c,output_dir=Path(d),episode_stem="preview",
-                config=self.config,presentation_observations=self.presentation,hypothetical_members=members)
+                config=self.config,presentation_observations=self.presentation if presentation is None else presentation,
+                hypothetical_members=members)
             if (rendered["no_renderable_dialogue"]
                     or rendered["presentation"].get("status")=="measurement_unavailable"):
                 return None

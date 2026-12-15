@@ -127,7 +127,17 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
             checkpoint_path=cp,adaptive_semantics=True)
     selected,report=review_translated_utterances(cohort["rows"],text_client=model,physical_context=context,**kw)
     assert report["status"]=="completed", report["errors"]
-    assert all(r["translated_text"]==alternatives[r["id"]] for r in selected if r["id"] in alternatives)
+    record=report["physical_reconciliation"]
+    from nvidia_transcribe.physical_authority import validate_final_record
+    assert validate_final_record(selected,record,context.identity)>0
+    assert all(r["translated_text"]==alternatives[r["id"]]
+               for r in selected if r["id"] in alternatives and r["translation_review_status"]=="corrected")
+    assert all(r["translated_text"]==r["machine_translated_text"]
+               for r in selected if r["translation_review_status"].startswith("review_rejected_physical_delivery"))
+    delivery=render_subtitles({**cohort["contract"],"utterances":selected,"translation_review":report},
+        output_dir=tmp_path/"delivery",episode_stem="actual",config=SubtitleConfig(**cohort["render_config"]),
+        presentation_observations=cohort["observations"],require_reconciled_delivery=True)
+    assert delivery["physical_reconciliation_check"]["status"]=="verified"
     raw=cp.read_bytes()
     replay=replay_comparisons({**cohort["contract"],"utterances":selected,"translation_review":report},json.loads(raw))
     assert replay["decision_count"]==3
@@ -140,6 +150,8 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
             pytest.fail("cache-only resume inferred again")
     again,summary=review_translated_utterances(cohort["rows"],text_client=NoCalls(),physical_context=fresh,**kw)
     assert again==selected and summary["api_calls"]==0 and cp.read_bytes()==raw
+    assert summary["physical_reconciliation"]==record
+    assert summary["physical_preview_execution"]["reconciliation_owner_attempts_this_invocation"]==0
 
 
 def test_unavailable_geometry_abstains_without_semantic_authority(monkeypatch):
