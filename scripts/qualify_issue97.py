@@ -444,7 +444,7 @@ def render_snapshot(directory,cohort,rows,report):
     rendered=render_subtitles(contract,output_dir=directory,
         episode_stem=cohort.get("episode_stem","qualification"),
         config=SubtitleConfig(**cohort["render_config"]),formats=("ass","srt"),
-        presentation_observations=cohort["observations"])
+        presentation_observations=cohort["observations"],require_reconciled_delivery=True)
     require(not rendered["no_renderable_dialogue"],"No physical delivery")
     files={fmt:Path(path).read_bytes() for fmt,path in rendered["outputs"].items()}
     return physical_snapshot(contract,{**rendered,"files":rendered["outputs"],
@@ -512,7 +512,10 @@ def realize(directory,cohort,arm,plan,resource,ledger,*,measure_physical=False):
                 target_utterance_ids=targets,recording_media_sha256=cohort["media_sha256"],
                 adaptive_semantics=True,physical_display_budgets=budgets or None,
                 physical_context=resumed_physical)
-            require(not measure_physical or resumed_physical.attempted==0,"Completed continuation rerendered previews")
+            require(not measure_physical or (resumed_physical.attempted==0
+                and again_report["physical_preview_execution"]["reconciliation_owner_attempts_this_invocation"]==0
+                and again_report.get("physical_reconciliation")==report.get("physical_reconciliation")),
+                "Completed continuation rerendered previews or changed reconciliation")
             require(again==selected and again_report["api_calls"]==0 and sha_file(checkpoint)==saved,
                     "Current continuation mismatch")
     finally:

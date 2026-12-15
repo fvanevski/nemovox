@@ -160,3 +160,83 @@ def test_unavailable_geometry_abstains_without_semantic_authority(monkeypatch):
     assert context.measure(["P1"],[alternatives["P1"]]) is None
     assert context.abstentions=={"baseline:ValueError":1}
     assert assessed([finding()],None)["choice"]=="original"
+    from nvidia_transcribe.physical_authority import validate_contrast
+    value=context.authority_measure(["P1"],[alternatives["P1"]])
+    wire=[{"utterance_id":"P1","machine_translation":context.rows[context.by_id["P1"]]["machine_translated_text"],
+           "proposed_translation":alternatives["P1"]}]
+    assert validate_contrast(value,wire)==value
+    improvement=finding("model reading load",original="deficient",dimension="readability")
+    assert assessed([finding(),improvement],value)["choice"]=="original"
+    assert assessed([finding("independent meaning",original="deficient")],value,
+                    adequacy(original="deficient"))["selection_authority"]=="independent_meaning"
+
+
+
+def test_failed_measurement_cannot_be_bypassed_and_independent_repair_survives():
+    cohort,alternatives,context=setup_scene()
+    from nvidia_transcribe.physical_authority import unavailable_contrast
+    row=next(r for r in cohort["rows"] if r["id"]=="P1")
+    wire=[{"utterance_id":"P1","machine_translation":row["machine_translated_text"],
+           "proposed_translation":alternatives["P1"]}]
+    gain=context.measure(["P1"],[alternatives["P1"]])
+    failed=unavailable_contrast(context.identity,wire)
+    reading=finding("reading load",original="deficient",dimension="readability")
+    assert assessed([finding(),reading],failed)["choice"]=="original"
+    result=assessed([finding(),reading],gain)
+    assert result["selection_authority"]=="measured_physical"
+    assert any(f["criterion"]==ap.MEASURED_CRITERION for f in result["findings"])
+    assert assessed([finding(),reading],gain,adequacy(proposal="deficient"))["choice"]=="original"
+    harm=finding("participant addition",proposal="deficient")
+    assert assessed([finding(),reading,harm],gain)["choice"]=="original"
+    repair=finding("role correction",original="deficient")
+    assert assessed([repair,reading],failed,adequacy(original="deficient"))["selection_authority"]=="independent_meaning"
+    assert assessed([repair,reading,harm],failed,adequacy(original="deficient"))["choice"]=="original"
+
+
+def test_combined_reconciliation_withdraws_only_contingent_choice(tmp_path,monkeypatch):
+    from nvidia_transcribe.physical_authority import WITHDRAWN, validate_final_record
+    cohort,alternatives,context=setup_scene()
+    class Assessor(Capture):
+        def complete(self,**wire):
+            response=super().complete(**wire)
+            payload=json.loads(wire["messages"][-1]["content"])
+            if "ordered_passage" in payload:
+                aliases,_,owners= comparison_ownership(payload,wire["response_format"]["schema"])
+                decisions={}
+                for alias,owner in aliases.items():
+                    independent=owners[owner]==["P3"]
+                    decisions[alias]={"findings":[finding("meaning",original="deficient" if independent else "supported")],
+                        "allocation_adequacy":adequacy(original="deficient" if independent else "supported"),
+                        "reason":"Authored regression control."}
+                response={"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"decisions":decisions})}}]}
+            return response
+    actual=context._snapshot
+    def interaction(rows,members=(),presentation=None):
+        snapshot=actual(rows,members,presentation)
+        by={r["id"]:r for r in rows}
+        # Deliberately inject a synthetic combined-only neighbor interference
+        # into the measured snapshot, not into the real renderer or source.
+        if (snapshot and not members and by["P1"].get("translation_review_status")=="corrected"
+                and by["P2a"].get("translation_review_status")=="corrected"):
+            for fmt in ap.FORMATS:
+                for e in snapshot[fmt]["events"]:
+                    if "P1" in e["ids"]:
+                        e["event"][5]="synthetic-interaction"
+        return snapshot
+    monkeypatch.setattr(context,"_snapshot",interaction)
+    selected,report=review_translated_utterances(cohort["rows"],text_client=Assessor(alternatives),
+        source_language=cohort["language"],config=config(),target_utterance_ids=set(cohort["targets"]),
+        checkpoint_path=tmp_path/"progress.json",adaptive_semantics=True,physical_context=context)
+    assert report["status"]=="completed", report["errors"]
+    by={r["id"]:r for r in selected}
+    assert by["P1"]["translation_review_status"]=="corrected"
+    assert by["P2a"]["translation_review_status"]==by["P2b"]["translation_review_status"]==WITHDRAWN
+    assert by["P3"]["translation_review_status"]=="corrected"
+    assert by["P3"]["translation_comparative_review"]["selection_authority"]=="independent_meaning"
+    record=report["physical_reconciliation"]
+    assert validate_final_record(selected,record,context.identity)==1
+    assert record["steps"][1]["disposition"]=="withdrawn_unprotected"
+    bad=deepcopy(record)
+    bad["steps"][1]["disposition"]="retained"
+    with pytest.raises(ValueError,match="outcome mismatch"):
+        validate_final_record(selected,bad,context.identity)

@@ -241,3 +241,53 @@ unavailable automatic presentation, overlays and uncertain/source-bound
 owners do not receive this new measured preference. Normal semantic repair
 and existing guarded dwell/preview behavior remain separate. No deployed
 default has been changed by staging this candidate.
+
+
+## Slice 5 — binding measured authority and combined delivery
+
+Slice 4 (ade7fdeeb6781eb8f47c04dfe3a9f0881af5f0b3; evidence carrier
+fef8408095116036364aa0af61e54fce88c0dc0e) had 1215 passing non-GPU
+tests and all 18 native calls settled. Explicit materiality succeeded
+(44/44 current findings). All six measured fixed/realized owners omitted
+the former exact criterion identifier; application-origin measured authority
+was never exercised. P1/P2 achieved protected delivered relief; the P3
+preview predicted unprotected additional ASS display time, yet model-origin
+readability authorized selection. Integrated promotion withheld.
+
+Ordinary v7 adds typed allocation adequacy to batches that contain a
+measured or explicitly unavailable enrolled physical contrast. Nonmeasured
+ordinary decision behavior and explicit materiality/joined-allocation binding
+are retained. Model-origin readability remains diagnostic and a consequential
+regression guard for measured owners; it is not independent positive selection
+authority in this narrow scope (including otherwise useful linguistic-only
+readability improvements). Independent supported meaning repair stays eligible.
+A measured preference requires positive adequacy of both alternatives,
+consequential findings without meaning deficiency/uncertainty or regression,
+and actual protected gain. No criterion spelling dependency or prose override.
+The historical v6 decoder remains solely for private receipt interpretation.
+
+After existing semantic guards, start with all independently admitted repairs
+and no contingent physical-only selection. In chronological owner order
+admit at most eight complete owner substitutions against the current
+canonical dual-format render. A substitution must yield protected gain and
+preserve other owners, including previously admitted choices, or withdraw
+only that physical-only preference. One baseline and up to eight additional
+CPU renders, no extra inference. Unavailable geometry abstains. Do not
+propagate provisional physical-only discourse terms. Bind typed native decision,
+final reconciliation chain, final selected rows and render-context identity
+to the existing progress and output; same-identity completed resume performs
+zero new previews or inference. Ordinary rendering independently compares
+actual emitted geometry before exporting measured sidecars. Explicit offline
+rerender in a changed context preserves selected English but is not fresh
+physical qualification. No additional renderer or selector.
+
+The focused native study uses two exact exposed fixed-wire pairs (authored
+compact-pack and actual Slice 4 realized alternatives, including adverse P3)
+plus one plain/measured compact-pack realization. Old responses are never
+retrofitted with typed fields as native evidence; explicitly labelled offline
+synthetic typed controls exercise the actual adverse/protected proofs.
+F01 is retained as an unresolved offline grounding diagnostic; no repeated
+broad semantic study or natural acquisition. Require actual native typed
+coverage, protected application-origin preference, rejection of physical
+bypass, material veto protection and actual final geometry verification.
+New natural-family generalization remains unqualified.

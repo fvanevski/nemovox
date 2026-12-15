@@ -251,3 +251,18 @@ require explicit materiality and mechanically joined English for atomic
 owners; historical optional classifications retain conservative interpretation.
 See [Issue #97 qualification](../ISSUE_97_QUALIFICATION.md) for scope and
 empirical promotion limits.
+
+
+### Binding measured physical authority (v7 candidate)
+
+The measured route requires typed complete-allocation adequacy and uses actual
+protected physical gain as the only positive reading-pressure authority.
+Independent meaning repairs and all consequential regression vetoes remain.
+Model-origin readability findings are diagnostic or protective for measured
+owners, not an independent positive preference; unmeasured ordinary decisions
+retain their existing authority. A bounded final reconciliation against the
+combined canonical render withdraws unprotected physical-only choices before
+sealing English. Completed continuation reuses the exact reconciliation.
+Ordinary same-context emitted geometry is checked before measured sidecar
+export. Offline changed-layout rendering keeps selected English immutable
+and does not claim renewed physical qualification.

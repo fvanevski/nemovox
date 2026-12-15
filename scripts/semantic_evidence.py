@@ -75,8 +75,11 @@ def choice_screen(decision):
     bypass a downstream veto. A readability regression nominates a repair.
     """
     item = {k: decision[k] for k in ("findings", "reason")}
-    baseline = evaluate_findings(item)["choice"]
-    if baseline != decision["replayed_choice"]:
+    # This diagnostic consumes canonical replay; a typed measured decision
+    # cannot be reconstructed from raw findings alone.
+    typed="allocation_adequacy" in decision
+    baseline = decision["replayed_choice"] if typed else evaluate_findings(item)["choice"]
+    if baseline not in ("original","proposal") or baseline != decision["replayed_choice"]:
         raise ValueError("Stored baseline choice mismatch")
     findings = item["findings"]
     gain = [f for f in findings if f["original"] != f["proposal"] and f["proposal"] == "supported"]
@@ -87,6 +90,7 @@ def choice_screen(decision):
     choice = ("repair_candidate" if readability_loss else "proposal") if meaning_gain and not meaning_loss else baseline
     return {"strict_dominance": baseline, "meaning_priority_screen": choice,
             "materiality_assumption": "all_meaning_changes_potentially_material",
+            **({"baseline_authority":"canonical_typed_replay"} if typed else {}),
             "meaning_gain": meaning_gain, "meaning_regression_or_uncertainty": meaning_loss,
             "readability_regression_or_uncertainty": readability_loss,
             "production_admission": False}
