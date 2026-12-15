@@ -2465,7 +2465,10 @@ def review_translated_utterances(
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": effective_semantic,
         **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning or qualify_pressure or auto_pressure else {}),
-        **({"physical_context_sha256":physical_context_sha256} if physical_context_sha256 is not None else {}),
+        **({"physical_context_sha256":physical_context_sha256,
+            "physical_preview_execution":{"owner_attempts_this_invocation":physical_context.attempted,
+                "abstentions_this_invocation":physical_context.abstentions}}
+           if physical_context_sha256 is not None else {}),
         **({"adaptive_semantics":{"policy":adaptive.POLICY,"mode":"auto",
                 "context_max_bytes":cfg.context_max_bytes,"batches":adaptive_records}}
            if adaptive_semantics else {}),

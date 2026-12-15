@@ -114,6 +114,27 @@ def _flags(x,y):
     return gain,worse
 
 
+def _proof_snapshot(events, neighbors, nondisplay):
+    # Outside-owner commitments stand in for complete event sequences solely
+    # for the equality comparison in allocation_gain.
+    if not _hex(neighbors) or not _hex(nondisplay) or not isinstance(events,list):
+        raise ValueError("Invalid physical proof inventory")
+    for event in events:
+        if (not isinstance(event,dict) or set(event)!={"ids","unit_ids","event","cps",
+                "characters","seconds","conflicts"} or not isinstance(event["ids"],list)
+                or not event["ids"] or not isinstance(event["event"],list) or len(event["event"])!=7
+                or not isinstance(event["event"][-1],str) or not isinstance(event["conflicts"],list)
+                or any(not isinstance(v,str) for v in event["conflicts"])):
+            raise ValueError("Invalid physical proof event")
+        duration=seconds(event["event"][1])-seconds(event["event"][0])
+        if (duration<=0 or event["characters"]!=len(event["event"][-1])
+                or event["seconds"]!=float(duration)
+                or event["cps"]!=float(Decimal(event["characters"])/duration)):
+            raise ValueError("Physical proof rate mismatch")
+    return {"events":[*events,{"ids":[],"commitment":neighbors}],
+            "nondisplay":[nondisplay]}
+
+
 def validate_measurement(value, rows):
     """Authenticate the compact producer projection and its exact alternatives.
 
@@ -125,9 +146,10 @@ def validate_measurement(value, rows):
             or not _hex(value["context_sha256"]) or value["alternatives_sha256"]!=_alternatives(rows)
             or not isinstance(value["formats"],dict) or set(value["formats"])!=set(FORMATS)):
         raise ValueError("Physical contrast binding mismatch")
-    for v in value["formats"].values():
+    before,after={},{}
+    for fmt,v in value["formats"].items():
         if (not isinstance(v,dict) or set(v)!={"before_peak","after_peak","gain","material_worsening",
-                "protected","reasons","before_sha256","after_sha256"}
+                "protected","reasons","before_sha256","after_sha256","proof"}
                 or not all(type(v[k]) in (int,float) and math.isfinite(v[k]) and v[k]>0
                            for k in ("before_peak","after_peak"))
                 or not all(type(v[k]) is bool for k in ("gain","material_worsening","protected"))
@@ -136,10 +158,20 @@ def validate_measurement(value, rows):
                 or not _hex(v["before_sha256"]) or not _hex(v["after_sha256"])
                 or (v["gain"],v["material_worsening"])!=_flags(v["before_peak"],v["after_peak"])):
             raise ValueError("Invalid physical contrast measurement")
-    actual=any(v["gain"] for v in value["formats"].values()) and all(
-        v["protected"] and not v["material_worsening"] for v in value["formats"].values())
-    if type(value["protected_gain"]) is not bool or value["protected_gain"]!=actual:
-        raise ValueError("Invalid physical contrast gain")
+        proof=v["proof"]
+        if not isinstance(proof,dict) or set(proof)!={"before_events","after_events",
+                "before_neighbors_sha256","after_neighbors_sha256","before_nondisplay_sha256",
+                "after_nondisplay_sha256"}:
+            raise ValueError("Invalid physical contrast proof")
+        before[fmt]=_proof_snapshot(proof["before_events"],proof["before_neighbors_sha256"],
+                                    proof["before_nondisplay_sha256"])
+        after[fmt]=_proof_snapshot(proof["after_events"],proof["after_neighbors_sha256"],
+                                   proof["after_nondisplay_sha256"])
+    actual=allocation_gain(before,after,[r["utterance_id"] for r in rows])
+    if (type(value["protected_gain"]) is not bool or value["protected_gain"]!=actual["physical_gain"]
+            or any(value["formats"][fmt][k]!=actual["formats"][fmt][k] for fmt in FORMATS
+                   for k in ("before_peak","after_peak","gain","material_worsening","protected","reasons"))):
+        raise ValueError("Invalid physical contrast gain/protection")
     return value
 
 
@@ -202,8 +234,19 @@ class PhysicalContrast:
         self.baseline=None
         self.cache={}
         self.attempted=0
+        self.abstentions={}
 
     def _snapshot(self,rows,members=()):
+        try:
+            return self._render_snapshot(rows,members)
+        except (ValueError,OSError) as exc:
+            # Optional physical evidence must fail closed, not turn a failed
+            # measurement into a semantic selection or a new inference stage.
+            key=("candidate" if members else "baseline")+":"+type(exc).__name__
+            self.abstentions[key]=self.abstentions.get(key,0)+1
+            return None
+
+    def _render_snapshot(self,rows,members=()):
         from nvidia_transcribe.subtitles import _render_subtitles
         from nvidia_transcribe.pressure_delivery import physical_snapshot
         c={**self.contract,"utterances":rows}
@@ -271,6 +314,12 @@ class PhysicalContrast:
                 return None
             formats[fmt]={k:v[k] for k in ("before_peak","after_peak","gain","material_worsening","protected","reasons")}
             formats[fmt].update(before_sha256=self.baseline[fmt]["sha256"],after_sha256=after[fmt]["sha256"])
+            formats[fmt]["proof"]={"before_events":v["before_events"],"after_events":v["after_events"],
+                **{phase+"_neighbors_sha256":digest([e for e in snapshot[fmt]["events"]
+                    if not set(e["ids"]).intersection(members)])
+                   for phase,snapshot in (("before",self.baseline),("after",after))},
+                **{phase+"_nondisplay_sha256":digest(snapshot[fmt]["nondisplay"])
+                   for phase,snapshot in (("before",self.baseline),("after",after))}}
         value={"schema":POLICY,"context_sha256":self.identity,"alternatives_sha256":_alternatives(wire),
                "formats":formats,"protected_gain":result["physical_gain"]}
         self.cache[key]=validate_measurement(value,wire)
@@ -280,7 +329,11 @@ class PhysicalContrast:
 def physical_context_for(contract,rows,config,presentation):
     # Actual pipeline calls only after ordinary auto/dual-format/dwell admission.
     # Avoid guessing physical geometry in auto layout without measurements.
-    if (not rows or len(rows)>MAX_ROWS or config.ass_layout=="auto" and presentation is None
+    from nvidia_transcribe.adaptive_admission import requested
+    duration=(contract.get("source") or {}).get("duration_s")
+    if (not rows or len(rows)>MAX_ROWS or not requested(config.schedule_aware_dwell)
+            or type(duration) not in (int,float) or not math.isfinite(duration) or duration<=0
+            or config.ass_layout=="auto" and presentation is None
             or not all(connected_units.native(r) for r in rows)
             or any(not isinstance(r.get("machine_translated_text"),str) for r in rows)):
         return None

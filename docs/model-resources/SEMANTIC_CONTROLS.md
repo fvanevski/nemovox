@@ -233,3 +233,21 @@ are unchanged. The historical C2/C2R/CSU negative screens remain negative;
 this candidate changes invocation and context composition, not the
 experimental acceptance results. Native quality benefit and release remain
 separate from deterministic integration and scoped operational acceptance.
+
+
+### Candidate measured allocation contrast (Issue #97)
+
+For ordinary automatic balanced/expressive nonliteral English with both
+formats and schedule-aware dwell enabled, current candidate review can
+measure a bounded isolated primary-versus-proposal physical contrast.
+It keeps exact semantic ownership, requires explicit consequential
+positive meaning assessment of both alternatives before introducing an
+application-origin reading-burden finding, and preserves existing material
+vetoes. Measurement is a counterfactual preview, not final emitted
+delivery or independent evidence of meaning. Unavailable/uncertain/no-gain
+cases do not receive that preference. No additional model request or public
+mechanism switch is introduced. Current non-staged native comparisons
+require explicit materiality and mechanically joined English for atomic
+owners; historical optional classifications retain conservative interpretation.
+See [Issue #97 qualification](../ISSUE_97_QUALIFICATION.md) for scope and
+empirical promotion limits.

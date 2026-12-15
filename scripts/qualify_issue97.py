@@ -451,7 +451,7 @@ def render_snapshot(directory,cohort,rows,report):
                                       "subtitles":rendered["stats"]},files)
 
 
-def realize(directory,cohort,arm,plan,resource,ledger):
+def realize(directory,cohort,arm,plan,resource,ledger,*,measure_physical=False):
     cfg=config()
     rows=deepcopy(cohort["rows"])
     targets=set(cohort["targets"])
@@ -466,6 +466,10 @@ def realize(directory,cohort,arm,plan,resource,ledger):
         by_id={connected_units.uid(r):r for r in rows}
         budgets=pc.validate(rows,{uid:b for uid,b in raw.items() if pc.qualification_eligible(by_id[uid],b)})
     budgets={uid:b for uid,b in budgets.items() if uid in targets}
+    from nvidia_transcribe.allocation_physics import physical_context_for
+    physical=physical_context_for(cohort["contract"],rows,render_cfg,cohort["observations"]) if measure_physical else None
+    require(not measure_physical or (arm=="integrated" and physical is not None),
+            "Measured realization requires ordinary physical context")
     write_new(directory/"budget-projection.json",budgets)
     life=ModelLifecycle()
     bounded=None
@@ -480,7 +484,8 @@ def realize(directory,cohort,arm,plan,resource,ledger):
             selected,report=review_translated_utterances(rows,source_language=cohort["language"],config=cfg,
                 text_client=bounded,checkpoint_path=checkpoint,resume=False,
                 target_utterance_ids=targets,recording_media_sha256=cohort["media_sha256"],
-                adaptive_semantics=True,physical_display_budgets=budgets or None)
+                adaptive_semantics=True,physical_display_budgets=budgets or None,
+                physical_context=physical)
             write_new(directory/"selected.json",selected)
             write_new(directory/"review-report.json",report)
             require(report["status"]=="completed","Incomplete canonical review")
@@ -501,10 +506,13 @@ def realize(directory,cohort,arm,plan,resource,ledger):
                 def complete(self,**kwargs):
                     raise AssertionError("Completed exact current review attempted inference")
             saved=sha_file(checkpoint)
+            resumed_physical=physical_context_for(cohort["contract"],rows,render_cfg,cohort["observations"]) if measure_physical else None
             again,again_report=review_translated_utterances(deepcopy(rows),source_language=cohort["language"],
                 config=cfg,text_client=NoCalls(),checkpoint_path=checkpoint,resume=True,
                 target_utterance_ids=targets,recording_media_sha256=cohort["media_sha256"],
-                adaptive_semantics=True,physical_display_budgets=budgets or None)
+                adaptive_semantics=True,physical_display_budgets=budgets or None,
+                physical_context=resumed_physical)
+            require(not measure_physical or resumed_physical.attempted==0,"Completed continuation rerendered previews")
             require(again==selected and again_report["api_calls"]==0 and sha_file(checkpoint)==saved,
                     "Current continuation mismatch")
     finally:

@@ -197,3 +197,47 @@ and independence were not established). Retain the original nine matched
 pairs and one compact-pack realization cohort. No retrospective reclassification
 of the blocked run. New native work requires new exact-head deterministic
 verification, fresh operational runtime admission and operator kickoff.
+
+
+## Slice 4 — explicit materiality and measured allocation contrast
+
+The original runtime-continuity campaign is engineering-accepted at
+f134b402b3cf9258384135b1c3967af58ce847bd; evidence carrier
+a801d5c3fc0add7942627fbe6f6a583771094ae9. All 24 native attempts settled.
+Semantic/physical promotion was withheld. Fixed alternatives 22/25 adequate
+in both arms, four useful condensation changes; P1 proposal-only relief and
+P3 isolated integrated relief coexist with P2 material reading-burden
+regression. No materiality field was returned in 131 findings. This is
+evidence of a representation/elicitation failure, not a reducer defect.
+
+Current ordinary native policy v6 requires explicit materiality and carries
+the exact mechanical joined English alternatives for atomic owners. Keep
+the constituent source, English, timing, speaker and ownership. Historical
+optional materiality is interpreted conservatively by read-only replay;
+new current progress cannot reuse a missing-materiality response. No prose
+override, automatic minor downgrade, source rewrite or extra inference stage.
+
+The ordinary automatic dual-format eligible route admits at most one full
+primary render and eight owner substitutions per invocation (up to 2000
+rows, observed primary severe pressure, complete protected owner).
+Private hypothetical joint allocations have no semantic verdict and are
+rejected by ordinary rendering. The shared renderer and physical reconciliation
+measure actual event text, duration, CPS and protections. The compact owner
+proof binds exact alternatives and context, owner event geometry, other-owner
+and nondisplay commitments, and file hashes. No inference from geometry.
+No measured selection authority without an explicit consequential positive
+complete-material-meaning finding for both alternatives and supported
+proposal meaning on every consequential meaning finding. A protected measured
+gain adds one application-origin readability finding to the existing canonical
+reducer; its criterion is reserved against model spoofing. Material regression
+or uncertainty vetoes remain unchanged. Missing/failed/no-gain measurements
+abstain. This is not a universal positive adequacy guarantee or a claim that
+isolated physical gains automatically survive combined delivery. Recheck
+every actual delivered owner and the whole combined geometry.
+
+The physical context identity is part of review continuation and request
+provenance. Advanced staged selection, literal/off, single-format,
+unavailable automatic presentation, overlays and uncertain/source-bound
+owners do not receive this new measured preference. Normal semantic repair
+and existing guarded dwell/preview behavior remain separate. No deployed
+default has been changed by staging this candidate.

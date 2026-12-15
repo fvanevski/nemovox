@@ -1,0 +1,138 @@
+"""Physical contrast is measured, never a substitute for positive semantic authority."""
+from copy import deepcopy
+import json
+from pathlib import Path
+
+import pytest
+
+from nvidia_transcribe import allocation_physics as ap, connected_units
+from nvidia_transcribe.review_execution import evaluate_findings, comparison_ownership, keyed_decisions
+from nvidia_transcribe.review_projection import replay_comparisons
+from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
+from nvidia_transcribe.translation_review import review_translated_utterances
+from scripts.issue97_preflight import synthetic_scene, complete_groups
+from scripts.qualify_issue97 import Capture, config
+from test_issue97_physical_first import suite
+
+
+def setup_scene():
+    spec=next(s for s in suite()["physical"] if s["id"]=="compact-pack")
+    cohort,alternatives=synthetic_scene(spec)
+    context=ap.PhysicalContrast(cohort["contract"],cohort["rows"],
+                                SubtitleConfig(**cohort["render_config"]),cohort["observations"])
+    return cohort,alternatives,context
+
+
+def finding(criterion=ap.MEANING_CRITERION,original="supported",proposal="supported",
+            materiality="consequential",dimension="meaning"):
+    return {"criterion":criterion,"dimension":dimension,"original":original,"proposal":proposal,
+            "materiality":materiality,"source_basis":"Authored semantic assessment fixture."}
+
+
+def assessed(findings,measurement):
+    return evaluate_findings(ap.apply_measured_finding(
+        {"findings":findings,"reason":"Fixture assessment, not linguistic proof."},measurement))
+
+
+def test_actual_dual_format_proof_and_semantic_guard():
+    cohort,alternatives,context=setup_scene()
+    # Fixed authored alternatives already established offline geometry;
+    # the new private preview must reproduce genuine protected utility.
+    assert complete_groups(cohort)==[["P1"],["P2a","P2b"],["P3"]]
+    for members in complete_groups(cohort):
+        measurement=context.measure(members,[alternatives[uid] for uid in members])
+        assert measurement is not None and measurement["protected_gain"], measurement
+        assert all(v["protected"] and not v["material_worsening"] for v in measurement["formats"].values())
+        assert assessed([finding()],measurement)["choice"]=="proposal"
+        assert assessed([finding("particular_role")],measurement)["choice"]=="original"
+        assert assessed([finding(proposal="uncertain")],measurement)["choice"]=="original"
+        assert assessed([finding(),finding("count",proposal="deficient")],measurement)["choice"]=="original"
+        assert assessed([finding(),finding("source uncertainty",original="uncertain",proposal="uncertain")],
+                        measurement)["choice"]=="original"
+        assert assessed([finding(),finding("minor emphasis",proposal="deficient",materiality="minor")],
+                        measurement)["choice"]=="proposal"
+        assert assessed([finding(),finding("fluency",proposal="deficient",dimension="readability")],
+                        measurement)["choice"]=="original"
+        with pytest.raises(ValueError,match="reserved_application"):
+            assessed([finding(ap.MEASURED_CRITERION)],measurement)
+    assert context.attempted==3
+    context.measure(["P1"],[alternatives["P1"]])
+    assert context.attempted==3
+
+
+def test_private_preview_never_admits_ordinary_joint_selection(tmp_path):
+    cohort,alternatives,context=setup_scene()
+    rows=deepcopy(context.rows)
+    chunk=[r for r in rows if r["id"] in ("P2a","P2b")]
+    for r in chunk:
+        r["translated_text"]=alternatives[r["id"]]
+        r["translation_review_status"]="hypothetical_physical_preview"
+    record=connected_units.selected_unit(chunk,jointly_adjudicated=True)
+    for r in chunk:
+        r["translation_unit"]=record
+    with pytest.raises(ValueError,match="Hypothetical"):
+        render_subtitles({**cohort["contract"],"utterances":rows},output_dir=tmp_path,
+                         episode_stem="forbidden")
+    assert not list(tmp_path.iterdir())
+
+
+def test_proof_recomputes_rate_protection_and_alternative_binding():
+    cohort,alternatives,context=setup_scene()
+    measurement=context.measure(["P1"],[alternatives["P1"]])
+    row=next(r for r in cohort["rows"] if r["id"]=="P1")
+    wire=[{"utterance_id":"P1","machine_translation":row["machine_translated_text"],
+           "proposed_translation":alternatives["P1"]}]
+    assert ap.validate_measurement(measurement,wire)==measurement
+    bad=deepcopy(measurement)
+    bad["formats"]["ass"]["proof"]["after_events"][0]["cps"]+=1
+    with pytest.raises(ValueError,match="rate mismatch"):
+        ap.validate_measurement(bad,wire)
+    bad=deepcopy(measurement)
+    bad["formats"]["ass"]["proof"]["after_neighbors_sha256"]="a"*64
+    with pytest.raises(ValueError,match="gain/protection"):
+        ap.validate_measurement(bad,wire)
+    wire[0]["proposed_translation"]="different alternative"
+    with pytest.raises(ValueError,match="binding mismatch"):
+        ap.validate_measurement(measurement,wire)
+
+
+def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch):
+    cohort,alternatives,context=setup_scene()
+    class Adequate(Capture):
+        def complete(self,**wire):
+            response=super().complete(**wire)
+            payload=json.loads(wire["messages"][-1]["content"])
+            if "ordered_passage" in payload:
+                aliases,_,_=comparison_ownership(payload,wire["response_format"]["schema"])
+                assert all("physical_contrast" in b for b in payload["ordered_passage"] if "key" in b)
+                body={"decisions":{key:{"findings":[finding()],"reason":"Fixture positive adequacy."}
+                                   for key in aliases}}
+                response={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(body)}}]}
+            return response
+    model=Adequate(alternatives)
+    cp=tmp_path/"review.json"
+    kw=dict(source_language=cohort["language"],config=config(),target_utterance_ids=set(cohort["targets"]),
+            checkpoint_path=cp,adaptive_semantics=True)
+    selected,report=review_translated_utterances(cohort["rows"],text_client=model,physical_context=context,**kw)
+    assert report["status"]=="completed", report["errors"]
+    assert all(r["translated_text"]==alternatives[r["id"]] for r in selected if r["id"] in alternatives)
+    raw=cp.read_bytes()
+    replay=replay_comparisons({**cohort["contract"],"utterances":selected,"translation_review":report},json.loads(raw))
+    assert replay["decision_count"]==3
+    assert all(any(f["criterion"]==ap.MEASURED_CRITERION for f in d["findings"]) for d in replay["decisions"])
+    fresh=ap.PhysicalContrast(cohort["contract"],cohort["rows"],
+                              SubtitleConfig(**cohort["render_config"]),cohort["observations"])
+    monkeypatch.setattr(fresh,"_snapshot",lambda *a:pytest.fail("cache-only resume rendered again"))
+    class NoCalls:
+        def complete(self,**kwargs):
+            pytest.fail("cache-only resume inferred again")
+    again,summary=review_translated_utterances(cohort["rows"],text_client=NoCalls(),physical_context=fresh,**kw)
+    assert again==selected and summary["api_calls"]==0 and cp.read_bytes()==raw
+
+
+def test_unavailable_geometry_abstains_without_semantic_authority(monkeypatch):
+    cohort,alternatives,context=setup_scene()
+    monkeypatch.setattr(context,"_render_snapshot",lambda *a:(_ for _ in ()).throw(ValueError("unreconciled")))
+    assert context.measure(["P1"],[alternatives["P1"]]) is None
+    assert context.abstentions=={"baseline:ValueError":1}
+    assert assessed([finding()],None)["choice"]=="original"

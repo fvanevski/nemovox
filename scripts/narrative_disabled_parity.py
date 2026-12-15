@@ -39,6 +39,7 @@ def main():
                 aliases,_,_=ex.comparison_ownership(payload,kw["response_format"]["schema"])
                 result={"decisions":{k:{"reason":"Deterministic fixture response.","findings":[{
                     "dimension":"meaning","criterion":"fixture relation","source_basis":"synthetic source",
+                    "materiality":"consequential",
                     "original":"deficient" if v=="event-00002" else "supported",
                     "proposal":"supported"}]} for k,v in aliases.items()}}
             return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps(result)}}]}
