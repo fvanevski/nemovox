@@ -250,7 +250,7 @@ def _unique(pairs):
     return result
 
 
-def keyed_schema(ids, *, preferred=False):
+def keyed_schema(ids, *, preferred=False, explicit_materiality=False):
     if len(ids) != len(set(ids)) or not ids:
         raise ValueError("Duplicate or empty comparison identities")
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
@@ -268,6 +268,8 @@ def keyed_schema(ids, *, preferred=False):
         "required": ["findings", "reason"], "additionalProperties": False}
     if preferred:
         value=preferred_selection.value_schema()
+    elif explicit_materiality:
+        finding["required"].append("materiality")
     schema={"type":"object","properties":{"decisions":{"type":"object",
                 "properties":{k:value for k in aliases},"required":list(aliases),
                 "additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
@@ -291,6 +293,15 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
     result={}
     for alias,item in values.items():
         uid=aliases[alias]
+        if schema is not None and explicit_findings_schema(schema):
+            if payload is None:
+                raise ValueError("Explicit findings require exact comparison payload")
+            actual, _, _ = comparison_ownership(payload, schema)
+            if actual != aliases:
+                raise ValueError("Comparison response owner mismatch")
+            if not isinstance(item,dict) or not isinstance(item.get("findings"),list) or any(
+                    not isinstance(f,dict) or "materiality" not in f for f in item["findings"]):
+                raise ValueError("missing_explicit_finding_materiality")
         result[uid]={"utterance_id":uid,**evaluate_findings(item)}
     return result
 
@@ -300,12 +311,64 @@ def preferred_schema(schema):
     return bool(values) and all("preferred" in v["properties"] for v in values)
 
 
+def explicit_findings_schema(schema):
+    """Current explicit-materiality schema; optional materiality is historical."""
+    values=schema["properties"]["decisions"]["properties"].values()
+    return bool(values) and all("findings" in v["properties"] and
+        "materiality" in v["properties"]["findings"]["items"]["required"] for v in values)
+
+
+CURRENT_FINDINGS_BINDING = FINDINGS_BINDING.replace(
+    "Omitted materiality is treated conservatively as consequential.",
+    "Return materiality explicitly for EVERY finding. If unsure of consequences, use consequential "
+    "with an uncertain status; do not label a real material loss minor to obtain a preferred choice.")
+
+ALLOCATION_GUIDANCE = (
+    " For an atomic owner, read joined_english.original and joined_english.proposal as each "
+    "complete ordered viewer realization before inspecting its exact constituent boundaries. "
+    "The joined strings are a mechanical view of the actual alternatives, not new translations. "
+    "An unfinished condition, object or modifier in one cue may be completed by the next cue "
+    "within that same owner. Do not classify a cue fragment in isolation as a material defect "
+    "if the ordered allocation preserves the relation. Preserve distinct speech acts and "
+    "constituent ownership. For every claimed consequence specify the actual difference in "
+    "viewer understanding and its evidence; mark redundant emphasis, linguistic form and "
+    "recoverable immaterial detail appropriately. Do not claim to have heard or seen evidence "
+    "not supplied in the request. "
+)
+
+
+def joined_english(rows):
+    return {"original":" ".join(r["machine_translation"].strip() for r in rows),
+            "proposal":" ".join(r["proposed_translation"].strip() for r in rows)}
+
+
+def strengthen_comparison(messages, schema):
+    """Canonical representation change, shared by ordinary review and matched trials."""
+    alternate=deepcopy(messages)
+    data=json.loads(alternate[-1]["content"])
+    aliases, _, _ = comparison_ownership(data,schema)
+    if preferred_schema(schema) or explicit_findings_schema(schema):
+        raise ValueError("Expected ordinary pre-strengthening comparison")
+    _, current=keyed_schema(list(aliases.values()),explicit_materiality=True)
+    for block in data["ordered_passage"]:
+        if block.get("atomic") is True:
+            block["joined_english"]=joined_english(block["constituents"])
+    system=alternate[0]["content"]
+    if system.count(FINDINGS_BINDING)!=1:
+        raise ValueError("Comparison findings instruction identity")
+    alternate[0]["content"]=system.replace(FINDINGS_BINDING,CURRENT_FINDINGS_BINDING,1)+ALLOCATION_GUIDANCE
+    alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
+    comparison_ownership(data,current)
+    return alternate, current
+
+
 def comparison_ownership(payload, schema):
     """Validate the actual ordered wire allocation, including read-only rows.
 
     Return canonical aliases, complete ordered rows and owned member lists.
     Semantic reason correctness is not machine-verifiable here.
     """
+    explicit = explicit_findings_schema(schema)
     aliases = {}
     members_by_owner = {}
     rows = []
@@ -322,7 +385,10 @@ def comparison_ownership(payload, schema):
                 raise ValueError("Invalid context-only comparison block")
             constituents = [block["row"]]
         else:
-            if (set(block) != {"key", "atomic", "constituents"}
+            fields={"key", "atomic", "constituents"}
+            if explicit and block.get("atomic") is True:
+                fields.add("joined_english")
+            if (set(block) != fields
                     or type(block["atomic"]) is not bool
                     or not isinstance(block["constituents"], list)
                     or not block["constituents"]
@@ -343,6 +409,8 @@ def comparison_ownership(payload, schema):
             members.append(row["utterance_id"])
             rows.append(row)
         if block.get("context_only") is not True:
+            if explicit and block["atomic"] and block["joined_english"] != joined_english(constituents):
+                raise ValueError("Joined English allocation mismatch")
             owner = ("passage:" + text_digest(json.dumps(members))
                      if block["atomic"] else members[0])
             if owner in members_by_owner:
@@ -353,7 +421,8 @@ def comparison_ownership(payload, schema):
     if len(keys) != len(set(keys)) or list(aliases) != keys or list(schema["properties"]["decisions"]["properties"]) != keys:
         raise ValueError("Comparison schema/ownership mismatch")
     expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys],
-                                                     preferred=preferred_schema(schema))
+                                                     preferred=preferred_schema(schema),
+                                                     explicit_materiality=explicit)
     if aliases != expected_aliases or schema != expected_schema:
         raise ValueError("Invalid comparison schema or alias identity")
     return aliases, rows, members_by_owner
@@ -365,8 +434,8 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
     data=json.loads(alternate[-1]["content"])
     aliases,schema=keyed_schema(ids,preferred=preferred)
     by_id={v:k for k,v in aliases.items()}
-    # Exact detailed rows once, including connected alternatives and source
-    # uncertainty. Other rows are read-only; no redundant joined strings.
+    # Exact constituent rows preserve source and ownership. The strengthened
+    # ordinary representation also exposes a mechanically joined English view.
     decisions=[]
     owned=set()
     for item in data["comparisons"]:
@@ -490,4 +559,5 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
         + allocation_contrast.comparison_guidance(data, accessibility=accessibility)
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
+    alternate,schema=strengthen_comparison(alternate,schema)
     return alternate,aliases,schema

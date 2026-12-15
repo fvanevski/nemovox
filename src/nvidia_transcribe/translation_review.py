@@ -34,11 +34,11 @@ from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, c
 from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
-    retryable_review_transport, comparison_ownership, preferred_schema, BUDGET_LIMIT_GUIDANCE)
+    retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema, BUDGET_LIMIT_GUIDANCE)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
-_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v5"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v6"
 _MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v2"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
@@ -789,7 +789,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             validate_advisory_payload(payload, advisories,
                                       [uid for members in members_by_owner.values() for uid in members],
                                       enabled=semantic.comparison_use_interpretation)
-            if preferred_schema(record["schema"]) != semantic.staged_selection:
+            if (preferred_schema(record["schema"]) != semantic.staged_selection
+                    or (not semantic.staged_selection and not explicit_findings_schema(record["schema"]))):
                 raise ValueError("Native progress comparison policy mismatch")
             expected_pressure=sorted(set(physical_budgets or {}).intersection(
                 mid for members in members_by_owner.values() for mid in members))

@@ -4,7 +4,7 @@ import json
 
 from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema
+from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema
 
 
 def replay_comparisons(contract, checkpoint):
@@ -130,7 +130,10 @@ def replay_comparisons(contract, checkpoint):
         payload = json.loads(request["messages"][-1]["content"])
         if ("practical_context" in payload) != (semantic.get("comparison_context")=="practical" or auto_context):
             raise ValueError("Unexpected or missing practical context exposure")
-        if preferred_schema(request["schema"]) != semantic.get("staged_selection",False):
+        if (preferred_schema(request["schema"]) != semantic.get("staged_selection",False)
+                or (report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v6"
+                    and not semantic.get("staged_selection",False)
+                    and not explicit_findings_schema(request["schema"]))):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
