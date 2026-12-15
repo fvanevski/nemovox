@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from nvidia_transcribe import allocation_contrast
 from nvidia_transcribe.source_interpretation import restrict_advisory
 
 import httpx
@@ -358,7 +359,7 @@ def comparison_ownership(payload, schema):
     return aliases, rows, members_by_owner
 
 
-def comparison_messages(messages, ids, *, recovery=False, preferred=False):
+def comparison_messages(messages, ids, *, recovery=False, preferred=False, accessibility=False):
     """Bind each decision directly to ordered exact alternatives and context."""
     alternate=[dict(x) for x in messages]
     data=json.loads(alternate[-1]["content"])
@@ -486,6 +487,7 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False):
         "Return decisions as an OBJECT with exactly the supplied short keys, not an array, no utterance_id "
         "fields or canonical passage hashes. Each value contains findings and a concise specific reason. "
         + FINDINGS_BINDING
+        + allocation_contrast.comparison_guidance(data, accessibility=accessibility)
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
     return alternate,aliases,schema

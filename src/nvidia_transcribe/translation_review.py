@@ -31,14 +31,14 @@ from nvidia_transcribe.source_interpretation import (
     restrict_advisory, preserve_group, validate_advisory_payload, RejectedInterpretationResponse,
 )
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
-from nvidia_transcribe import caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
+from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, BUDGET_LIMIT_GUIDANCE)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
-_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v3"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v4"
 _MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v2"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
@@ -852,7 +852,8 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
              and not all(entries[uid].get("comparison_request_sha256") for uid in owned(d))]
     def attempt(ids,recovery=False,expanded=False):
         alternate,aliases,schema=keyed_messages(messages,ids,recovery=recovery,
-                    preferred=cfg.semantic_processing.staged_selection)
+                    preferred=cfg.semantic_processing.staged_selection,
+                    accessibility=allocation_contrast.accessibility_enabled(cfg))
         alternate = narrative_context.condition(alternate, narrative, narrative_receipt)
         if practical is not None:
             alternate=practical_context.apply(alternate,practical,expanded=expanded,
@@ -1645,6 +1646,9 @@ def review_translated_utterances(
                 if native_review:
                     messages[0]["content"] += (
                         _NATIVE_SEMANTIC_POLICY
+                        + (allocation_contrast.proposal_guidance(
+                            accessibility=allocation_contrast.accessibility_enabled(cfg))
+                           if not semantic.staged_selection else "")
                         + " Native boundaries are evidence, not punctuation. A connected_hypothesis "
                         "is optional joint MT; inspect separate source occurrences and preserve turns, "
                         "interruptions, vocatives and repetitions. Compose the complete clause before "
