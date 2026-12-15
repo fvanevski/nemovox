@@ -1,0 +1,37 @@
+{
+  "stage": "T1",
+  "disposition": "PASS",
+  "source_commit": "f134b402b3cf9258384135b1c3967af58ce847bd",
+  "source_tree": "360502dc9551b4b61175631eb5cfac7a37357136",
+  "instruction_path": ".handoff/issue-97/slice-3-runtime.md",
+  "instruction_blob": "386c5b4c8f2467302140cc76f04e863bafa9d53d",
+  "control_sha": "3ad948410d042d87423e310bc44c9b76c47388b5",
+  "reviewed_impl_diff_base": "169a2511472257560a34a17a6a680c9ebe863f33",
+  "reviewed_impl_diff_paths": [
+    "src",
+    "scripts",
+    "tests"
+  ],
+  "reviewed_impl_diff_exit_code": 0,
+  "worktree_mode": "detached",
+  "module_import_isolation_passed": true,
+  "compileall_exit_code": 0,
+  "git_diff_check_exit_code": 0,
+  "pytest_initial_env_failure": {
+    "exit_code": 1,
+    "passed": 1194,
+    "failed": 13,
+    "cause": "/usr/local/bin/{ffmpeg,ffprobe} ahead in PATH failed with exit 127 (libx265.so.217 missing)"
+  },
+  "pytest_recovered": {
+    "command": "pytest -m 'not gpu' -ra (with PATH=/usr/bin:$PATH)",
+    "exit_code": 0,
+    "collected": 1207,
+    "passed": 1207,
+    "failed": 0,
+    "skipped": 0,
+    "warnings": 1,
+    "duration_s": 15.19,
+    "execution_mode": "local_deterministic_fallback"
+  }
+}
