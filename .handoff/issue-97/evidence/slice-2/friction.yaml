@@ -1,0 +1,7 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "no"
+  events: []
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "yes"
+LOCAL_AGENT_HARNESS_EXECUTED: "antigravity"
+HARNESS_NOTE: "Standing Codex/Antigravity interchangeability per .handoff/issue-97/slice-2.md"

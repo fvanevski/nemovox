@@ -1,0 +1,30 @@
+{
+  "schema": "nemovox-97-slice-2-public-manifest/v1",
+  "evidence_root": ".handoff/issue-97/evidence/slice-2",
+  "items": {
+    "README.md": {
+      "size": 5492,
+      "sha256": "f418c1cbc891c588a0ff6ca6c214b793f074201b6bb10159ae843d7d830c8fa2"
+    },
+    "friction.yaml": {
+      "size": 259,
+      "sha256": "500e7efe1b0c31fe70b68325c2e9b1fcfecf54f0d2cec7056a32709c0ac02f17"
+    },
+    "preservation.json": {
+      "size": 1175,
+      "sha256": "821097e5096732002825a90b58586aef04afa98cdfacbeb2fce437ff2a6ee5bd"
+    },
+    "t1-deterministic.json": {
+      "size": 1948,
+      "sha256": "f65ca9d6f33fc581bd2fc57727982d42d717448ab3c4cf9ff463238d00da1804"
+    },
+    "t2-inputs-plan.json": {
+      "size": 5299,
+      "sha256": "5a500f292500fda2bdb334f5d33318b4a16210a4046e5aa7eb825fc571d140f2"
+    },
+    "t3-native-summary.json": {
+      "size": 16479,
+      "sha256": "57305ce07a69022578caac5a82bbc77041fb3686bb1898357d7fc2b71d72e3c2"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema": "nemovox-97-slice-2-preservation/v1",
+  "status": "PASS",
+  "original_inputs_unchanged": {
+    "slice1_archive_sha256": "8b08bc88473a15655ef8630d283c541c940cf84fafc6cc7b7f9bc3d1d059ba56",
+    "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "registry_unchanged_reported_by_campaign": true
+  },
+  "owner_checkout_unchanged": {
+    "branch": "main",
+    "head": "3ad948410d042d87423e310bc44c9b76c47388b5",
+    "status_porcelain_line_count": 5,
+    "mutated": false
+  },
+  "worktree_source_drift": {
+    "parent_commit": "f543036441b02bd2aecb8d70cb8583e3e4b2dfbc",
+    "parent_tree": "8412cd9939bba03d2d4787f7a8fe7db1991c3530",
+    "source_files_modified": false,
+    "evidence_only_root": ".handoff/issue-97/evidence/slice-2"
+  },
+  "private_archive": {
+    "mode": "0600",
+    "size": 690922,
+    "sha256": "5b4f0c629b8bb5d71742d4cd5f6af3f84386b5982a9168f56b2e66b059fdc119",
+    "manifest_sha256": "b035f823498f202da47422935ec636a441c3e7c3c54b02637b7f7d7e4e090894",
+    "regular_member_count": 126,
+    "payload_member_count": 125,
+    "verified_read_only": true,
+    "local_path_omitted_from_public_packet": true
+  }
+}
