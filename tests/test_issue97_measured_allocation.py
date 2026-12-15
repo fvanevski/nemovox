@@ -150,7 +150,8 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
     contract={**cohort["contract"],"utterances":selected,"translation_review":report}
     raw_contract=json.dumps(contract).encode()
     (output/"translated.contract.json").write_bytes(raw_contract)
-    (output/"presentation.observations.json").write_text(json.dumps(cohort["observations"]))
+    if cohort["observations"] is not None:
+        (output/"presentation.observations.json").write_text(json.dumps(cohort["observations"]))
     metadata={**delivery,"files":delivery["outputs"],"subtitles":delivery["stats"],
               "render_config":asdict(SubtitleConfig(**cohort["render_config"]))}
     for filename in delivery["outputs"].values():
