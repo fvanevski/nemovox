@@ -41,7 +41,7 @@ def qualification_eligible(row,budget=None):
                        "merged_into","fragment_suppressed","overlay_suppressed","suppressed_duplicate_of")))
 
 
-def from_render(rows, render, cfg, *, permit_next_clamp=False, permit_active_picture=False):
+def from_render(rows, render, cfg, *, permit_next_clamp=False):
     """Only actual emitted lineage establishes the physical opportunity."""
     if not requested(cfg.schedule_aware_dwell) or render.get("no_renderable_dialogue"):
         return {}
@@ -67,7 +67,6 @@ def from_render(rows, render, cfg, *, permit_next_clamp=False, permit_active_pic
                or x.get("display_interval") is None
                or any(not c.startswith("high_reading_speed:")
                       and not (permit_next_clamp and c=="display_clamped_before_next_cue")
-                      and not (permit_active_picture and c=="placement_active_picture_used")
                       for c in x.get("conflicts",[]))
                for x in own):
             continue
@@ -100,7 +99,7 @@ def from_render(rows, render, cfg, *, permit_next_clamp=False, permit_active_pic
     return result
 
 
-def preview(contract, rows, cfg, presentation=None, *, permit_next_clamp=False, permit_active_picture=False):
+def preview(contract, rows, cfg, presentation=None, *, permit_next_clamp=False):
     if len(rows)>MAX_ROWS or not requested(cfg.schedule_aware_dwell):
         return {}
     if cfg.ass_layout=="auto" and presentation is None:
@@ -122,8 +121,7 @@ def preview(contract, rows, cfg, presentation=None, *, permit_next_clamp=False, 
             presentation_observations=presentation)
         if actual["presentation"].get("status")=="measurement_unavailable":
             return {}
-        return from_render(primary, actual, cfg, permit_next_clamp=permit_next_clamp,
-                           permit_active_picture=permit_active_picture)
+        return from_render(primary,actual,cfg,permit_next_clamp=True) if permit_next_clamp else from_render(primary,actual,cfg)
 
 
 def validate(rows,budgets):

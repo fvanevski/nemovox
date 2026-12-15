@@ -57,20 +57,11 @@ def test_bound_and_stable_order():
         f"d{i:02}" for i in range(1, 9)]
 
 
-def test_placement_only_preview_is_not_general_conflict_waiver():
+def test_unqualified_placement_extension_is_not_automatic():
     r, rendered, budget, _ = inputs()
+    assert pc.from_render([r], rendered, SubtitleConfig(), permit_next_clamp=True) == {"u": budget}
     rendered["cue_lineage"][0]["conflicts"].append("placement_active_picture_used")
     assert pc.from_render([r], rendered, SubtitleConfig(), permit_next_clamp=True) == {}
-    assert pc.from_render([r], rendered, SubtitleConfig(), permit_next_clamp=True,
-                          permit_active_picture=True) == {"u": budget}
-    unsafe = deepcopy(rendered)
-    unsafe["cue_lineage"][0]["conflicts"].append("placement_caption_region_conflict")
-    assert pc.from_render([r], unsafe, SubtitleConfig(), permit_next_clamp=True,
-                          permit_active_picture=True) == {}
-    unsafe = deepcopy(rendered)
-    unsafe["cue_lineage"].append(deepcopy(unsafe["cue_lineage"][0]))
-    assert pc.from_render([r], unsafe, SubtitleConfig(), permit_next_clamp=True,
-                          permit_active_picture=True) == {}
     assert not pc.qualification_eligible(r, {**budget, "interval_s": [1., 1.8]})
 
 
@@ -112,7 +103,7 @@ def test_real_native_wire_and_resume(tmp_path):
     assert ac.PROPOSAL_ACCESSIBILITY in model.systems[0]
     assert ac.COMPARISON_GROUNDING in model.systems[1]
     assert "Nominal peak constituent" in model.systems[1]
-    assert report["native_semantic_policy"].endswith("_v4")
+    assert report["native_semantic_policy"].endswith("_v5")
     for name in ("source_text", "source_start", "source_end", "speaker_id", "machine_translated_text"):
         assert selected[0][name] == rows[0][name]
     before = checkpoint.read_bytes()
@@ -130,3 +121,11 @@ def test_literal_and_disabled_pressure_scope():
     assert not ac.accessibility_enabled(config(profile="off"))
     assert not ac.accessibility_enabled(config(profile="conservative"))
     assert not ac.accessibility_enabled(config(target_language="fr"))
+
+
+def test_pressure_instruction_only_for_actual_nominal_opportunity():
+    mild = {"ordered_passage": [block("d01", [wire_row("Short.", "Brief.")])]}
+    severe = {"ordered_passage": [block("d01", [wire_row("a"*70, "Brief.")])]}
+    assert ac.COMPARISON_ACCESSIBILITY not in ac.comparison_guidance(mild, accessibility=True)
+    assert ac.COMPARISON_ACCESSIBILITY in ac.comparison_guidance(severe, accessibility=True)
+    assert ac.COMPARISON_ACCESSIBILITY not in ac.comparison_guidance(severe, accessibility=False)

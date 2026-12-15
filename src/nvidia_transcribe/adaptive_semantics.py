@@ -42,11 +42,7 @@ def pressure_budgets(contract, rows, subtitles, presentation):
     from nvidia_transcribe import pressure_conditioning as pc
     # The research stratum permits removal of display padding, never native speech.
     # Preserve actual renderer lineage/ownership and exclude uncertain/source-bound owners.
-    # Active-picture use is an observed placement condition, not by itself an
-    # ownership/timing failure. Only the ordinary route may nominate it; all
-    # existing singleton, common interval, source-span and overlap guards remain.
-    proposed = pc.preview(contract, rows, subtitles, presentation,
-                          permit_next_clamp=True, permit_active_picture=True)
+    proposed = pc.preview(contract, rows, subtitles, presentation, permit_next_clamp=True)
     by_id = {connected_units.uid(row): row for row in rows}
     result = {uid: budget for uid, budget in proposed.items()
               if pc.qualification_eligible(by_id[uid], budget)}

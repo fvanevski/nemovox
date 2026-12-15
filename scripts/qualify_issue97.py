@@ -301,41 +301,10 @@ def natural_input(spec):
 
 
 def prepare(args):
-    execution=source(args.root,args.commit)
-    root=safe_root(args.output)
-    fixture=Path(args.root)/".handoff/issue-97/a1-contrasts.json"
-    cases=stable_read(fixture,CONTRAST_SHA)["cases"]
-    pairs=authored_pairs(cases)
-    excerpts=retained_excerpts(args.slice1_archive)
-    pairs.extend(retained_pair(k,excerpts[k]) for k in ("F01","F02","F06_a","F06_b"))
-    require(2*len(pairs)<=LIMITS["matched"],"Frozen comparator request count")
-    by_id={c["id"]:c for c in cases}
-    rows,_,targets=authored_rows([by_id[k] for k in ("A02","A15","A18")])
-    synthetic={"label":"authored-realization","contract":{"source":{"path":"synthetic.wav",
-        "duration_s":40.},"source_language":"zh","utterances":rows},
-        "rows":rows,"targets":targets,"language":"zh","media_sha256":None,
-        "render_config":{"ass_layout":"standard"},"observations":None,
-        "scope":"authored synthetic; no actual ASR or MT receipt"}
-    cohorts=[synthetic]
-    if args.natural_spec:
-        require(args.natural_spec_sha256 is not None,"Natural spec commitment")
-        cohorts.append(natural_input(stable_read(args.natural_spec,args.natural_spec_sha256)))
-    else:
-        require(args.natural_spec_sha256 is None,"Natural spec missing")
-    registry_sha=sha_file(args.registry)
-    resource=load_model_resources(args.registry).resolve("translation_review",require_local_paths=True)
-    runtime=observe_runtime(resource,root/"runtime-observation.json")
-    require(sha_file(args.registry)==registry_sha,"Registry drift during preparation")
-    plan={"schema":SCHEMA,"source":execution,"source_commit":args.commit,
-          "registry_sha256":registry_sha,"runtime":runtime,"limits":LIMITS,
-          "contrast_sha256":CONTRAST_SHA,"slice1_archive_sha256":AUDIT_SHA,
-          "pairs":pairs,"cohorts":cohorts,"arms":list(ARMS),
-          "native_natural_status":"admitted" if len(cohorts)==2 else "not_available",
-          "a16":"non-dialogue no-op; no native request; renderer/ownership controls remain deterministic",
-          "scope":"frozen pre-outcome; no inference during prepare"}
-    write_new(root/"plan.json",plan)
-    print(json.dumps({"plan_sha256":sha_file(root/"plan.json"),"matched_pairs":len(pairs),
-                      "cohorts":len(cohorts),"native_natural_status":plan["native_natural_status"]}))
+    # The previous Slice 2 execution remains immutable at its producing commit.
+    # No new native plan may bypass the actual physical-opportunity preflight.
+    from scripts.issue97_preflight import prepare_refinement
+    prepare_refinement(args)
 
 
 class Ledger:
@@ -472,7 +441,8 @@ def comparator_run(directory,plan,resource,ledger):
 
 def render_snapshot(directory,cohort,rows,report):
     contract={**cohort["contract"],"utterances":rows,"translation_review":report}
-    rendered=render_subtitles(contract,output_dir=directory,episode_stem="qualification",
+    rendered=render_subtitles(contract,output_dir=directory,
+        episode_stem=cohort.get("episode_stem","qualification"),
         config=SubtitleConfig(**cohort["render_config"]),formats=("ass","srt"),
         presentation_observations=cohort["observations"])
     require(not rendered["no_renderable_dialogue"],"No physical delivery")
@@ -637,6 +607,8 @@ def run(args):
     require(args.confirm_live,"Explicit native execution authorization required")
     source(args.root,args.commit)
     plan=stable_read(args.plan,args.plan_sha256)
+    from scripts.issue97_preflight import validate_preflight_binding
+    validate_preflight_binding(args, plan)
     require(plan["schema"]==SCHEMA and plan["source_commit"]==args.commit
             and plan["limits"]==LIMITS and plan["arms"]==list(ARMS)
             and 2*len(plan["pairs"])<=LIMITS["matched"] and 1<=len(plan["cohorts"])<=2,
@@ -667,7 +639,13 @@ def run(args):
                     for ids in groups if set(ids)<=set(cohort["targets"])]
             # Joint effects across target groups are also reported, without
             # counting a gain in one owner as proof for another owner.
+            # Actual combined deliveries are authoritative. A single-owner
+            # counterfactual holds the other selected allocations fixed and
+            # localizes effects obscured by simultaneous intended edits.
+            from scripts.issue97_preflight import paired_owner_delivery
+            isolated=paired_owner_delivery(cdir,cohort,arms)
             write_new(cdir/"physical-pairs.json",{"groups":paired,
+                "isolated_owner_diagnostics":isolated,
                 "whole_target_set":allocation_gain(arms["control"]["physical"],
                     arms["integrated"]["physical"],cohort["targets"])})
         outcome="executed_pending_independent_assessment"
@@ -688,17 +666,29 @@ def main(argv=None):
     sub=p.add_subparsers(dest="command",required=True)
     a=sub.add_parser("prepare")
     b=sub.add_parser("run")
-    for q in (a,b):
-        for name in ("root","commit","registry","output"):
+    c=sub.add_parser("preflight")
+    for q in (a,b,c):
+        for name in ("root","commit","output"):
             q.add_argument("--"+name,required=True)
-    a.add_argument("--slice1-archive",required=True)
+    for q in (a,b):
+        q.add_argument("--registry",required=True)
+    for name in ("slice1-archive","slice2-archive","retained-root","private-cases"):
+        c.add_argument("--"+name,required=True)
+    a.add_argument("--preflight",required=True)
+    a.add_argument("--preflight-sha256",required=True)
     a.add_argument("--natural-spec")
     a.add_argument("--natural-spec-sha256")
+    b.add_argument("--preflight",required=True)
+    b.add_argument("--preflight-sha256",required=True)
     b.add_argument("--plan",required=True)
     b.add_argument("--plan-sha256",required=True)
     b.add_argument("--confirm-live",action="store_true")
     args=p.parse_args(argv)
-    (prepare if args.command=="prepare" else run)(args)
+    if args.command=="preflight":
+        from scripts.issue97_preflight import preflight
+        preflight(args)
+    else:
+        (prepare if args.command=="prepare" else run)(args)
 
 
 if __name__=="__main__":

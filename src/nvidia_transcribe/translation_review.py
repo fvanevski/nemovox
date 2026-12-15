@@ -38,7 +38,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
-_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v4"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v5"
 _MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v2"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (

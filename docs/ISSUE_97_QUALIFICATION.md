@@ -87,3 +87,75 @@ work is not authorized merely by staging. Before execution authenticate the
 actual configured local registry/runtime and independent natural recording
 admission. Candidate source is not deployed until separate review, exact-head
 Verify, operator merge/deploy and fresh ordinary consumer evidence.
+
+
+## Slice 3 successor — physical-first qualification
+
+Slice 2 execution accepted; candidate promotion withheld. Historical observations
+and original qualification source remain at f543036441b02bd2aecb8d70cb8583e3e4b2dfbc
+and evidence carrier f70cb34c0f8ef034af57242c3762257d9c9d5ac0. Do not repeat the
+unchanged Slice 2 campaign.
+
+Adversarial review: (1) stronger grounding may amplify lexical completeness
+rather than semantic adequacy (A11/A18); (2) F01 recovery in both fresh arms may
+reflect owner subset/load or stochasticity, not the intervention; (3) F02
+plausibility is not unique source truth; (4) nominal pressure can disappear in
+ordinary rendering (Slice 2 had zero severe emitted events and empty budgets);
+(5) material readability gains cannot compensate for semantic vetoes; (6)
+changing many owners at once can obscure single-owner physical causality.
+Alternative explanations remain open; use matched requests, independently
+authored minimal contrasts, and physical pre-admission to discriminate them.
+
+The v5 candidate replaces the broad commitment checklist with a functional
+viewer-understanding distinction: genuine changes to supported material
+commitments versus pragmatically equivalent linguistic forms. Retain material
+veto, actual source/context grounding, and complete ownership. Conditional
+nominal pressure advice only where a high-pressure alternative exists.
+No additional inference stage, schema, deterministic lexical veto, or
+pressure-based choice. Restore the accepted ordinary preview policy: the
+unexercised active-picture waiver is not promoted. Retain existing M13/14/16
+and singleton budget safety.
+
+The successor uses the existing canonical native runner, not another controller.
+Before any native plan, preflight validates both accepted archives, original
+retained source/MT/review/render inputs, exact dual-format replay, then performs
+labelled offline fixed-text counterfactuals on complete actual allocations.
+Private counterfactuals are exposed diagnostic hypotheses, not accepted source
+truth or proof of ordinary selection. Fixture-client findings are explicitly
+artificial and cannot authorize production. The synthetic physical suite has
+constrained connected/split/neighbor cases and predeclared fallback geometries.
+Only actual reconciled severe emitted pressure (>25 CPS) and protected
+counterfactual gain qualify applicability. No native execution if the physical
+gate fails. Distinguish failure to admit an opportunity from failure of a
+mechanism. No retrospective geometry adjustments after native outcomes.
+
+Fresh matched controls: three multilingual targeted packs, five prior exposed
+pairs and one admitted authored physical scene. Source/alternatives/schema/
+controls are fixed, only v5 instructions differ. The archived subset is not a
+new natural witness or identical historical full-batch replay. Realization
+arms retain original controls, actual wire isolation, canonical selection,
+zero-call continuation, and emitted bytes. Mixed selected-owner counterfactuals
+are separate physical diagnostics, not actual integrated delivery or new
+selection authority. Separate assessor-only expected commitments from prompts.
+
+Independent natural scope: at most one previously unexposed parent recording,
+one contiguous local clip of at most 180 seconds (or already-admitted bounded
+pre-review contract), canonical specialist source/MT, no supplementary or
+reference acquisition, no repeat for favorable geometry/results. Freeze parent
+content digest, clip identity/offset, exposure inventory/basis and source language
+before recognition. Admission requires actual dual-format severe primary
+geometry and two complete adjacent allocations. If absent, return that
+limitation; no further acquisition. Natural compact adequacy remains a
+post-generation independent assessment. Authored geometry replications are not
+independent semantic evidence. No natural claim solely from a new filename.
+
+Acceptance unchanged: actual protected >=15% severe peak relief or >25 to <=25
+with >=2 CPS gain, no new material loss, owner/geometry conflicts or other
+format material worsening. Matched semantic qualification requires materially
+supported class-specific benefit, preservation of positive and veto controls,
+and independent natural evidence when available. No universal aggregate quota.
+Keep all adverse outcomes; no automatic promotion on local PASS. Same prior
+24 matched / 12 realization / 600k known work / 90-minute native ceilings
+for this new campaign; one owned client at a time, no replay or implicit retries.
+Separate bounded source/MT acquisition is conditional on operator kickoff
+and successful offline preflight. No merge/deployment authorization.

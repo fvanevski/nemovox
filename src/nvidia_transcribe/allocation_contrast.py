@@ -11,53 +11,47 @@ SEVERE_NOMINAL_CPS = 25.0
 MAX_ADVISED_OWNERS = 8
 
 PROPOSAL_GROUNDING = (
-    " Before finalizing a candidate, check each NEW or changed commitment against "
-    "the actual source and adjacent turns: participant identity and number, actor, "
-    "patient, addressee, speech act, modality, polarity, conditions and chronology. "
-    "A repair to one relation does not license a new participant or stronger claim "
-    "elsewhere. Distinguish what is explicit from what is contextually recoverable "
-    "and what remains unresolved; reasonable contextual completion is welcome "
-    "when it preserves the supported story. Do not invent a pronoun, quotation "
-    "or literal source token as evidence. If several readings are compatible, "
-    "prefer an informative natural formulation that does not unnecessarily settle "
-    "a consequential unresolved distinction."
+    " Convey the material commitments and intended communicative effect, not a "
+    "lexical inventory. Use natural English constructions: an imperative can "
+    "express obligation, an idiom can express the same relationship, and one "
+    "emphatic expression can realize repeated emphasis. Preserve distinct "
+    "conditions, restrictions, escalation, contrast and uncertainty when they "
+    "change the story or the viewer's understanding. A plausible inference is "
+    "not license to add a consequential identity, number or relation. Use the "
+    "actual wording and discourse; leave a consequential unresolved distinction "
+    "open when the available evidence does not settle it."
 )
 PROPOSAL_ACCESSIBILITY = (
-    " Compose concise natural English across the complete owned clause or allocation. "
-    "Inspect the actual start/end of each constituent; avoid concentrating redundant "
-    "explanatory words into a short constituent or repeating them across adjacent "
-    "constituents. Source intervals indicate potential reading burden, not final "
-    "subtitle dwell or a hard character limit. Retain material meaning even when "
-    "brevity is infeasible; preserve nonempty owned text, independent speakers, "
-    "turns and order. Do not transfer text to another owner to fit."
+    " For each complete owned allocation, seek the concise idiomatic expression "
+    "of the intended act, not deletion of its commitments. Check the short "
+    "constituents as well as the whole clause. If a compact formulation would "
+    "lose a consequential distinction, retain that distinction. Source intervals "
+    "suggest viewing burden but are not actual display dwell or a hard limit. "
+    "Keep each owned constituent nonempty and in its original speaker and order."
 )
 COMPARISON_GROUNDING = (
-    " For each owned decision, contrast the two actual English allocations before "
-    "writing the summary reason. Check what each newly asserts or loses about "
-    "participants (including number), agency, addressee, speech act, modality, "
-    "polarity, conditional scope, chronology and referents. Treat a repair and an "
-    "introduced defect as separate consequential findings even when the repair is "
-    "more conspicuous. Do not hide a new material defect in the summary reason or "
-    "merge it into a supported improvement; every decisive consequential contrast "
-    "mentioned in the reason must have its own binding finding. A source_basis "
-    "must describe actual visible wording or identified contextual evidence: do "
-    "not claim a literal pronoun, quantity or phrase exists when it does not. "
-    "Separate direct evidence, supported contextual inference and remaining "
-    "ambiguity. Do not mark a compatible implicit rendering deficient merely "
-    "because another rendering is more explicit. Do not manufacture findings "
-    "for unchanged or immaterial distinctions. The reason summarizes the findings; "
-    "it does not decide selection."
+    " Assess each exact English allocation by what a viewer would materially "
+    "understand from it in this exchange. For an alleged loss or addition, identify "
+    "the consequential difference in that understanding and its actual source or "
+    "context basis. A change of linguistic form is not itself a loss: obligation "
+    "can be realized by an imperative, redundant emphasis by one emphatic "
+    "expression, and an implicit referent by supported context. A distinct "
+    "condition, restriction, escalation, attitude or factual commitment is not "
+    "redundant just because the wording is repeated or the alternative is shorter. "
+    "When two readings remain source-compatible, do not make one deficient merely "
+    "for leaving a distinction open. Mark genuinely unresolved consequential "
+    "contrasts uncertain. For a repair accompanied by a separate introduced "
+    "material defect, record both findings, even if the repair is salient. "
+    "Do not assert a literal source token or corroboration that is absent. "
+    "Use the reason to summarize, not override, the binding findings. "
 )
 COMPARISON_ACCESSIBILITY = (
-    " Assess communicative adequacy before reading burden. For an atomic allocation "
-    "assess the ordered constituents jointly, including a very dense constituent "
-    "that a mean over the passage could hide. A materially harder-to-read allocation "
-    "can be deficient in readability if it adds avoidable burden while a defensibly "
-    "adequate alternative conveys the material meaning in viewing order. Shorter "
-    "text or a numerical timing proxy alone is not proof of a material improvement; "
-    "do not trade a consequential meaning defect, invented specificity, uncertainty "
-    "or broken ownership for brevity. Do not claim that final SRT/ASS geometry has "
-    "been measured here. Preserve both-adequate and no-feasible-gain outcomes."
+    " For the indicated pressure opportunities, compare the complete allocations: "
+    "an adequate idiomatic compression can resolve a material reading burden "
+    "without a meaning defect. Evaluate the densest constituent, not just the "
+    "average. A shorter alternative is not automatically adequate or physically "
+    "better, and a tied adequate rendering does not require a new defect finding. "
+    "Do not trade a material loss or uncertainty for speed. "
 )
 
 def accessibility_enabled(cfg):
@@ -125,9 +119,9 @@ def comparison_guidance(payload, *, accessibility=False):
     guidance = COMPARISON_GROUNDING
     if not accessibility:
         return guidance
-    guidance += COMPARISON_ACCESSIBILITY
     opportunities = pressure_opportunities(payload)
     if opportunities:
+        guidance += COMPARISON_ACCESSIBILITY
         values = "; ".join(
             f'{item["key"]} ({item["members"]} constituents): '
             f'original {item["primary_peak"]:.1f}, proposal {item["proposal_peak"]:.1f}'
