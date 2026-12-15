@@ -302,6 +302,9 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
             if not isinstance(item,dict) or not isinstance(item.get("findings"),list) or any(
                     not isinstance(f,dict) or "materiality" not in f for f in item["findings"]):
                 raise ValueError("missing_explicit_finding_materiality")
+            block = next(b for b in payload["ordered_passage"] if b.get("key")==alias)
+            from nvidia_transcribe.allocation_physics import apply_measured_finding
+            item = apply_measured_finding(item, block.get("physical_contrast"))
         result[uid]={"utterance_id":uid,**evaluate_findings(item)}
     return result
 
@@ -342,7 +345,28 @@ def joined_english(rows):
             "proposal":" ".join(r["proposed_translation"].strip() for r in rows)}
 
 
-def strengthen_comparison(messages, schema):
+MEASURED_GUIDANCE = (
+    " physical_contrast records actual canonical dual-format counterfactual renders of exact "
+    "alternatives with other owners held at primary English. Use these measurements rather than "
+    "nominal source-span estimates for measured owners. They describe isolated opportunities, "
+    "not final combined delivery or semantic evidence. If present, assess both complete alternatives "
+    "with a consequential meaning finding named exactly complete_material_meaning: supported only "
+    "for positive material communicative adequacy, deficient for material loss/addition, uncertain "
+    "for unresolved consequential meaning. Keep distinct consequential findings. Natural condensation "
+    "does not require literal completeness. The application accounts for measured protected reading "
+    "burden gain; do not output application_measured_reading_burden or invent physical measurements. "
+    "A physical gain cannot cure a material defect or uncertainty. "
+)
+
+
+def validate_physical_binding(payload, expected):
+    for block in payload["ordered_passage"]:
+        if "physical_contrast" in block and (expected is None or
+                block["physical_contrast"]["context_sha256"]!=expected):
+            raise ValueError("Physical comparison context mismatch")
+
+
+def strengthen_comparison(messages, schema, *, measurements=None):
     """Canonical representation change, shared by ordinary review and matched trials."""
     alternate=deepcopy(messages)
     data=json.loads(alternate[-1]["content"])
@@ -353,10 +377,14 @@ def strengthen_comparison(messages, schema):
     for block in data["ordered_passage"]:
         if block.get("atomic") is True:
             block["joined_english"]=joined_english(block["constituents"])
+        if "key" in block and aliases[block["key"]] in (measurements or {}):
+            block["physical_contrast"]=deepcopy(measurements[aliases[block["key"]]])
     system=alternate[0]["content"]
     if system.count(FINDINGS_BINDING)!=1:
         raise ValueError("Comparison findings instruction identity")
     alternate[0]["content"]=system.replace(FINDINGS_BINDING,CURRENT_FINDINGS_BINDING,1)+ALLOCATION_GUIDANCE
+    if any("physical_contrast" in b for b in data["ordered_passage"]):
+        alternate[0]["content"]+=MEASURED_GUIDANCE
     alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
     comparison_ownership(data,current)
     return alternate, current
@@ -388,6 +416,8 @@ def comparison_ownership(payload, schema):
             fields={"key", "atomic", "constituents"}
             if explicit and block.get("atomic") is True:
                 fields.add("joined_english")
+            if explicit and "physical_contrast" in block:
+                fields.add("physical_contrast")
             if (set(block) != fields
                     or type(block["atomic"]) is not bool
                     or not isinstance(block["constituents"], list)
@@ -411,6 +441,9 @@ def comparison_ownership(payload, schema):
         if block.get("context_only") is not True:
             if explicit and block["atomic"] and block["joined_english"] != joined_english(constituents):
                 raise ValueError("Joined English allocation mismatch")
+            if "physical_contrast" in block:
+                from nvidia_transcribe.allocation_physics import validate_measurement
+                validate_measurement(block["physical_contrast"],constituents)
             owner = ("passage:" + text_digest(json.dumps(members))
                      if block["atomic"] else members[0])
             if owner in members_by_owner:
@@ -428,8 +461,11 @@ def comparison_ownership(payload, schema):
     return aliases, rows, members_by_owner
 
 
-def comparison_messages(messages, ids, *, recovery=False, preferred=False, accessibility=False):
+def comparison_messages(messages, ids, *, recovery=False, preferred=False, accessibility=False,
+                        measurements=None):
     """Bind each decision directly to ordered exact alternatives and context."""
+    if measurements and (preferred or not accessibility):
+        raise ValueError("Invalid measured comparison scope")
     alternate=[dict(x) for x in messages]
     data=json.loads(alternate[-1]["content"])
     aliases,schema=keyed_schema(ids,preferred=preferred)
@@ -559,5 +595,5 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
         + allocation_contrast.comparison_guidance(data, accessibility=accessibility)
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
-    alternate,schema=strengthen_comparison(alternate,schema)
+    alternate,schema=strengthen_comparison(alternate,schema,measurements=measurements)
     return alternate,aliases,schema

@@ -549,6 +549,7 @@ def generate_subtitles(
                 and (native_source or retained_canonical)
                 and adaptive.ordinary(cfg.translation_review,translated_utts))
             pressure_budgets=None
+            physical_context=None
             if cfg.translation_review.semantic_processing.primary_pressure_conditioning:
                 from nvidia_transcribe.pressure_conditioning import preview
                 # The preview must not latch an empty presentation document
@@ -558,9 +559,13 @@ def generate_subtitles(
                         acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence))
             elif auto_semantics and adaptive.pressure_allowed(
                     cfg.translation_review,cfg.subtitles,cfg.formats):
+                presentation=load_presentation(contract.get("source") or {},
+                        acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence)
                 pressure_budgets=adaptive.pressure_budgets(refined_contract,translated_utts,cfg.subtitles,
-                    load_presentation(contract.get("source") or {},
-                        acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence)) or None
+                    presentation) or None
+                if cfg.validation_overlay_path is None:
+                    from nvidia_transcribe.allocation_physics import physical_context_for
+                    physical_context=physical_context_for(refined_contract,translated_utts,cfg.subtitles,presentation)
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
             with _review_stage() as stage_client:
                 evidence_provider = None
@@ -580,6 +585,7 @@ def generate_subtitles(
                     resume=cfg.resume_translation_review,
                     **({"adaptive_semantics":True} if auto_semantics else {}),
                     **({"physical_display_budgets":pressure_budgets} if pressure_budgets is not None else {}),
+                    **({"physical_context":physical_context} if physical_context is not None else {}),
                     **({"recording_media_sha256": contract["source"]["content_sha256"]}
                        if cfg.translation_review.semantic_processing.narrative_context != "off" else {}),
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),

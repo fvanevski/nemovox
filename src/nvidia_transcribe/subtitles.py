@@ -1003,13 +1003,27 @@ def render_subtitles(
     overwrite_sidecar: bool = False,
     presentation_observations: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Render SRT and/or ASS subtitles directly from a translated or refined contract."""
+    """Render SRT and/or ASS subtitles from an admitted translated contract."""
+    return _render_subtitles(contract,output_dir=output_dir,episode_stem=episode_stem,
+        target_language=target_language,formats=formats,config=config,sidecar_dir=sidecar_dir,
+        overwrite_sidecar=overwrite_sidecar,presentation_observations=presentation_observations)
+
+
+def _render_subtitles(
+    contract, *, output_dir, episode_stem, target_language="en", formats=("srt","ass"),
+    config=None, sidecar_dir=None, overwrite_sidecar=False, presentation_observations=None,
+    hypothetical_members=(),
+):
+    """Shared renderer; hypothetical members are confined to private previews."""
+    if hypothetical_members and sidecar_dir is not None:
+        raise ValueError("Hypothetical preview cannot write sidecars")
     from nvidia_transcribe.source_recovery_runtime import validate_interpretation
     validate_interpretation(contract)
     cfg = config or SubtitleConfig()
     utterances = contract.get("utterances") or []
-    connected_units.validate_selected_units(utterances, require_complete=(
-        (contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA))
+    connected_units._validate_selected_units(utterances, require_complete=(
+        (contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA),
+        hypothetical_members=hypothetical_members)
     from nvidia_transcribe.presentation import admit_observations, adaptive_config, constrain_scene_padding, place_ass
     observation = admit_observations(presentation_observations, contract.get("source") or {})
     if cfg.ass_layout not in ("auto", "standard", "raised_main"):

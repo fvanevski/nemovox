@@ -4,7 +4,7 @@ import json
 
 from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema
+from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
 
 def replay_comparisons(contract, checkpoint):
@@ -136,6 +136,7 @@ def replay_comparisons(contract, checkpoint):
                     and not explicit_findings_schema(request["schema"]))):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
+        validate_physical_binding(payload,report.get("physical_context_sha256"))
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
         if payload.get("pressure_equivalence_targets") != (expected_pressure or None if trial else None):
             raise ValueError("Comparison pressure qualification binding mismatch")

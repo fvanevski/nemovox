@@ -34,7 +34,8 @@ from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, c
 from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
-    retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema, BUDGET_LIMIT_GUIDANCE)
+    retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
+    validate_physical_binding, BUDGET_LIMIT_GUIDANCE)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
@@ -689,7 +690,8 @@ def _completed_unit(ids, entries, state):
 
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
                                advisories, semantic, groups, narrative=None, narrative_receipt=None,
-                               practical=None, physical_budgets=None, qualify_pressure=False):
+                               practical=None, physical_budgets=None, qualify_pressure=False,
+                               physical_context_sha256=None):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     if practical is not None:
         practical_context.validate_record(state,practical)
@@ -786,6 +788,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 # Keep the strict wire validator's reason while identifying
                 # the rejected retained-progress boundary for the caller.
                 raise ValueError(f"Native progress comparison ownership mismatch: {exc}") from exc
+            validate_physical_binding(payload,physical_context_sha256)
             validate_advisory_payload(payload, advisories,
                                       [uid for members in members_by_owner.values() for uid in members],
                                       enabled=semantic.comparison_use_interpretation)
@@ -843,7 +846,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
 
 def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_checks,
                         entries, cfg, progress, state, native_attempts, recoveries,
-                        narrative=None, narrative_receipt=None, practical=None):
+                        narrative=None, narrative_receipt=None, practical=None, physical_context=None):
     """First keyed batch, then smaller keyed groups; optionally expand unresolved owners once."""
     counts={"calls":0,"comparative":0,"retries":0,"initial":0,"recovery":0}
     def owned(decision):
@@ -852,9 +855,21 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
     pending=[d for d in verdict_ids if not any(entries[uid].get("supplement_error") for uid in owned(d))
              and not all(entries[uid].get("comparison_request_sha256") for uid in owned(d))]
     def attempt(ids,recovery=False,expanded=False):
+        measured={}
+        if physical_context is not None:
+            for owner in ids:
+                passage=next((p for p in passage_checks if p["utterance_id"]==owner),None)
+                members=passage["target_ids"] if passage else [owner]
+                if any(entries[uid].get("supplementary_observation") or
+                       entries[uid].get("supplement_error") or entries[uid].get("budget_limited_review")
+                       for uid in members):
+                    continue
+                value=physical_context.measure(members,[entries[uid]["corrected_text"] for uid in members])
+                if value is not None:
+                    measured[owner]=value
         alternate,aliases,schema=keyed_messages(messages,ids,recovery=recovery,
                     preferred=cfg.semantic_processing.staged_selection,
-                    accessibility=allocation_contrast.accessibility_enabled(cfg))
+                    accessibility=allocation_contrast.accessibility_enabled(cfg),measurements=measured)
         alternate = narrative_context.condition(alternate, narrative, narrative_receipt)
         if practical is not None:
             alternate=practical_context.apply(alternate,practical,expanded=expanded,
@@ -1203,6 +1218,7 @@ def review_translated_utterances(
     evidence_provider: Any = None,
     recording_media_sha256: str | None = None,
     physical_display_budgets: dict | None = None,
+    physical_context: Any = None,
     qualify_pressure: bool = False,
     adaptive_semantics: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -1252,6 +1268,13 @@ def review_translated_utterances(
         raise ValueError("Adaptive semantic admission flag must be boolean")
     if adaptive_semantics and (qualify_pressure or not adaptive.ordinary(cfg,out)):
         raise ValueError("Incompatible automatic semantic admission")
+    if physical_context is not None:
+        from nvidia_transcribe.allocation_physics import PhysicalContrast
+        if (not isinstance(physical_context,PhysicalContrast) or not adaptive_semantics
+                or not allocation_contrast.accessibility_enabled(cfg)
+                or physical_context.rows_sha256!=digest(out)):
+            raise ValueError("Invalid ordinary physical contrast context")
+    physical_context_sha256=physical_context.identity if physical_context is not None else None
     auto_pressure = adaptive_semantics and bool(physical_display_budgets)
     if auto_pressure and (not isinstance(physical_display_budgets,dict)
             or not set(physical_display_budgets)<=selected
@@ -1346,6 +1369,8 @@ def review_translated_utterances(
                          context_mode=cfg.context_mode, context_max_bytes=cfg.context_max_bytes,
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
+    if physical_context_sha256 is not None:
+        signature["physical_context_sha256"]=physical_context_sha256
     if semantic.primary_pressure_conditioning or qualify_pressure:
         signature["physical_display_budgets_sha256"]=digest(budgets)
     if qualify_pressure:
@@ -1745,6 +1770,7 @@ def review_translated_utterances(
                                                advisories=advisories, semantic=semantic,
                                                narrative=narrative, narrative_receipt=narrative_receipt,
                                                practical=practical,physical_budgets=budgets,qualify_pressure=qualify_pressure,
+                                               physical_context_sha256=physical_context_sha256,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
@@ -1994,7 +2020,8 @@ def review_translated_utterances(
                     if native_review:
                         counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
                             entries,cfg,progress,state,native_attempts,comparison_recoveries,
-                            narrative=narrative,narrative_receipt=narrative_receipt,practical=practical)
+                            narrative=narrative,narrative_receipt=narrative_receipt,practical=practical,
+                            physical_context=physical_context if allocation_contrast.accessibility_enabled(cfg) else None)
                         calls+=counts["calls"]
                         comparative_calls+=counts["comparative"]
                         completion_retries+=counts["retries"]
@@ -2438,6 +2465,7 @@ def review_translated_utterances(
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": effective_semantic,
         **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning or qualify_pressure or auto_pressure else {}),
+        **({"physical_context_sha256":physical_context_sha256} if physical_context_sha256 is not None else {}),
         **({"adaptive_semantics":{"policy":adaptive.POLICY,"mode":"auto",
                 "context_max_bytes":cfg.context_max_bytes,"batches":adaptive_records}}
            if adaptive_semantics else {}),

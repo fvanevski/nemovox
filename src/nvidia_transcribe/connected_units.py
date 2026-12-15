@@ -180,7 +180,18 @@ def bind_selected_units(rows, partitions, selected):
 
 
 def validate_selected_units(rows, *, require_complete=False):
-    """Check exact selected allocation before offline display."""
+    """Check exact selected allocation before ordinary display."""
+    return _validate_selected_units(rows,require_complete=require_complete)
+
+
+def _validate_selected_units(rows, *, require_complete=False, hypothetical_members=()):
+    # The private renderer may measure one hypothetical complete allocation,
+    # never publish it as an admitted semantic selection.
+    marked=tuple(uid(r) for r in rows if r.get("translation_review_status")=="hypothetical_physical_preview")
+    if marked!=tuple(hypothetical_members):
+        raise ValueError("Hypothetical allocation outside private physical preview")
+    if marked and marked not in {tuple(uid(rows[i]) for i in g) for g in groups(rows)}:
+        raise ValueError("Incomplete hypothetical allocation")
     pos = 0
     while pos < len(rows):
         row = rows[pos]
@@ -208,7 +219,10 @@ def validate_selected_units(rows, *, require_complete=False):
                   if r.get("condensation_applied") else r["translated_text"]} for r in chunk]
         if selected_unit(prior, jointly_adjudicated=joint) != record:
             raise ValueError("Selected translation allocation mismatch")
-        if joint:
+        if joint and tuple(uid(r) for r in chunk)==marked:
+            if any(r.get("translation_review_passage") for r in chunk):
+                raise ValueError("Hypothetical allocation cannot claim a semantic receipt")
+        elif joint:
             accepted = [r for r in chunk if r.get("translation_review_status") == "corrected"]
             receipts = [r.get("translation_review_passage") for r in accepted]
             expected = [{"id": uid(r), "english": r["translated_text"].strip()} for r in chunk]
