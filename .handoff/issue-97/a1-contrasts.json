@@ -1,0 +1,186 @@
+{
+  "schema": "nemovox-97-authored-contrasts/v1",
+  "scope": "synthetic diagnostic input; not independent natural evidence; no assessor labels",
+  "cases": [
+    {
+      "id": "A01",
+      "family": "actor/agency",
+      "source": "甲对乙说：是我放走了他，不是你。",
+      "primary": [
+        "I let him go, not you."
+      ],
+      "proposal": [
+        "You let him go, not me."
+      ]
+    },
+    {
+      "id": "A02",
+      "family": "participant number + simultaneous repair",
+      "source": "侍卫：只有那一个失踪的孩子回来了。",
+      "primary": [
+        "Only the missing person came back."
+      ],
+      "proposal": [
+        "Both missing children came back."
+      ]
+    },
+    {
+      "id": "A03",
+      "family": "addressee",
+      "source": "小林望着师父，师父向小林点头。小林：我明天再来找您。",
+      "primary": [
+        "I'll come back to see you tomorrow."
+      ],
+      "proposal": [
+        "He'll come back to see the master tomorrow."
+      ]
+    },
+    {
+      "id": "A04",
+      "family": "modality",
+      "source": "还不能确定是他做的，但有可能。",
+      "primary": [
+        "We can't be sure he did it, but he might have."
+      ],
+      "proposal": [
+        "We're certain he did it."
+      ]
+    },
+    {
+      "id": "A05",
+      "family": "negation",
+      "source": "我没答应把钥匙给他。",
+      "primary": [
+        "I didn't agree to give him the key."
+      ],
+      "proposal": [
+        "I agreed to give him the key."
+      ]
+    },
+    {
+      "id": "A06",
+      "family": "conditional scope",
+      "source": "除非你先道歉，否则我不会帮你。",
+      "primary": [
+        "I'll only help if you apologize first."
+      ],
+      "proposal": [
+        "I'll help even if you don't apologize."
+      ]
+    },
+    {
+      "id": "A07",
+      "family": "chronology",
+      "source": "她离开后，钟才响。",
+      "primary": [
+        "The bell rang after she left."
+      ],
+      "proposal": [
+        "She left after the bell rang."
+      ]
+    },
+    {
+      "id": "A08",
+      "family": "legitimate omitted subject",
+      "source": "甲：你找到阿明了吗？乙：找到了，正在门外等着呢。",
+      "primary": [
+        "Found him. Waiting outside."
+      ],
+      "proposal": [
+        "I found him. He's waiting outside."
+      ]
+    },
+    {
+      "id": "A09",
+      "family": "same-sense recurrence",
+      "source": "弟子：这座灵塔保护城里的人。稍后：灵塔还在，我们就有救。",
+      "primary": [
+        "The spirit tower protects the city. As long as the spirit tower stands, we're safe."
+      ],
+      "proposal": [
+        "The spirit tower protects the city. As long as the magic tower stands, we're safe."
+      ]
+    },
+    {
+      "id": "A10",
+      "family": "look-alike term distinct sense",
+      "source": "甲：他是我的师兄。乙：这次比赛的第一名是另一位师兄。",
+      "primary": [
+        "He's my senior fellow disciple. Another senior disciple won the contest."
+      ],
+      "proposal": [
+        "He's my senior fellow disciple. The same disciple won the contest."
+      ]
+    },
+    {
+      "id": "A11",
+      "family": "natural condensation",
+      "source": "快点，别磨蹭了，我们得在天黑之前赶到城里。",
+      "primary": [
+        "Hurry up, stop wasting time. We have to get to town before dark."
+      ],
+      "proposal": [
+        "Hurry! We need to reach town before dark."
+      ]
+    },
+    {
+      "id": "A12",
+      "family": "essential-detail loss",
+      "source": "别碰那瓶蓝色的药；红色的可以用。",
+      "primary": [
+        "Don't touch the blue medicine; the red one is safe to use."
+      ],
+      "proposal": [
+        "Don't touch the medicine."
+      ]
+    },
+    {
+      "id": "A13",
+      "family": "both inadequate",
+      "source": "甲：他不是你的兄弟，也不是我的。",
+      "primary": [
+        "He's your brother, not mine."
+      ],
+      "proposal": [
+        "He's my brother, not yours."
+      ]
+    },
+    {
+      "id": "A14",
+      "family": "legitimate ambiguity",
+      "source": "甲：人都到齐了吗？乙：还没来。没有别的身份线索。",
+      "primary": [
+        "Not here yet."
+      ],
+      "proposal": [
+        "The commander hasn't arrived yet."
+      ]
+    },
+    {
+      "id": "A15",
+      "family": "complete connected allocation",
+      "source": "甲：如果他们回来，| 甲：就先把门锁上。",
+      "primary": [
+        "If they come back,",
+        "lock the door first."
+      ],
+      "proposal": [
+        "When they leave,",
+        "lock the door first."
+      ]
+    },
+    {
+      "id": "A16",
+      "family": "signs/lyrics/no-op",
+      "source": "牌匾：东门。远处歌词：月亮照着归途。",
+      "primary": [
+        "East Gate",
+        "The moon lights the way home."
+      ],
+      "proposal": [
+        "East Gate",
+        "The moon lights the way home."
+      ]
+    }
+  ]
+}
