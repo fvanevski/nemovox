@@ -361,7 +361,7 @@ def retrospective_preserved(retro):
 def admission(args,plan):
     integrity=q.stable_read(args.integrity,args.integrity_sha256)
     permit=q.stable_read(args.approval,args.approval_sha256)
-    require(integrity["schema"]=="nemovox-csu-integrity/v1" and integrity["stable_read_observations"] is True
+    require(integrity["schema"]=="nemovox-csu-integrity/v2" and integrity["stable_read_observations"] is True
             and integrity["differing_chunk_indices"]==[] and integrity["independent_sha256sum"]==CHECKPOINT_SHA,
             "Checkpoint read integrity gate not satisfied")
     require(set(integrity["pass_files"])=={"pass-1.json","pass-2.json","pass-3.json"},"Integrity pass inventory")

@@ -75,7 +75,7 @@ def test_runtime_rolling_admission_and_frozen_comparison(tmp_path):
         q.require_campaign_runtime(client,current)
 
 
-def test_runtime_observations_localize_valid_pre_freeze_change(tmp_path,monkeypatch):
+def test_runtime_observations_reject_intra_admission_change(tmp_path,monkeypatch):
     from test_qwen4_rolling import installation
     resource,binary,checkpoint,config=installation(tmp_path)
     original=q.Qwen4Snapshot.observe
@@ -86,8 +86,23 @@ def test_runtime_observations_localize_valid_pre_freeze_change(tmp_path,monkeypa
         calls.append(True)
         return original(resource)
     monkeypatch.setattr(q.Qwen4Snapshot,"observe",observe)
-    current=q.observe_runtime(resource,tmp_path/"runtime-observation.json")
+    with pytest.raises(ValueError,match="Installation changed during campaign admission"):
+        q.observe_runtime(resource,tmp_path/"runtime-observation.json")
     evidence=q.read(tmp_path/"runtime-observation.json")
     assert evidence["changed_components"]==["identity","files"]
-    assert current==evidence["observations"][1]
-    assert evidence["selected_identity"]==current["identity"]
+    assert evidence["selected_identity"] is None
+    assert evidence["status"]=="blocked_installation_drift"
+    assert evidence["observations"][0]["identity"]!=evidence["observations"][1]["identity"]
+
+
+
+def test_campaign_rejects_old_content_bound_policy_even_with_matching_other_fields(tmp_path):
+    from test_qwen4_rolling import installation
+    resource, _, _, _ = installation(tmp_path)
+    expected=q.observe_runtime(resource,tmp_path/"runtime-observation.json")
+    actual=q.Qwen4Snapshot.observe(resource)
+    client=SimpleNamespace(execution_fingerprint=actual.identity,execution_receipt=actual.receipt())
+    q.require_campaign_runtime(client,expected)
+    with pytest.raises(ValueError,match="Frozen campaign runtime drift"):
+        q.require_campaign_runtime(client,{**expected,"policy":"ninfer_qwen4_rolling/v3"})
+    assert "sha256" not in expected["files"]["checkpoint"]

@@ -170,7 +170,7 @@ def main(argv=None):
     write(config,non_speculative(baseline.config_text).encode())
     candidate_resource=replace(base,runtime_config_path=str(config))
     candidate=Qwen4Snapshot.observe(candidate_resource)
-    require(candidate.engine.sha256==baseline.engine.sha256 and candidate.checkpoint.sha256==baseline.checkpoint.sha256
+    require(candidate.engine.sha256==baseline.engine.sha256 and candidate.checkpoint.public_identity()==baseline.checkpoint.public_identity()
             and candidate.observed_source==baseline.observed_source,"candidate_runtime_delta")
     cases=frozen_cases(raw)
     commitments={name:sha(wire(kw)) for name,kw,_ in cases}

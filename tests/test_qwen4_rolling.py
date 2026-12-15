@@ -56,7 +56,9 @@ def test_rolling_bytes_change_execution_not_binding(tmp_path):
     later = Qwen4Snapshot.observe(resource)
     assert later.identity != after.identity
     assert later.receipt()["publisher_revision_binding"] == "UNVERIFIED_OPERATOR_MANAGED"
-    assert later.receipt()["files"]["checkpoint"]["sha256"] != after.receipt()["files"]["checkpoint"]["sha256"]
+    assert later.receipt()["files"]["checkpoint"]["installation_identity"] != after.receipt()["files"]["checkpoint"]["installation_identity"]
+    assert later.receipt()["files"]["checkpoint"]["content_verification"] == "not_performed"
+    assert "sha256" not in later.receipt()["files"]["checkpoint"]
 
 
 def test_retargeted_installation_link_rejected_within_session(tmp_path):
@@ -596,3 +598,70 @@ def test_explicit_non_speculative_profile_has_distinct_execution_identity(tmp_pa
         assert not available(resource)
         with pytest.raises(ValueError, match="speculative_profile"):
             Qwen4Snapshot.observe(resource)
+
+
+
+def test_checkpoint_never_opened_during_snapshot_or_managed_cache_only_exit(tmp_path, monkeypatch):
+    from nvidia_transcribe import qwen4_runtime
+    from nvidia_transcribe.resource_lifecycle import managed_text_client
+    resource, binary, checkpoint, config = installation(tmp_path)
+    actual_open = Path.open
+    actual_hash = qwen4_runtime.file_sha
+    hashed = []
+
+    def guarded_open(path, *args, **kwargs):
+        assert path.resolve() != checkpoint, "checkpoint payload read on admission path"
+        return actual_open(path, *args, **kwargs)
+
+    def guarded_hash(path):
+        assert Path(path).resolve() != checkpoint, "checkpoint payload hash on admission path"
+        hashed.append(Path(path))
+        return actual_hash(path)
+
+    monkeypatch.setattr(Path, "open", guarded_open)
+    monkeypatch.setattr(qwen4_runtime, "file_sha", guarded_hash)
+    snapshot = Qwen4Snapshot.observe(resource)
+    snapshot.check(source=True)
+    with managed_text_client(object(), resource) as client:
+        assert client.execution_fingerprint == snapshot.identity
+        receipt = client.execution_receipt
+        assert receipt["policy"] == "ninfer_qwen4_installation/v4"
+        assert receipt["files"]["checkpoint"]["content_verification"] == "not_performed"
+        assert "sha256" not in receipt["files"]["checkpoint"]
+        assert str(checkpoint) not in repr(receipt)
+        assert receipt["files"]["checkpoint"]["stat"]["bytes"] == 7
+        assert receipt["files"]["engine"]["sha256"] == actual_hash(binary)
+        assert receipt["files"]["config"]["sha256"] == actual_hash(config)
+    assert set(hashed) == {binary, config}
+
+
+@pytest.mark.parametrize("change", ["same_size_write", "replace_same_bytes", "retarget"])
+def test_checkpoint_installation_change_invalidates_continuity(tmp_path, change):
+    import os
+    resource, _, checkpoint, config = installation(tmp_path)
+    alias = tmp_path / "model-alias.ninfer"
+    alias.symlink_to(checkpoint)
+    resource = replace(resource, checkpoint_path=str(alias))
+    config.write_text(config.read_text().replace(str(checkpoint), str(alias)))
+    old = Qwen4Snapshot.observe(resource)
+    before = checkpoint.stat()
+    if change == "same_size_write":
+        checkpoint.write_bytes(b"model-z")
+        os.utime(checkpoint, ns=(before.st_atime_ns, before.st_mtime_ns))
+    elif change == "replace_same_bytes":
+        other = tmp_path / "replacement"
+        other.write_bytes(checkpoint.read_bytes())
+        os.utime(other, ns=(before.st_atime_ns, before.st_mtime_ns))
+        other.replace(checkpoint)
+    else:
+        other = tmp_path / "different.ninfer"
+        other.write_bytes(checkpoint.read_bytes())
+        alias.unlink()
+        alias.symlink_to(other)
+    with pytest.raises(ValueError, match="changed_during_execution"):
+        old.check(source=True)
+    fresh = Qwen4Snapshot.observe(resource)
+    assert fresh.binding == old.binding
+    assert fresh.identity != old.identity
+    assert fresh.receipt()["files"]["checkpoint"]["installation_identity"] != old.receipt()["files"]["checkpoint"]["installation_identity"]
+    assert fresh.identity == Qwen4Snapshot.observe(resource).identity

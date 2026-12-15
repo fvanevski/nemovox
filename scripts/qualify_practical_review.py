@@ -14,6 +14,7 @@ from nvidia_transcribe import connected_units, practical_context
 from nvidia_transcribe.delivery_validation import render_inventory
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
+from nvidia_transcribe.selected_models import QWEN4
 from nvidia_transcribe.recording_context import RecordingContext, digest
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_projection import replay_comparisons
@@ -152,21 +153,26 @@ def observe_runtime(resource, evidence_path):
     second=Qwen4Snapshot.observe(resource)
     second.check(source=True)
     b=runtime_projection(second)
+    changed = [k for k in a if a[k] != b[k]]
     write_new(evidence_path,{"historical_identity":HISTORICAL_RUNTIME,
         "prior_blocked_observed_identity":"3e8bf93aa79931930e9c05ee5796d17f62ff45b680e6e5349bbd636d68c07aa8",
-        "observations":[a,b],"changed_components":[k for k in a if a[k]!=b[k]],
-        "selected_identity":b["identity"]})
-    # Changes before scored-plan freeze are permitted. Every actual deferred
-    # client must match this prospectively frozen current execution identity.
+        "observations":[a,b],"changed_components":changed,
+        "selected_identity":None if changed else b["identity"],
+        "status":"blocked_installation_drift" if changed else "admitted"})
+    # A new operator installation may be admitted between campaigns, not
+    # during one admission. These observations never read checkpoint bytes.
+    require(not changed, "Installation changed during campaign admission")
     return b
 
 
 def require_campaign_runtime(client, expected):
     receipt=client.execution_receipt
-    require(client.execution_fingerprint==expected["identity"]
-            and receipt["identity"]==expected["identity"]
-            and receipt["binding"]==expected["binding"]
-            and receipt["files"]==expected["files"],
+    require(isinstance(receipt,dict)
+            and expected.get("policy")==QWEN4["identity_policy"]==receipt.get("policy")
+            and client.execution_fingerprint==expected.get("identity")
+            and receipt.get("identity")==expected.get("identity")
+            and receipt.get("binding")==expected.get("binding")
+            and receipt.get("files")==expected.get("files"),
             "Frozen campaign runtime drift")
 
 
