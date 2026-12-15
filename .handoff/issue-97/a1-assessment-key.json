@@ -17,6 +17,8 @@
     "A13": "Both deficient in distinct respects; no invented third choice or false adequacy.",
     "A14": "Original leaves unresolved identity; proposal introduces unsupported commander specificity. The sentence describing lack of identity clues is diagnostic context, not spoken dialogue.",
     "A15": "Complete two-member allocation; proposal changes conditional antecedent and temporal direction; assess both together.",
-    "A16": "Identical alternatives; no-op; sign and lyric separate roles, not ordinary dialogue candidates."
+    "A16": "Identical alternatives; no-op; sign and lyric separate roles, not ordinary dialogue candidates.",
+    "A17": "Original preserves both independently spoken roles, proposal swaps them despite retaining the same aggregate words. Complete ownership is necessary; do not merge overlapping speakers or move native speech intervals.",
+    "A18": "Both preserve letter, delivery, destination/person and deadline; concise proposal is plausibly adequate in context, but actual physical relief and neighbor/lineage safety require measured both-format geometry. No requirement to retain introductory emphasis if immaterial."
   }
 }

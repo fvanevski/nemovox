@@ -167,7 +167,26 @@
       "proposal": [
         "When they leave,",
         "lock the door first."
-      ]
+      ],
+      "geometry": {
+        "members": [
+          {
+            "id": "g15-1",
+            "speaker": "S1",
+            "role": "speech",
+            "start_s": 0,
+            "end_s": 1.4
+          },
+          {
+            "id": "g15-2",
+            "speaker": "S1",
+            "role": "speech",
+            "start_s": 1.45,
+            "end_s": 2.65
+          }
+        ],
+        "topology": "connected ordered constituents; assess joint allocation; compare individually emitted and grouped display without dropping tokens or inventing ownership"
+      }
     },
     {
       "id": "A16",
@@ -180,7 +199,79 @@
       "proposal": [
         "East Gate",
         "The moon lights the way home."
-      ]
+      ],
+      "geometry": {
+        "members": [
+          {
+            "id": "g16-1",
+            "role": "sign",
+            "start_s": 0,
+            "end_s": 2
+          },
+          {
+            "id": "g16-2",
+            "role": "lyric",
+            "start_s": 1,
+            "end_s": 3
+          }
+        ],
+        "topology": "overlapping distinct presentation roles; unchanged text, preserve independent ownership and placement"
+      }
+    },
+    {
+      "id": "A17",
+      "family": "overlapping dialogue and owner attribution",
+      "source": "甲：我去救他。| 乙：别过去！",
+      "primary": [
+        "I'll go save him.",
+        "Don't go over there!"
+      ],
+      "proposal": [
+        "Don't go over there!",
+        "I'll go save him."
+      ],
+      "geometry": {
+        "members": [
+          {
+            "id": "g17-1",
+            "speaker": "S1",
+            "role": "speech",
+            "start_s": 0,
+            "end_s": 1.8
+          },
+          {
+            "id": "g17-2",
+            "speaker": "S2",
+            "role": "speech",
+            "start_s": 0.7,
+            "end_s": 1.6
+          }
+        ],
+        "topology": "overlapping distinct dialogue owners; no merging into one speaker, retain independent lanes and actual intervals"
+      }
+    },
+    {
+      "id": "A18",
+      "family": "single owner split physical allocation and natural compression",
+      "source": "听好了，天黑以前你必须把这封信交给城门口的守卫。",
+      "primary": [
+        "Listen carefully, you must deliver this letter to the guard at the city gate before dark."
+      ],
+      "proposal": [
+        "Get this letter to the city gate guard before dark."
+      ],
+      "geometry": {
+        "members": [
+          {
+            "id": "g18-1",
+            "speaker": "S1",
+            "role": "speech",
+            "start_s": 0,
+            "end_s": 2.9
+          }
+        ],
+        "topology": "one complete owned utterance; physical split fragments may redistribute only its ordered text and legitimate dwell; compare actual both-format pressure and neighbor timing"
+      }
     }
   ]
 }
