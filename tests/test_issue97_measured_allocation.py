@@ -138,6 +138,34 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
         output_dir=tmp_path/"delivery",episode_stem="actual",config=SubtitleConfig(**cohort["render_config"]),
         presentation_observations=cohort["observations"],require_reconciled_delivery=True)
     assert delivery["physical_reconciliation_check"]["status"]=="verified"
+    # The same-context public renderer must not publish sidecars when actual
+    # physical reconciliation disagrees with the selected receipt.
+    from nvidia_transcribe import pressure_delivery
+    snapshot=pressure_delivery.physical_snapshot
+    def drift(*args,**kwargs):
+        result=snapshot(*args,**kwargs)
+        result["ass"]["events"][0]["event"][5]="injected-geometry-drift"
+        return result
+    export=tmp_path/"sidecars"
+    export.mkdir()
+    with monkeypatch.context() as local:
+        local.setattr(pressure_delivery,"physical_snapshot",drift)
+        with pytest.raises(ValueError,match="Actual emitted geometry"):
+            render_subtitles({**cohort["contract"],"utterances":selected,"translation_review":report},
+                output_dir=tmp_path/"drift",episode_stem="drift",config=SubtitleConfig(**cohort["render_config"]),
+                presentation_observations=cohort["observations"],sidecar_dir=export,
+                require_reconciled_delivery=True)
+    assert not list(export.iterdir())
+    # An explicit different-context offline render preserves the selection
+    # but cannot claim the historical physical qualification.
+    from dataclasses import replace
+    retained=deepcopy(selected)
+    offline=render_subtitles({**cohort["contract"],"utterances":selected,"translation_review":report},
+        output_dir=tmp_path/"offline",episode_stem="offline",
+        config=replace(SubtitleConfig(**cohort["render_config"]),font_size=44),
+        presentation_observations=cohort["observations"])
+    assert offline["physical_reconciliation_check"]["status"]=="not_requalified_different_render_context"
+    assert selected==retained
     raw=cp.read_bytes()
     replay=replay_comparisons({**cohort["contract"],"utterances":selected,"translation_review":report},json.loads(raw))
     assert replay["decision_count"]==3
