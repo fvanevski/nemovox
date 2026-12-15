@@ -1,0 +1,87 @@
+{
+  "schema": "nemovox-97-slice-1-commands/v1",
+  "commands_match_handoff": "yes",
+  "executed": [
+    {
+      "task": "T1",
+      "command": "git fetch --no-tags origin refs/heads/issue/97 && git rev-parse FETCH_HEAD && git cat-file -t $STAGED_SHA && git rev-parse $STAGED_SHA^{tree} && git rev-parse $STAGED_SHA:.handoff/issue-97/slice-1.md && git ls-remote --exit-code origin refs/heads/issue/97",
+      "workdir": "LAUNCH_WORKDIR",
+      "exit_code": 0
+    },
+    {
+      "task": "T1",
+      "command": "git worktree add --detach $SCRATCH_ROOT/worktree $STAGED_SHA",
+      "workdir": "LAUNCH_WORKDIR",
+      "exit_code": 0
+    },
+    {
+      "task": "T1",
+      "command": "PYTHONPATH=src:. $PY -c '...candidate imports verified...'",
+      "workdir": "TARGET_WORKTREE",
+      "exit_code": 0
+    },
+    {
+      "task": "T1",
+      "command": "stat -c '%s %a' $AUDIT_ARCHIVE && sha256sum $AUDIT_ARCHIVE && tar -tzf $AUDIT_ARCHIVE && python tarfile read-only manifest verification",
+      "workdir": "LAUNCH_WORKDIR",
+      "exit_code": 0
+    },
+    {
+      "task": "T2",
+      "command": "PYTHONPATH=src:. $PY -m scripts.evaluate_semantic_review export-foundation --source-root $TARGET_WORKTREE --expected-commit $STAGED_SHA --contract $CONTRACT --contract-sha256 $C_SHA --checkpoint $CHECKPOINT --checkpoint-sha256 $R_SHA --mt-checkpoint $MT_CHECKPOINT --mt-checkpoint-sha256 $M_SHA --metadata $METADATA --metadata-sha256 $META_SHA --srt $SRT --srt-sha256 $SRT_SHA --ass $ASS --ass-sha256 $ASS_SHA --output $FOUNDATION",
+      "workdir": "TARGET_WORKTREE",
+      "exit_code": 0
+    },
+    {
+      "task": "T2",
+      "command": "PYTHONPATH=src:. $PY -m scripts.evaluate_semantic_review verify-foundation --bundle $FOUNDATION",
+      "workdir": "TARGET_WORKTREE",
+      "exit_code": 0
+    },
+    {
+      "task": "T3",
+      "command": "PYTHONPATH=src:. $PY - $CONTRACT $METADATA $SRT $ASS $SCRATCH_ROOT/private/physical-inventory.json <<'PY' ...",
+      "workdir": "TARGET_WORKTREE",
+      "exit_code": 0
+    },
+    {
+      "task": "T3",
+      "command": "PYTHONPATH=src:. $PY - $METADATA $SCRATCH_ROOT/private <<'PY' ... (render-config.json & no-dwell-config.json)",
+      "workdir": "TARGET_WORKTREE",
+      "exit_code": 0
+    },
+    {
+      "task": "T3",
+      "command": "PYTHONPATH=src:. $PY -m scripts.evaluate_display_schedule --contract $CONTRACT --config $SCRATCH_ROOT/private/render-config.json --observations $OBSERVATIONS --repo $TARGET_WORKTREE --output $SCRATCH_ROOT/private/selected-replay --episode-stem $EPISODE_STEM",
+      "workdir": "TARGET_WORKTREE",
+      "exit_code": 0
+    },
+    {
+      "task": "T3",
+      "command": "PYTHONPATH=src:. $PY -m scripts.evaluate_display_schedule --contract $CONTRACT --config $SCRATCH_ROOT/private/no-dwell-config.json --observations $OBSERVATIONS --repo $TARGET_WORKTREE --output $SCRATCH_ROOT/private/no-dwell --episode-stem $EPISODE_STEM",
+      "workdir": "TARGET_WORKTREE",
+      "exit_code": 0
+    },
+    {
+      "task": "T3",
+      "command": "PYTHONPATH=src:. $PY - $CONTRACT $METADATA $OBSERVATIONS $SCRATCH_ROOT/private/preview.json <<'PY' ...",
+      "workdir": "TARGET_WORKTREE",
+      "exit_code": 0
+    },
+    {
+      "task": "T4",
+      "command": "git rev-parse HEAD:.handoff/issue-97/a1-contrasts.json HEAD:.handoff/issue-97/a1-assessment-key.json && python verification of 18 unique cases/keys + chronological delta check",
+      "workdir": "TARGET_WORKTREE",
+      "exit_code": 0
+    },
+    {
+      "task": "T5",
+      "command": "Before/after input SHA256 verification, private tar.gz creation (0600) & independent manifest verification, public packet generation & privacy screening",
+      "workdir": "TARGET_WORKTREE",
+      "exit_code": 0
+    }
+  ],
+  "no_inference_observed": true,
+  "no_acquisition_observed": true,
+  "no_original_mutation_observed": true
+}

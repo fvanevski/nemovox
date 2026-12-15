@@ -1,0 +1,26 @@
+{
+  "schema": "nemovox-97-slice-1-preservation/v1",
+  "source_changes_made": false,
+  "production_files_modified": false,
+  "new_inference_executed": false,
+  "asr_mt_or_acquisition_executed": false,
+  "gpu_or_service_mutated": false,
+  "retained_original_inputs_unchanged": true,
+  "before_after_input_sha256_equal": {
+    "contract": true,
+    "checkpoint": true,
+    "mt_checkpoint": true,
+    "metadata": true,
+    "srt": true,
+    "ass": true,
+    "observations": true
+  },
+  "owner_checkout_preserved": {
+    "tracked_diff_empty": true,
+    "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "porcelain_sha256": "b8688caead803c3eae48bcd2427ce4ffebd70773298e2602765d797da7932742",
+    "note": "Pre-existing untracked items in owner checkout untouched; all work performed in isolated detached worktree."
+  },
+  "scope_deviations": [],
+  "status": "PASS"
+}

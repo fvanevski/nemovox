@@ -1,0 +1,154 @@
+{
+  "schema": "nemovox-97-slice-1-causal-summary/v1",
+  "foundation_export_verified": true,
+  "foundation_verified_members": 8,
+  "foundation_verify_scope": "bundle_bytes_only",
+  "mt_validation_state": "validated_with_checkpoint",
+  "mt_owners_count": 383,
+  "comparison_replay": {
+    "total_decisions": 219,
+    "exact_selected_matches": 219,
+    "mismatches": 0,
+    "replayed_choice_counts": {
+      "proposal": 143,
+      "original": 76
+    },
+    "allocation_row_selection_status_counts": {
+      "corrected": 215,
+      "review_rejected_comparative_preserved_machine_translation": 89,
+      "unchanged": 1
+    },
+    "rows_without_final_comparison_reference": 10,
+    "original_kept_with_proposal_regression_veto_count": 23,
+    "reducer_inconsistency_observed": false
+  },
+  "prior_audit_denominators": {
+    "effective_atomic_groups_total": 228,
+    "candidate_population_groups": 211,
+    "systematic_sample_size": 24,
+    "determinate_assessed_per_axis": 21,
+    "ungraded_per_axis": 3,
+    "retained_source_relative": {
+      "primary_adequate": 12,
+      "proposal_adequate": 18,
+      "selected_adequate": 18,
+      "transitions": {
+        "repair": 7,
+        "remained_adequate": 11,
+        "remained_defective": 2,
+        "regression": 1,
+        "unresolved": 3
+      }
+    },
+    "reference_relative": {
+      "primary_adequate": 10,
+      "proposal_adequate": 18,
+      "selected_adequate": 18,
+      "transitions": {
+        "repair": 8,
+        "remained_adequate": 10,
+        "remained_defective": 3,
+        "unresolved": 3
+      }
+    },
+    "note": "Exposed prior Frostwork grades are regression evidence only; direct audio truth is not assessed."
+  },
+  "target_cases": {
+    "F01": {
+      "severity": "major",
+      "atomic": false,
+      "original_choice": "proposal",
+      "replayed_choice": "proposal",
+      "selected_matches_replayed": true,
+      "request_evidence_exposed": true,
+      "structured_findings_count": 3,
+      "structured_findings_summary": {
+        "meaning_missing_person_identity": {
+          "original": "deficient",
+          "proposal": "supported"
+        },
+        "meaning_gendered_pronoun": {
+          "original": "deficient",
+          "proposal": "supported"
+        },
+        "readability_rhetorical_form": {
+          "original": "supported",
+          "proposal": "supported"
+        }
+      },
+      "prose_reason_acknowledged_omitted_defect": true,
+      "reducer_bug": false,
+      "earliest_demonstrated_failure_boundaries": [
+        "Primary MT reversed missing-person agency and introduced unsupported gendered pronoun.",
+        "Proposal generation fixed agency but introduced an unsupported plural-searcher participant expansion and inflated character length (split into two >30 CPS physical fragments, peak 46.81 CPS).",
+        "Comparator elicitation gap: prose reason explicitly noted the unsupported participant expansion, but structured findings omitted any finding for that expansion; evaluate_findings deterministically selected proposal."
+      ],
+      "competing_explanations": [
+        "Even if the omitted participant-expansion finding had been emitted as proposal=deficient, both primary and proposal are defective (both-deficient trade-off), so comparator elicitation alone cannot produce a clean alternative without clean proposal generation.",
+        "Retained ASR timing and source elision leave exact lexical detail uncertain without direct audio confirmation."
+      ],
+      "evidence_question_for_central": "When comparator prose detects an unsupported participant expansion in a proposal that repairs another primary defect, how should structured findings elicitation require an explicit finding for unsupported additions/expansions (and how should both-deficient trade-offs vs cleaner proposal generation be tested)?"
+    },
+    "F02": {
+      "severity": "material",
+      "atomic": false,
+      "original_choice": "proposal",
+      "replayed_choice": "proposal",
+      "selected_matches_replayed": true,
+      "request_evidence_exposed": true,
+      "structured_findings_count": 2,
+      "structured_findings_summary": {
+        "meaning_elliptical_object": {
+          "original": "deficient",
+          "proposal": "supported"
+        },
+        "readability_standalone_question": {
+          "original": "deficient",
+          "proposal": "supported"
+        }
+      },
+      "prose_reason_acknowledged_omitted_defect": false,
+      "reducer_bug": false,
+      "earliest_demonstrated_failure_boundaries": [
+        "Proposal generation over-specified a bare elliptical two-character source question by inserting an unsupported third-person subject and ability modality.",
+        "Comparator elicitation/judgment misclassified the unsupported subject/modality expansion as supported while grading the minimal source-compatible primary as deficient, without marking source-underdetermined ambiguity as uncertain."
+      ],
+      "competing_explanations": [
+        "Retained short source string alone does not establish subject, speech-act, or modality; direct audio/visual scene evidence is unavailable in this offline diagnosis."
+      ],
+      "evidence_question_for_central": "How should proposal and comparator elicitation handle bare elliptical source utterances so source-compatible minimal phrasing is not penalized as deficient and unsupported subject/modality specificity is classified as deficient or uncertain rather than supported?"
+    }
+  },
+  "protected_controls_reconstructed": {
+    "positive_repairs": [
+      "F05",
+      "F08",
+      "F09",
+      "F12"
+    ],
+    "material_veto_count_across_episode": 23,
+    "retention_tied_supported_pressure_cases": [
+      "F06"
+    ],
+    "guarded_dwell_positive": [
+      "F07"
+    ],
+    "both_deficient_control": [
+      "F13"
+    ],
+    "source_ambiguity_control": [
+      "F14"
+    ],
+    "non_dialogue_song_control": [
+      "F10"
+    ],
+    "sparse_phrasing_control": [
+      "F11"
+    ],
+    "out_of_scope_acoustic_findings": [
+      "F03",
+      "F04"
+    ]
+  },
+  "status": "PASS"
+}

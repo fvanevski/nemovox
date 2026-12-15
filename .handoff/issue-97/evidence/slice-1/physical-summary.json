@@ -1,0 +1,95 @@
+{
+  "schema": "nemovox-97-slice-1-physical-summary/v1",
+  "render_reconciliation_state": "physical_events_reconciled",
+  "input_utterances": 314,
+  "emitted_events_per_format": {
+    "ass": 307,
+    "srt": 307
+  },
+  "nonemitted_lineage_count": {
+    "ass": 0,
+    "srt": 0
+  },
+  "original_emitted_metrics": {
+    "ass": {
+      "sha256": "5d1963974b19b6d9bffdf5ac720862cfd42c8a45b67e3d989691b5ea5fbdc4ad",
+      "events": 307,
+      "p90_cps": 23.08,
+      "p95_cps": 25.69,
+      "max_cps": 46.81,
+      "median_cps": 17.96,
+      "above_20_cps": 55,
+      "above_22_cps": 36,
+      "above_25_cps": 16,
+      "under_1s": 7,
+      "under_1_2s": 22,
+      "peak_simultaneous_events": 2,
+      "overlap_seconds": 7.9,
+      "same_style_overlap_seconds": 7.9,
+      "overflow_cues": 0,
+      "lane_1_top_cues": 14,
+      "placement_conflict_cues": 82
+    },
+    "srt": {
+      "sha256": "40b7c10401b5e1350c51715cd2ed40c4b25db0b871e4473df2b12e2c24b0c0be",
+      "events": 307,
+      "p90_cps": 23.39,
+      "p95_cps": 28.82,
+      "max_cps": 46.81,
+      "median_cps": 17.96,
+      "above_20_cps": 62,
+      "above_22_cps": 45,
+      "above_25_cps": 21,
+      "under_1s": 9,
+      "under_1_2s": 25,
+      "peak_simultaneous_events": 1,
+      "overlap_seconds": 0.0,
+      "overflow_cues": 0
+    }
+  },
+  "audit_anchor_comparison": {
+    "matches_307_emitted_both_formats": true,
+    "matches_314_occurrences": true,
+    "matches_ass_16_srt_21_above_25_cps": true,
+    "matches_max_46_81_cps": true
+  },
+  "fixed_selected_english_schedule_contrast": {
+    "selected_replay_byte_identical_to_original": {
+      "ass": true,
+      "srt": true
+    },
+    "selected_replay_byte_reproducible": true,
+    "no_dwell_byte_reproducible": true,
+    "no_dwell_sha256": {
+      "ass": "b8f7fc535cbbdd4370deb366f74d0aa5afb8a3b0de2d2da2d93cec13a5eb9387",
+      "srt": "116c6765596a22c7a5f2fc4b06f4eaa5bd50ef0cbab01e30ef1413b7b3169b57"
+    },
+    "no_dwell_above_25_cps": {
+      "ass": 17,
+      "srt": 22
+    },
+    "changed_events_count_per_format": 2,
+    "m13_guarded_dwell_disposition": "PASS \u2014 exact 2-cue redistribution on F07 owner in both ASS and SRT: 29.51 -> 21.82 CPS (first fragment) and 18.00 -> 21.74 CPS (second fragment); reduces >25 CPS count 17->16 (ASS) and 22->21 (SRT) with zero overflow or new conflicts.",
+    "m14_constituent_srt_disposition": "ABSTAINED (0 changes; ordinary SRT lines reconciled).",
+    "m16_presentation_placement_disposition": "PRESERVED (auto ASS, measured active picture, 307 placed, 14 top-lane cues, 0 overflow, 82 placement conflict cues)."
+  },
+  "m15_primary_pressure_and_exclusion_inventory": {
+    "retained_historical_budgets_count": 2,
+    "current_code_preview_count": 2,
+    "current_code_qualified_count": 2,
+    "current_code_matches_retained_historical_budgets_exactly": true,
+    "m15_f06_disposition": "Both admitted singleton proposals met soft character budgets (44->27 chars vs cap 34; 27->19 chars vs cap 21) but comparator graded all findings original=supported, proposal=supported, so evaluate_findings retained primary (emitted at 22.92 and 23.08 CPS in both formats).",
+    "distinct_severe_final_owners_gt_25_cps": 21,
+    "severe_owners_admitted_by_current_preview": 0,
+    "severe_owner_exclusion_indicator_counts": {
+      "disallowed_conflicts:placement_active_picture_used": 12,
+      "format_interval_mismatch": 6,
+      "connected_group_candidate": 16,
+      "disallowed_conflicts:placement_active_picture_used,sequential_display_overlap,simultaneous_display_pressure": 1,
+      "overlap_with_other_cue": 1,
+      "primary_cps_below_threshold": 4
+    },
+    "key_diagnostic_finding": "0 of 21 severe (>25 CPS) final owners were nominated by current primary preview: 16 are excluded as connected_group_candidate, and 13 (including all 5 non-connected singletons, among them F01) are excluded by disallowed_conflicts:placement_active_picture_used; 6 also have ASS/SRT format_interval_mismatch, 4 have primary_cps_below_threshold (<=22 CPS before connected/proposal expansion), and 1 has active sequential overlap."
+  },
+  "status": "PASS"
+}
