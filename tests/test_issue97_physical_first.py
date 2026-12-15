@@ -96,3 +96,39 @@ def test_false_physical_gate_blocks_native(tmp_path):
     args=SimpleNamespace(preflight=str(path),preflight_sha256=sha_file(path),commit="a"*40)
     with pytest.raises(ValueError,match="Physical-first"):
         validate_preflight_binding(args,{})
+
+
+
+def test_preflight_source_reuse_only_for_accepted_runtime_delta(monkeypatch):
+    from types import SimpleNamespace
+    from scripts import issue97_preflight as p
+    root=Path(p.__file__).resolve().parents[1]
+    candidate="d"*40
+    doc={"source_commit":p.ACCEPTED_PREFLIGHT_COMMIT,
+         "source":{"commit":p.ACCEPTED_PREFLIGHT_COMMIT}}
+    args=SimpleNamespace(root=str(root),commit=candidate,preflight_sha256=p.ACCEPTED_PREFLIGHT_SHA)
+    seen=[]
+    def run(argv,check):
+        assert check
+        assert argv[-2:]==[p.RUNTIME_REFINEMENT_COMMIT,candidate]
+        seen.append("ancestry")
+    def diff(argv):
+        assert argv[-3:]==[p.RUNTIME_REFINEMENT_COMMIT,candidate,"--"]
+        seen.append("diff")
+        return b"scripts/issue97_preflight.py\0.handoff/issue-97/slice-3-runtime.md\0"
+    monkeypatch.setattr(p.subprocess,"run",run)
+    monkeypatch.setattr(p.subprocess,"check_output",diff)
+    binding=p.preflight_source_binding(args,doc)
+    assert binding=={"producer_commit":p.ACCEPTED_PREFLIGHT_COMMIT,
+                    "execution_commit":candidate,"mode":"accepted_runtime_only_reuse",
+                    "reviewed_runtime_commit":p.RUNTIME_REFINEMENT_COMMIT}
+    assert seen==["ancestry","diff"]
+    args.preflight_sha256="e"*64
+    with pytest.raises(ValueError,match="Unadmitted"):
+        p.preflight_source_binding(args,doc)
+    args.preflight_sha256=p.ACCEPTED_PREFLIGHT_SHA
+    monkeypatch.setattr(p.subprocess,"check_output",lambda *a:b"src/nvidia_transcribe/subtitles.py\0")
+    with pytest.raises(ValueError,match="Physical producer changed"):
+        p.preflight_source_binding(args,doc)
+    args.commit=p.ACCEPTED_PREFLIGHT_COMMIT
+    assert p.preflight_source_binding(args,doc)["mode"]=="exact"

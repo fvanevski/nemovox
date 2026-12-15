@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import tarfile
+import subprocess
 
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.pressure_delivery import physical_snapshot
@@ -39,6 +40,18 @@ RETAINED = {
     "emitted.en.srt":"40b7c10401b5e1350c51715cd2ed40c4b25db0b871e4473df2b12e2c24b0c0be",
     "emitted.en.ass":"5d1963974b19b6d9bffdf5ac720862cfd42c8a45b67e3d989691b5ea5fbdc4ad"}
 EXPOSED_PAIRS = ("A11+A12+A13","A15+A17+A18","F01","F02","F06_a")
+
+# Central-adjudicated offline evidence from Slice 3. The exact reviewed
+# runtime-only commit below changes no fixed-text/render/semantic producer.
+# This is scoped evidence reuse, not a general cross-version preflight waiver.
+ACCEPTED_PREFLIGHT_COMMIT = "fb46ba5f993c4b5d63597a3a0be70594e72372e0"
+ACCEPTED_PREFLIGHT_SHA = "86b86fa5fb8545251c411736a03a33dacc9b6510aad4d7d10af528ac8ffc1fe6"
+RUNTIME_REFINEMENT_COMMIT = "5adaf0af32366f01f2a5127037f1982b83292a57"
+REUSE_WRAPPER_PATHS = frozenset({
+    "scripts/issue97_preflight.py", "scripts/qualify_issue97.py",
+    "tests/test_issue97_physical_first.py", "docs/ISSUE_97_QUALIFICATION.md",
+    ".handoff/issue-97/slice-3-runtime.md",
+})
 
 
 def accepted_slice2_plan(path):
@@ -431,12 +444,35 @@ def natural_admission(spec,directory):
     return None
 
 
+def preflight_source_binding(args, document):
+    """Retain the actual producing SHA; admit only the reviewed runtime delta."""
+    producer = document["source_commit"]
+    require(document["source"]["commit"] == producer, "Physical preflight producer identity")
+    if producer == args.commit:
+        return {"producer_commit": producer, "execution_commit": args.commit, "mode": "exact"}
+    require(producer == ACCEPTED_PREFLIGHT_COMMIT and args.preflight_sha256 == ACCEPTED_PREFLIGHT_SHA,
+            "Unadmitted cross-source physical preflight")
+    root = Path(args.root).resolve(strict=True)
+    require(Path(__file__).resolve().is_relative_to(root/"scripts"), "Preflight import drift")
+    subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor",
+                    RUNTIME_REFINEMENT_COMMIT, args.commit], check=True)
+    raw = subprocess.check_output(["git", "-C", str(root), "diff", "--no-renames",
+        "--name-only", "-z", RUNTIME_REFINEMENT_COMMIT, args.commit, "--"])
+    changed = set(x.decode("utf-8") for x in raw.split(b"\0") if x)
+    require(all(p in REUSE_WRAPPER_PATHS or p.startswith(".handoff/issue-97/evidence/")
+                for p in changed), "Physical producer changed beyond reviewed runtime refinement")
+    return {"producer_commit": producer, "execution_commit": args.commit,
+            "mode": "accepted_runtime_only_reuse", "reviewed_runtime_commit": RUNTIME_REFINEMENT_COMMIT}
+
+
 def validate_preflight_binding(args,plan):
     p=stable_read(args.preflight,args.preflight_sha256)
-    require(p["schema"]==SCHEMA and p["source_commit"]==args.commit and p["physical_gate"] is True
+    require(p["schema"]==SCHEMA and p["physical_gate"] is True
             and plan.get("preflight_sha256")==args.preflight_sha256
             and plan["pairs"]==p["pairs"] and plan["cohorts"][:1]==p["cohorts"]
             and len(p["cohorts"])==1,"Physical-first plan/preflight identity mismatch")
+    require(plan.get("preflight_source")==preflight_source_binding(args,p),
+            "Physical-first producer binding mismatch")
     verify_artifacts(args.preflight,p)
 
 
@@ -444,9 +480,10 @@ def prepare_refinement(args):
     from scripts.qualify_issue97 import source,safe_root,SCHEMA as PLAN_SCHEMA,LIMITS,ARMS
     execution=source(args.root,args.commit)
     frozen=stable_read(args.preflight,args.preflight_sha256)
-    require(frozen["schema"]==SCHEMA and frozen["source_commit"]==args.commit
+    require(frozen["schema"]==SCHEMA
             and frozen["physical_gate"] is True and len(frozen["cohorts"])==1,
             "Physical preflight required")
+    producer_binding=preflight_source_binding(args,frozen)
     verify_artifacts(args.preflight,frozen)
     root=safe_root(args.output)
     cohorts=deepcopy(frozen["cohorts"])
@@ -471,7 +508,8 @@ def prepare_refinement(args):
     require(2*len(pairs)<=LIMITS["matched"],"Matched comparator ceiling")
     plan={"schema":PLAN_SCHEMA,"source":execution,"source_commit":args.commit,
           "registry_sha256":registry_sha,"runtime":runtime,"limits":LIMITS,
-          "preflight_sha256":args.preflight_sha256,"pairs":pairs,"cohorts":cohorts,
+          "preflight_sha256":args.preflight_sha256,"preflight_source":producer_binding,
+          "pairs":pairs,"cohorts":cohorts,
           "arms":list(ARMS),"native_natural_status":natural_status,
           "scope":"physical-first frozen before candidate inference; no answer keys"}
     write_new(root/"plan.json",plan)

@@ -37,7 +37,7 @@ from scripts.qualify_practical_review import (private_dir, stable_read, observe_
 from scripts.reference_qc import read, require, sha_file, write_new, is_sha
 from scripts.semantic_evidence import admit_source, mt_inventory
 
-SCHEMA = "nemovox-97-qualification/v1"
+SCHEMA = "nemovox-97-qualification/v2"
 AUDIT_SHA = "8b08bc88473a15655ef8630d283c541c940cf84fafc6cc7b7f9bc3d1d059ba56"
 AUDIT_MANIFEST = "fd4aa5ba4dd24a12b78a03ecf3ffafc7ed758efaae231b49bd96bb34accf19f6"
 CONTRAST_SHA = "809ab075832684250b3cb267cd6d856fffb395f3b77283271c65438b8c7566e0"

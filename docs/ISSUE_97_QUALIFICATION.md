@@ -161,3 +161,39 @@ Separate bounded source/MT acquisition is conditional on operator kickoff
 and successful offline preflight. No merge/deployment authorization.
 
 The final static challenge pass narrowed v5 to balanced/expressive nonliteral English; unqualified profiles and staged selection retain their preaugmentation instructions. The added multilingual suite includes 12 distinct fixed contrasts (including positive repairs), plus physical replications and overlap/no-op controls. The physical preflight manifests every actual file and verifies the manifest on prepare and run. Natural admission checks the actual parent and clip hashes, a frozen prior exposure inventory, canonical acquired output and complete-owner primary render; host exposure attestation remains subject to Central adjudication. A newly named crop alone does not establish independent natural evidence.
+
+
+## Slice 3 runtime-continuity successor
+
+The operator has prospectively replaced mandatory checkpoint content hashing in
+ordinary Qwen4 review and matched qualification with versioned installation
+continuity. Engine/configuration content, canonical checkpoint location, device,
+inode, size, mtime/ctime, resource binding, effective controls, current source
+and native receipt/lifecycle guards remain binding. Receipt policy
+`ninfer_qwen4_installation/v4` explicitly does not attest checkpoint bytes or
+loaded weights. Cache/resume signatures change; historical unknown attempt
+intents remain blocking. A changing installation during admission is rejected,
+not repeatedly sampled until favorable. Separate explicit checkpoint diagnostics
+remain available for their own purpose. Frozen historical content-bound
+campaigns are not authorized for replay under the new policy.
+
+The original Slice 3 preflight at fb46ba5f993c4b5d63597a3a0be70594e72372e0
+is accepted within offline physical feasibility scope. Its exact digest is
+86b86fa5fb8545251c411736a03a33dacc9b6510aad4d7d10af528ac8ffc1fe6.
+Three retained and five authored trials demonstrated protected gain. The original
+native campaign dispatched zero calls, blocked under its original content-bound
+contract. Preserve its plan and original negative receipts. Host diagnostics
+did not resolve the intermittent content observations; the operator accepts
+ordinary operational use with this residual uncertainty. No hardware or model
+integrity clearance is claimed.
+
+The v2 qualification plan records both original preflight producer and current
+execution SHA. Scoped reuse authenticates the exact accepted preflight digest,
+all 68 artifact commitments, and the reviewed runtime-only source delta.
+No v5 semantic, reducer, fixture, renderer, acceptance or cost change.
+No additional parent selection/acquisition in the runtime-continuity handoff;
+natural generalization remains unqualified (the selected parent's identity
+and independence were not established). Retain the original nine matched
+pairs and one compact-pack realization cohort. No retrospective reclassification
+of the blocked run. New native work requires new exact-head deterministic
+verification, fresh operational runtime admission and operator kickoff.
