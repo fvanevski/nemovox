@@ -112,3 +112,10 @@ for ordinary native bilingual review. **Ordinary baseline** disables these
 additional automatic decisions without disabling existing review/evidence or
 presentation controls. Explicit advanced semantic settings retain their
 validated dependencies. Offline rerender uses the retained selected contract.
+
+Issue #97 extends this automatic route with bounded measured reading-pressure
+relief for eligible dual-format English allocations. Review inspection displays
+explicit materiality, typed adequacy, comparison authority and final selected
+text. Same-context measured exports verify the retained geometry receipt;
+changed-context offline rerender preserves selected English but is not a
+new physical qualification. See [the integration ledger](../docs/ISSUE_97_INTEGRATION.md).

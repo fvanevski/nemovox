@@ -138,6 +138,43 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
         output_dir=tmp_path/"delivery",episode_stem="actual",config=SubtitleConfig(**cohort["render_config"]),
         presentation_observations=cohort["observations"],require_reconciled_delivery=True)
     assert delivery["physical_reconciliation_check"]["status"]=="verified"
+    # Retained Studio review/export must independently consume the final
+    # physical receipt, not merely trust an internally consistent lineage.
+    from dataclasses import asdict
+    from shutil import copyfile
+    from nvidia_transcribe.studio_review import validate_physical_delivery, validate_physical_selection
+    from nvidia_transcribe.studio_exports import export_selected
+    job=tmp_path/"studio-job"
+    output=job/"output"
+    output.mkdir(parents=True)
+    contract={**cohort["contract"],"utterances":selected,"translation_review":report}
+    raw_contract=json.dumps(contract).encode()
+    (output/"translated.contract.json").write_bytes(raw_contract)
+    (output/"presentation.observations.json").write_text(json.dumps(cohort["observations"]))
+    metadata={**delivery,"files":delivery["outputs"],"subtitles":delivery["stats"],
+              "render_config":asdict(SubtitleConfig(**cohort["render_config"]))}
+    for filename in delivery["outputs"].values():
+        copyfile(filename,output/Path(filename).name)
+    meta=output/"subtitles.metadata.json"
+    meta.write_text(json.dumps(metadata))
+    assert validate_physical_delivery(job,raw_contract,contract)["state"]=="ordinary_render"
+    bad=deepcopy(contract)
+    bad["translation_review"].pop("physical_reconciliation")
+    with pytest.raises(ValueError,match="Missing or unexpected"):
+        validate_physical_selection(bad)
+    tampered=deepcopy(metadata)
+    tampered["physical_reconciliation_check"]["geometry_sha256"]="a"*64
+    meta.write_text(json.dumps(tampered))
+    with pytest.raises(ValueError,match="reconciled geometry"):
+        validate_physical_delivery(job,raw_contract,contract)
+    destination=tmp_path/"export-root"
+    export_plan={"destination":str(destination),"artifacts":["ass","srt"]}
+    blocked=export_selected(job,"physical-test",export_plan,(destination,))
+    assert blocked["status"]=="failed"
+    assert not destination.exists()
+    meta.write_text(json.dumps(metadata))
+    exported=export_selected(job,"physical-test",export_plan,(destination,))
+    assert exported["status"]=="complete"
     # The same-context public renderer must not publish sidecars when actual
     # physical reconciliation disagrees with the selected receipt.
     from nvidia_transcribe import pressure_delivery
