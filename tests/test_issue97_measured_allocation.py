@@ -162,7 +162,8 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
     retained=deepcopy(selected)
     offline=render_subtitles({**cohort["contract"],"utterances":selected,"translation_review":report},
         output_dir=tmp_path/"offline",episode_stem="offline",
-        config=replace(SubtitleConfig(**cohort["render_config"]),font_size=44),
+        config=replace(SubtitleConfig(**cohort["render_config"]),
+                       font_size=SubtitleConfig(**cohort["render_config"]).font_size+1),
         presentation_observations=cohort["observations"])
     assert offline["physical_reconciliation_check"]["status"]=="not_requalified_different_render_context"
     assert selected==retained
