@@ -1,0 +1,31 @@
+{
+  "stage": "T5_preservation",
+  "owner_checkout": {
+    "head": "3ad948410d042d87423e310bc44c9b76c47388b5",
+    "branch": "main",
+    "head_preserved": true,
+    "tracked_clean": true,
+    "checkout_switched": false
+  },
+  "prior_archive": {
+    "sha256": "b97092311375842a42ddc375b536bacb29e364a55be1aa80705c0da48824bed4",
+    "preserved": true
+  },
+  "registry": {
+    "sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "preserved": true
+  },
+  "gpu": {
+    "device": "NVIDIA GeForce RTX 5090",
+    "released": true,
+    "post_run_memory_used_mib": 1864,
+    "memory_total_mib": 32607,
+    "owned_compute_apps_present": false
+  },
+  "privacy_screening": {
+    "raw_dialogue_in_public_packet": false,
+    "secrets_or_registry_contents_included": false,
+    "media_or_weights_included": false,
+    "private_host_paths_in_public_packet": false
+  }
+}

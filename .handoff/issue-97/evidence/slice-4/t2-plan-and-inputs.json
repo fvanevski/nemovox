@@ -1,0 +1,86 @@
+{
+  "stage": "T2",
+  "disposition": "PASS",
+  "prior_archive_sha256": "b97092311375842a42ddc375b536bacb29e364a55be1aa80705c0da48824bed4",
+  "prior_plan_sha256": "795b2abbc571b02055c8e6579e0c1244953c8bc6615811af0e61e1f2ee308285",
+  "prior_archive_validated_payload_count": 138,
+  "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+  "fixture_sha256": "a6dedeb93dec80ecb1130a17bb12100548022ddd9f4c00e639b5df1ea7f0fc07",
+  "plan_schema": "nemovox-97-slice4/v1",
+  "plan_sha256": "2999a1fbc6acf605ebee95b5447d0830d315a39a035ff76e6a4e87e575aa5d50",
+  "pair_count": 7,
+  "cohort_count": 1,
+  "arms": [
+    "plain",
+    "measured"
+  ],
+  "fixed_physical": {
+    "owner_attempts": 3,
+    "abstentions": {},
+    "owners": {
+      "P1": {
+        "ass_before_peak": 38.8235294117647,
+        "ass_after_peak": 14.705882352941176,
+        "ass_gain": true,
+        "ass_protected": true,
+        "srt_before_peak": 38.8235294117647,
+        "srt_after_peak": 14.705882352941176,
+        "srt_gain": true,
+        "srt_protected": true,
+        "protected_gain": true
+      },
+      "passage:f901a3c15c08a778ba6c3bc21b5215c8e2a979180dfe1e2a75086c9854f21c95": {
+        "ass_before_peak": 46.25,
+        "ass_after_peak": 24.375,
+        "ass_gain": true,
+        "ass_protected": true,
+        "srt_before_peak": 46.25,
+        "srt_after_peak": 24.375,
+        "srt_gain": true,
+        "srt_protected": true,
+        "protected_gain": true
+      },
+      "P3": {
+        "ass_before_peak": 46.666666666666664,
+        "ass_after_peak": 18.027210884353742,
+        "ass_gain": true,
+        "ass_protected": true,
+        "srt_before_peak": 46.666666666666664,
+        "srt_after_peak": 22.083333333333332,
+        "srt_gain": true,
+        "srt_protected": true,
+        "protected_gain": true
+      }
+    }
+  },
+  "runtime_observation": {
+    "status": "admitted",
+    "policy": "ninfer_qwen4_installation/v4",
+    "observation_count": 2,
+    "observations_equal": true,
+    "changed_components": [],
+    "selected_identity": "9e575ac80bfdff7b63a9f7ec8b125fb1c9b0962dcc195f016dcf8f75fa1a57d2",
+    "binding": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "declared_context_limit": 262144,
+    "checkpoint": {
+      "bytes": 34205684228,
+      "identity_kind": "resolved_path_and_stat/v1",
+      "installation_identity": "9ab00eb96158afd6cead06ee0aaf51e4837822ac7943a45ed35c86080a16ab3a",
+      "content_verification": "not_performed",
+      "checkpoint_sha256_computed": false
+    },
+    "engine_bytes": 24011088,
+    "engine_sha256": "ce57f917ad14b56930a2d3fe5a8dd0b73a015d7b08c41bd80e432e6652671835",
+    "config_bytes": 783,
+    "config_sha256": "0741d0ed6c3a622c2c92620bab642f4d259a756d09e10c48adee23591ca1b702",
+    "observed_source": {
+      "commit": "10fed7e83b7c219f5c94af41de441cf2ad24c608",
+      "tree": "4c0b05f32e68018aaaca3229e6468b0f48402c8b",
+      "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "binary_source_binding": "UNVERIFIED"
+    }
+  },
+  "t3_disposition": "NOT_AVAILABLE",
+  "t3_native_natural_status": "not_available",
+  "new_asr_or_mt_executed": false
+}
