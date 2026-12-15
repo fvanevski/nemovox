@@ -361,6 +361,15 @@ class Bounded:
     def __getattr__(self,name):
         return getattr(self.client,name)
     def complete(self,**kwargs):
+        try:
+            return self._complete(**kwargs)
+        except BaseException:
+            # Canonical review may catch a request rejection. Latch the
+            # campaign stop even for a pre-dispatch failure.
+            self.ledger.stopped=True
+            raise
+
+    def _complete(self,**kwargs):
         l=self.ledger
         require(not l.stopped and kwargs.get("retry_max_tokens") is None,"Prior stop or multiple attempts")
         payload=json.loads(kwargs["messages"][-1]["content"])
@@ -540,6 +549,33 @@ def realize(directory,cohort,arm,plan,resource,ledger):
     return {"selected":selected,"physical":snapshot,"report":report,"replay":replay}
 
 
+def proposal_isolation(directory):
+    """Verify effective proposal inputs, not just configured arm names."""
+    def wires(arm):
+        result=[]
+        for path in sorted((directory/arm).glob("call-*.intent.json")):
+            kwargs=read(path)["kwargs"]
+            payload=json.loads(kwargs["messages"][-1]["content"])
+            if "target_utterances" in payload:
+                result.append(kwargs)
+        return result
+    baseline=wires("control")
+    candidate=wires("proposal_only")
+    guidance=ac.proposal_guidance(accessibility=True)
+    equal=[]
+    for a,b in zip(baseline,candidate):
+        normalized=deepcopy(b)
+        system=normalized["messages"][0]["content"]
+        if system.count(guidance)!=1:
+            equal.append(False)
+            continue
+        normalized["messages"][0]["content"]=system.replace(guidance,"",1)
+        equal.append(a==normalized)
+    return {"control_count":len(baseline),"proposal_only_count":len(candidate),
+            "matched":equal,"isolated":bool(baseline) and len(baseline)==len(candidate)
+                and all(equal),"scope":"proposal request equality except candidate instruction"}
+
+
 def assess_projection(root, plan, matches, realized):
     """Separate blinded semantic review from transport, model reasons and scores."""
     blind=[]
@@ -624,6 +660,7 @@ def run(args):
                 # promotion or a claim that the new comparator qualified.
                 realized[cohort["label"]][arm]=realize(private_dir(cdir/arm),cohort,arm,plan,resource,ledger)
             arms=realized[cohort["label"]]
+            write_new(cdir/"proposal-isolation.json",proposal_isolation(cdir))
             groups=[[connected_units.uid(cohort["rows"][i]) for i in g]
                     for g in connected_units.groups(cohort["rows"])]
             paired=[allocation_gain(arms["control"]["physical"],arms["integrated"]["physical"],ids)
@@ -635,10 +672,12 @@ def run(args):
                     arms["integrated"]["physical"],cohort["targets"])})
         outcome="executed_pending_independent_assessment"
     finally:
-        assess_projection(root,plan,matched,realized)
-        write_new(root/"campaign.json",{"status":outcome,"plan_sha256":args.plan_sha256,
-            "source_commit":args.commit,"cost":ledger.report(),"native_natural_status":plan["native_natural_status"],
-            "acceptance":"not_adjudicated","registry_unchanged":sha_file(args.registry)==plan["registry_sha256"]})
+        try:
+            assess_projection(root,plan,matched,realized)
+        finally:
+            write_new(root/"campaign.json",{"status":outcome,"plan_sha256":args.plan_sha256,
+                "source_commit":args.commit,"cost":ledger.report(),"native_natural_status":plan["native_natural_status"],
+                "acceptance":"not_adjudicated","registry_unchanged":sha_file(args.registry)==plan["registry_sha256"]})
     print(json.dumps({"status":outcome,"cost":ledger.report(),"semantic_acceptance":"pending",
                       "natural_status":plan["native_natural_status"]}))
 

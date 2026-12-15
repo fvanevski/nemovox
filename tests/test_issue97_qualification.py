@@ -40,3 +40,18 @@ def test_actual_physical_gain_protects_other_owners_and_no_feasible_gain():
     bad=deepcopy(after)
     bad["srt"]["events"][0]["ids"]=["u","v"]
     assert not allocation_gain(before,bad,["u"])["physical_gain"]
+
+
+def test_pre_dispatch_failure_latches_campaign_stop(tmp_path):
+    import pytest
+    from scripts.qualify_issue97 import Bounded, Ledger
+    ledger=Ledger()
+    class Never:
+        def complete(self, **kwargs):
+            raise AssertionError("must not dispatch")
+    bounded=Bounded(Never(),tmp_path,ledger,"matched")
+    with pytest.raises(ValueError):
+        bounded.complete(retry_max_tokens=8192)
+    assert ledger.stopped and not bounded.calls and not ledger.unknown
+    with pytest.raises(ValueError):
+        bounded.complete()
