@@ -1,39 +1,251 @@
 {
-  "schema":"nemovox-97-refinement-synthetic/v1",
-  "packs":[
-    {"id":"zh-contrast","language":"zh","cases":[
-      {"id":"Z1","source":"快，把门锁上，赶紧的！","primary":"Hurry, lock the door, hurry!","proposal":"Lock the door, now!"},
-      {"id":"Z2","source":"门要锁两次，别只锁一次。","primary":"Lock the door twice, not just once.","proposal":"Lock the door."},
-      {"id":"Z3","source":"不是不让你走，是要你等雨停。","primary":"I'm not forbidding you to leave; wait until the rain stops.","proposal":"Wait until the rain stops before leaving."},
-      {"id":"Z4","source":"他应该到了吧。","primary":"He should be there by now, right?","proposal":"He's there by now."}
-    ]},
-    {"id":"fr-contrast","language":"fr","cases":[
-      {"id":"R1","source":"Je te le répète : ne signe surtout pas avant que Léa arrive.","primary":"I'll tell you again: absolutely do not sign before Léa arrives.","proposal":"Don't sign until Léa gets here!"},
-      {"id":"R2","source":"Ne signe pas les deux contrats, seulement celui de Léa.","primary":"Don't sign both contracts, only Léa's.","proposal":"Don't sign the contracts."},
-      {"id":"R3","source":"Il l'a peut-être vue partir.","primary":"He may have seen her leave.","proposal":"He saw her leave."}
-    ]},
-    {"id":"ja-contrast","language":"ja","cases":[
-      {"id":"J1","source":"いいか、絶対にあの箱を開けるな。","primary":"Listen carefully, under no circumstances should you open that box.","proposal":"Never open that box!"},
-      {"id":"J2","source":"明日までは絶対にあの箱を開けるな。","primary":"Under no circumstances should you open that box until tomorrow.","proposal":"Never open that box!"},
-      {"id":"J3","source":"先に彼女に渡して、それから私に知らせて。","primary":"Give it to her first, then tell me.","proposal":"Tell me first, then give it to her."}
-    ]}
+  "schema": "nemovox-97-refinement-synthetic/v1",
+  "packs": [
+    {
+      "id": "zh-contrast",
+      "language": "zh",
+      "cases": [
+        {
+          "id": "Z1",
+          "source": "快，把门锁上，赶紧的！",
+          "primary": "Hurry, lock the door, hurry!",
+          "proposal": "Lock the door, now!"
+        },
+        {
+          "id": "Z2",
+          "source": "门要锁两次，别只锁一次。",
+          "primary": "Lock the door twice, not just once.",
+          "proposal": "Lock the door."
+        },
+        {
+          "id": "Z3",
+          "source": "不是不让你走，是要你等雨停。",
+          "primary": "I'm not forbidding you to leave; wait until the rain stops.",
+          "proposal": "Wait until the rain stops before leaving."
+        },
+        {
+          "id": "Z4",
+          "source": "他应该到了吧。",
+          "primary": "He should be there by now, right?",
+          "proposal": "He's there by now."
+        }
+      ]
+    },
+    {
+      "id": "fr-contrast",
+      "language": "fr",
+      "cases": [
+        {
+          "id": "R1",
+          "source": "Je te le répète : ne signe surtout pas avant que Léa arrive.",
+          "primary": "I'll tell you again: absolutely do not sign before Léa arrives.",
+          "proposal": "Don't sign until Léa gets here!"
+        },
+        {
+          "id": "R2",
+          "source": "Ne signe pas les deux contrats, seulement celui de Léa.",
+          "primary": "Don't sign both contracts, only Léa's.",
+          "proposal": "Don't sign the contracts."
+        },
+        {
+          "id": "R3",
+          "source": "Il l'a peut-être vue partir.",
+          "primary": "He may have seen her leave.",
+          "proposal": "He saw her leave."
+        },
+        {
+          "id": "R4",
+          "source": "C'est Léa qui l'a signé, pas Paul.",
+          "primary": "Paul signed it, not Léa.",
+          "proposal": "Léa signed it, not Paul."
+        }
+      ]
+    },
+    {
+      "id": "ja-contrast",
+      "language": "ja",
+      "cases": [
+        {
+          "id": "J1",
+          "source": "いいか、絶対にあの箱を開けるな。",
+          "primary": "Listen carefully, under no circumstances should you open that box.",
+          "proposal": "Never open that box!"
+        },
+        {
+          "id": "J2",
+          "source": "明日までは絶対にあの箱を開けるな。",
+          "primary": "Under no circumstances should you open that box until tomorrow.",
+          "proposal": "Never open that box!"
+        },
+        {
+          "id": "J3",
+          "source": "先に彼女に渡して、それから私に知らせて。",
+          "primary": "Give it to her first, then tell me.",
+          "proposal": "Tell me first, then give it to her."
+        },
+        {
+          "id": "J4",
+          "source": "明日まで待ってもらえますか。",
+          "primary": "Can I wait until tomorrow?",
+          "proposal": "Could you wait until tomorrow?"
+        }
+      ]
+    }
   ],
-  "physical":[
-    {"id":"compact-pack","language":"zh","duration":12.0,"rows":[
-      {"id":"P1","speaker":"A","start":1.0,"end":2.7,"source":"你必须赶快关上北门，不能再耽搁了。","primary":"You must hurry up and close the north gate without any more delay.","proposal":"Close the north gate now!"},
-      {"id":"P2a","speaker":"B","start":2.7,"end":4.3,"source":"如果信使在黎明以前还没有回来，","primary":"If the messenger has still not returned by the time dawn comes,","proposal":"If the messenger isn't back by dawn,"},
-      {"id":"P2b","speaker":"B","start":4.35,"end":5.95,"source":"就把这封信交给守卫，别再等了。","primary":"then go ahead and give this letter to the guard and don't wait any longer.","proposal":"give the guard this letter. Don't wait."},
-      {"id":"P3","speaker":"C","start":5.95,"end":8.35,"source":"听好了，日出前这药只能交给大夫，绝不能给别人。","primary":"Listen carefully, under no circumstances should you give the medicine to anyone except the doctor before sunrise.","proposal":"Before sunrise, give the medicine only to the doctor."},
-      {"id":"Pguard","speaker":"D","start":8.35,"end":11.35,"source":"我明白了。","primary":"Understood.","proposal":null}
-    ]},
-    {"id":"split-boundary","language":"zh","duration":4.4,"rows":[
-      {"id":"Sguard","speaker":"A","start":0.0,"end":1.2,"source":"听见了吗？","primary":"Did you hear?","proposal":null},
-      {"id":"S1","speaker":"B","start":2.0,"end":4.4,"source":"听好了，日出前这药只能交给大夫，绝不能给别人。","primary":"Listen carefully, under no circumstances should you give the medicine to anyone except the doctor before sunrise.","proposal":"Before sunrise, give the medicine only to the doctor."}
-    ]},
-    {"id":"connected-boundary","language":"zh","duration":5.25,"rows":[
-      {"id":"Cguard","speaker":"A","start":0.0,"end":1.1,"source":"怎么办？","primary":"What now?","proposal":null},
-      {"id":"C1","speaker":"B","start":2.0,"end":3.6,"source":"如果信使在黎明以前还没有回来，","primary":"If the messenger has still not returned by the time dawn comes,","proposal":"If the messenger isn't back by dawn,"},
-      {"id":"C2","speaker":"B","start":3.65,"end":5.25,"source":"就把这封信交给守卫，别再等了。","primary":"then go ahead and give this letter to the guard and don't wait any longer.","proposal":"give the guard this letter. Don't wait."}
-    ]}
+  "physical": [
+    {
+      "id": "compact-pack",
+      "language": "zh",
+      "duration": 12,
+      "rows": [
+        {
+          "id": "P1",
+          "speaker": "A",
+          "start": 1,
+          "end": 2.7,
+          "source": "你必须赶快关上北门，不能再耽搁了。",
+          "primary": "You must hurry up and close the north gate without any more delay.",
+          "proposal": "Close the north gate now!"
+        },
+        {
+          "id": "P2a",
+          "speaker": "B",
+          "start": 2.7,
+          "end": 4.3,
+          "source": "如果信使在黎明以前还没有回来，",
+          "primary": "If the messenger has still not returned by the time dawn comes,",
+          "proposal": "If the messenger isn't back by dawn,"
+        },
+        {
+          "id": "P2b",
+          "speaker": "B",
+          "start": 4.35,
+          "end": 5.95,
+          "source": "就把这封信交给守卫，别再等了。",
+          "primary": "then go ahead and give this letter to the guard and don't wait any longer.",
+          "proposal": "give the guard this letter. Don't wait."
+        },
+        {
+          "id": "P3",
+          "speaker": "C",
+          "start": 5.95,
+          "end": 8.35,
+          "source": "听好了，日出前这药只能交给大夫，绝不能给别人。",
+          "primary": "Listen carefully, under no circumstances should you give the medicine to anyone except the doctor before sunrise.",
+          "proposal": "Before sunrise, give the medicine only to the doctor."
+        },
+        {
+          "id": "Pguard",
+          "speaker": "D",
+          "start": 8.35,
+          "end": 11.35,
+          "source": "我明白了。",
+          "primary": "Understood.",
+          "proposal": null
+        }
+      ]
+    },
+    {
+      "id": "split-boundary",
+      "language": "zh",
+      "duration": 4.4,
+      "rows": [
+        {
+          "id": "Sguard",
+          "speaker": "A",
+          "start": 0,
+          "end": 1.2,
+          "source": "听见了吗？",
+          "primary": "Did you hear?",
+          "proposal": null
+        },
+        {
+          "id": "S1",
+          "speaker": "B",
+          "start": 2,
+          "end": 4.4,
+          "source": "听好了，日出前这药只能交给大夫，绝不能给别人。",
+          "primary": "Listen carefully, under no circumstances should you give the medicine to anyone except the doctor before sunrise.",
+          "proposal": "Before sunrise, give the medicine only to the doctor."
+        }
+      ]
+    },
+    {
+      "id": "connected-boundary",
+      "language": "zh",
+      "duration": 5.25,
+      "rows": [
+        {
+          "id": "Cguard",
+          "speaker": "A",
+          "start": 0,
+          "end": 1.1,
+          "source": "怎么办？",
+          "primary": "What now?",
+          "proposal": null
+        },
+        {
+          "id": "C1",
+          "speaker": "B",
+          "start": 2,
+          "end": 3.6,
+          "source": "如果信使在黎明以前还没有回来，",
+          "primary": "If the messenger has still not returned by the time dawn comes,",
+          "proposal": "If the messenger isn't back by dawn,"
+        },
+        {
+          "id": "C2",
+          "speaker": "B",
+          "start": 3.65,
+          "end": 5.25,
+          "source": "就把这封信交给守卫，别再等了。",
+          "primary": "then go ahead and give this letter to the guard and don't wait any longer.",
+          "proposal": "give the guard this letter. Don't wait."
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "overlap-control",
+      "language": "zh",
+      "duration": 5.5,
+      "rows": [
+        {
+          "id": "O1",
+          "speaker": "A",
+          "start": 1,
+          "end": 2.6,
+          "source": "你必须赶快关上北门，不能再耽搁了。",
+          "primary": "You must hurry up and close the north gate without any more delay.",
+          "proposal": "Close the north gate now!"
+        },
+        {
+          "id": "Oguard",
+          "speaker": "B",
+          "start": 1.5,
+          "end": 3.2,
+          "source": "等等！",
+          "primary": "Wait!",
+          "proposal": null
+        }
+      ]
+    },
+    {
+      "id": "no-op-control",
+      "language": "zh",
+      "duration": 5,
+      "rows": [
+        {
+          "id": "N1",
+          "speaker": "A",
+          "start": 1,
+          "end": 3,
+          "source": "别动。",
+          "primary": "Don't move.",
+          "proposal": "Don't move."
+        }
+      ]
+    }
   ]
 }

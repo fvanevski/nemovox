@@ -39,7 +39,7 @@ def test_atomic_peak_not_average_and_proposal_expansion():
     guidance = ac.comparison_guidance(data, accessibility=True)
     assert "not emitted CPS" in guidance and "d01 (2 constituents)" in guidance
     assert "d03 (" not in guidance
-    assert ac.comparison_guidance(data) == ac.COMPARISON_GROUNDING
+    assert ac.comparison_guidance(data) == ""
 
 
 @pytest.mark.parametrize("invalid", [None, float("nan"), float("inf"), True, 1., 0.])
@@ -129,3 +129,8 @@ def test_pressure_instruction_only_for_actual_nominal_opportunity():
     assert ac.COMPARISON_ACCESSIBILITY not in ac.comparison_guidance(mild, accessibility=True)
     assert ac.COMPARISON_ACCESSIBILITY in ac.comparison_guidance(severe, accessibility=True)
     assert ac.COMPARISON_ACCESSIBILITY not in ac.comparison_guidance(severe, accessibility=False)
+
+
+def test_unqualified_profile_keeps_prior_guidance():
+    assert ac.proposal_guidance(accessibility=False) == ""
+    assert ac.comparison_guidance({"ordered_passage":[]}, accessibility=False) == ""

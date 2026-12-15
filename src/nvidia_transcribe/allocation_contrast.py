@@ -16,7 +16,9 @@ PROPOSAL_GROUNDING = (
     "express obligation, an idiom can express the same relationship, and one "
     "emphatic expression can realize repeated emphasis. Preserve distinct "
     "conditions, restrictions, escalation, contrast and uncertainty when they "
-    "change the story or the viewer's understanding. A plausible inference is "
+    "change the story or the viewer's understanding. Distinct repeated speech acts "
+    "remain distinct; preserve their function rather than mechanically repeating "
+    "words that express one act. A plausible inference is "
     "not license to add a consequential identity, number or relation. Use the "
     "actual wording and discourse; leave a consequential unresolved distinction "
     "open when the available evidence does not settle it."
@@ -60,7 +62,7 @@ def accessibility_enabled(cfg):
 
 
 def proposal_guidance(*, accessibility=False):
-    return PROPOSAL_GROUNDING + (PROPOSAL_ACCESSIBILITY if accessibility else "")
+    return PROPOSAL_GROUNDING + PROPOSAL_ACCESSIBILITY if accessibility else ""
 
 
 def _rates(row):
@@ -116,9 +118,9 @@ def pressure_opportunities(payload):
 
 
 def comparison_guidance(payload, *, accessibility=False):
-    guidance = COMPARISON_GROUNDING
     if not accessibility:
-        return guidance
+        return ""
+    guidance = COMPARISON_GROUNDING
     opportunities = pressure_opportunities(payload)
     if opportunities:
         guidance += COMPARISON_ACCESSIBILITY

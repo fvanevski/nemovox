@@ -58,3 +58,41 @@ def test_partial_connected_allocation_rejected():
     cohort["targets"]=["C1"]
     with pytest.raises(ValueError,match="Partial owned allocation"):
         complete_groups(cohort)
+
+
+def test_protected_controls_and_manifest_binding(tmp_path):
+    from scripts.issue97_preflight import artifact_inventory, verify_artifacts
+    from scripts.reference_qc import write_new, sha_file
+    from scripts.qualify_issue97 import render_snapshot
+    root=safe_root(tmp_path/"controls")
+    for spec in suite()["controls"]:
+        cohort,alternatives=synthetic_scene(spec)
+        dest=root/spec["id"]
+        dest.mkdir(mode=0o700)
+        records=physical_trials(dest,cohort,alternatives)
+        if spec["id"]=="no-op-control":
+            assert records[0]["status"]=="not_severe"
+            second=render_snapshot(dest/"identical",cohort,cohort["rows"],{"status":"disabled"})
+            first=read(dest/"baseline-physical.json")
+            assert all(first[f]["sha256"]==second[f]["sha256"] for f in ("ass","srt"))
+        else:
+            assert len(complete_groups(cohort))==1
+            assert all("Oguard" not in x["members"] for x in records)
+    write_new(root/"preflight-manifest.json",{"items":artifact_inventory(root)})
+    document={"artifact_manifest_sha256":sha_file(root/"preflight-manifest.json")}
+    verify_artifacts(root/"preflight.json",document)
+    (root/"tampered").write_text("extra")
+    with pytest.raises(ValueError,match="artifact drift"):
+        verify_artifacts(root/"preflight.json",document)
+
+
+def test_false_physical_gate_blocks_native(tmp_path):
+    from types import SimpleNamespace
+    from scripts.reference_qc import write_new, sha_file
+    from scripts.issue97_preflight import SCHEMA
+    path=tmp_path/"preflight.json"
+    tmp_path.chmod(0o700)
+    write_new(path,{"schema":SCHEMA,"source_commit":"a"*40,"physical_gate":False})
+    args=SimpleNamespace(preflight=str(path),preflight_sha256=sha_file(path),commit="a"*40)
+    with pytest.raises(ValueError,match="Physical-first"):
+        validate_preflight_binding(args,{})

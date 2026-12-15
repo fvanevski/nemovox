@@ -18,7 +18,7 @@ from nvidia_transcribe.review_projection import replay_comparisons
 from nvidia_transcribe.subtitles import SubtitleConfig
 from nvidia_transcribe.translation_review import review_translated_utterances
 from scripts.evaluate_semantic_review import admit_baseline_contract
-from scripts.issue97_physical import allocation_gain
+from scripts.issue97_physical import allocation_gain, seconds
 from scripts.qualify_practical_review import (private_dir, stable_read, primary_rows,
                                                immutable, observe_runtime)
 from scripts.reference_qc import require, read, sha_file, write_new, is_sha
@@ -161,7 +161,12 @@ def topology(snapshot,members):
             "split":any(sum(uid in e["ids"] for e in snapshot[fmt]["events"])>1
                         for fmt in ("ass","srt") for uid in owners),
             "merged":any(len(e["ids"])>1 and owners.intersection(e["ids"])
-                         for fmt in ("ass","srt") for e in snapshot[fmt]["events"])}
+                         for fmt in ("ass","srt") for e in snapshot[fmt]["events"]),
+            "overlap":any(owners.intersection(e["ids"]) and not owners.intersection(n["ids"])
+                         and seconds(e["event"][0])<seconds(n["event"][1])
+                         and seconds(n["event"][0])<seconds(e["event"][1])
+                         for fmt in ("ass","srt") for e in snapshot[fmt]["events"]
+                         for n in snapshot[fmt]["events"])}
 
 
 def physical_trials(directory,cohort,alternatives,baseline=None):
@@ -214,7 +219,9 @@ def retained_trials(directory,root,private_cases):
     doc=stable_read(private_cases,PRIVATE_CASES_SHA)
     require(doc["source_contract_sha256"]==RETAINED["translated.contract.json"],
             "Counterfactual contract binding")
-    episode=Path(metadata["files"]["ass"]).name.removesuffix(".en.ass")
+    episode=metadata["episode_stem"]
+    require(Path(metadata["files"]["ass"]).name==episode+".en.ass",
+            "Retained episode/title binding")
     cohort={"label":"retained-exposed","contract":contract,"rows":contract["utterances"],
             "targets":[],"language":contract["source_language"],
             "media_sha256":contract["source"]["content_sha256"],
@@ -249,6 +256,28 @@ def capture_pairs(cohort,alternatives):
     require(report["status"]=="completed" and len(capture.wires)==1,
             "Frozen fixed-alternative canonical capture")
     return matched_pair(cohort["label"],capture.wires[0],candidate_present=True)
+
+
+def artifact_inventory(root):
+    """Bind actual offline rendered bytes and diagnostic records, not just summary."""
+    root=Path(root)
+    items={}
+    for path in sorted(root.rglob("*")):
+        require(not path.is_symlink(),"Symlink in private preflight")
+        if path.is_dir():
+            continue
+        require(path.is_file(),"Nonregular preflight artifact")
+        name=path.relative_to(root).as_posix()
+        if name in ("preflight.json","preflight-manifest.json"):
+            continue
+        items[name]={"size":path.stat().st_size,"sha256":sha_file(path)}
+    return items
+
+
+def verify_artifacts(path,document):
+    root=Path(path).parent
+    manifest=stable_read(root/"preflight-manifest.json",document["artifact_manifest_sha256"])
+    require(manifest["items"]==artifact_inventory(root),"Offline preflight artifact drift")
 
 
 def preflight(args):
@@ -287,10 +316,23 @@ def preflight(args):
     qualified.sort(key=lambda x:preference[x[0]["label"]])
     independent_shapes={k for _,_,good in qualified for x in good
                         for k,v in x["topology"].items() if v}
-    retained=retained_trials(private_dir(root/"retained"),args.retained_root,args.private_cases)
-    # Require actual physical opportunity in at least one authored scene and
-    # a split/connected severe case. The real diagnostic is reported separately.
-    gate=bool(qualified) and bool(independent_shapes & {"split","connected","merged"})
+    controls=[]
+    for spec in suite["controls"]:
+        cohort,alternatives=synthetic_scene(spec)
+        dest=private_dir(root/spec["id"])
+        controls.append({"label":spec["id"],"results":physical_trials(dest,cohort,alternatives)})
+    # Never promote a protected control into the positive cohort.
+    retained=[]
+    retained_status="authenticated"
+    try:
+        retained=retained_trials(private_dir(root/"retained"),args.retained_root,args.private_cases)
+    except (ValueError,OSError,KeyError,TypeError) as exc:
+        retained_status="blocked"
+        write_new(root/"retained-blocker.json",{"error_type":type(exc).__name__,"error":str(exc)})
+    # Preserve independently obtained synthetic evidence even if the original
+    # retained-input/renderer gate is blocked. No native spend in that case.
+    gate=(retained_status=="authenticated" and bool(qualified)
+          and bool(independent_shapes & {"split","connected","merged"}))
     cohorts=[]
     if gate:
         cohort,alternatives,good=qualified[0]
@@ -298,10 +340,14 @@ def preflight(args):
         # targets remain; unadmitted severe or no-op cases are protected controls.
         pairs.append(capture_pairs(cohort,alternatives))
         cohorts=[cohort]
+    manifest={"schema":"nemovox-97-preflight-artifacts/v1","items":artifact_inventory(root)}
+    write_new(root/"preflight-manifest.json",manifest)
     result={"schema":SCHEMA,"source":identity,"source_commit":args.commit,
+            "artifact_manifest_sha256":sha_file(root/"preflight-manifest.json"),
             "fixture_sha256":sha_file(fixture),"slice2_plan_sha256":SLICE2_PLAN,
             "private_cases_sha256":PRIVATE_CASES_SHA,"synthetic_trials":records,
-            "retained_trials":retained,"physical_gate":gate,"pairs":pairs,"cohorts":cohorts,
+            "retained_trials":retained,"retained_status":retained_status,
+            "protected_controls":controls,"physical_gate":gate,"pairs":pairs,"cohorts":cohorts,
             "scope":"offline actual emitted geometry; fixture selection is not native or independent semantics"}
     write_new(root/"preflight.json",result)
     print(json.dumps({"physical_gate":gate,"synthetic_admitted":len(qualified),
@@ -316,24 +362,50 @@ def natural_admission(spec,directory):
     independent group; no candidate English, answer key or outcome selection.
     """
     from scripts.qualify_issue97 import natural_input,render_snapshot
-    require(is_sha(spec.get("parent_media_sha256")) and
-            spec.get("parent_media_sha256") not in spec.get("exposed_parent_sha256",[]) and
-            isinstance(spec.get("exposure_basis"),str) and spec["exposure_basis"].strip(),
+    inventory=stable_read(spec["exposure_inventory"],spec["exposure_inventory_sha256"])
+    exposed=inventory["parent_sha256"]
+    require(inventory.get("complete_for_prior_evaluation") is True
+            and isinstance(exposed,list) and all(is_sha(x) for x in exposed)
+            and len(exposed)==len(set(exposed))
+            and "be7038164f4280e2fcd355f17d9ebad8195afdaffd891998c462e309d53bf766" in exposed
+            and is_sha(spec.get("parent_media_sha256")) and spec["parent_media_sha256"] not in exposed
+            and is_sha(spec.get("media_sha256")) and spec["media_sha256"] not in exposed
+            and isinstance(spec.get("exposure_basis"),str) and spec["exposure_basis"].strip()
+            and spec.get("exposure_status")=="unseen_independently_screened",
             "Natural parent/exposure commitment missing or exposed")
+    require(sha_file(spec["parent_media"])==spec["parent_media_sha256"]
+            and sha_file(spec["media"])==spec["media_sha256"],"Natural parent/clip digest mismatch")
     c=stable_read(spec["contract"],spec["contract_sha256"])
-    require(c["source"]["duration_s"]<=180.5 and c["source"]["duration_s"]>0,
-            "Natural acquisition bound")
+    require(type(spec["clip_start_s"]) in (int,float) and 0<=spec["clip_start_s"]
+            and type(spec["clip_duration_s"]) in (int,float) and 0<spec["clip_duration_s"]<=180
+            and 0<c["source"]["duration_s"]<=180.5
+            and abs(c["source"]["duration_s"]-spec["clip_duration_s"])<=0.5
+            and c["source_language"]==spec["source_language"]
+            and c["source"]["content_sha256"]==spec["media_sha256"],
+            "Natural acquisition bound or source identity")
+    if spec["media_sha256"]==spec["parent_media_sha256"]:
+        require(spec["clip_start_s"]==0,"Uncropped media must start at zero")
+    meta=stable_read(spec["metadata"],spec["metadata_sha256"])
+    emitted={}
+    for fmt in ("ass","srt"):
+        path=Path(spec[fmt])
+        require(path.resolve().is_relative_to(Path(spec["contract"]).resolve().parent)
+                and sha_file(path)==spec[fmt+"_sha256"],"Natural emitted file binding")
+        emitted[fmt]=path.read_bytes()
+    actual=physical_snapshot(c,meta,emitted)
+    write_new(directory/"acquired-physical.json",actual)
     rows=primary_rows(c)
     groups=[[connected_units.uid(rows[i]) for i in g] for g in connected_units.groups(rows)]
     require(len(groups)>=2,"No two complete natural allocations")
     # Reuse canonical admission/MT/metadata validation with a temporary pair
     # of actual adjacent groups; no inference or score is produced here.
     cohort=natural_input({**spec,"target_ids":groups[0]+groups[1]})
+    cohort["episode_stem"]=meta["episode_stem"]
     snapshot=render_snapshot(directory/"primary-render",cohort,rows,
                              {"status":"disabled","translation_unit_schema":connected_units.SCHEMA})
     write_new(directory/"primary-physical.json",snapshot)
     for i,g in enumerate(groups):
-        if not severe(snapshot,g):
+        if not severe(snapshot,g) or not severe(actual,g):
             continue
         pair=groups[i:i+2] if i+1<len(groups) else groups[i-1:i+1]
         targets=[uid for block in pair for uid in block]
@@ -341,8 +413,15 @@ def natural_admission(spec,directory):
         if len(targets)>6 or any(owned.intersection(e["ids"]) and not set(e["ids"])<=owned
                 for f in ("ass","srt") for e in snapshot[f]["events"]):
             continue
+        if any({uid for e in snapshot[f]["events"] for uid in e["ids"] if uid in owned}!=owned
+               or any(owned.intersection(e["ids"]) for e in snapshot[f]["nondisplay"])
+               for f in ("ass","srt")):
+            continue
         cohort["targets"]=targets
         cohort["input_commitments"]["parent_media_sha256"]=spec["parent_media_sha256"]
+        cohort["input_commitments"]["exposure_inventory_sha256"]=spec["exposure_inventory_sha256"]
+        cohort["input_commitments"]["media_sha256"]=spec["media_sha256"]
+        cohort["natural_exposure_scope"]="host-attested screen against frozen prior parent inventory"
         cohort["preflight_severe_members"]=g
         write_new(directory/"admission.json",{"status":"admitted","targets":targets,
                   "severe_members":g,"parent_media_sha256":spec["parent_media_sha256"],
@@ -358,6 +437,7 @@ def validate_preflight_binding(args,plan):
             and plan.get("preflight_sha256")==args.preflight_sha256
             and plan["pairs"]==p["pairs"] and plan["cohorts"][:1]==p["cohorts"]
             and len(p["cohorts"])==1,"Physical-first plan/preflight identity mismatch")
+    verify_artifacts(args.preflight,p)
 
 
 def prepare_refinement(args):
@@ -367,12 +447,14 @@ def prepare_refinement(args):
     require(frozen["schema"]==SCHEMA and frozen["source_commit"]==args.commit
             and frozen["physical_gate"] is True and len(frozen["cohorts"])==1,
             "Physical preflight required")
+    verify_artifacts(args.preflight,frozen)
     root=safe_root(args.output)
     cohorts=deepcopy(frozen["cohorts"])
     natural_status="not_available"
     if args.natural_spec:
         require(args.natural_spec_sha256 is not None,"Natural spec commitment")
         spec=stable_read(args.natural_spec,args.natural_spec_sha256)
+        write_new(root/"natural-spec.json",spec)
         natural=natural_admission(spec,private_dir(root/"natural"))
         if natural is not None:
             cohorts.append(natural)

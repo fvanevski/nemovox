@@ -159,3 +159,5 @@ Keep all adverse outcomes; no automatic promotion on local PASS. Same prior
 for this new campaign; one owned client at a time, no replay or implicit retries.
 Separate bounded source/MT acquisition is conditional on operator kickoff
 and successful offline preflight. No merge/deployment authorization.
+
+The final static challenge pass narrowed v5 to balanced/expressive nonliteral English; unqualified profiles and staged selection retain their preaugmentation instructions. The added multilingual suite includes 12 distinct fixed contrasts (including positive repairs), plus physical replications and overlap/no-op controls. The physical preflight manifests every actual file and verifies the manifest on prepare and run. Natural admission checks the actual parent and clip hashes, a frozen prior exposure inventory, canonical acquired output and complete-owner primary render; host exposure attestation remains subject to Central adjudication. A newly named crop alone does not establish independent natural evidence.
