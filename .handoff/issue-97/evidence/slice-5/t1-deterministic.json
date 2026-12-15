@@ -1,0 +1,39 @@
+{
+  "stage": "T1",
+  "disposition": "PASS",
+  "source_commit": "44841714b3d915a769b70fa2c6bd766f4a52bdc0",
+  "source_tree": "48fe500bc6aab4f63963b0de94d1012bb1406ba1",
+  "instruction_path": ".handoff/issue-97/slice-5.md",
+  "instruction_blob": "83db92f9c51ad74ec0a975f7c5c4cc6de33752fd",
+  "control_sha": "3ad948410d042d87423e310bc44c9b76c47388b5",
+  "worktree_mode": "detached",
+  "ffmpeg_resolved": "/usr/bin/ffmpeg",
+  "ffprobe_resolved": "/usr/bin/ffprobe",
+  "ffmpeg_version": "n9.1",
+  "module_import_isolation_passed": true,
+  "compileall_exit_code": 0,
+  "git_diff_check_full_exit_code": 0,
+  "git_diff_check_includes_handoff": true,
+  "pytest": {
+    "command": "pytest -m \"not gpu\" -ra",
+    "exit_code": 0,
+    "collected": 1217,
+    "passed": 1217,
+    "failed": 0,
+    "skipped": 0,
+    "warnings": 1,
+    "duration_s": 17.39,
+    "python_version": "3.13.15",
+    "pytest_version": "9.2.0"
+  },
+  "frontend": {
+    "node_version": "v26.15.0",
+    "npm_version": "12.2.3",
+    "npm_ci_offline_exit_code": 0,
+    "npm_test_exit_code": 0,
+    "test_files_passed": 6,
+    "tests_passed": 16,
+    "tests_failed": 0,
+    "npm_build_exit_code": 0
+  }
+}

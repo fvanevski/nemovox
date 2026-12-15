@@ -1,0 +1,74 @@
+{
+  "stage": "T2",
+  "disposition": "PASS",
+  "t3_natural_status": "NOT_AVAILABLE",
+  "prior_archive": {
+    "sha256": "9654d756abb3f38eb44058a20f41433456d33e5ce64a5553c0d3d5928b5cc70b",
+    "manifest_sha256": "25f244bd453370041533a5b32832565bab029af366a7564b408bf60303e5f1b5",
+    "prior_plan_sha256": "2999a1fbc6acf605ebee95b5447d0830d315a39a035ff76e6a4e87e575aa5d50",
+    "producer_commit": "ade7fdeeb6781eb8f47c04dfe3a9f0881af5f0b3",
+    "producer_tree": "329c1a9a241631190b4f7aea55fa1c99283dc7bc",
+    "payload_count": 98,
+    "authenticated": true
+  },
+  "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+  "plan": {
+    "schema": "nemovox-97-slice5/v1",
+    "sha256": "59d03ac5e82133b37410178a7db1a835cb1ed2ec68393110993cabc97f01f77e",
+    "source_commit": "44841714b3d915a769b70fa2c6bd766f4a52bdc0",
+    "pairs_count": 2,
+    "pair_labels": [
+      "retained-authored-compact-pack",
+      "retained-realized-compact-pack"
+    ],
+    "cohorts_count": 1,
+    "cohort_labels": [
+      "compact-pack"
+    ],
+    "arms": [
+      "plain",
+      "measured"
+    ],
+    "limits": {
+      "matched": 24,
+      "realization": 12,
+      "known_work": 600000,
+      "wall_s": 5400,
+      "timeout_s": 180,
+      "owners_per_comparison": 4
+    },
+    "native_natural_status": "not_available"
+  },
+  "offline_controls": {
+    "scope": "offline synthetic typed controls over actual historical response and physical proofs",
+    "native_calls": 0,
+    "old_response_missing_typed_rejected": true,
+    "original_selection": {
+      "P1": "proposal",
+      "passage:f901a3c15c08a778ba6c3bc21b5215c8e2a979180dfe1e2a75086c9854f21c95": "proposal",
+      "P3": "proposal"
+    },
+    "synthetic_typed_authority": {
+      "P1": "measured_physical",
+      "passage:f901a3c15c08a778ba6c3bc21b5215c8e2a979180dfe1e2a75086c9854f21c95": "measured_physical",
+      "P3": "primary"
+    },
+    "adverse_P3_preview_preserved": true,
+    "F01_historical_decision_preserved": true
+  },
+  "runtime_observation": {
+    "status": "admitted",
+    "selected_identity": "c7249eb977fd92c92365dd0421b662df0004d4b73894692e2fa8c14dd8534913",
+    "historical_identity": "0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598",
+    "prior_blocked_observed_identity": "3e8bf93aa79931930e9c05ee5796d17f62ff45b680e6e5349bbd636d68c07aa8",
+    "policy": "ninfer_qwen4_installation/v4",
+    "binding": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "observation_count": 2,
+    "observations_equal": true,
+    "changed_components": [],
+    "checkpoint_content_verification": "not_performed",
+    "checkpoint_sha256_present": false,
+    "checkpoint_installation_identity": "f974c05485f0ade9c18cc7536ffa2b64383239a8f9212eb32745a31289156fc9",
+    "declared_context_limit": 262144
+  }
+}

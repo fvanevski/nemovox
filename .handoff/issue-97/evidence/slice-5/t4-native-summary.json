@@ -1,0 +1,1505 @@
+{
+  "stage": "T4",
+  "disposition": "EXECUTED_PENDING_INDEPENDENT_ASSESSMENT",
+  "campaign": {
+    "status": "executed_pending_independent_assessment",
+    "source_commit": "44841714b3d915a769b70fa2c6bd766f4a52bdc0",
+    "plan_sha256": "59d03ac5e82133b37410178a7db1a835cb1ed2ec68393110993cabc97f01f77e",
+    "cost": {
+      "reserved": {
+        "matched": 4,
+        "realization": 5
+      },
+      "known_work_tokens": 78057,
+      "native_wall_s": 42.847278077000055,
+      "elapsed_s": 79.23568191499999,
+      "settled": 9,
+      "stopped": false,
+      "unknown_work_attempts": 0
+    },
+    "acceptance": "not_adjudicated",
+    "registry_unchanged": true,
+    "native_natural_status": "not_available"
+  },
+  "matched_lifecycle": [
+    {
+      "identity": "c7249eb977fd92c92365dd0421b662df0004d4b73894692e2fa8c14dd8534913",
+      "model": "neroued/Qwen4-35B-A3B-NInfer",
+      "private_config_sha256": "8f31c732413898a9ada59ed2f28d3fd30777dd6e3cbc529afdfa309438e6e748",
+      "startup_s": 11.601230450999992,
+      "wall_s": 34.421405780999976,
+      "ready": true,
+      "endpoint": "http://127.0.0.1:18082/v1",
+      "authentication": "session_bearer",
+      "authentication_checks": {
+        "health": 200,
+        "missing_credentials": {
+          "/v1/models": 401,
+          "/v1/messages": 401,
+          "/v1/chat/completions": 401
+        },
+        "wrong_credentials": {
+          "/v1/models": 401,
+          "/v1/messages": 401,
+          "/v1/chat/completions": 401
+        },
+        "models_authenticated": 200
+      },
+      "stage_completed": true,
+      "gpu_restored": true,
+      "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "minimum_free_mib": 27000,
+      "before_free_mib": 30252,
+      "after_free_mib": 30252,
+      "sampled_owned_peak_mib": 27182,
+      "sampled_device_peak_mib": 29063,
+      "sample_count": 35,
+      "sample_errors": 0,
+      "before_nonowned_known_mib": 349,
+      "after_nonowned_known_mib": 349
+    }
+  ],
+  "matched_cost": {
+    "reserved": {
+      "matched": 4,
+      "realization": 0
+    },
+    "known_work_tokens": 44240,
+    "native_wall_s": 20.026865244999954,
+    "elapsed_s": 34.572730761,
+    "settled": 4,
+    "stopped": false,
+    "unknown_work_attempts": 0
+  },
+  "matched_pairs": [
+    {
+      "label": "retained-authored-compact-pack",
+      "arms": {
+        "control": {
+          "status": "decoded",
+          "call": 1,
+          "decisions": {
+            "P1": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ]
+            },
+            "passage:f901a3c15c08a778ba6c3bc21b5215c8e2a979180dfe1e2a75086c9854f21c95": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ]
+            },
+            "P3": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "minor",
+                  "original": "supported",
+                  "proposal": "deficient"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ]
+            }
+          }
+        },
+        "candidate": {
+          "status": "decoded",
+          "call": 2,
+          "decisions": {
+            "P1": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "minor",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ],
+              "allocation_adequacy_status": {
+                "original": "supported",
+                "proposal": "supported"
+              },
+              "selection_authority": "measured_physical",
+              "physical_assessment": {
+                "policy": "typed-physical-authority/v1",
+                "contrast_sha256": "6b30f5e20cb5cff8b1905bceb50c160f429673e008874a1bb398d0cea7fa7bca",
+                "protected_gain": true,
+                "positive_adequacy": true,
+                "typed_regression": false,
+                "consequential_veto": false
+              }
+            },
+            "passage:f901a3c15c08a778ba6c3bc21b5215c8e2a979180dfe1e2a75086c9854f21c95": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "minor",
+                  "original": "deficient",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ],
+              "allocation_adequacy_status": {
+                "original": "supported",
+                "proposal": "supported"
+              },
+              "selection_authority": "measured_physical",
+              "physical_assessment": {
+                "policy": "typed-physical-authority/v1",
+                "contrast_sha256": "79c5c093461cd44256a114e2798a5095700bf725671904b7e9389f3d69027745",
+                "protected_gain": true,
+                "positive_adequacy": true,
+                "typed_regression": false,
+                "consequential_veto": false
+              }
+            },
+            "P3": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "minor",
+                  "original": "supported",
+                  "proposal": "deficient"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ],
+              "allocation_adequacy_status": {
+                "original": "supported",
+                "proposal": "supported"
+              },
+              "selection_authority": "measured_physical",
+              "physical_assessment": {
+                "policy": "typed-physical-authority/v1",
+                "contrast_sha256": "41dfc18130de67ae641b4eb1ac8ee0b5924a99ae4a37f3b1dc8761fa6eaaadd0",
+                "protected_gain": true,
+                "positive_adequacy": true,
+                "typed_regression": false,
+                "consequential_veto": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "retained-realized-compact-pack",
+      "arms": {
+        "candidate": {
+          "status": "decoded",
+          "call": 3,
+          "decisions": {
+            "P1": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "minor",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "minor",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "minor",
+                  "original": "deficient",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ],
+              "allocation_adequacy_status": {
+                "original": "supported",
+                "proposal": "supported"
+              },
+              "selection_authority": "measured_physical",
+              "physical_assessment": {
+                "policy": "typed-physical-authority/v1",
+                "contrast_sha256": "2fac10ad0416451058d8a56f17e021a31a6344c14250e50876d2ef49898a4273",
+                "protected_gain": true,
+                "positive_adequacy": true,
+                "typed_regression": false,
+                "consequential_veto": false
+              }
+            },
+            "passage:f901a3c15c08a778ba6c3bc21b5215c8e2a979180dfe1e2a75086c9854f21c95": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "minor",
+                  "original": "deficient",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ],
+              "allocation_adequacy_status": {
+                "original": "supported",
+                "proposal": "supported"
+              },
+              "selection_authority": "measured_physical",
+              "physical_assessment": {
+                "policy": "typed-physical-authority/v1",
+                "contrast_sha256": "a05d8356ea0f3638c732f36d96e6033bbc863e9f5f397a76832e817851bc0531",
+                "protected_gain": true,
+                "positive_adequacy": true,
+                "typed_regression": false,
+                "consequential_veto": false
+              }
+            },
+            "P3": {
+              "choice": "original",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "minor",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "minor",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ],
+              "allocation_adequacy_status": {
+                "original": "supported",
+                "proposal": "supported"
+              },
+              "selection_authority": "primary",
+              "physical_assessment": {
+                "policy": "typed-physical-authority/v1",
+                "contrast_sha256": "38f9226b0b0ac918b05bc2927dea482643b68129f415243fc0da31464cc21400",
+                "protected_gain": false,
+                "positive_adequacy": true,
+                "typed_regression": false,
+                "consequential_veto": false
+              }
+            }
+          }
+        },
+        "control": {
+          "status": "decoded",
+          "call": 4,
+          "decisions": {
+            "P1": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "minor",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ]
+            },
+            "passage:f901a3c15c08a778ba6c3bc21b5215c8e2a979180dfe1e2a75086c9854f21c95": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ]
+            },
+            "P3": {
+              "choice": "proposal",
+              "findings": [
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "meaning",
+                  "materiality": "consequential",
+                  "original": "supported",
+                  "proposal": "supported"
+                },
+                {
+                  "dimension": "readability",
+                  "materiality": "consequential",
+                  "original": "deficient",
+                  "proposal": "supported"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "compact_pack": {
+    "realization_isolation": {
+      "proposal_wire_equal": false,
+      "comparison_equal_except_authority": false,
+      "plain_counts": [
+        1,
+        1
+      ],
+      "measured_counts": [
+        2,
+        1
+      ],
+      "scope": "Unequal generated alternatives are not isolated comparator evidence"
+    },
+    "physical_authority": {
+      "retained_measured_owners": 2,
+      "actual_geometry_verified": true,
+      "physical_authority_gate": true,
+      "scope": "Binding physical protection is measured against the actual semantic-only baseline and sequential combined render; independent adequacy remains required. Paired plain/measured geometry is diagnostic when alternatives differ.",
+      "reconciliation": {
+        "schema": "physical-delivery-reconciliation/v1",
+        "input_sha256": "3f38bff498b915f1fa17674f8bfd16c09d55c4a1430bc2a305c5b6cec474b33e",
+        "context_sha256": "bd4dfe19c217072cdc9b56b3b68f79d3a8ae756999d2343915d2f58ac6bb6b36",
+        "render_context_sha256": "3586eba9135ba7db4b2fd173d043661d61d4ce79334949c94a227008cda1fd42",
+        "initial_geometry_sha256": "ce73253f868574340bfc6bcc2f4f29e9ea7d0c4ca30e4630488e3ae9f05a4458",
+        "final_geometry_sha256": "096847b05896f1730dfc685a725686cc63b98c51d877b572a7daa2486354e4a1",
+        "final_allocation_sha256": "a6748eb91433d9e7f8aa113d97e685dc0e5562834f2a18f44d2fc5b927e5a354",
+        "steps": [
+          {
+            "members": [
+              "P1"
+            ],
+            "request_sha256": "f3b2e5de20228e2877bfce5a2620f03063bd50506b880ecdd84953b8b28bfdf2",
+            "before_geometry_sha256": "ce73253f868574340bfc6bcc2f4f29e9ea7d0c4ca30e4630488e3ae9f05a4458",
+            "after_geometry_sha256": "b4403759a1bede8b087ee594cd9ce44d362a902c98dbcb82277eaee0860cfc49",
+            "disposition": "retained",
+            "measurement": {
+              "schema": "isolated-allocation-physical-contrast/v1",
+              "context_sha256": "3586eba9135ba7db4b2fd173d043661d61d4ce79334949c94a227008cda1fd42",
+              "alternatives_sha256": "614768914def88d6ae11c3748390752f7ab36aac424166e75995f5ebbe0d4ab3",
+              "formats": {
+                "ass": {
+                  "before_peak": 38.8235294117647,
+                  "after_peak": 21.764705882352942,
+                  "gain": true,
+                  "material_worsening": false,
+                  "protected": true,
+                  "reasons": [],
+                  "before_sha256": "24bdfefdabad41c967859a4f5db81cfcefe827e057355e9e81480293167bbd84",
+                  "after_sha256": "ffb90ebc1b1998943b0956e6e7cbba192174d2a597d0c1886450e1cad6908a01"
+                },
+                "srt": {
+                  "before_peak": 38.8235294117647,
+                  "after_peak": 21.764705882352942,
+                  "gain": true,
+                  "material_worsening": false,
+                  "protected": true,
+                  "reasons": [],
+                  "before_sha256": "f908994aa053a3b5736176a2f71d15fc5d18fc274910d60a49e7c0f56be39950",
+                  "after_sha256": "21cfb58c0df934a511e5dc01a43faa4634132210d6c97f94b13c1e07ab0733af"
+                }
+              }
+            }
+          },
+          {
+            "members": [
+              "P2a",
+              "P2b"
+            ],
+            "request_sha256": "f3b2e5de20228e2877bfce5a2620f03063bd50506b880ecdd84953b8b28bfdf2",
+            "before_geometry_sha256": "b4403759a1bede8b087ee594cd9ce44d362a902c98dbcb82277eaee0860cfc49",
+            "after_geometry_sha256": "096847b05896f1730dfc685a725686cc63b98c51d877b572a7daa2486354e4a1",
+            "disposition": "retained",
+            "measurement": {
+              "schema": "isolated-allocation-physical-contrast/v1",
+              "context_sha256": "3586eba9135ba7db4b2fd173d043661d61d4ce79334949c94a227008cda1fd42",
+              "alternatives_sha256": "c4474e17e9d43591f118a0d222d2b2277df20685ccad5f0301d1d30b898265d1",
+              "formats": {
+                "ass": {
+                  "before_peak": 46.25,
+                  "after_peak": 28.125,
+                  "gain": true,
+                  "material_worsening": false,
+                  "protected": true,
+                  "reasons": [],
+                  "before_sha256": "ffb90ebc1b1998943b0956e6e7cbba192174d2a597d0c1886450e1cad6908a01",
+                  "after_sha256": "5ea175559612a64f76d7ae6e0ba7790e8203bf0b2e8176811abaf9bd09131ec9"
+                },
+                "srt": {
+                  "before_peak": 46.25,
+                  "after_peak": 28.125,
+                  "gain": true,
+                  "material_worsening": false,
+                  "protected": true,
+                  "reasons": [],
+                  "before_sha256": "21cfb58c0df934a511e5dc01a43faa4634132210d6c97f94b13c1e07ab0733af",
+                  "after_sha256": "1e135196648de10996a3d2d156d9d4d76b47c55e4c65b243a6a7de82aefa348f"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "whole_paired_diagnostic": {
+        "members": [
+          "P1",
+          "P2a",
+          "P2b",
+          "P3"
+        ],
+        "formats": {
+          "ass": {
+            "before_peak": 46.666666666666664,
+            "after_peak": 46.666666666666664,
+            "gain": false,
+            "material_worsening": false,
+            "protected": true,
+            "reasons": [],
+            "positions_changed": false
+          },
+          "srt": {
+            "before_peak": 46.666666666666664,
+            "after_peak": 46.666666666666664,
+            "gain": false,
+            "material_worsening": false,
+            "protected": true,
+            "reasons": [],
+            "positions_changed": false
+          }
+        }
+      },
+      "paired_owner_diagnostics": [
+        {
+          "members": [
+            "P1"
+          ],
+          "formats": {
+            "ass": {
+              "before_peak": 38.8235294117647,
+              "after_peak": 21.764705882352942,
+              "gain": true,
+              "material_worsening": false,
+              "protected": false,
+              "reasons": [
+                "other_owner_geometry_or_text_changed"
+              ],
+              "positions_changed": false
+            },
+            "srt": {
+              "before_peak": 38.8235294117647,
+              "after_peak": 21.764705882352942,
+              "gain": true,
+              "material_worsening": false,
+              "protected": false,
+              "reasons": [
+                "other_owner_geometry_or_text_changed"
+              ],
+              "positions_changed": false
+            }
+          }
+        },
+        {
+          "members": [
+            "P2a",
+            "P2b"
+          ],
+          "formats": {
+            "ass": {
+              "before_peak": 46.25,
+              "after_peak": 28.125,
+              "gain": true,
+              "material_worsening": false,
+              "protected": false,
+              "reasons": [
+                "other_owner_geometry_or_text_changed"
+              ],
+              "positions_changed": false
+            },
+            "srt": {
+              "before_peak": 46.25,
+              "after_peak": 28.125,
+              "gain": true,
+              "material_worsening": false,
+              "protected": false,
+              "reasons": [
+                "other_owner_geometry_or_text_changed"
+              ],
+              "positions_changed": false
+            }
+          }
+        },
+        {
+          "members": [
+            "P3"
+          ],
+          "formats": {
+            "ass": {
+              "before_peak": 46.666666666666664,
+              "after_peak": 46.666666666666664,
+              "gain": false,
+              "material_worsening": false,
+              "protected": false,
+              "reasons": [
+                "other_owner_geometry_or_text_changed"
+              ],
+              "positions_changed": false
+            },
+            "srt": {
+              "before_peak": 46.666666666666664,
+              "after_peak": 46.666666666666664,
+              "gain": false,
+              "material_worsening": false,
+              "protected": false,
+              "reasons": [
+                "other_owner_geometry_or_text_changed"
+              ],
+              "positions_changed": false
+            }
+          }
+        }
+      ]
+    },
+    "arms": {
+      "plain": {
+        "status": "completed",
+        "reviewed": 4,
+        "changed": 0,
+        "api_calls": 2,
+        "comparative_calls": 1,
+        "comparative_rejections": 4,
+        "cache_hits": 0,
+        "completion_retries": 0,
+        "proposal_recoveries_count": 0,
+        "proposal_recovery_reasons": [],
+        "comparison_recoveries_count": 0,
+        "errors_count": 0,
+        "elapsed_s": 18.872,
+        "physical_preview_execution": null,
+        "same_identity_continuation": {
+          "verified_in_run": true,
+          "api_calls": 0,
+          "checkpoint_unchanged": true,
+          "selected_rows_equal": true,
+          "additional_previews": 0
+        },
+        "replay_decision_count": 3,
+        "replay_decisions": [
+          {
+            "owner": "P1",
+            "atomic": false,
+            "batch_key": "81921d022818b97507fa73bedc1369c3b98d20e362a42bcc1b03c8870760063e",
+            "request_sha256": "5ae5ffb7573d33d3536b3523d6f1a2332d4892f4cafa069a39b2f7cc294b4fd4",
+            "response_sha256": "49fb3cd8584a6556c1acf59df6f639d608efcdf32c1116b2a00ae37b164445f6",
+            "replayed_choice": "original",
+            "selection_authority": null,
+            "physical_assessment": null,
+            "findings": [
+              {
+                "dimension": "meaning",
+                "materiality": "minor",
+                "original": "supported",
+                "proposal": "supported"
+              }
+            ],
+            "member_statuses": [
+              {
+                "id": "P1",
+                "selection_status": "review_rejected_comparative_preserved_machine_translation"
+              }
+            ]
+          },
+          {
+            "owner": "passage:f901a3c15c08a778ba6c3bc21b5215c8e2a979180dfe1e2a75086c9854f21c95",
+            "atomic": true,
+            "batch_key": "81921d022818b97507fa73bedc1369c3b98d20e362a42bcc1b03c8870760063e",
+            "request_sha256": "5ae5ffb7573d33d3536b3523d6f1a2332d4892f4cafa069a39b2f7cc294b4fd4",
+            "response_sha256": "49fb3cd8584a6556c1acf59df6f639d608efcdf32c1116b2a00ae37b164445f6",
+            "replayed_choice": "original",
+            "selection_authority": null,
+            "physical_assessment": null,
+            "findings": [
+              {
+                "dimension": "meaning",
+                "materiality": "consequential",
+                "original": "supported",
+                "proposal": "supported"
+              },
+              {
+                "dimension": "meaning",
+                "materiality": "consequential",
+                "original": "supported",
+                "proposal": "supported"
+              }
+            ],
+            "member_statuses": [
+              {
+                "id": "P2a",
+                "selection_status": "review_rejected_comparative_preserved_machine_translation"
+              },
+              {
+                "id": "P2b",
+                "selection_status": "review_rejected_comparative_preserved_machine_translation"
+              }
+            ]
+          },
+          {
+            "owner": "P3",
+            "atomic": false,
+            "batch_key": "81921d022818b97507fa73bedc1369c3b98d20e362a42bcc1b03c8870760063e",
+            "request_sha256": "5ae5ffb7573d33d3536b3523d6f1a2332d4892f4cafa069a39b2f7cc294b4fd4",
+            "response_sha256": "49fb3cd8584a6556c1acf59df6f639d608efcdf32c1116b2a00ae37b164445f6",
+            "replayed_choice": "original",
+            "selection_authority": null,
+            "physical_assessment": null,
+            "findings": [
+              {
+                "dimension": "meaning",
+                "materiality": "consequential",
+                "original": "supported",
+                "proposal": "supported"
+              }
+            ],
+            "member_statuses": [
+              {
+                "id": "P3",
+                "selection_status": "review_rejected_comparative_preserved_machine_translation"
+              }
+            ]
+          }
+        ],
+        "emitted_geometry": {
+          "ass": {
+            "sha256": "7abc00bb221639a8b98251b3bac69da19b8a9be671d2db45c75bb2ee549861f3",
+            "metrics": {
+              "count": 6,
+              "above_22": 4,
+              "above_25": 4,
+              "p90": 46.666666666666664,
+              "p95": 46.666666666666664,
+              "max": 46.666666666666664
+            },
+            "events": [
+              {
+                "ids": [
+                  "P1"
+                ],
+                "unit_ids": [
+                  "P1"
+                ],
+                "cps": 38.8235294117647,
+                "characters": 66,
+                "seconds": 1.7,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:38.8cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P2a"
+                ],
+                "unit_ids": [
+                  "P2a"
+                ],
+                "cps": 38.18181818181818,
+                "characters": 63,
+                "seconds": 1.65,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:38.2cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P2b"
+                ],
+                "unit_ids": [
+                  "P2b"
+                ],
+                "cps": 46.25,
+                "characters": 74,
+                "seconds": 1.6,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:46.2cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P3"
+                ],
+                "unit_ids": [
+                  "P3"
+                ],
+                "cps": 46.666666666666664,
+                "characters": 56,
+                "seconds": 1.2,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:46.7cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P3"
+                ],
+                "unit_ids": [
+                  "P3"
+                ],
+                "cps": 18.006430868167204,
+                "characters": 56,
+                "seconds": 3.11,
+                "conflicts": []
+              },
+              {
+                "ids": [
+                  "Pguard"
+                ],
+                "unit_ids": [
+                  "Pguard"
+                ],
+                "cps": 3.6666666666666665,
+                "characters": 11,
+                "seconds": 3.0,
+                "conflicts": [
+                  "sequential_display_overlap"
+                ]
+              }
+            ]
+          },
+          "srt": {
+            "sha256": "f908994aa053a3b5736176a2f71d15fc5d18fc274910d60a49e7c0f56be39950",
+            "metrics": {
+              "count": 6,
+              "above_22": 5,
+              "above_25": 5,
+              "p90": 46.666666666666664,
+              "p95": 46.666666666666664,
+              "max": 46.666666666666664
+            },
+            "events": [
+              {
+                "ids": [
+                  "P1"
+                ],
+                "unit_ids": [
+                  "P1"
+                ],
+                "cps": 38.8235294117647,
+                "characters": 66,
+                "seconds": 1.7,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:38.8cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P2a"
+                ],
+                "unit_ids": [
+                  "P2a"
+                ],
+                "cps": 38.18181818181818,
+                "characters": 63,
+                "seconds": 1.65,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:38.2cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P2b"
+                ],
+                "unit_ids": [
+                  "P2b"
+                ],
+                "cps": 46.25,
+                "characters": 74,
+                "seconds": 1.6,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:46.2cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P3"
+                ],
+                "unit_ids": [
+                  "P3"
+                ],
+                "cps": 46.666666666666664,
+                "characters": 56,
+                "seconds": 1.2,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:46.7cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P3"
+                ],
+                "unit_ids": [
+                  "P3"
+                ],
+                "cps": 46.666666666666664,
+                "characters": 56,
+                "seconds": 1.2,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:46.7cps"
+                ]
+              },
+              {
+                "ids": [
+                  "Pguard"
+                ],
+                "unit_ids": [
+                  "Pguard"
+                ],
+                "cps": 3.6666666666666665,
+                "characters": 11,
+                "seconds": 3.0,
+                "conflicts": []
+              }
+            ]
+          }
+        },
+        "lifecycle": [
+          {
+            "identity": "c7249eb977fd92c92365dd0421b662df0004d4b73894692e2fa8c14dd8534913",
+            "model": "neroued/Qwen4-35B-A3B-NInfer",
+            "private_config_sha256": "a2b3c71fea1d485101eb6d47b9ad460cf6c8c7ee8deb71e8460a9b654083a330",
+            "startup_s": 8.509500903999992,
+            "wall_s": 19.35605263499997,
+            "ready": true,
+            "endpoint": "http://127.0.0.1:18082/v1",
+            "authentication": "session_bearer",
+            "authentication_checks": {
+              "health": 200,
+              "missing_credentials": {
+                "/v1/models": 401,
+                "/v1/messages": 401,
+                "/v1/chat/completions": 401
+              },
+              "wrong_credentials": {
+                "/v1/models": 401,
+                "/v1/messages": 401,
+                "/v1/chat/completions": 401
+              },
+              "models_authenticated": 200
+            },
+            "stage_completed": true,
+            "gpu_restored": true,
+            "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+            "minimum_free_mib": 27000,
+            "before_free_mib": 30252,
+            "after_free_mib": 30252,
+            "sampled_owned_peak_mib": 27182,
+            "sampled_device_peak_mib": 29063,
+            "sample_count": 20,
+            "sample_errors": 0,
+            "before_nonowned_known_mib": 349,
+            "after_nonowned_known_mib": 349
+          }
+        ],
+        "cumulative_cost": {
+          "reserved": {
+            "matched": 4,
+            "realization": 2
+          },
+          "known_work_tokens": 55325,
+          "native_wall_s": 29.132868486000007,
+          "elapsed_s": 54.07163566099996,
+          "settled": 6,
+          "stopped": false,
+          "unknown_work_attempts": 0
+        }
+      },
+      "measured": {
+        "status": "completed",
+        "reviewed": 4,
+        "changed": 3,
+        "api_calls": 3,
+        "comparative_calls": 1,
+        "comparative_rejections": 1,
+        "cache_hits": 0,
+        "completion_retries": 0,
+        "proposal_recoveries_count": 1,
+        "proposal_recovery_reasons": [
+          "missing_or_invalid_evidence_assessment"
+        ],
+        "comparison_recoveries_count": 0,
+        "errors_count": 0,
+        "elapsed_s": 24.48,
+        "physical_preview_execution": {
+          "owner_attempts_this_invocation": 3,
+          "abstentions_this_invocation": {},
+          "reconciliation_owner_attempts_this_invocation": 2
+        },
+        "same_identity_continuation": {
+          "verified_in_run": true,
+          "api_calls": 0,
+          "checkpoint_unchanged": true,
+          "selected_rows_equal": true,
+          "additional_previews": 0
+        },
+        "replay_decision_count": 3,
+        "replay_decisions": [
+          {
+            "owner": "P1",
+            "atomic": false,
+            "batch_key": "1b73f34a483de8fb819fa4f8e62d3fe01e513096c6469bcd5e4e51f585ee9410",
+            "request_sha256": "f3b2e5de20228e2877bfce5a2620f03063bd50506b880ecdd84953b8b28bfdf2",
+            "response_sha256": "620048e70f395aaf47cc1148be24e1e4cbca9df30927d5e3cacfa4ea9abfbd0d",
+            "replayed_choice": "proposal",
+            "selection_authority": "measured_physical",
+            "physical_assessment": {
+              "policy": "typed-physical-authority/v1",
+              "contrast_sha256": "b0cec33ab88f849d435147b0ca03f34f47394484d0c042553efc476afc502484",
+              "protected_gain": true,
+              "positive_adequacy": true,
+              "typed_regression": false,
+              "consequential_veto": false
+            },
+            "findings": [
+              {
+                "dimension": "meaning",
+                "materiality": "minor",
+                "original": "supported",
+                "proposal": "supported"
+              },
+              {
+                "dimension": "readability",
+                "materiality": "minor",
+                "original": "deficient",
+                "proposal": "supported"
+              },
+              {
+                "dimension": "readability",
+                "materiality": "consequential",
+                "original": "deficient",
+                "proposal": "supported"
+              }
+            ],
+            "member_statuses": [
+              {
+                "id": "P1",
+                "selection_status": "corrected"
+              }
+            ],
+            "allocation_adequacy_status": {
+              "original": "supported",
+              "proposal": "supported"
+            }
+          },
+          {
+            "owner": "passage:f901a3c15c08a778ba6c3bc21b5215c8e2a979180dfe1e2a75086c9854f21c95",
+            "atomic": true,
+            "batch_key": "1b73f34a483de8fb819fa4f8e62d3fe01e513096c6469bcd5e4e51f585ee9410",
+            "request_sha256": "f3b2e5de20228e2877bfce5a2620f03063bd50506b880ecdd84953b8b28bfdf2",
+            "response_sha256": "620048e70f395aaf47cc1148be24e1e4cbca9df30927d5e3cacfa4ea9abfbd0d",
+            "replayed_choice": "proposal",
+            "selection_authority": "measured_physical",
+            "physical_assessment": {
+              "policy": "typed-physical-authority/v1",
+              "contrast_sha256": "7b2bd8e597549a9368b8d324eccd8ad31fc53eea7c6b357bab93488847c38121",
+              "protected_gain": true,
+              "positive_adequacy": true,
+              "typed_regression": false,
+              "consequential_veto": false
+            },
+            "findings": [
+              {
+                "dimension": "meaning",
+                "materiality": "consequential",
+                "original": "supported",
+                "proposal": "supported"
+              },
+              {
+                "dimension": "meaning",
+                "materiality": "consequential",
+                "original": "supported",
+                "proposal": "supported"
+              },
+              {
+                "dimension": "readability",
+                "materiality": "minor",
+                "original": "deficient",
+                "proposal": "supported"
+              },
+              {
+                "dimension": "readability",
+                "materiality": "consequential",
+                "original": "deficient",
+                "proposal": "supported"
+              }
+            ],
+            "member_statuses": [
+              {
+                "id": "P2a",
+                "selection_status": "corrected"
+              },
+              {
+                "id": "P2b",
+                "selection_status": "corrected"
+              }
+            ],
+            "allocation_adequacy_status": {
+              "original": "supported",
+              "proposal": "supported"
+            }
+          },
+          {
+            "owner": "P3",
+            "atomic": false,
+            "batch_key": "1b73f34a483de8fb819fa4f8e62d3fe01e513096c6469bcd5e4e51f585ee9410",
+            "request_sha256": "f3b2e5de20228e2877bfce5a2620f03063bd50506b880ecdd84953b8b28bfdf2",
+            "response_sha256": "620048e70f395aaf47cc1148be24e1e4cbca9df30927d5e3cacfa4ea9abfbd0d",
+            "replayed_choice": "original",
+            "selection_authority": "primary",
+            "physical_assessment": {
+              "policy": "typed-physical-authority/v1",
+              "contrast_sha256": "5491c23a4a1f1a64c451f7577bd3c1f246babcabbe412f5dd8794bd85078c4b3",
+              "protected_gain": false,
+              "positive_adequacy": true,
+              "typed_regression": false,
+              "consequential_veto": false
+            },
+            "findings": [
+              {
+                "dimension": "meaning",
+                "materiality": "consequential",
+                "original": "supported",
+                "proposal": "supported"
+              },
+              {
+                "dimension": "meaning",
+                "materiality": "consequential",
+                "original": "supported",
+                "proposal": "supported"
+              },
+              {
+                "dimension": "readability",
+                "materiality": "minor",
+                "original": "deficient",
+                "proposal": "supported"
+              }
+            ],
+            "member_statuses": [
+              {
+                "id": "P3",
+                "selection_status": "review_rejected_comparative_preserved_machine_translation"
+              }
+            ],
+            "allocation_adequacy_status": {
+              "original": "supported",
+              "proposal": "supported"
+            }
+          }
+        ],
+        "emitted_geometry": {
+          "ass": {
+            "sha256": "2906326a9cc4fd67ab8f94a665a02949987900d3423cf3534120b5b715d7778a",
+            "metrics": {
+              "count": 6,
+              "above_22": 3,
+              "above_25": 2,
+              "p90": 46.666666666666664,
+              "p95": 46.666666666666664,
+              "max": 46.666666666666664
+            },
+            "events": [
+              {
+                "ids": [
+                  "P1"
+                ],
+                "unit_ids": [
+                  "P1"
+                ],
+                "cps": 21.764705882352942,
+                "characters": 37,
+                "seconds": 1.7,
+                "conflicts": [
+                  "display_clamped_before_next_cue"
+                ]
+              },
+              {
+                "ids": [
+                  "P2a"
+                ],
+                "unit_ids": [
+                  "P2a",
+                  "P2b"
+                ],
+                "cps": 24.848484848484848,
+                "characters": 41,
+                "seconds": 1.65,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:24.8cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P2b"
+                ],
+                "unit_ids": [
+                  "P2a",
+                  "P2b"
+                ],
+                "cps": 28.125,
+                "characters": 45,
+                "seconds": 1.6,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:28.1cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P3"
+                ],
+                "unit_ids": [
+                  "P3"
+                ],
+                "cps": 46.666666666666664,
+                "characters": 56,
+                "seconds": 1.2,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:46.7cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P3"
+                ],
+                "unit_ids": [
+                  "P3"
+                ],
+                "cps": 18.006430868167204,
+                "characters": 56,
+                "seconds": 3.11,
+                "conflicts": []
+              },
+              {
+                "ids": [
+                  "Pguard"
+                ],
+                "unit_ids": [
+                  "Pguard"
+                ],
+                "cps": 3.6666666666666665,
+                "characters": 11,
+                "seconds": 3.0,
+                "conflicts": [
+                  "sequential_display_overlap"
+                ]
+              }
+            ]
+          },
+          "srt": {
+            "sha256": "1e135196648de10996a3d2d156d9d4d76b47c55e4c65b243a6a7de82aefa348f",
+            "metrics": {
+              "count": 6,
+              "above_22": 4,
+              "above_25": 3,
+              "p90": 46.666666666666664,
+              "p95": 46.666666666666664,
+              "max": 46.666666666666664
+            },
+            "events": [
+              {
+                "ids": [
+                  "P1"
+                ],
+                "unit_ids": [
+                  "P1"
+                ],
+                "cps": 21.764705882352942,
+                "characters": 37,
+                "seconds": 1.7,
+                "conflicts": [
+                  "display_clamped_before_next_cue"
+                ]
+              },
+              {
+                "ids": [
+                  "P2a"
+                ],
+                "unit_ids": [
+                  "P2a",
+                  "P2b"
+                ],
+                "cps": 24.848484848484848,
+                "characters": 41,
+                "seconds": 1.65,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:24.8cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P2b"
+                ],
+                "unit_ids": [
+                  "P2a",
+                  "P2b"
+                ],
+                "cps": 28.125,
+                "characters": 45,
+                "seconds": 1.6,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:28.1cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P3"
+                ],
+                "unit_ids": [
+                  "P3"
+                ],
+                "cps": 46.666666666666664,
+                "characters": 56,
+                "seconds": 1.2,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:46.7cps"
+                ]
+              },
+              {
+                "ids": [
+                  "P3"
+                ],
+                "unit_ids": [
+                  "P3"
+                ],
+                "cps": 46.666666666666664,
+                "characters": 56,
+                "seconds": 1.2,
+                "conflicts": [
+                  "display_clamped_before_next_cue",
+                  "high_reading_speed:46.7cps"
+                ]
+              },
+              {
+                "ids": [
+                  "Pguard"
+                ],
+                "unit_ids": [
+                  "Pguard"
+                ],
+                "cps": 3.6666666666666665,
+                "characters": 11,
+                "seconds": 3.0,
+                "conflicts": []
+              }
+            ]
+          }
+        },
+        "lifecycle": [
+          {
+            "identity": "c7249eb977fd92c92365dd0421b662df0004d4b73894692e2fa8c14dd8534913",
+            "model": "neroued/Qwen4-35B-A3B-NInfer",
+            "private_config_sha256": "1ac3cd9b416292fe72ebe3c768519eccc391f44fff81785cad6573c8e4d89c93",
+            "startup_s": 8.957299119000027,
+            "wall_s": 24.947190007000017,
+            "ready": true,
+            "endpoint": "http://127.0.0.1:18082/v1",
+            "authentication": "session_bearer",
+            "authentication_checks": {
+              "health": 200,
+              "missing_credentials": {
+                "/v1/models": 401,
+                "/v1/messages": 401,
+                "/v1/chat/completions": 401
+              },
+              "wrong_credentials": {
+                "/v1/models": 401,
+                "/v1/messages": 401,
+                "/v1/chat/completions": 401
+              },
+              "models_authenticated": 200
+            },
+            "stage_completed": true,
+            "gpu_restored": true,
+            "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+            "minimum_free_mib": 27000,
+            "before_free_mib": 30252,
+            "after_free_mib": 30252,
+            "sampled_owned_peak_mib": 27182,
+            "sampled_device_peak_mib": 29063,
+            "sample_count": 26,
+            "sample_errors": 0,
+            "before_nonowned_known_mib": 349,
+            "after_nonowned_known_mib": 349
+          }
+        ],
+        "cumulative_cost": {
+          "reserved": {
+            "matched": 4,
+            "realization": 5
+          },
+          "known_work_tokens": 78057,
+          "native_wall_s": 42.847278077000055,
+          "elapsed_s": 79.18796915199994,
+          "settled": 9,
+          "stopped": false,
+          "unknown_work_attempts": 0
+        }
+      }
+    }
+  },
+  "blind_assessment_case_count": 9,
+  "blind_assessment_sha256": "232eeeb9ab75b0ca0ce45833b7309ff23aa6e6d699db912f2ba93be95274d427",
+  "private_assessment_map_sha256": "47767cc600316b27c18d44c9b0a28528c4fc9920e4621512d21de7cd93241072"
+}
