@@ -16,13 +16,15 @@ import math
 import os
 from pathlib import Path
 import time
+import tarfile
+from pathlib import PurePosixPath
 from unittest.mock import patch
 
 from nvidia_transcribe import adaptive_semantics as adaptive, connected_units
 from nvidia_transcribe import evidence_proportionality as ep
 from nvidia_transcribe.allocation_physics import physical_context_for
 from nvidia_transcribe.model_resources import load_model_resources
-from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes, QUALITY_RETRY_TOKENS
+from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes, QUALITY_RETRY_TOKENS, VerifiedNativeError
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.refinement import load_glossary
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
@@ -38,11 +40,91 @@ from scripts.qualify_practical_review import (private_dir, stable_read, observe_
 from scripts.reference_qc import read, require, sha_file, write_new, is_sha
 from scripts.semantic_evidence import admit_source, mt_inventory
 
-SCHEMA = "nemovox-98-b3-visual-qualification/v1"
+SCHEMA = "nemovox-98-b3-visual-continuation/v2"
 LIMITS = {"cases": 4, "native_attempts": 40, "visual_attempts": 8,
           "known_work_tokens": 900000, "wall_s": 3600, "timeout_s": 180,
           "image_reservation": 262144, "text_reservation_extra": 8192}
 B12 = "39510ed17be5edfe523fbc30fbccbf719228c5f3db05bdfc6fd3dc14236a64a5"
+
+
+PRIOR_ARCHIVE = "9b54820f4a9a7dce8d1aa2df2d9eafbce9e26415318f22dff18580e378ede8fd"
+PRIOR_MANIFEST = "5bd984e973c2545ceda62605b4b017e1e33748ce6a1f1cc32b4bb87da1a4b256"
+PRIOR_COMMIT = "5f71fc7ffced66634e180f8d8ab0460c590f9607"
+PRIOR_PLAN = "c00d09e5aaf4327e244e8da65724f8be1865e168fac72339be7724597573ba11"
+
+
+def prior_evidence(path):
+    """Authenticate already adjudicated evidence, never import or replay its wires."""
+    require(sha_file(path) == PRIOR_ARCHIVE, "Wrong accepted B3 archive")
+    with tarfile.open(path, "r:gz") as archive:
+        members = archive.getmembers()
+        names = [m.name for m in members]
+        require(len(names) == len(set(names)) == 52
+                and all(m.isfile() and not PurePosixPath(m.name).is_absolute()
+                        and ".." not in PurePosixPath(m.name).parts
+                        and str(PurePosixPath(m.name)) == m.name for m in members),
+                "Unsafe prior archive")
+        def raw(name):
+            return archive.extractfile(name).read()
+        manifest = raw("manifest.json")
+        require(hashlib.sha256(manifest).hexdigest() == PRIOR_MANIFEST, "Prior manifest mismatch")
+        items = json.loads(manifest)["items"]
+        require(set(items) == set(names)-{"manifest.json"}, "Prior inventory mismatch")
+        for name, item in items.items():
+            data = raw(name)
+            require(len(data) == item["size"] and hashlib.sha256(data).hexdigest() == item["sha256"],
+                    "Prior payload mismatch")
+        plan_bytes = raw("plan/plan.json")
+        require(hashlib.sha256(plan_bytes).hexdigest() == PRIOR_PLAN, "Prior plan mismatch")
+        old_plan = json.loads(plan_bytes)
+        campaign = json.loads(raw("campaign/campaign.json"))
+        require(campaign["source_commit"] == PRIOR_COMMIT and campaign["plan_sha256"] == PRIOR_PLAN,
+                "Prior producing identity mismatch")
+        old = campaign["ledger"]
+        failed = json.loads(raw("campaign/case-01/C/call-001.failure.json"))["verified_error_receipt"]
+        intent = json.loads(raw("campaign/case-01/C/call-001.intent.json"))
+        require(failed["outcome"] == "verified_error" and failed["usage"] is None
+                and failed["request_sha256"] == intent["native_wire_sha256"]
+                and old["attempts_reserved"] == 5 and old["settled"] == 4
+                and old["unknown_work_attempts"] == 1 and old["known_work_tokens"] == 69330,
+                "Prior failure accounting mismatch")
+        a = json.loads(raw("campaign/case-01/A/selected.json"))
+        b = json.loads(raw("campaign/case-01/B/selected.json"))
+        require([r["translated_text"] for r in a] == [r["translated_text"] for r in b]
+                and all(raw("campaign/case-01/A/render/qualification.en."+ext)
+                        == raw("campaign/case-01/B/render/qualification.en."+ext)
+                        for ext in ("ass", "srt")), "Prior pair output mismatch")
+        supp = json.loads(raw("campaign/case-01/A/call-003.terminal.json"))["receipt"]
+        saved = supp["uncached_prompt_tokens"]+supp["output_tokens"]
+        require(saved == 21399, "Prior supplement cost mismatch")
+        result = {"archive_sha256": PRIOR_ARCHIVE, "plan_sha256": PRIOR_PLAN,
+                  "producing_commit": PRIOR_COMMIT, "accepted_exposed_pair":
+                  {"A_work": old["known_work_tokens"], "B_work": old["known_work_tokens"]-saved,
+                   "avoided_supplements": 1, "quality": "adequate_source_relative_central_adjudicated"},
+                  "attempts_reserved": old["attempts_reserved"], "visual_reserved": old["visual_reserved"],
+                  "known_work_tokens": old["known_work_tokens"], "unknown_work_attempts": 1,
+                  "unknown_reservation_charge": intent["reservation"],
+                  "verified_error_terminals": 1, "success_terminals": old["settled"],
+                  "native_wall_s": old["native_wall_s"]+failed["wall_s"],
+                  "elapsed_s": old["elapsed_s"],
+                  "excluded_media": sorted({c["media_sha256"] for c in old_plan["cases"]}),
+                  "excluded_families": sorted({c["source_family"] for c in old_plan["cases"]})}
+    require(sha_file(path) == PRIOR_ARCHIVE, "Prior archive changed")
+    return result
+
+
+def validate_cases(cases, prior):
+    require(isinstance(cases, list) and 1 <= len(cases) <= 2, "One or two novel cases required")
+    require(all(c["exposure"] == "novel_screened"
+                and c["stratum"] in ("caption_empty", "caption_positive")
+                and isinstance(c["source_family"], str) and c["source_family"]
+                and c["source_family"] not in prior["excluded_families"]
+                and c["media_sha256"] not in prior["excluded_media"]
+                for c in cases), "Prior/exposed or invalid continuation case")
+    for field in ("source_family", "media_sha256", "stratum"):
+        require(len({c[field] for c in cases}) == len(cases), "Duplicate continuation "+field)
+    # Host exposure attestation remains necessary: distinct clip hashes do not
+    # establish independence of source families.
 
 
 def source(root, commit):
@@ -82,7 +164,8 @@ def prepare(args):
     require(sha_file(args.b12) == B12, "Wrong accepted B12 archive")
     spec = stable_read(args.spec, args.spec_sha256)
     cases = spec["cases"]
-    require(1 <= len(cases) <= LIMITS["cases"], "Bounded case inventory required")
+    prior = prior_evidence(args.prior_b3)
+    validate_cases(cases, prior)
     seen = set()
     for case in cases:
         require(case["exposure"] in ("exposed", "novel_screened")
@@ -112,23 +195,59 @@ def prepare(args):
     require(sha_file(args.registry) == registry_sha, "Registry changed during admission")
     plan = {"schema": SCHEMA, "source_commit": args.commit, "limits": LIMITS,
             "registry_sha256": registry_sha, "spec_sha256": args.spec_sha256,
-            "b12_sha256": B12, "runtime": runtime, "cases": cases}
+            "b12_sha256": B12, "runtime": runtime, "cases": cases, "prior": prior}
     write_new(root / "plan.json", plan)
     print(json.dumps({"plan_sha256": sha_file(root / "plan.json"), "cases": len(cases)}))
 
 
 class Ledger:
-    def __init__(self):
+    def __init__(self, prior):
+        self.prior = prior
         self.started = time.monotonic()
         self.attempts = self.visual = self.work = self.unknown = 0
         self.wall = 0.0
+        self.error_wall = 0.0
+        self.errors = 0
+        self.successes = 0
+        self.unknown_reservation = 0
         self.stopped = False
         self.identities = set()
 
+    def admit(self, visual, reserve):
+        p = self.prior
+        require(not self.stopped and p["attempts_reserved"]+self.attempts < LIMITS["native_attempts"]
+                and p["visual_reserved"]+self.visual+int(visual) <= LIMITS["visual_attempts"]
+                and p["known_work_tokens"]+p["unknown_reservation_charge"]+self.work+self.unknown_reservation+reserve <= LIMITS["known_work_tokens"]
+                and p["elapsed_s"]+time.monotonic()-self.started+LIMITS["timeout_s"] < LIMITS["wall_s"],
+                "Prospective cumulative campaign ceiling")
+
+    def record_failure(self, exc, native_sha, reserve):
+        # A positively authenticated failed terminal still has unknown work.
+        self.unknown += 1
+        self.unknown_reservation += reserve
+        receipt = exc.receipt if isinstance(exc, VerifiedNativeError) else None
+        if not isinstance(receipt, dict):
+            return False
+        sid, rid, wall = (receipt.get(k) for k in ("session_id", "native_request_id", "wall_s"))
+        identity = (sid, rid)
+        if (receipt.get("outcome") != "verified_error" or receipt.get("usage") is not None
+                or receipt.get("request_sha256") != native_sha or not isinstance(sid,str) or not sid
+                or type(rid) is not int or identity in self.identities
+                or type(wall) not in (int,float) or not math.isfinite(wall) or wall < 0):
+            return False
+        self.identities.add(identity)
+        self.errors += 1
+        self.error_wall += wall
+        return True
+
     def report(self):
         return {"attempts_reserved": self.attempts, "visual_reserved": self.visual,
-                "known_work_tokens": self.work, "native_wall_s": self.wall,
+                "known_work_tokens": self.work, "native_wall_s": self.wall+self.error_wall,
+                "successful_native_wall_s": self.wall, "verified_error_native_wall_s": self.error_wall,
                 "elapsed_s": time.monotonic()-self.started, "unknown_work_attempts": self.unknown,
+                "unknown_reservation_charge": self.unknown_reservation,
+                "successful_terminals": self.successes, "verified_error_terminals": self.errors,
+                "reserved_without_verified_terminal": self.attempts-len(self.identities),
                 "settled": len(self.identities), "stopped": self.stopped}
 
 
@@ -181,11 +300,7 @@ class Bounded:
         visual = bool(images)
         require(visual == (kind == "visual"), "Unrecognized visual wire")
         reserve = LIMITS["image_reservation"] if visual else len(raw)+LIMITS["text_reservation_extra"]+wire["max_tokens"]
-        require(l.attempts < LIMITS["native_attempts"] and
-                l.visual+int(visual) <= LIMITS["visual_attempts"] and
-                l.work+reserve <= LIMITS["known_work_tokens"] and
-                time.monotonic()-l.started+LIMITS["timeout_s"] < LIMITS["wall_s"],
-                "Prospective campaign ceiling")
+        l.admit(visual, reserve)
         l.attempts += 1
         l.visual += int(visual)
         native_sha = hashlib.sha256(raw).hexdigest()
@@ -205,6 +320,7 @@ class Bounded:
                     and type(work) is int and work >= 0 and type(wall) in (int,float)
                     and math.isfinite(wall) and wall >= 0, "Native cost/identity mismatch")
             l.identities.add(identity)
+            l.successes += 1
             l.work += work
             l.wall += wall
             settled = True
@@ -212,12 +328,14 @@ class Bounded:
                       "receipt": receipt, "response": response, "reused": False}
             self.records.append(record)
             write_new(prefix.with_suffix(".terminal.json"), record)
-            require(l.work <= LIMITS["known_work_tokens"] and l.wall <= LIMITS["wall_s"],
+            require(l.prior["known_work_tokens"]+l.prior["unknown_reservation_charge"]+l.work+l.unknown_reservation <= LIMITS["known_work_tokens"]
+                    and l.prior["native_wall_s"]+l.wall+l.error_wall <= LIMITS["wall_s"],
                     "Actual campaign ceiling exceeded")
             return response
         except BaseException as exc:
-            l.unknown += int(not settled)
-            error = {"error_type": type(exc).__name__, "known_positive_terminal": settled}
+            verified_error = l.record_failure(exc, native_sha, reserve) if not settled else False
+            error = {"error_type": type(exc).__name__, "known_positive_terminal": settled,
+                     "known_error_terminal": verified_error}
             if isinstance(getattr(exc, "receipt", None), dict):
                 error["verified_error_receipt"] = exc.receipt
             write_new(prefix.with_suffix(".failure.json"), error)
@@ -365,43 +483,66 @@ def run(args):
     require(args.confirm_live, "Explicit B3 execution authorization required")
     source(args.root, args.commit)
     plan = stable_read(args.plan, args.plan_sha256)
+    prior = prior_evidence(args.prior_b3)
+    require(plan.get("prior") == prior, "Continuation prior mismatch")
+    validate_cases(plan["cases"], prior)
+    for case in plan["cases"]:
+        require(sha_file(case["source_first_key"]) == case["source_first_key_sha256"], "Source-first key changed")
     require(plan["schema"] == SCHEMA and plan["source_commit"] == args.commit
             and plan["limits"] == LIMITS and plan["b12_sha256"] == B12
             and 1 <= len(plan["cases"]) <= LIMITS["cases"]
             and sha_file(args.registry) == plan["registry_sha256"], "Frozen B3 plan mismatch")
     registry = load_model_resources(args.registry)
     root = safe_root(args.output)
-    ledger = Ledger()
+    ledger = Ledger(prior)
     summaries = []
+    pending_reasoning = []
     try:
         for i, case in enumerate(plan["cases"], 1):
             directory = private_dir(root / f"case-{i:02d}")
+            item = {"case": i, "exposure": case["exposure"], "stratum": case["stratum"], "state": "A_pending"}
+            summaries.append(item)
             control = realized(case, private_dir(directory / "A"), "A", registry, plan, ledger)
+            item.update(A=work(control["records"]), state="B_pending")
+            write_new(directory / "A-summary.json", item)
             candidate = realized(case, private_dir(directory / "B"), "B", registry, plan, ledger, control)
             markers = candidate["report"][ep.REPORT_KEY]["groups"]
             a = work(control["records"])
             # B reuses the actual A visual receipts; count A physical visual
             # terminals once in B's counterfactual cost, not as new execution.
             b = work(candidate["records"]+[r for r in control["records"] if r["stage"]=="visual"])
-            item = {"case": i, "exposure": case["exposure"], "stratum": case["stratum"],
-                    "A": a, "B": b, "gate_activated": bool(markers),
+            item.update({"A": a, "B": b, "gate_activated": bool(markers),
                     "A_supplement_calls": sum(r["stage"]=="supplement" for r in control["records"]),
-                    "B_supplement_calls": sum(r["stage"]=="supplement" for r in candidate["records"])}
+                    "B_supplement_calls": sum(r["stage"]=="supplement" for r in candidate["records"]),
+                    "state": "D_pending", "C_status": "pending" if markers else "not_applicable"})
+            write_new(directory / "AB-summary.json", item)
             if markers:
-                reason = reasoning_only(private_dir(directory / "C"), control, case, registry, plan, ledger)
-                write_new(directory / "reasoning-only.json", reason)
-                item["C_status"] = reason["status"]
+                pending_reasoning.append((directory, control, case, item))
             # Independent nomination and end-to-end integrated signal. No
             # matched-causal interpretation of this separately generated arm.
             if case["exposure"] == "novel_screened":
                 integrated = realized(case, private_dir(directory / "D"), "D", registry, plan, ledger)
                 item["D"] = work(integrated["records"])
                 item["D_gate_activated"] = bool(integrated["report"][ep.REPORT_KEY]["groups"])
-            summaries.append(item)
+            item["state"] = "AB_D_completed"
+            write_new(directory / "ABD-summary.json", item)
+        # Primary results are durable before the secondary diagnostic.
+        for directory, control, case, item in pending_reasoning:
+            item["C_status"] = "started"
+            reason = reasoning_only(private_dir(directory / "C"), control, case, registry, plan, ledger)
+            write_new(directory / "reasoning-only.json", reason)
+            item["C_status"] = reason["status"]
             write_new(directory / "summary.json", item)
+    except BaseException as exc:
+        ledger.stopped = True
+        for item in summaries:
+            if item.get("C_status") == "started":
+                item["C_status"] = "failed"
+        write_new(root / "campaign-failure.json", {"error_type": type(exc).__name__, "summaries": summaries})
+        raise
     finally:
         write_new(root / "campaign.json", {"schema": SCHEMA, "plan_sha256": args.plan_sha256,
-                  "source_commit": args.commit, "summaries": summaries, "ledger": ledger.report(),
+                  "source_commit": args.commit, "prior": prior, "summaries": summaries, "ledger": ledger.report(),
                   "qualification": "requires independent blinded adjudication; no promotion"})
 
 
@@ -412,7 +553,7 @@ def main():
     a = sub.add_parser("prepare")
     b = sub.add_parser("run")
     for q in (a,b):
-        for name in ("root","commit","registry","output"):
+        for name in ("root","commit","registry","output","prior-b3"):
             q.add_argument("--"+name, required=True)
     for name in ("spec","spec-sha256","b12"):
         a.add_argument("--"+name, required=True)
