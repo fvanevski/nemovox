@@ -1,0 +1,136 @@
+{
+  "authored_true_enumeration_control": {
+    "finish_reason": "stop",
+    "initial_residual_material_uncertainty": "none_identified",
+    "natural_or_delivery_claim": false,
+    "state": "completed_proposal_only",
+    "three_distinct_referents_and_rank_attachment_preserved": true
+  },
+  "blind_projection_verification": {
+    "all_proposals_verified_against_original_responses_and_checkpoints": true,
+    "mt_fallback_substitution_used": false
+  },
+  "cumulative_ledger": {
+    "attempts_limit": 40,
+    "attempts_reserved": 38,
+    "elapsed_limit_s": 3600,
+    "elapsed_s": 329.558343,
+    "known_work_tokens": 341806,
+    "successful_terminals": 37,
+    "total_work_budget_charged": 418777,
+    "unknown_reservation_charge": 76971,
+    "unknown_work_attempts": 1,
+    "verified_error_terminals": 1,
+    "visual_limit": 8,
+    "visual_reserved": 7,
+    "work_budget_limit": 900000
+  },
+  "grade_status": "pending_central_independent_adjudication",
+  "limitations": [
+    "Independent blinded adequacy grading is pending Central adjudication (blind view and sealed mapping preserved in private archive; no same-model Qwen4 self-grading).",
+    "No independent acoustic hearing claim; source-first keys are model-mediated linguistic assessments from canonical source and surrounding dialogue.",
+    "Exposed Japanese participant-structure defect was not repaired by the revised contextual prompt on retained_exposed_01.",
+    "v2 suppression gate had 0 activations across all novel cases (protected scene/no-acquisition/unresolved-uncertainty boundaries prevented suppression), so v2 gate promotion threshold is not met.",
+    "Trusted exact-head GitHub Actions Verify run on STAGED_SHA has not been observed (gh run list returned no runs)."
+  ],
+  "new_campaign_ledger": {
+    "attempts_reserved": 18,
+    "elapsed_s": 144.351757,
+    "known_work_tokens": 149331,
+    "native_wall_s": 77.025192,
+    "reserved_without_verified_terminal": 0,
+    "stopped": false,
+    "successful_terminals": 18,
+    "unknown_reservation_charge": 0,
+    "unknown_work_attempts": 0,
+    "verified_error_terminals": 0,
+    "visual_reserved": 2
+  },
+  "novel_cases": [
+    {
+      "A_attempts": 2,
+      "A_initial_evidence_kind": "none",
+      "A_initial_residual_material_uncertainty": "none_identified",
+      "A_known_work_tokens": 15042,
+      "A_supplement_calls": 0,
+      "B_attempts": 2,
+      "B_known_work_tokens": 15042,
+      "B_supplement_calls": 0,
+      "B_v2_gate_activated": false,
+      "D_attempts": 4,
+      "D_initial_evidence_focus": "scene",
+      "D_initial_residual_material_uncertainty": "unresolved",
+      "D_known_work_tokens": 35472,
+      "D_protected_scene_bypass_observed": true,
+      "D_v2_gate_activated": false,
+      "D_visual_scene_observations_count": 5,
+      "ab_ass_equal": true,
+      "ab_selected_text_equal": true,
+      "ab_srt_equal": true,
+      "anonymized_family_id": "novel_family_03",
+      "case": 1,
+      "state": "AB_D_completed"
+    },
+    {
+      "A_attempts": 5,
+      "A_initial_evidence_focus": "scene",
+      "A_initial_residual_material_uncertainty": "none_identified",
+      "A_known_work_tokens": 42930,
+      "A_supplement_calls": 2,
+      "A_visual_scene_observations_count": 4,
+      "B_attempts": 5,
+      "B_known_work_tokens": 42930,
+      "B_protected_scene_bypass_observed": true,
+      "B_supplement_calls": 2,
+      "B_v2_gate_activated": false,
+      "ab_ass_equal": true,
+      "ab_selected_text_equal": true,
+      "ab_srt_equal": true,
+      "anonymized_family_id": "novel_family_04",
+      "case": 2,
+      "state": "AB_completed"
+    }
+  ],
+  "prior_v1_failures_preserved": true,
+  "prior_v1_reductions_pooled_into_v2": false,
+  "producing_candidate_sha": "e0d90b44c26a975b7d86aaf140621d75e4183159",
+  "promotion_status": "not_promoted",
+  "retained_exposed_diagnostics": [
+    {
+      "anonymized_family_id": "retained_exposed_01",
+      "diagnostic": 1,
+      "exposed_participant_structure_repaired": false,
+      "initial_evidence_focus": "caption",
+      "initial_residual_material_uncertainty": "unresolved",
+      "physical_attempts": 3,
+      "physical_known_work_tokens": 24825,
+      "retained_observations_used": 1,
+      "state": "completed",
+      "v2_gate_activated": false
+    },
+    {
+      "anonymized_family_id": "retained_exposed_02",
+      "diagnostic": 2,
+      "initial_evidence_focus": "caption",
+      "initial_residual_material_uncertainty": "unresolved",
+      "physical_attempts": 3,
+      "physical_known_work_tokens": 28051,
+      "positive_caption_repair_preserved": true,
+      "retained_observations_used": 1,
+      "state": "completed",
+      "v2_gate_activated": false
+    }
+  ],
+  "schema": "nemovox-98-identity-refinement-summary/v1",
+  "v2_gate_aggregate": {
+    "threshold_min_activations": 2,
+    "threshold_min_novel_activations": 1,
+    "threshold_min_reduction_pct": 15.0,
+    "unknown_affected_ab_work": 0,
+    "v2_activated_allocations": 0,
+    "v2_aggregate_known_work_reduction_pct": 0.0,
+    "v2_avoided_supplements": 0,
+    "v2_gate_threshold_met": false,
+    "v2_novel_activations": 0
+  }
+}

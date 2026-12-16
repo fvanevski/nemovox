@@ -1,0 +1,79 @@
+{
+  "authored_control": {
+    "kind": "authored_true_enumeration",
+    "real_media_or_delivery_claim": false,
+    "source_language": "ja",
+    "text_only_proposal_diagnostic": true
+  },
+  "novel_cases": [
+    {
+      "allocation_occurrence_count": 1,
+      "anonymized_family_id": "novel_family_03",
+      "case": 1,
+      "clip_duration_s": 90.02133,
+      "clip_offset_s": 200.0,
+      "clip_sha256": "e5a9f68205a2c2147da8c82a29ae0e633ed673265bf2bac147aab3cc1d961273",
+      "exposure": "novel_screened",
+      "local_caption_band_frames": "0/30",
+      "no_source_rewrite_verified": true,
+      "opportunity_type": "vocative_and_named_participant_role",
+      "preparation_review_off_verified": true,
+      "presentation_caption_status": "unknown",
+      "source_first_key_sha256": "d1087c4b25d7a1abe375f6b4247a74a2ed80f8082ad90a62bc057856269d1e34",
+      "source_language": "ja",
+      "stratum": "caption_empty"
+    },
+    {
+      "allocation_occurrence_count": 1,
+      "anonymized_family_id": "novel_family_04",
+      "case": 2,
+      "clip_duration_s": 90.0231,
+      "clip_offset_s": 200.0,
+      "clip_sha256": "a36aac0d9ab54f284ed4fcfa0f46d79583db1e58108683f0c3eda0bcfb0fed1a",
+      "exposure": "novel_screened",
+      "local_caption_band_frames": "0/30",
+      "no_source_rewrite_verified": true,
+      "opportunity_type": "contextual_tactical_lexical_precision",
+      "preparation_review_off_verified": true,
+      "presentation_caption_status": "unknown",
+      "source_first_key_sha256": "80c279f3125b94aa1771404b715ef13abf7b6c66c0bab0519b0ac6e1b5bcf90a",
+      "source_language": "ja",
+      "stratum": "caption_empty"
+    }
+  ],
+  "novel_specimen_preparation": {
+    "local_caption_band_screening": "nvidia_transcribe.presentation.observe_frame on 30 grayscale 640x360 frames per candidate (200-320s, 0.25 fps)",
+    "max_allowed_total_duration_s": 240.0,
+    "missing_strata": [],
+    "prepared_clips": 2,
+    "prior_english_inspected_during_screening": false,
+    "prior_exposed_families_excluded": true,
+    "remote_media_or_frame_upload": false,
+    "total_clip_duration_s": 180.04
+  },
+  "retained_exposed_diagnostics": [
+    {
+      "anonymized_family_id": "retained_exposed_01",
+      "diagnostic": 1,
+      "new_physical_visual_acquisitions": 0,
+      "retained_observations_reused": 1,
+      "source_language": "ja",
+      "stratum": "caption_empty"
+    },
+    {
+      "anonymized_family_id": "retained_exposed_02",
+      "diagnostic": 2,
+      "new_physical_visual_acquisitions": 0,
+      "retained_observations_reused": 1,
+      "source_language": "zh",
+      "stratum": "caption_positive"
+    }
+  ],
+  "schema": "nemovox-98-identity-refinement-cohort/v1",
+  "studio_jobs_recheck": {
+    "current_job_count": 57,
+    "newly_admissible_jobs": 0,
+    "newly_completed_jobs": 0,
+    "prior_job_count": 57
+  }
+}

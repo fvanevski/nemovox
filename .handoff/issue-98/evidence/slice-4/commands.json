@@ -1,0 +1,66 @@
+{
+  "commands_match_handoff": true,
+  "executed_stages": [
+    {
+      "command_family": "git fetch origin refs/heads/issue/98 && git rev-parse FETCH_HEAD FETCH_HEAD^{tree} FETCH_HEAD:.handoff/issue-98/slice-4.md",
+      "exit_code": 0,
+      "stage": "T1_fetch_and_identity"
+    },
+    {
+      "command_family": "git worktree add --detach <scratch>/candidate <STAGED_SHA> && python -m compileall -q src scripts tests",
+      "exit_code": 0,
+      "stage": "T1_worktree_and_compileall"
+    },
+    {
+      "command_family": "python -m pytest -q tests/test_evidence_proportionality.py tests/test_recording_review.py tests/test_issue98_continuation.py tests/test_issue98_identity_refinement.py",
+      "exit_code": 0,
+      "stage": "T1_pytest_targeted"
+    },
+    {
+      "command_family": "python -m pytest -m \"not gpu\" -ra",
+      "exit_code": 0,
+      "stage": "T1_pytest_full_non_gpu"
+    },
+    {
+      "command_family": "python -c 'from scripts.qualify_issue98_identity import retained; ...'",
+      "exit_code": 0,
+      "stage": "T1_retained_admission"
+    },
+    {
+      "command_family": "python -c 'from scripts.qualify_practical_review import observe_runtime; ...'",
+      "exit_code": 0,
+      "stage": "T1_runtime_preflight"
+    },
+    {
+      "command_family": "ffmpeg -vf fps=1/4,scale=640:360,format=gray ... && python -c 'from nvidia_transcribe.presentation import observe_frame; ...'",
+      "exit_code": 0,
+      "stage": "T2_grayscale_screening"
+    },
+    {
+      "command_family": "ffprobe + ffmpeg -ss 200 -t 90 -c:v libx264 -preset fast -crf 18 -c:a aac -b:a 192k (2 clips)",
+      "exit_code": 0,
+      "stage": "T2_clip_extraction"
+    },
+    {
+      "command_family": "python -m nvidia_transcribe.cli generate-subtitles <clip1> --source-language ja --target-language en --translator specialist --source-quality off --translation-review off --review-evidence off",
+      "exit_code": 0,
+      "stage": "T2_prep_novel_01"
+    },
+    {
+      "command_family": "python -m nvidia_transcribe.cli generate-subtitles <clip2> --source-language ja --target-language en --translator specialist --source-quality off --translation-review off --review-evidence off",
+      "exit_code": 0,
+      "stage": "T2_prep_novel_02"
+    },
+    {
+      "command_family": "python -m scripts.qualify_issue98_identity prepare --root <candidate> --commit <STAGED_SHA> --registry <registry> --spec <spec> --spec-sha256 <sha> --prior-b3 <prior> --continuation <cont> --output <plan>",
+      "exit_code": 0,
+      "stage": "T3_prepare"
+    },
+    {
+      "command_family": "python -m scripts.qualify_issue98_identity run --root <candidate> --commit <STAGED_SHA> --registry <registry> --plan <plan> --plan-sha256 <sha> --prior-b3 <prior> --continuation <cont> --output <campaign> --confirm-live",
+      "exit_code": 0,
+      "stage": "T3_run"
+    }
+  ],
+  "schema": "nemovox-98-identity-refinement-commands/v1"
+}

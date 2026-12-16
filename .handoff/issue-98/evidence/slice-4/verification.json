@@ -1,0 +1,40 @@
+{
+  "checks": {
+    "git_diff_check_delta": "pass",
+    "git_diff_exit_code_head": "pass",
+    "github_actions_issue98_runs": "no_runs_found",
+    "import_isolation_from_worktree": "pass",
+    "offline_retained_archive_admission": "pass",
+    "py_compileall_src_scripts_tests": "pass",
+    "pytest_full_non_gpu": {
+      "failed": 0,
+      "passed": 1252,
+      "status": "pass",
+      "warnings": 1
+    },
+    "pytest_targeted": {
+      "failed": 0,
+      "passed": 225,
+      "status": "pass",
+      "warnings": 1
+    },
+    "runtime_preflight_continuity": "pass"
+  },
+  "delta_from_prior_evidence_head": [
+    "A .handoff/issue-98/slice-4.md",
+    "A docs/issue-98-identity-refinement.md",
+    "M scripts/qualify_issue98.py",
+    "A scripts/qualify_issue98_identity.py",
+    "M src/nvidia_transcribe/evidence_proportionality.py",
+    "M src/nvidia_transcribe/review_projection.py",
+    "M src/nvidia_transcribe/translation_review.py",
+    "M tests/test_evidence_proportionality.py",
+    "A tests/test_issue98_identity_refinement.py",
+    "M tests/test_recording_review.py"
+  ],
+  "frontend_paths_changed": false,
+  "prior_frontend_receipts_retained_under_prior_commit": "5f71fc7ffced66634e180f8d8ab0460c590f9607",
+  "producing_candidate_sha": "e0d90b44c26a975b7d86aaf140621d75e4183159",
+  "production_paths_changed": true,
+  "schema": "nemovox-98-identity-refinement-verification/v1"
+}

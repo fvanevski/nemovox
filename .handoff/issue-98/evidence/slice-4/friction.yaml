@@ -1,0 +1,17 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: "Private scratch keys directory creation in fresh shell session before T3 prepare"
+      requested_shape: "mkdir -p <scratch>/keys && python write_new(<scratch>/keys/...)"
+      effective_shape: "same-as-requested"
+      rewrite_provenance: "none"
+      event_kind: "execution_failure"
+      execution_effect: "recovered_after_retry"
+      correction_or_annotation: "Each run_command starts a fresh shell session with default umask 022, so mkdir -p created 0755 keys directory rejected by write_new private-directory check; set umask 077 and chmod 700 before writing private spec/keys (pre-inference only, no native call attempted)."
+      replacement_shape: "umask 077 && chmod 700 <scratch> <scratch>/keys"
+      recipe_reference: ".handoff/issue-98/slice-4.md#T1"
+      resource_reference: "scripts/reference_qc.py:write_new"
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+  omitted_sensitive_values: "yes"
+COMMANDS_MATCH_HANDOFF: "yes"

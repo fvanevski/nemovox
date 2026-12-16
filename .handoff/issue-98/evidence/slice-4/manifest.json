@@ -1,0 +1,37 @@
+{
+  "items": {
+    "README.md": {
+      "sha256": "0ab5f74f66fced4379dd0145b025a4563adcafce390d8b1ef02297f885567023",
+      "size": 3233
+    },
+    "admission.json": {
+      "sha256": "b8036291540df0393062adcfb9fd22eb5d085864013b1c5435bdef4da98c507d",
+      "size": 1954
+    },
+    "cohort.json": {
+      "sha256": "fd0598f8464398e3b7816692268d16c8f25be72781134425cfdf03f335bdaffd",
+      "size": 2838
+    },
+    "commands.json": {
+      "sha256": "1f0bab2f0223c5b7d01e2719c912a464b24aab54ac78b02b4d93dde60f7b3b6d",
+      "size": 2908
+    },
+    "friction.yaml": {
+      "sha256": "f5ef72fbacad6a9c8a57698c7a3193964794741ba59f784272aa0a2ec08a4ba9",
+      "size": 1028
+    },
+    "preservation.json": {
+      "sha256": "d3b8290604884aa29724719130f30ae937730b62770551d29e20840f83ebf47a",
+      "size": 1339
+    },
+    "qualification-summary.json": {
+      "sha256": "6449cb2145fd452c750b0f0a7d8eaca647961438c0399391ec4cb3937990c46c",
+      "size": 5105
+    },
+    "verification.json": {
+      "sha256": "b5fae3ee76320558d3700539bf43e0e6ffab7cb95b202f5b6934cf883988710c",
+      "size": 1389
+    }
+  },
+  "schema": "nemovox-98-identity-refinement-public-manifest/v1"
+}
