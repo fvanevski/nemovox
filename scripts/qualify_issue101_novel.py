@@ -25,6 +25,7 @@ from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes, QUALITY_RETRY_TOKENS
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.presentation import admit_observations
+from nvidia_transcribe.caption_context import merge_frame_observations
 from nvidia_transcribe.review_execution import comparison_ownership
 from nvidia_transcribe.source_interpretation import SCHEMA as SOURCE_INTERPRETATION_SCHEMA
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
@@ -45,6 +46,10 @@ SCHEMA = "nemovox-101-independent-integrated/v1"
 SEED = "nemovox-101-natural-prospective-2026-12-16/v1"
 FAMILIES = 3
 MAX_POOL = 12
+FROZEN_PREPARATION_HEAD = "d7b4fe264f067678584752931505d5c0a09162be"
+FROZEN_PREPARATION_TREE = "ca506762281b8f4a639bbb395bf196e9260d3a01"
+FROZEN_PLAN_SHA = "1271560fd7a38c20c786d86587a34f40a9d9875665ad73e3ae73d0f3388c4cc2"
+FROZEN_KEY_SHA = "19096e6dcac894f62f37220568ce459b3edf004ab6fdfd5f2d26321e2283fc59"
 LIMITS = {"attempts":36,"visual_attempts":9,"known_work_tokens":450000,
           "reserved_tokens":3000000,"native_wall_s":1200,"elapsed_s":1800,
           "timeout_s":180,"image_reservation":262144}
@@ -220,6 +225,15 @@ def freeze(root,commit,inventory_path):
     return plan
 
 
+def admit_frozen_execution(plan, current):
+    """Permit the execution-only successor, not a replacement frozen cohort."""
+    require(plan.get("commit")==FROZEN_PREPARATION_HEAD and
+            plan.get("tree")==FROZEN_PREPARATION_TREE and plan.get("status")=="prepared",
+            "Unexpected preparation identity")
+    require(current=={**plan,"commit":current["commit"],"tree":current["tree"]},
+            "Frozen cohort or protocol changed")
+
+
 def stage(wire):
     value=wire["messages"][-1]["content"]
     if isinstance(value,list):
@@ -388,6 +402,35 @@ def binary_only(original):
     return select
 
 
+def shared_visual_records(control, actual_observations):
+    """Count original acquisition terminals once per counterfactual arm.
+
+    Restoring an observation does not invoke Bounded.complete. Join the
+    original physical receipts, including settled application rejections.
+    Do not duplicate a physical receipt for multiple cached observations.
+    """
+    require(actual_observations==control["observations"],"Control observations changed")
+    records=[r for r in control["records"] if r["stage"]=="visual"]
+    by_identity={(r["receipt"]["session_id"],r["receipt"]["native_request_id"]):r for r in records}
+    require(len(by_identity)==len(records),"Duplicate candidate visual terminal")
+    matched=set()
+    for observation in actual_observations:
+        model_receipt=observation.get("model_receipt") or {}
+        attempts=model_receipt.get("completion_attempts",[])
+        for attempt in attempts:
+            key=(attempt["session_id"],attempt["native_request_id"])
+            require(key in by_identity and
+                    cost_receipt(attempt)==by_identity[key]["receipt"],"Visual terminal/observation mismatch")
+            matched.add(key)
+    require(matched==set(by_identity),"Missing shared visual terminal accounting")
+    return [{**deepcopy(r),"reused":True} for r in records]
+
+
+def final_presentation(contract, observations, report):
+    return admit_observations(merge_frame_observations(
+        observations,report.get("supplementary_evidence",[]),contract["source"]),contract["source"])
+
+
 def realize(case,directory,arm,registry,runtime,ledger,control=None):
     spec=case["spec"]
     c=stable_read(spec["contract"],spec["contract_sha256"])
@@ -449,6 +492,14 @@ def realize(case,directory,arm,registry,runtime,ledger,control=None):
                     [r["wire_sha256"] for r in control["records"] if r["stage"] not in ("comparison","visual")] and
                     all(r["reused"] for r in bounded.records if r["stage"]!="comparison"),
                     "Noncomparison isolation failed")
+                visuals=shared_visual_records(control,provider.actual)
+                for n,record in enumerate(visuals,1):
+                    write_new(directory/f"shared-visual-{n:03d}.json",record)
+                bounded.records.extend(visuals)
+            else:
+                # Verify acquisition-to-terminal accounting for both arms,
+                # not merely equality of their observation lists.
+                shared_visual_records({"records":bounded.records,"observations":provider.actual},provider.actual)
             result={**c,"utterances":selected,"translation_review":report}
             replay=replay_comparisons(result,checkpoint)
             write_new(directory/"replay.json",replay)
@@ -466,7 +517,9 @@ def realize(case,directory,arm,registry,runtime,ledger,control=None):
                 resume=True,physical_context=physical(),**kwargs)
             require(again==selected and again_report["api_calls"]==0 and sha_file(cp)==before,
                     "Zero-call continuation mismatch")
-            cohort={"contract":c,"render_config":render_config,"observations":obs}
+            merged=final_presentation(c,obs,report)
+            write_new(directory/"presentation.final.json",merged)
+            cohort={"contract":c,"render_config":render_config,"observations":merged}
             delivery=render_snapshot(directory/"render",cohort,selected,report)
             offline=render_snapshot(directory/"offline",cohort,selected,report)
             require(delivery==offline,"Inference-free rendering changed delivery")
@@ -511,11 +564,12 @@ def cost_projection(records):
 
 
 def execute(args):
-    require(args.confirm_live and is_sha(args.assessment_key_sha256) and
-            sha_file(args.plan)==args.plan_sha256,"Frozen plan and private Central key commitment required")
+    require(args.confirm_live and args.assessment_key_sha256==FROZEN_KEY_SHA and
+            sha_file(args.plan)==args.plan_sha256==FROZEN_PLAN_SHA,
+            "Exact frozen plan and private Central key commitment required")
     plan=read(args.plan)
-    require(plan["status"]=="prepared" and plan==freeze(Path.cwd(),args.commit,args.inventory),
-            "Natural plan no longer admissible")
+    current=freeze(Path.cwd(),args.commit,args.inventory)
+    admit_frozen_execution(plan,current)
     out=safe_root(args.output)
     registry_hash=sha_file(args.registry)
     registry=load_model_resources(args.registry)
@@ -544,12 +598,13 @@ def execute(args):
                 "binary_cost":cost_projection(binary["records"])}
             write_new(directory/"pair.json",summary)
             pairs.append(summary)
-        require(sha_file(args.registry)==registry_hash and checkout(Path.cwd(),args.commit)==plan["tree"],
+        require(sha_file(args.registry)==registry_hash and checkout(Path.cwd(),args.commit)==current["tree"],
                 "Final execution identity drift")
         status="completed_integrated_diagnostic"
     finally:
         write_new(out/"campaign.json",{"schema":SCHEMA,"status":status,"source_commit":args.commit,
-            "source_tree":plan["tree"],"plan_sha256":args.plan_sha256,
+            "source_tree":current["tree"],"plan_sha256":args.plan_sha256,
+            "preparation_commit":plan["commit"],"preparation_tree":plan["tree"],
             "assessment_key_sha256":args.assessment_key_sha256,"runtime_identity":runtime["identity"],
             "registry_sha256":registry_hash,"ledger":ledger.report(),"pairs":pairs,
             "qualification":"Central adjudication required; no automatic promotion"})

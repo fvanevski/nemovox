@@ -121,3 +121,64 @@ def test_shared_terminal_cost_is_not_double_counted_as_physical():
     assert trial.cost_projection([record])=={"logical":{"calls":1,"known_work":90,
         "prompt_output":110,"output":10,"cached":20,"wall_s":1.5},
         "comparisons":[],"physical_calls":0}
+
+
+def test_execution_rebind_preserves_every_frozen_input_and_limit():
+    plan={"commit":trial.FROZEN_PREPARATION_HEAD,"tree":trial.FROZEN_PREPARATION_TREE,
+          "status":"prepared","cases":[{"pair":{"targets":["u","v"]}}],
+          "limits":{"attempts":36}}
+    current={**deepcopy(plan),"commit":"c"*40,"tree":"d"*40}
+    trial.admit_frozen_execution(plan,current)
+    changed=deepcopy(current)
+    changed["cases"][0]["pair"]["targets"]=["u","w"]
+    with pytest.raises(ValueError,match="Frozen cohort"):
+        trial.admit_frozen_execution(plan,changed)
+    changed=deepcopy(current)
+    changed["limits"]["attempts"]=37
+    with pytest.raises(ValueError,match="Frozen cohort"):
+        trial.admit_frozen_execution(plan,changed)
+
+
+def test_shared_visual_receipts_are_bound_and_counted_once():
+    from scripts.native_cost_receipt import cost_receipt
+    # Complete cost-receipt field geometry; no model acquisition.
+    attempt={k:0 for k in ("client_request_id","response_id","http_request_id",
+        "request_sha256","response_sha256","native_log_sha256","native_start_sha256",
+        "engine_request_id","max_tokens","thinking_budget_sent","reasoning_effort_sent",
+        "stop_reason","computed_prefill_tokens","model_thinking_tokens","thinking_control_tokens")}
+    attempt.update(session_id="s",native_request_id=1,prompt_tokens=100,
+        uncached_prompt_tokens=80,cached_prompt_tokens=20,output_tokens=10,wall_s=1.5)
+    record={"stage":"visual","receipt":cost_receipt(attempt),"reused":False}
+    obs={"status":"observed","model_receipt":{"completion_attempts":[attempt]}}
+    control={"records":[record],"observations":[obs,deepcopy(obs)]}
+    shared=trial.shared_visual_records(control,control["observations"])
+    assert len(shared)==1 and shared[0]["reused"] is True
+    assert trial.cost_projection(shared)["logical"]["known_work"]==90
+    assert trial.cost_projection(shared)["physical_calls"]==0
+    missing={"records":[record],"observations":[]}
+    with pytest.raises(ValueError,match="Missing shared visual"):
+        trial.shared_visual_records(missing,[])
+    changed=deepcopy(control)
+    changed["observations"][0]["model_receipt"]["completion_attempts"][0]["output_tokens"]=11
+    with pytest.raises(ValueError,match="Visual terminal/observation mismatch"):
+        trial.shared_visual_records(changed,changed["observations"])
+
+
+def test_final_presentation_uses_canonical_receipt_merge(monkeypatch):
+    source={"content_sha256":"a"*64}
+    observations={"original":True}
+    receipts=[{"status":"observed"}]
+    merged={"merged":True}
+    calls=[]
+    def merge(doc,rs,src):
+        assert (doc,rs,src)==(observations,receipts,source)
+        calls.append("merge")
+        return merged
+    def admit(doc,src):
+        assert (doc,src)==(merged,source)
+        calls.append("admit")
+        return doc
+    monkeypatch.setattr(trial,"merge_frame_observations",merge)
+    monkeypatch.setattr(trial,"admit_observations",admit)
+    assert trial.final_presentation({"source":source},observations,{"supplementary_evidence":receipts})==merged
+    assert calls==["merge","admit"]

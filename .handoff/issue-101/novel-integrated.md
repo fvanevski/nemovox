@@ -216,3 +216,53 @@ For nonempty ledger include scenario, requested_shape, effective_shape,
 rewrite_provenance, event_kind, execution_effect, correction_or_annotation,
 replacement_shape, recipe_reference, resource_reference, contract_conflict,
 durable_gap_candidate.
+
+
+## F. Frozen prepared-cohort execution successor (authorization phase)
+
+Source preparation completed and the operator authorized the previously
+specified 36-attempt budget. Reuse the exact admitted private plan, inventory,
+clips, source contracts, MT checkpoints, metadata and observation files.
+Do not execute prepare again or replace the frozen plan. Preparation head
+d7b4fe264f067678584752931505d5c0a09162be, tree
+ca506762281b8f4a639bbb395bf196e9260d3a01. Plan SHA256
+1271560fd7a38c20c786d86587a34f40a9d9875665ad73e3ae73d0f3388c4cc2;
+inventory 5ef138151a51921a8b6a5be01282ef86026deeb6c733c3eb710e2be6b06491f2;
+source-only f2f5dcf077d2bbdb4c4746076d398a646cdb9a5b98021a678f1784c3d7698bcb.
+Central private key commitment
+19096e6dcac894f62f37220568ce459b3edf004ab6fdfd5f2d26321e2283fc59.
+Only its digest travels. No reference key or expected English is supplied.
+
+The execution-only successor fixes shared visual logical cost accounting
+and canonical final-presentation merging. No shipping code, input,
+selection rule, inference control, acceptance threshold or budget changes.
+Re-derive full plan using the successor source; require equality to original
+except commit/tree. Record both preparation and execution identities.
+Original observation receipts remain immutable. Both arms include shared
+acquisition costs in logical accounting, only the acquiring arm counts
+physical visual attempts. Canonical frame merge and validation before
+actual paired renders; return presentation.final.json and shared visual
+terminal joins. This is not a new empirical campaign.
+
+Use the exact prepared root from Central kickoff as PREPARED. Fresh
+isolated successor worktree and absent campaign output leaf under a fresh
+private SW-01 root RUN. Set TARGET to actual authenticated successor.
+Verify exact original plan/inventory/source-only bytes before dispatch.
+From candidate worktree, owner interpreter and PYTHONPATH=src:., use:
+    "$PY" -m scripts.qualify_issue101_novel run --commit "$TARGET" --inventory "$PREPARED/inventory.json" --plan "$PREPARED/plan/plan.json" --plan-sha256 "$PLAN_SHA" --assessment-key-sha256 "$KEY_SHA" --registry "$REGISTRY" --output "$RUN/campaign" --confirm-live
+
+Do not use the source preparation producer. Re-admit original inputs,
+capture same scoped host preservation before/after, confirm actual owner
+configuration and idle Studio. Preserve original prepared root and every
+phase receipt. Return original private MT owner/native terminal bindings,
+not the previously incomplete screened null-field projection. Include
+source contracts, actual per-owner MT receipt/selected English, checkpoint
+and batch bindings sufficient for independent replay; use screened copies
+only for secrets/private paths/media/weights/reasoning, with original
+commitments and precise redaction map. Verify cardinality and non-null
+required fields against actual checkpoint items/attempts. No new MT to
+repair a projection. Archive one private complete evidence packet
+nemovox-101-novel-integrated-evidence.tar.gz; all phase results, actual
+SRT/ASS, plan commitments, model intent/terminal/journal receipts and
+original pre-review MT evidence, host preservation and friction. No
+public evidence publication, promotion or remote writes.
