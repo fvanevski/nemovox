@@ -227,6 +227,8 @@ def build_interpretation(recording, rows, decisions, *, acquisition):
 
 def validate_interpretation(contract):
     """Validate immutable origin and selected row identity for offline consumers."""
+    from nvidia_transcribe.embedded_source import validate_contract
+    validate_contract(contract)
     for key in ("native_dialogue","source_quality","source_interpretation"):
         if contract.get(key) is not None and not isinstance(contract[key],dict):
             raise ValueError(f"Invalid {key} contract metadata")

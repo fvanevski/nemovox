@@ -14,6 +14,8 @@ from typing import Any, Callable, Mapping, Sequence
 from nvidia_transcribe.adaptive_admission import requested
 from nvidia_transcribe import adaptive_semantics as adaptive
 from nvidia_transcribe import execution_provenance as provenance
+from nvidia_transcribe import embedded_source
+from nvidia_transcribe.contract import normalize_language_code
 from nvidia_transcribe.model_resources import ModelResource
 from nvidia_transcribe.moss_recording import is_moss_contract, process_moss_media, validate_moss_contract
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
@@ -58,6 +60,8 @@ class SubtitlePipelineConfig:
     visual_max_frames: int = 6
     visual_thinking_budget: int = 1024
     adaptive_semantics: str = "auto"
+    source_route: str = "audio"
+    subtitle_stream_index: int | None = None
 
     def __post_init__(self):
         if self.adaptive_semantics not in ("auto","off"):
@@ -244,6 +248,13 @@ def generate_subtitles(
     """
     t0 = time.perf_counter()
     cfg = config or SubtitlePipelineConfig()
+    if cfg.source_route != "audio":
+        cfg = replace(cfg, source_language=normalize_language_code(cfg.source_language))
+    embedded_source.validate_settings(cfg.source_route, cfg.subtitle_stream_index, cfg.source_language,
+        media=media_path, retained=recording_contract_path is not None, rerender=cfg.re_render_only,
+        review=cfg.translation_review.profile, translator=cfg.translation.backend,
+        quality=cfg.source_quality, advanced=cfg.translation_review.semantic_processing.active)
+    editorial_route = cfg.source_route == "subtitle"
     if cfg.translation.backend not in VALID_TRANSLATION_BACKENDS:
         raise ValueError("Unsupported translation backend")
     out_dir = Path(output_dir)
@@ -274,8 +285,16 @@ def generate_subtitles(
         retained_contract = json.loads(retained_input_bytes.decode("utf-8"))
         if not isinstance(retained_contract, dict) or not isinstance(retained_contract.get("utterances"), list):
             raise ValueError("Recording contract must contain utterances")
-    native_source = not cfg.re_render_only and (
+    if retained_contract is not None:
+        # Retained typed editorial output is a rerender input, not an implicit
+        # alternate acquisition route. New translation requires explicit media/track selection.
+        if retained_contract.get("embedded_source") is not None or retained_contract.get("source_kind") == embedded_source.SOURCE_KIND:
+            raise ValueError("Use explicit embedded source route with original media, or offline rerender")
+        embedded_source.validate_contract(retained_contract)
+    native_source = not cfg.re_render_only and not editorial_route and (
         retained_contract is None or is_moss_contract(retained_contract))
+    if cfg.source_route == "supplement" and not native_source:
+        raise ValueError("Embedded supplementation requires native recording")
     retained_canonical = False
     from nvidia_transcribe.source_recovery_runtime import configured, recover_source, validate_interpretation
     source_recovery_enabled = (native_source and cfg.source_quality != "off"
@@ -291,7 +310,7 @@ def generate_subtitles(
         if cfg.source_quality == "on" and (media_path is None
                 or not lifecycle_resources or "speech_activity" not in lifecycle_resources):
             raise ValueError("Explicit acoustic assessment requires original media and a configured speech_activity resource")
-    elif not cfg.re_render_only:
+    elif not cfg.re_render_only and not editorial_route:
         if cfg.source_quality == "on":
             raise ValueError("Acoustic assessment requires a native dialogue recording")
         # Imported contracts remain a downstream entry point, never a reason to
@@ -315,6 +334,31 @@ def generate_subtitles(
             wire_protocol="ninfer_messages", thinking_budget=2048, reasoning_effort="xhigh",
             max_tokens=max(cfg.translation_review.max_tokens,QUALITY_COMPLETION_TOKENS),
             timeout_s=max(cfg.translation_review.timeout_s,QUALITY_TIMEOUT_S)))
+    embedded_receipt, editorial_media = None, None
+    embedded_ref = None
+    if not cfg.re_render_only:
+        if cfg.source_route != "audio":
+            embedded_receipt, editorial_media = embedded_source.acquire(media_path,
+                route=cfg.source_route, stream=cfg.subtitle_stream_index,
+                audio=cfg.audio_stream_index, language=cfg.source_language)
+            if retained_contract is not None:
+                # Reject an incompatible retained native recording before review/MT.
+                embedded_source.attach_supplement(retained_contract, embedded_receipt)
+            if cfg.validation_overlay_path is not None:
+                raise ValueError("Viewing overlays are not admitted for embedded source routes")
+        embedded_source.reserve_output(out_dir, embedded_receipt)
+        if embedded_receipt is not None:
+            observation_path = out_dir / "embedded-source.observation.json"
+            embedded_scope = provenance.Scope(out_dir, "source", generate_subtitles, embedded_source.acquire)
+            if observation_path.exists():
+                if json.loads(observation_path.read_text(encoding="utf-8")) != embedded_receipt:
+                    raise ValueError("Retained embedded observation changed")
+            else:
+                embedded_source.write_private(observation_path, embedded_receipt)
+                embedded_scope.bind(observation_path, "embedded_observation", "generated")
+            embedded_ref = embedded_scope.retain(observation_path, "embedded_observation")
+            if embedded_ref.get("state") != "verified":
+                raise ValueError("Embedded observation provenance unavailable or changed")
     out_dir.mkdir(parents=True, exist_ok=True)
     if not cfg.re_render_only and cfg.translation.backend=="specialist":
         (out_dir/"subtitles.metadata.json").unlink(missing_ok=True)
@@ -424,7 +468,22 @@ def generate_subtitles(
             _event("review", "failed", "Retained required review failed; offline salvage only")
     else:
         # Stage 1: Load existing recording contract or run recording-level ASR.
-        if recording_contract_path is not None:
+        if editorial_route:
+            contract = embedded_source.build_editorial(embedded_receipt, editorial_media)
+            _event("asr", "skipped", "Explicit embedded editorial text; no audio recognition acquired")
+            rc_path = out_dir / "recording.contract.json"
+            scope = provenance.Scope(out_dir, "source", generate_subtitles, embedded_source.build_editorial)
+            if rc_path.exists():
+                if json.loads(rc_path.read_text(encoding="utf-8")) != contract:
+                    raise ValueError("Retained editorial source changed")
+            else:
+                embedded_source.write_private(rc_path, contract)
+                scope.bind(rc_path, "recording", "projection", inputs=[embedded_ref])
+            source_refs = [scope.retain(rc_path, "recording")]
+            if source_refs[0].get("state") != "verified":
+                raise ValueError("Editorial recording provenance unavailable or changed")
+            default_stem = Path(media_path).stem
+        elif recording_contract_path is not None:
             rc_path = Path(recording_contract_path)
             if not rc_path.is_file():
                 raise FileNotFoundError(f"Recording contract not found: {rc_path}")
@@ -478,6 +537,11 @@ def generate_subtitles(
                    f"; {report.get('applied_corrections', 0)} admitted source decisions")
         else:
             _event("source_quality", "skipped", "Explicit skip or imported recording evidence")
+        if cfg.source_route == "supplement":
+            # Preserve all native/selected source rows. The written observation
+            # participates only as bounded review context, never a speech edit.
+            contract = embedded_source.attach_supplement(contract, embedded_receipt)
+            source_refs = source_refs + [embedded_ref]
         src_lang = contract.get("source_language") if native_source else cfg.source_language or contract.get("source_language")
         cfg.translation_review.semantic_processing.validate_route(
             translator=cfg.translation.backend, review_profile=cfg.translation_review.profile,
@@ -498,14 +562,17 @@ def generate_subtitles(
         raw_utterances = list(contract.get("utterances") or [])
 
         # Preserve the established source projection without a text model.
-        _log("Stage 2/4: Preserving raw ASR transcript")
+        _log("Stage 2/4: Preserving selected editorial source" if editorial_route else "Stage 2/4: Preserving raw ASR transcript")
         refined_utts, ref_summary = preserve_source_utterances(raw_utterances)
         refined_contract = {
             **contract,
             "utterances": refined_utts,
             "refinement": ref_summary,
         }
-        _atomic_write(refined_path, json.dumps(refined_contract, ensure_ascii=False, indent=2))
+        if embedded_receipt is not None:
+            embedded_source.write_private(refined_path, refined_contract)
+        else:
+            _atomic_write(refined_path, json.dumps(refined_contract, ensure_ascii=False, indent=2))
         source_scope = provenance.Scope(out_dir, "source", generate_subtitles, preserve_source_utterances)
         source_scope.bind(refined_path, "refined", "projection", inputs=source_refs)
         selection_refs = [source_scope.retain(refined_path, "refined")]
@@ -577,7 +644,7 @@ def generate_subtitles(
                 and cfg.translation_review.max_evidence_requests_per_batch > 0
                 and cfg.translation_review.wire_protocol == "ninfer_messages" and lifecycle is not None
                 and lifecycle_resources and "translation_review" in lifecycle_resources and text_client is None)
-            auto_semantics = (cfg.adaptive_semantics == "auto"
+            auto_semantics = (cfg.adaptive_semantics == "auto" and embedded_receipt is None
                 and (native_source or retained_canonical)
                 and adaptive.ordinary(cfg.translation_review,translated_utts))
             pressure_budgets=None
@@ -625,6 +692,7 @@ def generate_subtitles(
                         checkpoint_path=out_dir / "translation-review.checkpoint.json",
                         resume=cfg.resume_translation_review,
                         **({"adaptive_semantics":True} if auto_semantics else {}),
+                        **({"embedded_source_receipt":embedded_receipt} if embedded_receipt is not None else {}),
                         **({"physical_display_budgets":pressure_budgets} if pressure_budgets is not None else {}),
                         **({"physical_context":physical_context} if physical_context is not None else {}),
                         **({"recording_media_sha256": contract["source"]["content_sha256"]}
@@ -675,7 +743,11 @@ def generate_subtitles(
             (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
         selection_scope = provenance.Scope(out_dir, "selection", generate_subtitles, translate_utterances,
             review_translated_utterances, effective_config_sha256=provenance.effective_digest(cfg, lifecycle_resources))
-        _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
+        if embedded_receipt is not None:
+            validate_interpretation(translated_contract)
+            embedded_source.write_private(translated_path, translated_contract)
+        else:
+            _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
         selection_scope.bind(translated_path, "selected", "projection", inputs=selection_refs)
         selected_ref = selection_scope.retain(translated_path, "selected")
         pending_path.unlink(missing_ok=True)
@@ -703,7 +775,7 @@ def generate_subtitles(
 
     overlay_summary: dict[str, Any] = {"status": "none"}
     if cfg.validation_overlay_path is not None:
-        if translated_contract.get("source_interpretation") is not None:
+        if translated_contract.get("source_interpretation") is not None or translated_contract.get("embedded_source") is not None:
             raise ValueError("Viewing overlays cannot override an evidence-bound source interpretation")
         from nvidia_transcribe import connected_units
         connected_units.validate_selected_units(translated_contract.get("utterances") or [],
@@ -785,6 +857,8 @@ def generate_subtitles(
         },
         "sidecars": render_res["sidecars"],
         "source_quality": translated_contract.get("source_quality", {"status": "not_run"}),
+        **({"embedded_source_route": embedded_source.summary(translated_contract["embedded_source"])}
+           if translated_contract.get("embedded_source") is not None else {}),
         "source_quality_resume":quality_resume,
         "refinement": ref_summary,
         "translation": trans_summary,

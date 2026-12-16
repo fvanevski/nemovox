@@ -17,6 +17,8 @@ from nvidia_transcribe.translation import TranslationConfig, is_english_source_t
 from nvidia_transcribe.translation_review import TranslationReviewConfig
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
 from nvidia_transcribe import execution_provenance as provenance
+from nvidia_transcribe import embedded_source
+from nvidia_transcribe.contract import normalize_language_code
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -56,6 +58,10 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--sidecar-dir", default=None, help="Optional directory for EpisodeName.<lang>.srt/.ass sidecars.")
     gs.add_argument("--overwrite-sidecar", action="store_true", help="Allow overwriting existing sidecar files.")
     gs.add_argument("--audio-stream", type=int, default=0)
+    gs.add_argument("--source-route", choices=embedded_source.ROUTES, default="audio",
+                    help="audio: existing speech route; supplement: advisory embedded text; subtitle: translate explicitly selected editorial text without ASR")
+    gs.add_argument("--subtitle-stream", type=int, default=None,
+                    help="Explicit global container subtitle stream index (not subtitle ordinal)")
     gs.add_argument("--semantic-config", default=None,
                     help="Versioned JSON semantic processing configuration; explicit optional native review controls.")
     gs.add_argument("--review-context", choices=["english", "bilingual"], default="bilingual",
@@ -164,6 +170,11 @@ def _run(args) -> int:
     if args.command == "generate-subtitles":
         try:
             render_config = _subtitle_config(args)
+            if args.source_route != "audio":
+                args.source_language = normalize_language_code(args.source_language)
+            embedded_source.validate_settings(args.source_route, args.subtitle_stream, args.source_language,
+                media=args.media, retained=args.recording_contract is not None, rerender=args.re_render,
+                review=args.translation_review, translator=args.translator, quality=args.source_quality)
         except ValueError as exc:
             print(json.dumps({"status": "CONFIG_ERROR", "error": str(exc)}), file=sys.stderr)
             return 2
@@ -191,7 +202,10 @@ def _run(args) -> int:
 
     try:
         registry = load_model_resources(args.model_resources)
-        asr_resource = registry.resolve("asr", resource_name=args.asr_resource)
+        editorial_route = args.command == "generate-subtitles" and args.source_route == "subtitle"
+        if editorial_route and args.asr_resource is not None:
+            raise ResourceConfigError("Editorial source route does not use an ASR resource")
+        asr_resource = None if editorial_route else registry.resolve("asr", resource_name=args.asr_resource)
         if args.command == "process-media":
             out = provenance.recording_call(process_moss_media, args.media, output_dir=args.output_dir, resource=asr_resource,
                 lifecycle=ModelLifecycle(), source_language=args.source_language,
@@ -232,9 +246,9 @@ def _run(args) -> int:
         else:
             review_resource = registry.resolve("translation_review")
             visual_resource = registry.resolve("visual_inspection")
-        activity_resource = registry.resolve("speech_activity") if "speech_activity" in registry.roles else None
+        activity_resource = registry.resolve("speech_activity") if not editorial_route and "speech_activity" in registry.roles else None
         recovery_resources = {role: registry.resolve(role) for role in
-                              ("source_overlap", "source_challenger", "source_voice") if role in registry.roles}
+                              ("source_overlap", "source_challenger", "source_voice") if not editorial_route and role in registry.roles}
     except ResourceConfigError as exc:
         print(json.dumps({"status": "CONFIG_ERROR", "error": str(exc)}), file=sys.stderr)
         return 2
@@ -271,6 +285,7 @@ def _run(args) -> int:
             source_language=args.source_language,
             target_language=args.target_language,
             audio_stream_index=args.audio_stream,
+            source_route=args.source_route, subtitle_stream_index=args.subtitle_stream,
             translation=trans_cfg,
             translation_review=review_cfg,
             subtitles=sub_cfg,
@@ -299,7 +314,7 @@ def _run(args) -> int:
                     file=sys.stderr, flush=True),
                 lifecycle=ModelLifecycle(),
                 lifecycle_resources={
-                    "asr": asr_resource,
+                    **({"asr": asr_resource} if asr_resource is not None else {}),
                     "translation_review": review_resource,
                     "visual_inspection": visual_resource,
                     **({"speech_activity": activity_resource} if activity_resource else {}),

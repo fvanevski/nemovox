@@ -231,11 +231,12 @@ def reserve_output(root, receipt):
     root = Path(root)
     marker = root / "embedded-source-route.json"
     if receipt is None:
-        require(not marker.exists(), "embedded_route_output_requires_same_route")
+        require(not os.path.lexists(marker) and not os.path.lexists(root / "embedded-source.observation.json"),
+                "embedded_route_output_requires_same_route")
         return
     identity = {"schema": SCHEMA, "route": receipt["record"]["route"],
                 "receipt_sha256": receipt["sha256"]}
-    if marker.exists():
+    if os.path.lexists(marker):
         require(marker.is_file() and not marker.is_symlink() and
                 json.loads(marker.read_text(encoding="utf-8")) == identity,
                 "embedded_route_output_identity_mismatch")

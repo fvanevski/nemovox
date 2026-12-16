@@ -36,7 +36,7 @@ _ID = re.compile(r"[0-9a-f]{32}\Z")
 _GIT = re.compile(r"[0-9a-f]{40}\Z")
 ROLES = frozenset({"cli", "studio_admission", "studio_launch", "studio_snapshot", "recording", "source", "translation", "review", "selection", "render", "export", "source_assessment"})
 OPERATIONS = frozenset({"generated", "checkpoint", "projection", "retained_copy", "offline_render", "export_observation"})
-KINDS = frozenset({"recording", "recording_manifest", "native_observation", "source_transcript", "source_quality", "canonical_source", "refined", "mt_checkpoint", "review_checkpoint", "selected", "presentation", "render_metadata", "srt", "ass", "exports", "source_interpretation", "raw_source", "refined_source", "final_english"})
+KINDS = frozenset({"recording", "recording_manifest", "native_observation", "embedded_observation", "source_transcript", "source_quality", "canonical_source", "refined", "mt_checkpoint", "review_checkpoint", "selected", "presentation", "render_metadata", "srt", "ass", "exports", "source_interpretation", "raw_source", "refined_source", "final_english"})
 _CONTEXT = ContextVar("nemovox_execution_context", default=None)
 _PROCESS = None
 _PROCESS_LOCK = threading.Lock()
@@ -566,7 +566,7 @@ class Scope:
 
 
 FIXED_ARTIFACTS = {"recording": "recording.contract.json", "recording_manifest": "manifest.json",
-    "native_observation": "native-dialogue.raw.json", "source_transcript": "transcript.txt",
+    "native_observation": "native-dialogue.raw.json", "embedded_observation": "embedded-source.observation.json", "source_transcript": "transcript.txt",
     "source_quality": "source-quality.json", "canonical_source": "canonical-source.contract.json",
     "refined": "refined.contract.json", "mt_checkpoint": "translation.checkpoint.json",
     "review_checkpoint": "translation-review.checkpoint.json", "selected": "translated.contract.json",
