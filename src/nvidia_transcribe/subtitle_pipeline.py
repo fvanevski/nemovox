@@ -761,8 +761,10 @@ def generate_subtitles(
             raise RuntimeError("Required contextual English review did not complete; "
                                "machine translations were preserved in translated.contract.json")
         native_rows = (contract.get("source_interpretation") or {}).get("native_utterances", translated_utts)
-        _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(native_rows, "raw_source_text", "source_text"))
-        _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(translated_utts, "refined_text", "source_text"))
+        source_header = ("# Editorial subtitle source; no ASR, verified speech coverage or speaker attribution.\n"
+                         if editorial_route else "")
+        _atomic_write(out_dir / "raw_source_transcript.txt", source_header + _format_utterance_transcript_lines(native_rows, "raw_source_text", "source_text"))
+        _atomic_write(out_dir / "refined_source_transcript.txt", source_header + _format_utterance_transcript_lines(translated_utts, "refined_text", "source_text"))
         _atomic_write(out_dir / "final_english_subtitles.txt", _format_utterance_transcript_lines(translated_utts, "translated_text"))
         for name, kind in (("raw_source_transcript.txt", "raw_source"),
                            ("refined_source_transcript.txt", "refined_source"),

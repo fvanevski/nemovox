@@ -104,3 +104,72 @@ def test_settings_fail_closed():
     ]:
         with pytest.raises(EmbeddedTextError):
             route.validate_settings(route_name, stream, "zh", media=Path("media.mkv"), **kwargs)
+
+
+def test_actual_editorial_pipeline_without_asr_and_offline_render(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import json
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    from specialist_fakes import install_mt, resources
+
+    media = make_media(tmp_path)
+    receipt, source = acquire(media, "subtitle")
+    editorial = route.build_editorial(receipt, source)
+    calls = install_mt(monkeypatch, {r["id"]: word for r, word in
+        zip(editorial["utterances"], ("First.", "Second."), strict=True)})
+    def no_asr(*args, **kwargs):
+        pytest.fail("editorial route acquired ASR")
+    monkeypatch.setattr(pipeline, "process_moss_media", no_asr)
+    out = tmp_path / "out"
+    cfg = pipeline.SubtitlePipelineConfig(source_language="zh", source_route="subtitle",
+        subtitle_stream_index=1, translation_review=TranslationReviewConfig(profile="off"))
+    result = pipeline.generate_subtitles(media, output_dir=out, config=cfg,
+        lifecycle=SimpleNamespace(selected_stages=[]), lifecycle_resources=resources())
+    assert calls
+    assert result["embedded_source_route"]["asr_acquisition"] == "skipped_editorial_route"
+    assert not (out / "asr").exists()
+    selected = out / "translated.contract.json"
+    retained = selected.read_bytes()
+    contract = json.loads(retained)
+    route.validate_contract(contract)
+    assert all(r["speaker_id"] is None for r in contract["utterances"])
+    assert "First." in next(out.glob("*.srt")).read_text()
+    assert "Second." in next(out.glob("*.ass")).read_text()
+    assert "Editorial subtitle source" in (out / "raw_source_transcript.txt").read_text()
+    n = len(calls)
+    pipeline.generate_subtitles(output_dir=out, config=pipeline.SubtitlePipelineConfig(re_render_only=True))
+    assert selected.read_bytes() == retained and len(calls) == n
+
+
+def test_supplement_canonical_review_and_replay(tmp_path):
+    import json
+    from test_recording_review import Model, row, run, config
+    from nvidia_transcribe.review_projection import replay_comparisons
+
+    receipt, source = acquire(make_media(tmp_path), "supplement")
+    rows = [row(0, "甲", "Old.", start=.5, end=1.), row(1, "乙", "Other.", start=1., end=2.)]
+    model = Model(lambda t, p: {"corrected_text": "New."})
+    path = tmp_path / "review.json"
+    selected, report = run(rows, model, cfg=config(batch_size=1),
+        checkpoint_path=path, embedded_source_receipt=receipt)
+    assert report["status"] == "completed", report.get("errors")
+    assert report["embedded_source_review"]["eligible_groups"] == 2
+    assert len(model.calls) == 4
+    for payload in model.calls:
+        evidence = payload["advisory_embedded_text"]
+        assert len(evidence) == 1
+        assert evidence[0]["owner_ids"] in [[rows[0]["id"]], [rows[1]["id"]]]
+    assert [r["source_text"] for r in selected] == [r["source_text"] for r in rows]
+    contract = {"source": source, "source_language": "zh", "native_dialogue": {},
+        "utterances": selected, "translation_review": report, "embedded_source": receipt}
+    checkpoint = json.loads(path.read_text())
+    replay_comparisons(contract, checkpoint)
+    again = Model(lambda t, p: pytest.fail("unexpected new request"))
+    _, resumed = run(rows, again, cfg=config(batch_size=1), checkpoint_path=path,
+        embedded_source_receipt=receipt)
+    assert resumed["cache_hits"] == 2 and not again.calls
+    changed = copy.deepcopy(contract)
+    changed["translation_review"]["embedded_source_review"]["eligible_groups"] = 0
+    with pytest.raises(ValueError, match="embedded_review"):
+        replay_comparisons(changed, checkpoint)

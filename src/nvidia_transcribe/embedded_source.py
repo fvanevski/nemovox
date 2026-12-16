@@ -300,6 +300,7 @@ def validate_contract(contract):
     rows = contract.get("utterances", [])
     if receipt is None:
         require(contract.get("source_kind") != SOURCE_KIND and
+                (contract.get("translation_review") or {}).get("embedded_source_review") is None and
                 not any((r.get("timestamp_provenance") or {}).get("backend") == SOURCE_KIND for r in rows),
                 "embedded_source_receipt_missing")
         return
@@ -310,6 +311,14 @@ def validate_contract(contract):
             source.get("size_bytes") == body["media_size_bytes"] and
             source.get("selected_audio_stream") == obs["selected_audio_ordinal"] and
             contract.get("source_language") == obs["source_language"], "embedded_source_media_binding")
+    review = contract.get("translation_review")
+    if review is not None:
+        from nvidia_transcribe import connected_units
+        candidates = groups(receipt, rows, connected_units.groups(rows)) if body["route"] == "supplement" else []
+        require(review.get("embedded_source_review") == {
+            "route": body["route"], "receipt_sha256": receipt["sha256"],
+            "eligible_groups": len(candidates), "eligible_groups_sha256": digest(candidates)},
+            "embedded_review_source_binding")
     if body["route"] == "supplement":
         require(contract.get("native_dialogue") is not None and contract.get("source_kind") != SOURCE_KIND
                 and all((r.get("timestamp_provenance") or {}).get("backend") == "moss_events" for r in rows),

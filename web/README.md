@@ -121,3 +121,34 @@ changed-context offline rerender preserves selected English but is not a
 new physical qualification. See [the integration ledger](../docs/ISSUE_97_INTEGRATION.md).
 
 Terminal jobs expose a read-only, privacy-screened execution attribution projection at `GET /api/jobs/{job_id}/provenance`. See [job-bound execution provenance](../docs/gui/EXECUTION_PROVENANCE.md).
+
+
+### Explicit embedded source routes (experimental)
+
+Audio-first remains the default. For admitted local Matroska/WebM media, the
+`generate-subtitles` command and Studio expose two explicit alternatives:
+
+- `--source-route supplement --subtitle-stream N`: MOSS remains the native
+  source; the selected written track contributes bounded, complete-owner
+  advisory context to English review. Review must be enabled.
+- `--source-route subtitle --subtitle-stream N`: translate the selected
+  editorial cues directly, without acquiring ASR. Speaker attribution,
+  spoken dialogue completeness, edition equivalence and speech synchronization
+  are unknown; packet-derived cue times are not measured speech times.
+
+`N` is the global container stream index, not the subtitle ordinal; use
+`--audio-stream` for the audio-only ordinal and specify `--source-language`
+as zh, ja or fr. Select an actual matching-language ASS or SubRip stream.
+The initial operating class requires zero stream origins and rejects
+unsupported role metadata; subtitle-led rejects unnormalized, overlapping,
+multilayer or role-hinted cues rather than silently dropping them. Supply a new
+output directory for each source route/track. Exact same-route continuation
+and offline rerender are supported by retained source receipts; use the media
+and explicit route for new translation, not an editorial contract as native
+recording input. No automatic fallback or track selection.
+
+These routes use the existing specialist MT, review and subtitle renderer.
+Advanced semantic processing is not admitted in the initial embedded-route
+class; automatic native semantic augmentation remains on the audio-first
+route. The experimental routes are not evidence of improved speech
+reconstruction or complete coverage. Live semantic qualification is separate.

@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
+from nvidia_transcribe import embedded_source, connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
@@ -21,6 +21,18 @@ def replay_comparisons(contract, checkpoint):
     if len(by_id) != len(rows) or any(not uid for uid in by_id):
         raise ValueError("Invalid contract occurrence identity")
     report = contract.get("translation_review") or {}
+    embedded_receipt = contract.get("embedded_source")
+    embedded_groups = []
+    if embedded_receipt is not None:
+        embedded_source.validate_contract(contract)
+        embedded_groups = embedded_source.groups(embedded_receipt, rows, connected_units.groups(rows))
+        expected = {"route": "supplement", "receipt_sha256": embedded_receipt["sha256"],
+                    "eligible_groups": len(embedded_groups),
+                    "eligible_groups_sha256": embedded_source.digest(embedded_groups)}
+        if report.get("embedded_source_review") != expected:
+            raise ValueError("Embedded review receipt mismatch")
+    elif report.get("embedded_source_review") is not None:
+        raise ValueError("Embedded review missing source receipt")
     reconciliation=report.get("physical_reconciliation")
     if report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7":
         from nvidia_transcribe.physical_authority import validate_final_record, WITHDRAWN
@@ -96,11 +108,24 @@ def replay_comparisons(contract, checkpoint):
                     validate_adaptive(rows,contract,report,record,batch_key)
                     checked_automatic.add(batch_key)
                 initial=json.loads(record["requests"][proposal_ref]["messages"][-1]["content"])
+                if embedded_receipt is not None:
+                    expected_embedded = embedded_source.for_owners(embedded_groups,
+                        [r["utterance_id"] for r in initial["target_utterances"]])
+                    if initial.get("advisory_embedded_text") != expected_embedded:
+                        raise ValueError("Final embedded proposal projection mismatch")
+                elif "advisory_embedded_text" in initial:
+                    raise ValueError("Unbound embedded proposal projection")
                 expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in initial["target_utterances"] if r["utterance_id"] in budgets}
                 if initial.get("physical_display_budget")!=(expected or None):
                     raise ValueError("Final physical budget projection mismatch")
                 if item.get("supplement_request_sha256"):
                     supplemental=json.loads(record["requests"][item["supplement_request_sha256"]]["messages"][-1]["content"])
+                    if embedded_receipt is not None:
+                        if supplemental.get("advisory_embedded_text") != embedded_source.for_owners(
+                                expected_embedded, [r["utterance_id"] for r in supplemental["target_utterances"]]):
+                            raise ValueError("Final embedded supplemental projection mismatch")
+                    elif "advisory_embedded_text" in supplemental:
+                        raise ValueError("Unbound embedded supplemental projection")
                     expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in supplemental["target_utterances"] if r["utterance_id"] in budgets}
                     if supplemental.get("physical_display_budget")!=(expected or None):
                         raise ValueError("Final supplementary physical budget mismatch")
@@ -148,6 +173,16 @@ def replay_comparisons(contract, checkpoint):
                     and not explicit_findings_schema(request["schema"]))):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
+        if embedded_receipt is not None:
+            initial = json.loads(record["requests"][record["proposal_request_sha256"]]["messages"][-1]["content"])
+            batch_embedded = embedded_source.for_owners(embedded_groups,
+                [r["utterance_id"] for r in initial["target_utterances"]])
+            comparison_ids = [r["utterance_id"] for block in payload["ordered_passage"]
+                              if "key" in block for r in block["constituents"]]
+            if payload.get("advisory_embedded_text") != embedded_source.for_owners(batch_embedded, comparison_ids):
+                raise ValueError("Final embedded comparison projection mismatch")
+        elif "advisory_embedded_text" in payload:
+            raise ValueError("Unbound embedded comparison projection")
         validate_physical_binding(payload,report.get("physical_context_sha256"),schema=request["schema"],
             require_typed=report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7")
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
