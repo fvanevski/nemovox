@@ -3066,3 +3066,70 @@ def test_c2r_no_ordinary_change_withholds_compact_without_new_judge(tmp_path):
     out,report=run(rows,adapter,cfg=config(max_evidence_requests_per_batch=0),checkpoint_path=tmp_path/"no-change.json")
     assert report["status"]=="completed" and wire.calls==1
     assert out[0]["translated_text"]=="Go." and not adapter.assessments
+
+
+def test_proportional_caption_empty_literal_atomic_replay(tmp_path, monkeypatch):
+    """Actual provider + ordinary review: retain absence receipt, not a fake proposal."""
+    from nvidia_transcribe import evidence_proportionality as ep
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    rows = [row(0, "杯子。", "Cup.")]
+    uid = rows[0]["id"]
+    vision = FixtureVision({"observations": [], "visible_text": [],
+                            "caption_absent_frame_ids": ["frame-2"]})
+    provider = visual_fixture(tmp_path, monkeypatch, rows, vision)
+    def propose(t, p):
+        assert "supplementary_observations" not in p
+        return {"corrected_text": "The cup.",
+                "evidence_request": {"kind": "visual", "focus": "caption",
+                    "question": CAPTION_QUESTION, "reference_id": uid,
+                    "reason": "Check lexical ambiguity."}}
+    client = Model(propose)
+    ckpt = tmp_path / "proportional.json"
+    selected, report = run(rows, client, adaptive_semantics=True,
+                           evidence_provider=provider, checkpoint_path=ckpt)
+    assert report["status"] == "completed"
+    assert len(vision.calls) == 1
+    assert len(client.calls) == 2
+    marker = selected[0][ep.ROW_KEY]
+    assert marker["target_ids"] == [uid]
+    assert report[ep.REPORT_KEY]["groups"] == [marker]
+    assert report[ep.REPORT_KEY]["unresolved_caption_requests"] == 1
+    assert selected[0]["translation_review_evidence"]["status"] == "observed"
+    assert selected[0]["translation_review_evidence"]["visible_text"] == []
+    assert "translation_review_supplement_request_sha256" not in selected[0]
+    assert selected[0]["source_text"] == rows[0]["source_text"]
+    assert selected[0]["machine_translated_text"] == rows[0]["machine_translated_text"]
+    assert ep.report_markers(selected, report) == {uid: marker}
+    first = ckpt.read_bytes()
+    again = Model(propose)
+    restored, repeated = run(rows, again, adaptive_semantics=True,
+                             evidence_provider=provider, checkpoint_path=ckpt)
+    assert restored == selected
+    assert repeated[ep.REPORT_KEY] == report[ep.REPORT_KEY]
+    assert not again.calls and len(vision.calls) == 1
+    assert ckpt.read_bytes() == first
+
+
+def test_proportional_caption_literal_protects_supplement(tmp_path, monkeypatch):
+    from nvidia_transcribe import evidence_proportionality as ep
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    rows = [row(0, "杯子。", "Cup.")]
+    uid = rows[0]["id"]
+    vision = FixtureVision(caption_only_body())
+    provider = visual_fixture(tmp_path, monkeypatch, rows, vision)
+    def propose(t, p):
+        if "supplementary_observations" in p:
+            return {"corrected_text": "The cup."}
+        return {"corrected_text": "Cup.",
+                "evidence_request": {"kind": "visual", "focus": "caption",
+                    "question": CAPTION_QUESTION, "reference_id": uid,
+                    "reason": "Check lexical ambiguity."}}
+    client = Model(propose)
+    selected, report = run(rows, client, adaptive_semantics=True,
+                           evidence_provider=provider)
+    assert report["status"] == "completed"
+    assert len(vision.calls) == 1
+    assert any("supplementary_observations" in p for p in client.calls if "target_utterances" in p)
+    assert report[ep.REPORT_KEY]["groups"] == []
+    assert ep.ROW_KEY not in selected[0]
+    assert selected[0]["translation_review_supplement_request_sha256"]
