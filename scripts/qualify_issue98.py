@@ -348,10 +348,12 @@ class Bounded:
 
 class Provider(ReviewEvidenceProvider):
     """Real visual acquisition; exact A receipt reuse only in B."""
-    def __init__(self, *, ledger, shared=None, **kwargs):
+    def __init__(self, *, ledger, shared=None, retained_only=False, **kwargs):
         super().__init__(**kwargs)
         self.ledger = ledger
         self.shared = shared
+        self.retained_only = retained_only
+        self.retained_mismatch = None
         self.actual = []
         if shared is not None:
             for receipt in shared:
@@ -360,6 +362,10 @@ class Provider(ReviewEvidenceProvider):
                 self.restore(receipt)
 
     def collect(self, target_id, request):
+        if self.retained_only and not any(r["target_id"] == target_id and r["request"] == request
+                                          for r in self.shared):
+            self.retained_mismatch = {"target_id": target_id, "request": deepcopy(request)}
+            raise ValueError("No compatible retained observation; no acquisition authorized")
         if request["kind"] != "visual":
             self.ledger.stopped = True
             raise ValueError("Acoustic crop outside this visual campaign")
@@ -373,7 +379,8 @@ class Provider(ReviewEvidenceProvider):
         return receipt
 
 
-def realized(case, directory, arm, registry, plan, ledger, control=None):
+def realized(case, directory, arm, registry, plan, ledger, control=None, *, retained_observations=None):
+    require(control is None or retained_observations is None, "Conflicting reuse modes")
     c, rows, render_config, obs, gl = inputs(case)
     resource = registry.resolve("translation_review", require_local_paths=True)
     visual = registry.resolve("visual_inspection", require_local_paths=True) if "visual_inspection" in registry.roles else resource
@@ -397,7 +404,9 @@ def realized(case, directory, arm, registry, plan, ledger, control=None):
                                        reasoning_effort="xhigh", recover_verified_errors=False) as client:
             require_campaign_runtime(client, plan["runtime"])
             bounded = Bounded(client, directory, ledger, shared=control["records"] if control else None)
-            provider = Provider(ledger=ledger, shared=control["observations"] if control else None,
+            provider = Provider(ledger=ledger,
+                shared=control["observations"] if control else retained_observations,
+                retained_only=retained_observations is not None,
                 media_path=case["media"], contract=c, lifecycle=life, review_resource=resource,
                 visual_resource=visual, acoustic_resource=acoustic, review_client=bounded,
                 presentation_observations=obs)
@@ -408,6 +417,12 @@ def realized(case, directory, arm, registry, plan, ledger, control=None):
                 physical_display_budgets=budgets or None, physical_context=physical)
             write_new(directory / "selected.json", selected)
             write_new(directory / "report.json", report)
+            if provider.retained_mismatch is not None:
+                require(not ledger.stopped and report["status"] != "completed",
+                        "Unsettled attempt or false completion after retained mismatch")
+                write_new(directory / "retained-nomination-block.json", provider.retained_mismatch)
+                return {"status": "blocked_incompatible_retained_nomination", "records": bounded.records,
+                        "observations": provider.actual, "report": report}
             require(not ledger.stopped and report["status"] == "completed", "Incomplete canonical review")
             require(len(rows) == len(selected) and all(immutable(a) == immutable(b)
                     for a,b in zip(rows,selected,strict=True)), "Source/MT identity changed")
@@ -423,7 +438,7 @@ def realized(case, directory, arm, registry, plan, ledger, control=None):
             snapshot = render_snapshot(directory / "render", {"contract": c, "render_config": render_config,
                 "observations": obs}, selected, report)
             write_new(directory / "delivery.json", snapshot)
-            return {"selected": selected, "report": report, "records": bounded.records,
+            return {"status": "completed", "selected": selected, "report": report, "records": bounded.records,
                     "observations": provider.actual}
     finally:
         write_new(directory / "lifecycle.json", lifecycle_projection(life.selected_stages))
