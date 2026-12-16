@@ -73,6 +73,8 @@ export interface JobOptions {
   source_language: string;
   target_language: string;
   audio_stream: number;
+  source_route?: "audio" | "supplement" | "subtitle";
+  subtitle_stream?: number | null;
   translator: "specialist" | "none";
   translation_review: "off" | "conservative" | "balanced" | "expressive";
   semantic_processing?: Record<string, unknown> | null;
@@ -184,7 +186,7 @@ export const studio = {
   history: (offset = 0, limit = 20) => json<{items: Job[]; total: number; next_offset: number | null}>(
     "/job-history?offset=" + offset + "&limit=" + limit),
   glossaries: () => json<Glossary[]>("/glossaries"),
-  inspect: (source: JobRequest["source"]) => json<{audio_streams: AudioStream[]}>("/media/inspect", {
+  inspect: (source: JobRequest["source"]) => json<{audio_streams: AudioStream[]; subtitle_streams?: {index: number; codec: string; language: string | null; title: string}[]}>("/media/inspect", {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(source),
   }),
   translationBackends: () => json<TranslationBackendStatus>("/translation-backends"),

@@ -183,6 +183,8 @@ def export_selected(
             candidates = [remote_media] if remote_media is not None else []
         # Imported recording contracts skip process-media, but the subtitle
         # pipeline still writes the unchanged source-language transcript here.
+        if kind == "recording_contract" and not any(p.is_file() for p in candidates):
+            candidates = [job_root / "output/recording.contract.json"]
         if kind == "source_transcript" and not any(p.is_file() for p in candidates):
             candidates = [job_root / "output/raw_source_transcript.txt"]
         if kind == "remote_media" and not plan.get("save_remote_media"):

@@ -152,6 +152,14 @@ export default function App() {
   const mtAvailability = dedicatedBackend ? translationBackends.data?.specialist : undefined;
   const specialistLanguageInvalid = options.translator === "specialist" && !englishOnly && !["auto", "fr", "ja", "zh"].includes(options.source_language);
   const audioValid = !isLocalMedia || hasAudioIndex(audioTracks, options.audio_stream);
+  const sourceRoute = options.source_route ?? "audio";
+  const subtitleTracks = (isLocalMedia ? audioInfo.data?.subtitle_streams ?? [] : [])
+    .filter(t => t.language === options.source_language);
+  const routeValid = sourceRoute === "audio" ? options.subtitle_stream == null :
+    isLocalMedia && task !== "transcription" && subtitleTracks.some(t => t.index === options.subtitle_stream)
+    && dedicatedBackend && !englishOnly
+    && (sourceRoute !== "supplement" || options.translation_review !== "off")
+    && (sourceRoute !== "subtitle" || options.source_quality !== "on");
   useEffect(() => {
     if (isLocalMedia && audioTracks?.length) {
       const next = normalizeAudioIndex(audioTracks, options.audio_stream);
@@ -185,7 +193,7 @@ export default function App() {
     mutationFn: ({file}: {file: File; epoch: number}) => studio.upload(file),
     onSuccess: (result, submitted) => {
       if (uploadResponseIsCurrent(sourceMethodRef.current, submitted.epoch, uploadEpoch.current)) {
-        setSource({kind: "upload", value: result.path}); setOptions(prev => ({...prev, audio_stream: 0})); setError("");
+        setSource({kind: "upload", value: result.path}); setOptions(prev => ({...prev, audio_stream: 0, source_route: "audio", subtitle_stream: null})); setError("");
       }
     },
     onError: (e: Error, submitted) => {
@@ -204,13 +212,14 @@ export default function App() {
     uploadEpoch.current += 1; // Invalidate an upload started in another mode.
     setSourceMethod(next);
     setSource(emptySource(next));
-    setOptions(prev => ({...prev, audio_stream: 0}));
+    setOptions(prev => ({...prev, audio_stream: 0, source_route: "audio", subtitle_stream: null}));
     setError("");
   }
   function start() {
     if (!selectedSource) {setError("Select a media file, upload a file, or enter a URL."); setStep("media"); return;}
     if (selectedSource.kind !== "contract" && options.source_language === "auto") {setError("Select the actual spoken language."); return;}
     if (!audioValid) {setError("Wait for audio inspection or select an available audio track."); return;}
+    if (!routeValid) {setError("Select an available embedded text stream and compatible review/source settings, or choose audio-first."); return;}
     if (task !== "transcription" && specialistLanguageInvalid) {
       setError("Specialist translation supports French, Japanese and Chinese to English. Other language directions are not admitted to this backend.");
       return;
@@ -410,7 +419,7 @@ export default function App() {
                     onClick={() => {
                       if (item.kind === "directory") setBrowserDir(item.path);
                       else {setSource({kind: item.name === "recording.contract.json" ? "contract" : "path", value: item.path});
-                        setOptions(prev => ({...prev, audio_stream: 0}));}
+                        setOptions(prev => ({...prev, audio_stream: 0, source_route: "audio", subtitle_stream: null}));}
                     }}>
                     {item.kind === "directory" ? <Folder size={17} className="shrink-0 text-sky-300"/> : <Film size={17} className="shrink-0 text-teal-300"/>}
                     <span className="flex-1 truncate text-sm">{item.name}</span>
@@ -430,7 +439,7 @@ export default function App() {
             {sourceMethod === "url" && <Field title="Media URL" hint="YouTube and other public URLs supported by the installed yt-dlp downloader. No playlists.">
               <input type="url" className="control" placeholder="https://www.youtube.com/watch?v=..."
                 value={source.kind === "url" ? source.value : ""}
-                onChange={e => {setSource({kind: "url", value: e.target.value}); setOptions(prev => ({...prev, audio_stream: 0}));}}/>
+                onChange={e => {setSource({kind: "url", value: e.target.value}); setOptions(prev => ({...prev, audio_stream: 0, source_route: "audio", subtitle_stream: null}));}}/>
             </Field>}
             {selectedSource && <div className="mt-4 flex items-center gap-3 rounded-lg border border-teal-800/50 bg-teal-950/20 p-3">
               <CheckCircle2 size={18} className="shrink-0 text-teal-300"/>
@@ -480,7 +489,7 @@ export default function App() {
 
           <section className="panel p-6">
             <SectionTitle eyebrow="02 / Objective" title="What would you like to create?" sub="The interface adjusts processing and output options to match the task."/>
-            <div className="grid gap-3 md:grid-cols-3">{TASKS.map(t => <TaskCard key={t.id} task={t} active={task === t.id} onClick={() => setTask(t.id)}/>)}</div>
+            <div className="grid gap-3 md:grid-cols-3">{TASKS.map(t => <TaskCard key={t.id} task={t} active={task === t.id} onClick={() => {setTask(t.id); if (t.id === "transcription") setOptions(prev => ({...prev, source_route: "audio", subtitle_stream: null}));}}/>)}</div>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               <Field title="Spoken language"><Select value={options.source_language} onChange={v => option("source_language", v)}>
                 {LANGUAGES.map(([code, title]) => <option key={code} value={code}>{title}</option>)}
@@ -514,7 +523,20 @@ export default function App() {
               {managedResources.data?.error && <p className="text-amber-300">Resource configuration needs attention: {managedResources.data.error}</p>}
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
-              <Field title="Dialogue recognition"><p className="text-sm muted">MOSS recognizes timed, speaker-attributed dialogue across the recording. Select its spoken language above.</p></Field>
+              <Field title="Source route">
+                <Select value={sourceRoute} onChange={v => setOptions(prev => ({...prev, source_route: v as "audio" | "supplement" | "subtitle", subtitle_stream: null}))}>
+                  <option value="audio">Audio-first (default)</option>
+                  {isLocalMedia && task !== "transcription" && <><option value="supplement">Audio + editorial subtitle evidence (experimental)</option><option value="subtitle">Editorial subtitle source, no ASR (experimental)</option></>}
+                </Select>
+                <p className="mt-2 text-xs muted">{sourceRoute === "subtitle" ? "Translates selected editorial cues; no speech recognition, verified dialogue coverage or speaker attribution." : sourceRoute === "supplement" ? "MOSS remains authoritative for native source rows. Selected editorial text is bounded advisory review evidence only." : "MOSS recognizes timed, speaker-attributed dialogue. Select the spoken language above."}</p>
+              </Field>
+              {sourceRoute !== "audio" && <Field title="Embedded subtitle stream">
+                <Select value={options.subtitle_stream ?? ""} onChange={v => option("subtitle_stream", v === "" ? null : Number(v))}>
+                  <option value="">Select an exact stream</option>
+                  {subtitleTracks.map(t => <option key={t.index} value={t.index}>Stream {t.index} · {t.codec} · {t.language}{t.title ? " · " + t.title : ""}</option>)}
+                </Select>
+                <p className="mt-2 text-xs muted">Global container stream index. Only matching-language text streams are listed; final packet and authority admission occurs in the pipeline.</p>
+              </Field>}
               {isLocalMedia ? <Field title="Audio stream">
                 {audioInfo.isPending ? <p className="text-xs muted">Inspecting audio streams in the selected file…</p>
                   : audioInfo.isError ? <p role="alert" className="text-xs text-rose-300">{(audioInfo.error as Error).message}</p>
@@ -631,7 +653,7 @@ export default function App() {
           <div className="flex flex-wrap justify-between gap-3">
             <button className="btn btn-secondary" onClick={() => setStep("media")}><ChevronLeft size={16}/> Back</button>
             <button className="btn btn-primary" onClick={start}
-              disabled={!ready || submit.isPending || !audioValid ||
+              disabled={!ready || submit.isPending || !audioValid || !routeValid ||
                 (selectedSource?.kind !== "contract" && options.source_language === "auto") ||
                 (task !== "transcription" && specialistLanguageInvalid) ||
                 (task !== "transcription" && dedicatedBackend && !englishOnly &&

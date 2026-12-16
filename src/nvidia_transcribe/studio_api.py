@@ -37,6 +37,7 @@ from starlette.datastructures import Headers, URL
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.formparsers import MultiPartException
 
+from nvidia_transcribe import embedded_source
 from nvidia_transcribe.adaptive_admission import override_args, requested
 from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe.media import MediaInspectionError, inspect_audio_streams
@@ -206,6 +207,8 @@ def _read_transcription_contract_snapshot(path: Path) -> tuple[dict, bytes]:
     # a downstream selected interpretation into a native recording archive.
     from nvidia_transcribe.moss_recording import is_moss_contract, validate_moss_contract
     from nvidia_transcribe.source_recovery_runtime import validate_interpretation
+    if value.get("embedded_source") is not None:
+        raise ValueError("Embedded source contracts are not native transcription imports; select the media and explicit route.")
     if value.get("source_interpretation") is not None:
         raise ValueError("Import the original native recording, not its downstream interpretation.")
     if value.get("model_provenance") is not None and not isinstance(value["model_provenance"],dict):
@@ -294,6 +297,8 @@ class Options(RenderOptions):
     source_language: str = Field(default="auto", max_length=24)
     target_language: str = Field(default="en", max_length=24)
     audio_stream: int = Field(default=0, ge=0, le=15)
+    source_route: Literal["audio", "supplement", "subtitle"] = "audio"
+    subtitle_stream: int | None = Field(default=None, ge=0, le=65535)
     translator: Literal["specialist", "none"] = "specialist"
     translation_review: Literal["off", "conservative", "balanced", "expressive"] = "balanced"
     semantic_processing: dict[str, Any] | None = None
@@ -348,6 +353,18 @@ class JobRequest(BaseModel):
     task: Literal["transcription", "translation", "subtitles"] = "subtitles"
     options: Options = Field(default_factory=Options)
     export: ExportPlan = Field(default_factory=ExportPlan)
+
+    @model_validator(mode="after")
+    def validate_source_route(self):
+        opt = self.options
+        if opt.source_route != "audio" and (self.task == "transcription" or self.source.kind not in ("path", "upload")):
+            raise ValueError("Embedded source routes require local media and a translation or subtitle task.")
+        semantic = SemanticProcessingConfig.from_mapping(opt.semantic_processing) if opt.semantic_processing else SemanticProcessingConfig()
+        embedded_source.validate_settings(opt.source_route, opt.subtitle_stream,
+            normalize_language_code(opt.source_language), media=self.source.value,
+            review=opt.translation_review, translator=opt.translator, quality=opt.source_quality,
+            advanced=semantic.active)
+        return self
 
 
 class RerenderRequest(BaseModel):
@@ -929,6 +946,9 @@ class JobRunner:
                 if spec.task != "transcription":
                     # Use the original admitted recording contract. The job-owned copy is exported.
                     contract = source
+            elif opt.source_route == "subtitle":
+                contract = None
+                self._stage_event(job_id, "asr", "skipped", "Explicit editorial subtitle source")
             else:
                 args = [
                     "process-media", str(source), "--output-dir", str(root / "asr"),
@@ -941,7 +961,7 @@ class JobRunner:
                 contract = root / "asr" / "recording.contract.json"
             if spec.task != "transcription":
                 args = [
-                    "generate-subtitles", "--recording-contract", str(contract),
+                    "generate-subtitles", *(["--recording-contract", str(contract)] if contract is not None else []),
                     "--output-dir", str(root / "output"),
                     "--target-language", opt.target_language,
                     "--translator", opt.translator,
@@ -956,6 +976,9 @@ class JobRunner:
                 if spec.source.kind != "contract":
                     # Admit the actual job media, not an arbitrary path embedded in an imported contract.
                     args.insert(1, str(source))
+                if opt.source_route != "audio":
+                    args.extend(["--source-route", opt.source_route, "--subtitle-stream", str(opt.subtitle_stream),
+                                 "--audio-stream", str(opt.audio_stream)])
                 if opt.source_language != "auto":
                     args.extend(["--source-language", opt.source_language])
                 if opt.glossary:
@@ -1081,7 +1104,8 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             tracks = inspect_audio_streams(path)
         except MediaInspectionError as exc:
             raise HTTPException(422, str(exc)) from exc
-        return {"audio_streams": tracks}
+        subtitles = embedded_source.inspect_tracks(path)
+        return {"audio_streams": tracks, **({"subtitle_streams": subtitles} if subtitles else {})}
 
     @app.get("/api/glossaries")
     def glossaries() -> list[dict]:
@@ -1202,6 +1226,10 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                     raise HTTPException(422, str(exc)) from exc
                 if request.options.audio_stream >= len(tracks):
                     raise HTTPException(422, "Selected audio track is not present in this file.")
+                if request.options.source_route != "audio" and not any(
+                        t["index"] == request.options.subtitle_stream and t["language"] == normalize_language_code(request.options.source_language)
+                        for t in embedded_source.inspect_tracks(source)):
+                    raise HTTPException(422, "Select an available embedded text stream in the spoken language.")
         if request.source.kind == "contract" and request.options.source_quality == "on":
             raise HTTPException(422, "Explicit acoustic assessment requires admitted original media.")
         if request.source.kind == "url" and request.options.audio_stream != 0:
@@ -1541,6 +1569,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
         paths = [
             root / "asr/recording.contract.json",
             root / "asr/transcript.txt",
+            root / "output/recording.contract.json",
             root / "output/refined.contract.json",
             root / "output/translated.contract.json",
             root / "output/raw_source_transcript.txt",
