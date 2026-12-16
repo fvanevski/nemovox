@@ -8,7 +8,33 @@ from nvidia_transcribe import connected_units
 from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION
 from nvidia_transcribe.review_execution import visual_digest
 
-POLICY = "proportional-evidence-reconsideration/v1"
+POLICY = "proportional-evidence-reconsideration/v2"
+RISK_FIELD = "residual_material_uncertainty"
+RISK_VALUES = ("unresolved", "none_identified")
+# This is a fallible negative-admission signal, not independent adequacy.
+CONTEXT_GUIDANCE = (
+    " Before settling each owned English allocation, contrast the participant structure "
+    "of plausible readings against the surrounding raw source dialogue. ASR punctuation, "
+    "homophones, apparent conjunctions and broken name boundaries are fallible. Distinguish "
+    "a multi-part name with a rank, title, honorific or epithet from a genuine list of "
+    "distinct people, a vocative or an apposition. Track singular/plural references, "
+    "who acquired a title, who is being addressed, and continuity in preceding AND "
+    "following dialogue. Do not treat a title as a separate person merely because "
+    "the recognition separated it; equally do not collapse a genuine enumeration. "
+    "Prefer a coherent supported reading, with natural ambiguity if necessary; do not "
+    "invent name spelling, identity, source words or canonical corrections."
+)
+RISK_GUIDANCE = (
+    " For EACH evidence_request also return residual_material_uncertainty: unresolved "
+    "if the proposed English still depends on an unsettled material reading (including "
+    "entity count, title attachment, agency, action, negation or chronology), or "
+    "none_identified only after comparing the source-supported alternatives and finding "
+    "no remaining material uncertainty in the actual proposed English. Explain the "
+    "basis in reason, citing relevant source context when available. For a caption "
+    "request, none_identified means only optional precision/confirmation remains, "
+    "not that a materially different reading might be needed. If uncertain choose "
+    "unresolved. This assessment is not evidence or independent semantic verification."
+)
 ROW_KEY = "translation_review_caption_reconsideration"
 REPORT_KEY = "caption_reconsideration"
 ENTRY_KEY = "caption_reconsideration"
@@ -23,28 +49,12 @@ def active(adaptive, provider):
     return adaptive is True and isinstance(identity, dict) and identity.get("available") is True
 
 
-def capability_guidance(provider):
-    identity = getattr(provider, "identity", {})
-    if "acoustic_resource" not in identity:
-        return ""
-    if not identity["acoustic_resource"]:
-        return " Acoustic acquisition is unavailable; do not nominate it."
-    return (
-        " Acoustic acquisition returns an alternative crop transcript and timing "
-        "from the configured source recognizer, not independent acoustic truth. "
-        "It does not report prosody, intonation, emphasis, emotion or speaker identity. "
-        "Nominate acoustic only if an alternative lexical or timing observation "
-        "could discriminate the material uncertainty; do not use it merely to "
-        "ask for an interpretation of tone or delivery."
-    )
-
-
 def caption_disposition(ids, entries):
     """Only an entirely settled caption-only allocation with no visible literal.
 
-    Any literal (including non-dialogue or wrong-language text), mixed
-    modality, incomplete acquisition or malformed receipt defeats admission.
-    Scene-only receipts are retained, not asserted irrelevant or absent.
+    Every member must explicitly report no identified residual material uncertainty.
+    Any scene information, literal, incomplete acquisition or malformed receipt
+    defeats admission. Pure inspected-frame absence is not semantic proof.
     """
     if not ids or len(set(ids)) != len(ids):
         return None
@@ -53,7 +63,8 @@ def caption_disposition(ids, entries):
         item = entries[uid]
         nomination = item.get("evidence_request")
         obs = item.get("supplementary_observation")
-        if not isinstance(nomination, dict):
+        if (not isinstance(nomination, dict)
+                or nomination.get(RISK_FIELD) != "none_identified"):
             return None
         if nomination.get("kind") == "none":
             if obs is not None:
@@ -68,8 +79,15 @@ def caption_disposition(ids, entries):
                 or obs.get("kind") != "visual" or obs.get("status") != "observed"
                 or obs.get("focus") != CAPTION_FOCUS or obs.get("visible_text") != []
                 or not isinstance(obs.get("frames"), list) or not obs["frames"]
-                or not isinstance(obs.get("observations"), list)
-                or not (obs["observations"] or obs.get("caption_absent_frame_ids"))):
+                or obs.get("observations") != []
+                or not isinstance(obs.get("caption_absent_frame_ids"), list)):
+            return None
+        frame_ids = [f.get("id") for f in obs["frames"] if isinstance(f, dict)]
+        absent = obs["caption_absent_frame_ids"]
+        if (len(frame_ids) != len(obs["frames"])
+                or any(not isinstance(fid, str) or not fid for fid in frame_ids+absent)
+                or len(set(frame_ids)) != len(frame_ids)
+                or sorted(absent) != sorted(frame_ids)):
             return None
         sha = obs.get("observation_sha256")
         if not isinstance(sha, str) or len(sha) != 64 or sha != visual_digest(obs):

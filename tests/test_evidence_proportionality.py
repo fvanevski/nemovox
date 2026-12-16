@@ -13,14 +13,15 @@ def entry(uid="a"):
                "reference_id": uid}
     receipt = {"target_id": uid, "request": request.copy(), "kind": "visual",
                "status": "observed", "focus": "caption", "frames": [{"id": "f"}],
-               "visible_text": [], "observations": [{"description": "A room."}]}
+               "visible_text": [], "observations": [], "caption_absent_frame_ids": ["f"]}
     receipt["observation_sha256"] = visual_digest(receipt)
-    return {"evidence_request": {**request, "reason": "Lexical ambiguity."},
+    return {"evidence_request": {**request, "reason": "Optional lexical precision only.",
+                                 ep.RISK_FIELD: "none_identified"},
             "supplementary_observation": receipt}
 
 
 def test_atomic_caption_disposition_and_validation():
-    entries = {"a": entry(), "b": {"evidence_request": {"kind": "none"}}}
+    entries = {"a": entry(), "b": {"evidence_request": {"kind": "none", ep.RISK_FIELD: "none_identified"}}}
     ids = ["a", "b"]
     marker = ep.caption_disposition(ids, entries)
     assert marker["target_ids"] == ids
@@ -46,7 +47,10 @@ def test_atomic_caption_disposition_and_validation():
     {"focus": "scene"},
     {"target_id": "other"},
     {"frames": []},
-    {"observations": []},
+    {"observations": [{"description": "A room."}]},
+    {"caption_absent_frame_ids": []},
+    {"caption_absent_frame_ids": ["other"]},
+    {"caption_absent_frame_ids": ["f", "f"]},
 ])
 def test_ambiguous_positive_mixed_or_incomplete_bypasses(change):
     entries = {"a": entry(), "b": entry("b")}
@@ -65,7 +69,7 @@ def test_corruption_and_missing_marker_rejected():
     assert ep.caption_disposition(["a"], {"a": item}) is None
 
 
-def test_explicit_frame_absence_is_not_required_or_invented():
+def test_explicit_frame_absence_is_preserved_not_invented():
     item = entry()
     obs = item["supplementary_observation"]
     obs["observations"] = []
@@ -76,15 +80,33 @@ def test_explicit_frame_absence_is_not_required_or_invented():
     assert obs["caption_absent_frame_ids"] == ["f"]
 
 
-def test_capability_and_activation_boundaries():
+def test_activation_boundaries():
     from types import SimpleNamespace
-    provider = SimpleNamespace(identity={"available": True, "acoustic_resource": "crop"})
+    provider = SimpleNamespace(identity={"available": True})
     assert ep.active(True, provider)
     assert not ep.active(False, provider)
     assert not ep.active(True, None)
-    assert "not independent acoustic truth" in ep.capability_guidance(provider)
-    assert "prosody" in ep.capability_guidance(provider)
-    provider.identity["acoustic_resource"] = None
-    assert "unavailable" in ep.capability_guidance(provider)
     provider.identity["available"] = False
     assert not ep.active(True, provider)
+
+
+@pytest.mark.parametrize("risk", [None, "unresolved", "unknown"])
+def test_residual_material_risk_or_missing_signal_vetoes_entire_owner(risk):
+    entries = {"a": entry(), "b": {"evidence_request": {"kind": "none", ep.RISK_FIELD: risk}}}
+    assert ep.caption_disposition(["a","b"], entries) is None
+    entries["a"]["evidence_request"][ep.RISK_FIELD] = risk
+    assert ep.caption_disposition(["a"], entries) is None
+
+
+def test_residual_schema_only_when_active():
+    from nvidia_transcribe.translation_review import _evidence_request_schema, _advisory_decision, ProposalDecisionError
+    for v in _evidence_request_schema(True, assess_residual=True)["anyOf"]:
+        assert ep.RISK_FIELD in v["required"]
+        assert v["properties"][ep.RISK_FIELD]["enum"] == list(ep.RISK_VALUES)
+    for v in _evidence_request_schema(True)["anyOf"]:
+        assert ep.RISK_FIELD not in v["properties"]
+    item = entry()
+    item["discourse_terms"] = []
+    item["evidence_request"][ep.RISK_FIELD] = "certain"
+    with pytest.raises(ProposalDecisionError):
+        _advisory_decision(item, allow_evidence=True, reference_ids=["a"])

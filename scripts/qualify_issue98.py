@@ -391,10 +391,9 @@ def realized(case, directory, arm, registry, plan, ledger, control=None):
     checkpoint = directory / "review.json"
     life = ModelLifecycle()
     bounded = provider = None
-    policy = patch.object(ep, "active", return_value=False) if arm == "A" else nullcontext()
-    guidance = patch.object(ep, "capability_guidance", return_value="") if arm == "B" else nullcontext()
+    policy = patch.object(ep, "caption_disposition", return_value=None) if arm == "A" else nullcontext()
     try:
-        with policy, guidance, managed_text_client(life, resource, timeout_s=LIMITS["timeout_s"],
+        with policy, managed_text_client(life, resource, timeout_s=LIMITS["timeout_s"],
                                        reasoning_effort="xhigh", recover_verified_errors=False) as client:
             require_campaign_runtime(client, plan["runtime"])
             bounded = Bounded(client, directory, ledger, shared=control["records"] if control else None)

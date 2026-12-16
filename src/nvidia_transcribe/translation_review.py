@@ -285,13 +285,17 @@ _ADVISORY_PROPERTIES = {
 }
 
 
-def _evidence_request_schema(allow_evidence, *, allow_visual=True):
+def _evidence_request_schema(allow_evidence, *, allow_visual=True, assess_residual=False):
     """Constrain modality and focus together without changing admitted receipts."""
     def variant(kind, foci):
         spec=deepcopy(_ADVISORY_PROPERTIES["evidence_request"])
         props=spec["properties"]
         props["kind"]["enum"]=[kind]
         props["focus"]["enum"]=foci
+        if assess_residual:
+            props[evidence_proportionality.RISK_FIELD] = {"type": "string",
+                "enum": list(evidence_proportionality.RISK_VALUES)}
+            spec["required"].append(evidence_proportionality.RISK_FIELD)
         if kind=="none":
             for field in ("reference_id","question"):
                 props[field]["enum"]=[""]
@@ -315,7 +319,10 @@ def _advisory_decision(item, *, allow_evidence, reference_ids=(), allow_visual=T
         raise ProposalDecisionError("missing_or_invalid_discourse_collection")
     if any(not structured_term_shape(term) for term in terms):
         raise ProposalDecisionError("invalid_structured_discourse_term")
-    if (not isinstance(request, dict) or set(request) != {"kind","reference_id","question","reason","focus"}
+    base = {"kind","reference_id","question","reason","focus"}
+    risk = evidence_proportionality.RISK_FIELD
+    if (not isinstance(request, dict) or set(request) not in (base, base | {risk})
+            or (risk in request and request[risk] not in evidence_proportionality.RISK_VALUES)
             or request["kind"] not in ("none","visual","acoustic")
             or not all(isinstance(request[k], str) for k in ("reference_id","question","reason"))
             or not 1 <= len(request["reason"].strip()) <= 500):
@@ -1338,7 +1345,6 @@ def review_translated_utterances(
     if cfg.max_evidence_requests_per_batch == 0:
         evidence_provider = None
     caption_policy = native_review and evidence_proportionality.active(adaptive_semantics, evidence_provider)
-    capability_guidance = evidence_proportionality.capability_guidance(evidence_provider) if caption_policy else ""
     discourse_ledger = []
     scene_ledger = []
     execution_telemetry={"checkpoint_acquisition_reuses":0,"provider_requests":0,"proposal_reuses":0,
@@ -1634,7 +1640,7 @@ def review_translated_utterances(
                     item_schema["properties"].update(deepcopy(_ADVISORY_PROPERTIES))
                     item_schema["required"].extend(_ADVISORY_PROPERTIES)
                     item_schema["properties"]["evidence_request"]=_evidence_request_schema(
-                        evidence_provider is not None,allow_visual=allow_visual)
+                        evidence_provider is not None,allow_visual=allow_visual, assess_residual=caption_policy)
                 def source_only(seq):
                     excluded = {"machine_translation"}
                     if semantic.proposal_source_projection == "source_only":
@@ -1687,6 +1693,7 @@ def review_translated_utterances(
                         + (allocation_contrast.proposal_guidance(
                             accessibility=allocation_contrast.accessibility_enabled(cfg))
                            if not semantic.staged_selection else "")
+                        + (evidence_proportionality.CONTEXT_GUIDANCE if caption_policy else "")
                         + " Native boundaries are evidence, not punctuation. A connected_hypothesis "
                         "is optional joint MT; inspect separate source occurrences and preserve turns, "
                         "interruptions, vocatives and repetitions. Compose the complete clause before "
@@ -1732,8 +1739,8 @@ def review_translated_utterances(
                            "For none use empty reference_id and question, focus none, with reason. Do not investigate routine lexical corrections. "
                            if evidence_provider is not None else "Acquisition is disabled: return kind none with empty reference_id and question, focus none and reason. ")
                     )
-                if capability_guidance:
-                    messages[0]["content"] += capability_guidance
+                if caption_policy:
+                    messages[0]["content"] += evidence_proportionality.RISK_GUIDANCE
                 if batch_budgets:
                     messages[0]["content"]+=pressure_conditioning.GUIDANCE
                 if automatic_plan:

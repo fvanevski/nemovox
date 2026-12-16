@@ -101,6 +101,18 @@ def replay_comparisons(contract, checkpoint):
                     evidence_proportionality.validate_group(marker["target_ids"], record["entries"], enabled=True)
                     if item.get("supplementary_observation") != actual.get("translation_review_evidence"):
                         raise ValueError("Final caption reconsideration observation mismatch")
+                    # Bind the risk signal to the actual initial response, not a mutable
+                    # projected assessment or a model reason treated as authority.
+                    from nvidia_transcribe.translation_review import _native_proposals
+                    initial_request = record["requests"][proposal_ref]
+                    initial_payload = json.loads(initial_request["messages"][-1]["content"])
+                    targets = [{**target, "machine_translation": by_id[target["utterance_id"]]["machine_translated_text"]}
+                               for target in initial_payload["target_utterances"]]
+                    proposed = _native_proposals({"choices": initial_request["response"]}, targets,
+                                                 initial_payload.get("response_keys"))[uid]
+                    if (proposed.get("evidence_request") != item.get("evidence_request")
+                            or proposed["corrected_text"] != item["corrected_text"]):
+                        raise ValueError("Final caption reconsideration initial response mismatch")
                     caption_bound.add(uid)
                 if batch_key not in checked_automatic:
                     from nvidia_transcribe.adaptive_semantics import validate_record as validate_adaptive

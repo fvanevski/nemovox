@@ -3075,14 +3075,16 @@ def test_proportional_caption_empty_literal_atomic_replay(tmp_path, monkeypatch)
     rows = [row(0, "杯子。", "Cup.")]
     uid = rows[0]["id"]
     vision = FixtureVision({"observations": [], "visible_text": [],
-                            "caption_absent_frame_ids": ["frame-2"]})
+                            "caption_absent_frame_ids": ["frame-1", "frame-2", "frame-3",
+                                                         "frame-4", "frame-5", "frame-6"]})
     provider = visual_fixture(tmp_path, monkeypatch, rows, vision)
     def propose(t, p):
         assert "supplementary_observations" not in p
         return {"corrected_text": "The cup.",
                 "evidence_request": {"kind": "visual", "focus": "caption",
                     "question": CAPTION_QUESTION, "reference_id": uid,
-                    "reason": "Check lexical ambiguity."}}
+                    "reason": "Optional lexical precision only.",
+                    ep.RISK_FIELD: "none_identified"}}
     client = Model(propose)
     ckpt = tmp_path / "proportional.json"
     selected, report = run(rows, client, adaptive_semantics=True,
@@ -3132,4 +3134,29 @@ def test_proportional_caption_literal_protects_supplement(tmp_path, monkeypatch)
     assert any("supplementary_observations" in p for p in client.calls if "target_utterances" in p)
     assert report[ep.REPORT_KEY]["groups"] == []
     assert ep.ROW_KEY not in selected[0]
+    assert selected[0]["translation_review_supplement_request_sha256"]
+
+
+@pytest.mark.parametrize("risk", ["unresolved", None])
+def test_proportional_material_uncertainty_keeps_reconsideration(tmp_path, monkeypatch, risk):
+    from nvidia_transcribe import evidence_proportionality as ep
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    rows = [row(0, "杯子。", "Cup.")]
+    uid = rows[0]["id"]
+    vision = FixtureVision({"observations": [], "visible_text": [],
+                            "caption_absent_frame_ids": ["frame-1", "frame-2", "frame-3",
+                                                         "frame-4", "frame-5", "frame-6"]})
+    provider = visual_fixture(tmp_path, monkeypatch, rows, vision)
+    def propose(t, p):
+        if "supplementary_observations" in p:
+            return {"corrected_text": "The cup."}
+        nomination = {"kind": "visual", "focus": "caption", "question": CAPTION_QUESTION,
+                      "reference_id": uid, "reason": "Material reading remains uncertain."}
+        if risk is not None:
+            nomination[ep.RISK_FIELD] = risk
+        return {"corrected_text": "Cup.", "evidence_request": nomination}
+    client = Model(propose)
+    selected, report = run(rows, client, adaptive_semantics=True, evidence_provider=provider)
+    assert report["status"] == "completed"
+    assert report[ep.REPORT_KEY]["groups"] == []
     assert selected[0]["translation_review_supplement_request_sha256"]
