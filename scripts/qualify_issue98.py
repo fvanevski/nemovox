@@ -22,7 +22,7 @@ from nvidia_transcribe import adaptive_semantics as adaptive, connected_units
 from nvidia_transcribe import evidence_proportionality as ep
 from nvidia_transcribe.allocation_physics import physical_context_for
 from nvidia_transcribe.model_resources import load_model_resources
-from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes
+from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes, QUALITY_RETRY_TOKENS
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.refinement import load_glossary
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
@@ -256,7 +256,7 @@ def realized(case, directory, arm, registry, plan, ledger, control=None):
     resource = registry.resolve("translation_review", require_local_paths=True)
     visual = registry.resolve("visual_inspection", require_local_paths=True) if "visual_inspection" in registry.roles else resource
     acoustic = registry.resolve("asr", require_local_paths=True)
-    cfg = TranslationReviewConfig(profile="balanced", max_tokens=8192,
+    cfg = TranslationReviewConfig(profile="balanced", max_tokens=QUALITY_RETRY_TOKENS,
                                   batch_size=12, max_evidence_requests_per_batch=3)
     targets = set(case["target_ids"])
     rc = SubtitleConfig(**render_config)

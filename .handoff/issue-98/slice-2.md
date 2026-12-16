@@ -35,7 +35,8 @@ Check main against accepted baseline in protocol. No switch/reset of owner.
   "$PY" -m pytest -q tests/test_evidence_proportionality.py tests/test_recording_review.py
 Use actual trusted deterministic verification workflow exact staged SHA (backend
 and frontend jobs), not prior green or another head. Inspect run logs and test
-coverage. Central will dispatch if available. If no exact run exists and host
+coverage. Central attempted exact workflow dispatch; connected workflow-target allowlist
+rejected it before execution. If no exact run exists and host
 gh authenticated, do not dispatch duplicate; return missing CI, run local
 non-GPU suite using same PY and PYTHONPATH as admissible host evidence:
   "$PY" -m pytest -m "not gpu" -ra

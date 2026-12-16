@@ -126,7 +126,11 @@ acoustic truth or benefit. If no eligible nomination encountered, guidance
 remains unqualified empirically and must be retained or removed by Central
 before promotion according to evidence. No extra exploratory run.
 
-Limits fixed before execution: 40 physical native attempts, 8 visual native
+The bounded qualification generation cap is the existing QUALITY_RETRY_TOKENS
+(16384), identical across arms, rather than the historical 8192 + implicit
+retry envelope. This prevents hidden multiple physical attempts; it is not a
+change to deployed defaults. Limits fixed before execution: 40 physical native
+attempts, 8 visual native
 attempts, 900,000 known work tokens, 3,600 seconds campaign elapsed, 180-second
 native timeout. Conservative text wire bytes + 8,192 + output cap reservation;
 image reservation 262,144 known-work units; reserve before each physical
