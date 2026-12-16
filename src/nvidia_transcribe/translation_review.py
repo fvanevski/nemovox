@@ -16,6 +16,7 @@ from typing import Any
 
 import httpx
 
+from nvidia_transcribe import embedded_source
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaway_whitespace, ENDPOINT
 from nvidia_transcribe.refinement import GlossaryConfig
@@ -605,6 +606,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "use only literal text from an admissible caption actually cited for that row; otherwise empty. "
                 "Keep the canonical source immutable. Return discourse_terms and caption_evidence_ids "
                 "(empty if none); do NOT return an evidence_request. No further acquisition.")
+            if "advisory_embedded_text" in payload:
+                alternate[0]["content"] += embedded_source.GUIDANCE
             if json.loads(alternate[-1]["content"]).get("physical_display_budget"):
                 alternate[0]["content"]+=pressure_conditioning.GUIDANCE
             schema=deepcopy(wire["response_format"]["schema"])
@@ -1221,6 +1224,7 @@ def review_translated_utterances(
     physical_context: Any = None,
     qualify_pressure: bool = False,
     adaptive_semantics: bool = False,
+    embedded_source_receipt: dict | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
@@ -1305,6 +1309,23 @@ def review_translated_utterances(
         raise ValueError("Unexpected disabled physical display budget")
     budgets=physical_display_budgets or {}
     partitions = connected_units.groups(out) if native_review else []
+    embedded_route = None
+    embedded_groups = []
+    embedded_review = None
+    if embedded_source_receipt is not None:
+        body = embedded_source.validate_record(embedded_source_receipt)
+        embedded_route = body['route']
+        if semantic.active or adaptive_semantics or qualify_pressure:
+            raise ValueError('Embedded review does not admit advanced semantic processing')
+        if embedded_route == 'supplement':
+            if not native_review:
+                raise ValueError('Editorial supplement requires native review')
+            embedded_groups = embedded_source.groups(embedded_source_receipt, out, partitions)
+        elif embedded_route != 'subtitle' or any(connected_units.native(r) for r in out):
+            raise ValueError('Invalid embedded review source route')
+        embedded_review = {'route': embedded_route, 'receipt_sha256': embedded_source_receipt['sha256'],
+                           'eligible_groups': len(embedded_groups),
+                           'eligible_groups_sha256': embedded_source.digest(embedded_groups)}
     if native_review and any(0 < sum(all_ids[i] in selected for i in g) < len(g) for g in partitions):
         raise ValueError("Selective review must include the complete connected candidate")
     for i, u in enumerate(out):
@@ -1321,7 +1342,8 @@ def review_translated_utterances(
             if all_ids[i] in selected:
                 u["translation_review_status"] = "off"
         return [u if all_ids[i] in selected else {**utterances[i]} for i, u in enumerate(out)], {
-            "status": "disabled", "profile": "off", "reviewed": 0, "changed": 0}
+            "status": "disabled", "profile": "off", "reviewed": 0, "changed": 0,
+            **({"embedded_source_review": embedded_review} if embedded_review is not None else {})}
     gl = glossary or GlossaryConfig()
     recording_context = RecordingContext(out, cfg.context_mode, cfg.context_max_bytes) if native_review else None
     if type(cfg.max_evidence_requests_per_batch) is not int or not 0 <= cfg.max_evidence_requests_per_batch <= 12:
@@ -1363,6 +1385,8 @@ def review_translated_utterances(
                          if semantic.interpretation == "source" else None,
                      effective_adjudication=semantic.adjudication_controls().wire() | {"max_tokens": semantic.adjudication_controls().max_tokens}
                          if semantic.adjudication == "source_supported" else None)
+    if embedded_review is not None:
+        signature['embedded_source_review'] = embedded_review
     if native_review:
         signature.update(recording_context_sha256=recording_context.identity,
                          selected_occurrences_sha256=digest(sorted(selected)),
@@ -1488,6 +1512,7 @@ def review_translated_utterances(
             continue
         before = [_entry(out[i], i) for i in range(max(0, start - cfg.context_utterances_before), start)]
         targets = [_entry(out[i], i) for i in range(start, end)]
+        batch_editorial = embedded_source.for_owners(embedded_groups, [t['utterance_id'] for t in targets])
         after = [_entry(out[i], i) for i in range(end, min(n, end + cfg.context_utterances_after))]
         global_context = recording_context.for_targets(start, end) if native_review else None
         practical = (practical_context.plan(recording_context,start,end,
@@ -1577,6 +1602,7 @@ def review_translated_utterances(
                 **({"physical_display_budget":batch_budgets} if batch_budgets else {}),
                 **({"recording_context": global_context, "advisory_discourse_terms": terms,
                     "advisory_scene_observations":scenes,"caption_context":caption_context} if native_review else {}),
+                **({"advisory_embedded_text": batch_editorial} if embedded_route == "supplement" else {}),
                 "glossary_characters": list(gl.characters), "glossary_terms": list(gl.terms),
                 "series_notes": gl.notes,
                 "operator_translation_examples":list({ex["id"]:ex for i in range(start,end)
@@ -1726,6 +1752,9 @@ def review_translated_utterances(
                     messages[0]["content"]+=adaptive.CONTEXT_GUARD
                 direct_schema["properties"]["reviews"]["minItems"] = len(ids)
                 direct_schema["properties"]["reviews"]["maxItems"] = len(ids)
+                if embedded_route is not None:
+                    messages[0]["content"] += (embedded_source.GUIDANCE if embedded_route == "supplement"
+                                               else embedded_source.EDITORIAL_GUIDANCE)
                 wire = {"response_format": {"type": "json_schema", "schema": direct_schema},
                         **_proposal_controls(cfg).wire()}
                 advisories = {}
@@ -1946,6 +1975,7 @@ def review_translated_utterances(
                                          for cap in item["caption_observations_used"]],
                                      "reason":item["reason"]} for uid,item in entries.items()
                                      if item.get("caption_evidence_ids")]} if native_review else {}),
+                            **({"advisory_embedded_text": batch_editorial} if embedded_route == "supplement" else {}),
                              "source_language": source_language, "context_before": before,
                             "operator_translation_examples":payload["operator_translation_examples"],
                             **({k: payload[k] for k in ("glossary_characters", "glossary_terms", "series_notes")}
@@ -1997,6 +2027,9 @@ def review_translated_utterances(
                         )
                     elif semantic.meaning_policy == "meaning_contrast":
                         comparison_messages[0]["content"] += COMPARISON
+                    if embedded_route is not None:
+                        comparison_messages[0]["content"] += (embedded_source.GUIDANCE if embedded_route == "supplement"
+                                                             else embedded_source.EDITORIAL_GUIDANCE)
                     if native_review and semantic.comparison_context not in ("recording","practical"):
                         comparison_payload=json.loads(comparison_messages[-1]["content"])
                         if semantic.comparison_context == "source":
@@ -2442,6 +2475,7 @@ def review_translated_utterances(
                    "completed_with_deferred_evidence" if supplementary_proposal_errors else "completed"),
         "profile": cfg.profile, "style": cfg.style,
         "resource_fingerprint": cfg.resource_fingerprint,
+        **({"embedded_source_review": embedded_review} if embedded_review is not None else {}),
         **({"observed_review_runtime": observed_runtime} if observed_runtime is not None else {}),
         "reviewed": reviewed_count, "changed": changed_count,
         "rejected_polarity": rejected_polarity,
