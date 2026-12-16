@@ -16,6 +16,7 @@ import math
 import os
 from pathlib import Path
 import time
+import sys
 import tarfile
 from pathlib import PurePosixPath
 from unittest.mock import patch
@@ -98,7 +99,8 @@ def prior_evidence(path):
         saved = supp["uncached_prompt_tokens"]+supp["output_tokens"]
         require(saved == 21399, "Prior supplement cost mismatch")
         result = {"archive_sha256": PRIOR_ARCHIVE, "plan_sha256": PRIOR_PLAN,
-                  "producing_commit": PRIOR_COMMIT, "accepted_exposed_pair":
+                  "producing_commit": PRIOR_COMMIT, "runtime_identity": old_plan["runtime"]["identity"],
+                  "registry_sha256": old_plan["registry_sha256"], "accepted_exposed_pair":
                   {"A_work": old["known_work_tokens"], "B_work": old["known_work_tokens"]-saved,
                    "avoided_supplements": 1, "quality": "adequate_source_relative_central_adjudicated"},
                   "attempts_reserved": old["attempts_reserved"], "visual_reserved": old["visual_reserved"],
@@ -193,6 +195,8 @@ def prepare(args):
     resource = load_model_resources(args.registry).resolve("translation_review", require_local_paths=True)
     runtime = observe_runtime(resource, root / "runtime-observation.json")
     require(sha_file(args.registry) == registry_sha, "Registry changed during admission")
+    require(registry_sha == prior["registry_sha256"] and runtime["identity"] == prior["runtime_identity"],
+            "Continuation requires same admitted registry/runtime to pool prior pair")
     plan = {"schema": SCHEMA, "source_commit": args.commit, "limits": LIMITS,
             "registry_sha256": registry_sha, "spec_sha256": args.spec_sha256,
             "b12_sha256": B12, "runtime": runtime, "cases": cases, "prior": prior}
@@ -424,7 +428,7 @@ def realized(case, directory, arm, registry, plan, ledger, control=None):
                     "observations": provider.actual}
     finally:
         write_new(directory / "lifecycle.json", lifecycle_projection(life.selected_stages))
-        if bounded and any(not r["reused"] for r in bounded.records):
+        if bounded and any(not r["reused"] for r in bounded.records) and sys.exc_info()[0] is None:
             require(life.selected_stages and all(s.get("gpu_restored") is True
                     and s.get("stage_completed") is True for s in life.selected_stages),
                     "Owned resource release unproved")
@@ -465,7 +469,7 @@ def reasoning_only(directory, control, case, registry, plan, ledger):
             return {"status": "settled_proposal_only", "proposals": proposed}
     finally:
         write_new(directory / "lifecycle.json", lifecycle_projection(life.selected_stages))
-        if bounded and bounded.records:
+        if bounded and bounded.records and sys.exc_info()[0] is None:
             require(life.selected_stages and all(s.get("gpu_restored") is True
                     and s.get("stage_completed") is True for s in life.selected_stages), "Reasoning resource release")
 
@@ -479,12 +483,52 @@ def work(records):
     return {"attempts": len(identities), "known_work_tokens": sum(identities.values())}
 
 
+def execute_cases(root, plan, registry, ledger, summaries):
+    pending_reasoning = []
+    for i, case in enumerate(plan["cases"], 1):
+        directory = private_dir(root / f"case-{i:02d}")
+        item = {"case": i, "exposure": case["exposure"], "stratum": case["stratum"], "state": "A_pending"}
+        summaries.append(item)
+        control = realized(case, private_dir(directory / "A"), "A", registry, plan, ledger)
+        item.update(A=work(control["records"]), state="B_pending")
+        write_new(directory / "A-summary.json", item)
+        candidate = realized(case, private_dir(directory / "B"), "B", registry, plan, ledger, control)
+        markers = candidate["report"][ep.REPORT_KEY]["groups"]
+        a = work(control["records"])
+        # B reuses the actual A visual receipts; count A physical visual
+        # terminals once in B's counterfactual cost, not as new execution.
+        b = work(candidate["records"]+[r for r in control["records"] if r["stage"]=="visual"])
+        item.update({"A": a, "B": b, "gate_activated": bool(markers),
+                "A_supplement_calls": sum(r["stage"]=="supplement" for r in control["records"]),
+                "B_supplement_calls": sum(r["stage"]=="supplement" for r in candidate["records"]),
+                "state": "D_pending", "C_status": "pending" if markers else "not_applicable"})
+        write_new(directory / "AB-summary.json", item)
+        if markers:
+            pending_reasoning.append((directory, control, case, item))
+        # Independent nomination and end-to-end integrated signal. No
+        # matched-causal interpretation of this separately generated arm.
+        if case["exposure"] == "novel_screened":
+            integrated = realized(case, private_dir(directory / "D"), "D", registry, plan, ledger)
+            item["D"] = work(integrated["records"])
+            item["D_gate_activated"] = bool(integrated["report"][ep.REPORT_KEY]["groups"])
+        item["state"] = "AB_D_completed"
+        write_new(directory / "ABD-summary.json", item)
+    # Primary results are durable before the secondary diagnostic.
+    for directory, control, case, item in pending_reasoning:
+        item["C_status"] = "started"
+        reason = reasoning_only(private_dir(directory / "C"), control, case, registry, plan, ledger)
+        write_new(directory / "reasoning-only.json", reason)
+        item["C_status"] = reason["status"]
+        write_new(directory / "summary.json", item)
+
+
 def run(args):
     require(args.confirm_live, "Explicit B3 execution authorization required")
     source(args.root, args.commit)
     plan = stable_read(args.plan, args.plan_sha256)
     prior = prior_evidence(args.prior_b3)
-    require(plan.get("prior") == prior, "Continuation prior mismatch")
+    require(plan.get("prior") == prior and plan["registry_sha256"] == prior["registry_sha256"]
+            and plan["runtime"]["identity"] == prior["runtime_identity"], "Continuation prior mismatch")
     validate_cases(plan["cases"], prior)
     for case in plan["cases"]:
         require(sha_file(case["source_first_key"]) == case["source_first_key_sha256"], "Source-first key changed")
@@ -496,43 +540,8 @@ def run(args):
     root = safe_root(args.output)
     ledger = Ledger(prior)
     summaries = []
-    pending_reasoning = []
     try:
-        for i, case in enumerate(plan["cases"], 1):
-            directory = private_dir(root / f"case-{i:02d}")
-            item = {"case": i, "exposure": case["exposure"], "stratum": case["stratum"], "state": "A_pending"}
-            summaries.append(item)
-            control = realized(case, private_dir(directory / "A"), "A", registry, plan, ledger)
-            item.update(A=work(control["records"]), state="B_pending")
-            write_new(directory / "A-summary.json", item)
-            candidate = realized(case, private_dir(directory / "B"), "B", registry, plan, ledger, control)
-            markers = candidate["report"][ep.REPORT_KEY]["groups"]
-            a = work(control["records"])
-            # B reuses the actual A visual receipts; count A physical visual
-            # terminals once in B's counterfactual cost, not as new execution.
-            b = work(candidate["records"]+[r for r in control["records"] if r["stage"]=="visual"])
-            item.update({"A": a, "B": b, "gate_activated": bool(markers),
-                    "A_supplement_calls": sum(r["stage"]=="supplement" for r in control["records"]),
-                    "B_supplement_calls": sum(r["stage"]=="supplement" for r in candidate["records"]),
-                    "state": "D_pending", "C_status": "pending" if markers else "not_applicable"})
-            write_new(directory / "AB-summary.json", item)
-            if markers:
-                pending_reasoning.append((directory, control, case, item))
-            # Independent nomination and end-to-end integrated signal. No
-            # matched-causal interpretation of this separately generated arm.
-            if case["exposure"] == "novel_screened":
-                integrated = realized(case, private_dir(directory / "D"), "D", registry, plan, ledger)
-                item["D"] = work(integrated["records"])
-                item["D_gate_activated"] = bool(integrated["report"][ep.REPORT_KEY]["groups"])
-            item["state"] = "AB_D_completed"
-            write_new(directory / "ABD-summary.json", item)
-        # Primary results are durable before the secondary diagnostic.
-        for directory, control, case, item in pending_reasoning:
-            item["C_status"] = "started"
-            reason = reasoning_only(private_dir(directory / "C"), control, case, registry, plan, ledger)
-            write_new(directory / "reasoning-only.json", reason)
-            item["C_status"] = reason["status"]
-            write_new(directory / "summary.json", item)
+        execute_cases(root, plan, registry, ledger, summaries)
     except BaseException as exc:
         ledger.stopped = True
         for item in summaries:

@@ -62,3 +62,36 @@ def test_continuation_requires_novel_distinct_families_and_strata():
             validate_cases([bad], prior())
     with pytest.raises(ValueError):
         validate_cases([a,{**b,"stratum":"caption_empty"}], prior())
+
+
+def test_primary_results_persist_before_reasoning_failure(tmp_path, monkeypatch):
+    from scripts import qualify_issue98 as q
+    from scripts.reference_qc import read
+    root = tmp_path / "campaign"
+    root.mkdir(mode=0o700)
+    calls = []
+    def realize(case, directory, arm, registry, plan, ledger, control=None):
+        calls.append((case["stratum"], arm))
+        rec = {"stage":"supplement", "receipt":{"session_id":"s",
+               "native_request_id":1, "uncached_prompt_tokens":10, "output_tokens":5}}
+        return {"records":[rec] if arm=="A" else [],
+                "report":{q.ep.REPORT_KEY:{"groups":[{}] if case["stratum"]=="caption_empty" and arm=="B" else []}}}
+    def fail(*args):
+        calls.append(("caption_empty","C"))
+        raise RuntimeError("diagnostic failed")
+    monkeypatch.setattr(q, "realized", realize)
+    monkeypatch.setattr(q, "reasoning_only", fail)
+    cases = [{"exposure":"novel_screened","stratum":kind}
+             for kind in ("caption_empty","caption_positive")]
+    summaries = []
+    with pytest.raises(RuntimeError, match="diagnostic failed"):
+        q.execute_cases(root, {"cases":cases}, None, Ledger(prior()), summaries)
+    assert calls == [("caption_empty","A"),("caption_empty","B"),("caption_empty","D"),
+                     ("caption_positive","A"),("caption_positive","B"),("caption_positive","D"),
+                     ("caption_empty","C")]
+    assert len(summaries)==2
+    for i in (1,2):
+        case_dir=root/f"case-{i:02d}"
+        assert read(case_dir/"AB-summary.json")["state"]=="D_pending"
+        assert read(case_dir/"ABD-summary.json")["state"]=="AB_D_completed"
+    assert summaries[0]["C_status"]=="started"
