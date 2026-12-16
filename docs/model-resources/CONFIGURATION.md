@@ -126,3 +126,18 @@ This profile is not a per-request fallback. Its actual TOML bytes participate
 in the runtime identity, so incompatible review evidence is not silently
 reused. Endpoint, model pack, vision, ownership, authentication and admission
 requirements are unchanged.
+
+
+### Explicit embedded editorial source routes
+
+The default audio-first route retains the admitted MOSS acquisition and source
+recovery resources. The experimental `supplement` route adds a selected
+same-language text track to review as bounded editorial evidence, without
+changing native recording authority or the specialist MT resource binding.
+The explicit `subtitle` route translates selected editorial cues using the
+existing specialist MT/review resources; it does not resolve or acquire ASR
+or acoustic source-recovery workers. No alternate model, download, or fallback
+is implied. Review may be disabled for subtitle-led translation; supplemental
+review requires it. Advanced native semantic controls are not admitted for the
+initial embedded operating class. See the root README for exact stream
+selection, source-admission restrictions and qualification limits.

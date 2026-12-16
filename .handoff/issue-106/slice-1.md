@@ -16,7 +16,7 @@ H0 editorial condensation/offset/edition/language/forced/SDH/signs may outweigh 
 LOCAL_AGENT_PRIMARY=build; LOCAL_AGENT_HARNESS=codex (Antigravity interchangeable); SEMANTIC_REMEDIATION=forbidden; MECHANICAL_REMEDIATION=allowed for purely mechanical defects in the two staged code/test files only (no weakened expectations); SOURCE_REMOTE_UPDATE=allowed solely for that mechanical lane; EVIDENCE_REMOTE_UPDATE=allowed; EVIDENCE_ROOT=.handoff/issue-106/evidence/b1; EVIDENCE_PACKET_REQUIRED=yes. Delivery by operator authorizes all declared preparation/execution and bounded mutations; no repeated confirmation. No new application model calls, media download, service/GPU changes, source-contract/consumer work, PR, deployment, merge or closure. Fix ordinary shell/path/permission errors, continue independent tasks; escalate semantic or source-authority conflicts, unsafe/private operations. No force/reset/rebase, no alteration of owner checkout or originals. Native Git/raw evidence; current RTK passthrough only when required. No speculative tool exploration for known paths. No fresh operational-schema admission asserted.
 
 T1 — prepare exact candidate from owner /workspace/nvidia-transcribe. In owner cwd verify git remote get-url origin, git status --short, git fetch --no-tags origin refs/heads/issue/106; require git rev-parse FETCH_HEAD equals STAGED_SHA from kickoff, git rev-parse "$STAGED_SHA^{tree}" and git rev-parse "$STAGED_SHA:.handoff/issue-106/slice-1.md" match supplied tree/blob; git ls-remote --exit-code origin refs/heads/main refs/heads/issue/106 must match planning main and candidate. STALE if moved. Read instruction fully and AGENTS.md. In Bash:
-    
+
     umask 077
     SCRATCH_ROOT=$(mktemp -d /workspace/nemovox-106-b1.XXXXXXXX)
     mkdir "$SCRATCH_ROOT/evidence"
@@ -26,7 +26,7 @@ T1 — prepare exact candidate from owner /workspace/nvidia-transcribe. In owner
     test -x "$PY" || PY=/workspace/nvidia-transcribe/.venv/bin/python
 
 Use fresh root only, no deletion. Bind variables in each fresh shell or persistent session; no .env required. In candidate cwd:
-    
+
     git rev-parse HEAD
     git status --short
     ffprobe -version
@@ -43,7 +43,7 @@ Literal metadata command (private output; validate actual paths first):
     ffprobe -v error -protocol_whitelist file,pipe -format_whitelist matroska,webm -show_entries 'stream=index,codec_type,codec_name,time_base,start_pts,duration_ts:stream_tags=language,title:stream_disposition:format=format_name,start_time,duration' -of json "$MEDIA"
 
 Prefer core _probe for bounded read; raw stdout stays private. For each explicit frozen media/stream pair, candidate cwd, bind MEDIA, MEDIA_SHA, AUDIO_ORDINAL, SUBTITLE_INDEX, LANG, PRIVATE_OUTPUT (fresh absolute path in scratch) in environment; use:
-    
+
     MEDIA="$MEDIA" MEDIA_SHA="$MEDIA_SHA" AUDIO_ORDINAL="$AUDIO_ORDINAL" SUBTITLE_INDEX="$SUBTITLE_INDEX" LANG_CODE="$LANG" PRIVATE_OUTPUT="$PRIVATE_OUTPUT" PYTHONPATH=src:. PYTHONDONTWRITEBYTECODE=1 "$PY" - <<'PY'
     import json, os
     from nvidia_transcribe.embedded_text import observe
