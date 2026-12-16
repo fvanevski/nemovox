@@ -1,0 +1,72 @@
+{
+  "schema": "nemovox-issue-106-b1-manifest/v1",
+  "issue": 106,
+  "parent_gate": 104,
+  "slice": "B1",
+  "tested_source_sha": "aeaa4ac2cc909097b07028def72a3af3d068187c",
+  "tested_source_tree": "470a2099b443eca8bb4acbb5f12959c21f4cbe6f",
+  "planning_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+  "producer": {
+    "local_agent_primary": "build",
+    "local_agent_harness": "antigravity",
+    "model_display_name": "Gemini 4 Neon (Medium)"
+  },
+  "excludes_self": true,
+  "privacy": "public_sanitized_no_literal_dialogue_no_paths_no_media_names_no_secrets_no_reversible_payloads",
+  "private_archive_required": false,
+  "missing_items": [],
+  "criteria": {
+    "T1_candidate_and_focused_tests": {
+      "artifact": "admission.json",
+      "bytes": 2759,
+      "sha256": "70faed6e74a9c0e750dddb234dfb052694b701f676b097580baf0ee5b64fa2c5",
+      "status": "PASS"
+    },
+    "T2_real_retained_media_observation": {
+      "artifact": "observations.json",
+      "bytes": 17169,
+      "sha256": "9ed8e8f26faf978b7fe0092c8b1333f32364c1df813f559d1a2c376b22176a7d",
+      "status": "PASS"
+    },
+    "T3_prospective_evidence_matrix": {
+      "artifact": "authority-and-controls.json",
+      "bytes": 7585,
+      "sha256": "c9937dd6b1bc281af7234490b0f30f799ec0a06a7078f867e40577d52beb1205",
+      "status": "PASS"
+    },
+    "T3_preservation_proof": {
+      "artifact": "preservation.json",
+      "bytes": 3186,
+      "sha256": "0aaee199886d8eaaf826530a3f9f6063933fecc1f3ed4fbf04d226cb89e373ec",
+      "status": "PASS"
+    },
+    "GHDEV10_command_shape_friction": {
+      "artifact": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b",
+      "status": "PASS"
+    }
+  },
+  "files": {
+    "admission.json": {
+      "bytes": 2759,
+      "sha256": "70faed6e74a9c0e750dddb234dfb052694b701f676b097580baf0ee5b64fa2c5"
+    },
+    "observations.json": {
+      "bytes": 17169,
+      "sha256": "9ed8e8f26faf978b7fe0092c8b1333f32364c1df813f559d1a2c376b22176a7d"
+    },
+    "authority-and-controls.json": {
+      "bytes": 7585,
+      "sha256": "c9937dd6b1bc281af7234490b0f30f799ec0a06a7078f867e40577d52beb1205"
+    },
+    "preservation.json": {
+      "bytes": 3186,
+      "sha256": "0aaee199886d8eaaf826530a3f9f6063933fecc1f3ed4fbf04d226cb89e373ec"
+    },
+    "friction.yaml": {
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  }
+}

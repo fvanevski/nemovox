@@ -1,0 +1,75 @@
+{
+  "schema": "nemovox-issue-106-b1-admission/v1",
+  "issue": 106,
+  "parent_gate": 104,
+  "slice": "B1",
+  "status": "PASS",
+  "harness": {
+    "local_agent_primary": "build",
+    "local_agent_harness": "antigravity",
+    "model_display_name": "Gemini 4 Neon (Medium)"
+  },
+  "source_identity": {
+    "repo_id": "fvanevski/nemovox",
+    "branch": "issue/106",
+    "planning_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "planning_main_tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "observed_remote_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "staged_sha": "aeaa4ac2cc909097b07028def72a3af3d068187c",
+    "observed_candidate_head": "aeaa4ac2cc909097b07028def72a3af3d068187c",
+    "staged_tree": "470a2099b443eca8bb4acbb5f12959c21f4cbe6f",
+    "observed_candidate_tree": "470a2099b443eca8bb4acbb5f12959c21f4cbe6f",
+    "instruction_path": ".handoff/issue-106/slice-1.md",
+    "instruction_blob_expected": "98e9d80f0bcf1d12b5f737d557da675d52cb6836",
+    "instruction_blob_observed": "98e9d80f0bcf1d12b5f737d557da675d52cb6836",
+    "embedded_text_py_blob": "a714a940629aec09b42b8dbbc7676c10d29a68d4",
+    "test_embedded_text_py_blob": "907e74ebf61d151d5063d5245382b28ee97507c5",
+    "mechanical_remediation_applied": false,
+    "source_deviations": []
+  },
+  "host_runtime": {
+    "python_version": "Python 3.13.15",
+    "ffprobe_version": "ffprobe version N-130072-g9a7b36b8b8 Copyright (c) 2007-2026 the FFmpeg developers",
+    "ffmpeg_version": "ffmpeg version N-130072-g9a7b36b8b8 Copyright (c) 2000-2026 the FFmpeg developers",
+    "isolated_worktree_used": true,
+    "private_scratch_umask": "077"
+  },
+  "t1_commands": {
+    "git_rev_parse_head": {
+      "exit_code": 0,
+      "matched_staged_sha": true
+    },
+    "git_status_short": {
+      "exit_code": 0,
+      "clean_worktree": true
+    },
+    "ffprobe_version": {
+      "exit_code": 0
+    },
+    "ffmpeg_version": {
+      "exit_code": 0
+    },
+    "import_isolation_assertion": {
+      "exit_code": 0
+    },
+    "pytest_focused_embedded_text": {
+      "exit_code": 0,
+      "summary": "3 passed in 1.16s",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "codecs_covered_by_fixtures": [
+        "ass",
+        "subrip"
+      ]
+    }
+  },
+  "carryover_references": {
+    "issue_105_disposition": "https://github.com/fvanevski/nemovox/issues/105#issuecomment-7787504962",
+    "issue_105_a1_status": "accepted_scoped_a2_a4_deferred",
+    "primary_job_id": "ec4e1a33843c40319d6f36a44d5826d0",
+    "primary_translated_contract_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+    "prior_audit_archive_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+    "prior_audit_archive_bytes": 846304
+  }
+}

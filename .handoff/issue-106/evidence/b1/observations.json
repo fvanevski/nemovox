@@ -1,0 +1,446 @@
+{
+  "schema": "nemovox-issue-106-b1-observations/v1",
+  "issue": 106,
+  "slice": "B1",
+  "status": "PASS",
+  "exposed_primary_correlation_group": {
+    "anon_family_id": "retained-family-03",
+    "job_id": "ec4e1a33843c40319d6f36a44d5826d0",
+    "media_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+    "media_bytes": 903812170,
+    "independence_class": "exposed_diagnostic_only_single_correlation_group",
+    "literal_metadata_probe_exit_code": 0,
+    "determinism_repeat_exact_equal_s2": true,
+    "tracks": [
+      {
+        "anon_track_id": "exposed-primary-ass-s2",
+        "schema": "nemovox-embedded-text-observation/v1",
+        "media_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+        "source_language": "zh",
+        "source_kind": "embedded_editorial_text",
+        "admission": "observation_only",
+        "audio_language_status": "metadata_match",
+        "stream_selection": {
+          "selected_audio_ordinal": 0,
+          "selected_audio_global_index": 1,
+          "selected_audio_codec": "aac",
+          "selected_audio_language_tag": "chi",
+          "selected_audio_start_pts": 0,
+          "selected_audio_time_base": "1/1000",
+          "selected_subtitle_global_index": 2,
+          "subtitle_codec": "ass",
+          "subtitle_language_tag": "chi",
+          "subtitle_title_category": "simplified_chinese_label",
+          "subtitle_disposition_active": [
+            "default"
+          ],
+          "subtitle_time_base": "1/1000",
+          "subtitle_start_pts": 0,
+          "subtitle_duration_ts": 1361440
+        },
+        "container": {
+          "format_name": "matroska,webm",
+          "start_time": "0.000000",
+          "duration": "1361.440000"
+        },
+        "authority": {
+          "lexical": "written_observation_only",
+          "temporal": "container_packet_pts_unaligned",
+          "speaker": "unknown",
+          "coverage": "unknown",
+          "edition": "unverified"
+        },
+        "track_role": "unknown",
+        "commitments": {
+          "codec_private_sha256": "b9170495c3150348b92b1a54c3e6252dd10d8a1a2a1627cd5648b4153adc22c4",
+          "codec_private_bytes": 802,
+          "packet_list_sha256": "4e1a3b572cf60e5d7538ccf216295ea4e7dc363455bab5295699280e17e231d3",
+          "normalized_text_list_sha256": "20fb0f4000c5e18069feed99770c2c30b2c50c3024997d2318793eac03d4a2a6"
+        },
+        "packet_population": {
+          "packet_count": 211,
+          "total_packet_bytes": 11045,
+          "min_packet_bytes": 31,
+          "max_packet_bytes": 82,
+          "min_pts": 11280,
+          "max_pts": 1257400,
+          "min_start_s": 11.28,
+          "max_end_s": 1259.66,
+          "union_duration_s": 384.06,
+          "overlap_pairs": 0,
+          "duplicate_pts_duration_count": 0,
+          "duplicate_packet_sha256_count": 0,
+          "non_monotonic_pts_count": 0
+        },
+        "normalization": {
+          "status_counts": {
+            "literal_projection": 12,
+            "unsupported_markup": 199
+          },
+          "role_hint_counts": {},
+          "cues_with_role_hints": 0,
+          "unsupported_ass_tag_token_counts": {
+            "c": 398
+          }
+        },
+        "ass_structure": {
+          "style_counts": {
+            "BLCS": 211
+          },
+          "layer_counts": {
+            "0": 211
+          },
+          "names_nonempty": 0,
+          "effects_nonempty": 0
+        },
+        "cost": {
+          "elapsed_s": 1.606,
+          "inference_calls": 0,
+          "network_calls": 0
+        }
+      },
+      {
+        "anon_track_id": "exposed-primary-ass-s3",
+        "schema": "nemovox-embedded-text-observation/v1",
+        "media_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+        "source_language": "zh",
+        "source_kind": "embedded_editorial_text",
+        "admission": "observation_only",
+        "audio_language_status": "metadata_match",
+        "stream_selection": {
+          "selected_audio_ordinal": 0,
+          "selected_audio_global_index": 1,
+          "selected_audio_codec": "aac",
+          "selected_audio_language_tag": "chi",
+          "selected_audio_start_pts": 0,
+          "selected_audio_time_base": "1/1000",
+          "selected_subtitle_global_index": 3,
+          "subtitle_codec": "ass",
+          "subtitle_language_tag": "chi",
+          "subtitle_title_category": "traditional_chinese_label",
+          "subtitle_disposition_active": [],
+          "subtitle_time_base": "1/1000",
+          "subtitle_start_pts": 0,
+          "subtitle_duration_ts": 1361440
+        },
+        "container": {
+          "format_name": "matroska,webm",
+          "start_time": "0.000000",
+          "duration": "1361.440000"
+        },
+        "authority": {
+          "lexical": "written_observation_only",
+          "temporal": "container_packet_pts_unaligned",
+          "speaker": "unknown",
+          "coverage": "unknown",
+          "edition": "unverified"
+        },
+        "track_role": "unknown",
+        "commitments": {
+          "codec_private_sha256": "7b4349bea10676a31f2ae71a5ce4df8600e2d4ef555d974914363bc5e44b1e11",
+          "codec_private_bytes": 736,
+          "packet_list_sha256": "502066af2867cbfcf597d9b26216ca009acb0cbbc624a31881c64268ba842622",
+          "normalized_text_list_sha256": "323bbaa48303f65826b9ebabb9162caf30890afd1448851306787c9c3eaf2fdb"
+        },
+        "packet_population": {
+          "packet_count": 211,
+          "total_packet_bytes": 11045,
+          "min_packet_bytes": 31,
+          "max_packet_bytes": 82,
+          "min_pts": 11280,
+          "max_pts": 1257400,
+          "min_start_s": 11.28,
+          "max_end_s": 1259.66,
+          "union_duration_s": 384.06,
+          "overlap_pairs": 0,
+          "duplicate_pts_duration_count": 0,
+          "duplicate_packet_sha256_count": 0,
+          "non_monotonic_pts_count": 0
+        },
+        "normalization": {
+          "status_counts": {
+            "literal_projection": 12,
+            "unsupported_markup": 199
+          },
+          "role_hint_counts": {},
+          "cues_with_role_hints": 0,
+          "unsupported_ass_tag_token_counts": {
+            "c": 398
+          }
+        },
+        "ass_structure": {
+          "style_counts": {
+            "BLCS": 211
+          },
+          "layer_counts": {
+            "0": 211
+          },
+          "names_nonempty": 0,
+          "effects_nonempty": 0
+        },
+        "cost": {
+          "elapsed_s": 1.344,
+          "inference_calls": 0,
+          "network_calls": 0
+        }
+      }
+    ],
+    "pairwise_s2_vs_s3": {
+      "packet_count_a": 211,
+      "packet_count_b": 211,
+      "same_packet_count": true,
+      "exact_pts_and_duration_matches": 211,
+      "exact_normalized_text_matches": 0,
+      "exact_raw_text_matches": 55,
+      "exact_packet_sha256_matches": 55,
+      "max_start_delta_s": 0.0,
+      "max_end_delta_s": 0.0
+    },
+    "comparison_to_prior_audit": {
+      "prior_audit_remuxed_event_count_each": 211,
+      "native_packet_count_each": 211,
+      "prior_audit_timing_range_s": [
+        11.28,
+        1259.66
+      ],
+      "native_timing_range_s": [
+        11.28,
+        1259.66
+      ],
+      "prior_audit_union_s": 384.06,
+      "native_union_s": 384.06,
+      "prior_audit_extradata_bytes": {
+        "s2": 802,
+        "s3": 736
+      },
+      "native_codec_private_bytes": {
+        "s2": 802,
+        "s3": 736
+      },
+      "prior_audit_number_of_bytes_each": 11045,
+      "native_total_packet_bytes_each": 11045,
+      "remux_vs_native_difference_explanation": "Packet count, byte total, codec-private byte size, and timing geometry match the prior audit 1:1 (211 packets, 11045 bytes, [11.28s, 1259.66s], union 384.06s). Unlike the prior audit's ffmpeg ASS-to-SRT remux which stripped inline ASS color overrides, native packet observation preserves lossless UTF-8 packets and conservatively classifies 199/211 cues per track as unsupported_markup (normalized_text=null) solely due to inline ASS color tags (\\c, 398 tag blocks per track), admitting 12/211 untagged cues as literal_projection. Prior simplified/traditional equivalence is historical evidence, not independent truth or new script conversion."
+    }
+  },
+  "additional_retained_media_from_105_inventory": {
+    "selection_rule": "first_lexicographically_stable_media_hash_per_additional_supported_codec_or_negative_class_max_3",
+    "media_count": 3,
+    "positive_supported_codec_class": {
+      "anon_family_id": "retained-family-29",
+      "media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+      "class_label": "matroska_subrip_explicit_zh_match",
+      "correlation_group_note": "Two chi subrip streams in same container form one correlation group, not independent replicates.",
+      "tracks": [
+        {
+          "anon_track_id": "retained-f29-subrip-s4",
+          "schema": "nemovox-embedded-text-observation/v1",
+          "media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+          "source_language": "zh",
+          "source_kind": "embedded_editorial_text",
+          "admission": "observation_only",
+          "audio_language_status": "metadata_match",
+          "stream_selection": {
+            "selected_audio_ordinal": 0,
+            "selected_audio_global_index": 1,
+            "selected_audio_codec": "aac",
+            "selected_audio_language_tag": "chi",
+            "selected_audio_start_pts": 0,
+            "selected_audio_time_base": "1/1000",
+            "selected_subtitle_global_index": 4,
+            "subtitle_codec": "subrip",
+            "subtitle_language_tag": "chi",
+            "subtitle_title_category": "chinese_script_variant_a",
+            "subtitle_disposition_active": [],
+            "subtitle_time_base": "1/1000",
+            "subtitle_start_pts": 0,
+            "subtitle_duration_ts": 1609692
+          },
+          "container": {
+            "format_name": "matroska,webm",
+            "start_time": "0.000000",
+            "duration": "1609.692000"
+          },
+          "authority": {
+            "lexical": "written_observation_only",
+            "temporal": "container_packet_pts_unaligned",
+            "speaker": "unknown",
+            "coverage": "unknown",
+            "edition": "unverified"
+          },
+          "track_role": "unknown",
+          "commitments": {
+            "codec_private_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "codec_private_bytes": 0,
+            "packet_list_sha256": "4bf98b0c5694d65e730dc32dbc55cafeff68f7ac395e529b106e3148e6a2e8d7",
+            "normalized_text_list_sha256": "40e7c35fd08a76aaa2d76fad0cf2a1920e6285950e000a7bc623f22193ce7bda"
+          },
+          "packet_population": {
+            "packet_count": 322,
+            "total_packet_bytes": 5724,
+            "min_packet_bytes": 3,
+            "max_packet_bytes": 54,
+            "min_pts": 38666,
+            "max_pts": 1483833,
+            "min_start_s": 38.666,
+            "max_end_s": 1485.666,
+            "union_duration_s": 567.003,
+            "overlap_pairs": 0,
+            "duplicate_pts_duration_count": 0,
+            "duplicate_packet_sha256_count": 17,
+            "non_monotonic_pts_count": 0
+          },
+          "normalization": {
+            "status_counts": {
+              "literal_projection": 322
+            },
+            "role_hint_counts": {},
+            "cues_with_role_hints": 0,
+            "unsupported_ass_tag_token_counts": {}
+          },
+          "ass_structure": null,
+          "cost": {
+            "elapsed_s": 1.216,
+            "inference_calls": 0,
+            "network_calls": 0
+          }
+        },
+        {
+          "anon_track_id": "retained-f29-subrip-s5",
+          "schema": "nemovox-embedded-text-observation/v1",
+          "media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+          "source_language": "zh",
+          "source_kind": "embedded_editorial_text",
+          "admission": "observation_only",
+          "audio_language_status": "metadata_match",
+          "stream_selection": {
+            "selected_audio_ordinal": 0,
+            "selected_audio_global_index": 1,
+            "selected_audio_codec": "aac",
+            "selected_audio_language_tag": "chi",
+            "selected_audio_start_pts": 0,
+            "selected_audio_time_base": "1/1000",
+            "selected_subtitle_global_index": 5,
+            "subtitle_codec": "subrip",
+            "subtitle_language_tag": "chi",
+            "subtitle_title_category": "chinese_script_variant_b",
+            "subtitle_disposition_active": [],
+            "subtitle_time_base": "1/1000",
+            "subtitle_start_pts": 0,
+            "subtitle_duration_ts": 1609692
+          },
+          "container": {
+            "format_name": "matroska,webm",
+            "start_time": "0.000000",
+            "duration": "1609.692000"
+          },
+          "authority": {
+            "lexical": "written_observation_only",
+            "temporal": "container_packet_pts_unaligned",
+            "speaker": "unknown",
+            "coverage": "unknown",
+            "edition": "unverified"
+          },
+          "track_role": "unknown",
+          "commitments": {
+            "codec_private_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "codec_private_bytes": 0,
+            "packet_list_sha256": "5aaf0a6f5dbacc5159b878a6bb11c203e8ad909efe911d14b2eb6626a4c159eb",
+            "normalized_text_list_sha256": "432722fcb76f469f904987b1163ad7aad2e0074795611d9149517d5acb80da5e"
+          },
+          "packet_population": {
+            "packet_count": 322,
+            "total_packet_bytes": 5724,
+            "min_packet_bytes": 3,
+            "max_packet_bytes": 54,
+            "min_pts": 38666,
+            "max_pts": 1483833,
+            "min_start_s": 38.666,
+            "max_end_s": 1485.666,
+            "union_duration_s": 567.003,
+            "overlap_pairs": 0,
+            "duplicate_pts_duration_count": 0,
+            "duplicate_packet_sha256_count": 17,
+            "non_monotonic_pts_count": 0
+          },
+          "normalization": {
+            "status_counts": {
+              "literal_projection": 322
+            },
+            "role_hint_counts": {},
+            "cues_with_role_hints": 0,
+            "unsupported_ass_tag_token_counts": {}
+          },
+          "ass_structure": null,
+          "cost": {
+            "elapsed_s": 1.038,
+            "inference_calls": 0,
+            "network_calls": 0
+          }
+        }
+      ],
+      "pairwise_s4_vs_s5": {
+        "packet_count_a": 322,
+        "packet_count_b": 322,
+        "same_packet_count": true,
+        "exact_pts_and_duration_matches": 322,
+        "exact_normalized_text_matches": 61,
+        "exact_raw_text_matches": 61,
+        "exact_packet_sha256_matches": 61,
+        "max_start_delta_s": 0.0,
+        "max_end_delta_s": 0.0
+      },
+      "co_located_negative_stream_check": {
+        "anon_track_id": "retained-f29-subrip-s2-eng",
+        "subtitle_stream_index": 2,
+        "subtitle_language_tag": "eng",
+        "requested_source_language": "zh",
+        "status": "rejected",
+        "error_type": "EmbeddedTextError",
+        "error_reason": "subtitle_language_mismatch_or_unknown",
+        "elapsed_s": 0.416
+      }
+    },
+    "negative_classes": [
+      {
+        "anon_family_id": "retained-family-05",
+        "media_sha256": "5a21d721d43401355c824ae3aff2d0ff681d7586589218ca4bcc76d18dfcff7a",
+        "class_label": "matroska_ass_wrong_explicit_subtitle_language",
+        "selected_audio_ordinal": 0,
+        "audio_language_tag": "chi",
+        "subtitle_stream_index": 2,
+        "subtitle_codec": "ass",
+        "subtitle_language_tag": "eng",
+        "requested_source_language": "zh",
+        "status": "rejected",
+        "error_type": "EmbeddedTextError",
+        "error_reason": "subtitle_language_mismatch_or_unknown",
+        "elapsed_s": 0.651
+      },
+      {
+        "anon_family_id": "retained-family-10",
+        "media_sha256": "954cbeb0f59d0cad438e43f41c5faed8764b51a4b377b99db7b04c47a1f6cfdf",
+        "class_label": "unsupported_non_matroska_container",
+        "actual_container_format": "wav",
+        "selected_audio_ordinal": 0,
+        "subtitle_stream_index": 2,
+        "requested_source_language": "fr",
+        "status": "rejected",
+        "error_type": "EmbeddedTextError",
+        "error_reason": "probe_failed",
+        "elapsed_s": 0.048
+      }
+    ]
+  },
+  "retained_inventory_subtitle_availability_summary": {
+    "inventory_source": "reused_issue_105_bounded_studio_job_inventory_no_broad_scan",
+    "total_families_in_105_registry": 29,
+    "families_present_on_disk": 15,
+    "matroska_families_present_on_disk": 10,
+    "matroska_families_with_any_subtitle_stream": 7,
+    "matroska_families_with_same_language_zh_subtitle": 2,
+    "matroska_families_with_only_eng_subtitle_on_non_eng_audio": 5,
+    "matroska_families_with_zero_subtitle_streams": 3,
+    "non_matroska_or_probe_rejected_families_on_disk": 5,
+    "families_missing_on_disk": 14
+  }
+}

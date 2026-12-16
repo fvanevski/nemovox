@@ -1,0 +1,155 @@
+{
+  "schema": "nemovox-issue-106-b1-authority-and-controls/v1",
+  "issue": 106,
+  "slice": "B1",
+  "status": "PASS",
+  "route_promotion_decision": "none_central_owns_b2_b4_and_budget",
+  "issue_105_inventory_reconciliation": {
+    "prior_reported_total_studio_jobs_scanned": 61,
+    "prior_evidenced_jobs_count": 60,
+    "reconciled_status": "resolved_from_retained_inventory",
+    "actual_studio_job_directories": 60,
+    "jobs_with_translated_contract": 55,
+    "jobs_without_translated_contract": 5,
+    "non_job_directory_entry_accounting_for_61": ".studio-owner.lock",
+    "missing_job_rows": 0
+  },
+  "safe_observation_class_verified_in_b1": {
+    "container_formats": [
+      "matroska",
+      "webm"
+    ],
+    "subtitle_codecs_exercised_live": [
+      "ass",
+      "subrip"
+    ],
+    "language_admission": "explicit_zh_ja_fr_subtitle_metadata_match_and_audio_match_or_unknown",
+    "live_languages_observed": [
+      "zh"
+    ],
+    "authority_preserved": {
+      "lexical": "written_observation_only",
+      "temporal": "container_packet_pts_unaligned",
+      "speaker": "unknown",
+      "coverage": "unknown",
+      "edition": "unverified",
+      "track_role": "unknown"
+    },
+    "normalization_boundary_finding": "Real-world ASS tracks in retained-family-03 use inline color overrides (\\c) on 199/211 cues (94.3%), yielding normalization_status=unsupported_markup under current strict literal projection. Real-world SubRip tracks in retained-family-29 normalized 322/322 cues (100%) to literal_projection."
+  },
+  "possible_unqualified_roles_not_eliminated_by_container_metadata": [
+    "forced",
+    "title_or_sign_or_typesetting",
+    "lyric_or_karaoke",
+    "sdh_or_hearing_impaired_descriptions",
+    "partial_or_wrong_edition_or_condensation",
+    "overlapping_or_unknown_speaker_attribution",
+    "malformed_or_missing_or_bitmap_streams",
+    "untrusted_ass_style_name_effect_or_prompt_injection_text"
+  ],
+  "untested_classes_in_retained_inventory": [
+    "ja_and_fr_same_language_embedded_subtitle_tracks",
+    "unknown_audio_language_with_matching_subtitle_track",
+    "bitmap_subtitle_codecs_pgs_vobsub_dvbsub",
+    "webvtt_or_tx3g_or_mov_text_codecs",
+    "non_zero_stream_start_pts_or_calibrated_audio_offset_mismatch",
+    "forced_sdh_lyrics_karaoke_disposition_flags_nonzero",
+    "overlapping_multi_layer_ass_cues_or_drawings_in_live_media",
+    "packet_count_or_byte_limit_truncation_boundaries_on_live_media"
+  ],
+  "source_timing_offsets_observed": {
+    "retained-family-03": {
+      "container_start_time_s": 0.0,
+      "audio_start_pts": 0,
+      "subtitle_start_pts": 0,
+      "time_base": "1/1000",
+      "speech_sync_calibration_status": "unmeasured_container_pts_only"
+    },
+    "retained-family-29": {
+      "container_start_time_s": 0.0,
+      "audio_start_pts": 0,
+      "subtitle_start_pts": 0,
+      "time_base": "1/1000",
+      "speech_sync_calibration_status": "unmeasured_container_pts_only"
+    }
+  },
+  "hypotheses_status": {
+    "H0": {
+      "summary": "Editorial condensation/offset/edition/language/forced/SDH/signs may outweigh benefit; unknown abstains.",
+      "b1_status": "supported_as_active_risk_unmitigated_by_metadata_alone",
+      "basis": "Container metadata in retained-family-03 and retained-family-29 provides language tag and script label only; edition, speech coverage, speaker attribution, and audio sync remain unverified. 5 of 7 retained Matroska media with subtitles have only eng subtitles on non-eng audio and fail closed."
+    },
+    "H1": {
+      "summary": "Supplemental local discrepancy may improve meaning at bounded cost without new audio/speaker authority.",
+      "b1_status": "unknown_untested_no_inference_in_b1",
+      "basis": "Extraction cost is low (1.0-1.6s per track, 0 inference calls), but 199/211 cues on exposed ASS tracks fall under unsupported_markup due to inline \\c tags. Semantic utility requires Central B2 design and separate B4 live qualification budget."
+    },
+    "H2": {
+      "summary": "Editorial-source route may avoid ASR, but may omit speech; verify coverage/timing/speaker/delivery.",
+      "b1_status": "unknown_unqualified_in_b1",
+      "basis": "Observation core explicitly marks coverage=unknown, speaker=unknown, temporal=container_packet_pts_unaligned, and edition=unverified. Extraction success is not editorial-route eligibility."
+    },
+    "H3": {
+      "summary": "Targeted audio justified only if comparative need; no new crop backend.",
+      "b1_status": "unknown_deferred_to_central_b2_b4",
+      "basis": "No audio adjudication or inference run in B1."
+    },
+    "H4": {
+      "summary": "Treatment-track agreement is not independent truth; correlated tracks count once.",
+      "b1_status": "supported_empirically_in_b1",
+      "basis": "Both retained-family-03 (ASS s2/s3: 211/211 exact PTS+duration match, 0.0s delta) and retained-family-29 (SubRip s4/s5: 322/322 exact PTS+duration match, 0.0s delta) are twin correlated script-variant tracks in the same container and must each count as one correlation group, never independent replicates or grading truth."
+    }
+  },
+  "prospective_frozen_strata_by_source_geometry": {
+    "freeze_policy": "frozen_by_source_geometry_before_b2_b4_treatment_no_output_leakage",
+    "independent_blind_families_with_same_language_embedded_text": 0,
+    "retained_same_language_families_available": [
+      {
+        "anon_family_id": "retained-family-03",
+        "media_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+        "codec": "ass",
+        "language": "zh",
+        "correlation_group_size": 2,
+        "independence_class": "exposed_diagnostic_only",
+        "stratum": "matroska_ass_inline_color_markup_same_language_exposed"
+      },
+      {
+        "anon_family_id": "retained-family-29",
+        "media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+        "codec": "subrip",
+        "language": "zh",
+        "correlation_group_size": 2,
+        "independence_class": "retained_excluded_from_105_v6_nonvisual_not_blind_qualified",
+        "stratum": "matroska_subrip_plain_text_same_language_retained"
+      }
+    ],
+    "negative_control_strata_frozen_in_retained_inventory": [
+      {
+        "anon_family_id": "retained-family-05",
+        "media_sha256": "5a21d721d43401355c824ae3aff2d0ff681d7586589218ca4bcc76d18dfcff7a",
+        "stratum": "matroska_ass_explicit_wrong_language_eng_on_zh_audio",
+        "expected_disposition": "fail_closed_subtitle_language_mismatch_or_unknown"
+      },
+      {
+        "anon_family_id": "retained-family-10",
+        "media_sha256": "954cbeb0f59d0cad438e43f41c5faed8764b51a4b377b99db7b04c47a1f6cfdf",
+        "stratum": "non_matroska_container_wav",
+        "expected_disposition": "fail_closed_probe_failed"
+      },
+      {
+        "anon_family_id": "retained-family-29",
+        "media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+        "stratum": "matroska_subrip_co_located_wrong_language_stream_eng_on_zh_audio",
+        "expected_disposition": "fail_closed_subtitle_language_mismatch_or_unknown"
+      }
+    ],
+    "uncovered_strata_for_independent_blind_qualification": [
+      "independent_blind_zh_matroska_ass_or_subrip_episode",
+      "independent_blind_ja_or_fr_matroska_ass_or_subrip_episode",
+      "unknown_audio_language_with_matching_subtitle_stream",
+      "forced_or_signs_or_sdh_or_lyrics_negative_role_track",
+      "nonzero_timing_offset_or_edition_mismatch_negative_control",
+      "bitmap_subtitle_codec_negative_control"
+    ]
+  }
+}
