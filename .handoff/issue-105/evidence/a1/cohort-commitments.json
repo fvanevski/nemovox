@@ -1,0 +1,80 @@
+{
+  "schema": "nemovox-issue-105-a1-cohort-commitments/v1",
+  "freeze_policy": "frozen_before_any_treatment_or_new_inference",
+  "retained_inventory_summary": {
+    "total_studio_jobs_scanned": 61,
+    "jobs_without_translated_contract": 5,
+    "distinct_media_families": 29,
+    "independent_blind_v6_families": 0,
+    "prior_reviewed_v6_episode_families": 3,
+    "prior_reviewed_v6_witness_clips": 1,
+    "exposed_diagnostic_families": 1,
+    "excluded_families_legacy_or_nonvisual": 24
+  },
+  "independent_blind_cohort": {
+    "family_count": 0,
+    "case_count": 0,
+    "stratum_counts": {
+      "persistent_written_passage_positive_anchor": 0,
+      "ordinary_transient_source_caption_protected": 0,
+      "unrelated_title_lyric_other_text_or_repeated_name": 0,
+      "ambiguous_overlapping_conflicting_or_uncertain_visual": 0,
+      "missing_or_no_eligible_visual_evidence": 0,
+      "adequate_or_no_need_geometry": 0
+    },
+    "uncovered_strata": [
+      "persistent_written_passage_positive_anchor",
+      "ordinary_transient_source_caption_protected",
+      "unrelated_title_lyric_other_text_or_repeated_name",
+      "ambiguous_overlapping_conflicting_or_uncertain_visual",
+      "missing_or_no_eligible_visual_evidence",
+      "adequate_or_no_need_geometry"
+    ],
+    "note": "No genuinely unexposed/blind v6 episode families exist in the retained Studio corpus; no cases were invented and no prior-reviewed family was mislabeled as independent."
+  },
+  "prior_reviewed_v6_control_pool": {
+    "independence_class": "prior_reviewed_family_not_blind_independent",
+    "family_count": 3,
+    "stratum_counts": {
+      "persistent_written_passage_positive_anchor": 0,
+      "ordinary_transient_source_caption_protected": 3,
+      "unrelated_title_lyric_other_text_or_repeated_name": 5,
+      "ambiguous_overlapping_conflicting_or_uncertain_visual": 3,
+      "missing_or_no_eligible_visual_evidence": 4,
+      "adequate_or_no_need_geometry": 6
+    },
+    "uncovered_strata": [
+      "persistent_written_passage_positive_anchor"
+    ],
+    "retained_cost_totals": {
+      "requests": 242,
+      "prompt_tokens": 5490983,
+      "output_tokens": 800234,
+      "wall_s": 2044.05
+    }
+  },
+  "exposed_diagnostic_pool": {
+    "independence_class": "exposed_diagnostic_only",
+    "family_count": 1,
+    "stratum_counts": {
+      "persistent_written_passage_positive_anchor": 1,
+      "ordinary_transient_source_caption_protected": 1,
+      "unrelated_title_lyric_other_text_or_repeated_name": 2,
+      "ambiguous_overlapping_conflicting_or_uncertain_visual": 2,
+      "missing_or_no_eligible_visual_evidence": 2,
+      "adequate_or_no_need_geometry": 2
+    },
+    "retained_cost_totals": {
+      "requests": 61,
+      "prompt_tokens": 1178438,
+      "output_tokens": 209650,
+      "wall_s": 445.75
+    }
+  },
+  "evidence_grade_limitation": "Retained corpus lacks independent acoustic truth; F01/F02 have frame-visible prologue text plus correlated editorial Chinese tracks, while other retained families are source-only / editorial-relative.",
+  "private_commitments": {
+    "cohort_json_sha256": "9e50e6d52f89119376bd58e2a022fd52d5c701570a9d612ab3d3abf7014f6344",
+    "cohort_json_bytes": 53108
+  },
+  "status": "PASS"
+}

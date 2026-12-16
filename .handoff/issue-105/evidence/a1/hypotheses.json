@@ -1,0 +1,65 @@
+{
+  "schema": "nemovox-issue-105-a1-hypotheses/v1",
+  "scope": "retained_evidence_reconstruction_only_no_new_inference_no_treatment_effect_claim",
+  "hypotheses": {
+    "H0_current_context_sufficient_or_generation_problem": {
+      "status": "falsified_for_proposal_and_supplement_stages__not_falsified_for_comparison_stage",
+      "supporting_observations": [
+        "Batch-wide comparison request b09eaa2868f1 already contained the exact origin visual receipt (event-00001 visible_text[0].literal_text and observations[0].description) and the comparator accurately cited it to diagnose both F02 core (d05) and F02 neighbor (d06) defects."
+      ],
+      "falsifying_observations": [
+        "F02 initial proposal (f9045ee90b97) and F02 evidence_proposal (05abf09b570c) contained zero exact, normalized, or material-equivalent occurrences of the decisive participant, purpose-polarity, or destination spans across all messages including full recording_context.",
+        "F02 neighbor (event-00009) had no evidence_proposal stage at all.",
+        "Because neither proposal-generating stage saw the earlier passage, the comparator received two deficient candidates and had no adequate eligible allocation to select."
+      ],
+      "consequence": "Failure at F02 is localized to missing earlier-passage transport into proposal/supplement generation, not comparator comprehension."
+    },
+    "H1_exact_earlier_literal_absent_relation_positively_supported": {
+      "status": "supported_on_exposed_witness_only__untested_for_live_generation_benefit",
+      "supporting_observations": [
+        "Origin receipt e64c368d1a2c (visible-5e0679a7) contains the exact 15-codepoint decisive clause [54,69) covering participant [54,58), purpose [59,63), and destination [64,68).",
+        "Exact span was absent from F02 proposal (f9045ee90b97) and F02 supplement (05abf09b570c) because origin seeks (12.85-15.663s) fall outside the 8s scene_projection heuristic relative to F02 (29.60s) and _supplemented_proposals is group-scoped.",
+        "Same-speaker continuous chronicle narration and acoustic near-homophone correspondence positively link the earlier clause to event-00007..00009."
+      ],
+      "falsifying_or_limiting_observations": [
+        "Single exposed witness only; 0 independent blind families in retained v6 corpus contain a persistent written passage anchoring to a later owner.",
+        "Causal generation improvement and absence of collateral regressions require a separately authorized paired live experiment."
+      ],
+      "consequence": "Narrowly justifies Central considering a scoped A2 candidate design, conditional on independent cohort acquisition and matched-control live evaluation."
+    },
+    "H2_classification_or_association_failure": {
+      "status": "partially_supported_as_safety_boundary",
+      "supporting_observations": [
+        "Origin passage is accurately classified text_kind=other_text (static prologue title card, independently_confirmed=false), not dialogue_caption.",
+        "F02's own contemporaneous visual observation (ddf85f88 / visible-1e52ceea at 00:30) is also text_kind=other_text (a character title label, not spoken dialogue).",
+        "Retained v6 corpus contains many unrelated other_text records (recap banners, opening credits, lantern prop, vertical lyrics) that must not be promoted or associated by proximity alone."
+      ],
+      "falsifying_or_limiting_observations": [
+        "Raw classification itself was not wrong; the risk is unsafe over-association if all other_text were indiscriminately promoted."
+      ],
+      "consequence": "Retain raw other_text classification; any A2 projection must remain advisory, strictly scoped, and abstain on unrelated/ambiguous other_text. Genuine source uncertainty stays in B/C."
+    },
+    "H3_source_correction_or_simple_advisory_hint_sufficient": {
+      "status": "open_unresolved_requires_paired_live_controls",
+      "supporting_observations": [
+        "Canonical source-quality stage made 0 canonical source changes on ec4e1a33; current source recovery did not supply the missing relation."
+      ],
+      "falsifying_or_limiting_observations": [
+        "A1 performs no new inference, so it cannot discriminate whether a simpler batch-level advisory hint achieves the same generation utility as full span-provenance projection."
+      ],
+      "consequence": "Any future live qualification must include both no-change and simpler-advisory-hint comparator arms."
+    },
+    "H4_extra_exposure_or_variation_confounds": {
+      "status": "open_unresolved_requires_matched_budget_controls",
+      "supporting_observations": [
+        "Prompt sizes differ materially across stages (F02 supplement 15,869 prompt tokens vs batch comparison 23,194 prompt tokens)."
+      ],
+      "falsifying_or_limiting_observations": [
+        "No paired generation arm exists in A1; attribution to span provenance vs prompt-length/context variation cannot be established from retained single-run observations."
+      ],
+      "consequence": "Freeze matched-budget unrelated-context controls and compare actual request wires in any future authorized live experiment."
+    }
+  },
+  "central_decision_required": true,
+  "local_design_or_promotion_decision": "none_forbidden_in_A1"
+}

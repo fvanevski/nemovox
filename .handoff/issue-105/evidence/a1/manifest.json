@@ -1,0 +1,89 @@
+{
+  "schema": "nemovox-issue-105-a1-manifest/v1",
+  "issue": 105,
+  "parent_gate": 104,
+  "slice": "A1",
+  "executed_source_sha": "5881bf31a66039cca80b4749a40f46c768e5aa59",
+  "original_producer_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+  "excludes_self": true,
+  "privacy": "public_sanitized_no_literal_dialogue_no_paths_no_secrets_no_frames_no_raw_messages",
+  "limitations": [
+    "No new model inference or live generation was performed in A1.",
+    "Retained v6 corpus has 0 genuinely blind/unexposed independent episode families; all 6 strata are uncovered for blind independent families.",
+    "Full historical server-side native wire logs outside job execution.log are unavailable."
+  ],
+  "missing_items": [],
+  "criteria": {
+    "R_A1_admission": {
+      "artifact": "admission.json",
+      "bytes": 2130,
+      "sha256": "aaf56e08b8f08b8b95ad37a7bed06075bb833303941b8d4bd6ae454882d26ac6",
+      "status": "PASS"
+    },
+    "R_A1_exposure_and_ownership": {
+      "artifact": "exposure-summary.json",
+      "bytes": 6445,
+      "sha256": "f4fe80a238e12be231762d9c73939a5ecee967275e8cf850d531a199fa479600",
+      "status": "PASS",
+      "private_companion": "a1-private/exposure-detail.json"
+    },
+    "R_A1_adversarial_matrix": {
+      "artifact": "hypotheses.json",
+      "bytes": 5280,
+      "sha256": "ff9fa633f4be363964d572a7d1f12d17c8b99cbd2146ef7b214f699c84692652",
+      "status": "PASS",
+      "private_companion": "a1-private/hypotheses-detail.json"
+    },
+    "R_A1_prospective_controls": {
+      "artifact": "cohort-commitments.json",
+      "bytes": 3224,
+      "sha256": "297f241d8a42d80d483d35950759207debe4610502ab91a0e333aa97cd657401",
+      "status": "PASS",
+      "private_companion": "a1-private/cohort.json"
+    },
+    "R_privacy_preservation": {
+      "artifact": "preservation.json",
+      "bytes": 2081,
+      "sha256": "72b23630a9d9410a35c745e866073578b5c7536c864313ad80be1d1ebe42540f",
+      "status": "PASS"
+    },
+    "R_command_shape_friction": {
+      "artifact": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b",
+      "status": "PASS"
+    },
+    "S_historic_native_logs": {
+      "artifact": "private_only:a1-private/native-joins.json",
+      "bytes": 6238,
+      "sha256": "7ef63616512b69cb97acd234dcf549a064f4a4c8b76dcc32be3a1c38ad7092ab",
+      "status": "PASS_PARTIAL_EXECUTION_LOG_ONLY"
+    }
+  },
+  "files": {
+    "admission.json": {
+      "bytes": 2130,
+      "sha256": "aaf56e08b8f08b8b95ad37a7bed06075bb833303941b8d4bd6ae454882d26ac6"
+    },
+    "exposure-summary.json": {
+      "bytes": 6445,
+      "sha256": "f4fe80a238e12be231762d9c73939a5ecee967275e8cf850d531a199fa479600"
+    },
+    "hypotheses.json": {
+      "bytes": 5280,
+      "sha256": "ff9fa633f4be363964d572a7d1f12d17c8b99cbd2146ef7b214f699c84692652"
+    },
+    "cohort-commitments.json": {
+      "bytes": 3224,
+      "sha256": "297f241d8a42d80d483d35950759207debe4610502ab91a0e333aa97cd657401"
+    },
+    "preservation.json": {
+      "bytes": 2081,
+      "sha256": "72b23630a9d9410a35c745e866073578b5c7536c864313ad80be1d1ebe42540f"
+    },
+    "friction.yaml": {
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  }
+}

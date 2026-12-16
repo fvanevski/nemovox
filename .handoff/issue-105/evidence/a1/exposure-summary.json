@@ -1,0 +1,190 @@
+{
+  "schema": "nemovox-issue-105-a1-exposure-summary/v1",
+  "job_id": "ec4e1a33843c40319d6f36a44d5826d0",
+  "batch_key": "f2dbfeebcbfac3db3b84f0b8f9cc7b30caad1859986f40ed1ede94f1714b3dde",
+  "origin_receipt_commitments": {
+    "origin_owner": "event-00001",
+    "observation_sha256": "e64c368d1a2c45f67aeb69545c0e6e6de83ef5422b132c134713c1fe5871e6f0",
+    "caption_id": "visible-5e0679a7bb8417098a041eeb169f80e7b7ee8dbde49e9593174c3ab02f586cae",
+    "scene_observation_id": "scene-da35a58a4e99cc481b1ff9d73a34f6281536a58eb69f62bef639fce1885d5740",
+    "text_kind": "other_text",
+    "language": "zh",
+    "source_language_match": true,
+    "independently_confirmed": false,
+    "related_occurrence_ids": [
+      "event-00001"
+    ],
+    "frame_count": 3,
+    "requested_seek_interval_s": [
+      12.85,
+      15.663
+    ],
+    "literal_codepoints": 69,
+    "literal_sha256": "24860aed3cadd9d857479805ecac860e0c57573b68c418faafb8d38617937be0",
+    "spans": {
+      "f02_full_clause": {
+        "start": 54,
+        "end": 69,
+        "codepoint_length": 15,
+        "span_sha256": "85ddbfb0bd5ae18d7925879f62547142c7007b7f5de2da5e9b35119d1b40a949",
+        "selection_sha256": "5c2f2d573ec71585c311eff12bf694903f3563fd95c871a0c37a553e9fcf3119"
+      },
+      "f02_participant": {
+        "start": 54,
+        "end": 58,
+        "codepoint_length": 4,
+        "span_sha256": "7c34e6c19fd4b2f572f9199e089cc1bd77ecd98233448a80f2571c78f041c10a",
+        "selection_sha256": "0d9137931ce3f06c19c2a2974192f9f733a1e0d7ed4b262e641df3ebc496405e"
+      },
+      "f02_purpose": {
+        "start": 59,
+        "end": 63,
+        "codepoint_length": 4,
+        "span_sha256": "7d2c63d0bb0fad7de5b1bebfafa3c07fe34dce08d965761a82e21c1285256bef",
+        "selection_sha256": "d89002a6964940e46cb2bf84dd6eef756e2d2b9bf28a27b3b155881fec79c5c6"
+      },
+      "f01_clause": {
+        "start": 5,
+        "end": 15,
+        "codepoint_length": 10,
+        "span_sha256": "61766743a4f32b7ddcb80341a6dd0ece763ee65d4aa63939095030ca2cae749c",
+        "selection_sha256": "4bf8035e5db4ae7e20f8acbde51d54e218096a8e9609fba444fa80a8d684ccb0"
+      }
+    }
+  },
+  "f02_local_receipt_commitments": {
+    "owner": "event-00007",
+    "observation_sha256": "ddf85f88b0f3447d742e3f4f9fdde1a798bbb1aff71d7e08bfc54ef88b1311e5",
+    "caption_id": "visible-1e52ceea975f2d7ecb4ef752cdfd2fe0e50c1616500c4176359a0a0cef036a22",
+    "text_kind": "other_text",
+    "requested_seek_interval_s": [
+      29.672,
+      30.872
+    ],
+    "contains_f02_decisive_relation": false
+  },
+  "cases": {
+    "F01": {
+      "complete_owners": [
+        "event-00001",
+        "event-00002",
+        "event-00003"
+      ],
+      "comparison_group": "d02",
+      "atomic": true,
+      "interval_s": [
+        13.6,
+        20.48
+      ],
+      "stages": {
+        "proposal": {
+          "request_sha256": "f9045ee90b97e095603dd3012e17b4ec510744e34b41e1718ee2b1c43d5049f1",
+          "exact": false,
+          "normalized": false,
+          "material_equivalent": false
+        },
+        "evidence_proposal": {
+          "request_sha256": "b8b509e86205915b970349956794d74392cac17d1b2ae1f0badccfdf6786c548",
+          "exact": true,
+          "normalized": true,
+          "material_equivalent": true,
+          "match_count": 2
+        },
+        "comparison": {
+          "request_sha256": "b09eaa2868f1a1e5d8d24b4b99ac0feb08a2e4a731a874d65e853d3e4889833b",
+          "exact": true,
+          "normalized": true,
+          "material_equivalent": true,
+          "match_count": 2
+        }
+      },
+      "replayed_choice": "proposal",
+      "delivered_outcome": "corrected_jointly_adjudicated",
+      "missing_final_refs": []
+    },
+    "F02_core": {
+      "complete_owners": [
+        "event-00007",
+        "event-00008"
+      ],
+      "comparison_group": "d05",
+      "atomic": true,
+      "interval_s": [
+        29.6,
+        32.48
+      ],
+      "stages": {
+        "proposal": {
+          "request_sha256": "f9045ee90b97e095603dd3012e17b4ec510744e34b41e1718ee2b1c43d5049f1",
+          "exact": false,
+          "normalized": false,
+          "material_equivalent": false,
+          "recording_context_material_equivalent": false
+        },
+        "evidence_proposal": {
+          "request_sha256": "05abf09b570c638cae2ed23b12e6f222a21b860a2b0b35aaebb5bbdf85f24653",
+          "exact": false,
+          "normalized": false,
+          "material_equivalent": false,
+          "advisory_scene_observations_count": 0,
+          "supplementary_observation_targets": [
+            "event-00007"
+          ]
+        },
+        "comparison": {
+          "request_sha256": "b09eaa2868f1a1e5d8d24b4b99ac0feb08a2e4a731a874d65e853d3e4889833b",
+          "exact": true,
+          "normalized": true,
+          "material_equivalent": true,
+          "match_count": 2
+        }
+      },
+      "replayed_choice": "original",
+      "delivered_outcome": "review_rejected_comparative_preserved_machine_translation",
+      "comparator_finding_summary": "both_original_and_proposal_deficient_on_consequential_meaning",
+      "missing_final_refs": []
+    },
+    "F02_neighbor": {
+      "complete_owners": [
+        "event-00009"
+      ],
+      "comparison_group": "d06",
+      "atomic": false,
+      "interval_s": [
+        33.28,
+        35.04
+      ],
+      "stages": {
+        "proposal": {
+          "request_sha256": "f9045ee90b97e095603dd3012e17b4ec510744e34b41e1718ee2b1c43d5049f1",
+          "exact": false,
+          "normalized": false,
+          "material_equivalent": false
+        },
+        "evidence_proposal": {
+          "status": "not_run"
+        },
+        "comparison": {
+          "request_sha256": "b09eaa2868f1a1e5d8d24b4b99ac0feb08a2e4a731a874d65e853d3e4889833b",
+          "exact": true,
+          "normalized": true,
+          "material_equivalent": true,
+          "match_count": 2
+        }
+      },
+      "replayed_choice": "proposal",
+      "delivered_outcome": "corrected_partial_agency_defect_retained",
+      "missing_final_refs": []
+    }
+  },
+  "native_log_correlation_summary": {
+    "batch0_requests_correlated_in_execution_log": 6,
+    "batch0_requests_total": 6,
+    "full_historical_server_native_logs_available": false
+  },
+  "private_detail_commitments": {
+    "exposure_detail_sha256": "a72fda2e17ad980731428b54ec101f685a3e72d232d0560da0006578fc49030c",
+    "native_joins_sha256": "7ef63616512b69cb97acd234dcf549a064f4a4c8b76dcc32be3a1c38ad7092ab"
+  },
+  "status": "PASS"
+}

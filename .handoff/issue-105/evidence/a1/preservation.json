@@ -1,0 +1,52 @@
+{
+  "schema": "nemovox-issue-105-a1-preservation/v1",
+  "executed_source_sha": "5881bf31a66039cca80b4749a40f46c768e5aa59",
+  "executed_source_tree": "0c5c07cd6ae62277f0aedc470ce59fba4a371ca9",
+  "planning_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+  "planning_main_tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+  "no_production_edits": true,
+  "no_new_model_inference": true,
+  "no_service_mutations": true,
+  "no_downloads_or_deployment": true,
+  "owner_checkout_untouched": true,
+  "original_digests_unchanged": {
+    "prior_audit_archive": {
+      "pre_bytes": 846304,
+      "post_bytes": 846304,
+      "pre_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+      "post_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+      "unchanged": true
+    },
+    "translated_contract": {
+      "pre_bytes": 4816552,
+      "post_bytes": 4816552,
+      "pre_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+      "post_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+      "unchanged": true
+    },
+    "review_checkpoint": {
+      "pre_bytes": 6068373,
+      "post_bytes": 6068373,
+      "pre_sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+      "post_sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+      "unchanged": true
+    },
+    "export_translated_contract": {
+      "pre_bytes": 4816552,
+      "post_bytes": 4816552,
+      "pre_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+      "post_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+      "unchanged": true
+    }
+  },
+  "public_allowlist_enforced": true,
+  "privacy_screen_passed": true,
+  "private_archive_commitment": {
+    "bytes": 21219,
+    "sha256": "70ea5ce2cf517b100652e461b6f91c295c71f237a2f4e0f369179b29a066cbea",
+    "manifest_sha256": "480f49be7ef211b00a29a2b381d6a735c87496042d7027e8fdfa406faa14ada2",
+    "member_count": 5,
+    "mode": "0600"
+  },
+  "status": "PASS"
+}

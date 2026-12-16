@@ -1,0 +1,49 @@
+{
+  "schema": "nemovox-issue-105-a1-admission/v1",
+  "issue": 105,
+  "parent_gate": 104,
+  "slice": "A1",
+  "branch": "issue/105",
+  "git_identities": {
+    "planning_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "planning_main_tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "staged_sha": "5881bf31a66039cca80b4749a40f46c768e5aa59",
+    "staged_tree": "0c5c07cd6ae62277f0aedc470ce59fba4a371ca9",
+    "executed_source_sha": "5881bf31a66039cca80b4749a40f46c768e5aa59",
+    "executed_source_tree": "0c5c07cd6ae62277f0aedc470ce59fba4a371ca9",
+    "instruction_blob": "5a033aff5c70a325c0d2fdfdfc41ad586d4b4391",
+    "diagnostic_blob": "28f815b46b605ac387f428ecba6b05888ed8b361",
+    "mechanical_remediation_applied": false
+  },
+  "runtime_checks": {
+    "import_boundary_check_exit": 0,
+    "a1_exposure_self_test_exit": 0,
+    "replay_comparisons_exit": 0,
+    "request_audit_exit": 0,
+    "a1_exposure_runs_exit": {
+      "f02_full_clause": 0,
+      "f02_participant": 0,
+      "f02_purpose": 0,
+      "f01_clause": 0
+    }
+  },
+  "original_evidence_commitments": {
+    "job_id": "ec4e1a33843c40319d6f36a44d5826d0",
+    "original_producer_commit": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "original_producer_tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "provenance_root_id": "94aa39383236483fa3d8d6b83fdf1b4e",
+    "prior_audit_archive_bytes": 846304,
+    "prior_audit_archive_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+    "prior_audit_manifest_sha256": "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da",
+    "prior_audit_members_verified": 39,
+    "prior_audit_payloads_verified": 38,
+    "translated_contract_bytes": 4816552,
+    "translated_contract_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+    "review_checkpoint_bytes": 6068373,
+    "review_checkpoint_sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+    "review_checkpoint_schema": "native-review-progress/v6",
+    "review_checkpoint_batches": 21,
+    "export_contract_matches_job_contract": true
+  },
+  "status": "PASS"
+}
