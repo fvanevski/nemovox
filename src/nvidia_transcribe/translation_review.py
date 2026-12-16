@@ -32,6 +32,7 @@ from nvidia_transcribe.source_interpretation import (
 )
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
 from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
+from nvidia_transcribe import review_alternatives
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
@@ -512,8 +513,98 @@ def _budget_limited_group(ids, entries, provider):
             "target_ids": list(ids), "exhausted_ids": exhausted}
 
 
+
+def admitted_alternative_set(state, targets, entries, ids, *, reference_ids, allow_visual=True):
+    """Resolve exactly one successfully supplemented allocation from its wires.
+
+    A successful response is still not a selected English decision. Never
+    reconstruct a candidate from a partial/rejected native response or the
+    lossy initial_proposal display field.
+    """
+    by_id = {t["utterance_id"]: t for t in targets}
+    if (not ids or len(ids) != len(set(ids)) or not set(ids) <= set(by_id)
+            or ids != [t["utterance_id"] for t in targets if t["utterance_id"] in ids]):
+        raise ValueError("Alternative set owner mismatch")
+    subset = [by_id[uid] for uid in ids]
+    refs = {entries[uid].get("supplement_request_sha256") for uid in ids}
+    if refs == {None}:
+        return None
+    if len(refs) != 1 or None in refs or any(entries[uid].get("supplement_error") for uid in ids):
+        raise ValueError("Partial supplementary alternative admission")
+    supplement_ref, = refs
+    initial_ref = state.get("proposal_request_sha256")
+
+    def request(ref, stages, expected):
+        stored = state["requests"].get(ref)
+        if (not isinstance(stored, dict) or digest(stored) != ref
+                or stored.get("stage") not in stages or stored.get("transport_error")
+                or len(stored.get("response", [])) != 1
+                or stored["response"][0].get("finish_reason") != "stop"):
+            raise ValueError("Alternative request is not a complete native terminal")
+        payload = json.loads(stored["messages"][-1]["content"])
+        if payload.get("target_utterances") != expected:
+            raise ValueError("Alternative source/owner request mismatch")
+        return stored, payload
+
+    original, original_payload = request(initial_ref, ("proposal", "proposal_recovery"), targets)
+    initial = _native_proposals({"choices": original["response"]}, targets,
+        original_payload.get("response_keys"), require_advisory=True, allow_evidence=True,
+        reference_ids=reference_ids, allow_visual=allow_visual)
+    supplemental, payload = request(supplement_ref,
+        ("evidence_proposal", "evidence_proposal_recovery"), subset)
+    revised = _native_proposals({"choices": supplemental["response"]}, subset,
+        payload.get("response_keys"), supplemented=True)
+    observations = [entries[uid]["supplementary_observation"] for uid in ids
+                    if "supplementary_observation" in entries[uid]]
+    if payload.get("supplementary_observations") != [
+            {k:v for k,v in obs.items() if k not in ("model_receipt", "provider")} for obs in observations]:
+        raise ValueError("Alternative observation projection mismatch")
+    if payload.get("initial_affected_proposals") != [
+            {"id": uid, "english": initial[uid]["corrected_text"], "reason": initial[uid]["reason"]}
+            for uid in ids]:
+        raise ValueError("Alternative initial projection mismatch")
+    for uid in ids:
+        item = entries[uid]
+        obs = item.get("supplementary_observation")
+        if (item.get("evidence_request") != initial[uid]["evidence_request"]
+                or any(item.get(k) != v for k,v in revised[uid].items())
+                or item.get("initial_proposal") != {
+                    k:initial[uid][k] for k in ("corrected_text", "reason")}
+                or _caption_references(revised[uid], by_id[uid], observations)
+                    != item.get("caption_observations_used")):
+            raise ValueError("Alternative admitted proposal/receipt mismatch")
+        if obs is not None:
+            if obs.get("target_id") != uid or obs.get("request") != _evidence_request(initial[uid]):
+                raise ValueError("Alternative observation owner/request mismatch")
+            status = _check_acquisition_outcome(obs)
+            if status == "observed" and obs.get("kind") == "visual" and obs.get("observation_sha256") != visual_digest(obs):
+                raise ValueError("Alternative visual receipt digest mismatch")
+            if status == "observed" and obs.get("kind") == "acoustic" and obs.get("observation_sha256") != digest({
+                    k:obs.get(k) for k in ("crop_offset_s", "requested_crop_end_s", "crop_sha256",
+                                            "observations", "native_dialogue", "model_receipt")}):
+                raise ValueError("Alternative acoustic receipt digest mismatch")
+    return review_alternatives.build(subset, {uid: initial[uid] for uid in ids}, revised,
+        initial_ref=initial_ref, supplementary_ref=supplement_ref, observations=observations)
+
+
+def validate_alternative_sets(state, targets, entries, groups, *, reference_ids, allow_visual=True):
+    """Re-derive the entire compact admission inventory, not a trusted summary."""
+    if state.get("alternative_set_policy") != review_alternatives.POLICY:
+        raise ValueError("Native progress alternative policy mismatch")
+    expected = {}
+    result = []
+    for ids in groups:
+        value = admitted_alternative_set(state, targets, entries, ids,
+            reference_ids=reference_ids, allow_visual=allow_visual)
+        if value is not None:
+            expected[digest(ids)] = review_alternatives.seal(value)
+            result.append(value)
+    if state.get("admitted_alternative_sets", {}) != expected:
+        raise ValueError("Native progress admitted alternative set mismatch")
+    return result
+
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
-                            partitions, start, progress, state, telemetry):
+                            partitions, start, progress, state, telemetry, *, reference_ids):
     """Persist acquisitions before refining; retry only incomplete atomic units."""
     count=0
     responses=[]
@@ -671,6 +762,11 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             else:
                 entries[uid].pop("supplement_error",None)
                 entries[uid]["supplement_done"]=True
+        if error is None and any(entries[uid].get("supplement_request_sha256") for uid in ids):
+            value = admitted_alternative_set(state, targets, entries, ids,
+                reference_ids=reference_ids,
+                allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"]))
+            state.setdefault("admitted_alternative_sets", {})[digest(ids)] = review_alternatives.seal(value)
         progress.entries(state,entries)
     return responses
 
@@ -842,6 +938,9 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             expected={**decision,"utterance_id":uid,"atomic_verdict_id":passage["utterance_id"]} if passage else decision
             if item.get("comparative_review")!=expected or (passage and item.get("passage_review")!={**passage,"verdict":decision}):
                 raise ValueError("Native progress comparative receipt mismatch")
+    if provider is not None:
+        validate_alternative_sets(state, targets, entries, groups,
+            reference_ids=reference_ids, allow_visual=allow_visual)
 
 
 def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_checks,
@@ -1369,6 +1468,8 @@ def review_translated_utterances(
                          context_mode=cfg.context_mode, context_max_bytes=cfg.context_max_bytes,
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
+        if evidence_provider is not None:
+            signature["alternative_set_policy"] = review_alternatives.POLICY
     if physical_context_sha256 is not None:
         signature["physical_context_sha256"]=physical_context_sha256
     if semantic.primary_pressure_conditioning or qualify_pressure:
@@ -1515,6 +1616,8 @@ def review_translated_utterances(
             if automatic_plan:
                 base["adaptive_semantics"] = automatic_plan
             state=progress.admit(base,terms,scenes,caption_context)
+            if evidence_provider is not None and state["entries"] is None:
+                state["alternative_set_policy"] = review_alternatives.POLICY
             adaptive.bind_plan(state,automatic_plan)
             if automatic_plan:
                 adaptive_records[state["base_sha256"]] = automatic_plan
@@ -1856,7 +1959,7 @@ def review_translated_utterances(
                         progress.entries(state,entries)
                 if native_review and evidence_provider is not None:
                     responses=_supplemented_proposals(client,evidence_provider,messages,wire,cfg,targets,entries,
-                        partitions,start,progress,state,execution_telemetry)
+                        partitions,start,progress,state,execution_telemetry,reference_ids=reference_ids)
                     for supplement_stage,supplement in responses:
                         attempts=supplement.get("_client_request_diagnostics",{}).get("completion_attempts",[])
                         native_attempts.extend({"stage":supplement_stage,**x} for x in attempts)
