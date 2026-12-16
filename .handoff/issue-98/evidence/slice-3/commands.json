@@ -1,0 +1,50 @@
+{
+  "commands": [
+    {
+      "exit_code": 0,
+      "stage": "T1",
+      "summary": "Fetch origin/issue/98 and origin/main; verify STAGED_SHA, STAGED_TREE, INSTRUCTION_BLOB, ACCEPTED_MAIN_SHA"
+    },
+    {
+      "exit_code": 0,
+      "stage": "T1",
+      "summary": "Create isolated detached worktree; verify import isolation, git diff --check, compileall, pytest tests/test_issue98_continuation.py (5 passed)"
+    },
+    {
+      "exit_code": 0,
+      "stage": "T1",
+      "summary": "Authenticate prior B3 archive, B12 archive, registry SHA256, offline prior_evidence(), runtime identity, GPU state, and gh run list"
+    },
+    {
+      "exit_code": 0,
+      "stage": "T2",
+      "summary": "Recheck Studio jobs directory (57 jobs, 0 new); deterministic lexicographical scan of local Anime inventory excluding prior exposed families; local grayscale presentation.observe_frame screening"
+    },
+    {
+      "exit_code": 0,
+      "stage": "T2",
+      "summary": "ffprobe + ffmpeg bounded 90s clip extraction (200-290s) for novel_family_01 (ja) and novel_family_02 (zh); verify clip durations and hashes"
+    },
+    {
+      "exit_code": 0,
+      "stage": "T2",
+      "summary": "Canonical CLI preparation (generate-subtitles --translator specialist --source-quality off --translation-review off --review-evidence off --ass-layout auto) on clip 1 (ja) and clip 2 (zh)"
+    },
+    {
+      "exit_code": 0,
+      "stage": "T3",
+      "summary": "Freeze sealed source-first keys and spec.json; execute python -m scripts.qualify_issue98 prepare (2 novel cases admitted)"
+    },
+    {
+      "exit_code": 0,
+      "stage": "T3",
+      "summary": "Execute python -m scripts.qualify_issue98 run --confirm-live on frozen plan (15/15 settled, 0 errors, GPU restored)"
+    },
+    {
+      "exit_code": 0,
+      "stage": "T4",
+      "summary": "Generate blinded assessment packet, sealed mapping, redacted visual wire projections, preservation commitments, and normalized mode-0600 private archive"
+    }
+  ],
+  "schema": "nemovox-98-b3-continuation-commands/v1"
+}

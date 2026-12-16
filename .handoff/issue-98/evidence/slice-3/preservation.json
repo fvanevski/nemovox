@@ -1,0 +1,45 @@
+{
+  "b12_archive_sha256_before_after_match": true,
+  "gpu_memory_mib": {
+    "after_clip1_prep": 1790,
+    "after_clip2_prep": 1788,
+    "after_t3_run": 1787,
+    "before_clip1_prep": 1928,
+    "before_t3_run": 1789
+  },
+  "lifecycle_release_all_live_arms": {
+    "case_01_A": {
+      "gpu_restored": true,
+      "stage_completed": true
+    },
+    "case_01_B": {
+      "reused_only_no_live_stage": true
+    },
+    "case_01_C": {
+      "gpu_restored": true,
+      "stage_completed": true
+    },
+    "case_01_D": {
+      "gpu_restored": true,
+      "stage_completed": true
+    },
+    "case_02_A": {
+      "gpu_restored": true,
+      "stage_completed": true
+    },
+    "case_02_B": {
+      "reused_only_no_live_stage": true
+    },
+    "case_02_D": {
+      "gpu_restored": true,
+      "stage_completed": true
+    }
+  },
+  "original_media_1_sha256_before_after_match": true,
+  "original_media_2_sha256_before_after_match": true,
+  "owner_repo_head_after": "37493b3abc88fbe903404e148802a6dc86096f5d",
+  "owner_repo_tracked_diff_empty": true,
+  "prior_b3_archive_sha256_before_after_match": true,
+  "registry_sha256_before_after_match": true,
+  "schema": "nemovox-98-b3-continuation-preservation/v1"
+}

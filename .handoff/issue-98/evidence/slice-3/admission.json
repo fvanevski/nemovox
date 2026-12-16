@@ -1,0 +1,32 @@
+{
+  "accepted_main_sha": "37493b3abc88fbe903404e148802a6dc86096f5d",
+  "b12_archive_sha256": "39510ed17be5edfe523fbc30fbccbf719228c5f3db05bdfc6fd3dc14236a64a5",
+  "harness": "antigravity",
+  "instruction_blob": "c101a55e76de727351514ff176097e8dd0bf3e9f",
+  "instruction_path": ".handoff/issue-98/slice-3.md",
+  "model_family": "Gemini 4 Neon (Medium)",
+  "plan_sha256": "c78d42e651918ef3ac45e827e038c3f3ba048da01baccd01aa1ac0f9c2d588bf",
+  "prior_b3_archive_sha256": "9b54820f4a9a7dce8d1aa2df2d9eafbce9e26415318f22dff18580e378ede8fd",
+  "prior_b3_archive_size": 846261,
+  "prior_b3_manifest_sha256": "5bd984e973c2545ceda62605b4b017e1e33748ce6a1f1cc32b4bb87da1a4b256",
+  "prior_evidence_head": "cca437702c9279a4a01b1f6db6db2d111093b9c2",
+  "prior_producing_candidate": "5f71fc7ffced66634e180f8d8ab0460c590f9607",
+  "private_evidence_archive": {
+    "contains_prior_archive_duplicate": false,
+    "contains_raw_media": false,
+    "contains_visual_image_base64": false,
+    "manifest_sha256": "72e39021185db43b335a52bafc3d4e3700b4bb3af37c3b6598503964945dfc65",
+    "member_count": 151,
+    "normalized_mode": "0600",
+    "sha256": "10b05be41ff65523d2bf275955ecbd3ed9a0d10b9deff0b92e3d08ad6f37944c",
+    "size_bytes": 3394145
+  },
+  "producing_candidate_sha": "080596038184737e09925155a83c601fb6a8b101",
+  "producing_candidate_tree": "418b581c557364977e6d53da644e31cbd1792725",
+  "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+  "runtime_continuity_match": true,
+  "runtime_identity": "c7249eb977fd92c92365dd0421b662df0004d4b73894692e2fa8c14dd8534913",
+  "schema": "nemovox-98-b3-continuation-admission/v1",
+  "spec_sha256": "219aaff32f2cdea484f5cfc761c24d6c5127c17c6e875caf3e3ffabfb9d46c5c",
+  "task_intent": "bounded_novel_specimen_preparation_and_remaining_qualification"
+}

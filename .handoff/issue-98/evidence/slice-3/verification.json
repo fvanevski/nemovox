@@ -1,0 +1,26 @@
+{
+  "checks": {
+    "git_diff_check_delta": "pass",
+    "git_diff_exit_code_head": "pass",
+    "github_actions_issue98_runs": "no_runs_found",
+    "import_isolation_from_worktree": "pass",
+    "offline_prior_evidence_admission": "pass",
+    "py_compileall_driver_and_tests": "pass",
+    "pytest_test_issue98_continuation": {
+      "failed": 0,
+      "passed": 5,
+      "status": "pass",
+      "warnings": 1
+    }
+  },
+  "delta_from_prior_evidence_head": [
+    "A .handoff/issue-98/slice-3.md",
+    "A docs/issue-98-b3-continuation.md",
+    "M scripts/qualify_issue98.py",
+    "A tests/test_issue98_continuation.py"
+  ],
+  "prior_unchanged_production_receipts_retained_under_prior_commit": "5f71fc7ffced66634e180f8d8ab0460c590f9607",
+  "producing_candidate_sha": "080596038184737e09925155a83c601fb6a8b101",
+  "production_paths_changed": false,
+  "schema": "nemovox-98-b3-continuation-verification/v1"
+}

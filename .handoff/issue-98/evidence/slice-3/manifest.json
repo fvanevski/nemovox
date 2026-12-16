@@ -1,0 +1,36 @@
+{
+  "items": {
+    "README.md": {
+      "sha256": "2737d0883211f34903e24cacf5e8f1c184a3ed127c0cfd9a691fa61c78a92b6e",
+      "size": 3260
+    },
+    "admission.json": {
+      "sha256": "9c86edb13ecbc2e6bed871bd81e6358f33b9495dc20c7243f4f090e3e0f1c4e4",
+      "size": 1813
+    },
+    "cohort.json": {
+      "sha256": "e59d1471f74448da0478368c6eb844f3d6205bb4f6f21ee3beb4d5b8c6bfeaf3",
+      "size": 2466
+    },
+    "commands.json": {
+      "sha256": "32c6c73124273aadef23dba0bffe25fc8f1b5c8091fd7f9e27c7d3a95374c1bf",
+      "size": 2048
+    },
+    "friction.yaml": {
+      "sha256": "449c1476e8b6181834b14e1182b8d2d9eb50bcc84e68f6364929d0008d2da82a",
+      "size": 1684
+    },
+    "preservation.json": {
+      "sha256": "eb863be63988e3ef86c3887b16a6c4fa7a63384690333840523daf489c46d528",
+      "size": 1195
+    },
+    "qualification-summary.json": {
+      "sha256": "f52d4d54db2ce249928ee2fe2255cba09b208143b4554faf87d988ed285e003a",
+      "size": 3942
+    },
+    "verification.json": {
+      "sha256": "dba3d525ee01859e27ae5dbeb6cc619553f777c97563b2e34a2093778ad61298",
+      "size": 902
+    }
+  }
+}

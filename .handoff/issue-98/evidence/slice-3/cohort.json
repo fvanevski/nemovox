@@ -1,0 +1,67 @@
+{
+  "carried_forward_exposed": {
+    "case_1_exposed_reused_offline": true,
+    "case_1_reexecuted": false,
+    "case_2_original_reexecuted": false,
+    "prior_c_failed_preserved": true
+  },
+  "cases": [
+    {
+      "allocation_occurrence_count": 1,
+      "anonymized_family_id": "novel_family_01",
+      "case": 1,
+      "clip_duration_s": 90.02133,
+      "clip_offset_s": 200.0,
+      "clip_sha256": "60ba1c538f212143f9111c436a3c10e1f7bad406ce589cfd3ad7f4d6cd4cc09d",
+      "exposure": "novel_screened",
+      "local_caption_band_frames": "0/30",
+      "no_source_rewrite_verified": true,
+      "preparation_review_off_verified": true,
+      "presentation_caption_status": "unknown",
+      "source_first_key_sha256": "cf4e9dca2f77eaa7c0956da36512edf9648de62d651f596d5218f94c69bbfe57",
+      "source_language": "ja",
+      "stratum": "caption_empty"
+    },
+    {
+      "allocation_occurrence_count": 1,
+      "anonymized_family_id": "novel_family_02",
+      "case": 2,
+      "clip_duration_s": 90.02133,
+      "clip_offset_s": 200.0,
+      "clip_sha256": "c0e9d20778c6e4dc61d51c2ccf50329b9723ef1ed784fef29aa499ebd1c2950c",
+      "exposure": "novel_screened",
+      "local_caption_band_frames": "9/30",
+      "no_source_rewrite_verified": true,
+      "preparation_review_off_verified": true,
+      "presentation_caption_status": "candidate_regions_observed",
+      "source_first_key_sha256": "9db4e3d0ec83cad2ea9b20f0e7c76114b124987c6bdef9ccc89335b06a717853",
+      "source_language": "zh",
+      "stratum": "caption_positive"
+    }
+  ],
+  "excluded_screened_candidates": [
+    {
+      "anonymized_family_id": "screened_zh_family_01",
+      "local_caption_band_frames": "0/30",
+      "reason": "excluded_for_caption_positive:no_burned_in_caption_candidates_detected",
+      "source_language": "zh"
+    }
+  ],
+  "novel_specimen_preparation": {
+    "local_caption_band_screening": "nvidia_transcribe.presentation.observe_frame on 30 grayscale frames per candidate (200-320s, 0.25 fps)",
+    "max_allowed_total_duration_s": 240.0,
+    "missing_strata": [],
+    "prepared_clips": 2,
+    "prior_english_inspected_during_screening": false,
+    "prior_exposed_families_excluded": true,
+    "remote_media_or_frame_upload": false,
+    "total_clip_duration_s": 180.04
+  },
+  "schema": "nemovox-98-b3-continuation-cohort/v1",
+  "studio_jobs_recheck": {
+    "current_job_count": 57,
+    "newly_admissible_jobs": 0,
+    "newly_completed_jobs": 0,
+    "prior_job_count": 57
+  }
+}
