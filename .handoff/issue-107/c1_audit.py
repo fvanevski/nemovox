@@ -52,12 +52,19 @@ class Inputs:
     """Record exact consumed bytes, including rejected inputs, for preservation."""
     def __init__(self):
         self.files = {}
+        self.changed_during_read = set()
+
+    def bind(self, p, actual, expected):
+        previous = self.files.setdefault(str(p), actual)
+        if previous != actual:
+            self.changed_during_read.add(str(p))
+        require(expected is None or actual == expected, "input_hash_mismatch")
+        require(previous == actual, "input_changed_during_audit")
 
     def observe(self, path, expected=None):
         p = Path(path).resolve(strict=True)
         actual = sha(p)
-        self.files[str(p)] = actual
-        require(expected is None or actual == expected, "input_hash_mismatch")
+        self.bind(p, actual, expected)
         return actual
 
     def read(self, path, expected=None):
@@ -67,8 +74,7 @@ class Inputs:
             raw = f.read(MAX_JSON + 1)
         require(len(raw) <= MAX_JSON, "json_size_limit")
         actual = hashlib.sha256(raw).hexdigest()
-        self.files[str(p)] = actual
-        require(expected is None or actual == expected, "input_hash_mismatch")
+        self.bind(p, actual, expected)
         return json.loads(raw)
 
     def preserved(self):
@@ -78,7 +84,8 @@ class Inputs:
                 changed += sha(path) != expected
             except OSError:
                 changed += 1
-        return {"consumed_files": len(self.files), "changed_or_missing": changed}
+        return {"consumed_files": len(self.files), "changed_or_missing": changed,
+                "changed_during_read": len(self.changed_during_read)}
 
 
 def failure(exc):
@@ -184,6 +191,7 @@ def recovery(io, root, native, selected, activity, report, detail):
     else:
         ikey, independent = {"pcm_sha256": {}}, {}
     cases, trace = [], []
+    detail["crop_trace"] = trace
     for w in windows:
         uid = w["id"]
         require(re.fullmatch("crop-[a-f0-9]{16}", uid), "invalid_crop_id")
@@ -226,7 +234,6 @@ def recovery(io, root, native, selected, activity, report, detail):
                       "ordinary_unique_lexical_pairs": pairs,
                       "generation_file_sha256": m["generation_file_sha256"],
                       "observation_sha256": policy.digest(body)})
-    detail["crop_trace"] = trace
     require(policy.digest(cases) == acquisition["case_observations_sha256"],
             "case_observation_inventory_mismatch")
     rows, decisions = policy.reconcile(native, cases, tracks["speech"], overlaps)
@@ -369,6 +376,13 @@ def downstream(io, root, selected, report, family, detail):
                 state = "source_projection_mismatch"
         result["artifact_states"][kind] = state
     meta = io.read(root / "subtitles.metadata.json")
+    selected_sha = FAMILIES[family][2]
+    def bound_to_selected(receipt):
+        return receipt["state"] == "verified" and any(
+            v.get("state") == "verified" and v.get("artifact_sha256") == selected_sha
+            for v in receipt.get("inputs", []))
+    result["render_metadata_bound_to_selected"] = bound_to_selected(
+        provenance.resolve(root, root / "subtitles.metadata.json", "render_metadata"))
     result["delivery"] = {}
     for fmt, key in (("ass", "cue_lineage"), ("srt", "srt_cue_lineage")):
         value = meta.get("files", {}).get(fmt)
@@ -380,6 +394,7 @@ def downstream(io, root, selected, report, family, detail):
         receipt = provenance.resolve(root, p, fmt)
         lineage = meta.get(key, [])
         result["delivery"][fmt] = {"provenance_state": receipt["state"],
+            "bound_to_exact_selected": bound_to_selected(receipt),
             "lineage_occurrences": len({x["occurrence_id"] for x in lineage}),
             "displayed_occurrences": len({x["occurrence_id"] for x in lineage if x["disposition"] == "displayed"}),
             "disposition_rows": counts(x["disposition"] for x in lineage),
@@ -494,7 +509,8 @@ def self_test():
         p.write_text('{"a": 1}', encoding="utf-8")
         io = Inputs()
         assert io.read(p, sha(p)) == {"a": 1}
-        assert io.preserved() == {"consumed_files": 1, "changed_or_missing": 0}
+        assert io.preserved() == {"consumed_files": 1, "changed_or_missing": 0,
+                                  "changed_during_read": 0}
         p.write_text("{}", encoding="utf-8")
         assert io.preserved()["changed_or_missing"] == 1
         try:
@@ -503,6 +519,10 @@ def self_test():
             assert str(exc) == "input_hash_mismatch"
         else:
             raise AssertionError("accepted bad digest")
+        assert io.preserved()["changed_during_read"] == 1
+        p.write_text('{"a": 1}', encoding="utf-8")
+        assert io.preserved()["changed_or_missing"] == 0
+        assert io.preserved()["changed_during_read"] == 1
     assert policy.covered([1., 3.], [[0., 2.], [2.5, 4.]]) == 1.5
     result = {}
     attempt(result, "missing", lambda: Path("/dev/null/not-a-file").read_text())
