@@ -105,3 +105,19 @@ def test_budget_reserves_before_dispatch_and_unknown_cannot_be_replayed():
     ledger.stopped=True
     with pytest.raises(ValueError):
         ledger.reserve(False,1000)
+
+
+def test_source_advisory_is_a_shared_noncomparison_stage():
+    payload={"schema":trial.SOURCE_INTERPRETATION_SCHEMA,"owned_keys":{"i01":"u"}}
+    assert trial.stage({"messages":[{"content":json.dumps(payload)}]})=="source_advisory"
+    with pytest.raises(ValueError):
+        trial.stage({"messages":[{"content":json.dumps({"unknown":"stage"})}]})
+
+
+def test_shared_terminal_cost_is_not_double_counted_as_physical():
+    receipt={"uncached_prompt_tokens":80,"prompt_tokens":100,"cached_prompt_tokens":20,
+             "output_tokens":10,"wall_s":1.5}
+    record={"receipt":receipt,"stage":"proposal","reused":True}
+    assert trial.cost_projection([record])=={"logical":{"calls":1,"known_work":90,
+        "prompt_output":110,"output":10,"cached":20,"wall_s":1.5},
+        "comparisons":[],"physical_calls":0}

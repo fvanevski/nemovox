@@ -24,6 +24,9 @@ from nvidia_transcribe.allocation_physics import physical_context_for
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes, QUALITY_RETRY_TOKENS
 from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.presentation import admit_observations
+from nvidia_transcribe.review_execution import comparison_ownership
+from nvidia_transcribe.source_interpretation import SCHEMA as SOURCE_INTERPRETATION_SCHEMA
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.review_projection import replay_comparisons
@@ -150,6 +153,7 @@ def admit_case(spec, excluded_media, excluded_families):
     obs=stable_read(spec["observations"],spec["observations_sha256"])
     require((metadata.get("presentation") or {}).get("observations_sha256")==spec["observations_sha256"],
             "Presentation evidence mismatch")
+    admit_observations(obs,c["source"])
     render_config=metadata["render_config"]
     SubtitleConfig(**render_config)
     gl=load_glossary(spec.get("glossary"))
@@ -223,6 +227,8 @@ def stage(wire):
     payload=json.loads(value)
     if "ordered_passage" in payload:
         return "comparison"
+    if payload.get("schema")==SOURCE_INTERPRETATION_SCHEMA and isinstance(payload.get("owned_keys"),dict):
+        return "source_advisory"
     if "target_utterances" in payload:
         return "supplement" if "supplementary_observations" in payload else "proposal"
     raise ValueError("Unexpected native stage in frozen protocol")
@@ -253,7 +259,7 @@ class Ledger:
         identity=(receipt["session_id"],receipt["native_request_id"])
         work=receipt["uncached_prompt_tokens"]+receipt["output_tokens"]
         wall=receipt["wall_s"]
-        require(receipt["request_sha256"]==expected and identity not in self.identities and
+        require(self.pending>0 and receipt["request_sha256"]==expected and identity not in self.identities and
                 type(work) is int and work>=0 and type(wall) in (int,float) and
                 math.isfinite(wall) and wall>=0,"Native terminal mismatch")
         self.identities.add(identity)
@@ -476,6 +482,34 @@ def realize(case,directory,arm,registry,runtime,ledger,control=None):
                         for x in life.selected_stages),"Owned stage release unproved")
 
 
+def cost_projection(records):
+    """Counterfactual arm accounting; shared receipts are logical, not new spend."""
+    logical={"calls":0,"known_work":0,"prompt_output":0,"output":0,"cached":0,"wall_s":0.}
+    comparisons=[]
+    for record in records:
+        receipt=record["receipt"]
+        work=receipt["uncached_prompt_tokens"]+receipt["output_tokens"]
+        total=receipt["prompt_tokens"]+receipt["output_tokens"]
+        logical["calls"]+=1
+        logical["known_work"]+=work
+        logical["prompt_output"]+=total
+        logical["output"]+=receipt["output_tokens"]
+        logical["cached"]+=receipt["cached_prompt_tokens"]
+        logical["wall_s"]+=receipt["wall_s"]
+        if record["stage"]=="comparison":
+            payload=json.loads(record["wire"]["messages"][-1]["content"])
+            aliases,_,members=comparison_ownership(payload,record["wire"]["response_format"]["schema"])
+            active=[aliases[b["key"]] for b in payload["ordered_passage"]
+                    if "key" in b and "alternative_set" in b]
+            comparisons.append({"wire_sha256":record["wire_sha256"],
+                "owners":members,"active":active,"reused":record["reused"],
+                "known_work":work,"prompt_output":total,"output":receipt["output_tokens"],
+                "cached":receipt["cached_prompt_tokens"],"wall_s":receipt["wall_s"],
+                "body_bytes":record["body_bytes"],"schema_bytes":record["schema_bytes"]})
+    return {"logical":logical,"comparisons":comparisons,
+            "physical_calls":sum(not r["reused"] for r in records)}
+
+
 def execute(args):
     require(args.confirm_live and is_sha(args.assessment_key_sha256) and
             sha_file(args.plan)==args.plan_sha256,"Frozen plan and private Central key commitment required")
@@ -505,7 +539,9 @@ def execute(args):
                 "physical_calls":sum(not r["reused"] for r in candidate["records"]+binary["records"]),
                 "candidate_delivery_sha256":digest(candidate["delivery"]),
                 "binary_delivery_sha256":digest(binary["delivery"]),
-                "candidate_active":sum("alternative_set" in d for d in candidate["replay"]["decisions"])}
+                "candidate_active":sum("alternative_set" in d for d in candidate["replay"]["decisions"]),
+                "candidate_cost":cost_projection(candidate["records"]),
+                "binary_cost":cost_projection(binary["records"])}
             write_new(directory/"pair.json",summary)
             pairs.append(summary)
         require(sha_file(args.registry)==registry_hash and checkout(Path.cwd(),args.commit)==plan["tree"],

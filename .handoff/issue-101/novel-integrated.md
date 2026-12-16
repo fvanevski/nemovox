@@ -77,7 +77,8 @@ visual observations, actual existing comparison, final selected allocation.
 Binary control: private intervention at comparison_alternative_sets only,
 calls the real admission validator but returns no exposed alternative set.
 Same candidate source, model and generation schema, exact noncomparison
-wire/response reuse, compatible observation restore, same target ownership,
+wire/response reuse (including applicable ordinary source-advisory stages),
+compatible observation restore, same target ownership,
 source/MT/timing/context/render settings. The control includes its genuine
 binary physical authority; do not label it an exact historical main run.
 This deliberately isolates selection-policy integration; prior historical
@@ -132,8 +133,14 @@ Cost: affected matched logical comparison work (uncached+output) ratio
 <=1.50, total prompt+output <=1.50; matched logical complete review work
 ratio <=1.25 across cohort, counting the shared physical terminals once
 per counterfactual arm for that ratio and once total for actual spend.
-No additional ordinary comparison operation solely for retention;
-ordinary bypass uses identical comparison wire or zero calls. Report
+No separate ranking/comparison request per already compared owner. A
+previously discarded initial repair may legitimately make a previously
+uncompared owner eligible for the one ordinary comparison operation;
+report this activation and its absolute cost separately (zero binary
+comparison cost has no meaningful ratio). Ordinary unaffected owners
+retain the binary schema or no comparison; isolated byte-identical wires
+reuse their original response, while a mixed batch can change its overall
+wire without a separate unaffected-owner operation. Report
 comparison counts per owner, cache exposure, actual physical calls,
 wire/schema bytes, wall, storage/checkpoint bytes and class activation
 denominators; compare actual dual-format above-25 CPS events, p90 and
