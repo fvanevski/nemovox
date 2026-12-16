@@ -1,0 +1,69 @@
+{
+  "schema": "nemovox-98-b3-public-commands/v1",
+  "privacy": "public_sanitized",
+  "harness": "antigravity",
+  "commands_match_handoff": true,
+  "steps": [
+    {
+      "phase": "T1",
+      "operation": "fetch_and_verify_exact_head_tree_instruction_blob",
+      "exit_code": 0
+    },
+    {
+      "phase": "T1",
+      "operation": "detached_worktree_import_assert_diff_check_compileall",
+      "exit_code": 0
+    },
+    {
+      "phase": "T1",
+      "operation": "gh_run_list_exact_head",
+      "exit_code": 0,
+      "runs_found": 0
+    },
+    {
+      "phase": "T1",
+      "operation": "pytest_focused_b3_tests",
+      "exit_code": 0,
+      "passed": 207
+    },
+    {
+      "phase": "T1",
+      "operation": "pytest_full_non_gpu_suite",
+      "exit_code": 0,
+      "passed": 1234
+    },
+    {
+      "phase": "T1",
+      "operation": "web_npm_ci_test_build",
+      "exit_code": 0,
+      "tests_passed": 16
+    },
+    {
+      "phase": "T2",
+      "operation": "authenticate_b12_archive",
+      "exit_code": 0,
+      "members": 12,
+      "payloads": 11
+    },
+    {
+      "phase": "T2",
+      "operation": "readonly_retained_jobs_inventory",
+      "exit_code": 0,
+      "total": 57,
+      "admissible": 5,
+      "novel_eligible": 0
+    },
+    {
+      "phase": "T3",
+      "operation": "scripts.qualify_issue98_prepare",
+      "exit_code": 0,
+      "cases": 2
+    },
+    {
+      "phase": "T3",
+      "operation": "scripts.qualify_issue98_run_confirm_live",
+      "exit_code": 1,
+      "outcome": "fail_closed_halt_on_case_1_C_grammar_rejected_no_rerun"
+    }
+  ]
+}

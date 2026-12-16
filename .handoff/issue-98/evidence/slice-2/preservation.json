@@ -1,0 +1,31 @@
+{
+  "schema": "nemovox-98-b3-public-preservation/v1",
+  "privacy": "public_sanitized",
+  "owner_repo_head_before": "37493b3abc88fbe903404e148802a6dc86096f5d",
+  "owner_repo_head_after": "37493b3abc88fbe903404e148802a6dc86096f5d",
+  "owner_repo_tracked_changes_before": false,
+  "owner_repo_tracked_changes_after": false,
+  "owner_repo_untouched": true,
+  "registry_sha256_before": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+  "registry_sha256_after": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+  "registry_unchanged": true,
+  "all_retained_inputs_unchanged": true,
+  "source_and_mt_identity_verified_unchanged": true,
+  "unowned_rows_unchanged": true,
+  "gpu_lifecycle_release": {
+    "case_01_A": {
+      "stage_completed": true,
+      "gpu_restored": true,
+      "before_free_mib": 30445,
+      "after_free_mib": 30445
+    },
+    "case_01_C": {
+      "stage_completed": false,
+      "gpu_restored": true,
+      "before_free_mib": 30445,
+      "after_free_mib": 30445
+    },
+    "post_campaign_ninfer_processes": 0
+  },
+  "no_pr_merge_deploy_closure": true
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "nemovox-98-b3-public-cohort/v1",
+  "privacy": "public_sanitized",
+  "host_inventory_summary": {
+    "total_retained_job_dirs": 57,
+    "admissible_to_driver_count": 5,
+    "novel_eligible_count": 0,
+    "prior_english_outputs_inspected_for_novel_screening": false,
+    "exclusion_reason_counts": {
+      "admission_error:non_specialist_mt_or_contract_mismatch": 5,
+      "job_state_failed": 4,
+      "missing_artifacts:media": 10,
+      "missing_artifacts:presentation.observations.json": 12,
+      "missing_artifacts:presentation.observations.json,media": 3,
+      "missing_artifacts:translated.contract.json,translation.checkpoint.json,subtitles.metadata.json,presentation.observations.json": 1,
+      "missing_artifacts:translated.contract.json,translation.checkpoint.json,subtitles.metadata.json,presentation.observations.json,media": 1,
+      "missing_artifacts:translation.checkpoint.json": 1,
+      "missing_artifacts:translation.checkpoint.json,presentation.observations.json": 8,
+      "missing_artifacts:translation.checkpoint.json,presentation.observations.json,media": 5,
+      "missing_render_config_in_metadata": 2,
+      "prior_exposed_family:issue_80_exposed": 2,
+      "prior_exposed_family:issue_92_witness_clip_exposed": 1,
+      "prior_exposed_family:issue_93_exposed_and_same_series_family_as_b12": 1,
+      "prior_exposed_family:issue_98_b12_exposed": 1
+    }
+  },
+  "frozen_plan_cases": [
+    {
+      "case": 1,
+      "exposure": "exposed",
+      "stratum": "caption_empty",
+      "allocation_occurrence_count": 2,
+      "source_first_key_sha256": "180624d0f3502a445ebea175661aba597445d012420be3122679da53d3e57b49",
+      "key_basis": "model_mediated_source_relative_no_acoustic_listening",
+      "execution_status": "A_and_B_completed_C_failed_verified_native_error"
+    },
+    {
+      "case": 2,
+      "exposure": "exposed",
+      "stratum": "caption_empty",
+      "allocation_occurrence_count": 1,
+      "source_first_key_sha256": "c0b62c927ebca985082c87ac6ed47319f580f068c9430d3b91488b59345dafc3",
+      "key_basis": "model_mediated_source_relative_no_acoustic_listening",
+      "execution_status": "not_executed_after_fail_closed_campaign_halt"
+    }
+  ],
+  "missing_strata": [
+    "novel_screened:caption_positive",
+    "novel_screened:scene_or_no_need",
+    "novel_screened:caption_empty"
+  ],
+  "novel_family_blocker": "Zero retained host jobs satisfied both the frozen driver admission contract and novel-family non-exposure criteria."
+}

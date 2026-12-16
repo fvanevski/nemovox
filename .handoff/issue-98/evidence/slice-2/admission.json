@@ -1,0 +1,45 @@
+{
+  "schema": "nemovox-98-b3-public-admission/v1",
+  "privacy": "public_sanitized",
+  "producing_candidate": {
+    "commit_sha": "5f71fc7ffced66634e180f8d8ab0460c590f9607",
+    "tree_sha": "b5e2ec50b0b0dc4f443d8dcc6dff93959f885ada",
+    "instruction_path": ".handoff/issue-98/slice-2.md",
+    "instruction_blob_sha": "5e4f316e5f201bbcceedfe414ba872ee30f39c1f",
+    "accepted_main_sha": "37493b3abc88fbe903404e148802a6dc86096f5d",
+    "accepted_b12_evidence_sha": "8a2750690770a007f515b75c42ea23252091489e"
+  },
+  "harness": {
+    "name": "antigravity",
+    "model": "Gemini 4 Neon (Medium)",
+    "permissions": "bounded_local_workspace_execution_under_operator_contract"
+  },
+  "b12_archive_authentication": {
+    "status": "PASS",
+    "size_bytes": 229599,
+    "archive_sha256": "39510ed17be5edfe523fbc30fbccbf719228c5f3db05bdfc6fd3dc14236a64a5",
+    "manifest_sha256": "f0f1cd59f782e55ccf4d7b964f558b93c933c3b31770d33466142088d304388e",
+    "member_count": 12,
+    "payload_count": 11,
+    "traversal_detected": false,
+    "repeated_b12_execution": false
+  },
+  "runtime_admission": {
+    "status": "PASS",
+    "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "runtime_identity": "c7249eb977fd92c92365dd0421b662df0004d4b73894692e2fa8c14dd8534913",
+    "model": "neroued/Qwen4-35B-A3B-NInfer",
+    "spec_sha256": "3c522bf3cf8646d723f148f36e5e0912a850d6aa8ee10f4d959505fad3df02c1",
+    "plan_sha256": "c00d09e5aaf4327e244e8da65724f8be1865e168fac72339be7724597573ba11"
+  },
+  "private_evidence_archive_commitment": {
+    "size_bytes": 846261,
+    "archive_sha256": "9b54820f4a9a7dce8d1aa2df2d9eafbce9e26415318f22dff18580e378ede8fd",
+    "manifest_sha256": "5bd984e973c2545ceda62605b4b017e1e33748ce6a1f1cc32b4bb87da1a4b256",
+    "member_count": 52,
+    "payload_count": 51,
+    "raw_media_included": false,
+    "reversible_image_base64_included": false,
+    "visual_wire_redacted_projection_included": true
+  }
+}

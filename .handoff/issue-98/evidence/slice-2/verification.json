@@ -1,0 +1,41 @@
+{
+  "schema": "nemovox-98-b3-public-verification/v1",
+  "privacy": "public_sanitized",
+  "candidate_commit_sha": "5f71fc7ffced66634e180f8d8ab0460c590f9607",
+  "exact_head_github_actions_verify": {
+    "status": "BLOCKED_MISSING_CI",
+    "runs_found": 0,
+    "reason": "Central workflow dispatch rejected by connected workflow-target allowlist; no duplicate dispatch issued per contract.",
+    "central_adjudication_required_before_promotion": true
+  },
+  "local_deterministic_host_verification": {
+    "status": "PASS",
+    "import_identity_assertion": "PASS",
+    "git_diff_clean_head": "PASS",
+    "git_diff_check_delta": "PASS",
+    "compileall_src_scripts_tests": "PASS",
+    "focused_pytest": {
+      "exit_code": 0,
+      "passed": 207,
+      "failed": 0,
+      "warnings": 1
+    },
+    "full_non_gpu_pytest": {
+      "exit_code": 0,
+      "passed": 1234,
+      "failed": 0,
+      "warnings": 1
+    },
+    "frontend_npm_ci": {
+      "exit_code": 0
+    },
+    "frontend_npm_test": {
+      "exit_code": 0,
+      "test_files_passed": 6,
+      "tests_passed": 16
+    },
+    "frontend_npm_build": {
+      "exit_code": 0
+    }
+  }
+}

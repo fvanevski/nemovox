@@ -1,0 +1,104 @@
+{
+  "schema": "nemovox-98-b3-public-qualification-summary/v1",
+  "privacy": "public_sanitized",
+  "producing_candidate": {
+    "commit_sha": "5f71fc7ffced66634e180f8d8ab0460c590f9607",
+    "tree_sha": "b5e2ec50b0b0dc4f443d8dcc6dff93959f885ada",
+    "instruction_blob_sha": "5e4f316e5f201bbcceedfe414ba872ee30f39c1f"
+  },
+  "plan_sha256": "c00d09e5aaf4327e244e8da65724f8be1865e168fac72339be7724597573ba11",
+  "execution_status": "PARTIAL_FAIL_CLOSED_HALT",
+  "qualification_status": "BLOCKED_INCOMPLETE_AND_PENDING_INDEPENDENT_ADJUDICATION",
+  "promotion_status": "NOT_AUTHORIZED_NO_PROMOTION",
+  "campaign_ledger": {
+    "attempts_reserved": 5,
+    "visual_reserved": 1,
+    "known_work_tokens": 69330,
+    "native_wall_s": 18.419186941999214,
+    "elapsed_s": 50.96622166100133,
+    "unknown_work_attempts": 1,
+    "settled": 4,
+    "stopped": true
+  },
+  "campaign_limits": {
+    "cases": 4,
+    "native_attempts": 40,
+    "visual_attempts": 8,
+    "known_work_tokens": 900000,
+    "wall_s": 3600,
+    "timeout_s": 180
+  },
+  "paired_results": [
+    {
+      "case": 1,
+      "exposure": "exposed",
+      "stratum": "caption_empty",
+      "gate_activated": true,
+      "gate_disposition": "caption_literal_not_observed",
+      "unresolved_caption_requests": 1,
+      "arm_A_counterfactual": {
+        "status": "completed",
+        "attempts": 4,
+        "supplement_calls": 1,
+        "known_work_tokens": 69330,
+        "native_wall_s": 18.419186941999214
+      },
+      "arm_B_counterfactual": {
+        "status": "completed",
+        "attempts_including_shared_visual": 3,
+        "reused_text_calls": 2,
+        "reused_visual_observations": 1,
+        "new_physical_calls": 0,
+        "supplement_calls": 0,
+        "known_work_tokens": 47931
+      },
+      "matched_counterfactual_delta": {
+        "physical_supplement_proposals_eliminated": 1,
+        "known_work_tokens_reduced": 21399,
+        "known_work_reduction_pct": 30.87,
+        "selected_outputs_byte_identical": true,
+        "dual_format_srt_ass_delivery_byte_identical": true,
+        "unknown_affected_work_in_A_or_B": 0
+      },
+      "arm_C_reasoning_only_diagnostic": {
+        "status": "FAILED_VERIFIED_NATIVE_ERROR",
+        "error_type": "VerifiedNativeError",
+        "http_status": 500,
+        "error_code": "grammar_rejected",
+        "usage": null,
+        "wall_s": 5.088003263999781,
+        "unknown_work_attempts": 1,
+        "retried": false
+      },
+      "arm_D_integrated": {
+        "status": "not_applicable_exposed_case"
+      }
+    },
+    {
+      "case": 2,
+      "exposure": "exposed",
+      "stratum": "caption_empty",
+      "status": "NOT_EXECUTED_CAMPAIGN_HALTED_AFTER_CASE_1_C_ERROR"
+    }
+  ],
+  "independent_assessment": {
+    "availability": "PENDING_CENTRAL_INDEPENDENT_ASSESSMENT",
+    "external_assessor_called": false,
+    "blind_packet_generated": true,
+    "sealed_mapping_separated": true,
+    "source_first_key_limitation": "model_mediated_source_relative_without_independent_acoustic_listening",
+    "model_self_grading_used": false
+  },
+  "criteria_dispositions": {
+    "deterministic_exact_head_ci_verify": "BLOCKED",
+    "deterministic_focused_and_local_suite": "PASS",
+    "input_and_b12_authentication": "PASS",
+    "novel_family_admission": "BLOCKED",
+    "practical_gate_affected_allocations": "BLOCKED",
+    "practical_gate_positive_literal_control": "BLOCKED",
+    "quality_independent_blinded_adjudication": "BLOCKED",
+    "integrated_arm_d_and_capability_guidance": "BLOCKED",
+    "resource_lifecycle_and_preservation": "PASS",
+    "b4_promotion_or_deployment": "BLOCKED"
+  }
+}
