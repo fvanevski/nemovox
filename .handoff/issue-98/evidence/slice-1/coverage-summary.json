@@ -1,0 +1,114 @@
+{
+  "schema": "nemovox-98-b2-coverage-summary/v1",
+  "privacy_screened": true,
+  "media_and_stream_binding": {
+    "media_sha256": "be7038164f4280e2fcd355f17d9ebad8195afdaffd891998c462e309d53bf766",
+    "media_size_bytes": 206703837,
+    "duration_s": 1423.296,
+    "selected_audio_ordinal": 0,
+    "selected_audio_global_index": 1,
+    "audio_codec": "aac",
+    "audio_language_tag": "chi",
+    "audio_start_time_s": 0.0,
+    "stream_binding_verified": true
+  },
+  "listener_independence_and_limitations": {
+    "independent_mandarin_listener_available": false,
+    "listening_claimed": false,
+    "b2_criterion_status": "BLOCKED_SCOPED_RESIDUAL_UNRESOLVED",
+    "limitation": "Text-only local agent harness has no qualified independent Mandarin audio listening capability. Source-first question sheet and separately sealed reference/context bundle are frozen for independent listener adjudication; all dependent acoustic claims remain explicitly unresolved.",
+    "no_wer_cer_or_whole_recording_recall_claimed": true,
+    "temporal_overlap_89_4_pct_not_recall": true
+  },
+  "inspected_window_denominator": {
+    "total_frozen_cases": 13,
+    "nominated_cases": 9,
+    "matched_controls": 4,
+    "native_reference_only_groups_covered": 7,
+    "case_ids": [
+      "F03",
+      "F04",
+      "ISO-native-028",
+      "ISO-native-052",
+      "ISO-native-204",
+      "ISO-native-231",
+      "ISO-native-263",
+      "F14",
+      "M2-GAP-01",
+      "CTRL-SPEECH-01",
+      "CTRL-MUSIC-01",
+      "CTRL-BACKCHANNEL-01",
+      "CTRL-OVERLAP-01"
+    ]
+  },
+  "counts_by_role": {
+    "nominated_material_question": 2,
+    "nominated_isolated_reference_candidate": 5,
+    "nominated_diagnostic_question": 1,
+    "nominated_source_recovery_gap": 1,
+    "matched_control": 4
+  },
+  "counts_by_class": {
+    "uncertain_lexical_recognition_candidate": 2,
+    "potential_dialogue_omission_candidate": 6,
+    "recovery_admission_candidate": 1,
+    "speech_present": 1,
+    "silence_or_music": 1,
+    "boundary_displacement_or_backchannel": 1,
+    "overlap": 1
+  },
+  "counts_by_adjudication_status": {
+    "unresolved": 13
+  },
+  "key_case_dispositions": {
+    "F03": {
+      "status": "unresolved",
+      "interval_s": [
+        706.36,
+        709.88
+      ],
+      "class": "uncertain_lexical_recognition_candidate",
+      "requires_independent_listening": true
+    },
+    "F04": {
+      "status": "unresolved",
+      "interval_s": [
+        389.37,
+        397.25
+      ],
+      "class": "potential_dialogue_omission_candidate",
+      "in_442_source_nominations": true,
+      "overlapping_nominations_count": 1,
+      "in_116_deferred_nominations": true,
+      "in_12_executed_recovery_windows": false,
+      "requires_independent_listening": true
+    },
+    "F14": {
+      "status": "unresolved",
+      "interval_s": [
+        874.88,
+        876.6
+      ],
+      "class": "uncertain_lexical_recognition_candidate",
+      "requires_independent_listening": true
+    },
+    "M2-GAP-01": {
+      "status": "unresolved",
+      "interval_s": [
+        519.52,
+        523.0
+      ],
+      "class": "recovery_admission_candidate",
+      "requires_independent_listening": true
+    }
+  },
+  "control_classes_represented": [
+    "speech_present",
+    "silence_or_music",
+    "boundary_displacement_or_backchannel",
+    "overlap"
+  ],
+  "control_class_omissions": [],
+  "private_question_sheet_sha256": "2baeaefc5513c6c1218f775a53944ce62e51f4e1b68d3a654697d91fabcf1470",
+  "private_sealed_context_sha256": "29ff456934b70b59726f02a1e831689c537fda46642778d0f5cc7110786be8d8"
+}

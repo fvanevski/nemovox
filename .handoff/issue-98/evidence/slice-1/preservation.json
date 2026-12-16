@@ -1,0 +1,39 @@
+{
+  "schema": "nemovox-98-t5-preservation/v1",
+  "privacy_screened": true,
+  "status": "PASS",
+  "original_inputs_preserved": {
+    "job_files_checked": 94,
+    "export_files_checked": 11,
+    "media_checked": true,
+    "mismatches": 0,
+    "missing": 0,
+    "audit_archive_sha256_unchanged": true,
+    "prior_a1_archive_sha256_unchanged": true
+  },
+  "owner_checkout_preserved": {
+    "head_sha": "37493b3abc88fbe903404e148802a6dc86096f5d",
+    "tree_sha": "e9b7f02675acb220f8b92e0e3e0c84749b9c8270",
+    "untracked_entries_count": 6,
+    "tracked_modifications": 0,
+    "switched_or_reset": false
+  },
+  "no_prohibited_mutations_or_inference": {
+    "source_or_test_files_edited": false,
+    "services_stopped_or_restarted": false,
+    "gpu_inference_executed": false,
+    "new_provider_calls_attempted": false,
+    "new_models_loaded_or_downloaded": false,
+    "basis": "Absence of attempted execution across all recorded campaign commands plus unchanged original input digests and active unchanged nemovox-studio.service invocation."
+  },
+  "private_archive_commitment": {
+    "size_bytes": 229599,
+    "mode_octal": "0600",
+    "sha256": "39510ed17be5edfe523fbc30fbccbf719228c5f3db05bdfc6fd3dc14236a64a5",
+    "manifest_sha256": "f0f1cd59f782e55ccf4d7b964f558b93c933c3b31770d33466142088d304388e",
+    "regular_members": 12,
+    "payload_members": 11,
+    "verified_against_manifest": true,
+    "path_omitted_from_git": true
+  }
+}

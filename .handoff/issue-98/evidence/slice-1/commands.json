@@ -1,0 +1,76 @@
+{
+  "schema": "nemovox-98-t5-commands/v1",
+  "privacy_screened": true,
+  "commands": [
+    {
+      "id": "cmd-01",
+      "phase": "T1",
+      "workdir": "owner_repo",
+      "shape": "git remote -v && git status --short && git rev-parse HEAD && git fetch origin refs/heads/issue/98 && git rev-parse FETCH_HEAD && git rev-parse FETCH_HEAD^{tree} && git rev-parse FETCH_HEAD:.handoff/issue-98/slice-1.md && git ls-remote origin refs/heads/issue/98",
+      "exit_code": 0
+    },
+    {
+      "id": "cmd-02",
+      "phase": "T1",
+      "workdir": "owner_repo",
+      "shape": "git rev-parse BASELINE_SHA^{tree} && git show STAGED_SHA:.handoff/issue-98/slice-1.md",
+      "exit_code": 0
+    },
+    {
+      "id": "cmd-03",
+      "phase": "T1",
+      "workdir": "owner_repo -> target_worktree",
+      "shape": "literal T1 git admission checks + mktemp scratch + git worktree add --detach TARGET_WORKTREE STAGED_SHA + candidate import verification",
+      "exit_code": 0
+    },
+    {
+      "id": "cmd-04",
+      "phase": "T1",
+      "workdir": "owner_repo",
+      "shape": "stat/sha256sum/tar -tzf on AUDIT_ARCHIVE, PRIOR_A1_ARCHIVE, MEDIA + read-only systemctl/ps check",
+      "exit_code": 0
+    },
+    {
+      "id": "cmd-05",
+      "phase": "T1",
+      "workdir": "private_scratch",
+      "shape": "python tarfile read-only manifest & member verification (first run caught manifest key 'items', fixed and verified 25/25 + 27/27)",
+      "exit_code": 0
+    },
+    {
+      "id": "cmd-06",
+      "phase": "T1",
+      "workdir": "private_scratch",
+      "shape": "python before-commitments check across 94 job files, 11 export files, and media against audit input-preservation.json",
+      "exit_code": 0
+    },
+    {
+      "id": "cmd-07",
+      "phase": "T2",
+      "workdir": "private_scratch",
+      "shape": "python build_t2_b1.py -> contribution.jsonl (240 rows), costs.jsonl (124 rows), contribution-summary.json, cost-summary.json",
+      "exit_code": 0
+    },
+    {
+      "id": "cmd-08",
+      "phase": "T3",
+      "workdir": "private_scratch",
+      "shape": "ffprobe -v error -show_entries format=duration:stream=... -of json MEDIA + python build_t3_b2.py -> b2_source_first_question_sheet.json, b2_sealed_reference_context.json, coverage-summary.json",
+      "exit_code": 0
+    },
+    {
+      "id": "cmd-09",
+      "phase": "T4",
+      "workdir": "private_scratch",
+      "shape": "python build_t4_cohort.py -> frozen_cohort_inventory.json, opportunity_ledger.json, cohort.json",
+      "exit_code": 0
+    },
+    {
+      "id": "cmd-10",
+      "phase": "T5",
+      "workdir": "private_scratch -> target_worktree",
+      "shape": "python build_t5_packets.py -> after-commitments, 0600 private archive + manifest verification, 10 public packet files, byte-level privacy scan",
+      "exit_code": 0
+    }
+  ]
+}

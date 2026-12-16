@@ -1,0 +1,130 @@
+{
+  "schema": "nemovox-98-t4-cohort/v1",
+  "privacy_screened": true,
+  "exposure_classification": {
+    "exposed_diagnostic_recording_and_prior_a_cases": "exposed_diagnostic_and_regression_only_never_novel",
+    "independently_screened_novel_family_available": false,
+    "retained_unscreened_host_jobs_metadata_only": {
+      "other_recording_complete_jobs": 25,
+      "other_recording_complete_jobs_with_source_quality_and_review": 23,
+      "unique_media_fingerprints_total": 18,
+      "languages_in_metadata": {
+        "zh": 18,
+        "fr": 13,
+        "ja": 7,
+        "en": 4,
+        "unrecorded": 11
+      },
+      "candidate_outputs_inspected": false,
+      "reference_keys_created": false
+    }
+  },
+  "strata_counts": {
+    "necessary_material_observation": 0,
+    "plausible_material_observation_unisolated": 3,
+    "redundant_or_equivalent_information": 5,
+    "irrelevant_observation": 22,
+    "unsupported_uncertainty": 8,
+    "unavailable_media": 0,
+    "source_language_visible_caption_with_association": 0,
+    "conflicting_evidence": 2,
+    "compatible_exact_reuse_vs_incompatible_receipts": 2,
+    "budget_exhaustion": 2,
+    "ambiguous_transport": 1,
+    "protected_rare_acquisition": 4,
+    "no_need_or_explicit_off_control": 202,
+    "positive_material_repair_control": 4
+  },
+  "strata_membership_sha256": "48687d96251817cddcca0396449b4b8959db87e6761815cd2ba716f31e5f5ef9",
+  "protected_mechanism_controls": {
+    "M1_source_quality": {
+      "available": true,
+      "nominations": 442
+    },
+    "M2_source_recovery": {
+      "available": true,
+      "windows": 12,
+      "deferred": 116,
+      "admitted_edits": 0
+    },
+    "M4_supplementary_evidence": {
+      "available": true,
+      "visual_physical": 23,
+      "visual_observed": 24,
+      "acoustic_observed": 2,
+      "budget_exhausted": 2,
+      "evidence_proposals": 24
+    },
+    "M6_compatible_reuse": {
+      "available": true,
+      "in_memory_reuses": 1,
+      "checkpoint_reuses": 0
+    },
+    "M7_report_only_gap_advisory": {
+      "available": false,
+      "status": "not_exercised_0_candidates"
+    }
+  },
+  "opportunity_classes_summary": [
+    {
+      "opportunity_class": "O1_zero_caption_video_caption_requests_and_unconditioned_reproposals",
+      "domain": "review",
+      "measured_cost": {
+        "qwen4_visual_attempts": 9,
+        "evidence_proposal_attempts": 8,
+        "known_work_tokens": 239895,
+        "share_of_known_work_pct": 11.262
+      },
+      "stage_local_boundary": "ReviewEvidenceProvider.collect / translation_review._supplemented_proposals (no-new-caption-evidence gating before evidence_proposal dispatch)."
+    },
+    {
+      "opportunity_class": "O2_empty_or_irrelevant_scene_observations_triggering_evidence_proposals",
+      "domain": "review",
+      "measured_cost": {
+        "qwen4_visual_attempts": 14,
+        "evidence_proposal_attempts": 14,
+        "known_work_tokens": 413219,
+        "share_of_known_work_pct": 19.4
+      },
+      "stage_local_boundary": "review_evidence / translation_review._supplemented_proposals."
+    },
+    {
+      "opportunity_class": "O3_review_acoustic_same_engine_and_prosody_mismatch",
+      "domain": "review",
+      "measured_cost": {
+        "acoustic_elapsed_s": 22.877562,
+        "extra_qwen4_lifecycle_reloads": 2,
+        "evidence_proposal_attempts": 2
+      },
+      "stage_local_boundary": "ReviewEvidenceProvider acoustic admission / lifecycle scheduling."
+    },
+    {
+      "opportunity_class": "O4_source_recovery_window_triage_and_deferred_material_gaps",
+      "domain": "source",
+      "measured_cost": {
+        "source_quality_stage_elapsed_s": 244.51,
+        "recovery_windows_executed": 12,
+        "deferred_nominations": 116
+      },
+      "stage_local_boundary": "source_assessment.assess_native_dialogue / source_recovery.windows."
+    },
+    {
+      "opportunity_class": "O5_compatible_reuse_and_batch_budget_boundaries",
+      "domain": "review",
+      "measured_cost": {
+        "in_memory_visual_reuses": 1,
+        "budget_exhausted_requests": 2,
+        "verified_error_wall_s": 3.306865
+      },
+      "stage_local_boundary": "ReviewEvidenceProvider.validate_retained_visual / validate_retained_progress / translation_review budget tracking."
+    }
+  ],
+  "central_b3_freeze_prerequisites": [
+    "Fix numerical request/token/wall ceilings, sample size, and material benefit/regression acceptance thresholds before any candidate inference.",
+    "Select and independently screen a novel family cohort (from unscreened retained media or newly authorized source) with frozen acceptable-answer keys or independent listening/assessment instrument; do not treat exposed diagnostic recording cases as novel.",
+    "Decide whether to resolve B2's scoped acoustic residual (F03, F04, 5 isolated reference candidates, F14, M2-GAP-01, 4 matched controls) with a qualified independent Mandarin listener before or alongside B3 source-triage qualification.",
+    "Maintain separate B3 causal contrasts for (a) visual/caption acquisition & no-new-evidence reproposal gating, (b) review acoustic prosody/same-engine admission, and (c) source-recovery window triage, while preserving all protected controls (M1/M2/M4/M6/M7, positive repairs, no-need/off controls, and zero-tolerance integrity invariants)."
+  ],
+  "private_frozen_inventory_sha256": "d2fd03f1c586adec677063a5b66a3ece7d5e1a8d1ab5004745945e8ce3184353",
+  "private_opportunity_ledger_sha256": "c713ea562deab4e0b24cbe53e8770c143b2cf97cba3dd38f7f36b864d6465583"
+}

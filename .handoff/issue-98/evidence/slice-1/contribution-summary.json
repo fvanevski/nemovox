@@ -1,0 +1,102 @@
+{
+  "schema": "nemovox-98-b1-contribution-summary/v1",
+  "privacy_screened": true,
+  "totals": {
+    "total_matrix_rows": 240,
+    "review_atomic_allocations_total": 228,
+    "review_utterances_covered": 314,
+    "review_allocations_with_supplementary_request_or_observation": 26,
+    "review_allocations_observed_and_reproposed": 24,
+    "review_allocations_budget_exhausted": 2,
+    "source_investigation_nominations_total": 442,
+    "source_recovery_windows_executed": 12,
+    "source_recovery_deferred_nominations": 116,
+    "source_recovery_lexical_observation_windows": 10,
+    "source_recovery_no_lexical_observation_windows": 2,
+    "source_recovery_admitted_canonical_edits": 0,
+    "source_speaker_evidence_targets": 18,
+    "source_speaker_provisional_eligible": 0,
+    "source_speaker_advice_count": 0,
+    "source_overlap_detection_verified": false
+  },
+  "review_supplementary_by_disposition": {
+    "irrelevant_to_material_question": 14,
+    "redundant_information": 4,
+    "plausible_material_contribution": 3,
+    "unsupported_or_unavailable": 3,
+    "unresolved_material_uncertainty": 1,
+    "indeterminate": 1
+  },
+  "review_supplementary_by_new_information_class": {
+    "no_caption_observed_scene_only": 6,
+    "scene_context_shared_reused_observation": 1,
+    "scene_participants_confirming_human_addressee_reused": 1,
+    "prop_text_only_no_dialogue_caption": 1,
+    "scene_irrelevant_face_closeup_object_absent": 1,
+    "scene_description_already_in_dialogue_context": 1,
+    "scene_description_not_identifying_name": 1,
+    "scene_object_visual_corroboration": 1,
+    "scene_no_name_label_unchanged": 1,
+    "batch_budget_exhausted_no_acquisition": 2,
+    "scene_exterior_fog_no_corpses_or_text": 1,
+    "no_caption_observed_unresolved_source_f03": 1,
+    "scene_participants_already_known": 1,
+    "scene_wide_aerial_no_speaker_visible": 1,
+    "scene_empty_environment_no_person_or_object": 1,
+    "acoustic_same_engine_moss_repeat_no_change": 1,
+    "acoustic_prosody_question_unanswerable_by_text_only_moss": 1,
+    "scene_closeup_no_incense_or_brazier": 1,
+    "scene_rod_object_corroboration_plus_transcript_recurrence": 1,
+    "scene_no_face_or_name_label_unchanged": 1
+  },
+  "review_supplementary_by_proposal_change_and_selection": {
+    "proposal_text_changed_and_selected": 15,
+    "proposal_text_changed_and_rejected_to_original": 2,
+    "proposal_text_unchanged_and_selected": 3,
+    "proposal_text_unchanged_and_rejected_to_original": 6
+  },
+  "caption_requests_diagnostic": {
+    "visual_caption_requests_total": 9,
+    "visual_caption_atomic_owners": 8,
+    "dialogue_captions_observed": 0,
+    "non_dialogue_prop_text_observed": 1,
+    "caption_observations_used_in_reproposals": 0,
+    "evidence_proposals_dispatched_despite_zero_dialogue_captions": 8
+  },
+  "acoustic_requests_diagnostic": {
+    "review_acoustic_requests_total": 2,
+    "review_acoustic_observed": 2,
+    "proposal_text_changed": 0,
+    "prosody_modality_mismatch_count": 1,
+    "same_engine_repeat_indeterminate_count": 1
+  },
+  "source_recovery_windows_by_disposition": {
+    "irrelevant_to_material_question": 8,
+    "unresolved_material_uncertainty": 1,
+    "unsupported_or_unavailable": 2,
+    "redundant_information": 1
+  },
+  "source_recovery_windows_by_new_information_class": {
+    "opening_song_timing_window": 3,
+    "unadmitted_lexical_gap_observation": 1,
+    "no_lexical_moss_12_empty_spans": 1,
+    "nonverbal_grunts_gap": 2,
+    "nonverbal_exclamations_gap": 3,
+    "no_lexical_moss_single_char_indep": 1,
+    "dialogue_timing_already_covered": 1
+  },
+  "protected_mechanisms_summary": {
+    "M1_source_quality": "admitted_investigative_442_nominations_no_truth_claim",
+    "M2_source_recovery": "12_windows_10_lexical_2_nolex_0_admitted_edits_1_unadmitted_lexical_gap_unresolved",
+    "M4_supplementary_evidence": "23_physical_visual_1_in_memory_reuse_2_acoustic_2_budget_exhausted_24_evidence_proposals_3_plausible_material_contributions_0_isolated_demonstrated",
+    "M6_compatible_reuse": "1_in_memory_visual_reuse_preserved_0_checkpoint_or_mt_cache_hits",
+    "M7_report_only_gap_advisory": "not_exercised_0_candidates"
+  },
+  "missingness_and_limitations": [
+    "No reproposal-without-visual counterfactual exists in retained run; plausible_material_contribution cases (3) cannot be isolated from second-pass reasoning without B3 controlled contrast.",
+    "No independent Mandarin audio listening exists in this diagnostic; acoustic/source-gap truth remains unresolved.",
+    "Unchanged text, no correction, rejection, or abstention alone is not classified as wasted work.",
+    "No causal net utility claim is made without controlled B3 comparison."
+  ],
+  "private_matrix_sha256": "9e07f94200e0f289b8471b3e8a926dd2488fab8d3e837fabb9633329b5e50e0e"
+}

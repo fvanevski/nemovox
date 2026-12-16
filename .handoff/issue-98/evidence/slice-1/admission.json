@@ -1,0 +1,89 @@
+{
+  "schema": "nemovox-98-t1-admission/v1",
+  "privacy_screened": true,
+  "status": "PASS",
+  "harness": "antigravity",
+  "task_intent": "build",
+  "repo_id": "fvanevski/nemovox",
+  "issue": 98,
+  "parent_gate": 96,
+  "slice": "B1+B2",
+  "branch": "issue/98",
+  "git_commitments": {
+    "baseline_sha": "37493b3abc88fbe903404e148802a6dc86096f5d",
+    "baseline_tree": "e9b7f02675acb220f8b92e0e3e0c84749b9c8270",
+    "staged_sha": "39d89ae31cec23779387c91a24cb36e1004ed9ce",
+    "staged_tree": "08d6fdec52849621043de56e34a1809c6abaf736",
+    "instruction_path": ".handoff/issue-98/slice-1.md",
+    "instruction_blob": "3ab91ec52a5fe44d86351cf07cb9e242c3f28179",
+    "remote_ref_verified": "39d89ae31cec23779387c91a24cb36e1004ed9ce",
+    "isolated_detached_worktree_used": true,
+    "owner_checkout_mutated": false
+  },
+  "interpreter_and_imports": {
+    "python_version": "3.13.15",
+    "candidate_imports_verified": true,
+    "verified_modules": [
+      "nvidia_transcribe",
+      "scripts.evaluate_semantic_review",
+      "scripts.semantic_evidence"
+    ]
+  },
+  "runtime_provenance_separation": {
+    "current_deployed_studio_service": {
+      "unit": "nemovox-studio.service",
+      "state": "active_running",
+      "started_local": "2026-12-15 16:59:03 PST",
+      "editable_source_checkout_head": "37493b3abc88fbe903404e148802a6dc86096f5d",
+      "matches_accepted_97_main_baseline": true
+    },
+    "historical_producing_job": {
+      "audit_commit": "3ad948410d042d87423e310bc44c9b76c47388b5",
+      "audit_tree": "fba620887c7a91af2003dc61b9ade133bd0d142c",
+      "producing_source": "UNVERIFIED",
+      "limitation": "Native resource and component fingerprints are retained; no whole-tree or process-loaded Git marker is bound to the historical job.",
+      "effective_options_summary": {
+        "source_quality": "auto",
+        "review_evidence": "auto",
+        "adaptive_semantics": "auto",
+        "review_evidence_per_batch": 3,
+        "translator": "specialist",
+        "translation_review": "balanced",
+        "wire_protocol": "ninfer_messages",
+        "thinking_budget": 2048,
+        "reasoning_effort": "xhigh",
+        "max_tokens": 8192
+      }
+    },
+    "no_media_97_off_witness_excluded_from_b_evidence": true
+  },
+  "authenticated_private_inputs": {
+    "audit_archive": {
+      "size_bytes": 419022,
+      "mode_octal": "0600",
+      "sha256": "7099cc109c5198e520166c8172aa8a52cfb8e061c0d178bce73eb2d092b56a9c",
+      "manifest_sha256": "8dbc8afd89f9bc607a029079b9d0634d37cc4aff51bc2105a41e5309ad1f8ea8",
+      "regular_members": 25,
+      "payload_commitments": 24,
+      "verified": true
+    },
+    "prior_a1_archive": {
+      "size_bytes": 866057,
+      "mode_octal": "0600",
+      "sha256": "8b08bc88473a15655ef8630d283c541c940cf84fafc6cc7b7f9bc3d1d059ba56",
+      "manifest_sha256": "fd4aa5ba4dd24a12b78a03ecf3ffafc7ed758efaae231b49bd96bb34accf19f6",
+      "regular_members": 27,
+      "payload_commitments": 26,
+      "verified": true,
+      "foundation_reused_without_rerun": true
+    },
+    "retained_original_job_and_export": {
+      "job_files_verified": 94,
+      "export_files_verified": 11,
+      "media_size_bytes": 206703837,
+      "media_sha256": "be7038164f4280e2fcd355f17d9ebad8195afdaffd891998c462e309d53bf766",
+      "all_match_audit_commitments": true
+    }
+  },
+  "no_new_inference_or_acquisition": true
+}
