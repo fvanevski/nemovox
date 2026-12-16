@@ -59,7 +59,8 @@ def test_actual_loaded_code_and_repository_movement(tmp_path, monkeypatch):
                               capture_output=True, text=True).stdout.strip()
     git("init", "-q")
     git("add", ".")
-    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "first")
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+        "-c", "commit.gpgSign=false", "commit", "-qm", "first")
     namespace = {"__name__": "nvidia_transcribe.producer"}
     exec(compile(code.read_bytes(), str(code), "exec", dont_inherit=True), namespace)
     fn = namespace["run"]
@@ -70,7 +71,8 @@ def test_actual_loaded_code_and_repository_movement(tmp_path, monkeypatch):
     assert first["process"]["package"]["repository"]["package_tree_match"] is True
     code.write_text("def run():\n    return 'different'\n")
     git("add", ".")
-    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "second")
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+        "-c", "commit.gpgSign=false", "commit", "-qm", "second")
     after = p.capture("selection", fn)
     assert after["callable_state"] == "mismatch"
     assert after["repository_moved"] is True
@@ -144,3 +146,48 @@ def test_tamper_privacy_and_capture_cost(tmp_path):
     doc["producers"][scope.id]["role"] = "review"
     manifest.write_text(json.dumps(doc))
     assert p.resolve(tmp_path, target, "selected")["state"] == "mismatch"
+
+def test_history_resolves_multiple_continuations_and_detects_old_tamper(tmp_path):
+    path = tmp_path / "translation.checkpoint.json"
+    ids = []
+    for i in range(3):
+        with p.observe_checkpoint(path, "translation", "mt_checkpoint", p.digest):
+            path.write_text(str(i))
+        ids.append(p.resolve(tmp_path, path, "mt_checkpoint")["receipt_sha256"])
+    receipt = p.resolve(tmp_path, path, "mt_checkpoint")
+    assert receipt["retained_lineage_state"] == "verified"
+    assert {r["receipt_sha256"] for r in receipt["retained_lineage"]} == set(ids[:2])
+    doc = json.loads((tmp_path / p.MANIFEST).read_text())
+    doc["retained"][ids[0]]["operation"] = "generated"
+    (tmp_path / p.MANIFEST).write_text(json.dumps(doc))
+    assert p.resolve(tmp_path, path, "mt_checkpoint")["state"] == "mismatch"
+
+
+def test_missing_expected_input_and_nonfinite_cli_options(tmp_path):
+    expected = hashlib.sha256(b"read before removal").hexdigest()
+    missing = p.input_reference(tmp_path / "gone.json", "recording", expected_sha=expected)
+    assert missing["state"] == "missing"
+    assert missing["expected_artifact_sha256"] == expected
+    with p.cli_context(["--target-cps", "nan"], {"target_cps":float("nan")}, p.digest):
+        producer = p.producer_summary(p.capture("selection", p.digest))
+        assert producer["normalized_request_sha256"] is None
+        assert producer["command_sha256"]
+
+
+def test_recording_generation_and_reused_original(tmp_path):
+    def recording(media, *, output_dir, resume=True):
+        root = Path(output_dir)
+        if not resume:
+            for name in ("recording.contract.json", "manifest.json", "native-dialogue.raw.json"):
+                (root / name).write_text(name)
+        (root / "transcript.txt").write_text("transcript")
+        return {"resume":"reused" if resume else "computed"}
+    p.recording_call(recording, "fixture", output_dir=tmp_path, resume=False)
+    original = p.resolve(tmp_path, tmp_path / "recording.contract.json", "recording")
+    assert original["state"] == "verified"
+    assert original["operation"] == "generated"
+    p.recording_call(recording, "fixture", output_dir=tmp_path, resume=True)
+    assert p.resolve(tmp_path, tmp_path / "recording.contract.json", "recording") == original
+    transcript = p.resolve(tmp_path, tmp_path / "transcript.txt", "source_transcript")
+    assert transcript["operation"] == "projection"
+    assert transcript["inputs"][0]["producer_sha256"] == original["producer_sha256"]

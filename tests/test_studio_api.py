@@ -1352,7 +1352,10 @@ def test_issue99_actual_child_ordinary_offline_export_attribution(tmp_path, monk
         assert selection["studio_launch_binding"] == render["studio_launch_binding"] == "verified"
         assert selection["studio_child_source"] == render["studio_child_source"] == "matched_observed_package"
         assert selection["producer"]["callable_state"] == "matched_callable_subset"
-        assert evidence["artifacts"]["asr"]["recording"]["operation"] == "retained_copy"
+        archive = evidence["artifacts"]["asr"]["recording"]
+        assert archive["operation"] == "retained_copy"
+        refined = evidence["artifacts"]["output"]["refined"]
+        assert any(ref.get("producer_sha256") == archive["producer_sha256"] for ref in refined["inputs"])
         assert evidence["exports"]["state"] == "verified"
         assert evidence["exports"]["items"][0]["source_attribution"]["producer_sha256"] == render["producer_sha256"]
         exported = next((export_root / ("nemovox-" + pid)).glob("*.srt"))
@@ -1392,3 +1395,41 @@ def test_issue99_actual_child_ordinary_offline_export_attribution(tmp_path, monk
                 for p in folder.rglob(provenance.MARKER)),
             "model_lock_created":lock.exists()}, sort_keys=True))
     runner.executor.shutdown(wait=True)
+
+def test_issue99_actual_child_import_mismatch(tmp_path, monkeypatch):
+    """The actual CLI imports a different package; matching launch/PID is insufficient."""
+    import shutil
+    from nvidia_transcribe.studio_api import JobRequest, Source, PROJECT
+    from nvidia_transcribe import execution_provenance as provenance
+    alternate = tmp_path / "alternate" / "src" / "nvidia_transcribe"
+    shutil.copytree(PROJECT / "src/nvidia_transcribe", alternate,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    with (alternate / "cli.py").open("a", encoding="utf-8") as f:
+        f.write("\n# Different actual imported package for the attribution regression.\n")
+    monkeypatch.setenv("PYTHONPATH", str(alternate.parent) + os.pathsep + str(PROJECT))
+    lock = tmp_path / "unused-model.lock"
+    monkeypatch.setenv("NEMOVOX_LIFECYCLE_LOCK", str(lock))
+    config = StudioConfig(job_root=tmp_path/"jobs", upload_root=tmp_path/"uploads", media_roots=(tmp_path,),
+        python=os.environ.get("NEMOVOX_99_CLI_PYTHON", sys.executable))
+    runner = JobRunner(config)
+    monkeypatch.setattr(runner.executor, "submit", lambda *a, **kw: None)
+    raw = json.dumps({"source_language":"en", "target_language":"en", "source":{"duration_s":5},
+        "utterances":[{"id":"u1", "source_text":"Synthetic", "translated_text":"Synthetic",
+                       "source_start":1, "source_end":3}]}).encode()
+    spec = JobRequest(source=Source(kind="contract",value="synthetic"),
+        options=Options(translation_review="off",ass_layout="standard",formats=["srt"]))
+    try:
+        child = runner.submit(spec, None, snapshot=(raw,None,"a"*32,None))
+        runner._run(child["id"])
+        record = runner.get(child["id"])
+        assert record["state"] == "complete", record.get("error")
+        evidence = provenance.inspect_job(runner.path(child["id"]), record)
+        artifact = evidence["artifacts"]["output"]["srt"]
+        assert artifact["state"] == "verified"
+        assert artifact["studio_launch_binding"] == "verified"
+        assert artifact["studio_child_source"] == "mismatch"
+        assert artifact["producer"]["repository_status"] == "unavailable"
+        assert evidence["parent_selected"]["state"] == "missing"
+        assert not lock.exists()
+    finally:
+        runner.executor.shutdown(wait=True)

@@ -214,7 +214,12 @@ def _context_from_env(argv_sha256, normalized_sha256):
 @contextmanager
 def cli_context(argv, normalized, *callables):
     # No raw argv, environment, secrets, user text or source paths are persisted.
-    context = _context_from_env(digest(list(argv)), digest(normalized))
+    try:
+        normalized_sha = digest(normalized)
+    except (ValueError, TypeError, OverflowError, RecursionError):
+        normalized_sha = None
+    # Invalid user inputs must still reach the canonical CLI validator.
+    context = _context_from_env(digest(list(argv)), normalized_sha)
     token = _CONTEXT.set(context)
     try:
         entry = capture("cli", *callables)
@@ -394,13 +399,54 @@ def _key(relative):
 def _ref(value):
     """Only safe, typed scalar commitments; no foreign free-form metadata."""
     return {"state": value.get("state") if value.get("state") in ("verified", "missing", "mismatch", "unavailable", "detached") else "unavailable",
-            **{k: value[k] for k in ("artifact_sha256", "receipt_sha256", "producer_sha256", "root_id")
+            **{k: value[k] for k in ("artifact_sha256", "expected_artifact_sha256", "receipt_sha256", "producer_sha256", "root_id")
                if _matches(value.get(k), _ID if k == "root_id" else _HEX)}}
+
+
+def _retained_lineage(marker, doc, inputs):
+    """Resolve a bounded, deduplicated same-root history, never foreign paths."""
+    pending = list(inputs)
+    seen = set()
+    result = []
+    while pending:
+        ref = pending.pop(0)
+        if not isinstance(ref, dict):
+            raise ValueError("invalid retained input")
+        if ref.get("state") != "verified" or ref.get("root_id") != marker["id"]:
+            continue
+        rid = ref.get("receipt_sha256")
+        if not _matches(rid, _HEX):
+            raise ValueError("invalid retained receipt")
+        prior = doc["retained"].get(rid)
+        if (not isinstance(prior, dict) or digest(prior) != rid
+                or prior.get("root_id") != marker["id"]
+                or prior.get("producer_sha256") != ref.get("producer_sha256")
+                or prior.get("artifact_sha256") != ref.get("artifact_sha256")
+                or prior.get("kind") not in KINDS or prior.get("operation") not in OPERATIONS):
+            raise ValueError("retained receipt mismatch")
+        if rid in seen:
+            continue
+        producer = _safe_producer(doc["producers"][prior["producer_sha256"]], prior["producer_sha256"])
+        if producer["job_id"] != marker["job_id"]:
+            raise ValueError("retained producer job mismatch")
+        children = prior.get("inputs")
+        if not isinstance(children, list) or len(children) > 16 or not all(isinstance(v, dict) for v in children):
+            raise ValueError("invalid retained dependency")
+        if len(result) >= 64:
+            return result, "bounded"
+        seen.add(rid)
+        result.append({"receipt_sha256": rid, "artifact_sha256": prior["artifact_sha256"],
+                       "kind": prior["kind"], "operation": prior["operation"],
+                       "producer": producer, "inputs": [_ref(v) for v in children]})
+        pending.extend(children)
+    return result, "verified"
 
 
 def resolve(root, path, kind, *, expected_job=None, expected_sha=None):
     """Read-only attribution of exact current bytes. Never executes Git/model code."""
     result = {"state": "missing"}
+    if _matches(expected_sha, _HEX):
+        result["expected_artifact_sha256"] = expected_sha
     try:
         rel = _relative(root, path)
         actual = _read(root, rel, MAX_ARTIFACT, hashed=True)
@@ -438,17 +484,15 @@ def resolve(root, path, kind, *, expected_job=None, expected_sha=None):
             return {**result, "state": "mismatch"}
         # Any same-root retained receipt is an immutable observed preimage;
         # it is not a claim that overwritten prior artifact bytes still exist.
-        for v in inputs:
-            if v.get("state") == "verified" and v.get("root_id") == marker["id"]:
-                prior = doc["retained"].get(v.get("receipt_sha256"))
-                if not isinstance(prior, dict) or digest(prior) != v.get("receipt_sha256"):
-                    return {**result, "state": "mismatch"}
-                if prior.get("producer_sha256") != v.get("producer_sha256") or prior.get("artifact_sha256") != v.get("artifact_sha256"):
-                    return {**result, "state": "mismatch"}
-                _safe_producer(doc["producers"][prior["producer_sha256"]], prior["producer_sha256"])
+        try:
+            lineage, lineage_state = _retained_lineage(marker, doc, inputs)
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            return {**result, "state": "mismatch", "retained_lineage_state": "mismatch"}
         return {**result, "state": "verified", "root_id": marker["id"], "receipt_sha256": receipt["sha256"],
                 "producer_sha256": producer_id, "producer": producer, "operation": body["operation"],
-                "inputs": [_ref(v) for v in inputs], "recorded_ns": body.get("recorded_ns") if type(body.get("recorded_ns")) is int else None}
+                "inputs": [_ref(v) for v in inputs], "retained_lineage": lineage,
+                "retained_lineage_state": lineage_state,
+                "recorded_ns": body.get("recorded_ns") if type(body.get("recorded_ns")) is int else None}
     except FileNotFoundError:
         return result
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError):
@@ -464,7 +508,8 @@ class Scope:
         self.job_id = self.producer["context"].get("job_id")
 
     def retain(self, path, kind, *, root=None, expected_sha=None):
-        return resolve(self.root if root is None else root, path, kind, expected_sha=expected_sha)
+        return resolve(self.root if root is None else root, path, kind,
+                       expected_job=self.job_id if root is None else None, expected_sha=expected_sha)
 
     def bind(self, path, kind, operation, *, actual_sha=None, inputs=()):
         """Bind a successfully published artifact. Failure limits attribution only."""
@@ -675,6 +720,26 @@ def input_reference(path, kind, *, expected_sha=None, expected_job=None):
     """Observe an admitted external input without creating or modifying evidence."""
     path = Path(path)
     return resolve(path.parent, path, kind, expected_job=expected_job, expected_sha=expected_sha)
+
+
+def recording_input_references(out_dir, path, expected_sha):
+    """Join actual consumed bytes to Studio's owned archival copy if applicable."""
+    original = input_reference(path, "recording", expected_sha=expected_sha)
+    ctx = _CONTEXT.get() or {}
+    job_id = ctx.get("job_id")
+    root = Path(out_dir)
+    if not _matches(job_id, _ID) or root.name != "output" or root.parent.name != job_id:
+        return [original]
+    try:
+        archive = _safe_path(root.parent, "asr/recording.contract.json")
+        if Path(os.path.abspath(archive)) == Path(os.path.abspath(path)):
+            return [input_reference(path, "recording", expected_sha=expected_sha, expected_job=job_id)]
+        owned = input_reference(archive, "recording", expected_sha=expected_sha, expected_job=job_id)
+        # Both are observations of the exact actual input; do not assume the
+        # copied bytes still match the external source consumed by the CLI.
+        return [original, owned]
+    except (OSError, ValueError, TypeError):
+        return [original, {"state": "unavailable", "expected_artifact_sha256": expected_sha}]
 
 
 def retained_job_artifact(jobs_root, job_id, kind, expected_sha):

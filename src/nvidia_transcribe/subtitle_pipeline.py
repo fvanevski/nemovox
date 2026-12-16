@@ -430,8 +430,8 @@ def generate_subtitles(
                 raise FileNotFoundError(f"Recording contract not found: {rc_path}")
             _log(f"Stage 1/4: Loading existing recording contract {rc_path}")
             contract = retained_contract
-            recording_ref = provenance.input_reference(rc_path, "recording",
-                expected_sha=hashlib.sha256(retained_input_bytes).hexdigest())
+            source_refs = provenance.recording_input_references(out_dir, rc_path,
+                hashlib.sha256(retained_input_bytes).hexdigest())
             # Retained recordings preserve their actual dialogue IDs.
             default_stem = Path(str((contract.get("source") or {}).get("path") or rc_path)).stem
         else:
@@ -446,10 +446,9 @@ def generate_subtitles(
                 audio_stream_index=cfg.audio_stream_index, resume=cfg.resume)
             _event("asr", "complete")
             contract = asr_res["contract"]
-            recording_ref = provenance.input_reference(out_dir / "asr" / "recording.contract.json", "recording")
+            source_refs = [provenance.input_reference(out_dir / "asr" / "recording.contract.json", "recording")]
             default_stem = m_path.stem
 
-        source_refs = [recording_ref]
         if native_source and cfg.source_quality != "off":
             source_scope = provenance.Scope(out_dir, "source", generate_subtitles, recover_source,
                 assess_recording_activity, assess_native_dialogue,

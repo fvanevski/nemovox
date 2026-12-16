@@ -21,12 +21,17 @@ switch, another model, new inference, or Git in an installed deployment.
   requests, secrets or provider content. Studio joins its launch evidence to
   actual child receipts and reports source mismatch separately from launch
   identity. Imported recording bytes and offline selected-English copies
-  are attributed as copies, not new inference.
+  are attributed as copies, not new inference. Actual consumed external
+  recording bytes are also compared with the Studio-owned archival copy.
 - Each output directory has an optional root marker and a bounded, private,
   atomic JSON provenance manifest. Versioned producer records are addressed by
   their SHA-256; artifact receipts bind the directory identity, logical kind,
   file content digest and producer reference. Inputs refer to exact prior
-  artifact receipts and their content commitments when available. This does
+  artifact receipts and their content commitments when available; same-root
+  prior records and producer summaries are resolvable through bounded lineage.
+  The exact admitted input digest is preserved even when later readback is
+  missing or mismatched. A content receipt is not proof of the last physical
+  writer if identical bytes were rewritten without a new attribution record. This does
   not replace the native recording, MT, review, physical-delivery or
   unknown-attempt gates. Missing/mismatched attribution is diagnostic and
   does not make otherwise valid subtitle generation unusable.

@@ -71,7 +71,7 @@ as T1), record versions, exact commands, exits and original logs:
 
     "$PY" -m compileall -q src scripts tests
     git diff --check
-    if "$STUDIO_PY" -m pytest -q -s tests/test_execution_provenance.py tests/test_studio_api.py::test_issue99_actual_child_ordinary_offline_export_attribution >"$SCRATCH/evidence/qualification.log" 2>&1; then rc=0; else rc=$?; fi
+    if "$STUDIO_PY" -m pytest -q -s tests/test_execution_provenance.py tests/test_studio_api.py::test_issue99_actual_child_ordinary_offline_export_attribution tests/test_studio_api.py::test_issue99_actual_child_import_mismatch >"$SCRATCH/evidence/qualification.log" 2>&1; then rc=0; else rc=$?; fi
     printf 'QUALIFICATION_EXIT=%s\n' "$rc"
     test "$rc" -eq 0
 
@@ -150,7 +150,9 @@ deliver only safe material and report BLOCKED/partial.
 Evidence matrix (required unless marked supporting):
 - C1 identity/dirty/absent Git/loaded mismatch: tests in
   test_execution_provenance.py plus identity.json and qualification.log;
-  exact candidate source, synthetic Git fixtures, public-safe.
+  exact candidate source, synthetic Git fixtures, public-safe. Actual
+  different-package CLI launch test must separately report matched launch
+  binding and mismatched observed package.
 - C2 actual ordinary/child invocation and request joins: real two-child
   integration test, qualification.log, criteria.json; exact candidate
   and explicit owner CLI/Studio interpreters; public-safe.
