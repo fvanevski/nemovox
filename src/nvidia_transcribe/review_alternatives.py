@@ -150,8 +150,6 @@ def reduce_assessment(value, response):
     Equivalent consequential assessment vectors tie in canonical order.
     This is the semantic kernel; physical authority remains downstream.
     """
-    from nvidia_transcribe.review_execution import evaluate_findings
-
     _require(isinstance(response, dict) and set(response) == {"findings", "reason"}
              and _text(response["reason"]) and len(response["reason"]) <= MAX_QUOTE,
              "Invalid alternative assessment envelope")
@@ -195,11 +193,40 @@ def reduce_assessment(value, response):
                 _require(pair not in seen, "Duplicate exact-English anchor")
                 seen.add(pair)
 
+    statuses=[{**{k:f[k] for k in ("dimension","criterion","source_basis","materiality")},
+               "assessments":{cid:a["status"] for cid,a in f["assessments"].items()}}
+              for f in findings]
+    return {**reduce_statuses(value,statuses,response["reason"]),
+            "assessment_sha256":digest(response)}
+
+
+def reduce_statuses(value, findings, reason):
+    """Shared decision algebra after the caller validates assessment geometry.
+
+    This result contains no anchor-validation or response receipt claim.
+    The ordinary production route always calls reduce_assessment first.
+    A private diagnostic can isolate candidate availability from grounding
+    using the same decision algebra without manufacturing anchor evidence.
+    """
+    from nvidia_transcribe.review_execution import evaluate_findings
+    ids=[v["id"] for v in value["alternatives"]]
+    _require(2<=len(ids)<=MAX_ALTERNATIVES and ids==["a"+str(i) for i in range(len(ids))]
+             and isinstance(findings,list) and 1<=len(findings)<=MAX_FINDINGS
+             and _text(reason) and len(reason)<=MAX_QUOTE,"Invalid common assessment")
+    for f in findings:
+        _require(isinstance(f,dict) and set(f)==
+                 {"dimension","criterion","source_basis","materiality","assessments"}
+                 and _text(f["criterion"])
+                 and " ".join(f["criterion"].casefold().split())!="application_measured_reading_burden"
+                 and isinstance(f["assessments"],dict) and set(f["assessments"])==set(ids)
+                 and all(v in ("supported","deficient","uncertain") for v in f["assessments"].values()),
+                 "Invalid common assessment finding")
+
     def pair(original, proposal):
-        return evaluate_findings({"reason": response["reason"], "findings": [
+        return evaluate_findings({"reason": reason, "findings": [
             {**{k:f[k] for k in ("dimension", "criterion", "source_basis", "materiality")},
-             "original": f["assessments"][original]["status"],
-             "proposal": f["assessments"][proposal]["status"]}
+             "original": f["assessments"][original],
+             "proposal": f["assessments"][proposal]}
             for f in findings]})["choice"] == "proposal"
 
     # Calling the ordinary reducer validates all criterion shapes and
@@ -207,15 +234,14 @@ def reduce_assessment(value, response):
     eligible = [cid for cid in ids[1:] if pair(ids[0], cid)]
     consequential = [f for f in findings if f["materiality"] == "consequential"]
     def vector(cid):
-        return tuple(f["assessments"][cid]["status"] for f in consequential)
+        return tuple(f["assessments"][cid] for f in consequential)
     winners = [cid for cid in eligible if all(
         vector(cid) == vector(other) or pair(other, cid) for other in eligible)]
     choice = winners[0] if winners else ids[0]
     return {"schema": ASSESSMENT, "set_sha256": value["set_sha256"],
             "selected_alternative_id": choice, "eligible_alternative_ids": eligible,
             "disposition": ("supported_repair" if winners else
-                            "unresolved_preserved_primary" if eligible else "preserved_primary"),
-            "assessment_sha256": digest(response)}
+                            "unresolved_preserved_primary" if eligible else "preserved_primary")}
 
 
 GUIDANCE = (

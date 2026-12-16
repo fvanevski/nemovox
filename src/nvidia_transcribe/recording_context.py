@@ -95,13 +95,26 @@ class RecordingContext:
 
 # Every nominated term carries a structured advisory interpretation, not an
 # independently confirmed identity. The collection itself may be empty.
+# Keep the native response schema and the application bounds sourced from
+# the same contract. A long advisory must not silently displace a valid
+# allocation through an avoidable recovery.
+TERM_SOURCE_MAX=80
+TERM_ENGLISH_MAX=100
+TERM_SENSE_MAX=120
+TERM_REFERENT_MAX=120
+TERM_BASIS_MAX=300
+TERM_ALTERNATIVE_MAX=80
+
 INTERPRETATION_SCHEMA = {"type":"object","properties":{
     "kind":{"type":"string","enum":["entity","title","referent","term"]},
-    "sense":{"type":"string"},"referent":{"type":"string"},
+    "sense":{"type":"string","minLength":1,"maxLength":TERM_SENSE_MAX},
+    "referent":{"type":"string","maxLength":TERM_REFERENT_MAX},
     "confidence":{"type":"string","enum":["tentative","supported"]},
-    "basis":{"type":"string"},"source_alternative":{"type":"string"},
+    "basis":{"type":"string","minLength":1,"maxLength":TERM_BASIS_MAX},
+    "source_alternative":{"type":"string","maxLength":TERM_ALTERNATIVE_MAX},
     "mentions":{"type":"array","maxItems":4,"items":{"type":"object","properties":{
-        "source":{"type":"string"},"reference_id":{"type":"string"},
+        "source":{"type":"string","minLength":1,"maxLength":TERM_SOURCE_MAX},
+        "reference_id":{"type":"string","minLength":1},
         "relation":{"type":"string","enum":["alias","context"]}},
         "required":["source","reference_id","relation"],"additionalProperties":False}}},
     "required":["kind","sense","referent","confidence","basis","source_alternative","mentions"],
@@ -119,7 +132,7 @@ def structured_term_shape(term):
     or an invalid caption citation. Its evidence admission is independent.
     """
     if (not isinstance(term,dict) or set(term)!={"source","english","reference_ids","interpretation"}
-            or not _bounded_text(term["source"],80) or not _bounded_text(term["english"],100)
+            or not _bounded_text(term["source"],TERM_SOURCE_MAX) or not _bounded_text(term["english"],TERM_ENGLISH_MAX)
             or not isinstance(term["reference_ids"],list) or not 1<=len(term["reference_ids"])<=4
             or any(not isinstance(ref,str) or not ref.strip() for ref in term["reference_ids"])):
         return False
@@ -127,14 +140,14 @@ def structured_term_shape(term):
     if (not isinstance(info,dict) or set(info)!=set(INTERPRETATION_SCHEMA["required"])
             or info["kind"] not in ("entity","title","referent","term")
             or info["confidence"] not in ("tentative","supported")
-            or not _bounded_text(info["sense"],120)
-            or not _bounded_text(info["referent"],120,empty=info["kind"]=="term")
-            or not _bounded_text(info["basis"],300)
-            or not _bounded_text(info["source_alternative"],80,empty=True)
+            or not _bounded_text(info["sense"],TERM_SENSE_MAX)
+            or not _bounded_text(info["referent"],TERM_REFERENT_MAX,empty=info["kind"]=="term")
+            or not _bounded_text(info["basis"],TERM_BASIS_MAX)
+            or not _bounded_text(info["source_alternative"],TERM_ALTERNATIVE_MAX,empty=True)
             or not isinstance(info["mentions"],list) or len(info["mentions"])>4):
         return False
     return all(isinstance(m,dict) and set(m)=={"source","reference_id","relation"}
-               and _bounded_text(m["source"],80) and isinstance(m["reference_id"],str)
+               and _bounded_text(m["source"],TERM_SOURCE_MAX) and isinstance(m["reference_id"],str)
                and bool(m["reference_id"].strip())
                and m["relation"] in ("alias","context") for m in info["mentions"])
 

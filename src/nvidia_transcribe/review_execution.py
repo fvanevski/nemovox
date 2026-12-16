@@ -684,6 +684,15 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
     alternate,schema=strengthen_comparison(alternate,schema,measurements=measurements,binding_authority=True)
+    alternate,schema=attach_alternative_sets(alternate,schema,alternative_sets)
+    return alternate,aliases,schema
+
+
+def attach_alternative_sets(messages,schema,alternative_sets):
+    """Canonical transformation of a validated ordinary comparison wire."""
+    alternate=deepcopy(messages)
+    schema=deepcopy(schema)
+    aliases,_,_=comparison_ownership(json.loads(alternate[-1]["content"]),schema)
     if alternative_sets:
         data=json.loads(alternate[-1]["content"])
         active=False
@@ -702,4 +711,5 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
             alternate[0]["content"]+=review_alternatives.GUIDANCE
             alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
             comparison_ownership(data,schema)
-    return alternate,aliases,schema
+    return alternate,schema
+

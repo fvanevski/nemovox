@@ -181,3 +181,32 @@ def test_mixed_set_and_binary_physical_schema_preserves_separate_authorities():
     corrupt["ordered_passage"][0].pop("alternative_set")
     with pytest.raises(ValueError):
         comparison_ownership(corrupt,schema)
+
+
+def test_issue101_generation_schema_and_validator_share_advisory_bounds():
+    from nvidia_transcribe.recording_context import INTERPRETATION_SCHEMA, structured_term_shape
+    from nvidia_transcribe.translation_review import _ADVISORY_PROPERTIES
+    schema=INTERPRETATION_SCHEMA["properties"]
+    assert schema["sense"]["maxLength"]==120
+    assert schema["basis"]["maxLength"]==300
+    term={"source":"title","english":"Title","reference_ids":["u"],
+          "interpretation":{"kind":"term","sense":"x"*120,"referent":"",
+             "confidence":"tentative","basis":"basis","source_alternative":"","mentions":[]}}
+    assert structured_term_shape(term)
+    term["interpretation"]["sense"]+="x"
+    assert not structured_term_shape(term)
+    props=_ADVISORY_PROPERTIES["discourse_terms"]["items"]["properties"]
+    assert props["source"]["maxLength"]==80 and props["english"]["maxLength"]==100
+
+
+def test_private_status_ablation_shares_decision_not_anchor_authority():
+    from nvidia_transcribe.review_alternatives import reduce_statuses, reduce_assessment
+    value=built()
+    full=verdict(value,("deficient","supported","deficient"))
+    bare={**full,"assessments":{k:v["status"] for k,v in full["assessments"].items()}}
+    actual=reduce_assessment(value,{"findings":[full],"reason":"Reason"})
+    control=reduce_statuses(value,[bare],"Reason")
+    assert actual["selected_alternative_id"]==control["selected_alternative_id"]=="a1"
+    assert "assessment_sha256" not in control
+    with pytest.raises(ValueError):
+        reduce_assessment(value,{"findings":[bare],"reason":"Reason"})

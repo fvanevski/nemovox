@@ -23,7 +23,8 @@ from nvidia_transcribe.semantic_context import current_row_context, literal_exam
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
 from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
-    supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection)
+    supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection,
+    TERM_SOURCE_MAX, TERM_ENGLISH_MAX)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
 from nvidia_transcribe.source_interpretation import (
@@ -272,7 +273,8 @@ def _passage_checks(targets, entries, *, alternative_members=()):
 _ADVISORY_PROPERTIES = {
     "discourse_terms": {"type": "array", "maxItems": 4, "items": {
         "type": "object", "properties": {
-            "source": {"type": "string"}, "english": {"type": "string"},
+            "source": {"type": "string","minLength":1,"maxLength":TERM_SOURCE_MAX},
+            "english": {"type": "string","minLength":1,"maxLength":TERM_ENGLISH_MAX},
             "interpretation": INTERPRETATION_SCHEMA,
             "reference_ids": {"type": "array", "minItems": 1, "maxItems": 4,
                               "items": {"type": "string"}}},
