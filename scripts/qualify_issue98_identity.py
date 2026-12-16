@@ -11,6 +11,7 @@ from copy import deepcopy
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path, PurePosixPath
 import tarfile
 
@@ -19,7 +20,7 @@ from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.translation_review import _evidence_request_schema, _native_proposals
 from scripts.qualify_issue98 import (LIMITS, Ledger, Bounded, inputs, prior_evidence,
-    realized, source, work, reasoning_only)
+    realized, source, work)
 from scripts.qualify_issue97 import safe_root
 from scripts.qualify_practical_review import (private_dir, stable_read, observe_runtime,
     require_campaign_runtime, lifecycle_projection)
@@ -147,10 +148,10 @@ def controls(template):
 
 def run_control(directory, wire, registry, plan, ledger):
     life=ModelLifecycle()
-    with managed_text_client(life, registry.resolve("translation_review",require_local_paths=True),
-                             timeout_s=LIMITS["timeout_s"],reasoning_effort="xhigh",
-                             recover_verified_errors=False) as client:
-        try:
+    try:
+        with managed_text_client(life, registry.resolve("translation_review",require_local_paths=True),
+                                 timeout_s=LIMITS["timeout_s"],reasoning_effort="xhigh",
+                                 recover_verified_errors=False) as client:
             require_campaign_runtime(client,plan["runtime"])
             client.bind_native_attempt_journal(directory/"control-journal.json")
             bounded=Bounded(client,directory,ledger)
@@ -160,15 +161,16 @@ def run_control(directory, wire, registry, plan, ledger):
                                      require_advisory=True,allow_evidence=False,
                                      reference_ids=["auth-0","auth-1","auth-2"],allow_visual=False)
             write_new(directory/"proposal.json",parsed)
-        finally:
-            pass
-    write_new(directory/"lifecycle.json",lifecycle_projection(life.selected_stages))
-    require(life.selected_stages and all(s.get("gpu_restored") is True
-            and s.get("stage_completed") is True for s in life.selected_stages), "Control release unproved")
+    finally:
+        write_new(directory/"lifecycle.json",lifecycle_projection(life.selected_stages))
+        if sys.exc_info()[0] is None:
+            require(life.selected_stages and all(s.get("gpu_restored") is True
+                    and s.get("stage_completed") is True for s in life.selected_stages), "Control release unproved")
 
 
 def prepare(args):
     source(args.root,args.commit)
+    require(Path(__file__).resolve().is_relative_to(Path(args.root).resolve()/"scripts"),"Wrong refinement import")
     prior, diagnostic, template=retained(args.continuation,args.prior_b3)
     spec=stable_read(args.spec,args.spec_sha256)
     validate_new(spec["cases"],prior)
@@ -181,7 +183,7 @@ def prepare(args):
     registry=load_model_resources(args.registry)
     runtime=observe_runtime(registry.resolve("translation_review",require_local_paths=True),
                             root/"runtime-observation.json")
-    require(runtime["identity"]==prior["runtime_identity"],"Runtime drift")
+    require(runtime["identity"]==prior["runtime_identity"] and sha_file(args.registry)==prior["registry_sha256"],"Runtime or registry drift")
     plan={"schema":SCHEMA,"source_commit":args.commit,"limits":LIMITS,"prior":prior,
           "runtime":runtime,"registry_sha256":prior["registry_sha256"],
           "spec_sha256":args.spec_sha256,"cases":spec["cases"],
@@ -196,6 +198,7 @@ def prepare(args):
 def run(args):
     require(args.confirm_live,"Explicit execution authorization")
     source(args.root,args.commit)
+    require(Path(__file__).resolve().is_relative_to(Path(args.root).resolve()/"scripts"),"Wrong refinement import")
     plan=stable_read(args.plan,args.plan_sha256)
     prior, diagnostic, template=retained(args.continuation,args.prior_b3)
     require(plan["schema"]==SCHEMA and plan["source_commit"]==args.commit and plan["limits"]==LIMITS

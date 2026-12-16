@@ -584,6 +584,8 @@ def main():
         b.add_argument("--"+name, required=True)
     b.add_argument("--confirm-live", action="store_true")
     args = p.parse_args()
+    require(ep.POLICY == "proportional-evidence-reconsideration/v1",
+            "Historical B3 runner requires its original producing source; use qualify_issue98_identity for v2")
     (prepare if args.command == "prepare" else run)(args)
 
 

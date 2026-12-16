@@ -110,3 +110,18 @@ def test_residual_schema_only_when_active():
     item["evidence_request"][ep.RISK_FIELD] = "certain"
     with pytest.raises(ProposalDecisionError):
         _advisory_decision(item, allow_evidence=True, reference_ids=["a"])
+
+
+def test_missing_risk_signal_is_not_positive_adequacy():
+    item=entry()
+    del item["evidence_request"][ep.RISK_FIELD]
+    assert ep.caption_disposition(["a"], {"a":item}) is None
+
+
+def test_pure_absence_and_material_risk_are_independent():
+    item=entry()
+    assert ep.caption_disposition(["a"], {"a":item}) is not None
+    obs=item["supplementary_observation"]
+    obs["observations"]=[{"description":"Participants interact."}]
+    obs["observation_sha256"]=visual_digest(obs)
+    assert ep.caption_disposition(["a"], {"a":item}) is None
