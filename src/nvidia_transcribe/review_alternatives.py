@@ -11,6 +11,8 @@ import re
 from nvidia_transcribe.recording_context import digest
 
 POLICY = "admitted-review-alternatives/v1"
+WIRE_POLICY = "exact-alternative-selection/v1"
+UNRESOLVED = "review_unresolved_alternatives_preserved_machine_translation"
 ASSESSMENT = "exact-allocation-assessment/v1"
 MAX_ALTERNATIVES = 3
 MAX_FINDINGS = 12
@@ -67,7 +69,7 @@ def build(targets, initial, supplementary, *, initial_ref, supplementary_ref, ob
         alternatives.append({"id": "a" + str(len(alternatives)),
             "content_sha256": identity, **deepcopy(body), "origins": [origin]})
 
-    add("primary", [{"id": uid, "english": primary[uid]} for uid in ids], [], None, [])
+    add("primary", [{"id": uid, "english": primary[uid].strip()} for uid in ids], [], None, [])
     for role, values, ref, evidence in (
             ("initial", initial, initial_ref, []),
             ("supplementary", supplementary, supplementary_ref, observed)):
@@ -165,6 +167,8 @@ def reduce_assessment(value, response):
         _require(isinstance(f, dict) and set(f) ==
                  {"dimension", "criterion", "source_basis", "materiality", "assessments"}
                  and f["materiality"] in ("minor", "consequential")
+                 and _text(f["criterion"])
+                 and " ".join(f["criterion"].casefold().split()) != "application_measured_reading_burden"
                  and isinstance(f["assessments"], dict) and set(f["assessments"]) == set(ids),
                  "Incomplete alternative finding")
         for cid, assessment in f["assessments"].items():
@@ -212,3 +216,147 @@ def reduce_assessment(value, response):
             "disposition": ("supported_repair" if winners else
                             "unresolved_preserved_primary" if eligible else "preserved_primary"),
             "assessment_sha256": digest(response)}
+
+
+GUIDANCE = (
+    " For decision blocks containing alternative_set, the set is the complete set of eligible "
+    "allocations; the binary constituent proposal is only the latest proposal projection. "
+    "For THESE blocks use the alternative-set response schema, not the binary original/proposal "
+    "or allocation_adequacy instructions. Read each ordered allocation as the actual English the "
+    "viewer would see. Assess the same material source-based criterion across every supplied "
+    "alternative ID. Establish the source relationship, then independently state what each "
+    "English allocation ACTUALLY expresses about it. Do not attribute a relationship from a "
+    "source explanation, proposal rationale, or a different candidate to its English. "
+    "For each assessment, basis describes the actual English relation; anchor_kind literal "
+    "requires exact nonempty substring(s) of that alternative's owned English at the given "
+    "occurrence IDs. Use absence with empty spans for a missing relation or meaningful absence, "
+    "and uncertain with empty spans for unresolved assessment. Never quote invented wording or "
+    "borrow another candidate's quote. For a multi-row allocation read all constituents together. "
+    "Assess participant/referent/agency, polarity, restriction, condition, chronology, quantity, "
+    "material omissions/additions and actual comprehension where relevant; separate material "
+    "harm from natural linguistic variation. Include all consequential differences, not only "
+    "the proposal's claimed improvement. Candidate support entries are hypotheses/citations, "
+    "not selected interpretations or new source authority. Observed receipts are shared actual "
+    "context but a caption citation belongs only to the recorded candidate. No recency "
+    "preference, score, new English or application-origin physical criterion. The application "
+    "selects using shared material findings, not reason or basis as a verdict. "
+    "For blocks without alternative_set follow their existing binary schema and instructions."
+)
+
+
+def requires_set(value):
+    # Equivalent initial/primary leaves a complete binary choice. Identical
+    # English needs no new comparison merely to choose wording.
+    return len(value["alternatives"]) > 2 and exact_english_count(value) > 1
+
+
+def role_candidate(value, role):
+    found = [candidate for candidate in value["alternatives"]
+             if any(origin["role"] == role for origin in candidate["origins"])]
+    _require(len(found) == 1, "Ambiguous alternative origin")
+    return found[0]
+
+
+def validate_wire(value, rows):
+    """Validate bounded wire structure and canonical source/latest projections.
+
+    Actual admission is separately reconstructed from retained request
+    receipts; a self-consistent wire hash alone is not admission evidence.
+    """
+    _require(isinstance(value, dict) and set(value) ==
+             {"schema", "owner_ids", "source_sha256", "alternatives", "set_sha256"}
+             and value["schema"] == POLICY, "Invalid comparison alternative set")
+    ids = [row["utterance_id"] for row in rows]
+    targets = [{k:v for k,v in row.items() if k != "proposed_translation"} for row in rows]
+    _require(value["owner_ids"] == ids and 1 <= len(ids) <= 3
+             and value["source_sha256"] == digest(targets)
+             and value["set_sha256"] == digest({k:v for k,v in value.items() if k != "set_sha256"}),
+             "Alternative wire source/set mismatch")
+    candidates = value["alternatives"]
+    _require(isinstance(candidates, list) and 2 <= len(candidates) <= MAX_ALTERNATIVES,
+             "Invalid alternative wire cardinality")
+    roles = []
+    seen = set()
+    for i, candidate in enumerate(candidates):
+        _require(isinstance(candidate, dict) and set(candidate) ==
+                 {"id", "content_sha256", "allocation", "support", "observed_receipt_sha256s", "origins"}
+                 and candidate["id"] == "a"+str(i), "Invalid alternative wire candidate")
+        allocation = candidate["allocation"]
+        _require(isinstance(allocation, list) and len(allocation) == len(ids)
+                 and all(isinstance(r, dict) and set(r) == {"id", "english"}
+                         and r["id"] == uid and _text(r["english"])
+                         for r,uid in zip(allocation,ids)), "Alternative wire ownership mismatch")
+        support = candidate["support"]
+        _require(isinstance(support, list) and len(support) <= len(ids)
+                 and all(isinstance(r, dict) and set(r) == {"id", "discourse_terms", "caption_evidence_ids"}
+                         and r["id"] in ids and isinstance(r["discourse_terms"], list)
+                         and isinstance(r["caption_evidence_ids"], list) for r in support)
+                 and len({r["id"] for r in support}) == len(support), "Invalid alternative wire support")
+        observations = candidate["observed_receipt_sha256s"]
+        _require(isinstance(observations, list) and len(observations) <= len(ids)
+                 and all(_ref(ref) for ref in observations), "Invalid alternative wire observations")
+        body = {k:candidate[k] for k in ("allocation", "support", "observed_receipt_sha256s")}
+        identity = digest(body)
+        _require(candidate["content_sha256"] == identity and identity not in seen,
+                 "Alternative wire content identity mismatch")
+        seen.add(identity)
+        origins = candidate["origins"]
+        _require(isinstance(origins, list) and bool(origins), "Missing alternative origin")
+        for origin in origins:
+            _require(isinstance(origin, dict) and set(origin) == {"role", "request_sha256"}
+                     and origin["role"] in ("primary","initial","supplementary")
+                     and (origin["request_sha256"] is None if origin["role"] == "primary"
+                          else _ref(origin["request_sha256"])), "Invalid alternative origin")
+            roles.append(origin["role"])
+    _require(sorted(roles) == ["initial","primary","supplementary"]
+             and role_candidate(value,"primary")["id"] == "a0", "Invalid alternative wire origins")
+    _require(role_candidate(value,"primary")["allocation"] ==
+             [{"id":r["utterance_id"],"english":r["machine_translation"].strip()} for r in rows]
+             and role_candidate(value,"supplementary")["allocation"] ==
+             [{"id":r["utterance_id"],"english":r["proposed_translation"].strip()} for r in rows],
+             "Alternative wire primary/latest mismatch")
+    _require(requires_set(value), "Unnecessary alternative-set comparison")
+
+
+def project_decision(value, response):
+    """One canonical verdict with a pair-shaped delivery view for existing guards."""
+    verdict = reduce_assessment(value, response)
+    selected = verdict["selected_alternative_id"]
+    candidate = (role_candidate(value, "supplementary")["id"] if selected == "a0" else selected)
+    verdict["proposal_alternative_id"] = candidate
+    findings = [{**{k:f[k] for k in ("dimension","criterion","source_basis","materiality")},
+                 "original":f["assessments"]["a0"]["status"],
+                 "proposal":f["assessments"][candidate]["status"]} for f in response["findings"]]
+    return {"choice": "original" if selected == "a0" else "proposal",
+            "reason":response["reason"],"findings":findings,
+            "alternative_selection":verdict,"alternative_findings":deepcopy(response["findings"])}
+
+
+def project_entry(item, value, uid, primary):
+    """Project the adjudicated alternative without mutating admission."""
+    decision = item.get("comparative_review") or {}
+    receipt = decision.get("alternative_selection")
+    if receipt is None:
+        return item
+    _require(value is not None and receipt["set_sha256"] == value["set_sha256"],
+             "Missing selected alternative binding")
+    cid = receipt["proposal_alternative_id"]
+    candidate, = [v for v in value["alternatives"] if v["id"] == cid]
+    row, = [r for r in candidate["allocation"] if r["id"] == uid]
+    result = deepcopy(item)
+    result["corrected_text"] = row["english"]
+    result["changed"] = row["english"].strip() != primary.strip()
+    if cid == role_candidate(value,"initial")["id"] and cid != role_candidate(value,"supplementary")["id"]:
+        _require(item["initial_proposal"]["corrected_text"].strip() == row["english"],
+                 "Initial delivery projection mismatch")
+        result["reason"] = item["initial_proposal"]["reason"]
+        support = next((r for r in candidate["support"] if r["id"] == uid), {})
+        result["discourse_terms"] = deepcopy(support.get("discourse_terms", []))
+        result.pop("caption_evidence_ids", None)
+        result.pop("caption_observations_used", None)
+    if receipt["selected_alternative_id"] == "a0":
+        result["discourse_terms"] = []
+    if "passage_review" in result:
+        result["passage_review"]["proposal_allocation"] = deepcopy(candidate["allocation"])
+        result["passage_review"]["joined_proposal"] = " ".join(r["english"] for r in candidate["allocation"])
+    return result

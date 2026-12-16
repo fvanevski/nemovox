@@ -18,7 +18,7 @@ import httpx
 
 from nvidia_transcribe.recording_context import digest, term_applies
 from nvidia_transcribe.semantic_context import text_digest
-from nvidia_transcribe import preferred_selection
+from nvidia_transcribe import preferred_selection, review_alternatives
 
 
 SCHEMA = "native-review-progress/v6"
@@ -319,6 +319,9 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
                     not isinstance(f,dict) or "materiality" not in f for f in item["findings"]):
                 raise ValueError("missing_explicit_finding_materiality")
             block = next(b for b in payload["ordered_passage"] if b.get("key")==alias)
+            if "alternative_set" in block:
+                result[uid]={"utterance_id":uid,**review_alternatives.project_decision(block["alternative_set"],item)}
+                continue
             if typed_adequacy_schema(schema):
                 from nvidia_transcribe.physical_authority import reduce_assessment
                 result[uid]={"utterance_id":uid,**reduce_assessment(item,block.get("physical_contrast"))}
@@ -342,8 +345,14 @@ def explicit_findings_schema(schema):
         "materiality" in v["properties"]["findings"]["items"]["required"] for v in values)
 
 
+def alternative_value_schema(value):
+    fields=value.get("properties",{}).get("findings",{}).get("items",{}).get("properties",{})
+    return "assessments" in fields
+
+
 def typed_adequacy_schema(schema):
-    values=schema["properties"]["decisions"]["properties"].values()
+    values=[v for v in schema["properties"]["decisions"]["properties"].values()
+            if not alternative_value_schema(v)]
     return bool(values) and all("allocation_adequacy" in v["properties"] for v in values)
 
 
@@ -482,6 +491,8 @@ def comparison_ownership(payload, schema):
                 fields.add("joined_english")
             if explicit and "physical_contrast" in block:
                 fields.add("physical_contrast")
+            if explicit and "alternative_set" in block:
+                fields.add("alternative_set")
             if (set(block) != fields
                     or type(block["atomic"]) is not bool
                     or not isinstance(block["constituents"], list)
@@ -505,6 +516,10 @@ def comparison_ownership(payload, schema):
         if block.get("context_only") is not True:
             if explicit and block["atomic"] and block["joined_english"] != joined_english(constituents):
                 raise ValueError("Joined English allocation mismatch")
+            if "alternative_set" in block:
+                if "physical_contrast" in block:
+                    raise ValueError("Alternative set cannot claim binary physical authority")
+                review_alternatives.validate_wire(block["alternative_set"],constituents)
             if "physical_contrast" in block:
                 from nvidia_transcribe.allocation_physics import validate_measurement
                 if typed:
@@ -524,16 +539,21 @@ def comparison_ownership(payload, schema):
     expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys],
                                                      preferred=preferred_schema(schema),
                                                      explicit_materiality=explicit,typed_adequacy=typed)
+    for block in payload["ordered_passage"]:
+        if "alternative_set" in block:
+            expected_schema["properties"]["decisions"]["properties"][block["key"]]=review_alternatives.assessment_schema(block["alternative_set"])
     if aliases != expected_aliases or schema != expected_schema:
         raise ValueError("Invalid comparison schema or alias identity")
     return aliases, rows, members_by_owner
 
 
 def comparison_messages(messages, ids, *, recovery=False, preferred=False, accessibility=False,
-                        measurements=None):
+                        measurements=None, alternative_sets=None):
     """Bind each decision directly to ordered exact alternatives and context."""
     if measurements and (preferred or not accessibility):
         raise ValueError("Invalid measured comparison scope")
+    if alternative_sets and preferred:
+        raise ValueError("Alternative sets use ordinary findings authority")
     alternate=[dict(x) for x in messages]
     data=json.loads(alternate[-1]["content"])
     aliases,schema=keyed_schema(ids,preferred=preferred)
@@ -664,4 +684,22 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
     alternate,schema=strengthen_comparison(alternate,schema,measurements=measurements,binding_authority=True)
+    if alternative_sets:
+        data=json.loads(alternate[-1]["content"])
+        active=False
+        for block in data["ordered_passage"]:
+            if "key" not in block:
+                continue
+            value=alternative_sets.get(aliases[block["key"]])
+            if value is None:
+                continue
+            if "physical_contrast" in block:
+                raise ValueError("Alternative comparison has binary measurement")
+            block["alternative_set"]=deepcopy(value)
+            schema["properties"]["decisions"]["properties"][block["key"]]=review_alternatives.assessment_schema(value)
+            active=True
+        if active:
+            alternate[0]["content"]+=review_alternatives.GUIDANCE
+            alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
+            comparison_ownership(data,schema)
     return alternate,aliases,schema
