@@ -4,6 +4,7 @@ import json
 
 from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe import evidence_proportionality
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
 
@@ -66,6 +67,8 @@ def replay_comparisons(contract, checkpoint):
     from nvidia_transcribe.caption_gap_advisory import validate_report
     gap_receipts = {obs["target_id"]: obs for obs in validate_report(rows, report)}
     gap_bound = set()
+    caption_markers = evidence_proportionality.report_markers(rows, report)
+    caption_bound = set()
     records = checkpoint["records"]
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")
@@ -91,6 +94,14 @@ def replay_comparisons(contract, checkpoint):
                         and item.get("supplement_request_sha256") == actual.get("translation_review_supplement_request_sha256")):
                     gap_bound.add(uid)
             if final_proposal:
+                marker = item.get(evidence_proportionality.ENTRY_KEY)
+                if marker != caption_markers.get(uid):
+                    raise ValueError("Final caption reconsideration checkpoint mismatch")
+                if marker is not None:
+                    evidence_proportionality.validate_group(marker["target_ids"], record["entries"], enabled=True)
+                    if item.get("supplementary_observation") != actual.get("translation_review_evidence"):
+                        raise ValueError("Final caption reconsideration observation mismatch")
+                    caption_bound.add(uid)
                 if batch_key not in checked_automatic:
                     from nvidia_transcribe.adaptive_semantics import validate_record as validate_adaptive
                     validate_adaptive(rows,contract,report,record,batch_key)
@@ -107,6 +118,8 @@ def replay_comparisons(contract, checkpoint):
             ref = item.get("comparison_request_sha256")
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
                 bound[uid].append((batch_key, record, ref))
+    if caption_bound != set(caption_markers):
+        raise ValueError("Final caption reconsideration lacks matching checkpoint receipt")
     if gap_bound != set(gap_receipts):
         raise ValueError("Final advisory gap evidence lacks matching checkpoint receipt")
     owners = {}

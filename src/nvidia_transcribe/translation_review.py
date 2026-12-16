@@ -31,6 +31,7 @@ from nvidia_transcribe.source_interpretation import (
     restrict_advisory, preserve_group, validate_advisory_payload, RejectedInterpretationResponse,
 )
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
+from nvidia_transcribe import evidence_proportionality
 from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
@@ -513,7 +514,7 @@ def _budget_limited_group(ids, entries, provider):
 
 
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
-                            partitions, start, progress, state, telemetry):
+                            partitions, start, progress, state, telemetry, *, caption_policy=False):
     """Persist acquisitions before refining; retry only incomplete atomic units."""
     count=0
     responses=[]
@@ -560,6 +561,11 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 entries[uid]["budget_limited_review"] = deepcopy(limit)
         elif waiting:
             error="unresolved_evidence_acquisition"
+        elif caption_policy and (disposition := evidence_proportionality.caption_disposition(ids, entries)) is not None:
+            # Keep the entire initial allocation and actual receipts. Ordinary
+            # comparison/selection still governs; missing literal is not truth.
+            for uid in ids:
+                entries[uid][evidence_proportionality.ENTRY_KEY] = deepcopy(disposition)
         elif observed:
             alternate=[dict(m) for m in messages]
             payload=json.loads(alternate[-1]["content"])
@@ -691,7 +697,7 @@ def _completed_unit(ids, entries, state):
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
                                advisories, semantic, groups, narrative=None, narrative_receipt=None,
                                practical=None, physical_budgets=None, qualify_pressure=False,
-                               physical_context_sha256=None):
+                               physical_context_sha256=None, caption_policy=False):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     if practical is not None:
         practical_context.validate_record(state,practical)
@@ -699,6 +705,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     if set(entries)!=set(ids):
         raise ValueError("Native review progress occurrence mismatch")
     for group in groups:
+        evidence_proportionality.validate_group(group, entries, enabled=caption_policy)
         if any("budget_limited_review" in entries[uid] for uid in group):
             expected = _budget_limited_group(group, entries, provider)
             if (expected is None or any(entries[uid].get("budget_limited_review") != expected
@@ -1330,6 +1337,8 @@ def review_translated_utterances(
     # Do not create deferred work which can never fit the configured budget.
     if cfg.max_evidence_requests_per_batch == 0:
         evidence_provider = None
+    caption_policy = native_review and evidence_proportionality.active(adaptive_semantics, evidence_provider)
+    capability_guidance = evidence_proportionality.capability_guidance(evidence_provider) if caption_policy else ""
     discourse_ledger = []
     scene_ledger = []
     execution_telemetry={"checkpoint_acquisition_reuses":0,"provider_requests":0,"proposal_reuses":0,
@@ -1342,6 +1351,7 @@ def review_translated_utterances(
     discourse_receipts = []
     supplementary_proposal_errors = []
     budget_limited_groups = []
+    caption_reconsideration_groups = []
     source_entries = {_uid(u, i): _entry(u, i) for i, u in enumerate(out)}
     reference_ids = frozenset(source_entries)
     signature = {
@@ -1369,6 +1379,8 @@ def review_translated_utterances(
                          context_mode=cfg.context_mode, context_max_bytes=cfg.context_max_bytes,
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
+    if caption_policy:
+        signature["evidence_proportionality"] = evidence_proportionality.POLICY
     if physical_context_sha256 is not None:
         signature["physical_context_sha256"]=physical_context_sha256
     if semantic.primary_pressure_conditioning or qualify_pressure:
@@ -1720,6 +1732,8 @@ def review_translated_utterances(
                            "For none use empty reference_id and question, focus none, with reason. Do not investigate routine lexical corrections. "
                            if evidence_provider is not None else "Acquisition is disabled: return kind none with empty reference_id and question, focus none and reason. ")
                     )
+                if capability_guidance:
+                    messages[0]["content"] += capability_guidance
                 if batch_budgets:
                     messages[0]["content"]+=pressure_conditioning.GUIDANCE
                 if automatic_plan:
@@ -1771,6 +1785,7 @@ def review_translated_utterances(
                                                narrative=narrative, narrative_receipt=narrative_receipt,
                                                practical=practical,physical_budgets=budgets,qualify_pressure=qualify_pressure,
                                                physical_context_sha256=physical_context_sha256,
+                                               caption_policy=caption_policy,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
@@ -1856,7 +1871,7 @@ def review_translated_utterances(
                         progress.entries(state,entries)
                 if native_review and evidence_provider is not None:
                     responses=_supplemented_proposals(client,evidence_provider,messages,wire,cfg,targets,entries,
-                        partitions,start,progress,state,execution_telemetry)
+                        partitions,start,progress,state,execution_telemetry,caption_policy=caption_policy)
                     for supplement_stage,supplement in responses:
                         attempts=supplement.get("_client_request_diagnostics",{}).get("completion_attempts",[])
                         native_attempts.extend({"stage":supplement_stage,**x} for x in attempts)
@@ -2149,6 +2164,11 @@ def review_translated_utterances(
                     out[i]["translation_review_budget_limited"] = limit
                     if limit not in budget_limited_groups:
                         budget_limited_groups.append(limit)
+                if evidence_proportionality.ENTRY_KEY in item:
+                    disposition = deepcopy(item[evidence_proportionality.ENTRY_KEY])
+                    out[i][evidence_proportionality.ROW_KEY] = disposition
+                    if disposition not in caption_reconsideration_groups:
+                        caption_reconsideration_groups.append(disposition)
                 decision = {"target_id":uid, **item["evidence_request"]}
                 out[i]["translation_review_evidence_assessment"] = decision
                 evidence_assessments.append(decision)
@@ -2464,6 +2484,11 @@ def review_translated_utterances(
             "supplementary_evidence_unresolved_count": sum(x.get("status") != "observed" for x in evidence_receipts),
             "supplementary_proposal_errors": supplementary_proposal_errors,
             "budget_limited_groups": budget_limited_groups} if native_review else {}),
+        **({evidence_proportionality.REPORT_KEY: {
+            "policy": evidence_proportionality.POLICY,
+            "groups": caption_reconsideration_groups,
+            "unresolved_caption_requests": sum(len(g["observations"]) for g in caption_reconsideration_groups)
+        }} if caption_policy else {}),
         "joined_passage_rejections": passage_rejections,
         "unresolved_source_rejections":uncertainty_rejections,
         **({"native_semantic_policy": _NATIVE_PROMPT_VERSION,
