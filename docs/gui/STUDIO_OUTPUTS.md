@@ -77,6 +77,21 @@ Offline rendering admission reconciles the selected contract with existing physi
 
 For occurrences without a final comparator reference, Studio shows the retained proposal and veto reason when explicitly present, labeled as not comparator-validated; missing values remain unavailable. Offline delivery verification re-reads the actual retained presentation observation file (including its absence), checks its digest against the snapshot binding and validates recording identity before accepting the child as a new parent.
 
+### Exact review alternatives
+
+For an ordinary native review owner with a successfully admitted,
+materially distinct initial and supplementary allocation, Studio's retained
+review page includes the complete compared set, its producing request
+origins, per-alternative assessments and the comparator's choice. The
+selected English shown separately reflects the final delivery guards.
+Literal English anchor membership is validated; the recorded linguistic
+assessment is not independent truth. Caption citations are candidate-bound,
+not retroactive source corrections. Existing binary/no-need owners retain
+their ordinary review presentation. Failed or incomplete supplementary
+responses do not become candidates; their explicit deferred status and
+primary fallback remain. Explicit advanced preferred-selection retains
+its own selection policy.
+
 ### Execution attribution
 
 Ordinary jobs record producer and artifact attribution without changing selected-English or native semantic receipt authority. The terminal-job provenance endpoint resolves actual recorded source/child/render/export bindings and reports unavailable historical evidence. See [job-bound execution provenance](EXECUTION_PROVENANCE.md).

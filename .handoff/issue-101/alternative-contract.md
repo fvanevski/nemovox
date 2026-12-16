@@ -1,8 +1,7 @@
 # Issue #101 — native admitted alternative contract and integration plan
 
 Base: 40b305b51c8b5fbac7102e677ebcb83995ee3bd1 (accepted #96). This is
-an intermediate development slice on issue/101, NOT a qualified shipping
-candidate. #101 remains open; no production or native-model changes.
+a development candidate on issue/101, NOT a qualified shipping candidate. #101 remains open; no production or native-model changes.
 
 ## Confirmed failure boundary
 
@@ -17,7 +16,7 @@ operator-accepted nonpromotion remain authoritative. The exact private
 archive and Novel-02 validator rejection have not been re-authenticated
 in this session.
 
-## First coherent deterministic slice
+## Deterministic integration
 
 - Reconstruct complete admitted initial/supplementary allocations from
   their exact successful terminal request receipts, never the abbreviated
@@ -30,8 +29,10 @@ in this session.
   Validate entire seal inventory before same-version progress reuse.
   Include an alternative policy in the evidence-enabled batch identity,
   so older binary-only progress is not silently reused as this contract.
-  Retain the existing selector unchanged in this slice. No new calls or
-  extra comparison-wire cost. No seal for failed/incomplete supplement.
+  The existing comparison operation now carries a bounded set for applicable
+  ordinary owners; binary owners retain their schema and physical authority.
+  No new comparison call solely to choose alternatives, but measure actual
+  prompt/schema/output and storage cost. No seal for failed/incomplete supplement.
 - Shared bounded exact-set assessment contract and reducer: exact owner and
   candidate IDs, common source-based criteria, per-alternative literal
   English anchors (or explicit absence/uncertainty), canonical ordinary
@@ -43,18 +44,21 @@ in this session.
   each origin. Semantic kernel only; measured physical authority is not
   delegated to this reducer.
 
-## Next implementation boundary (Central-owned, before host inference)
+## Integrated selection and replay
 
-Extend the existing keyed native comparison over materially distinct
-admitted sets rather than add a separate request. Ordinary binary/no-need,
-explicit advanced controls and physical authority must remain protected.
-Use the selected alternative's exact complete allocation and own caption/
-discourse provenance, not the latest entry's evidence. Maintain a distinct
-admitted-set receipt and deterministic verdict, project to current selected
-row/atomic passage, update replay and Studio/evaluation consumers together.
-Do not promote a new selector before the complete producer/replay/physical/
-export integration and deterministic regressions pass. Retire the temporary
-binary-only assumption for affected owners; no permanent experiment mode.
+The keyed comparison projects the admitted set and binds one deterministic
+verdict to the native request. Selected row/atomic passage uses a derived
+delivery view, never overwrites the latest admitted entry. Initial selection
+restores its own discourse and removes latest caption claims. Primary fallback
+cannot propagate unselected candidate terms. Replay re-derives the admission
+set and checks the actual verdict, English and lineage. Studio displays the
+set and exact assessments through the bounded existing review projection.
+No separate general ranking model, physical authority or selector. Explicit
+advanced preferred-selection retains its separate authority (and admission
+receipts); it does not silently adopt the ordinary multi-alternative reducer.
+An equivalent initial/primary leaves a complete binary decision, and identical
+English does not trigger an extra comparison. Current production behavior
+remains unchanged until promotion and separately authorized deployment.
 
 ## Prospective empirical boundary
 
@@ -78,7 +82,7 @@ novel opportunities. Keep original failures and actual observed costs.
 
 ## Acceptance status
 
-Admission/selection kernel code and tests authored; repository Verify
-and integrated multi-alternative selection, private evidence re-admission,
-prospective matched comparison and later native promotion are distinct gates.
+Ordinary comparator integration, delivery projection, replay, Studio consumer
+and regressions authored. Repository Verify, private evidence re-admission,
+prospective matched comparison and later native promotion remain distinct gates.
 No claim of measured improvement or issue completion. Main remains accepted.

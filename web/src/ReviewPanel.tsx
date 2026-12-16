@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
-import {studio, secondsLabel, type Job, type JobOptions, type RenderOptions, type ExportArtifactType} from "./api";
+import {studio, secondsLabel, type Job, type JobOptions, type RenderOptions, type ExportArtifactType, type ReviewItem} from "./api";
 
 function MechanismOverride({label, value, change}: {
   label: string; value: unknown; change: (value: boolean | null) => void;
@@ -43,6 +43,32 @@ export function RenderControls({options, change}: {
         change={value => change({constituent_srt_lines:value})}/>
     </details>
   </div>;
+}
+
+// Keep the comparator choice separate from the final guarded delivery.
+export function ReviewAlternativeDetails({item}: {item: ReviewItem}) {
+  const set = item.alternative_set;
+  const selection = item.alternative_selection;
+  if (!set || !selection) return null;
+  return <details className="space-y-2 text-xs rounded border border-slate-700 p-2">
+    <summary className="cursor-pointer">Compared alternatives ({set.alternatives.length}) · {selection.disposition.replaceAll("_", " ")}</summary>
+    <p className="muted">Comparator choice: {selection.selected_alternative_id}. Final guarded delivery is shown above; these are recorded model assessments, not independent truth.</p>
+    {set.alternatives.map(alt => <div key={alt.id} className="space-y-1 border-t border-slate-700 pt-1">
+      <p className="font-semibold">{alt.id} · {alt.origins.map(o => o.role).join(" / ")}{alt.id === selection.selected_alternative_id ? " · comparator choice" : ""}</p>
+      {alt.allocation.map(row => <p key={row.id}>{row.id}: {row.english}</p>)}
+      {!!alt.support.flatMap(s => s.caption_evidence_ids).length && <p className="muted">Candidate caption citations: {alt.support.flatMap(s => s.caption_evidence_ids).join(", ")}</p>}
+      {(item.alternative_findings ?? []).map((finding,i) => {
+        const assessment = finding.assessments[alt.id];
+        if (!assessment) return null;
+        return <div key={i}>
+          <p>{finding.criterion} ({finding.materiality}): {assessment.status} · {assessment.basis}</p>
+          {assessment.spans.map((span,j) => <p key={j} className="muted">{span.id}: “{span.quote}”</p>)}
+          <p className="muted">Source basis: {finding.source_basis}</p>
+        </div>;
+      })}
+    </div>)}
+    <p className="break-all muted">Set receipt: {set.set_sha256}</p>
+  </details>;
 }
 
 export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void}) {
@@ -94,16 +120,17 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
           {item.allocation.map(row => <div key={row.id} className="grid gap-1 text-sm">
             <p className="text-xs muted">{row.id} · {row.speaker_id ?? "Unknown speaker"} · {secondsLabel(row.source_start)} – {secondsLabel(row.source_end)}</p>
             <p>Source: {row.source_text}</p><p>Primary: {row.primary ?? "Unavailable"}</p>
-            <p>{item.comparison_state === "compared" ? "Proposal" : "Retained proposal (not comparator-validated)"}: {row.proposal ?? "Unavailable"}</p><p className="text-teal-200">Selected: {row.selected}</p>
+            <p>{item.alternative_set ? "Comparator candidate" : item.comparison_state === "compared" ? "Proposal" : "Retained proposal (not comparator-validated)"}: {row.proposal ?? "Unavailable"}</p><p className="text-teal-200">Selected: {row.selected}</p>
             <p className="text-xs muted">{row.selection_status ?? "Status unavailable"} {row.rejection_reason ?? ""}</p>
           </div>)}
+          <ReviewAlternativeDetails item={item}/>
           {item.selection_authority && <p className="text-xs muted">Comparison authority: {item.selection_authority.replaceAll("_", " ")}</p>}
           {item.allocation_adequacy && <div className="text-xs space-y-1">
             <p>Recorded complete-allocation assessment (not independent truth)</p>
             {(["original","proposal"] as const).map(k => <p key={k}>{k}: {item.allocation_adequacy![k].status} · {item.allocation_adequacy![k].basis}</p>)}
           </div>}
           {item.physical_assessment && <p className="text-xs muted">Isolated protected physical gain: {item.physical_assessment.protected_gain ? "yes" : "not established"} · final selection shown above.</p>}
-          {item.findings.map((f,j) => <p key={j} className="text-xs">{f.dimension}{f.materiality ? " (" + f.materiality + ")" : ""}: {f.criterion} · {f.original} → {f.proposal} · {f.source_basis}</p>)}
+          {!item.alternative_set && item.findings.map((f,j) => <p key={j} className="text-xs">{f.dimension}{f.materiality ? " (" + f.materiality + ")" : ""}: {f.criterion} · {f.original} → {f.proposal} · {f.source_basis}</p>)}
           {item.reason && <p className="text-xs muted">Recorded comparator explanation: {item.reason}</p>}
           {item.request_sha256 && <p className="text-xs break-all muted">Request receipt: {item.request_sha256}</p>}
         </article>)}

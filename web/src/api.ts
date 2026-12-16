@@ -138,6 +138,25 @@ export interface ReviewAllocation {
   primary: string | null; proposal: string | null; selected: string;
   selection_status: string | null; rejection_reason: string | null;
 }
+export interface ReviewAlternativeSet {
+  schema: string; owner_ids: string[]; set_sha256: string;
+  alternatives: {id: string; content_sha256: string;
+    allocation: {id: string; english: string}[];
+    origins: {role: "primary" | "initial" | "supplementary"; request_sha256: string | null}[];
+    observed_receipt_sha256s: string[];
+    support: {id: string; caption_evidence_ids: string[]; discourse_terms: unknown[]}[];
+  }[];
+}
+export interface ReviewAlternativeSelection {
+  selected_alternative_id: string; proposal_alternative_id: string;
+  eligible_alternative_ids: string[]; disposition: string;
+  assessment_sha256: string; set_sha256: string;
+}
+export interface ReviewAlternativeFinding {
+  dimension: string; criterion: string; source_basis: string; materiality: string;
+  assessments: Record<string, {status: string; basis: string; anchor_kind: string;
+    spans: {id: string; quote: string}[]}>;
+}
 export interface ReviewItem {
   owner: string; atomic: boolean; comparison_state: string;
   request_sha256?: string; response_sha256?: string; replayed_choice?: string; reason?: string;
@@ -146,6 +165,9 @@ export interface ReviewItem {
   selection_authority?: string;
   physical_assessment?: {protected_gain: boolean; positive_adequacy: boolean; consequential_veto: boolean; typed_regression: boolean} | null;
   allocation: ReviewAllocation[];
+  alternative_set?: ReviewAlternativeSet;
+  alternative_selection?: ReviewAlternativeSelection;
+  alternative_findings?: ReviewAlternativeFinding[];
 }
 export interface CaptionGapAdvisory {
   caption_id: string; literal_text: string; requested_seek_s: number;
