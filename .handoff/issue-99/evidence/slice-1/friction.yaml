@@ -1,5 +1,17 @@
 COMMAND_SHAPE_FRICTION:
-  encountered: "no"
-  events: []
+  encountered: "yes"
+  events:
+    - scenario: "evidence_packet_git_add_qualification_log"
+      requested_shape: "git add -- .handoff/issue-99/evidence/slice-1/"
+      effective_shape: "same-as-requested"
+      rewrite_provenance: "none"
+      event_kind: "execution_failure"
+      execution_effect: "recovered_after_retry"
+      correction_or_annotation: ".gitignore:117:*.log silently excluded required .handoff/issue-99/evidence/slice-1/qualification.log from initial git add, caught during post-push remote readback (fatal: path exists on disk, but not in commit)"
+      replacement_shape: "git add -f -- .handoff/issue-99/evidence/slice-1/qualification.log"
+      recipe_reference: "none"
+      resource_reference: "git check-ignore -v"
+      contract_conflict: "no"
+      durable_gap_candidate: "yes"
   omitted_sensitive_values: "no"
 COMMANDS_MATCH_HANDOFF: "yes"
