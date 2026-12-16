@@ -94,15 +94,8 @@ def selected_snapshot(root):
 
 def validate_physical_selection(contract):
     """Check the selected-row receipt without rerendering or reading a checkpoint."""
-    from nvidia_transcribe.physical_authority import validate_final_record, WITHDRAWN
-    report = contract.get("translation_review") or {}
-    record = report.get("physical_reconciliation")
-    rows = contract.get("utterances") or []
-    active = any((r.get("translation_comparative_review") or {}).get("selection_authority") == "measured_physical"
-                 and r.get("translation_review_status") in ("corrected", WITHDRAWN) for r in rows)
-    if active != (record is not None):
-        raise ValueError("Missing or unexpected physical delivery receipt")
-    return validate_final_record(rows, record, report.get("physical_context_sha256")) if record is not None else None
+    from nvidia_transcribe.physical_authority import validate_contract_reconciliation
+    return validate_contract_reconciliation(contract)
 
 
 def validate_physical_delivery(root, raw, contract):
@@ -129,7 +122,13 @@ def validate_physical_delivery(root, raw, contract):
         from nvidia_transcribe.subtitles import SubtitleConfig
         record = contract["translation_review"]["physical_reconciliation"]
         check = metadata.get("physical_reconciliation_check")
-        if not retained:
+        if (contract.get("validation_overlay") or {}).get("status") == "applied":
+            # The historical selection was validated above. The inventory
+            # reconciles the effective operator display; never compare its
+            # geometry to the original measured selection or renew its claim.
+            if check != {"status": "not_requalified_viewing_overlay", "receipt_sha256": None}:
+                raise ValueError("Invalid viewing-overlay physical delivery projection")
+        elif not retained:
             if check != {"status": "no_retained_preference", "receipt_sha256": None}:
                 raise ValueError("Invalid withdrawn physical delivery projection")
         else:

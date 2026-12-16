@@ -1010,18 +1010,14 @@ def render_subtitles(
     English or claim fresh physical qualification.
     """
     from nvidia_transcribe.physical_authority import (
-        validate_final_record,render_context_identity,geometry_identity,WITHDRAWN)
+        validate_contract_reconciliation,render_context_identity,geometry_identity)
     report=contract.get("translation_review") or {}
     record=report.get("physical_reconciliation")
-    rows=contract.get("utterances") or []
-    active=any((r.get("translation_comparative_review") or {}).get("selection_authority")=="measured_physical"
-               and r.get("translation_review_status") in ("corrected",WITHDRAWN) for r in rows)
-    if active!=(record is not None):
-        raise ValueError("Missing or unexpected physical delivery receipt")
+    retained=validate_contract_reconciliation(contract)
+    overlay=(contract.get("validation_overlay") or {}).get("status")=="applied"
     verify=False
     if record is not None:
-        retained=validate_final_record(rows,record,report.get("physical_context_sha256"))
-        same_context=(record["render_context_sha256"]==render_context_identity(
+        same_context=(not overlay and record["render_context_sha256"]==render_context_identity(
             contract,config or SubtitleConfig(),presentation_observations)
             and {"ass","srt"}<=set(formats))
         if require_reconciled_delivery and retained and not same_context:
@@ -1031,8 +1027,10 @@ def render_subtitles(
         target_language=target_language,formats=formats,config=config,sidecar_dir=None if verify else sidecar_dir,
         overwrite_sidecar=overwrite_sidecar,presentation_observations=presentation_observations)
     if record is not None:
-        result["physical_reconciliation_check"]={"status":"no_retained_preference" if not retained else
-            "not_requalified_different_render_context","receipt_sha256":None}
+        result["physical_reconciliation_check"]={"status":
+            "not_requalified_viewing_overlay" if overlay else
+            "no_retained_preference" if not retained else "not_requalified_different_render_context",
+            "receipt_sha256":None}
     if verify:
         from nvidia_transcribe.pressure_delivery import physical_snapshot
         from nvidia_transcribe.recording_context import digest

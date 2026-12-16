@@ -240,6 +240,31 @@ def validate_final_record(rows,record,context_identity):
     return accepted
 
 
+def validate_contract_reconciliation(contract):
+    """Validate historical selection separately from explicit viewing overrides.
+
+    A viewing overlay is operator display authority, not a new model choice or
+    a new measured gain. Reconstruct the original ordered selection with the
+    same retained fields used by the specialist/deferred-review validators.
+    Never mutate effective rows or rewrite the historical receipt.
+    """
+    report=contract.get("translation_review") or {}
+    record=report.get("physical_reconciliation")
+    rows=contract.get("utterances") or []
+    active=any(_physical_choice(r) and r.get("translation_review_status") in ("corrected",WITHDRAWN)
+               for r in rows)
+    if active!=(record is not None):
+        raise ValueError("Missing or unexpected physical delivery receipt")
+    if record is None:
+        return None
+    if (contract.get("validation_overlay") or {}).get("status")=="applied":
+        if contract.get("source_interpretation") is not None:
+            raise ValueError("Viewing overlays cannot override an evidence-bound source interpretation")
+        from nvidia_transcribe.subtitle_pipeline import _pre_overlay_review_rows
+        rows=_pre_overlay_review_rows(rows,report,contract.get("translation") or {})
+    return validate_final_record(rows,record,report.get("physical_context_sha256"))
+
+
 def reconcile(context,rows,partitions,selected,progress,evidence_receipts):
     """Admit physical-only choices against actual combined canonical geometry.
 

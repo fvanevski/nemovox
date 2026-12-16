@@ -656,6 +656,8 @@ def generate_subtitles(
         from nvidia_transcribe import connected_units
         connected_units.validate_selected_units(translated_contract.get("utterances") or [],
             require_complete=(translated_contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA)
+        from nvidia_transcribe.physical_authority import validate_contract_reconciliation
+        validate_contract_reconciliation(translated_contract)
         overlay_doc = json.loads(Path(cfg.validation_overlay_path).read_text(encoding="utf-8"))
         translated_contract, overlay_summary = apply_validation_overlay(translated_contract, overlay_doc)
         overlaid_utts = translated_contract.get("utterances") or []
@@ -666,6 +668,7 @@ def generate_subtitles(
         validate_deferred_review(overlaid_utts,translated_contract.get("translation_review") or {},
             translated_contract.get("translation") or {},
             allow_viewing_overlay=(translated_contract.get("validation_overlay") or {}).get("status")=="applied")
+        validate_contract_reconciliation(translated_contract)
         _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
         _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "raw_source_text", "source_text"))
         _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "refined_text", "source_text"))

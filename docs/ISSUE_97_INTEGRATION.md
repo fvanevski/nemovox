@@ -90,3 +90,14 @@ require one bounded fresh-process ordinary-use witness with actual automatic
 admission, selected/delivered geometry, source/MT and ownership, accounting,
 owned release, and bypass/limitation evidence; no additional full episode
 solely to repeat matched research. Do not close #97 from this ledger alone.
+
+### A4 review correction: explicit viewing overlays
+
+Historical physical reconciliation is validated against the original ordered
+selection reconstructed from retained pre-overlay text, interval and unit
+fields. Operator viewing edits retain separate display authority, including
+when all measured preferences were withdrawn. Renderer and Studio/export
+consumers report `not_requalified_viewing_overlay` rather than treating the
+effective overlay as a new measured selection. Actual emitted effective
+owner/text/timing lineage remains checked. No inference or historical receipt
+rewrite; the original source/MT and ordinary same-context protections remain.

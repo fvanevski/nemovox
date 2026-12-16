@@ -107,6 +107,71 @@ def test_proof_recomputes_rate_protection_and_alternative_binding():
         ap.validate_measurement(measurement,wire)
 
 
+def assert_overlay_delivery(tmp_path, cohort, selected, report, *, retained_count):
+    """Authored rows: exercise the actual overlay and delivery consumers, no MT claim."""
+    from dataclasses import asdict
+    from nvidia_transcribe.utterances import apply_validation_overlay
+    from nvidia_transcribe.studio_review import validate_physical_delivery, validate_physical_selection
+    from nvidia_transcribe.studio_exports import export_selected
+    # The fixture has synthetic MT. Supply the original order and a synthetic
+    # MT marker solely to exercise overlay retention of the original interval.
+    rows=deepcopy(selected)
+    for row in rows:
+        row["mt_receipt"]={"synthetic_overlay_test":True}
+    contract={**cohort["contract"],"utterances":rows,"translation_review":report,
+              "translation":{"source_order":[r["id"] for r in rows]}}
+    before=deepcopy(contract)
+    assert validate_physical_selection(contract)==retained_count
+    assert contract==before
+    cfg=SubtitleConfig(**cohort["render_config"])
+    # Unrelated owner edit, connected member timing/text change, suppression.
+    edits=[
+        {"id":"P3","translated_text":"Operator wording for unrelated owner."},
+        {"id":"P2a","source_start":next(r["source_start"] for r in rows if r["id"]=="P2a")+0.01,
+         "source_end":next(r["source_end"] for r in rows if r["id"]=="P2a"),
+         "translated_text":"Operator wording for one connected member."},
+        {"id":"P1","suppress":True},
+    ]
+    for index,edit in enumerate(edits):
+        overlaid,summary=apply_validation_overlay(contract,{"utterances":[edit]})
+        assert summary["status"]=="applied" and contract==before
+        assert overlaid["translation_review"]["physical_reconciliation"]==report["physical_reconciliation"]
+        effective=deepcopy(overlaid)
+        assert validate_physical_selection(overlaid)==retained_count
+        assert overlaid==effective
+        job=tmp_path/f"overlay-{index}"
+        output=job/"output"
+        output.mkdir(parents=True)
+        result=render_subtitles(overlaid,output_dir=output,episode_stem="overlaid",
+            config=cfg,presentation_observations=cohort["observations"])
+        expected={"status":"not_requalified_viewing_overlay","receipt_sha256":None}
+        assert result["physical_reconciliation_check"]==expected
+        raw=json.dumps(overlaid).encode()
+        (output/"translated.contract.json").write_bytes(raw)
+        if cohort["observations"] is not None:
+            (output/"presentation.observations.json").write_text(json.dumps(cohort["observations"]))
+        meta={**result,"files":result["outputs"],"subtitles":result["stats"],"render_config":asdict(cfg)}
+        meta_path=output/"subtitles.metadata.json"
+        meta_path.write_text(json.dumps(meta))
+        assert validate_physical_delivery(job,raw,overlaid)["state"]=="ordinary_render"
+        dest=tmp_path/f"export-{index}"
+        assert export_selected(job,f"overlay-{index}",{"destination":str(dest),"artifacts":["srt","ass"]},(dest,))["status"]=="complete"
+        tampered=deepcopy(meta)
+        tampered["physical_reconciliation_check"]={"status":"verified","receipt_sha256":"a"*64}
+        meta_path.write_text(json.dumps(tampered))
+        with pytest.raises(ValueError,match="viewing-overlay physical"):
+            validate_physical_delivery(job,raw,overlaid)
+        bad=deepcopy(overlaid)
+        bad["translation_review"]["physical_reconciliation"]["final_allocation_sha256"]="a"*64
+        with pytest.raises(ValueError,match="Invalid final physical"):
+            validate_physical_selection(bad)
+        # Historical fields, not just the overlay marker, are binding.
+        bad=deepcopy(overlaid)
+        next(r for r in bad["utterances"] if r["id"]==edit["id"])["pre_overlay_translated_text"]="tampered historical text"
+        with pytest.raises((ValueError,RuntimeError)):
+            validate_physical_selection(bad)
+
+
 def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch):
     cohort,alternatives,context=setup_scene()
     class Adequate(Capture):
@@ -129,7 +194,9 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
     assert report["status"]=="completed", report["errors"]
     record=report["physical_reconciliation"]
     from nvidia_transcribe.physical_authority import validate_final_record
-    assert validate_final_record(selected,record,context.identity)>0
+    count=validate_final_record(selected,record,context.identity)
+    assert count>0
+    assert_overlay_delivery(tmp_path/"overlay-regression",cohort,selected,report,retained_count=count)
     assert all(r["translated_text"]==alternatives[r["id"]]
                for r in selected if r["id"] in alternatives and r["translation_review_status"]=="corrected")
     assert all(r["translated_text"]==r["machine_translated_text"]
@@ -260,7 +327,8 @@ def test_failed_measurement_cannot_be_bypassed_and_independent_repair_survives()
     assert assessed([repair,reading,harm],failed,adequacy(original="deficient"))["choice"]=="original"
 
 
-def test_combined_reconciliation_withdraws_only_contingent_choice(tmp_path,monkeypatch):
+@pytest.mark.parametrize("all_withdrawn",[False,True])
+def test_combined_reconciliation_withdraws_only_contingent_choice(tmp_path,monkeypatch,all_withdrawn):
     from nvidia_transcribe.physical_authority import WITHDRAWN, validate_final_record
     cohort,alternatives,context=setup_scene()
     class Assessor(Capture):
@@ -281,6 +349,11 @@ def test_combined_reconciliation_withdraws_only_contingent_choice(tmp_path,monke
     def interaction(rows,members=(),presentation=None):
         snapshot=actual(rows,members,presentation)
         by={r["id"]:r for r in rows}
+        if all_withdrawn and not members and any(
+                r.get("translation_review_status")=="corrected" and
+                (r.get("translation_comparative_review") or {}).get("selection_authority")=="measured_physical"
+                for r in rows):
+            return None
         # Deliberately inject a synthetic combined-only neighbor interference
         # into the measured snapshot, not into the real renderer or source.
         if (snapshot and not members and by["P1"].get("translation_review_status")=="corrected"
@@ -296,13 +369,15 @@ def test_combined_reconciliation_withdraws_only_contingent_choice(tmp_path,monke
         checkpoint_path=tmp_path/"progress.json",adaptive_semantics=True,physical_context=context)
     assert report["status"]=="completed", report["errors"]
     by={r["id"]:r for r in selected}
-    assert by["P1"]["translation_review_status"]=="corrected"
+    assert by["P1"]["translation_review_status"]==(WITHDRAWN if all_withdrawn else "corrected")
     assert by["P2a"]["translation_review_status"]==by["P2b"]["translation_review_status"]==WITHDRAWN
     assert by["P3"]["translation_review_status"]=="corrected"
     assert by["P3"]["translation_comparative_review"]["selection_authority"]=="independent_meaning"
     record=report["physical_reconciliation"]
-    assert validate_final_record(selected,record,context.identity)==1
-    assert record["steps"][1]["disposition"]=="withdrawn_unprotected"
+    count=0 if all_withdrawn else 1
+    assert validate_final_record(selected,record,context.identity)==count
+    assert record["steps"][1]["disposition"]==("withdrawn_unavailable" if all_withdrawn else "withdrawn_unprotected")
+    assert_overlay_delivery(tmp_path/"overlay-regression",cohort,selected,report,retained_count=count)
     bad=deepcopy(record)
     bad["steps"][1]["disposition"]="retained"
     with pytest.raises(ValueError,match="outcome mismatch"):
