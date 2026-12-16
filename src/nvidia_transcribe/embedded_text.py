@@ -145,7 +145,14 @@ def _cue(packet, codec, stream, ordinal, media_sha, time_base):
     pts, duration = _integer(packet.get("pts")), _integer(packet.get("duration"))
     require(duration > 0, "invalid_packet_duration")
     raw = _dump_bytes(packet.get("data"), _integer(packet.get("size")), MAX_PACKET)
-    require(bool(raw), "empty_packet")
+    return cue_from_raw(raw, codec, stream, ordinal, media_sha, time_base, pts, duration)
+
+
+def cue_from_raw(raw, codec, stream, ordinal, media_sha, time_base, pts, duration):
+    """Reconstruct the exact observation from retained packet bytes and ticks."""
+    require(type(raw) is bytes and 0 < len(raw) <= MAX_PACKET and codec in ("ass", "subrip")
+            and type(pts) is int and type(duration) is int and duration > 0,
+            "invalid_retained_packet")
     record = _utf8(raw)
     fields = None
     text = record
