@@ -243,14 +243,14 @@ def _passage_groups(rows):
     return groups
 
 
-def _passage_checks(targets, entries):
+def _passage_checks(targets, entries, *, alternative_members=()):
     """Group only actual contiguous targets; preserve row identities."""
     # _entry names its speaker field differently from raw source rows.
     rows=[{**t,"speaker_id":t["speaker"]} for t in targets]
     result=[]
     for group in _passage_groups(rows):
         ids=[targets[i]["utterance_id"] for i in group]
-        if len(ids)<2 or not any(entries[uid]["changed"] for uid in ids):
+        if len(ids)<2 or not any(entries[uid]["changed"] or uid in alternative_members for uid in ids):
             continue
         native = all(targets[i].get("native_dialogue") for i in group)
         record = {"utterance_id":"passage:"+text_digest(json.dumps(ids)),
@@ -542,7 +542,11 @@ def admitted_alternative_set(state, targets, entries, ids, *, reference_ids, all
                 or stored["response"][0].get("finish_reason") != "stop"):
             raise ValueError("Alternative request is not a complete native terminal")
         payload = json.loads(stored["messages"][-1]["content"])
-        if payload.get("target_utterances") != expected:
+        # Native source-first requests deliberately omit primary MT and
+        # may omit connected hypotheses. Bind the actual source projection.
+        projections = [[{k:v for k,v in row.items() if k not in omitted} for row in expected]
+                       for omitted in ({"machine_translation"}, {"machine_translation","connected_hypothesis"})]
+        if payload.get("target_utterances") not in projections:
             raise ValueError("Alternative source/owner request mismatch")
         return stored, payload
 
@@ -589,8 +593,10 @@ def admitted_alternative_set(state, targets, entries, ids, *, reference_ids, all
 
 def validate_alternative_sets(state, targets, entries, groups, *, reference_ids, allow_visual=True):
     """Re-derive the entire compact admission inventory, not a trusted summary."""
-    if state.get("alternative_set_policy") != review_alternatives.POLICY:
+    if state.get("alternative_set_policy") != review_alternatives.WIRE_POLICY:
         raise ValueError("Native progress alternative policy mismatch")
+    if set(entries) != {uid for group in groups for uid in group}:
+        raise ValueError("Alternative admission owner inventory mismatch")
     expected = {}
     result = []
     for ids in groups:
@@ -602,6 +608,53 @@ def validate_alternative_sets(state, targets, entries, groups, *, reference_ids,
     if state.get("admitted_alternative_sets", {}) != expected:
         raise ValueError("Native progress admitted alternative set mismatch")
     return result
+
+
+def comparison_alternative_sets(state, targets, entries, groups, *, reference_ids, allow_visual, preferred):
+    values=validate_alternative_sets(state,targets,entries,groups,
+        reference_ids=reference_ids,allow_visual=allow_visual)
+    if preferred:
+        # Explicit advanced preferred-selection retains its own authority.
+        # Admission receipts are retained without substituting its policy.
+        return {}
+    return {("passage:"+text_digest(json.dumps(v["owner_ids"])) if len(v["owner_ids"])>1
+             else v["owner_ids"][0]):v for v in values if review_alternatives.requires_set(v)}
+
+
+def validate_comparison_sets(payload, schema, sets, entries):
+    """Reconcile the actual wire with canonically admitted sets and evidence."""
+    aliases,_,members= comparison_ownership(payload,schema)
+    for block in payload["ordered_passage"]:
+        if "key" not in block:
+            continue
+        owner=aliases[block["key"]]
+        expected=sets.get(owner)
+        if block.get("alternative_set") != expected:
+            raise ValueError("Comparison admitted alternative set mismatch")
+        if expected is None:
+            continue
+        ids=members[owner]
+        observations=[entries[uid]["supplementary_observation"] for uid in ids
+                      if "supplementary_observation" in entries[uid]]
+        projected=[{k:v for k,v in obs.items() if k not in ("model_receipt","provider")}
+                   for obs in observations]
+        actual=[obs for obs in payload.get("supplementary_observations",[]) if obs.get("target_id") in ids]
+        if (len(actual)!=len(projected) or
+                {obs["target_id"]:obs for obs in actual} != {obs["target_id"]:obs for obs in projected}):
+            raise ValueError("Alternative comparison observation mismatch")
+        expected_caps=[]
+        for target in block["constituents"]:
+            uid=target["utterance_id"]
+            available=_available_captions(target,observations)
+            cited=set(entries[uid].get("caption_evidence_ids",[]))
+            if available:
+                expected_caps.append({"id":uid,"alternatives":[
+                    {"caption_id":cap["caption_id"],"literal_text":cap["literal_text"],
+                     "uncertainty":cap.get("uncertainty",""),"cited_by_proposal":cap["caption_id"] in cited}
+                    for cap in available.values()]})
+        if [c for c in payload.get("caption_alternatives",[]) if c["id"] in ids]!=expected_caps:
+            raise ValueError("Alternative comparison caption evidence mismatch")
+
 
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
                             partitions, start, progress, state, telemetry, *, reference_ids):
@@ -771,7 +824,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
     return responses
 
 
-def _completed_unit(ids, entries, state):
+def _completed_unit(ids, entries, state, *, alternative_members=()):
     """A unit is reusable only if all required stages and exact decisions exist."""
     if any(uid not in entries for uid in ids):
         return False
@@ -779,7 +832,7 @@ def _completed_unit(ids, entries, state):
         item=entries[uid]
         if item.get("supplement_error") or not item.get("supplement_done") or item.get("deferred_comparison"):
             return False
-        if item.get("changed") and not item.get("comparison_request_sha256"):
+        if (item.get("changed") or uid in alternative_members) and not item.get("comparison_request_sha256"):
             return False
     return True
 
@@ -803,12 +856,19 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 raise ValueError("Native progress budget-limited allocation mismatch")
     receipts=[item["supplementary_observation"] for item in entries.values()
               if isinstance(item.get("supplementary_observation"),dict)]
-    passages=_passage_checks(targets,entries)
+    allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
+    sets=(comparison_alternative_sets(state,targets,entries,groups,reference_ids=reference_ids,
+        allow_visual=allow_visual,preferred=semantic.staged_selection) if provider is not None else {})
+    alternative_members={uid for value in sets.values() for uid in value["owner_ids"]}
+    for value in sets.values():
+        refs={entries[uid].get("comparison_request_sha256") for uid in value["owner_ids"]}
+        if len(refs)>1:
+            raise ValueError("Partial alternative comparison receipt")
+    passages=_passage_checks(targets,entries,alternative_members=alternative_members)
     atomic_members = {member for passage in passages for member in passage["target_ids"]}
-    expected_owners = {uid: [uid] for uid in ids if entries[uid]["changed"] and uid not in atomic_members}
+    expected_owners = {uid: [uid] for uid in ids if (entries[uid]["changed"] or uid in alternative_members) and uid not in atomic_members}
     expected_owners.update({passage["utterance_id"]: passage["target_ids"] for passage in passages})
     expected_owners = dict(sorted(expected_owners.items(), key=lambda pair: ids.index(pair[1][0])))
-    allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
     for t in targets:
         uid=t["utterance_id"]
         item=entries[uid]
@@ -884,6 +944,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 # Keep the strict wire validator's reason while identifying
                 # the rejected retained-progress boundary for the caller.
                 raise ValueError(f"Native progress comparison ownership mismatch: {exc}") from exc
+            validate_comparison_sets(payload,record["schema"],sets,entries)
             validate_physical_binding(payload,physical_context_sha256,schema=record["schema"],require_typed=True)
             validate_advisory_payload(payload, advisories,
                                       [uid for members in members_by_owner.values() for uid in members],
@@ -938,17 +999,19 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             expected={**decision,"utterance_id":uid,"atomic_verdict_id":passage["utterance_id"]} if passage else decision
             if item.get("comparative_review")!=expected or (passage and item.get("passage_review")!={**passage,"verdict":decision}):
                 raise ValueError("Native progress comparative receipt mismatch")
-    if provider is not None:
-        validate_alternative_sets(state, targets, entries, groups,
-            reference_ids=reference_ids, allow_visual=allow_visual)
+    return sets
 
 
 def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_checks,
                         entries, cfg, progress, state, native_attempts, recoveries,
-                        narrative=None, narrative_receipt=None, practical=None, physical_context=None):
+                        narrative=None, narrative_receipt=None, practical=None, physical_context=None,
+                        alternative_sets=None):
     """First keyed batch, then smaller keyed groups; optionally expand unresolved owners once."""
     counts={"calls":0,"comparative":0,"retries":0,"initial":0,"recovery":0}
+    alternative_sets=alternative_sets or {}
     def owned(decision):
+        if decision in alternative_sets:
+            return alternative_sets[decision]["owner_ids"]
         passage=next((p for p in passage_checks if p["utterance_id"]==decision),None)
         return ([uid for uid in passage["target_ids"] if entries[uid]["changed"]] if passage else [decision])
     pending=[d for d in verdict_ids if not any(entries[uid].get("supplement_error") for uid in owned(d))
@@ -957,6 +1020,8 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
         measured={}
         if physical_context is not None:
             for owner in ids:
+                if owner in alternative_sets:
+                    continue
                 passage=next((p for p in passage_checks if p["utterance_id"]==owner),None)
                 members=passage["target_ids"] if passage else [owner]
                 if any(entries[uid].get("supplementary_observation") or
@@ -968,7 +1033,9 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
                     measured[owner]=value
         alternate,aliases,schema=keyed_messages(messages,ids,recovery=recovery,
                     preferred=cfg.semantic_processing.staged_selection,
-                    accessibility=allocation_contrast.accessibility_enabled(cfg),measurements=measured)
+                    accessibility=allocation_contrast.accessibility_enabled(cfg),measurements=measured,
+                    alternative_sets=alternative_sets)
+        validate_comparison_sets(json.loads(alternate[-1]["content"]),schema,alternative_sets,entries)
         alternate = narrative_context.condition(alternate, narrative, narrative_receipt)
         if practical is not None:
             alternate=practical_context.apply(alternate,practical,expanded=expanded,
@@ -1469,7 +1536,7 @@ def review_translated_utterances(
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
         if evidence_provider is not None:
-            signature["alternative_set_policy"] = review_alternatives.POLICY
+            signature["alternative_set_policy"] = review_alternatives.WIRE_POLICY
     if physical_context_sha256 is not None:
         signature["physical_context_sha256"]=physical_context_sha256
     if semantic.primary_pressure_conditioning or qualify_pressure:
@@ -1609,6 +1676,8 @@ def review_translated_utterances(
         if native_review and callable(getattr(evidence_provider,"caption_context",None)):
             caption_context=evidence_provider.caption_context(before+targets+after,evidence_receipts)
         state=None
+        alternative_sets={}
+        alternative_members=set()
         if native_review:
             base={"config":signature,"before":before,"targets":targets,"after":after,"recording_context":global_context}
             if practical is not None:
@@ -1617,7 +1686,7 @@ def review_translated_utterances(
                 base["adaptive_semantics"] = automatic_plan
             state=progress.admit(base,terms,scenes,caption_context)
             if evidence_provider is not None and state["entries"] is None:
-                state["alternative_set_policy"] = review_alternatives.POLICY
+                state["alternative_set_policy"] = review_alternatives.WIRE_POLICY
             adaptive.bind_plan(state,automatic_plan)
             if automatic_plan:
                 adaptive_records[state["base_sha256"]] = automatic_plan
@@ -1868,7 +1937,7 @@ def review_translated_utterances(
                         messages = condition_messages(messages, advisories, ids)
                 if native_review and state["entries"] is not None:
                     entries=deepcopy(state["entries"])
-                    _validate_progress_entries(entries, targets, state, evidence_provider,
+                    alternative_sets=_validate_progress_entries(entries, targets, state, evidence_provider,
                                                reference_ids=reference_ids,
                                                advisories=advisories, semantic=semantic,
                                                narrative=narrative, narrative_receipt=narrative_receipt,
@@ -1876,8 +1945,9 @@ def review_translated_utterances(
                                                physical_context_sha256=physical_context_sha256,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
+                    alternative_members={uid for value in alternative_sets.values() for uid in value["owner_ids"]}
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
-                              if _completed_unit([all_ids[i] for i in group],entries,state))
+                              if _completed_unit([all_ids[i] for i in group],entries,state,alternative_members=alternative_members))
                     execution_telemetry["proposal_reuses"]+=len(ids)
                     execution_telemetry["checkpoint_acquisition_reuses"]+=sum(
                         bool(item.get("supplement_done") and (item.get("supplementary_observation") or {}).get("status")=="observed")
@@ -1971,12 +2041,18 @@ def review_translated_utterances(
                 # Only changed proposals need a second, comparative
                 # judgment. Same-model reasoning is a quality check,
                 # not independent proof of source meaning.
-                changed_ids = [uid for uid in ids if entries[uid].get("changed") is True]
+                if native_review and evidence_provider is not None:
+                    alternative_sets=comparison_alternative_sets(state,targets,entries,
+                        [[all_ids[i] for i in group] for group in _owned_groups(partitions,start,end)],
+                        reference_ids=reference_ids,allow_visual=allow_visual,
+                        preferred=semantic.staged_selection)
+                    alternative_members={uid for value in alternative_sets.values() for uid in value["owner_ids"]}
+                changed_ids = [uid for uid in ids if entries[uid].get("changed") is True or uid in alternative_members]
                 if changed_ids:
                     if semantic.comparison is None and cfg.max_tokens < 1280:
                         raise ValueError("Comparative review requires 1024 thinking tokens and final-answer headroom")
                     comparison_controls = _comparison_controls(cfg, retry=not native_review)
-                    passage_checks=_passage_checks(targets,entries)
+                    passage_checks=_passage_checks(targets,entries,alternative_members=alternative_members)
                     atomic_ids = {uid for p in passage_checks if p.get("atomic_connected_allocation")
                                   for uid in p["target_ids"]}
                     individual_ids = [uid for uid in changed_ids if uid not in atomic_ids]
@@ -2124,7 +2200,8 @@ def review_translated_utterances(
                         counts=_native_comparisons(client,comparison_messages,verdict_ids,individual_ids,passage_checks,
                             entries,cfg,progress,state,native_attempts,comparison_recoveries,
                             narrative=narrative,narrative_receipt=narrative_receipt,practical=practical,
-                            physical_context=physical_context if allocation_contrast.accessibility_enabled(cfg) else None)
+                            physical_context=physical_context if allocation_contrast.accessibility_enabled(cfg) else None,
+                            alternative_sets=alternative_sets)
                         calls+=counts["calls"]
                         comparative_calls+=counts["comparative"]
                         completion_retries+=counts["retries"]
@@ -2238,6 +2315,12 @@ def review_translated_utterances(
                 for i in range(start, end):
                     out[i]["translation_review_status"] = "review_error_preserved_machine_translation"
                 continue
+        # Derive a delivery view only after admission and comparison are
+        # durable. Never overwrite the retained latest proposal wire.
+        if alternative_sets:
+            by_member={uid:value for value in alternative_sets.values() for uid in value["owner_ids"]}
+            entries={uid:review_alternatives.project_entry(item,by_member.get(uid),uid,
+                        source_entries[uid]["machine_translation"]) for uid,item in entries.items()}
         valid_for_cache = True
         for i in range(start, end):
             uid = _uid(out[i], i)
@@ -2296,7 +2379,7 @@ def review_translated_utterances(
             out[i]["translation_review_batch_sha256"]=key
             out[i]["translation_review_reason"] = item["reason"]
             out[i]["translation_reviewed_text"] = candidate.strip()
-            if changed and item.get("deferred_comparison"):
+            if (changed or uid in alternative_members) and item.get("deferred_comparison"):
                 out[i]["translation_review_status"] = "review_deferred_comparative_preserved_machine_translation"
                 out[i]["translation_comparison_recovery"] = item["deferred_comparison"]
                 deferred_comparison_ids.append(uid)
@@ -2316,7 +2399,7 @@ def review_translated_utterances(
                 rejected_polarity += 1
                 reviewed_count += 1
                 continue
-            if changed:
+            if changed or uid in alternative_members:
                 comparison = item.get("comparative_review")
                 if (not isinstance(comparison, dict) or comparison.get("utterance_id") != uid
                         or comparison.get("choice") not in ("original", "proposal")
@@ -2332,7 +2415,9 @@ def review_translated_utterances(
                     out[i]["translation_review_passage"]=passage
                 if comparison["choice"] == "original":
                     out[i]["translation_review_status"] = (
-                        preferred_selection.UNRESOLVED_STATUS
+                        review_alternatives.UNRESOLVED
+                        if (comparison.get("alternative_selection") or {}).get("disposition") == "unresolved_preserved_primary"
+                        else preferred_selection.UNRESOLVED_STATUS
                         if comparison.get("selection_status") == "unresolved_preserved_primary"
                         else "review_rejected_comparative_preserved_machine_translation")
                     comparative_rejections += 1
@@ -2569,6 +2654,7 @@ def review_translated_utterances(
             "budget_limited_groups": budget_limited_groups} if native_review else {}),
         "joined_passage_rejections": passage_rejections,
         "unresolved_source_rejections":uncertainty_rejections,
+        **({"alternative_set_policy":review_alternatives.WIRE_POLICY} if native_review and evidence_provider is not None else {}),
         **({"native_semantic_policy": _NATIVE_PROMPT_VERSION,
             "polarity_nominations": sum("translation_review_polarity_nomination" in r for i,r in enumerate(out)
                                        if all_ids[i] in selected),

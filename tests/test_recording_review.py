@@ -47,8 +47,22 @@ def ids(payload):
     return [r["utterance_id"] for c in owned_blocks(payload) for r in c["constituents"]]
 
 
+def block_assessment(block,choice="proposal",reason="specific source meaning"):
+    if "alternative_set" not in block:
+        return assessment(choice,reason)
+    from nvidia_transcribe.review_alternatives import role_candidate
+    value=block["alternative_set"]
+    wanted=role_candidate(value,{"proposal":"supplementary","original":"primary","initial":"initial"}[choice])["id"]
+    return {"reason":reason,"findings":[{"dimension":"meaning","criterion":"Fixture source meaning",
+        "source_basis":reason,"materiality":"consequential","assessments":{
+            alt["id"]:{"status":"supported" if alt["id"]==wanted else "deficient",
+                       "basis":reason,"anchor_kind":"literal","spans":[
+                           {"id":alt["allocation"][0]["id"],"quote":alt["allocation"][0]["english"]}]}
+            for alt in value["alternatives"]}}]}
+
+
 def decisions(payload,choice="proposal"):
-    return reply({"decisions":{c["key"]:assessment(choice, "specific source meaning")
+    return reply({"decisions":{c["key"]:block_assessment(c,choice)
                                for c in owned_blocks(payload)}})
 
 
@@ -2442,7 +2456,7 @@ def test_budget_limited_initial_allocation_uses_existing_comparator_and_replays(
     def compare(p, kw):
         assert any(x["status"] == "batch_budget_exhausted" and x["target_id"] == b
                    for x in p["supplementary_observations"])
-        return reply({"decisions": {c["key"]: assessment(
+        return reply({"decisions": {c["key"]: block_assessment(c,
             "proposal" if accept or c["constituents"][0]["utterance_id"] == a else "original",
             "Fixture source-grounded comparison") for c in owned_blocks(p)}})
     cp = tmp_path / "progress.json"
@@ -3066,3 +3080,78 @@ def test_c2r_no_ordinary_change_withholds_compact_without_new_judge(tmp_path):
     out,report=run(rows,adapter,cfg=config(max_evidence_requests_per_batch=0),checkpoint_path=tmp_path/"no-change.json")
     assert report["status"]=="completed" and wire.calls==1
     assert out[0]["translated_text"]=="Go." and not adapter.assessments
+
+
+@pytest.mark.parametrize("latest", ["They told him.", "He told her."])
+def test_issue101_actual_initial_survives_supplement_and_replay(tmp_path,latest):
+    from nvidia_transcribe import review_projection
+    rows=[row(0,"她告诉他。","He told her.")]
+    uid=rows[0]["id"]
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            return {"corrected_text":latest}
+        return {"corrected_text":"She told him.","evidence_request":{
+            "kind":"visual","reference_id":uid,"question":"Which participant is addressed?",
+            "reason":"Ambiguous scene","focus":"scene"}}
+    def compare(p,kw):
+        block,=owned_blocks(p)
+        assert [a["allocation"][0]["english"] for a in block["alternative_set"]["alternatives"]]==[
+            "He told her.","She told him.",latest]
+        return decisions(p,"initial")
+    cp=tmp_path/"review.json"
+    provider=Provider()
+    model=Model(propose,compare)
+    selected,report=run(rows,model,evidence_provider=provider,checkpoint_path=cp)
+    assert report["status"]=="completed" and report["api_calls"]==3
+    assert selected[0]["translated_text"]=="She told him."
+    assert selected[0]["translation_reviewed_text"]=="She told him."
+    assert selected[0]["translation_comparative_review"]["alternative_selection"]["selected_alternative_id"]=="a1"
+    checkpoint=json.loads(cp.read_text())
+    proof=review_projection.replay_comparisons(
+        {"utterances":selected,"translation_review":report,"source_language":"zh"},checkpoint)
+    assert proof["decisions"][0]["alternative_set"]["alternatives"][1]["allocation"][0]["english"]=="She told him."
+    assert proof["decisions"][0]["allocation"][0]["selected"]=="She told him."
+    assert proof["decisions"][0]["alternative_selection"]["selected_alternative_id"]=="a1"
+    no_calls=Model(lambda t,p:pytest.fail("Unexpected proposal"),lambda p,k:pytest.fail("Unexpected comparison"))
+    again,receipt=run(rows,no_calls,evidence_provider=provider,checkpoint_path=cp)
+    assert again==selected and receipt["api_calls"]==0 and len(provider.requests)==1
+    broken=deepcopy(checkpoint)
+    wrapped,=broken["records"].values()
+    item,=wrapped["record"]["admitted_alternative_sets"].values()
+    item["set_sha256"]="0"*64
+    wrapped["sha256"]=digest(wrapped["record"])
+    with pytest.raises(ValueError,match="admitted alternative set mismatch"):
+        review_projection.replay_comparisons(
+            {"utterances":selected,"translation_review":report,"source_language":"zh"},broken)
+
+
+def test_issue101_connected_initial_with_unchanged_latest_and_selected_member(tmp_path):
+    from nvidia_transcribe import review_projection
+    rows=[row(0,"拿","Take",start=1,end=2),row(1,"那个","that.",start=2.1,end=3)]
+    a,b=[r["id"] for r in rows]
+    for group in connected_units.nominate(rows):
+        record={**connected_units.request_record(group,[]),"joint_mt":"Take that.","joint_input_tokens":8}
+        for r in group:
+            r["translation_unit_candidate"]=deepcopy(record)
+    assert connected_units.groups(rows)==[[0,1]]
+    def propose(t,p):
+        uid=t["utterance_id"]
+        if "supplementary_observations" in p:
+            return {"corrected_text":"Take" if uid==a else "that."}
+        if uid==b:
+            return {"corrected_text":"the cup.","evidence_request":evidence_request(b)}
+        return {"corrected_text":"Take"}
+    cp=tmp_path/"review.json"
+    model=Model(propose,lambda p,k:decisions(p,"initial"))
+    out,report=run(rows,model,evidence_provider=Provider(),checkpoint_path=cp)
+    assert report["status"]=="completed" and report["api_calls"]==3
+    assert [r["translated_text"] for r in out]==["Take","the cup."]
+    assert out[0]["translation_review_comparison_request_sha256"]==out[1]["translation_review_comparison_request_sha256"]
+    assert out[0]["translation_review_passage"]==out[1]["translation_review_passage"]
+    assert out[1]["translation_review_passage"]["proposal_allocation"]==[
+        {"id":a,"english":"Take"},{"id":b,"english":"the cup."}]
+    connected_units.validate_selected_units(out,require_complete=True)
+    proof=review_projection.replay_comparisons(
+        {"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))
+    assert proof["decision_count"]==1 and proof["decisions"][0]["atomic"]
+    assert [r["selected"] for r in proof["decisions"][0]["allocation"]]==["Take","the cup."]

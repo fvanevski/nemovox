@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context, review_alternatives
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
@@ -71,6 +71,7 @@ def replay_comparisons(contract, checkpoint):
         raise ValueError("Invalid review progress records")
     bound = defaultdict(list)
     checked_automatic = set()
+    checked_sets = {}
     for batch_key, wrapped in records.items():
         record = wrapped["record"]
         if digest(record) != wrapped["sha256"] or record["base_sha256"] != batch_key:
@@ -91,6 +92,31 @@ def replay_comparisons(contract, checkpoint):
                         and item.get("supplement_request_sha256") == actual.get("translation_review_supplement_request_sha256")):
                     gap_bound.add(uid)
             if final_proposal:
+                if batch_key not in checked_sets:
+                    policy=report.get("alternative_set_policy")
+                    if policy!=record.get("alternative_set_policy"):
+                        raise ValueError("Final alternative admission policy mismatch")
+                    sets={}
+                    if policy is not None:
+                        if policy!=review_alternatives.WIRE_POLICY:
+                            raise ValueError("Unsupported final alternative policy")
+                        from nvidia_transcribe.translation_review import (
+                            _entry,_passage_groups,_visual_nomination_allowed,comparison_alternative_sets)
+                        targets=[_entry(r,i) for i,r in enumerate(rows) if connected_units.uid(r) in record["entries"]]
+                        groups=[[targets[i]["utterance_id"] for i in group] for group in _passage_groups(targets)]
+                        sets=comparison_alternative_sets(record,targets,record["entries"],groups,
+                            reference_ids=frozenset(by_id),
+                            allow_visual=_visual_nomination_allowed(record["snapshot"]["caption_context"]),
+                            preferred=semantic.get("staged_selection",False))
+                        for value in sets.values():
+                            member_refs={record["entries"][mid].get("comparison_request_sha256")
+                                         for mid in value["owner_ids"]}
+                            if len(member_refs)!=1 or (report.get("status")=="completed" and member_refs=={None}):
+                                raise ValueError("Missing or partial final alternative comparison receipt")
+                            for mid in value["owner_ids"]:
+                                if by_id[mid].get("translation_review_comparison_request_sha256") != record["entries"][mid].get("comparison_request_sha256"):
+                                    raise ValueError("Final alternative reference mismatch")
+                    checked_sets[batch_key]=sets
                 if batch_key not in checked_automatic:
                     from nvidia_transcribe.adaptive_semantics import validate_record as validate_adaptive
                     validate_adaptive(rows,contract,report,record,batch_key)
@@ -148,6 +174,9 @@ def replay_comparisons(contract, checkpoint):
                     and not explicit_findings_schema(request["schema"]))):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
+        from nvidia_transcribe.translation_review import validate_comparison_sets
+        sets=checked_sets.get(batch_key,{})
+        validate_comparison_sets(payload,request["schema"],sets,record["entries"])
         validate_physical_binding(payload,report.get("physical_context_sha256"),schema=request["schema"],
             require_typed=report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7")
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
@@ -186,23 +215,26 @@ def replay_comparisons(contract, checkpoint):
             if not isinstance(item, dict) or stored["proposed_translation"] != item.get("corrected_text"):
                 raise ValueError("Comparison proposal binding mismatch")
             original = actual["machine_translated_text"]
+            multi=owner in sets
+            if multi:
+                item=review_alternatives.project_entry(item,sets[owner],mid,original)
             proposal = item["corrected_text"]
             changed = proposal.strip() != original.strip()
             if type(item.get("changed")) is not bool or item["changed"] != changed:
                 raise ValueError("Comparison change binding mismatch")
             expected = ({**decision, "utterance_id": mid, "atomic_verdict_id": owner}
                         if len(members) > 1 else decision)
-            if changed:
+            if changed or multi:
                 if (item.get("comparison_request_sha256") != ref
                         or actual.get("translation_review_comparison_request_sha256") != ref
                         or len(bound[mid]) != 1
                         or bound[mid][0][0] != batch_key
                         or item.get("comparative_review") != expected):
                     raise ValueError("Comparison verdict/atomic membership mismatch")
-            if "translation_comparative_review" in actual and actual["translation_comparative_review"] != expected:
+            if (multi or "translation_comparative_review" in actual) and actual.get("translation_comparative_review") != expected:
                 raise ValueError("Final contract comparator receipt mismatch")
-            if ("translation_reviewed_text" in actual
-                    and actual["translation_reviewed_text"] != proposal.strip()):
+            if ((multi or "translation_reviewed_text" in actual)
+                    and actual.get("translation_reviewed_text") != proposal.strip()):
                 raise ValueError("Final contract proposal mismatch")
             final_status = actual["translation_review_status"]
             selected = actual["translated_text"]
@@ -225,10 +257,23 @@ def replay_comparisons(contract, checkpoint):
                     if reasons and (final_status != preferred_selection.UNRESOLVED_STATUS
                                     or actual.get("translation_review_rejection_reason") not in reasons):
                         raise ValueError("Unadmitted primary fallback lacks unresolved disposition")
-            if len(members) > 1 and changed:
+            if multi:
+                receipt=decision["alternative_selection"]
+                if receipt["disposition"]=="unresolved_preserved_primary" and final_status!=review_alternatives.UNRESOLVED:
+                    raise ValueError("Missing unresolved alternative disposition")
+                expected_caps=item.get("caption_observations_used")
+                actual_caption=actual.get("translation_review_caption_interpretation")
+                if expected_caps:
+                    if (not isinstance(actual_caption,dict) or actual_caption.get("observations")!=expected_caps
+                            or actual_caption.get("status")!=("selected_interpretation" if final_status in ("corrected","unchanged") else "proposed_not_selected")):
+                        raise ValueError("Final alternative caption selection mismatch")
+                elif actual_caption is not None:
+                    raise ValueError("Unexpected selected alternative caption interpretation")
+            if len(members) > 1 and (changed or multi):
                 passage = item.get("passage_review")
                 if (not isinstance(passage, dict) or passage.get("target_ids") != members
-                        or passage.get("verdict") != decision):
+                        or passage.get("verdict") != decision
+                        or (multi and actual.get("translation_review_passage") != passage)):
                     raise ValueError("Atomic passage receipt mismatch")
             allocation.append({"id": mid, "source_text": actual["source_text"],
                 "speaker_id": source_binding["speaker"],
@@ -248,6 +293,8 @@ def replay_comparisons(contract, checkpoint):
             "response_sha256": digest(request["response"]), "owner": owner, "atomic": len(members) > 1,
             "replayed_choice": decision["choice"], "findings": decision["findings"],
             "reason": decision["reason"], "allocation": allocation,
+            **({"alternative_set":sets[owner],"alternative_selection":decision["alternative_selection"],
+                "alternative_findings":decision["alternative_findings"]} if owner in sets else {}),
             **({"allocation_adequacy":decision["allocation_adequacy"],
                 "selection_authority":decision["selection_authority"],
                 "physical_assessment":decision["physical_assessment"]}
