@@ -1,0 +1,69 @@
+{
+  "schema": "nemovox-issue-106-b4-preservation/v1",
+  "issue": 106,
+  "status": "PASS",
+  "owner_checkout": {
+    "before_branch": "main",
+    "after_branch": "main",
+    "before_head": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "after_head": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "checkout_unchanged": true,
+    "tracked_modifications_before": 0,
+    "tracked_modifications_after": 0,
+    "untracked_preexisting_count_before": 6,
+    "untracked_preexisting_count_after": 6
+  },
+  "scratch_isolation": {
+    "isolated_detached_worktree_used": true,
+    "private_scratch_umask_077": true,
+    "helper_unmodified": true,
+    "production_source_unmodified": true,
+    "private_observations_kept_local_only": true
+  },
+  "zero_inference_and_acquisition": {
+    "new_model_requests": 0,
+    "new_model_tokens": 0,
+    "new_asr_acquisitions": 0,
+    "unknown_attempt_replays": 0,
+    "gpu_service_transitions": 0
+  },
+  "original_inputs_pre_post": {
+    "retained-family-03": {
+      "post_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+      "unchanged": true,
+      "native_pre_sha256": "00911781bb8cc15151582b2e02d2b3862dc4ec4a29b729e003446898ae3c79aa",
+      "native_post_sha256": "00911781bb8cc15151582b2e02d2b3862dc4ec4a29b729e003446898ae3c79aa",
+      "native_unchanged": true,
+      "selected_pre_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+      "selected_post_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+      "selected_unchanged": true
+    },
+    "retained-family-29": {
+      "post_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+      "unchanged": true,
+      "native_pre_sha256": "c7b01fde23f002252396f7633ebe2c26b760f867a686de6d8406c7e6fc05b941",
+      "native_post_sha256": "c7b01fde23f002252396f7633ebe2c26b760f867a686de6d8406c7e6fc05b941",
+      "native_unchanged": true,
+      "selected_pre_sha256": "ea129503da8f6363e1577ae5a7e15172a8ef207b99fa40bbe7e140367b5caf78",
+      "selected_post_sha256": "ea129503da8f6363e1577ae5a7e15172a8ef207b99fa40bbe7e140367b5caf78",
+      "selected_unchanged": true
+    },
+    "retained-family-05": {
+      "post_sha256": "5a21d721d43401355c824ae3aff2d0ff681d7586589218ca4bcc76d18dfcff7a",
+      "unchanged": true
+    },
+    "retained-family-10": {
+      "post_sha256": "954cbeb0f59d0cad438e43f41c5faed8764b51a4b377b99db7b04c47a1f6cfdf",
+      "unchanged": true
+    }
+  },
+  "service_and_gpu_read_only_summary": {
+    "before_user_nemovox_units": "nemovox-studio.service loaded active running",
+    "after_user_nemovox_units": "nemovox-studio.service loaded active running",
+    "before_system_nemovox_units": "none",
+    "after_system_nemovox_units": "none",
+    "before_gpu_summary": "NVIDIA GeForce RTX 5090, 1853 MiB, 32607 MiB",
+    "after_gpu_summary": "NVIDIA GeForce RTX 5090, 1725 MiB, 32607 MiB",
+    "service_or_production_changes": false
+  }
+}

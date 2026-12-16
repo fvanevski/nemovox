@@ -1,0 +1,97 @@
+{
+  "schema": "nemovox-issue-106-b4-manifest/v1",
+  "issue": 106,
+  "pr_number": 110,
+  "implementation_unit": "B4_CONSOLIDATED_QUALIFICATION_PREPARATION",
+  "tested_source_sha": "306f6972c412539d155bae32eea78e380c88bd17",
+  "tested_source_tree": "9756b460576bc1f0da9c9aee4b8aa4e6346d3074",
+  "github_evidence_root": ".handoff/issue-106/evidence/b4-preparation",
+  "manifest_excludes_self": true,
+  "criterion_summary": {
+    "T1": {
+      "status": "PASS",
+      "exits": {
+        "import_check": 0,
+        "compile_check": 0
+      }
+    },
+    "T2": {
+      "status": "PASS",
+      "exits": {
+        "b4_admission_helper": 0
+      }
+    },
+    "T3": {
+      "status": "UNQUALIFIED_ZERO_INDEPENDENT_SEMANTIC_COHORT",
+      "preparation_complete": true,
+      "independent_families_admitted": 0
+    },
+    "preservation": {
+      "status": "PASS"
+    }
+  },
+  "artifacts": [
+    {
+      "name": "admission.json",
+      "relative_path": ".handoff/issue-106/evidence/b4-preparation/admission.json",
+      "bytes": 4268,
+      "sha256": "45cca462f0dc3794b4b6e1b3167222a494d478cad2588fb59ef2428d08816802",
+      "criteria": [
+        "T1_source_runtime_identity",
+        "T2_raw_commitments_and_b1_comparison"
+      ],
+      "privacy": "public_screened"
+    },
+    {
+      "name": "real-media.json",
+      "relative_path": ".handoff/issue-106/evidence/b4-preparation/real-media.json",
+      "bytes": 12030,
+      "sha256": "e6bf6bafda5026937d6c6139f81a1e10254da781a64902c0f17d9d24cf01bf3d",
+      "criteria": [
+        "T2_real_track_admission_and_geometry"
+      ],
+      "privacy": "public_screened"
+    },
+    {
+      "name": "cohort-freeze.json",
+      "relative_path": ".handoff/issue-106/evidence/b4-preparation/cohort-freeze.json",
+      "bytes": 16120,
+      "sha256": "0e3ef741e9fc23227d4046deab3fa3fd9cb20528974085fa307935dbb9f3c2ef",
+      "criteria": [
+        "T3_prospective_eligibility_and_budget_inventory"
+      ],
+      "privacy": "public_screened"
+    },
+    {
+      "name": "preservation.json",
+      "relative_path": ".handoff/issue-106/evidence/b4-preparation/preservation.json",
+      "bytes": 2944,
+      "sha256": "17a837d86d837fb39670dea376569f6c338f265db0be9b12a92f4f9f23582fe7",
+      "criteria": [
+        "preservation_and_zero_inference"
+      ],
+      "privacy": "public_screened"
+    },
+    {
+      "name": "friction.yaml",
+      "relative_path": ".handoff/issue-106/evidence/b4-preparation/friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b",
+      "criteria": [
+        "command_shape_friction"
+      ],
+      "privacy": "public_screened"
+    }
+  ],
+  "private_omissions_and_limits": {
+    "private_observations_retained_local_only": {
+      "sha256": "25cb0c3fa8e5ae552eead47b2271239f71a37bc005f63c277e66d7cd58895848",
+      "bytes": 3283321,
+      "published": false
+    },
+    "independent_source_first_keys": "absent_unavailable_not_manufactured",
+    "private_archive_required": false,
+    "private_archive_reason": "independent_evidence_unavailable_public_safe_packet_complete_no_redundant_archive"
+  },
+  "completeness": "complete_for_b4_preparation_gate"
+}

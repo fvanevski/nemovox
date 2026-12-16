@@ -1,0 +1,109 @@
+{
+  "schema": "nemovox-issue-106-b4-admission/v1",
+  "issue": 106,
+  "parent_issue": 104,
+  "pr_number": 110,
+  "implementation_unit": "B4_CONSOLIDATED_QUALIFICATION_PREPARATION",
+  "branch": "issue/106",
+  "t1_status": "PASS",
+  "source_identity": {
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "staged_sha": "306f6972c412539d155bae32eea78e380c88bd17",
+    "staged_tree": "9756b460576bc1f0da9c9aee4b8aa4e6346d3074",
+    "instruction_path": ".handoff/issue-106/b4.md",
+    "instruction_blob": "c1c48ed962924f508b718af39a85f28022ad6ca3",
+    "helper_path": ".handoff/issue-106/b4_admission.py",
+    "helper_blob": "c3d8abb4101738a88620cf16d7f326ea858e259d",
+    "remote_main_verified": true,
+    "remote_branch_verified": true,
+    "fetch_head_match": true,
+    "tree_match": true,
+    "instruction_blob_match": true,
+    "helper_blob_match": true,
+    "candidate_worktree_detached": true,
+    "candidate_worktree_clean": true
+  },
+  "trusted_ci_reuse": {
+    "trusted_verify_run": 49928871292,
+    "trusted_verify_result": "PASS",
+    "backend_tests_passed": 1262,
+    "full_suite_replayed_locally": false,
+    "host_focused_fixtures_needed": false
+  },
+  "runtime_versions": {
+    "python": "Python 3.13.15",
+    "ffmpeg": "ffmpeg version N-130072-g9a7b36b8b8 Copyright (c) 2000-2026 the FFmpeg developers",
+    "ffprobe": "ffprobe version N-130072-g9a7b36b8b8 Copyright (c) 2007-2026 the FFmpeg developers"
+  },
+  "t1_checks": {
+    "candidate_import_check_exit": 0,
+    "candidate_import_resolves_to_candidate_src": true,
+    "helper_compile_check_exit": 0
+  },
+  "t2_execution": {
+    "status": "PASS",
+    "producer_exit_code": 0,
+    "private_observations_sha256": "25cb0c3fa8e5ae552eead47b2271239f71a37bc005f63c277e66d7cd58895848",
+    "private_observations_bytes": 3283321,
+    "private_observations_published": false,
+    "real_media_public_sha256": "e6bf6bafda5026937d6c6139f81a1e10254da781a64902c0f17d9d24cf01bf3d",
+    "b1_observations_sha256": "9ed8e8f26faf978b7fe0092c8b1333f32364c1df813f559d1a2c376b22176a7d",
+    "b1_raw_packet_comparison": [
+      {
+        "family": "retained-family-03",
+        "stream": 2,
+        "b1_retained_private_observation_sha256": "d7449acdcdb3fbf04e48a89f954513bdffc90cd9d562ba5f7630ae983bc21fe4",
+        "packet_count_b1": 211,
+        "packet_count_b4": 211,
+        "exact_packet_sha256_matches": 211,
+        "exact_pts_and_duration_matches": 211,
+        "b1_v1_literal_projection": 12,
+        "b1_v1_unsupported_markup": 199,
+        "b4_v2_literal_projection": 211,
+        "b4_v2_unsupported_markup": 0
+      },
+      {
+        "family": "retained-family-03",
+        "stream": 3,
+        "b1_retained_private_observation_sha256": "66c7fb403f0d20a2e7f85d74f7a98ce95e779d77501e42148de93404a3367d8b",
+        "packet_count_b1": 211,
+        "packet_count_b4": 211,
+        "exact_packet_sha256_matches": 211,
+        "exact_pts_and_duration_matches": 211,
+        "b1_v1_literal_projection": 12,
+        "b1_v1_unsupported_markup": 199,
+        "b4_v2_literal_projection": 211,
+        "b4_v2_unsupported_markup": 0
+      },
+      {
+        "family": "retained-family-29",
+        "stream": 4,
+        "b1_retained_private_observation_sha256": "4d061c86b5e181e46c71c1827ca37d7422e8c19149c7e38e47b65a5a418df122",
+        "packet_count_b1": 322,
+        "packet_count_b4": 322,
+        "exact_packet_sha256_matches": 322,
+        "exact_pts_and_duration_matches": 322,
+        "b1_v1_literal_projection": 322,
+        "b1_v1_unsupported_markup": 0,
+        "b4_v2_literal_projection": 322,
+        "b4_v2_unsupported_markup": 0
+      },
+      {
+        "family": "retained-family-29",
+        "stream": 5,
+        "b1_retained_private_observation_sha256": "ebcddfb215149e2191b1d72db54d039d2fe60d2956ce5836083b545ff9ff3f10",
+        "packet_count_b1": 322,
+        "packet_count_b4": 322,
+        "exact_packet_sha256_matches": 322,
+        "exact_pts_and_duration_matches": 322,
+        "b1_v1_literal_projection": 322,
+        "b1_v1_unsupported_markup": 0,
+        "b4_v2_literal_projection": 322,
+        "b4_v2_unsupported_markup": 0
+      }
+    ],
+    "live_model_calls_executed": 0,
+    "live_asr_acquisitions_executed": 0,
+    "editorial_asr_execution_evidence": "not_run"
+  }
+}

@@ -1,0 +1,406 @@
+{
+  "schema": "nemovox-issue-106-b4-cohort-freeze/v1",
+  "issue": 106,
+  "t3_status": "UNQUALIFIED_ZERO_INDEPENDENT_SEMANTIC_COHORT",
+  "t3_preparation_complete": true,
+  "semantic_qualification_pass": false,
+  "freeze_before_candidate_outputs": true,
+  "new_inference_authorized": {
+    "requests": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "reserve_tokens": 0,
+    "model_wall_seconds": 0,
+    "asr_acquisitions": 0,
+    "unknown_attempt_replay": "forbidden"
+  },
+  "inventory_and_selection_provenance": {
+    "b1_observations_sha256": "9ed8e8f26faf978b7fe0092c8b1333f32364c1df813f559d1a2c376b22176a7d",
+    "bounded_studio_job_directories_inspected": 60,
+    "broad_filesystem_scan_performed": false,
+    "registered_b1_families_total": 4,
+    "registered_positive_families": [
+      "retained-family-03",
+      "retained-family-29"
+    ],
+    "registered_negative_control_families": [
+      "retained-family-05",
+      "retained-family-10"
+    ],
+    "co_located_negative_stream_control": {
+      "family": "retained-family-29",
+      "stream": 2,
+      "expected_reason": "subtitle_language_mismatch_or_unknown"
+    },
+    "fixed_treatment_track_rule": "lowest_registered_matching_language_index_frozen_before_outcomes",
+    "fixed_treatment_tracks": {
+      "retained-family-03": {
+        "stream_index": 2,
+        "audio_ordinal": 0,
+        "alternate_observation_only_stream": 3
+      },
+      "retained-family-29": {
+        "stream_index": 4,
+        "audio_ordinal": 0,
+        "alternate_observation_only_stream": 5
+      }
+    },
+    "script_variant_independence_rule": "H4_paired_script_variants_are_one_editorial_witness_excluded_from_independent_assessment"
+  },
+  "denominators": {
+    "independent_families_available": 0,
+    "independent_families_admitted": 0,
+    "exposed_positive_families_observed": 2,
+    "negative_control_cases_verified": 3,
+    "independent_source_first_keys_available": 0,
+    "admitted_independent_semantic_units": 0,
+    "exposed_diagnostic_only_families": [
+      "retained-family-03",
+      "retained-family-29"
+    ],
+    "excluded_from_independent_denominator_reasons": {
+      "retained-family-03": [
+        "prior_exposure_in_issue_105_and_106_audits",
+        "independent_audio_grounded_source_first_keys_absent"
+      ],
+      "retained-family-29": [
+        "prior_exposure_in_issue_78_practical_qualification",
+        "independent_audio_grounded_source_first_keys_absent"
+      ]
+    }
+  },
+  "family_assessments": [
+    {
+      "family": "retained-family-03",
+      "media_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+      "independence_class": "exposed_diagnostic_only",
+      "prior_exposure": {
+        "exposed": true,
+        "sources": [
+          "issue_105_inventory_audit",
+          "issue_106_b1_primary_correlation_group"
+        ],
+        "retained_studio_job_id": "ec4e1a33843c40319d6f36a44d5826d0"
+      },
+      "independent_source_first_keys": {
+        "status": "absent_unavailable",
+        "provenance": "none_present_in_repo_or_bounded_retained_inventory",
+        "disqualified_substitutes_not_used": [
+          "native_moss_asr",
+          "historical_selected_english",
+          "alternate_script_track_stream_3"
+        ]
+      },
+      "retained_contracts": {
+        "native_recording_sha256": "00911781bb8cc15151582b2e02d2b3862dc4ec4a29b729e003446898ae3c79aa",
+        "native_producer": "moss_events_studio_job_ec4e1a33843c40319d6f36a44d5826d0",
+        "selected_translated_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+        "selected_mt_backend": "specialist_hy_mt3",
+        "selected_mt_compatible_for_arm_ab_reuse": true
+      },
+      "t2_admitted_geometry": {
+        "treatment_stream": 2,
+        "cue_count": 211,
+        "usable_cues_v2": 211,
+        "cue_union_duration_s": 384.06,
+        "cue_time_range_s": [
+          11.28,
+          1259.66
+        ],
+        "native_utterances": 238,
+        "native_timed_utterances": 238,
+        "native_utterance_union_s": 433.68,
+        "native_time_range_s": [
+          11.28,
+          1259.84
+        ],
+        "cues_before_first_native_utterance": 0,
+        "cues_after_last_native_utterance": 0,
+        "cues_overlapping_any_native_utterance": 209,
+        "native_utterances_without_any_cue_overlap": 26,
+        "native_singleton_partitions": 238,
+        "native_eligible_groups": 149,
+        "native_eligible_owners": 149,
+        "native_eligible_groups_sha256": "6e70a85efdbc32d4900e902eabbb9f7ff9d060125b8c34e48d985d909a647e5b",
+        "native_first_group_owners": [
+          "event-00000"
+        ],
+        "native_last_group_owners": [
+          "event-00235"
+        ],
+        "retained_selected_partitions": 181,
+        "retained_selected_eligible_groups": 148,
+        "retained_selected_eligible_owners": 185,
+        "retained_selected_eligible_groups_sha256": "dda207f897b1a0bec23843bb7cc9ef3fd4da31fce8fc2e3b947d1be191af502a",
+        "retained_selected_first_group_owners": [
+          "event-00000"
+        ],
+        "retained_selected_last_group_owners": [
+          "event-00236",
+          "event-00237"
+        ],
+        "native_vs_selected_partition_geometry_disagreement": true,
+        "global_untimed_abstention": false,
+        "editorial_route_rows": 211,
+        "editorial_unknown_speaker_rows": 211
+      },
+      "prospective_cohort_status": {
+        "independent_cohort_admitted": false,
+        "exposed_diagnostic_cap_max_units": 4,
+        "exposed_diagnostic_boundary_owners_retained_selected": [
+          [
+            "event-00000"
+          ],
+          [
+            "event-00236",
+            "event-00237"
+          ]
+        ],
+        "discrepancy_strata_frozen": false,
+        "discrepancy_strata_reason": "independent_source_first_keys_absent_no_candidate_english_stratification_permitted"
+      },
+      "historical_usage_summary": {
+        "source": "retained_studio_job_ec4e1a33843c40319d6f36a44d5826d0_ordinary_auto_observational_only",
+        "total_wall_time_s": 981.11,
+        "asr_decoded_duration_s": 1361.432,
+        "mt_backend": "specialist",
+        "mt_utterances": 238,
+        "mt_connected_candidates": 41,
+        "mt_primary_failures": 0,
+        "mt_fallback_occurrences": 0,
+        "mt_elapsed_s": 105.601,
+        "review_profile": "balanced",
+        "review_style": "natural",
+        "review_batch_size": 12,
+        "review_api_calls": 61,
+        "review_comparative_calls": 21,
+        "review_provider_requests_metadata": 18,
+        "review_evidence_refinement_requests": 17,
+        "review_visual_attempts": 16,
+        "review_acoustic_attempts": 2,
+        "review_elapsed_s": 654.533,
+        "review_checkpoint_schema": "native-review-progress/v6",
+        "review_checkpoint_records": 21,
+        "review_checkpoint_usage_entries": 77,
+        "review_checkpoint_prompt_tokens": 1183603,
+        "review_checkpoint_completion_tokens": 235818,
+        "review_checkpoint_cached_tokens": 58784,
+        "note": "Historical ordinary auto baseline included adaptive semantics and visual/acoustic review evidence; future matched B4 arms disable source-quality, review-evidence, and adaptive-semantics."
+      }
+    },
+    {
+      "family": "retained-family-29",
+      "media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+      "independence_class": "exposed_prior_issue_78_not_independent",
+      "prior_exposure": {
+        "exposed": true,
+        "sources": [
+          "docs/ISSUE_78_PRACTICAL_QUALIFICATION.md",
+          ".handoff/issue-78/qualify.md",
+          "issue_78_retained_qualification_evidence",
+          "issue_106_b1_additional_positive_class"
+        ],
+        "issue_78_plan_screened_sha256": "0881bee9d45efdfba69474be4cd15ddd44936c38f8f5180d64f0dbf4f8d8aad9",
+        "issue_78_summary_sha256": "323e05593a89b2e9ab605becb383fbda9720f4dddfce42db59fcf0015fbf39a7",
+        "issue_78_input_preparation_sha256": "03b8a93ae97140cafef045e966b1afed71d89adc3489015c81c25289fafe3119",
+        "issue_78_scored_window_owners": [
+          "event-00064",
+          "event-00065",
+          "event-00066",
+          "event-00067",
+          "event-00068",
+          "event-00069",
+          "event-00070",
+          "event-00071",
+          "event-00072",
+          "event-00073",
+          "event-00074",
+          "event-00075"
+        ],
+        "issue_78_full_recording_context_exposed": true,
+        "retained_studio_job_id": "41a6a738cd654e1ebd93d79181153ab0"
+      },
+      "independent_source_first_keys": {
+        "status": "absent_unavailable",
+        "provenance": "none_present_in_repo_or_bounded_retained_inventory_issue_78_used_moss_asr_source_relative_assessment_only",
+        "disqualified_substitutes_not_used": [
+          "native_moss_asr",
+          "historical_selected_english",
+          "alternate_script_track_stream_5"
+        ]
+      },
+      "retained_contracts": {
+        "studio_job_native_recording_sha256": "c7b01fde23f002252396f7633ebe2c26b760f867a686de6d8406c7e6fc05b941",
+        "studio_job_selected_translated_sha256": "ea129503da8f6363e1577ae5a7e15172a8ef207b99fa40bbe7e140367b5caf78",
+        "studio_job_selected_mt_backend": "legacy_riva",
+        "studio_job_selected_mt_compatible_for_arm_ab_reuse": false,
+        "issue_78_fresh_moss_recording_sha256": "520282f01a43fdc85351eef5e1c37c424982af258493b8f99370df567e167200",
+        "issue_78_fresh_specialist_mt_contract_sha256": "c4968219dbad5e0f6c39c153b49488ec71ccbd460a34cf1e5fa7ea0e8a8e0bcd",
+        "issue_78_fresh_specialist_mt_receipt_sha256": "fc87082f1a02579d12245bc5f2c10adb7e7d2af97cb6f27bd855e6efa212a63f",
+        "note": "Studio job 41a6a738cd654e1ebd93d79181153ab0 used legacy Riva MT (incompatible with specialist Hy-MT3 Arm A/B reuse). Issue #78 separately prepared a fresh MOSS + Hy-MT3 specialist contract (140 owners, 0 connected candidates)."
+      },
+      "t2_admitted_geometry": {
+        "treatment_stream": 4,
+        "cue_count": 322,
+        "usable_cues_v2": 322,
+        "cue_union_duration_s": 567.003,
+        "cue_time_range_s": [
+          38.666,
+          1485.666
+        ],
+        "native_utterances": 140,
+        "native_timed_utterances": 140,
+        "native_utterance_union_s": 583.24,
+        "native_time_range_s": [
+          131.88,
+          1485.68
+        ],
+        "cues_before_first_native_utterance": 15,
+        "cues_after_last_native_utterance": 0,
+        "cues_overlapping_any_native_utterance": 304,
+        "native_utterances_without_any_cue_overlap": 0,
+        "native_singleton_partitions": 140,
+        "native_eligible_groups": 125,
+        "native_eligible_owners": 125,
+        "native_eligible_groups_sha256": "dbf56dbda6fa68dd2e5d7cc88ee724dcc9dd400a75f0a7216dcec9e91289d79b",
+        "native_first_group_owners": [
+          "event-00000"
+        ],
+        "native_last_group_owners": [
+          "event-00139"
+        ],
+        "retained_selected_partitions": 140,
+        "retained_selected_eligible_groups": 125,
+        "retained_selected_eligible_owners": 125,
+        "retained_selected_eligible_groups_sha256": "dbf56dbda6fa68dd2e5d7cc88ee724dcc9dd400a75f0a7216dcec9e91289d79b",
+        "native_vs_selected_partition_geometry_disagreement": false,
+        "global_untimed_abstention": false,
+        "editorial_route_rows": 322,
+        "editorial_unknown_speaker_rows": 322
+      },
+      "prospective_cohort_status": {
+        "independent_cohort_admitted": false,
+        "discrepancy_strata_frozen": false,
+        "discrepancy_strata_reason": "family_prior_exposed_in_issue_78_and_independent_source_first_keys_absent"
+      },
+      "historical_usage_summary": {
+        "studio_job_legacy_riva": {
+          "total_wall_time_s": 678.795,
+          "asr_decoded_duration_s": 1609.664,
+          "mt_backend": "riva",
+          "mt_utterances": 140,
+          "mt_elapsed_s": 62.492,
+          "review_api_calls": 28,
+          "review_comparative_calls": 12,
+          "review_elapsed_s": 368.642,
+          "review_checkpoint_schema": "native-review-progress/v3",
+          "review_checkpoint_records": 12,
+          "review_checkpoint_usage_entries": 32,
+          "review_checkpoint_prompt_tokens": 336980,
+          "review_checkpoint_completion_tokens": 80150,
+          "review_checkpoint_cached_tokens": 39933
+        },
+        "issue_78_fresh_specialist_and_window_review": {
+          "moss_asr_wall_s": 113.968,
+          "moss_events": 140,
+          "hy_mt3_specialist_wall_s": 365.906,
+          "hy_mt3_owners": 140,
+          "hy_mt3_connected_candidates": 0,
+          "hy_mt3_primary_failures": 0,
+          "hy_mt3_fallback_occurrences": 0,
+          "qwen4_ordinary_12_event_window_api_calls": 2,
+          "qwen4_ordinary_12_event_window_work_tokens": 35093,
+          "qwen4_ordinary_12_event_window_native_wall_s": 17.36,
+          "qwen4_ordinary_12_event_window_total_wall_s": 47.902,
+          "qwen4_practical_12_event_window_api_calls": 2,
+          "qwen4_practical_12_event_window_work_tokens": 31630,
+          "qwen4_practical_12_event_window_native_wall_s": 15.105,
+          "qwen4_practical_12_event_window_total_wall_s": 46.152
+        }
+      }
+    }
+  ],
+  "prospective_arm_populations_for_budget_design": {
+    "note": "Populations only for Central future numerical budget design. Zero live requests authorized here. Both positive families are exposed and lack independent source-first keys.",
+    "retained-family-03": {
+      "arm_a_audio_only": {
+        "native_utterances": 238,
+        "retained_specialist_partitions": 181,
+        "reusable_specialist_mt_available": true,
+        "asr_required": false
+      },
+      "arm_b_supplement": {
+        "native_utterances": 238,
+        "retained_specialist_partitions": 181,
+        "eligible_supplement_groups_selected_geometry": 148,
+        "eligible_supplement_owners_selected_geometry": 185,
+        "reusable_specialist_mt_available": true,
+        "asr_required": false
+      },
+      "arm_c_editorial_primary": {
+        "editorial_rows": 211,
+        "asr_required": false,
+        "specialist_mt_required_for_211_editorial_rows": true
+      }
+    },
+    "retained-family-29": {
+      "arm_a_audio_only": {
+        "native_utterances": 140,
+        "retained_studio_mt_reusable": false,
+        "issue_78_specialist_mt_available_separate_recording": true,
+        "asr_required": false
+      },
+      "arm_b_supplement": {
+        "native_utterances": 140,
+        "eligible_supplement_groups_studio_native": 125,
+        "eligible_supplement_owners_studio_native": 125,
+        "retained_studio_mt_reusable": false,
+        "asr_required": false
+      },
+      "arm_c_editorial_primary": {
+        "editorial_rows": 322,
+        "asr_required": false,
+        "specialist_mt_required_for_322_editorial_rows": true
+      }
+    }
+  },
+  "retained_model_config_summary": {
+    "local_config_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "roles_and_models": {
+      "moss_local": {
+        "adapter": "moss_events",
+        "model": "OpenMOSS-Team/MOSS-Transcribe-Diarize",
+        "device": "cuda:0"
+      },
+      "hy_mt3_local": {
+        "adapter": "hy_mt3_worker",
+        "model": "tencent/Hy-MT3-7B-FP8",
+        "device": "cuda:0"
+      },
+      "plamo_local": {
+        "adapter": "plamo_worker",
+        "model": "pfnet/plamo-3-translate-8b-NVFP4",
+        "device": "cuda:0"
+      },
+      "qwen4_local": {
+        "adapter": "ninfer_qwen4",
+        "model": "chat"
+      }
+    },
+    "ordinary_review_policy_observed": {
+      "wire_protocol": "ninfer_messages",
+      "profile": "balanced",
+      "style": "natural",
+      "batch_size": 12,
+      "context_before": 5,
+      "context_after": 4,
+      "proposal_thinking_budget": 2048,
+      "comparison_thinking_budget": 1024,
+      "reasoning_effort": "xhigh",
+      "max_tokens": 8192,
+      "retry_max_tokens": 16384,
+      "temperature": 0.0
+    }
+  },
+  "disposition": "DEFERRED_AT_PROSPECTIVE_BUDGET_AND_INDEPENDENCE_GATE_FOR_CENTRAL_ADJUDICATION"
+}
