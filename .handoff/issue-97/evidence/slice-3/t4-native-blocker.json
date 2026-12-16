@@ -1,0 +1,44 @@
+{
+  "stage": "T4",
+  "disposition": "BLOCKED",
+  "blocker_category": "host_readback_integrity_failure",
+  "prepare_exit": 0,
+  "plan_sha256": "e40f516d80001e1ef5081146c099d1ece0f6402ebe8261ef0870879ab6fde39b",
+  "matched_pairs_planned": 9,
+  "cohorts_planned": [
+    "compact-pack"
+  ],
+  "native_natural_status": "not_available",
+  "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+  "registry_unchanged": true,
+  "runtime_observation_sha256": "3a2e20d3385d05d3bd4a5a37b0609a5c604e3c25e2f180f1d69cbcf03e935262",
+  "runtime_observation_changed_components": [
+    "identity",
+    "files"
+  ],
+  "runtime_checkpoint_bytes": 34205684228,
+  "runtime_checkpoint_sha256_obs1": "c2bbde136536a9886a0adcb20b2b9455417e9151187c3c56d0be413461896d69",
+  "runtime_checkpoint_sha256_obs2": "7bc003cc38e087cd948caba1e297236577c14c076fbd853503aee3589530c072",
+  "runtime_identity_obs1": "27173154c4663bf655ed9340e5fbe3e8f33a58dd24215b1c35e1e1c92644f355",
+  "runtime_identity_obs2": "79b1abd6ec4c35db401434b2c56b0dc35867e42445eb705211fd4a53760c96d9",
+  "run_exit": 1,
+  "run_error": "ValueError: Frozen campaign runtime drift",
+  "run_failure_site": "scripts/qualify_practical_review.py:require_campaign_runtime",
+  "campaign_status": "incomplete",
+  "cost": {
+    "reserved": {
+      "matched": 0,
+      "realization": 0
+    },
+    "known_work_tokens": 0,
+    "native_wall_s": 0.0,
+    "elapsed_s": 19.94263244100148,
+    "settled": 0,
+    "stopped": false,
+    "unknown_work_attempts": 0
+  },
+  "native_calls_dispatched": 0,
+  "unknown_work_attempts": 0,
+  "acceptance": "not_adjudicated",
+  "summary": "Consecutive reads of the unchanged 34,205,684,228-byte Qwen4 checkpoint inside prepare produced different SHA256 digests (c2bbde13... vs 7bc003cc...), and run --confirm-live failed closed at require_campaign_runtime with Frozen campaign runtime drift before dispatching any native call (0 reserved, 0 settled, 0 tokens, 0 unknown attempts). Combined with T3 parent readback SHA256 drift on a separate filesystem, host memory/storage readback integrity is unverified; campaign stopped cleanly without retry."
+}

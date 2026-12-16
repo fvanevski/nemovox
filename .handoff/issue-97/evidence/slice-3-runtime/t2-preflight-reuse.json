@@ -1,0 +1,20 @@
+{
+  "stage": "T2",
+  "disposition": "PASS",
+  "mode": "accepted_runtime_only_reuse",
+  "new_preflight_executed": false,
+  "preflight_producer_commit": "fb46ba5f993c4b5d63597a3a0be70594e72372e0",
+  "preflight_execution_commit": "f134b402b3cf9258384135b1c3967af58ce847bd",
+  "preflight_sha256": "86b86fa5fb8545251c411736a03a33dacc9b6510aad4d7d10af528ac8ffc1fe6",
+  "preflight_verify_artifacts_passed": true,
+  "physical_gate": true,
+  "cohort_count": 1,
+  "pair_count": 9,
+  "old_plan_sha256": "e40f516d80001e1ef5081146c099d1ece0f6402ebe8261ef0870879ab6fde39b",
+  "old_plan_source_commit": "fb46ba5f993c4b5d63597a3a0be70594e72372e0",
+  "original_archive_sha256": "b014a514e61b53052108f15215feda9810e2d79359e5de5fad479ee53e766e8b",
+  "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+  "t3_disposition": "NOT_AVAILABLE",
+  "t3_native_natural_status": "not_available",
+  "new_asr_or_mt_executed": false
+}

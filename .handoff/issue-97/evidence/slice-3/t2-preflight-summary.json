@@ -1,0 +1,196 @@
+{
+  "stage": "T2",
+  "disposition": "PASS",
+  "preflight_exit": 0,
+  "physical_gate": true,
+  "retained_status": "authenticated",
+  "selected_cohorts": [
+    "compact-pack"
+  ],
+  "synthetic_admitted_count": 0,
+  "retained_gain_count": 3,
+  "commitments": {
+    "slice1_archive_sha256": "8b08bc88473a15655ef8630d283c541c940cf84fafc6cc7b7f9bc3d1d059ba56",
+    "slice2_archive_sha256": "5b4f0c629b8bb5d71742d4cd5f6af3f84386b5982a9168f56b2e66b059fdc119",
+    "private_cases_sha256": "256e9d869c2592d8f232fe6aab315ecbf7be48d2173813e07767f950a6912e14",
+    "fixture_sha256": "c17ed5dfe37dcd8051364ad4720e76e8c2ead479b8d0fa99747360b309981764",
+    "preflight_json_sha256": "86b86fa5fb8545251c411736a03a33dacc9b6510aad4d7d10af528ac8ffc1fe6",
+    "preflight_manifest_sha256": "d32c3fb6b01d6fceb3a4388de40ab3076def973a7e54cfe03ca766949a5118a8",
+    "preflight_manifest_item_count": 68
+  },
+  "retained_trials": [
+    {
+      "members": [
+        "event-00063"
+      ],
+      "baseline_severe": true,
+      "topology": {
+        "connected": false,
+        "split": true,
+        "merged": false,
+        "overlap": false
+      },
+      "status": "physical_gain",
+      "admitted_gain": null,
+      "formats": {
+        "ass": {
+          "before_peak": 46.808510638297875,
+          "after_peak": 19.583333333333332,
+          "peak_reduction_pct": null,
+          "gain": true
+        },
+        "srt": {
+          "before_peak": 46.808510638297875,
+          "after_peak": 19.583333333333332,
+          "peak_reduction_pct": null,
+          "gain": true
+        }
+      }
+    },
+    {
+      "members": [
+        "event-00139"
+      ],
+      "baseline_severe": true,
+      "topology": {
+        "connected": false,
+        "split": false,
+        "merged": false,
+        "overlap": true
+      },
+      "status": "no_protected_gain",
+      "admitted_gain": null,
+      "formats": {
+        "ass": {
+          "before_peak": 20.9375,
+          "after_peak": 17.99163179916318,
+          "peak_reduction_pct": null,
+          "gain": false
+        },
+        "srt": {
+          "before_peak": 30.454545454545453,
+          "after_peak": 19.545454545454547,
+          "peak_reduction_pct": null,
+          "gain": true
+        }
+      }
+    },
+    {
+      "members": [
+        "event-00163",
+        "event-00164"
+      ],
+      "baseline_severe": true,
+      "topology": {
+        "connected": true,
+        "split": false,
+        "merged": false,
+        "overlap": false
+      },
+      "status": "physical_gain",
+      "admitted_gain": null,
+      "formats": {
+        "ass": {
+          "before_peak": 30.147058823529413,
+          "after_peak": 19.852941176470587,
+          "peak_reduction_pct": null,
+          "gain": true
+        },
+        "srt": {
+          "before_peak": 30.147058823529413,
+          "after_peak": 19.852941176470587,
+          "peak_reduction_pct": null,
+          "gain": true
+        }
+      }
+    },
+    {
+      "members": [
+        "event-00221",
+        "event-00222"
+      ],
+      "baseline_severe": true,
+      "topology": {
+        "connected": true,
+        "split": false,
+        "merged": false,
+        "overlap": false
+      },
+      "status": "physical_gain",
+      "admitted_gain": null,
+      "formats": {
+        "ass": {
+          "before_peak": 32.142857142857146,
+          "after_peak": 21.428571428571427,
+          "peak_reduction_pct": null,
+          "gain": true
+        },
+        "srt": {
+          "before_peak": 32.142857142857146,
+          "after_peak": 21.428571428571427,
+          "peak_reduction_pct": null,
+          "gain": true
+        }
+      }
+    }
+  ],
+  "synthetic_trials": [
+    {
+      "label": "compact-pack",
+      "admitted": null,
+      "baseline_severe": null,
+      "status": null
+    },
+    {
+      "label": "split-boundary",
+      "admitted": null,
+      "baseline_severe": null,
+      "status": null
+    },
+    {
+      "label": "connected-boundary",
+      "admitted": null,
+      "baseline_severe": null,
+      "status": null
+    }
+  ],
+  "protected_controls": [
+    {
+      "label": "overlap-control",
+      "results": [
+        {
+          "members": [
+            "O1"
+          ],
+          "baseline_severe": false,
+          "topology": {
+            "connected": false,
+            "split": false,
+            "merged": false,
+            "overlap": true
+          },
+          "status": "not_severe"
+        }
+      ]
+    },
+    {
+      "label": "no-op-control",
+      "results": [
+        {
+          "members": [
+            "N1"
+          ],
+          "baseline_severe": false,
+          "topology": {
+            "connected": false,
+            "split": false,
+            "merged": false,
+            "overlap": false
+          },
+          "status": "not_severe"
+        }
+      ]
+    }
+  ],
+  "scope_note": "Offline actual emitted geometry; fixed-text artificial selection demonstrates physical feasibility only, not native or independent semantic acceptance."
+}

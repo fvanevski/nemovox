@@ -73,6 +73,10 @@ def physical_snapshot(contract,metadata,files):
 
 def semantic_tie(row, decision, budget):
     """No preference based on tied deficiency, uncertainty or missing coverage."""
+    if "allocation_adequacy" in decision:
+        # Historical C2 diagnostic cannot authorize an alternative outside the
+        # successor canonical physical decision/reconciliation path.
+        return False
     uid=connected_units.uid(row)
     from nvidia_transcribe.pressure_conditioning import qualification_eligible
     if (not qualification_eligible(row,budget)

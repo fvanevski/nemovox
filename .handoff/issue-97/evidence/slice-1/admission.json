@@ -1,0 +1,85 @@
+{
+  "schema": "nemovox-97-slice-1-admission/v1",
+  "repo_id": "fvanevski/nemovox",
+  "issue": 97,
+  "parent_roadmap": 96,
+  "branch": "issue/97",
+  "pr": null,
+  "harness": {
+    "contract_declared": "codex (Antigravity interchangeable under standing contract)",
+    "actual_harness": "antigravity-cli",
+    "actual_primary_role": "build (authorized preparation, scratch and evidence publication)",
+    "interpreter": ".venv/bin/python",
+    "python_version": "3.13.15"
+  },
+  "git_identity": {
+    "implementation_baseline_commit": "3ad948410d042d87423e310bc44c9b76c47388b5",
+    "implementation_baseline_tree": "fba620887c7a91af2003dc61b9ade133bd0d142c",
+    "staged_commit": "81e2b92b281de3e648d8229dce0c806afb4e1b67",
+    "staged_tree": "a9b41252be76ffe859febb226e64d90c5aabf29a",
+    "instruction_path": ".handoff/issue-97/slice-1.md",
+    "instruction_blob": "95da251236317d3d26482935edf8622bf014d25a",
+    "fetch_head_verified": true,
+    "remote_ref_verified": true,
+    "isolated_detached_worktree": true,
+    "candidate_imports_verified": true
+  },
+  "historical_producer_provenance": "UNVERIFIED",
+  "prior_audit_archive": {
+    "size_bytes": 419022,
+    "mode": "0600",
+    "sha256": "7099cc109c5198e520166c8172aa8a52cfb8e061c0d178bce73eb2d092b56a9c",
+    "manifest_sha256": "8dbc8afd89f9bc607a029079b9d0634d37cc4aff51bc2105a41e5309ad1f8ea8",
+    "total_regular_members": 25,
+    "committed_payloads": 24,
+    "manifest_verified": true,
+    "mismatches": 0,
+    "extra_members": 0
+  },
+  "authenticated_input_commitments": {
+    "contract": {
+      "size": 6501751,
+      "sha256": "1ad3db8595648a269b49c1b9f2e93c2a5b0312f9f315fc551f5bd86fb788baa8",
+      "matches_audit_commitment": true,
+      "unchanged_after": true
+    },
+    "checkpoint": {
+      "size": 8361474,
+      "sha256": "e3f36b89ebdf18f70d64a8f8134f5437218385784d3dc55fac72f0409edee607",
+      "matches_audit_commitment": true,
+      "unchanged_after": true
+    },
+    "mt_checkpoint": {
+      "size": 1250922,
+      "sha256": "b9de771122668dbcecf5f9f33c0b66759da8d327a5335b5f6274bb875a35a633",
+      "matches_audit_commitment": true,
+      "unchanged_after": true
+    },
+    "metadata": {
+      "size": 1866626,
+      "sha256": "6c44b8077e84646ac8f20e3d8b03910083883d9d18f4224256197a0d11360316",
+      "matches_audit_commitment": true,
+      "unchanged_after": true
+    },
+    "srt": {
+      "size": 20129,
+      "sha256": "40b7c10401b5e1350c51715cd2ed40c4b25db0b871e4473df2b12e2c24b0c0be",
+      "matches_audit_commitment": true,
+      "unchanged_after": true
+    },
+    "ass": {
+      "size": 31385,
+      "sha256": "5d1963974b19b6d9bffdf5ac720862cfd42c8a45b67e3d989691b5ea5fbdc4ad",
+      "matches_audit_commitment": true,
+      "unchanged_after": true
+    },
+    "observations": {
+      "size": 44250,
+      "sha256": "9a6c402511ba6c3ca43e8e58a3865632d31bf66ac9b5d98008a8695e1190787d",
+      "matches_audit_commitment": true,
+      "unchanged_after": true
+    }
+  },
+  "validation_overlay_status": "none",
+  "status": "PASS"
+}

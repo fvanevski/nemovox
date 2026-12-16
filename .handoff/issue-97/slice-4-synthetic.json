@@ -1,0 +1,87 @@
+{
+  "schema": "nemovox-97-slice4-synthetic/v1",
+  "packs": [
+    {
+      "id": "slice4-fr-heldout",
+      "language": "fr",
+      "cases": [
+        {
+          "id": "NFR1",
+          "source": "N’ouvrez pas la vanne tant que le voyant n’est pas vert.",
+          "primary": "You must not open the valve until the indicator light is green.",
+          "proposal": "Wait for green before opening the valve."
+        },
+        {
+          "id": "NFR2",
+          "source": "Il n’a prévenu que Léa.",
+          "primary": "He warned only Léa.",
+          "proposal": "He warned Léa and Marc."
+        },
+        {
+          "id": "NFR3",
+          "source": "Je t’en prie, tiens bon !",
+          "primary": "I beg you, please hold on!",
+          "proposal": "Please hang on!"
+        },
+        {
+          "id": "NFR4",
+          "source": "On pourrait y arriver.",
+          "primary": "We could make it.",
+          "proposal": "We'll make it."
+        }
+      ]
+    },
+    {
+      "id": "slice4-ja-heldout",
+      "language": "ja",
+      "duration": 42,
+      "rows": [
+        {
+          "id": "NJ1a",
+          "source": "証拠が見つからなければ、",
+          "primary": "If we are unable to find evidence,",
+          "proposal": "Without evidence,",
+          "speaker": "S1",
+          "start": 1,
+          "end": 2.5
+        },
+        {
+          "id": "NJ1b",
+          "source": "判決を覆せない。",
+          "primary": "there is no way we can overturn the verdict.",
+          "proposal": "we can't overturn the verdict.",
+          "speaker": "S1",
+          "start": 2.6,
+          "end": 4
+        },
+        {
+          "id": "NJ2",
+          "source": "彼女にだけ知らせて。",
+          "primary": "Tell only her.",
+          "proposal": "Tell her and the others.",
+          "speaker": "S2",
+          "start": 11,
+          "end": 13
+        },
+        {
+          "id": "NJ3",
+          "source": "絶対に触るな！",
+          "primary": "Under absolutely no circumstances must you touch it!",
+          "proposal": "Never touch it!",
+          "speaker": "S3",
+          "start": 21,
+          "end": 23
+        },
+        {
+          "id": "NJ4",
+          "source": "まだ来ていないかもしれない。",
+          "primary": "He might not be here yet.",
+          "proposal": "They may not have arrived yet.",
+          "speaker": "S4",
+          "start": 31,
+          "end": 33
+        }
+      ]
+    }
+  ]
+}

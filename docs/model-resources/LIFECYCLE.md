@@ -69,12 +69,17 @@ References (selected vLLM 0.32.0):
 ### Rolling Qwen4 execution
 
 The configured local installation can advance between jobs without a repository
-pin update. Before active review the managed client captures a single content
-snapshot and uses it for all review and same-resource visual calls, including
+pin update. Before active review the managed client captures a single installation
+snapshot (executable/config content plus checkpoint resolved-path/stat identity,
+not checkpoint content) and uses it for all review and same-resource visual calls, including
 after release/reacquisition for acoustic evidence. Review progress and visual
 provider identities include the actual snapshot. Verify asset and locator
 continuity at acquisition, request boundaries and release, including cache-only
-continuation. Preserve the same owned endpoint, exclusive lease, bounded native
+continuation. Receipt policy v4 explicitly distinguishes checkpoint installation
+identity from content verification; full checkpoint hashing is not on this path.
+Current-version cache signatures incorporate the new identity and reject
+incompatible old progress. Explicit diagnostic hashing is not runtime admission.
+Preserve the same owned endpoint, exclusive lease, bounded native
 Messages protocol and positive release proof. A version update is not permission
 to switch a live process, bypass identity checks, substitute a different model
 family or adopt an external endpoint. A new compatible operator installation is

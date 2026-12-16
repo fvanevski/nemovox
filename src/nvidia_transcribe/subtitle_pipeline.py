@@ -549,6 +549,7 @@ def generate_subtitles(
                 and (native_source or retained_canonical)
                 and adaptive.ordinary(cfg.translation_review,translated_utts))
             pressure_budgets=None
+            physical_context=None
             if cfg.translation_review.semantic_processing.primary_pressure_conditioning:
                 from nvidia_transcribe.pressure_conditioning import preview
                 # The preview must not latch an empty presentation document
@@ -558,9 +559,15 @@ def generate_subtitles(
                         acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence))
             elif auto_semantics and adaptive.pressure_allowed(
                     cfg.translation_review,cfg.subtitles,cfg.formats):
+                presentation=load_presentation(contract.get("source") or {},
+                        acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence)
                 pressure_budgets=adaptive.pressure_budgets(refined_contract,translated_utts,cfg.subtitles,
-                    load_presentation(contract.get("source") or {},
-                        acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence)) or None
+                    presentation) or None
+                if cfg.validation_overlay_path is None:
+                    from nvidia_transcribe.allocation_physics import physical_context_for
+                    physical_context=physical_context_for(
+                        {**refined_contract,"target_language":cfg.target_language,"translation":trans_summary},
+                        translated_utts,cfg.subtitles,presentation)
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
             with _review_stage() as stage_client:
                 evidence_provider = None
@@ -580,6 +587,7 @@ def generate_subtitles(
                     resume=cfg.resume_translation_review,
                     **({"adaptive_semantics":True} if auto_semantics else {}),
                     **({"physical_display_budgets":pressure_budgets} if pressure_budgets is not None else {}),
+                    **({"physical_context":physical_context} if physical_context is not None else {}),
                     **({"recording_media_sha256": contract["source"]["content_sha256"]}
                        if cfg.translation_review.semantic_processing.narrative_context != "off" else {}),
                     **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
@@ -648,6 +656,8 @@ def generate_subtitles(
         from nvidia_transcribe import connected_units
         connected_units.validate_selected_units(translated_contract.get("utterances") or [],
             require_complete=(translated_contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA)
+        from nvidia_transcribe.physical_authority import validate_contract_reconciliation
+        validate_contract_reconciliation(translated_contract)
         overlay_doc = json.loads(Path(cfg.validation_overlay_path).read_text(encoding="utf-8"))
         translated_contract, overlay_summary = apply_validation_overlay(translated_contract, overlay_doc)
         overlaid_utts = translated_contract.get("utterances") or []
@@ -658,6 +668,7 @@ def generate_subtitles(
         validate_deferred_review(overlaid_utts,translated_contract.get("translation_review") or {},
             translated_contract.get("translation") or {},
             allow_viewing_overlay=(translated_contract.get("validation_overlay") or {}).get("status")=="applied")
+        validate_contract_reconciliation(translated_contract)
         _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
         _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "raw_source_text", "source_text"))
         _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "refined_text", "source_text"))
@@ -686,6 +697,7 @@ def generate_subtitles(
         sidecar_dir=Path(cfg.sidecar_dir) if cfg.sidecar_dir else None,
         overwrite_sidecar=cfg.overwrite_sidecar,
         presentation_observations=presentation_observations,
+        require_reconciled_delivery=not cfg.re_render_only and cfg.validation_overlay_path is None,
     )
 
     elapsed_s = round(time.perf_counter() - t0, 3)
@@ -693,6 +705,8 @@ def generate_subtitles(
         "episode_stem": ep_stem,
         "render_config": asdict(cfg.subtitles),
         "adaptive_admission": render_res["adaptive_admission"],
+        **({"physical_reconciliation_check":render_res["physical_reconciliation_check"]}
+           if "physical_reconciliation_check" in render_res else {}),
         "source_language": cfg.source_language or translated_contract.get("source_language"),
         "target_language": cfg.target_language,
         "files": {

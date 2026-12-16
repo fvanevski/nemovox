@@ -76,9 +76,13 @@ def run(registry,out):
     if good:
         snap=Qwen4Snapshot.observe(resource);snap.check(source=True)
         snapshot=runtime_projection(snap)
-        good=good and snapshot["files"]["checkpoint"]=={"bytes":BYTES,"sha256":EXPECTED} and identity(path.stat())==before
+        # The explicit diagnostic above measured content; the ordinary
+        # snapshot only binds the same observed installation.
+        good=good and snap.checkpoint.path==str(path) and snap.checkpoint.stat==tuple(
+            before[k] for k in ("device","inode","bytes","mtime_ns","ctime_ns"))
+        good=good and identity(path.stat())==before
     good=good and sha_file(registry)==registry_sha
-    report={"schema":"nemovox-csu-integrity/v1","registry_sha256":registry_sha,
+    report={"schema":"nemovox-csu-integrity/v2","registry_sha256":registry_sha,
             "checkpoint_path_sha256":hashlib.sha256(os.fsencode(path)).hexdigest(),
             "known_checkpoint_sha256":EXPECTED,"known_bytes":BYTES,
             "pass_files":{f"pass-{i}.json":sha_file(root/f"pass-{i}.json") for i in range(1,4)},

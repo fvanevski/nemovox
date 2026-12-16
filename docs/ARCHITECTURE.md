@@ -343,7 +343,7 @@ Operator-managed NInfer D7-VL: Neroued Qwen4-35B-A3B pack, DFlash2 full/adaptive
 
 ### 7.3 Runtime and physical attempt contract
 
-The rolling snapshot binds the actual executable, config and pack bytes and observed source checkout identity (not binary/source attestation). Under the cooperative lease the owned transient unit must establish exact executable, invocation, cgroup, cwd and loopback listener ownership. Only the request-log destination changes in the private derived TOML.
+The rolling snapshot binds actual executable and config bytes, the resolved checkpoint path and filesystem identity, and observed source checkout identity (not weight-content or binary/source attestation). The versioned checkpoint installation commitment is not a digest of model weights; full-file content verification is an explicit separate diagnostic. Under the cooperative lease the owned transient unit must establish exact executable, invocation, cgroup, cwd and loopback listener ownership. Only the dedicated loopback port, fresh session key and request-log destination change in the private derived TOML.
 
 The current native log contract is schema 33. Require a fresh server instance, startup/config events and one new matching request_start/request_done pair per physical POST. HTTP response ID, server request IDs, effective budget, usage and terminal controls must correlate. Requested effort is not independently observed effective effort. Cached input is additive to uncached input. Model and control thinking tokens are distinct. Grammar validity is not application admission.
 

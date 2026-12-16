@@ -40,13 +40,14 @@ def test_direct_exact_order_and_context():
     assert [b.get("key") for b in blocks] == ["d01", None, "d02", "d03"]
     assert blocks[1] == {"context_only": True, "row": rows[1]}
     assert blocks[3]["constituents"] == rows[3:]
+    assert blocks[3]["joined_english"] == {"original":"MT c MT d","proposal":"P c MT d"}
     assert blocks[0]["constituents"] == rows[:1]
     assert blocks[2]["constituents"] == rows[2:3]
     assert data == {k: v for k, v in raw.items()
                     if k not in ("comparisons", "passage_checks", "complete_target_passage")}
     assert "decision records in ordered_passage" in projected[0]["content"]
     assert "complete_target_passage" not in projected[0]["content"]
-    assert projected[0]["content"].count(execution.FINDINGS_BINDING) == 1
+    assert projected[0]["content"].count(execution.CURRENT_FINDINGS_BINDING) == 1
     for key in aliases:
         properties = schema["properties"]["decisions"]["properties"][key]["properties"]
         assert set(properties) == {"findings", "reason"}
@@ -110,7 +111,8 @@ def test_recovery_subset_preserves_atomic_order_and_read_only_context():
     blocks = actual["ordered_passage"]
     assert aliases == {"d01": ids[2]}
     assert blocks[:3] == [{"context_only": True, "row": r} for r in raw["complete_target_passage"][:3]]
-    assert blocks[3] == {"key": "d01", "atomic": True, "constituents": raw["complete_target_passage"][3:]}
+    assert blocks[3] == {"key": "d01", "atomic": True, "constituents": raw["complete_target_passage"][3:],
+                         "joined_english":{"original":"MT c MT d","proposal":"P c MT d"}}
     assert execution.comparison_ownership(actual, schema)[1] == raw["complete_target_passage"]
     assert "judge only its keys" in projected[0]["content"]
 
@@ -273,4 +275,31 @@ def test_interleaved_atomic_owner_is_chronological_in_full_and_recovery_requests
     payload["ordered_passage"][0]["key"]="d02"
     payload["ordered_passage"][-1]["key"]="d01"
     with pytest.raises(ValueError,match="schema/ownership mismatch"):
+        execution.comparison_ownership(payload,schema)
+
+
+
+def test_explicit_materiality_schema_and_raw_decoder_fail_closed():
+    messages, _, ids = fixture()
+    projected, aliases, schema = execution.comparison_messages(messages, ids)
+    payload = json.loads(projected[-1]["content"])
+    assert execution.explicit_findings_schema(schema)
+    values = {key: assessment("proposal", "source meaning") for key in aliases}
+    result = execution.keyed_decisions(reply(json.dumps({"decisions":values})), aliases,
+                                        schema=schema,payload=payload)
+    assert all(v["choice"]=="proposal" for v in result.values())
+    del values["d01"]["findings"][0]["materiality"]
+    with pytest.raises(ValueError,match="missing_explicit"):
+        execution.keyed_decisions(reply(json.dumps({"decisions":values})), aliases,
+                                  schema=schema,payload=payload)
+    # Historical observations still interpret omitted classifications conservatively.
+    assert execution.evaluate_findings(values["d01"])["choice"]=="proposal"
+
+
+def test_joined_view_cannot_be_rebound_to_different_english():
+    messages, _, ids = fixture()
+    projected, _, schema = execution.comparison_messages(messages, ids)
+    payload=json.loads(projected[-1]["content"])
+    payload["ordered_passage"][-1]["joined_english"]["proposal"]="invented paraphrase"
+    with pytest.raises(ValueError,match="Joined English"):
         execution.comparison_ownership(payload,schema)

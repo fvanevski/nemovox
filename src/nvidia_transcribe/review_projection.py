@@ -4,7 +4,7 @@ import json
 
 from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema
+from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
 
 def replay_comparisons(contract, checkpoint):
@@ -21,6 +21,17 @@ def replay_comparisons(contract, checkpoint):
     if len(by_id) != len(rows) or any(not uid for uid in by_id):
         raise ValueError("Invalid contract occurrence identity")
     report = contract.get("translation_review") or {}
+    reconciliation=report.get("physical_reconciliation")
+    if report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7":
+        from nvidia_transcribe.physical_authority import validate_final_record, WITHDRAWN
+        physical_rows=[r for r in rows if (r.get("translation_comparative_review") or {}).get("selection_authority")=="measured_physical"
+                       and r.get("translation_review_status") in ("corrected",WITHDRAWN)]
+        if bool(physical_rows)!=(reconciliation is not None):
+            raise ValueError("Missing or unexpected final physical reconciliation")
+        if reconciliation is not None:
+            if checkpoint.get("physical_reconciliation")!={"record":reconciliation,"sha256":digest(reconciliation)}:
+                raise ValueError("Final physical reconciliation checkpoint mismatch")
+            validate_final_record(rows,reconciliation,report.get("physical_context_sha256"))
     semantic=report.get("semantic_processing") or {}
     mode=semantic.get("narrative_context","off")
     active_catalog=mode!="off"
@@ -130,9 +141,15 @@ def replay_comparisons(contract, checkpoint):
         payload = json.loads(request["messages"][-1]["content"])
         if ("practical_context" in payload) != (semantic.get("comparison_context")=="practical" or auto_context):
             raise ValueError("Unexpected or missing practical context exposure")
-        if preferred_schema(request["schema"]) != semantic.get("staged_selection",False):
+        if (preferred_schema(request["schema"]) != semantic.get("staged_selection",False)
+                or (report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v6",
+                        "mt_postedit_native_material_narrative_review_v7")
+                    and not semantic.get("staged_selection",False)
+                    and not explicit_findings_schema(request["schema"]))):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
+        validate_physical_binding(payload,report.get("physical_context_sha256"),schema=request["schema"],
+            require_typed=report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7")
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
         if payload.get("pressure_equivalence_targets") != (expected_pressure or None if trial else None):
             raise ValueError("Comparison pressure qualification binding mismatch")
@@ -231,6 +248,10 @@ def replay_comparisons(contract, checkpoint):
             "response_sha256": digest(request["response"]), "owner": owner, "atomic": len(members) > 1,
             "replayed_choice": decision["choice"], "findings": decision["findings"],
             "reason": decision["reason"], "allocation": allocation,
+            **({"allocation_adequacy":decision["allocation_adequacy"],
+                "selection_authority":decision["selection_authority"],
+                "physical_assessment":decision["physical_assessment"]}
+               if "allocation_adequacy" in decision else {}),
             **({"preference":{k:v for k,v in decision.items() if k not in ("utterance_id","findings","reason")}}
                if decision.get("selection_policy")=="preferred" else {}),
             **({"context_exposure":payload["practical_context"],

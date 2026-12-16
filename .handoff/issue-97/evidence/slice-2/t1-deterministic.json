@@ -1,0 +1,54 @@
+{
+  "schema": "nemovox-97-slice-2-t1/v1",
+  "status": "PASS_WITH_HISTORICAL_DOC_WHITESPACE_RESIDUAL",
+  "repository": "fvanevski/nemovox",
+  "branch": "issue/97",
+  "staged_sha": "f543036441b02bd2aecb8d70cb8583e3e4b2dfbc",
+  "staged_tree": "8412cd9939bba03d2d4787f7a8fe7db1991c3530",
+  "instruction_path": ".handoff/issue-97/slice-2.md",
+  "instruction_blob": "0e16c779a818f822dbf3c7bc7e7de062bb94e81c",
+  "harness": "antigravity (standing interchangeability with codex per slice-2.md)",
+  "versions": {
+    "python": "Python 3.13.15",
+    "pytest": "pytest 9.2.0",
+    "ffmpeg": "ffmpeg version N-129780-ge482e5b420",
+    "git": "git version 2.56.1"
+  },
+  "checks": {
+    "import_isolation": {
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "compileall": {
+      "command": "python -m compileall -q src scripts tests",
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "git_diff_check_full": {
+      "command": "git diff --check 3ad948410d042d87423e310bc44c9b76c47388b5...HEAD",
+      "exit_code": 2,
+      "status": "RESIDUAL_HISTORICAL_DOC_ONLY",
+      "findings": [
+        ".handoff/issue-97/slice-1.md:59: trailing whitespace",
+        ".handoff/issue-97/slice-1.md:152: trailing whitespace",
+        ".handoff/issue-97/slice-1.md:185: trailing whitespace"
+      ]
+    },
+    "git_diff_check_excluding_slice1_md": {
+      "command": "git diff --check 3ad948410d042d87423e310bc44c9b76c47388b5...HEAD -- ':!.handoff/issue-97/slice-1.md'",
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "pytest_non_gpu": {
+      "command": "python -m pytest -m 'not gpu' -ra",
+      "exit_code": 0,
+      "status": "PASS",
+      "passed": 1193,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 1,
+      "duration_s": 11.94,
+      "scope_note": "Local deterministic fallback diagnostic (not a GitHub Actions receipt; Central exact workflow dispatch was denied by connected tool target policy; no web files changed)."
+    }
+  }
+}

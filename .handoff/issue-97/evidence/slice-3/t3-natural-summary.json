@@ -1,0 +1,22 @@
+{
+  "stage": "T3",
+  "disposition": "BLOCKED_NOT_AVAILABLE",
+  "reason": "parent_sha256_readback_drift_on_fuseblk",
+  "source_language": "zh",
+  "prospective_clip_start_s": 300,
+  "prospective_clip_length_s": 165,
+  "prospective_audio_stream": 0,
+  "parent_size_bytes": 341648469,
+  "parent_filesystem": "fuseblk",
+  "parent_sha256_before_crop": "e04d45203360116eebea8eddced67f0a6bcca4a8a72be7bf14b3d0eb9e407107",
+  "parent_sha256_after_crop": "1aa1a6b9934d77e8dc934b998b25e8d61d3287d8c0f925838ac7e0612deb56fc",
+  "parent_stat_metadata_unchanged": true,
+  "exposure_inventory_complete": true,
+  "prior_exposed_parent_count": 17,
+  "exposure_inventory_sha256": "909d5052f440aadbb55d33493e51951fac07825f86011ae08470636dd9c455d5",
+  "clip_probe_sha256": "09e80acd8f15247f5f7a6c39be36e7a0a92b7d585d7ef7d9314ffcf2657a87ec",
+  "asr_mt_invoked": false,
+  "unverified_clip_removed": true,
+  "parent_reselection_performed": false,
+  "native_resources_clean": true
+}

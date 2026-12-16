@@ -1,8 +1,10 @@
-"""Operator-managed rolling Qwen4 installation; exact per-job content identity.
+"""Operator-managed Qwen4 installation continuity, not weight attestation.
 
-The configured local installation is the authority for *which* Qwen4 to run.
-Hashing proves observed bytes, not publisher authenticity or build provenance.
-No installation, download, endpoint adoption or implicit model substitution.
+The configured local installation selects which Qwen4 to run. Observe engine
+and configuration content; bind the checkpoint's resolved path and filesystem
+identity without reading its payload. No installation, download, endpoint
+adoption or implicit model substitution. Neither a stat observation nor a file
+hash attests the weights actually loaded by the inference engine.
 """
 from __future__ import annotations
 
@@ -47,23 +49,20 @@ def available(resource):
 
 
 @dataclass(frozen=True)
-class ObservedFile:
+class ObservedAsset:
     locator: str
     path: str
     stat: tuple
-    sha256: str
 
-    @classmethod
-    def observe(cls, locator):
+    @staticmethod
+    def _location(locator):
         link = Path(locator)
         require(link.is_absolute(), "qwen4_absolute_asset")
         path = link.resolve(strict=True)
         require(stat.S_ISREG(path.stat().st_mode), "qwen4_regular_asset")
         before = tuple(stat_identity(path))
         require(before[2] > 0, "qwen4_empty_asset")
-        value = cls(str(link), str(path), before, file_sha(path))
-        value.check()
-        return value
+        return str(link), str(path), before
 
     def check(self):
         require(str(Path(self.locator).resolve(strict=True)) == self.path
@@ -71,7 +70,41 @@ class ObservedFile:
                 "qwen4_installation_changed_during_execution")
 
     def public_identity(self):
-        return {"path": self.path, "bytes": self.stat[2], "sha256": self.sha256}
+        return {"path": self.path, **self.receipt()}
+
+
+@dataclass(frozen=True)
+class ObservedFile(ObservedAsset):
+    """Content-bound executable or configuration, not a model checkpoint."""
+    sha256: str
+
+    @classmethod
+    def observe(cls, locator):
+        link, path, before = cls._location(locator)
+        value = cls(link, path, before, file_sha(path))
+        value.check()
+        return value
+
+    def receipt(self):
+        return {"bytes": self.stat[2], "sha256": self.sha256}
+
+
+@dataclass(frozen=True)
+class ObservedCheckpoint(ObservedAsset):
+    """Installation-continuity observation; never reads checkpoint contents."""
+
+    @classmethod
+    def observe(cls, locator):
+        value = cls(*cls._location(locator))
+        value.check()
+        return value
+
+    def receipt(self):
+        return {"bytes": self.stat[2],
+                "identity_kind": "resolved_path_and_stat/v1",
+                "installation_identity": digest({"path": self.path, "stat": self.stat}),
+                "stat": dict(zip(("device", "inode", "bytes", "mtime_ns", "ctime_ns"), self.stat, strict=True)),
+                "content_verification": "not_performed"}
 
 
 def validate_config(text, checkpoint):
@@ -91,7 +124,7 @@ def validate_config(text, checkpoint):
             "qwen4_config_single_flight")
     path = model.get("path")
     require(isinstance(path, str) and Path(path).is_absolute()
-            and str(Path(path).resolve(strict=True)) == str(checkpoint.path if isinstance(checkpoint, ObservedFile) else checkpoint),
+            and str(Path(path).resolve(strict=True)) == str(checkpoint.path if isinstance(checkpoint, ObservedAsset) else checkpoint),
             "qwen4_config_checkpoint_binding")
     require(model.get("vision") is True, "qwen4_config_vision_required")
     speculative = config.get("speculative", {})
@@ -178,7 +211,7 @@ class Qwen4Snapshot:
     cwd: str
     engine: ObservedFile
     config: ObservedFile
-    checkpoint: ObservedFile
+    checkpoint: ObservedCheckpoint
     config_text: str
     model_locator: str
     observed_source: dict | None
@@ -195,7 +228,7 @@ class Qwen4Snapshot:
         engine = ObservedFile.observe(loc["engine"])
         require(os.access(engine.path, os.X_OK), "qwen4_engine_executable")
         config = ObservedFile.observe(loc["config"])
-        checkpoint = ObservedFile.observe(loc["checkpoint"])
+        checkpoint = ObservedCheckpoint.observe(loc["checkpoint"])
         text = Path(config.path).read_text(encoding="utf-8")
         parsed = validate_config(text, checkpoint)
         result = cls(resource.fingerprint(), cwd_locator, str(cwd),
@@ -229,10 +262,10 @@ class Qwen4Snapshot:
         return tomllib.loads(self.config_text)["engine"]["max_context"]
 
     def receipt(self):
-        # Actual local bytes, no private configuration or publisher claim.
+        # Path-free installation observations; only engine/config are content-bound.
         return {"policy": QWEN4["identity_policy"], "identity": self.identity,
                 "model_family": QWEN4["model"], "binding": self.binding,
-                "files": {name: {"bytes": obj.stat[2], "sha256": obj.sha256}
+                "files": {name: obj.receipt()
                           for name, obj in (("engine", self.engine), ("config", self.config),
                                             ("checkpoint", self.checkpoint))},
                 "declared_context_limit": self.context_limit,

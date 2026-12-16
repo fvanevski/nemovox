@@ -1,0 +1,64 @@
+{
+  "schema": "nemovox-97-slice-1-cohort/v1",
+  "synthetic_authored_cohort": {
+    "input_path": ".handoff/issue-97/a1-contrasts.json",
+    "input_blob": "68d4190bf42b77fe48aa3e29c75fbd88c5cfacf4",
+    "input_sha256": "809ab075832684250b3cb267cd6d856fffb395f3b77283271c65438b8c7566e0",
+    "key_path": ".handoff/issue-97/a1-assessment-key.json",
+    "key_blob": "9185ed5b57f6903d4f0a13b5f8252ab4e5a5660d",
+    "key_sha256": "c8fd14a4e044d653408e8853c3ce784b4562584e320419111fccec594bc9c23c",
+    "case_count": 18,
+    "family_ids_unique_and_matched": true,
+    "ordered_allocation_complete": true,
+    "special_geometry_controls_verified": [
+      "A14",
+      "A15",
+      "A16",
+      "A17",
+      "A18"
+    ],
+    "role": "Synthetic diagnostic, positive, and protected controls (not independent natural evidence)."
+  },
+  "independent_natural_families": {
+    "admissible_unseen_count": 0,
+    "status": "VERIFIED_ABSENT_IN_DELTA",
+    "delta_check_method": "Checked host Studio jobs and exports directories chronologically after the Frostwork audit anchor; zero newer jobs or exports exist.",
+    "exposure_ledger_summary": {
+      "frostwork_audit_job": "EXPOSED \u2014 regression only",
+      "prior_90_91_93_a2r_c2r_controls": "EXPOSED \u2014 regression only; not unseen natural controls",
+      "new_unseen_recordings_since_prior_inventory": 0
+    },
+    "minimal_acquisition_requirement_for_central": "Before claiming cross-episode generalization beyond authored synthetic controls and Frostwork regression, acquire 1-3 previously unexposed recordings (distinct recording/media/series identity) via canonical ASR+MT to freeze 2 chronological allocation cases per family (1 consequential risk + 1 adequate/context or condensation control)."
+  },
+  "prospective_experiment_contract": {
+    "a2_comparison_arms": [
+      "Arm 0: Current ordinary baseline (fixed source/evidence/context, complete alternatives, owner, schema/settings).",
+      "Arm 1 (Comparator isolation): Vary only justified comparator elicitation/representation on identical inputs/alternatives.",
+      "Arm 2 (Proposal isolation): Vary proposal generation under unchanged qualified comparator with identical primary/context/owner.",
+      "Arm 3 (Integrated witness): Only if separately justified after Arms 1-2."
+    ],
+    "proposed_native_campaign_bounds": {
+      "max_cases": "Up to 18 synthetic + 6 novel natural allocation cases + F01/F02 regression",
+      "max_independent_owners_per_request": 4,
+      "atomic_groups_indivisible": true,
+      "max_comparator_requests": 24,
+      "max_generation_or_integrated_requests": 12,
+      "max_aggregate_uncached_prompt_plus_output_tokens": 600000,
+      "supplementary_acquisition": 0,
+      "max_native_wall_minutes": 90,
+      "client_policy": "Single owned native Messages client; no extra checker, third selector, or model replacement.",
+      "spend_authorized_in_slice_1": 0
+    },
+    "a3_paired_gain_criterion": {
+      "target_gain": ">=15% worst owner/event CPS reduction OR crossing >25 to <=25 with >=2 CPS absolute reduction in affected format",
+      "hard_guards": [
+        "Actual selected/delivered adequate English and complete owners in both emitted formats",
+        "No material pressure worsening in other format",
+        "Unchanged consequential meaning and full selected-text conservation",
+        "No native-time intrusion, no new suppression/overflow/conflict, placement/lane and neighbor timing protected",
+        "No forced M15 pressure preference; retain no-op where no feasible safe gain exists"
+      ]
+    }
+  },
+  "status": "PASS"
+}

@@ -148,7 +148,29 @@ def export_selected(
     requested = remote_requested if media_only else list(plan.get("artifacts", [])) + remote_requested
     output = job_root / "output"
     emitted = rendered_artifact_paths(output, read_render_manifest(output)) if not media_only else {}
+    physical_error = None
+    if not media_only and set(requested).intersection(("srt", "ass")):
+        # A current measured selection is not an ordinary unbound file
+        # inventory. Recheck its retained geometry before subsequent exports.
+        from nvidia_transcribe.studio_review import read_owned, parse_document, validate_physical_delivery, validate_physical_selection
+        try:
+            raw = read_owned(job_root, "output/translated.contract.json")
+        except FileNotFoundError:
+            raw = None
+        except (OSError, ValueError) as exc:
+            raw = None
+            physical_error = str(exc)
+        if raw is not None:
+            try:
+                contract = parse_document(raw)
+                if validate_physical_selection(contract) is not None:
+                    validate_physical_delivery(job_root, raw, contract)
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError, AttributeError) as exc:
+                physical_error = str(exc)
     for kind in requested:
+        if kind in ("srt", "ass") and physical_error is not None:
+            entries[kind] = {"type": kind, "status": "failed", "error": physical_error}
+            continue
         if kind not in EXPORT_TYPES and kind != "remote_media":
             entries[kind] = {"type": kind, "status": "failed", "error": "Unknown artifact type."}
             continue

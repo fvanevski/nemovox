@@ -84,7 +84,7 @@ class ModelResource:
     runtime_cwd: str | None = None
 
     def fingerprint(self) -> str:
-        """Configured binding identity; rolling Qwen4 execution has a separate content identity."""
+        """Configured binding identity; rolling Qwen4 execution has a separate installation identity."""
         fields = (self.adapter, self.model, self.endpoint, self.checkpoint_path,
                   self.worker_python, self.device, None)  # Preserve accepted credential-free binding digests.
         if self.adapter in MT or self.adapter == "ninfer_qwen4":
@@ -128,7 +128,7 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
         if endpoint!=QWEN4_ENDPOINT or spec.get("model")!="chat":
             raise ResourceConfigError("Qwen4 requires the exact owned loopback endpoint 127.0.0.1:18082/v1 and served identity; migrate only the NemoVox registry")
         # A host may advance either artifact or relocate the installed engine
-        # without a source commit. The actual bytes are admitted at execution.
+        # without a source commit. Installation continuity is admitted at execution.
         spec = dict(spec)
         for key, default in (("engine_path", QWEN4["engine_path"]),
                              ("runtime_config_path", QWEN4["runtime_config_path"]),

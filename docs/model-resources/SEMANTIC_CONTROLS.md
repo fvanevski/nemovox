@@ -38,7 +38,7 @@ Do not infer a semantic improvement from accepted JSON, valid receipts or succes
 
 ## Native material-narrative comparison
 
-Accepted #73 ordinary policy: the ordinary native path assesses the exact existing primary and proposal against shared consequential meaning/readability criteria. The model reports materiality (`consequential` or `minor`); omission is conservatively consequential. A supported consequential improvement may survive a minor difference, but not an introduced consequential deficiency or newly unresolved consequential criterion. Natural condensation and supported implicit meaning are legitimate. Lexical polarity and unresolved-primary lexical-change heuristics are recorded as diagnostics after native adjudication, not automatic independent vetoes. Source observations, primary MT, occurrence ownership, material contradictions, actual evidence limitations and atomic allocations remain protected. Non-native legacy routes are not granted new authority. The changed native request policy invalidates dependent old progress, not independently compatible MT. All model assessments remain fallible; no default-quality superiority claim follows from this implementation.
+The accepted #73 ordinary policy assesses the exact existing primary and proposal against shared consequential meaning/readability criteria. Historical findings with omitted materiality are interpreted conservatively as consequential. The #97 current non-staged candidate requires explicit materiality (`consequential` or `minor`) and exact joined English for atomic owners; measured batches use typed adequacy and binding physical authority as described below. A supported consequential improvement may survive a minor difference, but not an introduced consequential deficiency or newly unresolved consequential criterion. Natural condensation and supported implicit meaning are legitimate. Lexical polarity and unresolved-primary lexical-change heuristics are recorded as diagnostics after native adjudication, not automatic independent vetoes. Source observations, primary MT, occurrence ownership, material contradictions, actual evidence limitations and atomic allocations remain protected. Non-native legacy routes are not granted new authority. The changed native request policy invalidates dependent old progress, not independently compatible MT. All model assessments remain fallible; no default-quality superiority claim follows from this implementation.
 
 Source interpretation/adjudication now permits exactly one same-batch recovery for an otherwise valid completed response missing its mandatory owned-source quotation. Both attempts retain exact request/response identities, the same source and schema, no extra completion expansion. Only a fully revalidated response may condition downstream review. No citation repair by application, partial adoption, unknown transport replay or repeated semantic sampling. Completed rejected attempts are included in actual execution accounting. Any unresolved required stage still fails closed. This recovery is not an improvement claim; changed recovery policy requires qualification.
 
@@ -233,3 +233,36 @@ are unchanged. The historical C2/C2R/CSU negative screens remain negative;
 this candidate changes invocation and context composition, not the
 experimental acceptance results. Native quality benefit and release remain
 separate from deterministic integration and scoped operational acceptance.
+
+
+### Candidate measured allocation contrast (Issue #97)
+
+For ordinary automatic balanced/expressive nonliteral English with both
+formats and schedule-aware dwell enabled, current candidate review can
+measure a bounded isolated primary-versus-proposal physical contrast.
+It keeps exact semantic ownership, requires explicit consequential
+positive meaning assessment of both alternatives before introducing an
+application-origin reading-burden finding, and preserves existing material
+vetoes. Measurement is a counterfactual preview, not final emitted
+delivery or independent evidence of meaning. Unavailable/uncertain/no-gain
+cases do not receive that preference. No additional model request or public
+mechanism switch is introduced. Current non-staged native comparisons
+require explicit materiality and mechanically joined English for atomic
+owners; historical optional classifications retain conservative interpretation.
+See [Issue #97 qualification](../ISSUE_97_QUALIFICATION.md) for scope and
+empirical promotion limits.
+
+
+### Binding measured physical authority (v7 candidate)
+
+The measured route requires typed complete-allocation adequacy and uses actual
+protected physical gain as the only positive reading-pressure authority.
+Independent meaning repairs and all consequential regression vetoes remain.
+Model-origin readability findings are diagnostic or protective for measured
+owners, not an independent positive preference; unmeasured ordinary decisions
+retain their existing authority. A bounded final reconciliation against the
+combined canonical render withdraws unprotected physical-only choices before
+sealing English. Completed continuation reuses the exact reconciliation.
+Ordinary same-context emitted geometry is checked before measured sidecar
+export. Offline changed-layout rendering keeps selected English immutable
+and does not claim renewed physical qualification.

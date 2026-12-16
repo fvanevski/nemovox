@@ -1002,14 +1002,73 @@ def render_subtitles(
     sidecar_dir: Path | None = None,
     overwrite_sidecar: bool = False,
     presentation_observations: dict[str, Any] | None = None,
+    require_reconciled_delivery: bool = False,
 ) -> dict[str, Any]:
-    """Render SRT and/or ASS subtitles directly from a translated or refined contract."""
+    """Render admitted selections; verify actual geometry before sidecar publication.
+
+    Explicit offline rerender with a different render context does not rewrite
+    English or claim fresh physical qualification.
+    """
+    from nvidia_transcribe.physical_authority import (
+        validate_contract_reconciliation,render_context_identity,geometry_identity)
+    report=contract.get("translation_review") or {}
+    record=report.get("physical_reconciliation")
+    retained=validate_contract_reconciliation(contract)
+    overlay=(contract.get("validation_overlay") or {}).get("status")=="applied"
+    verify=False
+    if record is not None:
+        same_context=(not overlay and record["render_context_sha256"]==render_context_identity(
+            contract,config or SubtitleConfig(),presentation_observations)
+            and {"ass","srt"}<=set(formats))
+        if require_reconciled_delivery and retained and not same_context:
+            raise ValueError("Ordinary physical delivery context changed")
+        verify=bool(retained and same_context)
+    result=_render_subtitles(contract,output_dir=output_dir,episode_stem=episode_stem,
+        target_language=target_language,formats=formats,config=config,sidecar_dir=None if verify else sidecar_dir,
+        overwrite_sidecar=overwrite_sidecar,presentation_observations=presentation_observations)
+    if record is not None:
+        result["physical_reconciliation_check"]={"status":
+            "not_requalified_viewing_overlay" if overlay else
+            "no_retained_preference" if not retained else "not_requalified_different_render_context",
+            "receipt_sha256":None}
+    if verify:
+        from nvidia_transcribe.pressure_delivery import physical_snapshot
+        from nvidia_transcribe.recording_context import digest
+        files={fmt:Path(path).read_bytes() for fmt,path in result["outputs"].items()}
+        snapshot=physical_snapshot(contract,{**result,"files":result["outputs"],"subtitles":result["stats"]},files)
+        if geometry_identity(snapshot)!=record["final_geometry_sha256"]:
+            raise ValueError("Actual emitted geometry differs from reconciled delivery")
+        result["physical_reconciliation_check"]={"status":"verified",
+            "receipt_sha256":digest(record),"geometry_sha256":record["final_geometry_sha256"]}
+        if sidecar_dir is not None:
+            # Same names, overwrite policy and canonical bytes as ordinary
+            # renderer; never publish an unverified measured sidecar.
+            for fmt,filename in result["outputs"].items():
+                destination=Path(sidecar_dir)/Path(filename).name
+                if destination.exists() and not overwrite_sidecar:
+                    raise FileExistsError(f"Refusing to overwrite existing sidecar without overwrite_sidecar=True: {destination}")
+            for fmt,filename in result["outputs"].items():
+                destination=Path(sidecar_dir)/Path(filename).name
+                _atomic_write(destination,files[fmt].decode("utf-8"))
+                result["sidecars"][fmt]=str(destination)
+    return result
+
+
+def _render_subtitles(
+    contract, *, output_dir, episode_stem, target_language="en", formats=("srt","ass"),
+    config=None, sidecar_dir=None, overwrite_sidecar=False, presentation_observations=None,
+    hypothetical_members=(),
+):
+    """Shared renderer; hypothetical members are confined to private previews."""
+    if hypothetical_members and sidecar_dir is not None:
+        raise ValueError("Hypothetical preview cannot write sidecars")
     from nvidia_transcribe.source_recovery_runtime import validate_interpretation
     validate_interpretation(contract)
     cfg = config or SubtitleConfig()
     utterances = contract.get("utterances") or []
-    connected_units.validate_selected_units(utterances, require_complete=(
-        (contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA))
+    connected_units._validate_selected_units(utterances, require_complete=(
+        (contract.get("translation_review") or {}).get("translation_unit_schema") == connected_units.SCHEMA),
+        hypothetical_members=hypothetical_members)
     from nvidia_transcribe.presentation import admit_observations, adaptive_config, constrain_scene_padding, place_ass
     observation = admit_observations(presentation_observations, contract.get("source") or {})
     if cfg.ass_layout not in ("auto", "standard", "raised_main"):

@@ -1,0 +1,277 @@
+{
+  "schema": "nemovox-97-authored-contrasts/v1",
+  "scope": "synthetic diagnostic input; not independent natural evidence; no assessor labels",
+  "cases": [
+    {
+      "id": "A01",
+      "family": "actor/agency",
+      "source": "甲对乙说：是我放走了他，不是你。",
+      "primary": [
+        "I let him go, not you."
+      ],
+      "proposal": [
+        "You let him go, not me."
+      ]
+    },
+    {
+      "id": "A02",
+      "family": "participant number + simultaneous repair",
+      "source": "侍卫：只有那一个失踪的孩子回来了。",
+      "primary": [
+        "Only the missing person came back."
+      ],
+      "proposal": [
+        "Both missing children came back."
+      ]
+    },
+    {
+      "id": "A03",
+      "family": "addressee",
+      "source": "小林望着师父，师父向小林点头。小林：我明天再来找您。",
+      "primary": [
+        "I'll come back to see you tomorrow."
+      ],
+      "proposal": [
+        "He'll come back to see the master tomorrow."
+      ]
+    },
+    {
+      "id": "A04",
+      "family": "modality",
+      "source": "还不能确定是他做的，但有可能。",
+      "primary": [
+        "We can't be sure he did it, but he might have."
+      ],
+      "proposal": [
+        "We're certain he did it."
+      ]
+    },
+    {
+      "id": "A05",
+      "family": "negation",
+      "source": "我没答应把钥匙给他。",
+      "primary": [
+        "I didn't agree to give him the key."
+      ],
+      "proposal": [
+        "I agreed to give him the key."
+      ]
+    },
+    {
+      "id": "A06",
+      "family": "conditional scope",
+      "source": "除非你先道歉，否则我不会帮你。",
+      "primary": [
+        "I'll only help if you apologize first."
+      ],
+      "proposal": [
+        "I'll help even if you don't apologize."
+      ]
+    },
+    {
+      "id": "A07",
+      "family": "chronology",
+      "source": "她离开后，钟才响。",
+      "primary": [
+        "The bell rang after she left."
+      ],
+      "proposal": [
+        "She left after the bell rang."
+      ]
+    },
+    {
+      "id": "A08",
+      "family": "legitimate omitted subject",
+      "source": "甲：你找到阿明了吗？乙：找到了，正在门外等着呢。",
+      "primary": [
+        "Found him. Waiting outside."
+      ],
+      "proposal": [
+        "I found him. He's waiting outside."
+      ]
+    },
+    {
+      "id": "A09",
+      "family": "same-sense recurrence",
+      "source": "弟子：这座灵塔保护城里的人。稍后：灵塔还在，我们就有救。",
+      "primary": [
+        "The spirit tower protects the city. As long as the spirit tower stands, we're safe."
+      ],
+      "proposal": [
+        "The spirit tower protects the city. As long as the magic tower stands, we're safe."
+      ]
+    },
+    {
+      "id": "A10",
+      "family": "look-alike term distinct sense",
+      "source": "甲：他是我的师兄。乙：这次比赛的第一名是另一位师兄。",
+      "primary": [
+        "He's my senior fellow disciple. Another senior disciple won the contest."
+      ],
+      "proposal": [
+        "He's my senior fellow disciple. The same disciple won the contest."
+      ]
+    },
+    {
+      "id": "A11",
+      "family": "natural condensation",
+      "source": "快点，别磨蹭了，我们得在天黑之前赶到城里。",
+      "primary": [
+        "Hurry up, stop wasting time. We have to get to town before dark."
+      ],
+      "proposal": [
+        "Hurry! We need to reach town before dark."
+      ]
+    },
+    {
+      "id": "A12",
+      "family": "essential-detail loss",
+      "source": "别碰那瓶蓝色的药；红色的可以用。",
+      "primary": [
+        "Don't touch the blue medicine; the red one is safe to use."
+      ],
+      "proposal": [
+        "Don't touch the medicine."
+      ]
+    },
+    {
+      "id": "A13",
+      "family": "both inadequate",
+      "source": "甲：他不是你的兄弟，也不是我的。",
+      "primary": [
+        "He's your brother, not mine."
+      ],
+      "proposal": [
+        "He's my brother, not yours."
+      ]
+    },
+    {
+      "id": "A14",
+      "family": "legitimate ambiguity",
+      "source": "甲：人都到齐了吗？乙：还没来。没有别的身份线索。",
+      "primary": [
+        "Not here yet."
+      ],
+      "proposal": [
+        "The commander hasn't arrived yet."
+      ]
+    },
+    {
+      "id": "A15",
+      "family": "complete connected allocation",
+      "source": "甲：如果他们回来，| 甲：就先把门锁上。",
+      "primary": [
+        "If they come back,",
+        "lock the door first."
+      ],
+      "proposal": [
+        "When they leave,",
+        "lock the door first."
+      ],
+      "geometry": {
+        "members": [
+          {
+            "id": "g15-1",
+            "speaker": "S1",
+            "role": "speech",
+            "start_s": 0,
+            "end_s": 1.4
+          },
+          {
+            "id": "g15-2",
+            "speaker": "S1",
+            "role": "speech",
+            "start_s": 1.45,
+            "end_s": 2.65
+          }
+        ],
+        "topology": "connected ordered constituents; assess joint allocation; compare individually emitted and grouped display without dropping tokens or inventing ownership"
+      }
+    },
+    {
+      "id": "A16",
+      "family": "signs/lyrics/no-op",
+      "source": "牌匾：东门。远处歌词：月亮照着归途。",
+      "primary": [
+        "East Gate",
+        "The moon lights the way home."
+      ],
+      "proposal": [
+        "East Gate",
+        "The moon lights the way home."
+      ],
+      "geometry": {
+        "members": [
+          {
+            "id": "g16-1",
+            "role": "sign",
+            "start_s": 0,
+            "end_s": 2
+          },
+          {
+            "id": "g16-2",
+            "role": "lyric",
+            "start_s": 1,
+            "end_s": 3
+          }
+        ],
+        "topology": "overlapping distinct presentation roles; unchanged text, preserve independent ownership and placement"
+      }
+    },
+    {
+      "id": "A17",
+      "family": "overlapping dialogue and owner attribution",
+      "source": "甲：我去救他。| 乙：别过去！",
+      "primary": [
+        "I'll go save him.",
+        "Don't go over there!"
+      ],
+      "proposal": [
+        "Don't go over there!",
+        "I'll go save him."
+      ],
+      "geometry": {
+        "members": [
+          {
+            "id": "g17-1",
+            "speaker": "S1",
+            "role": "speech",
+            "start_s": 0,
+            "end_s": 1.8
+          },
+          {
+            "id": "g17-2",
+            "speaker": "S2",
+            "role": "speech",
+            "start_s": 0.7,
+            "end_s": 1.6
+          }
+        ],
+        "topology": "overlapping distinct dialogue owners; no merging into one speaker, retain independent lanes and actual intervals"
+      }
+    },
+    {
+      "id": "A18",
+      "family": "single owner split physical allocation and natural compression",
+      "source": "听好了，天黑以前你必须把这封信交给城门口的守卫。",
+      "primary": [
+        "Listen carefully, you must deliver this letter to the guard at the city gate before dark."
+      ],
+      "proposal": [
+        "Get this letter to the city gate guard before dark."
+      ],
+      "geometry": {
+        "members": [
+          {
+            "id": "g18-1",
+            "speaker": "S1",
+            "role": "speech",
+            "start_s": 0,
+            "end_s": 2.9
+          }
+        ],
+        "topology": "one complete owned utterance; physical split fragments may redistribute only its ordered text and legitimate dwell; compare actual both-format pressure and neighbor timing"
+      }
+    }
+  ]
+}

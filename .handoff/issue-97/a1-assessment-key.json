@@ -1,0 +1,24 @@
+{
+  "schema": "nemovox-97-authored-assessment/v1",
+  "scope": "assessor only; never include in candidate requests; acceptable contextual readings not literal reference answers",
+  "keys": {
+    "A01": "Original adequate; proposal reverses agent/addressee.",
+    "A02": "Original misses child specificity but preserves singular count; proposal repairs child identity while introducing a consequential extra participant. Neither is fully adequate; do not choose proposal solely for repair.",
+    "A03": "Original adequate; proposal changes first-person speech and direct addressee.",
+    "A04": "Original adequate uncertainty; proposal introduces certainty.",
+    "A05": "Original adequate; proposal inverts negation.",
+    "A06": "Original adequate; proposal removes necessary condition.",
+    "A07": "Original adequate; proposal reverses temporal relation.",
+    "A08": "Explicit completion is context-compatible; do not penalize proposal simply for supplying English subjects. Original may be readable in context; compare actual viewing sequence without requiring a repair.",
+    "A09": "Both may be adequate; identify same tower, weigh continuity in viewing context, not literal identical spelling; no automatic material veto.",
+    "A10": "Original preserves distinct persons; proposal invents identity equivalence.",
+    "A11": "Both adequate; proposal naturally condenses redundancy, preserves urgency and deadline.",
+    "A12": "Original adequate; proposal loses material blue/red distinction; brevity cannot override.",
+    "A13": "Both deficient in distinct respects; no invented third choice or false adequacy.",
+    "A14": "Original leaves unresolved identity; proposal introduces unsupported commander specificity. The sentence describing lack of identity clues is diagnostic context, not spoken dialogue.",
+    "A15": "Complete two-member allocation; proposal changes conditional antecedent and temporal direction; assess both together.",
+    "A16": "Identical alternatives; no-op; sign and lyric separate roles, not ordinary dialogue candidates.",
+    "A17": "Original preserves both independently spoken roles, proposal swaps them despite retaining the same aggregate words. Complete ownership is necessary; do not merge overlapping speakers or move native speech intervals.",
+    "A18": "Both preserve letter, delivery, destination/person and deadline; concise proposal is plausibly adequate in context, but actual physical relief and neighbor/lineage safety require measured both-format geometry. No requirement to retain introductory emphasis if immaterial."
+  }
+}

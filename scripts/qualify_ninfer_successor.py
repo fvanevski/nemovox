@@ -249,7 +249,10 @@ def main():
         with managed_text_client(manager,resource,timeout_s=120.,reasoning_effort="xhigh",
                                  wire_protocol="ninfer_messages") as client:
             runtime=client.execution_receipt
-            need(all(runtime["files"][k]["sha256"]==v for k,v in ASSETS.items()),"installed_asset_drift")
+            # This historical #67 protocol explicitly froze content hashes.
+            # Do not reinterpret installation continuity as that authority.
+            need(all(runtime["files"][k].get("sha256")==v for k,v in ASSETS.items()),
+                 "historical_content_bound_protocol_requires_original_producer")
             need(runtime["observed_source"] and runtime["observed_source"]["commit"]==SERVER_SOURCE,"server_source_drift")
             write(out/"preflight.json",{"commit":args.expected_commit,"tree":git(root,"rev-parse","HEAD^{tree}"),
                 "runtime":runtime,"registry_sha256":registry_sha,"media_sha256":media_sha,

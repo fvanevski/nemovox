@@ -88,7 +88,14 @@ def selected_snapshot(root):
     validate_deferred_review(rows, review, translation, allow_viewing_overlay=overlay)
     connected_units.validate_selected_units(rows, require_complete=(
         review.get("translation_unit_schema") == connected_units.SCHEMA))
+    validate_physical_selection(contract)
     return raw, contract
+
+
+def validate_physical_selection(contract):
+    """Check the selected-row receipt without rerendering or reading a checkpoint."""
+    from nvidia_transcribe.physical_authority import validate_contract_reconciliation
+    return validate_contract_reconciliation(contract)
 
 
 def validate_physical_delivery(root, raw, contract):
@@ -108,6 +115,54 @@ def validate_physical_delivery(root, raw, contract):
     if result["state"] != "ordinary_render" or any(
             result["formats"][fmt]["state"] != "physical_events_reconciled" for fmt in expected):
         raise ValueError("Selected delivery is not an ordinary reconciled render")
+    retained = validate_physical_selection(contract)
+    if retained is not None:
+        from nvidia_transcribe.recording_context import digest
+        from nvidia_transcribe.physical_authority import render_context_identity, geometry_identity
+        from nvidia_transcribe.subtitles import SubtitleConfig
+        record = contract["translation_review"]["physical_reconciliation"]
+        check = metadata.get("physical_reconciliation_check")
+        if (contract.get("validation_overlay") or {}).get("status") == "applied":
+            # The historical selection was validated above. The inventory
+            # reconciles the effective operator display; never compare its
+            # geometry to the original measured selection or renew its claim.
+            if check != {"status": "not_requalified_viewing_overlay", "receipt_sha256": None}:
+                raise ValueError("Invalid viewing-overlay physical delivery projection")
+        elif not retained:
+            if check != {"status": "no_retained_preference", "receipt_sha256": None}:
+                raise ValueError("Invalid withdrawn physical delivery projection")
+        else:
+            try:
+                obs_raw = read_owned(root, "output/presentation.observations.json")
+            except FileNotFoundError:
+                obs_raw = None
+            observations = parse_document(obs_raw) if obs_raw is not None else None
+            if observations is not None:
+                from nvidia_transcribe.presentation import admit_observations
+                admit_observations(observations, contract.get("source") or {})
+            same_context = (expected == {"ass", "srt"} and
+                render_context_identity(contract, SubtitleConfig(**metadata["render_config"]), observations)
+                == record["render_context_sha256"])
+            if same_context:
+                from nvidia_transcribe.pressure_delivery import physical_snapshot
+                geometry = geometry_identity(physical_snapshot(contract, metadata, files))
+                if (geometry != record["final_geometry_sha256"] or check != {
+                        "status": "verified", "receipt_sha256": digest(record),
+                        "geometry_sha256": geometry}):
+                    raise ValueError("Retained physical delivery differs from reconciled geometry")
+            else:
+                # Only explicitly bound offline rendering may preserve the
+                # selected English without requalifying its physical geometry.
+                offline = metadata.get("offline_render_receipt") or {}
+                if (check != {"status": "not_requalified_different_render_context", "receipt_sha256": None}
+                        or offline.get("schema") != "nemovox-offline-render/v1"
+                        or offline.get("input_contract_sha256") != sha(raw)
+                        or offline.get("output_contract_sha256") != sha(raw)
+                        or offline.get("observations_sha256") != (sha(obs_raw) if obs_raw is not None else None)
+                        or set(offline.get("outputs", {})) != expected
+                        or any(offline["outputs"][fmt] != {
+                            "name": paths[fmt].name, "sha256": sha(files[fmt])} for fmt in expected)):
+                    raise ValueError("Physical delivery context changed without bound offline render")
     return result
 
 
@@ -166,7 +221,8 @@ def review_page(contract, checkpoint, *, offset, limit):
     for d in replay["decisions"]:
         item = {k: d[k] for k in ("owner", "atomic", "request_sha256", "response_sha256",
                                  "replayed_choice", "findings", "reason", "allocation")}
-        for key in ("context_exposure", "initial_comparison_request_sha256"):
+        for key in ("context_exposure", "initial_comparison_request_sha256",
+                    "allocation_adequacy","selection_authority","physical_assessment"):
             if key in d:
                 item[key] = d[key]
         item["comparison_state"] = "compared"

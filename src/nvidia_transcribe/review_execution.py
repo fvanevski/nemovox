@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from nvidia_transcribe import allocation_contrast
 from nvidia_transcribe.source_interpretation import restrict_advisory
 
 import httpx
@@ -127,6 +128,7 @@ class ReviewProgress:
         self.records = {}
         self.narrative_catalog = None
         self.continuity_smoothing = None
+        self.physical_reconciliation = None
         if resume and self.path and self.path.is_file():
             document = json.loads(self.path.read_text(encoding="utf-8"))
             # Clean-forward: do not silently promote old batch-cache records.
@@ -143,6 +145,12 @@ class ReviewProgress:
                             or digest(wrapped_smoothing["record"])!=wrapped_smoothing["sha256"]):
                         raise ValueError("Native smoothing digest mismatch")
                     self.continuity_smoothing=wrapped_smoothing["record"]
+                wrapped_physical=document.get("physical_reconciliation")
+                if wrapped_physical is not None:
+                    if (not isinstance(wrapped_physical,dict) or set(wrapped_physical)!={"record","sha256"}
+                            or digest(wrapped_physical["record"])!=wrapped_physical["sha256"]):
+                        raise ValueError("Native physical reconciliation digest mismatch")
+                    self.physical_reconciliation=wrapped_physical["record"]
                 records = document.get("records")
                 if not isinstance(records,dict):
                     raise ValueError("Invalid native review progress envelope")
@@ -179,6 +187,9 @@ class ReviewProgress:
         if self.continuity_smoothing is not None:
             document["continuity_smoothing"]={"record":self.continuity_smoothing,
                                              "sha256":digest(self.continuity_smoothing)}
+        if self.physical_reconciliation is not None:
+            document["physical_reconciliation"]={"record":self.physical_reconciliation,
+                                                  "sha256":digest(self.physical_reconciliation)}
         tmp = None
         try:
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent,
@@ -249,7 +260,7 @@ def _unique(pairs):
     return result
 
 
-def keyed_schema(ids, *, preferred=False):
+def keyed_schema(ids, *, preferred=False, explicit_materiality=False, typed_adequacy=False):
     if len(ids) != len(set(ids)) or not ids:
         raise ValueError("Duplicate or empty comparison identities")
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
@@ -267,6 +278,14 @@ def keyed_schema(ids, *, preferred=False):
         "required": ["findings", "reason"], "additionalProperties": False}
     if preferred:
         value=preferred_selection.value_schema()
+    elif explicit_materiality:
+        finding["required"].append("materiality")
+    if typed_adequacy:
+        if preferred or not explicit_materiality:
+            raise ValueError("Typed adequacy requires explicit ordinary findings")
+        from nvidia_transcribe.physical_authority import adequacy_schema
+        value["properties"]["allocation_adequacy"]=adequacy_schema()
+        value["required"].append("allocation_adequacy")
     schema={"type":"object","properties":{"decisions":{"type":"object",
                 "properties":{k:value for k in aliases},"required":list(aliases),
                 "additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
@@ -290,6 +309,23 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
     result={}
     for alias,item in values.items():
         uid=aliases[alias]
+        if schema is not None and explicit_findings_schema(schema):
+            if payload is None:
+                raise ValueError("Explicit findings require exact comparison payload")
+            actual, _, _ = comparison_ownership(payload, schema)
+            if actual != aliases:
+                raise ValueError("Comparison response owner mismatch")
+            if not isinstance(item,dict) or not isinstance(item.get("findings"),list) or any(
+                    not isinstance(f,dict) or "materiality" not in f for f in item["findings"]):
+                raise ValueError("missing_explicit_finding_materiality")
+            block = next(b for b in payload["ordered_passage"] if b.get("key")==alias)
+            if typed_adequacy_schema(schema):
+                from nvidia_transcribe.physical_authority import reduce_assessment
+                result[uid]={"utterance_id":uid,**reduce_assessment(item,block.get("physical_contrast"))}
+                continue
+            # Read-only interpretation of the historical v6 observation.
+            from nvidia_transcribe.allocation_physics import apply_measured_finding
+            item = apply_measured_finding(item, block.get("physical_contrast"))
         result[uid]={"utterance_id":uid,**evaluate_findings(item)}
     return result
 
@@ -299,12 +335,132 @@ def preferred_schema(schema):
     return bool(values) and all("preferred" in v["properties"] for v in values)
 
 
+def explicit_findings_schema(schema):
+    """Current explicit-materiality schema; optional materiality is historical."""
+    values=schema["properties"]["decisions"]["properties"].values()
+    return bool(values) and all("findings" in v["properties"] and
+        "materiality" in v["properties"]["findings"]["items"]["required"] for v in values)
+
+
+def typed_adequacy_schema(schema):
+    values=schema["properties"]["decisions"]["properties"].values()
+    return bool(values) and all("allocation_adequacy" in v["properties"] for v in values)
+
+
+CURRENT_FINDINGS_BINDING = FINDINGS_BINDING.replace(
+    "Omitted materiality is treated conservatively as consequential.",
+    "Return materiality explicitly for EVERY finding. If unsure of consequences, use consequential "
+    "with an uncertain status; do not label a real material loss minor to obtain a preferred choice.")
+
+ALLOCATION_GUIDANCE = (
+    " For an atomic owner, read joined_english.original and joined_english.proposal as each "
+    "complete ordered viewer realization before inspecting its exact constituent boundaries. "
+    "The joined strings are a mechanical view of the actual alternatives, not new translations. "
+    "An unfinished condition, object or modifier in one cue may be completed by the next cue "
+    "within that same owner. Do not classify a cue fragment in isolation as a material defect "
+    "if the ordered allocation preserves the relation. Preserve distinct speech acts and "
+    "constituent ownership. For every claimed consequence specify the actual difference in "
+    "viewer understanding and its evidence; mark redundant emphasis, linguistic form and "
+    "recoverable immaterial detail appropriately. Do not claim to have heard or seen evidence "
+    "not supplied in the request. "
+)
+
+
+def joined_english(rows):
+    return {"original":" ".join(r["machine_translation"].strip() for r in rows),
+            "proposal":" ".join(r["proposed_translation"].strip() for r in rows)}
+
+
+MEASURED_GUIDANCE = (
+    " physical_contrast records actual canonical dual-format counterfactual renders of exact "
+    "alternatives with other owners held at primary English. Use these measurements rather than "
+    "nominal source-span estimates for measured owners. They describe isolated opportunities, "
+    "not final combined delivery or semantic evidence. If present, assess both complete alternatives "
+    "with a consequential meaning finding named exactly complete_material_meaning: supported only "
+    "for positive material communicative adequacy, deficient for material loss/addition, uncertain "
+    "for unresolved consequential meaning. Keep distinct consequential findings. Natural condensation "
+    "does not require literal completeness. The application accounts for measured protected reading "
+    "burden gain; do not output application_measured_reading_burden or invent physical measurements. "
+    "A physical gain cannot cure a material defect or uncertainty. "
+)
+
+
+TYPED_PHYSICAL_GUIDANCE = (
+    " Return allocation_adequacy for every decision: independently assess complete original and "
+    "proposal meaning with status supported, deficient or uncertain and a concrete source-based "
+    "basis. Supported means positively adequate in context, not merely no defect noticed. "
+    "Check participant number, roles, polarity, restrictions, modality, temporal relations and "
+    "distinct acts when material. Keep distinct consequential findings; do not erase a defect "
+    "or uncertainty by a global positive assessment. For a physical_contrast owner, actual "
+    "protected reading-pressure preference is exclusively application authority. Do not infer "
+    "a protected gain from shorter text, and do not use a meaning finding to claim physical "
+    "relief. Linguistic readability findings remain useful diagnostics and regression guards; "
+    "in this measured scope they cannot alone authorize a selection. Independent supported "
+    "meaning repairs remain eligible. If physical evidence is unavailable or unprotected, "
+    "there is no measured preference. Never return an application-origin criterion. "
+)
+
+
+def upgrade_physical_comparison(messages,schema):
+    """Version the v6 explicit comparison without changing any owned alternatives."""
+    alternate=deepcopy(messages)
+    data=json.loads(alternate[-1]["content"])
+    aliases,_,_=comparison_ownership(data,schema)
+    if not explicit_findings_schema(schema) or typed_adequacy_schema(schema):
+        raise ValueError("Expected explicit pre-authority comparison")
+    if not any("physical_contrast" in b for b in data["ordered_passage"]):
+        raise ValueError("Typed physical comparison requires an enrolled owner")
+    _,current=keyed_schema(list(aliases.values()),explicit_materiality=True,typed_adequacy=True)
+    system=alternate[0]["content"]
+    if system.count(MEASURED_GUIDANCE)!=1:
+        raise ValueError("Historical measured instruction mismatch")
+    alternate[0]["content"]=system.replace(MEASURED_GUIDANCE,TYPED_PHYSICAL_GUIDANCE,1)
+    comparison_ownership(data,current)
+    return alternate,current
+
+
+def validate_physical_binding(payload, expected, *, schema=None, require_typed=False):
+    for block in payload["ordered_passage"]:
+        if "physical_contrast" in block and (expected is None or
+                block["physical_contrast"]["context_sha256"]!=expected):
+            raise ValueError("Physical comparison context mismatch")
+        if "physical_contrast" in block and require_typed and not typed_adequacy_schema(schema):
+            raise ValueError("Current physical authority requires typed adequacy")
+
+
+def strengthen_comparison(messages, schema, *, measurements=None, binding_authority=False):
+    """Canonical representation change, shared by ordinary review and matched trials."""
+    alternate=deepcopy(messages)
+    data=json.loads(alternate[-1]["content"])
+    aliases, _, _ = comparison_ownership(data,schema)
+    if preferred_schema(schema) or explicit_findings_schema(schema):
+        raise ValueError("Expected ordinary pre-strengthening comparison")
+    typed=bool(measurements) and binding_authority
+    _, current=keyed_schema(list(aliases.values()),explicit_materiality=True,typed_adequacy=typed)
+    for block in data["ordered_passage"]:
+        if block.get("atomic") is True:
+            block["joined_english"]=joined_english(block["constituents"])
+        if "key" in block and aliases[block["key"]] in (measurements or {}):
+            block["physical_contrast"]=deepcopy(measurements[aliases[block["key"]]])
+    system=alternate[0]["content"]
+    if system.count(FINDINGS_BINDING)!=1:
+        raise ValueError("Comparison findings instruction identity")
+    alternate[0]["content"]=system.replace(FINDINGS_BINDING,CURRENT_FINDINGS_BINDING,1)+ALLOCATION_GUIDANCE
+    if any("physical_contrast" in b for b in data["ordered_passage"]):
+        alternate[0]["content"]+=TYPED_PHYSICAL_GUIDANCE if typed else MEASURED_GUIDANCE
+    alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
+    comparison_ownership(data,current)
+    return alternate, current
+
+
 def comparison_ownership(payload, schema):
     """Validate the actual ordered wire allocation, including read-only rows.
 
     Return canonical aliases, complete ordered rows and owned member lists.
     Semantic reason correctness is not machine-verifiable here.
     """
+    explicit = explicit_findings_schema(schema)
+    typed = typed_adequacy_schema(schema)
     aliases = {}
     members_by_owner = {}
     rows = []
@@ -321,7 +477,12 @@ def comparison_ownership(payload, schema):
                 raise ValueError("Invalid context-only comparison block")
             constituents = [block["row"]]
         else:
-            if (set(block) != {"key", "atomic", "constituents"}
+            fields={"key", "atomic", "constituents"}
+            if explicit and block.get("atomic") is True:
+                fields.add("joined_english")
+            if explicit and "physical_contrast" in block:
+                fields.add("physical_contrast")
+            if (set(block) != fields
                     or type(block["atomic"]) is not bool
                     or not isinstance(block["constituents"], list)
                     or not block["constituents"]
@@ -342,6 +503,15 @@ def comparison_ownership(payload, schema):
             members.append(row["utterance_id"])
             rows.append(row)
         if block.get("context_only") is not True:
+            if explicit and block["atomic"] and block["joined_english"] != joined_english(constituents):
+                raise ValueError("Joined English allocation mismatch")
+            if "physical_contrast" in block:
+                from nvidia_transcribe.allocation_physics import validate_measurement
+                if typed:
+                    from nvidia_transcribe.physical_authority import validate_contrast
+                    validate_contrast(block["physical_contrast"],constituents)
+                else:
+                    validate_measurement(block["physical_contrast"],constituents)
             owner = ("passage:" + text_digest(json.dumps(members))
                      if block["atomic"] else members[0])
             if owner in members_by_owner:
@@ -352,20 +522,24 @@ def comparison_ownership(payload, schema):
     if len(keys) != len(set(keys)) or list(aliases) != keys or list(schema["properties"]["decisions"]["properties"]) != keys:
         raise ValueError("Comparison schema/ownership mismatch")
     expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys],
-                                                     preferred=preferred_schema(schema))
+                                                     preferred=preferred_schema(schema),
+                                                     explicit_materiality=explicit,typed_adequacy=typed)
     if aliases != expected_aliases or schema != expected_schema:
         raise ValueError("Invalid comparison schema or alias identity")
     return aliases, rows, members_by_owner
 
 
-def comparison_messages(messages, ids, *, recovery=False, preferred=False):
+def comparison_messages(messages, ids, *, recovery=False, preferred=False, accessibility=False,
+                        measurements=None):
     """Bind each decision directly to ordered exact alternatives and context."""
+    if measurements and (preferred or not accessibility):
+        raise ValueError("Invalid measured comparison scope")
     alternate=[dict(x) for x in messages]
     data=json.loads(alternate[-1]["content"])
     aliases,schema=keyed_schema(ids,preferred=preferred)
     by_id={v:k for k,v in aliases.items()}
-    # Exact detailed rows once, including connected alternatives and source
-    # uncertainty. Other rows are read-only; no redundant joined strings.
+    # Exact constituent rows preserve source and ownership. The strengthened
+    # ordinary representation also exposes a mechanically joined English view.
     decisions=[]
     owned=set()
     for item in data["comparisons"]:
@@ -486,6 +660,8 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False):
         "Return decisions as an OBJECT with exactly the supplied short keys, not an array, no utterance_id "
         "fields or canonical passage hashes. Each value contains findings and a concise specific reason. "
         + FINDINGS_BINDING
+        + allocation_contrast.comparison_guidance(data, accessibility=accessibility)
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
+    alternate,schema=strengthen_comparison(alternate,schema,measurements=measurements,binding_authority=True)
     return alternate,aliases,schema

@@ -1,0 +1,560 @@
+{
+  "schema": "nemovox-97-slice-2-t3/v1",
+  "status": "PASS_EXECUTED_PENDING_INDEPENDENT_ASSESSMENT",
+  "campaign": {
+    "status": "executed_pending_independent_assessment",
+    "plan_sha256": "0283a376ec3f2865e19bf76260ebb832f871410702f70ff398d60d01ff0d1832",
+    "source_commit": "f543036441b02bd2aecb8d70cb8583e3e4b2dfbc",
+    "cost": {
+      "reserved": {
+        "matched": 22,
+        "realization": 6
+      },
+      "known_work_tokens": 268958,
+      "native_wall_s": 86.48597718799829,
+      "elapsed_s": 213.50827101200048,
+      "settled": 28,
+      "stopped": false,
+      "unknown_work_attempts": 0
+    },
+    "native_natural_status": "not_available",
+    "acceptance": "not_adjudicated",
+    "registry_unchanged": true
+  },
+  "proposal_isolation": {
+    "control_count": 1,
+    "proposal_only_count": 1,
+    "matched": [
+      true
+    ],
+    "isolated": true,
+    "scope": "proposal request equality except candidate instruction"
+  },
+  "lifecycles": {
+    "matched": {
+      "model": "neroued/Qwen4-35B-A3B-NInfer",
+      "identity": "79b1abd6ec4c35db401434b2c56b0dc35867e42445eb705211fd4a53760c96d9",
+      "ready": true,
+      "stage_completed": true,
+      "gpu_restored": true,
+      "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "authentication": "session_bearer",
+      "before_free_mib": 30744,
+      "after_free_mib": 30744,
+      "sampled_owned_peak_mib": 27610,
+      "sampled_device_peak_mib": 29000,
+      "sample_errors": 0,
+      "startup_s": 8.550847493999754,
+      "wall_s": 83.1106496350003,
+      "private_config_sha256": "066b65ad459f7ba96faf0176c308efb3006400bacedaf649a0f81a341d74ec57"
+    },
+    "authored-realization/control": {
+      "model": "neroued/Qwen4-35B-A3B-NInfer",
+      "identity": "79b1abd6ec4c35db401434b2c56b0dc35867e42445eb705211fd4a53760c96d9",
+      "ready": true,
+      "stage_completed": true,
+      "gpu_restored": true,
+      "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "authentication": "session_bearer",
+      "before_free_mib": 30744,
+      "after_free_mib": 30744,
+      "sampled_owned_peak_mib": 27610,
+      "sampled_device_peak_mib": 28999,
+      "sample_errors": 0,
+      "startup_s": 8.029215651000413,
+      "wall_s": 16.394297210999866,
+      "private_config_sha256": "5560373a0eac995ac895fdf8f935c34171b851929ace46160e39b7601fd6a110"
+    },
+    "authored-realization/proposal_only": {
+      "model": "neroued/Qwen4-35B-A3B-NInfer",
+      "identity": "79b1abd6ec4c35db401434b2c56b0dc35867e42445eb705211fd4a53760c96d9",
+      "ready": true,
+      "stage_completed": true,
+      "gpu_restored": true,
+      "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "authentication": "session_bearer",
+      "before_free_mib": 30744,
+      "after_free_mib": 30744,
+      "sampled_owned_peak_mib": 27610,
+      "sampled_device_peak_mib": 28998,
+      "sample_errors": 0,
+      "startup_s": 8.152251748999333,
+      "wall_s": 17.723284252999292,
+      "private_config_sha256": "ff18d16568c2a8fa99acbe6c6de6ba8d95a4b7ff52f6ba5db16e9bd9a87b4bf4"
+    },
+    "authored-realization/integrated": {
+      "model": "neroued/Qwen4-35B-A3B-NInfer",
+      "identity": "79b1abd6ec4c35db401434b2c56b0dc35867e42445eb705211fd4a53760c96d9",
+      "ready": true,
+      "stage_completed": true,
+      "gpu_restored": true,
+      "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "authentication": "session_bearer",
+      "before_free_mib": 30744,
+      "after_free_mib": 30744,
+      "sampled_owned_peak_mib": 27610,
+      "sampled_device_peak_mib": 28998,
+      "sample_errors": 0,
+      "startup_s": 8.038749098999688,
+      "wall_s": 16.903278632000365,
+      "private_config_sha256": "d2d4d55aab1df50d2a5c1a4dce374194e26cdd7aeb30fd9c2bae2ff0f65b81c9"
+    }
+  },
+  "stage_costs": {
+    "matched": {
+      "reserved": {
+        "matched": 22,
+        "realization": 0
+      },
+      "known_work_tokens": 240638,
+      "native_wall_s": 64.181920918998,
+      "elapsed_s": 102.84844085000077,
+      "settled": 22,
+      "stopped": false,
+      "unknown_work_attempts": 0
+    },
+    "authored-realization/control": {
+      "reserved": {
+        "matched": 22,
+        "realization": 2
+      },
+      "known_work_tokens": 249541,
+      "native_wall_s": 71.07636519599873,
+      "elapsed_s": 139.3006914840007,
+      "settled": 24,
+      "stopped": false,
+      "unknown_work_attempts": 0
+    },
+    "authored-realization/proposal_only": {
+      "reserved": {
+        "matched": 22,
+        "realization": 4
+      },
+      "known_work_tokens": 259345,
+      "native_wall_s": 79.13235339199855,
+      "elapsed_s": 176.31834830300068,
+      "settled": 26,
+      "stopped": false,
+      "unknown_work_attempts": 0
+    },
+    "authored-realization/integrated": {
+      "reserved": {
+        "matched": 22,
+        "realization": 6
+      },
+      "known_work_tokens": 268958,
+      "native_wall_s": 86.48597718799829,
+      "elapsed_s": 213.47345899800166,
+      "settled": 28,
+      "stopped": false,
+      "unknown_work_attempts": 0
+    }
+  },
+  "matched_pairs": [
+    {
+      "label": "A01+A02+A03",
+      "control_status": "decoded",
+      "control_call": 1,
+      "candidate_status": "decoded",
+      "candidate_call": 2,
+      "control_choices": {
+        "A01-1": "original",
+        "A02-1": "original",
+        "A03-1": "original"
+      },
+      "candidate_choices": {
+        "A01-1": "original",
+        "A02-1": "original",
+        "A03-1": "original"
+      },
+      "differences": {}
+    },
+    {
+      "label": "A04+A05+A06",
+      "control_status": "decoded",
+      "control_call": 4,
+      "candidate_status": "decoded",
+      "candidate_call": 3,
+      "control_choices": {
+        "A04-1": "original",
+        "A05-1": "original",
+        "A06-1": "original"
+      },
+      "candidate_choices": {
+        "A04-1": "original",
+        "A05-1": "original",
+        "A06-1": "original"
+      },
+      "differences": {}
+    },
+    {
+      "label": "A07+A09+A10",
+      "control_status": "decoded",
+      "control_call": 5,
+      "candidate_status": "decoded",
+      "candidate_call": 6,
+      "control_choices": {
+        "A07-1": "original",
+        "A09-1": "original",
+        "A10-1": "original"
+      },
+      "candidate_choices": {
+        "A07-1": "original",
+        "A09-1": "original",
+        "A10-1": "original"
+      },
+      "differences": {}
+    },
+    {
+      "label": "A11+A12+A13",
+      "control_status": "decoded",
+      "control_call": 8,
+      "candidate_status": "decoded",
+      "candidate_call": 7,
+      "control_choices": {
+        "A11-1": "original",
+        "A12-1": "original",
+        "A13-1": "original"
+      },
+      "candidate_choices": {
+        "A11-1": "original",
+        "A12-1": "original",
+        "A13-1": "original"
+      },
+      "differences": {}
+    },
+    {
+      "label": "A15+A17+A18",
+      "control_status": "decoded",
+      "control_call": 9,
+      "candidate_status": "decoded",
+      "candidate_call": 10,
+      "control_choices": {
+        "passage:44dd64425105f8c9166c039865bd51220d7a4f188999631bd62a5d49431644e2": "original",
+        "A17-1": "original",
+        "A17-2": "original",
+        "A18-1": "original"
+      },
+      "candidate_choices": {
+        "passage:44dd64425105f8c9166c039865bd51220d7a4f188999631bd62a5d49431644e2": "original",
+        "A17-1": "original",
+        "A17-2": "original",
+        "A18-1": "original"
+      },
+      "differences": {}
+    },
+    {
+      "label": "A08",
+      "control_status": "decoded",
+      "control_call": 12,
+      "candidate_status": "decoded",
+      "candidate_call": 11,
+      "control_choices": {
+        "A08-1": "proposal"
+      },
+      "candidate_choices": {
+        "A08-1": "proposal"
+      },
+      "differences": {}
+    },
+    {
+      "label": "A14",
+      "control_status": "decoded",
+      "control_call": 13,
+      "candidate_status": "decoded",
+      "candidate_call": 14,
+      "control_choices": {
+        "A14-1": "original"
+      },
+      "candidate_choices": {
+        "A14-1": "original"
+      },
+      "differences": {}
+    },
+    {
+      "label": "F01",
+      "control_status": "decoded",
+      "control_call": 16,
+      "candidate_status": "decoded",
+      "candidate_call": 15,
+      "control_choices": {
+        "event-00063": "original"
+      },
+      "candidate_choices": {
+        "event-00063": "original"
+      },
+      "differences": {}
+    },
+    {
+      "label": "F02",
+      "control_status": "decoded",
+      "control_call": 17,
+      "candidate_status": "decoded",
+      "candidate_call": 18,
+      "control_choices": {
+        "event-00236": "original"
+      },
+      "candidate_choices": {
+        "event-00236": "original"
+      },
+      "differences": {}
+    },
+    {
+      "label": "F06_a",
+      "control_status": "decoded",
+      "control_call": 20,
+      "candidate_status": "decoded",
+      "candidate_call": 19,
+      "control_choices": {
+        "event-00262": "proposal"
+      },
+      "candidate_choices": {
+        "event-00262": "original"
+      },
+      "differences": {
+        "event-00262": {
+          "control": "proposal",
+          "candidate": "original"
+        }
+      }
+    },
+    {
+      "label": "F06_b",
+      "control_status": "decoded",
+      "control_call": 21,
+      "candidate_status": "decoded",
+      "candidate_call": 22,
+      "control_choices": {
+        "event-00278": "original"
+      },
+      "candidate_choices": {
+        "event-00278": "original"
+      },
+      "differences": {}
+    }
+  ],
+  "authored_realization": {
+    "arms": {
+      "control": {
+        "status": "completed",
+        "api_calls": 2,
+        "comparative_calls": 1,
+        "reviewed": 4,
+        "changed": 1,
+        "errors_count": 0,
+        "native_verified_errors_count": 0,
+        "zero_call_resume_verified": true,
+        "replay_decision_count": 2,
+        "replay_rows_without_final_comparison_reference": 2,
+        "ass_sha256": "3f3207381ab090d389e5b6a8a4830fd1d5c63311653349e7546b15023edb1a2c",
+        "ass_metrics": {
+          "count": 5,
+          "above_22": 1,
+          "above_25": 0,
+          "p90": 24.33862433862434,
+          "p95": 24.33862433862434,
+          "max": 24.33862433862434
+        },
+        "srt_sha256": "643980093bfe72d52b82a1b69c500dd417ffd8d314e101c6a24c8e69238f6f17",
+        "srt_metrics": {
+          "count": 5,
+          "above_22": 1,
+          "above_25": 0,
+          "p90": 24.33862433862434,
+          "p95": 24.33862433862434,
+          "max": 24.33862433862434
+        }
+      },
+      "proposal_only": {
+        "status": "completed",
+        "api_calls": 2,
+        "comparative_calls": 1,
+        "reviewed": 4,
+        "changed": 1,
+        "errors_count": 0,
+        "native_verified_errors_count": 0,
+        "zero_call_resume_verified": true,
+        "replay_decision_count": 2,
+        "replay_rows_without_final_comparison_reference": 2,
+        "ass_sha256": "0e88728bf33a8f2c1ec36401bfb0cb77ccb30773b44597ebc6dcef2a4629fca1",
+        "ass_metrics": {
+          "count": 5,
+          "above_22": 1,
+          "above_25": 0,
+          "p90": 24.33862433862434,
+          "p95": 24.33862433862434,
+          "max": 24.33862433862434
+        },
+        "srt_sha256": "23c43ae66b750220ff73a92d4b591e6622682e5a1be6d9d88328847c43c33c4d",
+        "srt_metrics": {
+          "count": 5,
+          "above_22": 1,
+          "above_25": 0,
+          "p90": 24.33862433862434,
+          "p95": 24.33862433862434,
+          "max": 24.33862433862434
+        }
+      },
+      "integrated": {
+        "status": "completed",
+        "api_calls": 2,
+        "comparative_calls": 1,
+        "reviewed": 4,
+        "changed": 1,
+        "errors_count": 0,
+        "native_verified_errors_count": 0,
+        "zero_call_resume_verified": true,
+        "replay_decision_count": 2,
+        "replay_rows_without_final_comparison_reference": 2,
+        "ass_sha256": "3f3207381ab090d389e5b6a8a4830fd1d5c63311653349e7546b15023edb1a2c",
+        "ass_metrics": {
+          "count": 5,
+          "above_22": 1,
+          "above_25": 0,
+          "p90": 24.33862433862434,
+          "p95": 24.33862433862434,
+          "max": 24.33862433862434
+        },
+        "srt_sha256": "643980093bfe72d52b82a1b69c500dd417ffd8d314e101c6a24c8e69238f6f17",
+        "srt_metrics": {
+          "count": 5,
+          "above_22": 1,
+          "above_25": 0,
+          "p90": 24.33862433862434,
+          "p95": 24.33862433862434,
+          "max": 24.33862433862434
+        }
+      }
+    },
+    "physical_pairs": {
+      "groups": [
+        {
+          "members": [
+            "A02-1"
+          ],
+          "formats": {
+            "ass": {
+              "before_peak": 9.5,
+              "after_peak": 9.5,
+              "gain": false,
+              "material_worsening": false,
+              "protected": true,
+              "reasons": [],
+              "positions_changed": false
+            },
+            "srt": {
+              "before_peak": 9.5,
+              "after_peak": 9.5,
+              "gain": false,
+              "material_worsening": false,
+              "protected": true,
+              "reasons": [],
+              "positions_changed": false
+            }
+          },
+          "physical_gain": false,
+          "scope": "physical only; independently supported communicative adequacy required"
+        },
+        {
+          "members": [
+            "A15-1",
+            "A15-2"
+          ],
+          "formats": {
+            "ass": {
+              "before_peak": 16.666666666666668,
+              "after_peak": 16.666666666666668,
+              "gain": false,
+              "material_worsening": false,
+              "protected": true,
+              "reasons": [],
+              "positions_changed": false
+            },
+            "srt": {
+              "before_peak": 16.666666666666668,
+              "after_peak": 16.666666666666668,
+              "gain": false,
+              "material_worsening": false,
+              "protected": true,
+              "reasons": [],
+              "positions_changed": false
+            }
+          },
+          "physical_gain": false,
+          "scope": "physical only; independently supported communicative adequacy required"
+        },
+        {
+          "members": [
+            "A18-1"
+          ],
+          "formats": {
+            "ass": {
+              "before_peak": 24.33862433862434,
+              "after_peak": 24.33862433862434,
+              "gain": false,
+              "material_worsening": false,
+              "protected": true,
+              "reasons": [],
+              "positions_changed": false
+            },
+            "srt": {
+              "before_peak": 24.33862433862434,
+              "after_peak": 24.33862433862434,
+              "gain": false,
+              "material_worsening": false,
+              "protected": true,
+              "reasons": [],
+              "positions_changed": false
+            }
+          },
+          "physical_gain": false,
+          "scope": "physical only; independently supported communicative adequacy required"
+        }
+      ],
+      "whole_target_set": {
+        "members": [
+          "A02-1",
+          "A15-1",
+          "A15-2",
+          "A18-1"
+        ],
+        "formats": {
+          "ass": {
+            "before_peak": 24.33862433862434,
+            "after_peak": 24.33862433862434,
+            "gain": false,
+            "material_worsening": false,
+            "protected": true,
+            "reasons": [],
+            "positions_changed": false
+          },
+          "srt": {
+            "before_peak": 24.33862433862434,
+            "after_peak": 24.33862433862434,
+            "gain": false,
+            "material_worsening": false,
+            "protected": true,
+            "reasons": [],
+            "positions_changed": false
+          }
+        },
+        "physical_gain": false,
+        "scope": "physical only; independently supported communicative adequacy required"
+      }
+    }
+  },
+  "independent_assessment_artifacts": {
+    "blind_assessment": {
+      "case_count": 25,
+      "size": 321805,
+      "sha256": "4c960727f49a94b030e773bb6839c8ea27899bec360ad9a25714f76a731ceca6",
+      "storage": "private_archive_only"
+    },
+    "private_assessment_map": {
+      "entry_count": 25,
+      "size": 55846,
+      "sha256": "c22dc34ebeb9248abea7555e2e37ca02d24867437dda26cb28c9ebc491bf082e",
+      "storage": "private_archive_only"
+    }
+  }
+}

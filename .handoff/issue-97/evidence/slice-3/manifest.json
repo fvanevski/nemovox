@@ -1,0 +1,42 @@
+{
+  "schema": "nemovox-issue97-slice3-public-manifest/v1",
+  "source_commit": "fb46ba5f993c4b5d63597a3a0be70594e72372e0",
+  "source_tree": "ece4ece2a209591d3fca3fb57f10f145b125cf28",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 5889,
+      "sha256": "b630483ba47162a7bf2a8804eaaa072adfeab528c390676c54f5237c571ead95"
+    },
+    {
+      "path": "friction.yaml",
+      "bytes": 1257,
+      "sha256": "c3d5d29a5fdc104dc21a043766e4588dfceb67dd9e79d4cc4a10b4af7eb84b9d"
+    },
+    {
+      "path": "preservation.json",
+      "bytes": 1219,
+      "sha256": "5a18a6bf2987f41a5949a525e454449f58be6ad32f9943b89caf7756f622088e"
+    },
+    {
+      "path": "t1-deterministic.json",
+      "bytes": 918,
+      "sha256": "a4eb349809f7de56e6bb57647f4b5330d16bc428befe57ec08a0195526090da3"
+    },
+    {
+      "path": "t2-preflight-summary.json",
+      "bytes": 4956,
+      "sha256": "3171c3f3ade1f65c9ba7c78ce3bce195473a59b95962354926b5ab7867112652"
+    },
+    {
+      "path": "t3-natural-summary.json",
+      "bytes": 957,
+      "sha256": "c3af5d71d2882ccab0d912bc16a85d4426e63432d96b7f66fb8f8115436dcbdf"
+    },
+    {
+      "path": "t4-native-blocker.json",
+      "bytes": 2135,
+      "sha256": "dd0e8ccf5f6a9ef4406f02d4a45dad9912821c6fb379de8894a4180801bd12b3"
+    }
+  ]
+}

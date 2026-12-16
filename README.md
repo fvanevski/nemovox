@@ -244,5 +244,13 @@ opportunities without an advanced JSON file. Use
 baseline** in Studio. Explicit advanced semantic controls take precedence.
 See [canonical semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md)
 for the measured pressure, source-context and bounded interpretation rules,
-protected authority and remaining limitations. This is an integration
-candidate, not a claim of universal quality or deployed superiority.
+protected authority and remaining limitations. Issue #97 adds automatic
+measured allocation relief within balanced/expressive nonliteral English
+review, with both formats and schedule-aware dwell admitted. Positive typed
+adequacy and actual protected geometry are required; no extra model stage.
+The final reconciliation preserves independent semantic repairs and withdraws
+unprotected physical-only preferences. Explicit offline changed-context
+rendering keeps selected English but does not renew physical qualification.
+See [the integration ledger](docs/ISSUE_97_INTEGRATION.md) for scoped evidence,
+bypasses, costs and unresolved semantic/generalization limitations. This is a
+qualified mechanism candidate, not a claim of universal or deployed superiority.

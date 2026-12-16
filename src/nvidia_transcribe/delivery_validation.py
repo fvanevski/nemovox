@@ -95,6 +95,11 @@ def render_inventory(contract, metadata, files, *, contract_sha256=None):
                 if (item.get("source_interpretation") != source_lineage
                         or item["actual_event_interval"] != source_lineage.get("native_interval")):
                     raise ValueError("Render source interpretation mismatch")
+            elif (row.get("timestamp_provenance") or {}).get("timing_source") == "viewing_validation_overlay":
+                if ((contract.get("validation_overlay") or {}).get("status") != "applied"
+                        or item["actual_event_interval"] != connected_units.interval({
+                            "source_start": row.get("raw_source_start"), "source_end": row.get("raw_source_end")})):
+                    raise ValueError("Render viewing-overlay interval mismatch")
             elif item["actual_event_interval"] != connected_units.interval(row):
                 raise ValueError("Render native interval mismatch")
             unit = rows[uid].get("translation_unit")

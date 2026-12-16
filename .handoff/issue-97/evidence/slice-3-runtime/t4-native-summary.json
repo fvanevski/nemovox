@@ -1,0 +1,402 @@
+{
+  "stage": "T4",
+  "disposition": "EXECUTED_PENDING_INDEPENDENT_ASSESSMENT",
+  "campaign_status": "executed_pending_independent_assessment",
+  "semantic_acceptance": "pending",
+  "acceptance": "not_adjudicated",
+  "native_natural_status": "not_available",
+  "plan_sha256": "795b2abbc571b02055c8e6579e0c1244953c8bc6615811af0e61e1f2ee308285",
+  "source_commit": "f134b402b3cf9258384135b1c3967af58ce847bd",
+  "preflight_source": {
+    "producer_commit": "fb46ba5f993c4b5d63597a3a0be70594e72372e0",
+    "execution_commit": "f134b402b3cf9258384135b1c3967af58ce847bd",
+    "mode": "accepted_runtime_only_reuse",
+    "reviewed_runtime_commit": "5adaf0af32366f01f2a5127037f1982b83292a57"
+  },
+  "runtime": {
+    "policy": "ninfer_qwen4_installation/v4",
+    "identity": "9e575ac80bfdff7b63a9f7ec8b125fb1c9b0962dcc195f016dcf8f75fa1a57d2",
+    "binding": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "declared_context_limit": 262144,
+    "observation_status": "admitted",
+    "changed_components": [],
+    "engine_sha256": "ce57f917ad14b56930a2d3fe5a8dd0b73a015d7b08c41bd80e432e6652671835",
+    "engine_bytes": 24011088,
+    "config_sha256": "0741d0ed6c3a622c2c92620bab642f4d259a756d09e10c48adee23591ca1b702",
+    "config_bytes": 783,
+    "checkpoint": {
+      "identity_kind": "resolved_path_and_stat/v1",
+      "installation_identity": "9ab00eb96158afd6cead06ee0aaf51e4837822ac7943a45ed35c86080a16ab3a",
+      "bytes": 34205684228,
+      "content_verification": "not_performed"
+    },
+    "observed_source": {
+      "commit": "10fed7e83b7c219f5c94af41de441cf2ad24c608",
+      "tree": "4c0b05f32e68018aaaca3229e6468b0f48402c8b",
+      "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "binary_source_binding": "UNVERIFIED"
+    }
+  },
+  "cost": {
+    "reserved": {
+      "matched": 18,
+      "realization": 6
+    },
+    "known_work_tokens": 231463,
+    "native_wall_s": 91.7172755229949,
+    "elapsed_s": 140.64428448499984,
+    "settled": 24,
+    "stopped": false,
+    "unknown_work_attempts": 0
+  },
+  "registry_unchanged": true,
+  "matched_lifecycle": {
+    "identity": "9e575ac80bfdff7b63a9f7ec8b125fb1c9b0962dcc195f016dcf8f75fa1a57d2",
+    "model": "neroued/Qwen4-35B-A3B-NInfer",
+    "ready": true,
+    "stage_completed": true,
+    "gpu_restored": true,
+    "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+    "before_free_mib": 30747,
+    "after_free_mib": 30747,
+    "sampled_owned_peak_mib": 27610,
+    "sampled_device_peak_mib": 28995,
+    "sample_errors": 0
+  },
+  "matched_pairs": [
+    {
+      "label": "zh-contrast",
+      "unit_count": 4,
+      "control_status": "decoded",
+      "control_call": 1,
+      "candidate_status": "decoded",
+      "candidate_call": 2,
+      "choice_diff_count": 0,
+      "choice_diff_unit_ids": []
+    },
+    {
+      "label": "fr-contrast",
+      "unit_count": 4,
+      "control_status": "decoded",
+      "control_call": 4,
+      "candidate_status": "decoded",
+      "candidate_call": 3,
+      "choice_diff_count": 0,
+      "choice_diff_unit_ids": []
+    },
+    {
+      "label": "ja-contrast",
+      "unit_count": 4,
+      "control_status": "decoded",
+      "control_call": 5,
+      "candidate_status": "decoded",
+      "candidate_call": 6,
+      "choice_diff_count": 0,
+      "choice_diff_unit_ids": []
+    },
+    {
+      "label": "A11+A12+A13",
+      "unit_count": 3,
+      "control_status": "decoded",
+      "control_call": 8,
+      "candidate_status": "decoded",
+      "candidate_call": 7,
+      "choice_diff_count": 0,
+      "choice_diff_unit_ids": []
+    },
+    {
+      "label": "A15+A17+A18",
+      "unit_count": 4,
+      "control_status": "decoded",
+      "control_call": 9,
+      "candidate_status": "decoded",
+      "candidate_call": 10,
+      "choice_diff_count": 1,
+      "choice_diff_unit_ids": [
+        "A18-1"
+      ]
+    },
+    {
+      "label": "F01",
+      "unit_count": 1,
+      "control_status": "decoded",
+      "control_call": 12,
+      "candidate_status": "decoded",
+      "candidate_call": 11,
+      "choice_diff_count": 1,
+      "choice_diff_unit_ids": [
+        "event-00063"
+      ]
+    },
+    {
+      "label": "F02",
+      "unit_count": 1,
+      "control_status": "decoded",
+      "control_call": 13,
+      "candidate_status": "decoded",
+      "candidate_call": 14,
+      "choice_diff_count": 1,
+      "choice_diff_unit_ids": [
+        "event-00236"
+      ]
+    },
+    {
+      "label": "F06_a",
+      "unit_count": 1,
+      "control_status": "decoded",
+      "control_call": 16,
+      "candidate_status": "decoded",
+      "candidate_call": 15,
+      "choice_diff_count": 0,
+      "choice_diff_unit_ids": []
+    },
+    {
+      "label": "compact-pack",
+      "unit_count": 3,
+      "control_status": "decoded",
+      "control_call": 17,
+      "candidate_status": "decoded",
+      "candidate_call": 18,
+      "choice_diff_count": 3,
+      "choice_diff_unit_ids": [
+        "P1",
+        "P3",
+        "passage:f901a3c15c08a778ba6c3bc21b5215c8e2a979180dfe1e2a75086c9854f21c95"
+      ]
+    }
+  ],
+  "compact_pack": {
+    "proposal_isolation": {
+      "control_count": 1,
+      "proposal_only_count": 1,
+      "matched": [
+        true
+      ],
+      "isolated": true,
+      "scope": "proposal request equality except candidate instruction"
+    },
+    "arms": {
+      "control": {
+        "review_status": "completed",
+        "review_api_calls": 2,
+        "replay_decision_count": 3,
+        "replay_scope": "final-contract-bound_comparator_replay_not_linguistic_or_render_validation",
+        "lifecycle": {
+          "identity": "9e575ac80bfdff7b63a9f7ec8b125fb1c9b0962dcc195f016dcf8f75fa1a57d2",
+          "model": "neroued/Qwen4-35B-A3B-NInfer",
+          "ready": true,
+          "stage_completed": true,
+          "gpu_restored": true,
+          "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+          "before_free_mib": 30747,
+          "after_free_mib": 30747,
+          "sampled_owned_peak_mib": 27610,
+          "sampled_device_peak_mib": 28995,
+          "sample_count": 20,
+          "sample_errors": 0
+        },
+        "physical": {
+          "ass": {
+            "sha256": "9a1f887cb5a983bc7293ea9ef566b895d8b3db1d6411d6a6be7be196433ef9ca",
+            "metrics": {
+              "count": 6,
+              "above_22": 3,
+              "above_25": 3,
+              "p90": 46.666666666666664,
+              "p95": 46.666666666666664,
+              "max": 46.666666666666664
+            }
+          },
+          "srt": {
+            "sha256": "257d5ac33c84e70bfc650d35b57c37c4219817b0c122f57c3652dff6844f3694",
+            "metrics": {
+              "count": 6,
+              "above_22": 4,
+              "above_25": 4,
+              "p90": 46.666666666666664,
+              "p95": 46.666666666666664,
+              "max": 46.666666666666664
+            }
+          }
+        }
+      },
+      "proposal_only": {
+        "review_status": "completed",
+        "review_api_calls": 2,
+        "replay_decision_count": 3,
+        "replay_scope": "final-contract-bound_comparator_replay_not_linguistic_or_render_validation",
+        "lifecycle": {
+          "identity": "9e575ac80bfdff7b63a9f7ec8b125fb1c9b0962dcc195f016dcf8f75fa1a57d2",
+          "model": "neroued/Qwen4-35B-A3B-NInfer",
+          "ready": true,
+          "stage_completed": true,
+          "gpu_restored": true,
+          "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+          "before_free_mib": 30747,
+          "after_free_mib": 30747,
+          "sampled_owned_peak_mib": 27610,
+          "sampled_device_peak_mib": 28995,
+          "sample_count": 20,
+          "sample_errors": 0
+        },
+        "physical": {
+          "ass": {
+            "sha256": "e8443971af8ed6b2b026282b17c2262203324549a7729a02f2ef11de0b8080e1",
+            "metrics": {
+              "count": 6,
+              "above_22": 3,
+              "above_25": 3,
+              "p90": 46.25,
+              "p95": 46.25,
+              "max": 46.25
+            }
+          },
+          "srt": {
+            "sha256": "771865b659d3259226e4f7c74c6570a4441262f80bba0ac3f6f170f4d08585d5",
+            "metrics": {
+              "count": 6,
+              "above_22": 4,
+              "above_25": 4,
+              "p90": 46.25,
+              "p95": 46.25,
+              "max": 46.25
+            }
+          }
+        }
+      },
+      "integrated": {
+        "review_status": "completed",
+        "review_api_calls": 2,
+        "replay_decision_count": 3,
+        "replay_scope": "final-contract-bound_comparator_replay_not_linguistic_or_render_validation",
+        "lifecycle": {
+          "identity": "9e575ac80bfdff7b63a9f7ec8b125fb1c9b0962dcc195f016dcf8f75fa1a57d2",
+          "model": "neroued/Qwen4-35B-A3B-NInfer",
+          "ready": true,
+          "stage_completed": true,
+          "gpu_restored": true,
+          "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+          "before_free_mib": 30747,
+          "after_free_mib": 30747,
+          "sampled_owned_peak_mib": 27610,
+          "sampled_device_peak_mib": 28995,
+          "sample_count": 21,
+          "sample_errors": 0
+        },
+        "physical": {
+          "ass": {
+            "sha256": "413856eb8a3963074b69df57818668cc5f5f1296dd425de64b33a03f91f90ef8",
+            "metrics": {
+              "count": 6,
+              "above_22": 4,
+              "above_25": 4,
+              "p90": 46.25,
+              "p95": 46.25,
+              "max": 46.25
+            }
+          },
+          "srt": {
+            "sha256": "989993c56a0726253607e38920a9ef55d16843ddc5b73c0a460bfc9837d97386",
+            "metrics": {
+              "count": 6,
+              "above_22": 5,
+              "above_25": 5,
+              "p90": 46.25,
+              "p95": 46.25,
+              "max": 46.25
+            }
+          }
+        }
+      }
+    },
+    "physical_pairs": {
+      "physical_gain": null,
+      "scope": null,
+      "groups": [
+        {
+          "members": [
+            "P1"
+          ],
+          "ass": {
+            "before_peak": 38.8235294117647,
+            "after_peak": 38.8235294117647,
+            "gain": false,
+            "material_worsening": false,
+            "protected": false,
+            "positions_changed": false,
+            "reasons": [
+              "other_owner_geometry_or_text_changed"
+            ]
+          },
+          "srt": {
+            "before_peak": 38.8235294117647,
+            "after_peak": 38.8235294117647,
+            "gain": false,
+            "material_worsening": false,
+            "protected": false,
+            "positions_changed": false,
+            "reasons": [
+              "other_owner_geometry_or_text_changed"
+            ]
+          }
+        },
+        {
+          "members": [
+            "P2a",
+            "P2b"
+          ],
+          "ass": {
+            "before_peak": 27.5,
+            "after_peak": 46.25,
+            "gain": false,
+            "material_worsening": true,
+            "protected": false,
+            "positions_changed": false,
+            "reasons": [
+              "other_owner_geometry_or_text_changed"
+            ]
+          },
+          "srt": {
+            "before_peak": 27.5,
+            "after_peak": 46.25,
+            "gain": false,
+            "material_worsening": true,
+            "protected": false,
+            "positions_changed": false,
+            "reasons": [
+              "other_owner_geometry_or_text_changed"
+            ]
+          }
+        },
+        {
+          "members": [
+            "P3"
+          ],
+          "ass": {
+            "before_peak": 46.666666666666664,
+            "after_peak": 35.0,
+            "gain": true,
+            "material_worsening": false,
+            "protected": false,
+            "positions_changed": false,
+            "reasons": [
+              "other_owner_geometry_or_text_changed"
+            ]
+          },
+          "srt": {
+            "before_peak": 46.666666666666664,
+            "after_peak": 35.0,
+            "gain": true,
+            "material_worsening": false,
+            "protected": false,
+            "positions_changed": false,
+            "reasons": [
+              "other_owner_geometry_or_text_changed"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "blind_assessment_cases": 28
+}

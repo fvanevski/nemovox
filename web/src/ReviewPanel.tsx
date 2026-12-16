@@ -97,7 +97,13 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
             <p>{item.comparison_state === "compared" ? "Proposal" : "Retained proposal (not comparator-validated)"}: {row.proposal ?? "Unavailable"}</p><p className="text-teal-200">Selected: {row.selected}</p>
             <p className="text-xs muted">{row.selection_status ?? "Status unavailable"} {row.rejection_reason ?? ""}</p>
           </div>)}
-          {item.findings.map((f,j) => <p key={j} className="text-xs">{f.dimension}: {f.criterion} · {f.original} → {f.proposal} · {f.source_basis}</p>)}
+          {item.selection_authority && <p className="text-xs muted">Comparison authority: {item.selection_authority.replaceAll("_", " ")}</p>}
+          {item.allocation_adequacy && <div className="text-xs space-y-1">
+            <p>Recorded complete-allocation assessment (not independent truth)</p>
+            {(["original","proposal"] as const).map(k => <p key={k}>{k}: {item.allocation_adequacy![k].status} · {item.allocation_adequacy![k].basis}</p>)}
+          </div>}
+          {item.physical_assessment && <p className="text-xs muted">Isolated protected physical gain: {item.physical_assessment.protected_gain ? "yes" : "not established"} · final selection shown above.</p>}
+          {item.findings.map((f,j) => <p key={j} className="text-xs">{f.dimension}{f.materiality ? " (" + f.materiality + ")" : ""}: {f.criterion} · {f.original} → {f.proposal} · {f.source_basis}</p>)}
           {item.reason && <p className="text-xs muted">Recorded comparator explanation: {item.reason}</p>}
           {item.request_sha256 && <p className="text-xs break-all muted">Request receipt: {item.request_sha256}</p>}
         </article>)}

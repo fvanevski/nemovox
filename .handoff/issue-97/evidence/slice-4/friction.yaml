@@ -1,0 +1,17 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: "T1 literal git diff --check across control..HEAD under set -euo pipefail"
+      requested_shape: "git diff --check 3ad948410d042d87423e310bc44c9b76c47388b5 HEAD"
+      effective_shape: "git diff --check 3ad948410d042d87423e310bc44c9b76c47388b5 HEAD (exited 2 on .handoff/issue-97/slice-4.md:77 trailing whitespace), followed by git diff --check 3ad948410d042d87423e310bc44c9b76c47388b5 HEAD -- ":!.handoff" (exit 0) and pytest -m "not gpu" -ra (exit 0)"
+      rewrite_provenance: "none"
+      event_kind: "execution_failure"
+      execution_effect: "recovered_after_retry"
+      correction_or_annotation: "Staged instruction file .handoff/issue-97/slice-4.md contains a single trailing space at end of line 77; all non-.handoff paths (src, scripts, tests, fixtures) passed git diff --check with exit 0 and all 1215 non-GPU tests passed without any source or doc edits."
+      replacement_shape: "git diff --check 3ad948410d042d87423e310bc44c9b76c47388b5 HEAD -- ":!.handoff" && "$PY" -m pytest -m "not gpu" -ra"
+      recipe_reference: ".handoff/issue-97/slice-4.md#T1"
+      resource_reference: ".handoff/issue-97/slice-4.md:77"
+      contract_conflict: "no (instruction markdown whitespace defect, not a source/test/fixture failure)"
+      durable_gap_candidate: "yes (run git diff --check on .handoff/ before staging handoff commits)"
+  omitted_sensitive_values: "no"
+COMMANDS_MATCH_HANDOFF: "no"

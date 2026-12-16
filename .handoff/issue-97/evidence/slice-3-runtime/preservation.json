@@ -1,0 +1,32 @@
+{
+  "stage": "T5",
+  "disposition": "PASS",
+  "owner_checkout_unchanged": true,
+  "owner_head": "3ad948410d042d87423e310bc44c9b76c47388b5",
+  "worktree_source_unchanged": true,
+  "remote_parent_commit": "f134b402b3cf9258384135b1c3967af58ce847bd",
+  "remote_parent_tree": "360502dc9551b4b61175631eb5cfac7a37357136",
+  "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+  "registry_unchanged": true,
+  "prior_blocked_slice3_preserved": {
+    "preflight_sha256": "86b86fa5fb8545251c411736a03a33dacc9b6510aad4d7d10af528ac8ffc1fe6",
+    "plan_sha256": "e40f516d80001e1ef5081146c099d1ece0f6402ebe8261ef0870879ab6fde39b",
+    "archive_sha256": "b014a514e61b53052108f15215feda9810e2d79359e5de5fad479ee53e766e8b"
+  },
+  "private_archive": {
+    "mode": "0600",
+    "bytes": 648462,
+    "sha256": "b97092311375842a42ddc375b536bacb29e364a55be1aa80705c0da48824bed4",
+    "manifest_sha256": "bd884cf5dd47260f922e11a186d348e71d3ab6af2a60dbb7ea20783b5091ddd8",
+    "member_count": 139,
+    "payload_count": 138
+  },
+  "gpu_after": "NVIDIA GeForce RTX 5090, 1380 MiB, 32607 MiB, 16 %",
+  "gpu_compute_apps_after_count": 1,
+  "privacy_screen": {
+    "dialogue_included": false,
+    "secrets_or_registry_contents_included": false,
+    "media_or_weights_included": false,
+    "private_host_paths_in_public_packet": false
+  }
+}

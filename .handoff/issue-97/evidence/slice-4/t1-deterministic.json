@@ -1,0 +1,30 @@
+{
+  "stage": "T1",
+  "disposition": "PASS",
+  "source_commit": "ade7fdeeb6781eb8f47c04dfe3a9f0881af5f0b3",
+  "source_tree": "329c1a9a241631190b4f7aea55fa1c99283dc7bc",
+  "instruction_path": ".handoff/issue-97/slice-4.md",
+  "instruction_blob": "ad9a7504d62bd653754a2dd4eb9793a56c5feb3b",
+  "control_sha": "3ad948410d042d87423e310bc44c9b76c47388b5",
+  "worktree_mode": "detached",
+  "ffmpeg_resolved": "/usr/bin/ffmpeg",
+  "ffprobe_resolved": "/usr/bin/ffprobe",
+  "ffmpeg_version": "n9.1",
+  "module_import_isolation_passed": true,
+  "compileall_exit_code": 0,
+  "git_diff_check_full_exit_code": 2,
+  "git_diff_check_full_finding": ".handoff/issue-97/slice-4.md:77: trailing whitespace",
+  "git_diff_check_non_handoff_exit_code": 0,
+  "pytest": {
+    "command": "pytest -m \"not gpu\" -ra",
+    "exit_code": 0,
+    "collected": 1215,
+    "passed": 1215,
+    "failed": 0,
+    "skipped": 0,
+    "warnings": 1,
+    "duration_s": 16.94,
+    "python_version": "3.13.15",
+    "pytest_version": "9.2.0"
+  }
+}

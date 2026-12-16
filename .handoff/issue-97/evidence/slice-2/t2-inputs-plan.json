@@ -1,0 +1,184 @@
+{
+  "schema": "nemovox-97-slice-2-t2/v1",
+  "status": "PASS",
+  "slice1_archive": {
+    "regular_file": true,
+    "size": 866057,
+    "sha256": "8b08bc88473a15655ef8630d283c541c940cf84fafc6cc7b7f9bc3d1d059ba56"
+  },
+  "registry": {
+    "regular_file": true,
+    "size": 3359,
+    "sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30"
+  },
+  "plan": {
+    "schema": "nemovox-97-qualification/v1",
+    "sha256": "0283a376ec3f2865e19bf76260ebb832f871410702f70ff398d60d01ff0d1832",
+    "size": 917658,
+    "source_commit": "f543036441b02bd2aecb8d70cb8583e3e4b2dfbc",
+    "contrast_sha256": "809ab075832684250b3cb267cd6d856fffb395f3b77283271c65438b8c7566e0",
+    "limits": {
+      "matched": 24,
+      "realization": 12,
+      "known_work": 600000,
+      "wall_s": 5400,
+      "timeout_s": 180,
+      "owners_per_comparison": 4
+    },
+    "arms": [
+      "control",
+      "proposal_only",
+      "integrated"
+    ],
+    "a16_policy": "non-dialogue no-op; no native request; renderer/ownership controls remain deterministic",
+    "native_natural_status": "not_available",
+    "matched_pair_count": 11,
+    "matched_pairs": [
+      {
+        "label": "A01+A02+A03",
+        "owner_count": 3,
+        "owner_ids": [
+          "A01-1",
+          "A02-1",
+          "A03-1"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      },
+      {
+        "label": "A04+A05+A06",
+        "owner_count": 3,
+        "owner_ids": [
+          "A04-1",
+          "A05-1",
+          "A06-1"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      },
+      {
+        "label": "A07+A09+A10",
+        "owner_count": 3,
+        "owner_ids": [
+          "A07-1",
+          "A09-1",
+          "A10-1"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      },
+      {
+        "label": "A11+A12+A13",
+        "owner_count": 3,
+        "owner_ids": [
+          "A11-1",
+          "A12-1",
+          "A13-1"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      },
+      {
+        "label": "A15+A17+A18",
+        "owner_count": 4,
+        "owner_ids": [
+          "A17-1",
+          "A17-2",
+          "A18-1",
+          "passage:44dd64425105f8c9166c039865bd51220d7a4f188999631bd62a5d49431644e2"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      },
+      {
+        "label": "A08",
+        "owner_count": 1,
+        "owner_ids": [
+          "A08-1"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      },
+      {
+        "label": "A14",
+        "owner_count": 1,
+        "owner_ids": [
+          "A14-1"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      },
+      {
+        "label": "F01",
+        "owner_count": 1,
+        "owner_ids": [
+          "event-00063"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      },
+      {
+        "label": "F02",
+        "owner_count": 1,
+        "owner_ids": [
+          "event-00236"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      },
+      {
+        "label": "F06_a",
+        "owner_count": 1,
+        "owner_ids": [
+          "event-00262"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      },
+      {
+        "label": "F06_b",
+        "owner_count": 1,
+        "owner_ids": [
+          "event-00278"
+        ],
+        "scope": "fixed actual alternatives; comparator instruction only"
+      }
+    ],
+    "cohort_count": 1,
+    "cohorts": [
+      {
+        "label": "authored-realization",
+        "targets": [
+          "A02-1",
+          "A15-1",
+          "A15-2",
+          "A18-1"
+        ],
+        "language": "zh",
+        "scope": "authored synthetic; no actual ASR or MT receipt"
+      }
+    ]
+  },
+  "runtime_commitment": {
+    "identity": "79b1abd6ec4c35db401434b2c56b0dc35867e42445eb705211fd4a53760c96d9",
+    "binding": "0714f35238ff451a6c6c6b9c04d90a04f71c9dd3ee41492ce1de5cf689bc8dd3",
+    "policy": "ninfer_qwen4_rolling/v3",
+    "files": {
+      "engine": {
+        "bytes": 24011088,
+        "sha256": "ce57f917ad14b56930a2d3fe5a8dd0b73a015d7b08c41bd80e432e6652671835"
+      },
+      "config": {
+        "bytes": 783,
+        "sha256": "0741d0ed6c3a622c2c92620bab642f4d259a756d09e10c48adee23591ca1b702"
+      },
+      "checkpoint": {
+        "bytes": 34205684228,
+        "sha256": "7bc003cc38e087cd948caba1e297236577c14c076fbd853503aee3589530c072"
+      }
+    },
+    "path_sha256": {
+      "engine": "42f8deccf0b4d61a1bfd5feb90912e98dd5f7d32c5dc13f97237deee8e1308d3",
+      "config": "5c001757f64803a8d04e816b5ac24bbcb58ac6591712795b3c12719b9707c943",
+      "checkpoint": "478aebb50d6363db739be496122b9d1c0cb8cb3ce2595dc60941d41d3bb2d41e"
+    },
+    "cwd_sha256": "1bb907f9f99d666148a08e9ab7a65c435a81f9fe80ec67ed41d745fa19a168ce",
+    "observed_source": {
+      "commit": "10fed7e83b7c219f5c94af41de441cf2ad24c608",
+      "tree": "4c0b05f32e68018aaaca3229e6468b0f48402c8b",
+      "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "binary_source_binding": "UNVERIFIED"
+    },
+    "declared_context_limit": 262144
+  }
+}
