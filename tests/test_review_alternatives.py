@@ -135,3 +135,49 @@ def test_grounding_cannot_borrow_english_or_omit_a_candidate(mutation):
         assessments["a1"]["anchor_kind"] = "absence"
     with pytest.raises(ValueError):
         alternatives.reduce_assessment(value, response)
+
+
+def test_mixed_set_and_binary_physical_schema_preserves_separate_authorities():
+    import json
+    from nvidia_transcribe.review_execution import comparison_messages, keyed_decisions, comparison_ownership
+    from nvidia_transcribe.physical_authority import unavailable_contrast
+    from nvidia_transcribe.semantic_context import text_digest
+    targets,initial,supplement,kwargs=set_fixture()
+    value=alternatives.build(targets,initial,supplement,**kwargs)
+    members=value["owner_ids"]
+    owner="passage:"+text_digest(json.dumps(members))
+    rows=[{**row,"proposed_translation":supplement[row["utterance_id"]]["corrected_text"]} for row in targets]
+    binary={"utterance_id":"u3","source_text":"source-3","speaker":"S1","start":4,"end":5,
+            "machine_translation":"A long imperative.","proposed_translation":"Go."}
+    payload={"comparisons":[{"utterance_id":"u3"}],
+             "passage_checks":[{"utterance_id":owner,"target_ids":members}],
+             "complete_target_passage":[*rows,binary],"caption_interpretations":[],
+             "supplementary_observations":[]}
+    messages=[{"role":"system","content":"Assess."},{"role":"user","content":json.dumps(payload)}]
+    wire,aliases,schema=comparison_messages(messages,[owner,"u3"],accessibility=True,
+        measurements={"u3":unavailable_contrast("e"*64,[binary])},
+        alternative_sets={owner:value})
+    actual=json.loads(wire[-1]["content"])
+    assert comparison_ownership(actual,schema)[0]==aliases
+    a,b=list(aliases)
+    assert "alternative_set" in actual["ordered_passage"][0]
+    assert "physical_contrast" not in actual["ordered_passage"][0]
+    assert "physical_contrast" in actual["ordered_passage"][1]
+    assert "allocation_adequacy" not in schema["properties"]["decisions"]["properties"][a]["properties"]
+    assert "allocation_adequacy" in schema["properties"]["decisions"]["properties"][b]["properties"]
+    response={"decisions":{
+        a:{"findings":[verdict(value,("deficient","supported","deficient"))],"reason":"First proposal better."},
+        b:{"reason":"Source supports command.", "findings":[{"dimension":"meaning","criterion":"command",
+            "source_basis":"Source command","materiality":"consequential","original":"deficient","proposal":"supported"}],
+           "allocation_adequacy":{"original":{"status":"deficient","basis":"Missing command."},
+                                  "proposal":{"status":"supported","basis":"Complete command."}}}}}
+    reply={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(response)}}]}
+    selected=keyed_decisions(reply,aliases,schema=schema,payload=actual)
+    assert selected[owner]["alternative_selection"]["selected_alternative_id"]=="a1"
+    assert selected["u3"]["choice"]=="proposal"
+    assert selected["u3"]["selection_authority"]=="independent_meaning"
+    assert selected["u3"]["physical_assessment"]["protected_gain"] is False
+    corrupt=deepcopy(actual)
+    corrupt["ordered_passage"][0].pop("alternative_set")
+    with pytest.raises(ValueError):
+        comparison_ownership(corrupt,schema)

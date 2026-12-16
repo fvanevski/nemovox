@@ -3155,3 +3155,73 @@ def test_issue101_connected_initial_with_unchanged_latest_and_selected_member(tm
         {"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))
     assert proof["decision_count"]==1 and proof["decisions"][0]["atomic"]
     assert [r["selected"] for r in proof["decisions"][0]["allocation"]]==["Take","the cup."]
+
+
+@pytest.mark.parametrize("choice,expected", [("initial","She told him."),
+                                            ("proposal","They told him.")])
+def test_issue101_candidate_caption_authority_and_actual_dual_format_delivery(tmp_path,choice,expected):
+    from pathlib import Path
+    from nvidia_transcribe import review_projection, pressure_delivery
+    from nvidia_transcribe.subtitles import render_subtitles, SubtitleConfig
+    rows=[row(0,"她告诉他。","He told her.",start=1,end=3)]
+    uid=rows[0]["id"]
+
+    class CaptionProvider(Provider):
+        def collect(self,uid,request):
+            self.requests.append((uid,request))
+            body={"frames":[{"id":"frame-1","sha256":"a"*64}],
+                  "observations":[{"description":"Dialogue caption is visible."}],
+                  "visible_text":[{"caption_id":"cap-test","literal_text":"他们告诉他。",
+                      "text_kind":"dialogue_caption","source_language_match":True,
+                      "frame_ids":["frame-1"],"related_occurrence_ids":[uid],
+                      "independently_confirmed":False}],"focus":"text"}
+            return {"target_id":uid,"request":request,"provider":self.identity,
+                "status":"observed","kind":"visual",**body,"observation_sha256":digest(body)}
+
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            return {"corrected_text":"They told him.","caption_evidence_ids":["cap-test"]}
+        return {"corrected_text":"She told him.","evidence_request":{
+            "kind":"visual","reference_id":uid,"question":"What dialogue text is visible?",
+            "reason":"Contextual referent","focus":"text"}}
+
+    cp=tmp_path/"review.json"
+    provider=CaptionProvider()
+    out,report=run(rows,Model(propose,lambda p,k:decisions(p,choice)),evidence_provider=provider,checkpoint_path=cp)
+    assert report["status"]=="completed" and report["api_calls"]==3
+    assert out[0]["translated_text"]==expected
+    assert out[0]["source_text"]==rows[0]["source_text"]
+    assert out[0]["machine_translated_text"]==rows[0]["machine_translated_text"]
+    if choice=="initial":
+        assert "translation_review_caption_interpretation" not in out[0]
+    else:
+        assert out[0]["translation_review_caption_interpretation"]["status"]=="selected_interpretation"
+    assert out[0]["translation_review_evidence"]["visible_text"][0]["caption_id"]=="cap-test"
+    contract={"source_language":"zh","target_language":"en","source":{"duration_s":5},
+              "utterances":out,"translation_review":report}
+    proof=review_projection.replay_comparisons(contract,json.loads(cp.read_text()))
+    assert proof["decisions"][0]["allocation"][0]["selected"]==expected
+    preimage=json.dumps(contract,sort_keys=True,ensure_ascii=False)
+    snapshots=[]
+    for destination in (tmp_path/"ordinary",tmp_path/"offline"):
+        rendered=render_subtitles(contract,output_dir=destination,episode_stem="witness",
+            config=SubtitleConfig(ass_layout="standard"),formats=("srt","ass"))
+        files={fmt:Path(path).read_bytes() for fmt,path in rendered["outputs"].items()}
+        assert all(expected.encode() in data for data in files.values())
+        assert all((("They told him." if choice=="initial" else "She told him.").encode()
+                    not in data) for data in files.values())
+        snapshot=pressure_delivery.physical_snapshot(contract,
+            {**rendered,"files":rendered["outputs"],"subtitles":rendered["stats"]},files)
+        assert all(len(snapshot[fmt]["events"])==1 and snapshot[fmt]["events"][0]["ids"]==[uid]
+                   for fmt in ("srt","ass"))
+        snapshots.append(files)
+    assert snapshots[0]==snapshots[1]
+    assert json.dumps(contract,sort_keys=True,ensure_ascii=False)==preimage
+    bad=deepcopy(contract)
+    if choice=="initial":
+        bad["utterances"][0]["translation_review_caption_interpretation"]={
+            "observations":out[0]["translation_review_evidence"]["visible_text"],"status":"selected_interpretation"}
+    else:
+        bad["utterances"][0].pop("translation_review_caption_interpretation")
+    with pytest.raises(ValueError,match="caption interpretation|caption selection"):
+        review_projection.replay_comparisons(bad,json.loads(cp.read_text()))

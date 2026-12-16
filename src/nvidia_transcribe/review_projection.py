@@ -269,6 +269,17 @@ def replay_comparisons(contract, checkpoint):
                         raise ValueError("Final alternative caption selection mismatch")
                 elif actual_caption is not None:
                     raise ValueError("Unexpected selected alternative caption interpretation")
+                # A final discourse receipt must be supported by the chosen
+                # allocation, never a superseded proposal. Guarded abstention
+                # may omit terms, but may not claim another candidate's terms.
+                final_terms=actual.get("translation_review_discourse_terms")
+                if final_terms is not None:
+                    from nvidia_transcribe.translation_review import _entry
+                    from nvidia_transcribe.recording_context import supported_terms
+                    source_entries={connected_units.uid(r):_entry(r,i) for i,r in enumerate(rows)}
+                    if (final_status not in ("corrected","unchanged") or
+                            final_terms!=supported_terms(item,source_entries[mid],source_entries)):
+                        raise ValueError("Final alternative discourse selection mismatch")
             if len(members) > 1 and (changed or multi):
                 passage = item.get("passage_review")
                 if (not isinstance(passage, dict) or passage.get("target_ids") != members
