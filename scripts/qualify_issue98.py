@@ -22,7 +22,7 @@ from nvidia_transcribe import adaptive_semantics as adaptive, connected_units
 from nvidia_transcribe import evidence_proportionality as ep
 from nvidia_transcribe.allocation_physics import physical_context_for
 from nvidia_transcribe.model_resources import load_model_resources
-from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes, QUALITY_RETRY_TOKENS
+from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.refinement import load_glossary
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
@@ -88,6 +88,7 @@ def prepare(args):
         require(case["exposure"] in ("exposed", "novel_screened")
                 and case["stratum"] in ("caption_empty", "caption_positive", "scene_or_no_need")
                 and is_sha(case["source_first_key_sha256"])
+                and sha_file(case["source_first_key"]) == case["source_first_key_sha256"]
                 and isinstance(case["screening_basis"], str) and bool(case["screening_basis"]),
                 "Source-first screening and sealed key commitment required")
         key = (case["media_sha256"], tuple(case["target_ids"]))
@@ -99,14 +100,18 @@ def prepare(args):
             "Exposed/novel cohort limit")
     novel = [c for c in cases if c["exposure"] == "novel_screened"]
     require(len({c["media_sha256"] for c in novel}) == len(novel)
+            and len({c["source_family"] for c in novel}) == len(novel)
+            and all(isinstance(c["source_family"], str) and bool(c["source_family"]) for c in novel)
             and not ({c["media_sha256"] for c in novel} &
                      {c["media_sha256"] for c in cases if c["exposure"] == "exposed"}),
             "Novel recording independence")
     root = safe_root(args.output)
+    registry_sha = sha_file(args.registry)
     resource = load_model_resources(args.registry).resolve("translation_review", require_local_paths=True)
     runtime = observe_runtime(resource, root / "runtime-observation.json")
+    require(sha_file(args.registry) == registry_sha, "Registry changed during admission")
     plan = {"schema": SCHEMA, "source_commit": args.commit, "limits": LIMITS,
-            "registry_sha256": sha_file(args.registry), "spec_sha256": args.spec_sha256,
+            "registry_sha256": registry_sha, "spec_sha256": args.spec_sha256,
             "b12_sha256": B12, "runtime": runtime, "cases": cases}
     write_new(root / "plan.json", plan)
     print(json.dumps({"plan_sha256": sha_file(root / "plan.json"), "cases": len(cases)}))
@@ -251,13 +256,16 @@ def realized(case, directory, arm, registry, plan, ledger, control=None):
     resource = registry.resolve("translation_review", require_local_paths=True)
     visual = registry.resolve("visual_inspection", require_local_paths=True) if "visual_inspection" in registry.roles else resource
     acoustic = registry.resolve("asr", require_local_paths=True)
-    cfg = TranslationReviewConfig(profile="balanced", max_tokens=QUALITY_RETRY_TOKENS,
+    cfg = TranslationReviewConfig(profile="balanced", max_tokens=8192,
                                   batch_size=12, max_evidence_requests_per_batch=3)
     targets = set(case["target_ids"])
     rc = SubtitleConfig(**render_config)
-    budgets = adaptive.pressure_budgets(c, rows, rc, obs)
-    budgets = {uid: b for uid, b in budgets.items() if uid in targets}
-    physical = physical_context_for(c, rows, rc, obs)
+    budgets = {}
+    physical = None
+    if adaptive.pressure_allowed(cfg, rc, ("ass", "srt")):
+        budgets = adaptive.pressure_budgets(c, rows, rc, obs)
+        budgets = {uid: b for uid, b in budgets.items() if uid in targets}
+        physical = physical_context_for(c, rows, rc, obs)
     checkpoint = directory / "review.json"
     life = ModelLifecycle()
     bounded = provider = None
