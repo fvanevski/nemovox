@@ -3201,6 +3201,16 @@ def test_issue101_candidate_caption_authority_and_actual_dual_format_delivery(tm
               "utterances":out,"translation_review":report}
     proof=review_projection.replay_comparisons(contract,json.loads(cp.read_text()))
     assert proof["decisions"][0]["allocation"][0]["selected"]==expected
+    from nvidia_transcribe.translation_review import _entry,validate_comparison_sets
+    checkpoint=json.loads(cp.read_text())
+    record,=[v["record"] for v in checkpoint["records"].values()]
+    request=record["requests"][out[0]["translation_review_comparison_request_sha256"]]
+    wire=json.loads(request["messages"][-1]["content"])
+    value=wire["ordered_passage"][0]["alternative_set"]
+    wire["caption_interpretations"][0]["literal_captions"][0]["literal_text"]="Invented literal."
+    with pytest.raises(ValueError,match="caption_interpretations mismatch"):
+        validate_comparison_sets(wire,request["schema"],{uid:value},record["entries"],
+            source_entries={uid:_entry(out[0],0)})
     preimage=json.dumps(contract,sort_keys=True,ensure_ascii=False)
     snapshots=[]
     for destination in (tmp_path/"ordinary",tmp_path/"offline"):
@@ -3225,3 +3235,41 @@ def test_issue101_candidate_caption_authority_and_actual_dual_format_delivery(tm
         bad["utterances"][0].pop("translation_review_caption_interpretation")
     with pytest.raises(ValueError,match="caption interpretation|caption selection"):
         review_projection.replay_comparisons(bad,json.loads(cp.read_text()))
+
+
+def test_issue101_only_bound_discourse_support_enters_alternative_wire(tmp_path):
+    from nvidia_transcribe import review_projection
+    rows=[row(0,"明皇来了。","Bright Emperor came."),row(1,"明皇走了。","Emperor left.")]
+    a,b=[r["id"] for r in rows]
+    valid=structured_term("明皇","Ming Emperor",b)
+    invalid=structured_term("明皇","Missing phrase",b)
+    invalid_latest=structured_term("明皇","ruler","not-an-occurrence")
+    def propose(t,p):
+        if t["utterance_id"]==b:
+            return {"corrected_text":"Emperor left."}
+        if "supplementary_observations" in p:
+            return {"corrected_text":"The ruler arrived.","discourse_terms":[invalid_latest]}
+        return {"corrected_text":"Ming Emperor arrived.","discourse_terms":[valid,invalid],
+            "evidence_request":evidence_request(a)}
+    def compare(p,k):
+        block,=owned_blocks(p)
+        alternatives=block["alternative_set"]["alternatives"]
+        assert alternatives[1]["support"]==[{"id":a,"discourse_terms":[valid],"caption_evidence_ids":[]}]
+        assert alternatives[2]["support"]==[]
+        assert p["candidate_discourse_terms"]==[{"id":a,"terms":[]}]
+        return decisions(p,"initial")
+    cp=tmp_path/"review.json"
+    out,report=run(rows,Model(propose,compare),evidence_provider=Provider(),checkpoint_path=cp)
+    assert report["status"]=="completed" and report["api_calls"]==3
+    assert out[0]["translated_text"]=="Ming Emperor arrived."
+    assert report["discourse_assessments"][0]["nominated"]==[valid,invalid]
+    term,=out[0]["translation_review_discourse_terms"]
+    assert term["english"]=="Ming Emperor"
+    contract={"source_language":"zh","utterances":out,"translation_review":report}
+    checkpoint=json.loads(cp.read_text())
+    proof=review_projection.replay_comparisons(contract,checkpoint)
+    assert proof["decision_count"]==1
+    corrupted=deepcopy(contract)
+    corrupted["utterances"][0]["translation_review_discourse_terms"][0]["english"]="Other person"
+    with pytest.raises(ValueError,match="alternative discourse selection mismatch"):
+        review_projection.replay_comparisons(corrupted,checkpoint)

@@ -72,6 +72,7 @@ def replay_comparisons(contract, checkpoint):
     bound = defaultdict(list)
     checked_automatic = set()
     checked_sets = {}
+    source_entries = None
     for batch_key, wrapped in records.items():
         record = wrapped["record"]
         if digest(record) != wrapped["sha256"] or record["base_sha256"] != batch_key:
@@ -102,10 +103,12 @@ def replay_comparisons(contract, checkpoint):
                             raise ValueError("Unsupported final alternative policy")
                         from nvidia_transcribe.translation_review import (
                             _entry,_passage_groups,_visual_nomination_allowed,comparison_alternative_sets)
-                        targets=[_entry(r,i) for i,r in enumerate(rows) if connected_units.uid(r) in record["entries"]]
+                        if source_entries is None:
+                            source_entries={connected_units.uid(r):_entry(r,i) for i,r in enumerate(rows)}
+                        targets=[source_entries[uid] for uid in by_id if uid in record["entries"]]
                         groups=[[targets[i]["utterance_id"] for i in group] for group in _passage_groups(targets)]
                         sets=comparison_alternative_sets(record,targets,record["entries"],groups,
-                            reference_ids=frozenset(by_id),
+                            source_entries=source_entries,reference_ids=frozenset(by_id),
                             allow_visual=_visual_nomination_allowed(record["snapshot"]["caption_context"]),
                             preferred=semantic.get("staged_selection",False))
                         for value in sets.values():
@@ -176,7 +179,7 @@ def replay_comparisons(contract, checkpoint):
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
         from nvidia_transcribe.translation_review import validate_comparison_sets
         sets=checked_sets.get(batch_key,{})
-        validate_comparison_sets(payload,request["schema"],sets,record["entries"])
+        validate_comparison_sets(payload,request["schema"],sets,record["entries"],source_entries=source_entries)
         validate_physical_binding(payload,report.get("physical_context_sha256"),schema=request["schema"],
             require_typed=report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7")
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
@@ -274,9 +277,7 @@ def replay_comparisons(contract, checkpoint):
                 # may omit terms, but may not claim another candidate's terms.
                 final_terms=actual.get("translation_review_discourse_terms")
                 if final_terms is not None:
-                    from nvidia_transcribe.translation_review import _entry
                     from nvidia_transcribe.recording_context import supported_terms
-                    source_entries={connected_units.uid(r):_entry(r,i) for i,r in enumerate(rows)}
                     if (final_status not in ("corrected","unchanged") or
                             final_terms!=supported_terms(item,source_entries[mid],source_entries)):
                         raise ValueError("Final alternative discourse selection mismatch")
