@@ -1433,3 +1433,70 @@ def test_issue99_actual_child_import_mismatch(tmp_path, monkeypatch):
         assert not lock.exists()
     finally:
         runner.executor.shutdown(wait=True)
+
+
+@pytest.mark.parametrize("route,expected", [
+    ("audio", ["process-media", "generate-subtitles"]),
+    ("supplement", ["process-media", "generate-subtitles"]),
+    ("subtitle", ["generate-subtitles"]),
+])
+def test_embedded_route_studio_child_selection(client, monkeypatch, route, expected):
+    """Real API request/runner; only child execution and probe boundary are stubbed."""
+    c, media, _, settings = client
+    source = {"kind": "path", "value": str(media / "sample.webm")}
+    tracks = [{"index": 4, "codec": "subrip", "language": "zh", "title": "Chinese"}]
+    monkeypatch.setattr("nvidia_transcribe.studio_api.embedded_source.inspect_tracks", lambda path: tracks)
+    inspect = c.post("/api/media/inspect", json=source)
+    assert inspect.status_code == 200
+    assert inspect.json()["subtitle_streams"] == tracks
+    options = {"source_language": "zh", "source_route": route}
+    if route != "audio":
+        options["subtitle_stream"] = 4
+    response = c.post("/api/jobs", json={"source": source, "task": "subtitles", "options": options})
+    assert response.status_code == 202, response.text
+    job = response.json()
+    calls = []
+    def command(job_id, args, stage, progress):
+        assert job_id == job["id"]
+        calls.append(args)
+    runner = c.app.state.runner
+    monkeypatch.setattr(runner, "_command", command)
+    runner._run(job["id"])
+    assert c.get("/api/jobs/" + job["id"]).json()["state"] == "complete"
+    assert [args[0] for args in calls] == expected
+    args = calls[-1]
+    assert args[1] == source["value"]
+    if route == "subtitle":
+        assert "--recording-contract" not in args
+        assert not (settings.job_root / job["id"] / "asr").exists()
+    else:
+        assert args[args.index("--recording-contract") + 1] == str(settings.job_root / job["id"] / "asr" / "recording.contract.json")
+    if route == "audio":
+        assert "--source-route" not in args and "--subtitle-stream" not in args
+    else:
+        assert args[args.index("--source-route") + 1] == route
+        assert args[args.index("--subtitle-stream") + 1] == "4"
+        assert args[args.index("--audio-stream") + 1] == "0"
+
+
+@pytest.mark.parametrize("route,stream,review,task", [
+    ("audio", 4, "balanced", "subtitles"),
+    ("subtitle", None, "balanced", "subtitles"),
+    ("subtitle", 0, "balanced", "subtitles"),
+    ("subtitle", 5, "balanced", "subtitles"),
+    ("subtitle", 4, "balanced", "transcription"),
+    ("supplement", 4, "off", "subtitles"),
+])
+def test_embedded_route_studio_rejected_before_job_allocation(client, monkeypatch, route, stream, review, task):
+    c, media, _, settings = client
+    tracks = [{"index": 4, "codec": "subrip", "language": "zh", "title": "Chinese"},
+              {"index": 5, "codec": "subrip", "language": "en", "title": "English"}]
+    monkeypatch.setattr("nvidia_transcribe.studio_api.embedded_source.inspect_tracks", lambda path: tracks)
+    before = set(settings.job_root.iterdir())
+    response = c.post("/api/jobs", json={
+        "source": {"kind": "path", "value": str(media / "sample.webm")}, "task": task,
+        "options": {"source_language": "zh", "source_route": route,
+                    "subtitle_stream": stream, "translation_review": review},
+    })
+    assert response.status_code == 422, response.text
+    assert set(settings.job_root.iterdir()) == before

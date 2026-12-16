@@ -89,8 +89,13 @@ def run(inputs, out):
         if not entry.get("media"):
             result["status"] = "media_unavailable"
             continue
-        p = Path(entry["media"]).resolve(strict=True)
-        if sha(p) != permitted[fid]:
+        try:
+            p = Path(entry["media"]).resolve(strict=True)
+            actual_sha = sha(p)
+        except OSError:
+            result["status"] = "media_unavailable"
+            continue
+        if actual_sha != permitted[fid]:
             result["status"] = "media_identity_mismatch"
             continue
         result["status"] = "observed"
@@ -209,8 +214,13 @@ def run(inputs, out):
         if not entry.get("media"):
             rec["status"] = "media_unavailable"
             continue
-        p = Path(entry["media"]).resolve(strict=True)
-        if sha(p) != control["media_sha256"]:
+        try:
+            p = Path(entry["media"]).resolve(strict=True)
+            actual_sha = sha(p)
+        except OSError:
+            rec["status"] = "media_unavailable"
+            continue
+        if actual_sha != control["media_sha256"]:
             rec["status"] = "media_identity_mismatch"
             continue
         for kind in ("supplement", "subtitle"):
