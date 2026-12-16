@@ -20,7 +20,8 @@ from unittest.mock import patch
 from nvidia_transcribe import connected_units, specialist_translation
 from nvidia_transcribe.media import probe_media
 from nvidia_transcribe.model_resources import load_model_resources
-from nvidia_transcribe.moss_recording import process_moss_media, validate_moss_contract, _token_budget
+from nvidia_transcribe.moss_recording import (ADAPTER as MOSS_ADAPTER, process_moss_media,
+    validate_moss_contract, _token_budget)
 from nvidia_transcribe.presentation import observe_media, admit_observations
 from nvidia_transcribe.refinement import load_glossary, preserve_source_utterances
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle
@@ -181,8 +182,7 @@ def resources(registry):
 
 
 def resource_bindings(r):
-    require(r["asr"].adapter=="moss_native_worker" or
-            r["asr"].adapter==MOSS_ADAPTER,"Unexpected ASR adapter")
+    require(r["asr"].adapter==MOSS_ADAPTER,"Unexpected ASR adapter")
     require(r["primary_translation"].adapter=="hy_mt3_worker" and
             r["fallback_translation"].adapter=="plamo_worker","Unexpected MT adapters")
     return {k:{"fingerprint":v.fingerprint(),"worker_sha256":sha_file(v.worker_python),
@@ -190,7 +190,9 @@ def resource_bindings(r):
             for k,v in r.items()}
 
 
-from nvidia_transcribe.moss_recording import ADAPTER as MOSS_ADAPTER
+def require_batch_sequence(resource, resources, count):
+    require(count in (0,1) and resource is resources["primary_translation" if count==0 else "fallback_translation"],
+            "Unexpected specialist batch sequence")
 
 
 def prepare_one(item,mapping,media,lineage,directory,r,guard,budget):
@@ -222,9 +224,8 @@ def prepare_one(item,mapping,media,lineage,directory,r,guard,budget):
     receipts=[]
     def bounded(resource,items,lifecycle):
         guard()
+        require_batch_sequence(resource,r,len(receipts))
         budget.mt_admit(len(items))
-        require(len(receipts)<2 and resource is r["primary_translation" if not receipts else "fallback_translation"],
-                "Unexpected specialist batch sequence")
         prefix=directory/f"mt-{len(receipts)+1}"
         write_new(prefix.with_suffix(".intent.json"),{"adapter":resource.adapter,
             "row_count":len(items),"items_sha256":trial.digest(items),"budget":budget.report()})

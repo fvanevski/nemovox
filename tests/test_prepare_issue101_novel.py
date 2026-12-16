@@ -25,3 +25,14 @@ def test_source_preparation_elapsed_guard_precedes_dispatch():
     with pytest.raises(ValueError):
         ledger.mt_admit(1)
     assert ledger.asr==ledger.mt==0
+
+
+def test_specialist_sequence_admits_primary_then_only_canonical_fallback():
+    primary=object()
+    fallback=object()
+    resources={"primary_translation":primary,"fallback_translation":fallback}
+    p.require_batch_sequence(primary,resources,0)
+    p.require_batch_sequence(fallback,resources,1)
+    for resource,count in ((fallback,0),(primary,1),(fallback,2),(object(),1)):
+        with pytest.raises(ValueError):
+            p.require_batch_sequence(resource,resources,count)
