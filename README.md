@@ -254,3 +254,7 @@ rendering keeps selected English but does not renew physical qualification.
 See [the integration ledger](docs/ISSUE_97_INTEGRATION.md) for scoped evidence,
 bypasses, costs and unresolved semantic/generalization limitations. This is a
 qualified mechanism candidate, not a claim of universal or deployed superiority.
+
+### Execution attribution
+
+Ordinary CLI and Studio output records compact execution provenance alongside existing semantic receipts. See [job-bound execution provenance](docs/gui/EXECUTION_PROVENANCE.md) for attribution scope, continuation, privacy and historical limitations.

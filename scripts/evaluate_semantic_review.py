@@ -17,6 +17,7 @@ import subprocess
 import sys
 
 from nvidia_transcribe import connected_units
+from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe import translation_review
 from nvidia_transcribe.media import compute_file_sha256
 from nvidia_transcribe.model_resources import load_model_resources
@@ -344,6 +345,11 @@ def audit_public(args):
         raise ValueError("Explicit occurrence IDs or a hashed contract required")
     audit = request_audit(args.checkpoint, set(ids))
     audit["binding"] = binding
+    audit["execution_provenance"] = {
+        "checkpoint": provenance.input_reference(args.checkpoint, "review_checkpoint",
+            expected_sha=binding["checkpoint_sha256"]),
+        **({"selected": provenance.input_reference(args.contract, "selected",
+            expected_sha=binding["contract_sha256"])} if args.contract else {})}
     write(args.output, audit)
     return 0
 
@@ -365,6 +371,11 @@ def replay_comparisons_public(args):
     result = replay_comparisons(contract, checkpoint)
     result["binding"] = {"contract_sha256": args.contract_sha256,
                          "checkpoint_sha256": args.checkpoint_sha256}
+    result["execution_provenance"] = {
+        "checkpoint": provenance.input_reference(args.checkpoint, "review_checkpoint",
+            expected_sha=args.checkpoint_sha256),
+        "selected": provenance.input_reference(args.contract, "selected",
+            expected_sha=args.contract_sha256)}
     output = Path(args.output)
     encoded = json.dumps(result, ensure_ascii=False, indent=2).encode("utf-8")
     # Exclusive creation prevents overwriting prior evidence and follows no

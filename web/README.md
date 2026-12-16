@@ -119,3 +119,5 @@ explicit materiality, typed adequacy, comparison authority and final selected
 text. Same-context measured exports verify the retained geometry receipt;
 changed-context offline rerender preserves selected English but is not a
 new physical qualification. See [the integration ledger](../docs/ISSUE_97_INTEGRATION.md).
+
+Terminal jobs expose a read-only, privacy-screened execution attribution projection at `GET /api/jobs/{job_id}/provenance`. See [job-bound execution provenance](../docs/gui/EXECUTION_PROVENANCE.md).

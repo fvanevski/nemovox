@@ -13,6 +13,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from nvidia_transcribe.adaptive_admission import requested
 from nvidia_transcribe import adaptive_semantics as adaptive
+from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe.model_resources import ModelResource
 from nvidia_transcribe.moss_recording import is_moss_contract, process_moss_media, validate_moss_contract
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
@@ -269,7 +270,8 @@ def generate_subtitles(
         rc_input = Path(recording_contract_path)
         if not rc_input.is_file():
             raise FileNotFoundError(f"Recording contract not found: {rc_input}")
-        retained_contract = json.loads(rc_input.read_text(encoding="utf-8"))
+        retained_input_bytes = rc_input.read_bytes()
+        retained_contract = json.loads(retained_input_bytes.decode("utf-8"))
         if not isinstance(retained_contract, dict) or not isinstance(retained_contract.get("utterances"), list):
             raise ValueError("Recording contract must contain utterances")
     native_source = not cfg.re_render_only and (
@@ -349,6 +351,11 @@ def generate_subtitles(
     presentation_observations = None
     presentation_loaded = False
 
+    def bind_presentation(operation, prior=()):
+        scope = provenance.Scope(out_dir, "source", generate_subtitles, observe_media,
+                                 merge_frame_observations)
+        scope.bind(observations_path, "presentation", operation, inputs=prior)
+
     def load_presentation(source, *, acquire):
         nonlocal presentation_observations, presentation_loaded
         if presentation_loaded:
@@ -368,6 +375,7 @@ def generate_subtitles(
                 and source.get("fingerprint_sha256")):
             presentation_observations=observe_media(media_path,source)
             _atomic_write(observations_path,json.dumps(presentation_observations,ensure_ascii=False,indent=2))
+            bind_presentation("generated")
         return presentation_observations
 
     refined_path = out_dir / "refined.contract.json"
@@ -379,6 +387,8 @@ def generate_subtitles(
         for skipped in ("source_quality", "translation", "review"):
             _event(skipped, "skipped", "Offline re-render uses retained contract")
         retained_contract_bytes = translated_path.read_bytes()
+        selected_ref = provenance.input_reference(translated_path, "selected",
+            expected_sha=hashlib.sha256(retained_contract_bytes).hexdigest())
         translated_contract = json.loads(retained_contract_bytes)
         validate_interpretation(translated_contract)
         from nvidia_transcribe.specialist_translation import validate_translated_rows
@@ -420,6 +430,8 @@ def generate_subtitles(
                 raise FileNotFoundError(f"Recording contract not found: {rc_path}")
             _log(f"Stage 1/4: Loading existing recording contract {rc_path}")
             contract = retained_contract
+            source_refs = provenance.recording_input_references(out_dir, rc_path,
+                hashlib.sha256(retained_input_bytes).hexdigest())
             # Retained recordings preserve their actual dialogue IDs.
             default_stem = Path(str((contract.get("source") or {}).get("path") or rc_path)).stem
         else:
@@ -429,14 +441,18 @@ def generate_subtitles(
             if not m_path.is_file():
                 raise FileNotFoundError(f"Media file not found: {m_path}")
             _event("asr", "running", "Recognizing recording-level dialogue events")
-            asr_res = process_moss_media(m_path, output_dir=out_dir / "asr", resource=asr_resource,
+            asr_res = provenance.recording_call(process_moss_media, m_path, output_dir=out_dir / "asr", resource=asr_resource,
                 lifecycle=lifecycle, source_language=cfg.source_language,
                 audio_stream_index=cfg.audio_stream_index, resume=cfg.resume)
             _event("asr", "complete")
             contract = asr_res["contract"]
+            source_refs = [provenance.input_reference(out_dir / "asr" / "recording.contract.json", "recording")]
             default_stem = m_path.stem
 
         if native_source and cfg.source_quality != "off":
+            source_scope = provenance.Scope(out_dir, "source", generate_subtitles, recover_source,
+                assess_recording_activity, assess_native_dialogue,
+                effective_config_sha256=provenance.effective_digest(cfg, lifecycle_resources))
             _event("source_quality", "running", "Assessing observed dialogue coverage")
             if source_recovery_enabled:
                 # An interrupted recovery cannot leave a stale successful render receipt.
@@ -454,6 +470,10 @@ def generate_subtitles(
             contract = {**contract, "source_quality": report}
             _atomic_write(out_dir / "source-quality.json", json.dumps(report, ensure_ascii=False, indent=2))
             _atomic_write(out_dir / "canonical-source.contract.json", json.dumps(contract, ensure_ascii=False, indent=2))
+            source_scope.bind(out_dir / "source-quality.json", "source_quality", "projection", inputs=source_refs)
+            source_scope.bind(out_dir / "canonical-source.contract.json", "canonical_source", "projection",
+                inputs=source_refs + [source_scope.retain(out_dir / "source-quality.json", "source_quality")])
+            source_refs = [source_scope.retain(out_dir / "canonical-source.contract.json", "canonical_source")]
             _event("source_quality", "complete", report["scope"] +
                    f"; {report.get('applied_corrections', 0)} admitted source decisions")
         else:
@@ -486,6 +506,9 @@ def generate_subtitles(
             "refinement": ref_summary,
         }
         _atomic_write(refined_path, json.dumps(refined_contract, ensure_ascii=False, indent=2))
+        source_scope = provenance.Scope(out_dir, "source", generate_subtitles, preserve_source_utterances)
+        source_scope.bind(refined_path, "refined", "projection", inputs=source_refs)
+        selection_refs = [source_scope.retain(refined_path, "refined")]
 
         # Stage 3: Dedicated machine translation of unchanged ASR by default
         _event("translation", "running")
@@ -500,16 +523,23 @@ def generate_subtitles(
             native_source and cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS
             and cfg.translation_review.profile != "off"
             and cfg.translation_review.wire_protocol == "ninfer_messages"))
-        translated_utts, trans_summary = translate_utterances(
-            translation_input,
-            source_language=src_lang,
-            config=primary_config,
-            glossary=gl,
-            lifecycle=lifecycle,
-            **({"specialist_resources":lifecycle_resources} if cfg.translation.backend=="specialist" else {}),
-            checkpoint_path=out_dir / "translation.checkpoint.json",
-            resume=cfg.resume_translation,
-        )
+        from nvidia_transcribe.specialist_translation import translate_specialist
+        mt_observer = (provenance.observe_checkpoint(out_dir / "translation.checkpoint.json",
+            "translation", "mt_checkpoint", translate_utterances, translate_specialist,
+            resume=cfg.resume_translation, config_sha=provenance.effective_digest(primary_config, lifecycle_resources))
+            if primary_config.backend == "specialist" and not is_english_source_to_english(src_lang, cfg.target_language)
+            else nullcontext())
+        with mt_observer:
+            translated_utts, trans_summary = translate_utterances(
+                translation_input,
+                source_language=src_lang,
+                config=primary_config,
+                glossary=gl,
+                lifecycle=lifecycle,
+                **({"specialist_resources":lifecycle_resources} if cfg.translation.backend=="specialist" else {}),
+                checkpoint_path=out_dir / "translation.checkpoint.json",
+                resume=cfg.resume_translation,
+            )
         # Report the actual specialist or source-preserving result.
         translation_errors = trans_summary.get("errors") or []
         translation_skipped = (
@@ -517,6 +547,8 @@ def generate_subtitles(
             (cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS and
              is_english_source_to_english(src_lang, cfg.target_language))
         )
+        if not translation_skipped:
+            selection_refs.append(provenance.input_reference(out_dir / "translation.checkpoint.json", "mt_checkpoint"))
         _event("translation",
                "skipped" if translation_skipped else
                "failed" if translation_errors else "complete",
@@ -580,18 +612,28 @@ def generate_subtitles(
                         acoustic_resource=asr_resource, review_client=stage_client,
                         max_frames=cfg.visual_max_frames, visual_thinking_budget=cfg.visual_thinking_budget,
                         presentation_observations=load_presentation(contract.get("source") or {},acquire=True))
-                translated_utts, review_summary = review_translated_utterances(
-                    translated_utts, source_language=src_lang, config=cfg.translation_review,
-                    glossary=gl, text_client=stage_client,
-                    checkpoint_path=out_dir / "translation-review.checkpoint.json",
+                from nvidia_transcribe.review_execution import ReviewProgress
+                review_observer = (provenance.observe_checkpoint(out_dir / "translation-review.checkpoint.json",
+                    "review", "review_checkpoint", review_translated_utterances, ReviewProgress.save,
                     resume=cfg.resume_translation_review,
-                    **({"adaptive_semantics":True} if auto_semantics else {}),
-                    **({"physical_display_budgets":pressure_budgets} if pressure_budgets is not None else {}),
-                    **({"physical_context":physical_context} if physical_context is not None else {}),
-                    **({"recording_media_sha256": contract["source"]["content_sha256"]}
-                       if cfg.translation_review.semantic_processing.narrative_context != "off" else {}),
-                    **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
-                )
+                    config_sha=provenance.effective_digest(cfg.translation_review, lifecycle_resources))
+                    if cfg.translation_review.profile != "off" else nullcontext())
+                with review_observer:
+                    translated_utts, review_summary = review_translated_utterances(
+                        translated_utts, source_language=src_lang, config=cfg.translation_review,
+                        glossary=gl, text_client=stage_client,
+                        checkpoint_path=out_dir / "translation-review.checkpoint.json",
+                        resume=cfg.resume_translation_review,
+                        **({"adaptive_semantics":True} if auto_semantics else {}),
+                        **({"physical_display_budgets":pressure_budgets} if pressure_budgets is not None else {}),
+                        **({"physical_context":physical_context} if physical_context is not None else {}),
+                        **({"recording_media_sha256": contract["source"]["content_sha256"]}
+                           if cfg.translation_review.semantic_processing.narrative_context != "off" else {}),
+                        **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
+                    )
+            if cfg.translation_review.profile != "off":
+                selection_refs.append(provenance.input_reference(
+                    out_dir / "translation-review.checkpoint.json", "review_checkpoint"))
             if not auto_semantics:
                 review_summary["adaptive_semantics"] = {"policy":adaptive.POLICY,
                     "mode":"off" if cfg.adaptive_semantics=="off" else "inapplicable_or_advanced_override",
@@ -601,8 +643,10 @@ def generate_subtitles(
                     review_summary.get("supplementary_evidence",[]),contract.get("source") or {})
                 admit_observations(merged,contract.get("source") or {})
                 if merged!=presentation_observations:
+                    presentation_prior = provenance.input_reference(observations_path, "presentation")
                     presentation_observations=merged
                     _atomic_write(observations_path,json.dumps(merged,ensure_ascii=False,indent=2))
+                    bind_presentation("projection", [presentation_prior] + selection_refs[-1:])
             if cfg.translation.backend=="specialist":
                 review_summary["owned_selected_stages"]=getattr(lifecycle,"selected_stages",[])[selected_stage_offset:]
             validate_deferred_review(translated_utts,review_summary,trans_summary)
@@ -629,7 +673,11 @@ def generate_subtitles(
             # Invalidate an older successful render receipt before publishing
             # the failed contract, even if the new failure repeats its bytes.
             (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
+        selection_scope = provenance.Scope(out_dir, "selection", generate_subtitles, translate_utterances,
+            review_translated_utterances, effective_config_sha256=provenance.effective_digest(cfg, lifecycle_resources))
         _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
+        selection_scope.bind(translated_path, "selected", "projection", inputs=selection_refs)
+        selected_ref = selection_scope.retain(translated_path, "selected")
         pending_path.unlink(missing_ok=True)
         if review_failed:
             if review_summary.get("resource_blocked_reason"):
@@ -644,6 +692,10 @@ def generate_subtitles(
         _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(native_rows, "raw_source_text", "source_text"))
         _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(translated_utts, "refined_text", "source_text"))
         _atomic_write(out_dir / "final_english_subtitles.txt", _format_utterance_transcript_lines(translated_utts, "translated_text"))
+        for name, kind in (("raw_source_transcript.txt", "raw_source"),
+                           ("refined_source_transcript.txt", "refined_source"),
+                           ("final_english_subtitles.txt", "final_english")):
+            selection_scope.bind(out_dir / name, kind, "projection", inputs=[selected_ref])
 
     # Determine episode stem cleanly
     src_path_meta = (translated_contract.get("source") or {}).get("path")
@@ -669,10 +721,17 @@ def generate_subtitles(
             translated_contract.get("translation") or {},
             allow_viewing_overlay=(translated_contract.get("validation_overlay") or {}).get("status")=="applied")
         validate_contract_reconciliation(translated_contract)
+        overlay_scope = provenance.Scope(out_dir, "selection", generate_subtitles, apply_validation_overlay)
         _atomic_write(translated_path, json.dumps(translated_contract, ensure_ascii=False, indent=2))
+        overlay_scope.bind(translated_path, "selected", "projection", inputs=[selected_ref])
+        selected_ref = overlay_scope.retain(translated_path, "selected")
         _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "raw_source_text", "source_text"))
         _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "refined_text", "source_text"))
         _atomic_write(out_dir / "final_english_subtitles.txt", _format_utterance_transcript_lines(overlaid_utts, "translated_text"))
+        for name, kind in (("raw_source_transcript.txt", "raw_source"),
+                           ("refined_source_transcript.txt", "refined_source"),
+                           ("final_english_subtitles.txt", "final_english")):
+            overlay_scope.bind(out_dir / name, kind, "projection", inputs=[selected_ref])
 
     # Media observations are a separate recording-bound artifact: offline
     # rendering (including salvage) must not rewrite selected English.
@@ -687,6 +746,12 @@ def generate_subtitles(
     # Stage 4: Render English SRT & ASS subtitles
     _event("render", "running")
     _log(f"Stage 4/4: Rendering subtitles ({','.join(cfg.formats)}) -> {ep_stem}.{cfg.target_language}.*")
+    render_scope = provenance.Scope(out_dir, "render", generate_subtitles, render_subtitles,
+        effective_config_sha256=provenance.effective_digest(cfg.subtitles))
+    render_refs = [selected_ref]
+    if presentation_observations is not None:
+        render_refs.append(provenance.input_reference(observations_path, "presentation"))
+    render_operation = "offline_render" if cfg.re_render_only else "generated"
     render_res = render_subtitles(
         translated_contract,
         output_dir=out_dir,
@@ -741,6 +806,8 @@ def generate_subtitles(
         # but never publish a successful job or export empty sidecars.
         metadata["render_status"]="failed_no_renderable_dialogue"
         _atomic_write(out_dir / "subtitles.metadata.json",json.dumps(metadata,ensure_ascii=False,indent=2))
+        render_scope.bind(out_dir / "subtitles.metadata.json", "render_metadata", render_operation,
+                          inputs=render_refs)
         _event("render","failed","Recognized dialogue has no usable subtitle timing")
         raise RuntimeError("Recognized dialogue has no usable subtitle timing; diagnostic artifacts preserved")
     if salvage_review_error:
@@ -776,5 +843,10 @@ def generate_subtitles(
                         for fmt, filename in render_res["outputs"].items()},
         }
     _atomic_write(out_dir / "subtitles.metadata.json", json.dumps(metadata, ensure_ascii=False, indent=2))
+    for fmt, filename in render_res["outputs"].items():
+        render_scope.bind(Path(filename), fmt, render_operation, inputs=render_refs)
+    render_scope.bind(out_dir / "subtitles.metadata.json", "render_metadata", render_operation,
+                      inputs=render_refs + [render_scope.retain(Path(filename), fmt)
+                                           for fmt, filename in render_res["outputs"].items()])
     _event("render", "complete", "Offline salvage; review remains failed" if salvage_review_error else "")
     return metadata

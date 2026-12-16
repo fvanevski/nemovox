@@ -1,0 +1,151 @@
+{
+  "schema": "nemovox.issue99.slice1.criteria.v1",
+  "tested_commit": "9affacb6996e1905b0dbd5f2267a8e8090230293",
+  "tested_tree": "8fb1b4d69b8b3852303ba5be928a166f114cd79b",
+  "overall_host_qualification_status": "PASS",
+  "source_remediation_required": false,
+  "test_summary": {
+    "total_collected": 11,
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0,
+    "wall_time_s": 2.26,
+    "nodes": [
+      "tests/test_execution_provenance.py::test_producing_retained_and_tamper",
+      "tests/test_execution_provenance.py::test_historic_detached_and_job_binding",
+      "tests/test_execution_provenance.py::test_actual_loaded_code_and_repository_movement",
+      "tests/test_execution_provenance.py::test_installed_no_git_metadata",
+      "tests/test_execution_provenance.py::test_checkpoint_observation_noop_and_continuation",
+      "tests/test_execution_provenance.py::test_tamper_privacy_and_capture_cost",
+      "tests/test_execution_provenance.py::test_history_resolves_multiple_continuations_and_detects_old_tamper",
+      "tests/test_execution_provenance.py::test_missing_expected_input_and_nonfinite_cli_options",
+      "tests/test_execution_provenance.py::test_recording_generation_and_reused_original",
+      "tests/test_studio_api.py::test_issue99_actual_child_ordinary_offline_export_attribution",
+      "tests/test_studio_api.py::test_issue99_actual_child_import_mismatch"
+    ]
+  },
+  "measured_costs": {
+    "ISSUE99_COST": {
+      "artifact_bytes": 15,
+      "artifact_count": 1,
+      "bind_wall_s": 0.0041104199990513735,
+      "capture_wall_s": 0.007563637002022006,
+      "manifest_bytes": 1973,
+      "root_marker_bytes": 92,
+      "scope_count": 1
+    },
+    "ISSUE99_JOB_COST": {
+      "cli_process_count": 2,
+      "job_count": 2,
+      "model_lock_created": false,
+      "offline_wall_s": 0.473711001999618,
+      "ordinary_wall_s": 0.540270359000715,
+      "provenance_manifest_bytes": 34630,
+      "provenance_marker_bytes": 488,
+      "selected_bytes": 1071
+    }
+  },
+  "cli_invocation_counts": {
+    "ordinary_and_offline_two_child_test": {
+      "job_count": 2,
+      "ordinary_cli_invocations": 1,
+      "offline_cli_invocations": 1,
+      "total_cli_processes": 2
+    },
+    "actual_child_import_mismatch_test": {
+      "job_count": 1,
+      "offline_cli_invocations": 1,
+      "total_cli_processes": 1
+    }
+  },
+  "model_lock_status": {
+    "env_lock_created": false,
+    "test_lock_created": false
+  },
+  "criteria": {
+    "C1_identity_dirty_absent_git_loaded_mismatch": {
+      "status": "PASS",
+      "regression_nodes": [
+        "tests/test_execution_provenance.py::test_actual_loaded_code_and_repository_movement",
+        "tests/test_execution_provenance.py::test_installed_no_git_metadata",
+        "tests/test_execution_provenance.py::test_missing_expected_input_and_nonfinite_cli_options",
+        "tests/test_studio_api.py::test_issue99_actual_child_import_mismatch"
+      ],
+      "typed_assertions_passed": [
+        "Initial capture reports callable_state=='matched_callable_subset' and repository.package_tree_match is True",
+        "Post-commit source movement reports callable_state=='mismatch', repository_moved is True, selected_source_moved is True, and preserves invocation_id",
+        "Untracked source file reports untracked_source_count==1, package_tree_match is False, and distinct fresh invocation_id",
+        "Installed no-git package reports repository_status=='unavailable', commit is None, non-empty package_sha256, and callable_state=='matched_callable_subset'",
+        "Non-finite CLI option (--target-cps nan) records normalized_request_sha256 is None with non-empty command_sha256",
+        "Actual different-package CLI launch reports artifact state=='verified', matched studio_launch_binding=='verified', mismatched studio_child_source=='mismatch', repository_status=='unavailable', parent_selected.state=='missing', and no lifecycle lock"
+      ]
+    },
+    "C2_actual_ordinary_and_offline_child_invocation_and_joins": {
+      "status": "PASS",
+      "regression_nodes": [
+        "tests/test_studio_api.py::test_issue99_actual_child_ordinary_offline_export_attribution"
+      ],
+      "typed_assertions_passed": [
+        "Two real owner-venv CLI child processes (1 ordinary imported-source + 1 offline rerender) complete via Studio JobRunner",
+        "admission.state=='verified' and launch_state=='verified'",
+        "Ordinary selected and srt artifacts both report state=='verified', studio_launch_binding=='verified', studio_child_source=='matched_observed_package'",
+        "Ordinary selected producer.callable_state=='matched_callable_subset'",
+        "Archived recording reports operation=='retained_copy' and refined inputs join to archive producer_sha256",
+        "Offline child retains selected with operation=='retained_copy', inputs[0].producer_sha256==selection.producer_sha256, and parent_selected.producer_sha256==selection.producer_sha256",
+        "Offline child srt reports operation=='offline_render', studio_launch_binding=='verified', and distinct producer.invocation_id from parent render"
+      ]
+    },
+    "C2_retained_original_checkpoint_continuation_mismatch_and_privacy": {
+      "status": "PASS",
+      "regression_nodes": [
+        "tests/test_execution_provenance.py::test_producing_retained_and_tamper",
+        "tests/test_execution_provenance.py::test_historic_detached_and_job_binding",
+        "tests/test_execution_provenance.py::test_checkpoint_observation_noop_and_continuation",
+        "tests/test_execution_provenance.py::test_tamper_privacy_and_capture_cost",
+        "tests/test_execution_provenance.py::test_history_resolves_multiple_continuations_and_detects_old_tamper",
+        "tests/test_execution_provenance.py::test_missing_expected_input_and_nonfinite_cli_options",
+        "tests/test_execution_provenance.py::test_recording_generation_and_reused_original",
+        "tests/test_studio_api.py::test_issue99_actual_child_ordinary_offline_export_attribution"
+      ],
+      "typed_assertions_passed": [
+        "Retained lineage links projection to prior producer_sha256; payload or manifest tamper yields state=='mismatch'",
+        "Historic unattributed file yields state=='missing'; cross-job or copied manifest yields state=='detached' and refuses bind",
+        "Checkpoint no-op preserves missing/verified state; continuation chains prior receipt_sha256; resume=False clears inputs",
+        "Multi-continuation history resolves retained_lineage_state=='verified' and detects tamper in historical retained entries as state=='mismatch'",
+        "Recording reuse preserves original receipt unchanged while transcript projection links to original producer_sha256",
+        "Parent translated.contract.json and parent provenance manifest bytes remain unchanged after offline child rerender",
+        "Privacy: no raw dialogue, private filename, or host tmp_path in provenance manifest or public API projection; direct artifact route to manifest returns 404"
+      ]
+    },
+    "C2_export_and_renderer_attribution": {
+      "status": "PASS",
+      "regression_nodes": [
+        "tests/test_studio_api.py::test_issue99_actual_child_ordinary_offline_export_attribution"
+      ],
+      "typed_assertions_passed": [
+        "exports.state=='verified'",
+        "exports.items[0].source_attribution.producer_sha256 == render.producer_sha256",
+        "Exported .srt file SHA256 equals exports.items[0].exported_content_sha256",
+        "Child rerender produces distinct renderer invocation_id with operation=='offline_render' while preserving selected contract bytes"
+      ]
+    },
+    "C2_overhead_and_no_inference": {
+      "status": "PASS",
+      "regression_nodes": [
+        "tests/test_execution_provenance.py::test_tamper_privacy_and_capture_cost",
+        "tests/test_studio_api.py::test_issue99_actual_child_ordinary_offline_export_attribution",
+        "tests/test_studio_api.py::test_issue99_actual_child_import_mismatch"
+      ],
+      "typed_assertions_passed": [
+        "Single-scope capture_wall_s=0.00756s, bind_wall_s=0.00411s, manifest_bytes=1973, root_marker_bytes=92",
+        "Two-job (2 CLI processes) ordinary_wall_s=0.54027s, offline_wall_s=0.47371s, selected_bytes=1071, provenance_manifest_bytes=34630, provenance_marker_bytes=488",
+        "model_lock_created is False in test and host env NEMOVOX_LIFECYCLE_LOCK absent; no model inference or GPU service mutation"
+      ]
+    },
+    "C3_pre_merge_deterministic_verify": {
+      "status": "PASS",
+      "authority": "central-owned trusted-actions (not a delegated local claim); local focused host receipt PASS",
+      "notes": "Kickoff records exact-head trusted Actions Verify passed (1229 backend and 16 frontend tests). Local host focused qualification passed (11/11) on actual owner CLI/Studio interpreters. Post-merge C3 is explicitly outside this slice."
+    }
+  }
+}

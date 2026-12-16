@@ -1,0 +1,51 @@
+{
+  "schema": "nemovox.issue99.slice1.manifest.v1",
+  "tested_commit": "9affacb6996e1905b0dbd5f2267a8e8090230293",
+  "tested_tree": "8fb1b4d69b8b3852303ba5be928a166f114cd79b",
+  "instruction_path": ".handoff/issue-99/slice-1.md",
+  "instruction_blob": "205e9b9e7cbc84ad767839ba11caa0f2aac8de11",
+  "evidence_root": ".handoff/issue-99/evidence/slice-1/",
+  "terminal_status": "PASS",
+  "original_evidence_identity": {
+    "qualification_log_raw_sha256": "02d36defeadbb08c82b4a3bc5ecd4907ff9cd5380800bcb05d3360cd87324256",
+    "qualification_log_raw_bytes": 487,
+    "sanitized_equals_raw": true,
+    "omissions": []
+  },
+  "privacy_screening_disposition": "screened_public_safe_no_omissions_required",
+  "private_archive_required": false,
+  "omitted_data": "none",
+  "source_remediation": {
+    "applied": false,
+    "changed_paths": [],
+    "diff": null,
+    "reason": "All T1 and T2 checks passed cleanly on exact candidate commit."
+  },
+  "scratch_and_cleanup": {
+    "scratch_retained_for_local_raw_log": true,
+    "owner_checkout_mutated": false
+  },
+  "payloads": [
+    {
+      "relative_path": ".handoff/issue-99/evidence/slice-1/criteria.json",
+      "sha256": "f6f4e0fbad219e6d68114aa4d2980880c894c4126cd29273293e2fd18fe5cd51",
+      "bytes": 8886
+    },
+    {
+      "relative_path": ".handoff/issue-99/evidence/slice-1/friction.yaml",
+      "sha256": "2651d21f21431546a66936a5b18c9f7d9ff6d67273071491e0dfac5caa2aae40",
+      "bytes": 895
+    },
+    {
+      "relative_path": ".handoff/issue-99/evidence/slice-1/identity.json",
+      "sha256": "f9ed7de1c00277f25d93c546097ef1a692605e13e111841b605dc1fc4783a417",
+      "bytes": 3450
+    },
+    {
+      "relative_path": ".handoff/issue-99/evidence/slice-1/qualification.log",
+      "sha256": "02d36defeadbb08c82b4a3bc5ecd4907ff9cd5380800bcb05d3360cd87324256",
+      "bytes": 487
+    }
+  ],
+  "evidence_publication_notes": "Initial evidence commit cbe3b9ee0760dc93d0d90e00d0e7045cbfc42687 omitted qualification.log due to .gitignore:117 (*.log); caught by authoritative remote readback and resolved via fast-forward follow-up evidence-only commit using git add -f without force-push or history rewrite."
+}

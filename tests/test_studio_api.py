@@ -1306,3 +1306,130 @@ def test_scope80_independent_gap_and_pressure_config():
         Options(source_language="zh",semantic_processing=sem,schedule_aware_dwell=True,formats=["srt"])
     opts=Options(source_language="zh",semantic_processing=sem,schedule_aware_dwell=True)
     assert opts.semantic_processing["primary_pressure_conditioning"] is True
+
+def test_issue99_actual_child_ordinary_offline_export_attribution(tmp_path, monkeypatch):
+    """Two real CLI processes; imported source/translator-off needs no model."""
+    from nvidia_transcribe import execution_provenance as provenance
+    from nvidia_transcribe.studio_api import JobRequest, Source, ExportPlan, PROJECT
+    from nvidia_transcribe.studio_review import sha
+    source = tmp_path / "private-source-name.json"
+    source.write_text(json.dumps({"source_language":"en", "source":{"duration_s":5},
+        "utterances":[{"id":"u1", "source_text":"PRIVATE synthetic dialogue",
+        "source_start":1, "source_end":3, "speaker_id":"S0"}]}), encoding="utf-8")
+    export_root = tmp_path / "exports"
+    export_root.mkdir()
+    lock = tmp_path / "model.lock"
+    monkeypatch.setenv("NEMOVOX_MODEL_RESOURCES", str(PROJECT / "configs/model-resources.example.json"))
+    monkeypatch.setenv("NEMOVOX_LIFECYCLE_LOCK", str(lock))
+    monkeypatch.setenv("PYTHONPATH", str(PROJECT / "src") + os.pathsep + str(PROJECT))
+    settings = StudioConfig(job_root=tmp_path/"jobs", upload_root=tmp_path/"uploads",
+        media_roots=(tmp_path,), export_roots=(export_root,),
+        python=os.environ.get("NEMOVOX_99_CLI_PYTHON", sys.executable))
+    app = create_app(settings)
+    runner = app.state.runner
+    monkeypatch.setattr(runner.executor, "submit", lambda *a, **kw: None)
+    options = Options(source_language="en", translator="none", translation_review="off",
+                      source_quality="off", review_evidence="off", ass_layout="standard")
+    spec = JobRequest(source=Source(kind="contract", value=str(source)), options=options,
+        export=ExportPlan(destination=str(export_root), artifacts=["srt"]))
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"X-Nemovox-Request":"1"}) as client:
+        started = time.perf_counter()
+        parent = runner.submit(spec, source)
+        pid = parent["id"]
+        runner._run(pid)
+        ordinary_wall = time.perf_counter() - started
+        assert runner.get(pid)["state"] == "complete", runner.get(pid).get("error")
+        root = runner.path(pid)
+        selected = root / "output/translated.contract.json"
+        original = selected.read_bytes()
+        route = "/api/jobs/" + pid
+        evidence = client.get(route + "/provenance").json()
+        assert evidence["admission"]["state"] == "verified"
+        assert evidence["launch_state"] == "verified"
+        selection = evidence["artifacts"]["output"]["selected"]
+        render = evidence["artifacts"]["output"]["srt"]
+        assert selection["state"] == render["state"] == "verified"
+        assert selection["studio_launch_binding"] == render["studio_launch_binding"] == "verified"
+        assert selection["studio_child_source"] == render["studio_child_source"] == "matched_observed_package"
+        assert selection["producer"]["callable_state"] == "matched_callable_subset"
+        archive = evidence["artifacts"]["asr"]["recording"]
+        assert archive["operation"] == "retained_copy"
+        refined = evidence["artifacts"]["output"]["refined"]
+        assert any(ref.get("producer_sha256") == archive["producer_sha256"] for ref in refined["inputs"])
+        assert evidence["exports"]["state"] == "verified"
+        assert evidence["exports"]["items"][0]["source_attribution"]["producer_sha256"] == render["producer_sha256"]
+        exported = next((export_root / ("nemovox-" + pid)).glob("*.srt"))
+        assert sha(exported.read_bytes()) == evidence["exports"]["items"][0]["exported_content_sha256"]
+        parent_manifest = (root / "output" / provenance.MANIFEST).read_bytes()
+        response = client.post(route + "/rerender", json={"contract_sha256":sha(original),
+                         "options":{"ass_layout":"standard", "formats":["srt"]}})
+        assert response.status_code == 202, response.text
+        child = response.json()["id"]
+        started = time.perf_counter()
+        runner._run(child)
+        offline_wall = time.perf_counter() - started
+        assert runner.get(child)["state"] == "complete", runner.get(child).get("error")
+        output = runner.path(child) / "output"
+        assert (output / "translated.contract.json").read_bytes() == original == selected.read_bytes()
+        assert (root / "output" / provenance.MANIFEST).read_bytes() == parent_manifest
+        child_evidence = client.get("/api/jobs/" + child + "/provenance").json()
+        retained = child_evidence["artifacts"]["output"]["selected"]
+        child_render = child_evidence["artifacts"]["output"]["srt"]
+        assert retained["operation"] == "retained_copy"
+        assert retained["inputs"][0]["producer_sha256"] == selection["producer_sha256"]
+        assert child_evidence["parent_selected"]["producer_sha256"] == selection["producer_sha256"]
+        assert child_render["operation"] == "offline_render"
+        assert child_render["studio_launch_binding"] == "verified"
+        assert child_render["producer"]["invocation_id"] != render["producer"]["invocation_id"]
+        assert not lock.exists()
+        public = json.dumps([evidence, child_evidence])
+        assert str(tmp_path) not in public
+        assert "PRIVATE synthetic dialogue" not in public and source.name not in public
+        assert client.get(route + "/artifact/output/" + provenance.MANIFEST).status_code == 404
+        print("ISSUE99_JOB_COST " + json.dumps({
+            "job_count":2, "cli_process_count":2, "ordinary_wall_s":ordinary_wall,
+            "offline_wall_s":offline_wall, "selected_bytes":len(original),
+            "provenance_manifest_bytes":sum(p.stat().st_size for folder in (root, runner.path(child))
+                for p in folder.rglob(provenance.MANIFEST)),
+            "provenance_marker_bytes":sum(p.stat().st_size for folder in (root, runner.path(child))
+                for p in folder.rglob(provenance.MARKER)),
+            "model_lock_created":lock.exists()}, sort_keys=True))
+    runner.executor.shutdown(wait=True)
+
+def test_issue99_actual_child_import_mismatch(tmp_path, monkeypatch):
+    """The actual CLI imports a different package; matching launch/PID is insufficient."""
+    import shutil
+    from nvidia_transcribe.studio_api import JobRequest, Source, PROJECT
+    from nvidia_transcribe import execution_provenance as provenance
+    alternate = tmp_path / "alternate" / "src" / "nvidia_transcribe"
+    shutil.copytree(PROJECT / "src/nvidia_transcribe", alternate,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    with (alternate / "cli.py").open("a", encoding="utf-8") as f:
+        f.write("\n# Different actual imported package for the attribution regression.\n")
+    monkeypatch.setenv("PYTHONPATH", str(alternate.parent) + os.pathsep + str(PROJECT))
+    lock = tmp_path / "unused-model.lock"
+    monkeypatch.setenv("NEMOVOX_LIFECYCLE_LOCK", str(lock))
+    config = StudioConfig(job_root=tmp_path/"jobs", upload_root=tmp_path/"uploads", media_roots=(tmp_path,),
+        python=os.environ.get("NEMOVOX_99_CLI_PYTHON", sys.executable))
+    runner = JobRunner(config)
+    monkeypatch.setattr(runner.executor, "submit", lambda *a, **kw: None)
+    raw = json.dumps({"source_language":"en", "target_language":"en", "source":{"duration_s":5},
+        "utterances":[{"id":"u1", "source_text":"Synthetic", "translated_text":"Synthetic",
+                       "source_start":1, "source_end":3}]}).encode()
+    spec = JobRequest(source=Source(kind="contract",value="synthetic"),
+        options=Options(translation_review="off",ass_layout="standard",formats=["srt"]))
+    try:
+        child = runner.submit(spec, None, snapshot=(raw,None,"a"*32,None))
+        runner._run(child["id"])
+        record = runner.get(child["id"])
+        assert record["state"] == "complete", record.get("error")
+        evidence = provenance.inspect_job(runner.path(child["id"]), record)
+        artifact = evidence["artifacts"]["output"]["srt"]
+        assert artifact["state"] == "verified"
+        assert artifact["studio_launch_binding"] == "verified"
+        assert artifact["studio_child_source"] == "mismatch"
+        assert artifact["producer"]["repository_status"] == "unavailable"
+        assert evidence["parent_selected"]["state"] == "missing"
+        assert not lock.exists()
+    finally:
+        runner.executor.shutdown(wait=True)

@@ -1,0 +1,4 @@
+.....ISSUE99_COST {"artifact_bytes": 15, "artifact_count": 1, "bind_wall_s": 0.0041104199990513735, "capture_wall_s": 0.007563637002022006, "manifest_bytes": 1973, "root_marker_bytes": 92, "scope_count": 1}
+....ISSUE99_JOB_COST {"cli_process_count": 2, "job_count": 2, "model_lock_created": false, "offline_wall_s": 0.473711001999618, "ordinary_wall_s": 0.540270359000715, "provenance_manifest_bytes": 34630, "provenance_marker_bytes": 488, "selected_bytes": 1071}
+..
+11 passed in 2.26s

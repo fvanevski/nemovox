@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from nvidia_transcribe.render_receipt import read_render_manifest, rendered_artifact_paths
+from nvidia_transcribe import execution_provenance as provenance
 
 ARTIFACT_PATHS = {
     "source_transcript": "asr/transcript.txt",
@@ -215,4 +216,8 @@ def export_selected(
         "updated_at": time.time(),
     }
     _atomic_report(report_path, report)
+    scope = provenance.Scope(job_root, "export", export_selected, _copy_no_overwrite, job_id=job_id)
+    sources = provenance.export_items(job_root, report["items"], job_id)
+    scope.bind(report_path, "exports", "export_observation",
+               inputs=[item["source_attribution"] for item in sources])
     return report

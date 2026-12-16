@@ -1,0 +1,87 @@
+{
+  "schema": "nemovox.issue99.slice1.identity.v1",
+  "repository": "fvanevski/nemovox",
+  "issue": 99,
+  "governing_roadmap": 96,
+  "pr": 102,
+  "branch": "issue/99",
+  "main_baseline": "37493b3abc88fbe903404e148802a6dc86096f5d",
+  "tested_commit": "9affacb6996e1905b0dbd5f2267a8e8090230293",
+  "tested_tree": "8fb1b4d69b8b3852303ba5be928a166f114cd79b",
+  "instruction_path": ".handoff/issue-99/slice-1.md",
+  "instruction_blob": "205e9b9e7cbc84ad767839ba11caa0f2aac8de11",
+  "observed_remote_ref": {
+    "ref": "refs/heads/issue/99",
+    "sha": "9affacb6996e1905b0dbd5f2267a8e8090230293"
+  },
+  "execution_harness": {
+    "declared_primary_role": "build",
+    "declared_kickoff_harness": "codex",
+    "actual_harness": "antigravity-cli",
+    "actual_role": "build",
+    "live_permissions": "native_shell_read_write_edit_allowed",
+    "rtk_route": "not_used_native_direct_git_and_pytest"
+  },
+  "interpreters_and_tools": {
+    "cli_python": {
+      "role_relative_path": "<OWNER>/.venv/bin/python",
+      "version": "Python 3.13.15",
+      "candidate_imports": [
+        "<WORKTREE>/src/nvidia_transcribe/__init__.py",
+        "<WORKTREE>/scripts/evaluate_semantic_review.py"
+      ]
+    },
+    "studio_python": {
+      "role_relative_path": "<OWNER>/.venv-studio/bin/python",
+      "version": "Python 3.13.15",
+      "pytest_version": "pytest 9.2.0",
+      "candidate_imports": [
+        "<WORKTREE>/src/nvidia_transcribe/studio_api.py"
+      ]
+    },
+    "git_version": "git version 2.56.1"
+  },
+  "environment_contract": {
+    "PYTHONPATH": "<WORKTREE>/src:<WORKTREE>",
+    "TMPDIR": "<SCRATCH>/tmp",
+    "NEMOVOX_99_CLI_PYTHON": "<OWNER>/.venv/bin/python",
+    "NEMOVOX_MODEL_RESOURCES": "<WORKTREE>/configs/model-resources.example.json",
+    "NEMOVOX_LIFECYCLE_LOCK": "<SCRATCH>/unused-model.lock",
+    "lifecycle_lock_created": false,
+    "dotenv_sourced": false
+  },
+  "command_receipts": [
+    {
+      "step": "T1_fetch_and_authenticate",
+      "command": "git -C <OWNER> fetch origin refs/heads/issue/99 && rev-parse/cat-file/ls-remote identity checks",
+      "exit_code": 0,
+      "result": "FETCH_HEAD=9affacb6996e1905b0dbd5f2267a8e8090230293 TREE=8fb1b4d69b8b3852303ba5be928a166f114cd79b BLOB=205e9b9e7cbc84ad767839ba11caa0f2aac8de11"
+    },
+    {
+      "step": "T1_worktree_and_import_binding",
+      "command": "git -C <OWNER> worktree add --detach <WORKTREE> 9affacb6996e1905b0dbd5f2267a8e8090230293 && PY/STUDIO_PY candidate import assertions",
+      "exit_code": 0,
+      "result": "worktree clean at 9affacb6996e1905b0dbd5f2267a8e8090230293; both interpreters resolved inside <WORKTREE>"
+    },
+    {
+      "step": "T2_compileall",
+      "command": "<OWNER>/.venv/bin/python -m compileall -q src scripts tests",
+      "exit_code": 0
+    },
+    {
+      "step": "T2_git_diff_check",
+      "command": "git diff --check",
+      "exit_code": 0
+    },
+    {
+      "step": "T2_focused_pytest",
+      "command": "<OWNER>/.venv-studio/bin/python -m pytest -q -s tests/test_execution_provenance.py tests/test_studio_api.py::test_issue99_actual_child_ordinary_offline_export_attribution tests/test_studio_api.py::test_issue99_actual_child_import_mismatch",
+      "exit_code": 0,
+      "result": "11 passed in 2.26s",
+      "raw_log_sha256": "02d36defeadbb08c82b4a3bc5ecd4907ff9cd5380800bcb05d3360cd87324256",
+      "raw_log_bytes": 487
+    }
+  ],
+  "worktree_cleanliness_before_evidence_sealing": "clean",
+  "owner_checkout_mutated": false
+}
