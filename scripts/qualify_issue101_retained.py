@@ -359,16 +359,18 @@ def execute(args):
     work=wall=0
     seen=set()
     reservations=0
+    pending_reservation=0
     dispositions=[]
     status="blocked"
     try:
         with managed_text_client(life,resource,timeout_s=LIMITS["timeout_s"],
                                  reasoning_effort="xhigh",recover_verified_errors=False) as client:
             require_campaign_runtime(client,runtime)
+            client.bind_native_attempt_journal(out/"comparison-journal.json")
             for case in plan["cases"]:
                 for arm,wire in case["arms"].items():
                     expected,reserve=native_sha(wire)
-                    require(attempts<LIMITS["attempts"] and work<LIMITS["known_work_tokens"]
+                    require(attempts<LIMITS["attempts"] and work+reserve<=LIMITS["known_work_tokens"]
                             and reservations+reserve<=LIMITS["reserved_tokens"]
                             and wall+LIMITS["timeout_s"]<=LIMITS["native_wall_s"]
                             and time.monotonic()-started+LIMITS["timeout_s"]<=LIMITS["elapsed_s"],
@@ -377,6 +379,7 @@ def execute(args):
                     require(file_sha(args.registry)==registry_hash,"Registry drift")
                     attempts+=1
                     reservations+=reserve
+                    pending_reservation=reserve
                     prefix=f"call-{attempts:03d}"
                     write(out/(prefix+".intent.json"),{"case":case["case"],"arm":arm,
                         "wire":wire,"wire_sha256":digest(wire),"native_sha256":expected,
@@ -394,6 +397,7 @@ def execute(args):
                                 and type(n) is int and n>=0 and type(w) in (int,float)
                                 and math.isfinite(w) and w>=0,"Native identity/cost mismatch")
                         seen.add(identity)
+                        pending_reservation=0
                         work+=n
                         wall+=w
                         write(out/(prefix+".terminal.json"),{"receipt":receipt,"response":reply})
@@ -422,6 +426,7 @@ def execute(args):
             "source_commit":args.commit,"source_tree":plan["source_tree"],"runtime_identity":runtime["identity"],
             "registry_sha256":registry_hash,"attempts_reserved":attempts,"settled":len(seen),
             "known_work_tokens":work,"unknown_reservation_count":attempts-len(seen),
+            "unsettled_reservation_charge":pending_reservation,
             "reserved_tokens":reservations,"native_wall_s":wall,"elapsed_s":time.monotonic()-started,
             "outcomes":dispositions,"qualification":"Central adjudication required; exposed only"})
 

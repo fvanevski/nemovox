@@ -1569,6 +1569,7 @@ def review_translated_utterances(
                          context_mode=cfg.context_mode, context_max_bytes=cfg.context_max_bytes,
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
+        signature["discourse_generation_schema_sha256"]=digest(_ADVISORY_PROPERTIES["discourse_terms"])
         if evidence_provider is not None:
             signature["alternative_set_policy"] = review_alternatives.WIRE_POLICY
     if physical_context_sha256 is not None:

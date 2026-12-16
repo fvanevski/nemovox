@@ -53,7 +53,8 @@ retry or replacement sampling. Greedy temperature 0, historical xhigh,
 180000 known uncached+output work tokens; 600000 total conservative
 raw-wire byte+8192+cap reservation ceiling; 600s native wall, 900s
 campaign elapsed, 180s per-request timeout. Stop before another attempt
-if remaining budget cannot admit it; native/error/unknown lifecycle
+if known work plus the next conservative reservation exceeds the work ceiling;
+native/error/unknown lifecycle
 failure, identity drift, integrity defect => stop; no replay of an
 ambiguous terminal. Preserve normally completed but invalid assessments,
 continue only other frozen arms (no recovery). Reconcile physical receipt
@@ -95,7 +96,8 @@ exact-head CI from kickoff. Preserve owner and model/config/runtime.
     RUN=$(mktemp -d /workspace/nemovox-101-retained.XXXXXXXX)
     OWNER=/workspace/nvidia-transcribe
     PY="$OWNER/.venv/bin/python"
-    ARCHIVE=/workspace/nemovox-98-identity.rrEDj3py/private/nemovox-98-identity-private-evidence.tar.gz
+    # ARCHIVE is the operator-supplied original private archive path.
+    test -f "$ARCHIVE"
     cd "$OWNER"
     git fetch origin main issue/101 issue/98
     git worktree add --detach "$RUN/candidate" "$TARGET"
@@ -130,7 +132,7 @@ native campaign to fill an omitted arm. Keep intent and terminal receipts.
 One owner-only private archive, manifest of all regular payloads with
 size/SHA256, verify tar readback. Include plan, current source/tree,
 original archive commitment (not duplicate archive), native intent/
-terminal/failure and decision JSON, campaign/lifecycle/runtime JSON,
+terminal/failure, journal terminal receipts and decision JSON, campaign/lifecycle/runtime JSON,
 actual command receipts, original and final owner/registry/lock/journal/
 GPU/service preservation, exact-head Verify run identity, friction.
 Text-only wire/output and original retained context private; no secrets,

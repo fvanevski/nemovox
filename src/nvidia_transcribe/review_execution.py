@@ -712,4 +712,3 @@ def attach_alternative_sets(messages,schema,alternative_sets):
             alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
             comparison_ownership(data,schema)
     return alternate,schema
-
