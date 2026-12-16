@@ -16,7 +16,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:00.50,0:00:01.25,Default,Named,0,0,0,,{\i1}甲,乙{\i0}\N另
+Dialogue: 0,0:00:00.50,0:00:01.25,Default,Named,0,0,0,,{\c&H00A0FF&\i1}甲,乙{\i0\c}\N另
 Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\p1}m 0 0 l 2 2
 """, encoding="utf-8")
     else:
@@ -36,6 +36,7 @@ def test_observation_preserves_native_packets_and_unknown_authority(tmp_path, co
     result = observe(media, **args)
     assert result == observe(media, **args)
     assert result["admission"] == "observation_only"
+    assert result["normalization_policy"] == "embedded-literal-projection/v2"
     assert result["authority"]["speaker"] == result["authority"]["coverage"] == "unknown"
     a, b = result["cues"]
     assert (a["start_s"], a["end_s"], b["start_s"], b["end_s"]) == (.5, 1.25, 1., 2.)
@@ -64,3 +65,28 @@ def test_unsafe_markup_and_invalid_dump():
     assert _normalized("a\x00b", "subrip")[0] is None
     with pytest.raises(EmbeddedTextError):
         _dump_bytes("\n00000001: 61                                       a\n", 1, 10)
+
+
+@pytest.mark.parametrize("raw", [
+    r"{\c&Hffffff&}甲{\c}",
+    r"{\1c&HABC&\i1}甲{\i0\1c}",
+    r"{\c&h0&}甲",
+])
+def test_static_primary_color_literal_projection(raw):
+    assert _normalized(raw, "ass") == ("甲", "literal_projection")
+
+
+@pytest.mark.parametrize("raw", [
+    r"{\c&Hffffff&\p1}m 0 0 l 2 2",
+    r"{\c&Hffffff&\t(\c&H000000&)}甲",
+    r"{\c&Hffffff&\k20}甲",
+    r"{\c&Hffffff&\pos(1,2)}甲",
+    r"{\c&Hffffff&\rOther}甲",
+    r"{\c&HZZZZZZ&}甲",
+    r"{\c&H12345678&}甲",
+    r"{\c&Hffffff}甲",
+    r"{\c&Hffffff&extra}甲",
+    r"{\c&Hffffff&{\i1}}甲",
+])
+def test_color_does_not_admit_unsafe_or_malformed_blocks(raw):
+    assert _normalized(raw, "ass") == (None, "unsupported_markup")

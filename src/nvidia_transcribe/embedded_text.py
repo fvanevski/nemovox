@@ -16,6 +16,7 @@ import subprocess
 import time
 
 SCHEMA = "nemovox-embedded-text-observation/v1"
+NORMALIZATION_POLICY = "embedded-literal-projection/v2"
 MAX_PACKETS = 20000
 MAX_PACKET = 16384
 MAX_RAW = 4 * 1024 * 1024
@@ -121,9 +122,11 @@ def _normalized(text, codec):
     if any(ord(c) < 32 and c not in "\t\r\n" for c in text):
         return None, "unsupported_control"
     if codec == "ass":
-        # Only simple non-transform styling is interpreted. Drawings, karaoke,
-        # position/effect overrides and unknown markup remain raw observations.
-        text = re.sub(r"\{(?:\\[ibus][01])+\}", "", text)
+        # Remove only complete blocks containing known static style tokens.
+        # Primary color (including its 1c alias/reset) changes presentation,
+        # not packet text. Never strip arbitrary overrides or partial blocks.
+        # Drawings, karaoke, transforms and positioning remain raw observations.
+        text = re.sub(r"\{(?:\\[ibus][01]|\\(?:1?c)(?:&[Hh][0-9A-Fa-f]{1,6}&)?)+\}", "", text)
         if "{" in text or "}" in text:
             return None, "unsupported_markup"
         text = text.replace(r"\N", "\n").replace(r"\n", "\n").replace(r"\h", " ")
@@ -224,7 +227,8 @@ def observe(media_path, *, expected_media_sha256, audio_stream_index,
     with path.open("rb") as handle:
         require(hashlib.file_digest(handle, "sha256").hexdigest() == media_sha and _identity(path) == before,
                 "media_changed_during_observation")
-    return {"schema": SCHEMA, "media_sha256": media_sha, "source_language": source_language,
+    return {"schema": SCHEMA, "normalization_policy": NORMALIZATION_POLICY,
+            "media_sha256": media_sha, "source_language": source_language,
             "source_kind": "embedded_editorial_text", "admission": "observation_only",
             "selected_audio_ordinal": audio_stream_index, "selected_audio": selected_audio,
             "selected_subtitle_global_index": subtitle_stream_index, "subtitle_stream": selected,
