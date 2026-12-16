@@ -16,6 +16,7 @@ from nvidia_transcribe.subtitles import SubtitleConfig
 from nvidia_transcribe.translation import TranslationConfig, is_english_source_to_english, DEDICATED_TRANSLATION_BACKENDS
 from nvidia_transcribe.translation_review import TranslationReviewConfig
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+from nvidia_transcribe import execution_provenance as provenance
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -121,13 +122,21 @@ def _subtitle_config(args):
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    supplied = list(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(supplied)
+    with provenance.cli_context(supplied, vars(args), main, _run, build_parser):
+        return _run(args)
+
+
+def _run(args) -> int:
     if args.command == "assess-source":
         from nvidia_transcribe.source_assessment import assess_native_dialogue
         from nvidia_transcribe.speech_activity import assess_recording_activity
         from nvidia_transcribe.subtitle_pipeline import _atomic_write
         try:
-            contract = json.loads(Path(args.recording_contract).read_text(encoding="utf-8"))
+            input_path = Path(args.recording_contract)
+            input_bytes = input_path.read_bytes()
+            contract = json.loads(input_bytes.decode("utf-8"))
             if args.activity:
                 if not args.media:
                     raise ValueError("--activity requires the original media")
@@ -139,6 +148,11 @@ def main(argv: list[str] | None = None) -> int:
             out = Path(args.output_dir)
             out.mkdir(parents=True, exist_ok=True)
             _atomic_write(out / "source-quality.json", json.dumps(report, ensure_ascii=False, indent=2))
+            scope = provenance.Scope(out, "source_assessment", _run, assess_native_dialogue,
+                                     assess_recording_activity)
+            scope.bind(out / "source-quality.json", "source_quality", "projection",
+                       inputs=[provenance.input_reference(input_path, "recording",
+                           expected_sha=provenance._sha(input_bytes))])
             print(json.dumps({"status": "OK", "report": str(out / "source-quality.json")}))
             return 0
         except (ResourceConfigError, OSError, ValueError, RuntimeError) as exc:
@@ -179,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
         registry = load_model_resources(args.model_resources)
         asr_resource = registry.resolve("asr", resource_name=args.asr_resource)
         if args.command == "process-media":
-            out = process_moss_media(args.media, output_dir=args.output_dir, resource=asr_resource,
+            out = provenance.recording_call(process_moss_media, args.media, output_dir=args.output_dir, resource=asr_resource,
                 lifecycle=ModelLifecycle(), source_language=args.source_language,
                 audio_stream_index=args.audio_stream, resume=not args.fresh)
             c = out["contract"]

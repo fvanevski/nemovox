@@ -38,6 +38,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.formparsers import MultiPartException
 
 from nvidia_transcribe.adaptive_admission import override_args, requested
+from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe.media import MediaInspectionError, inspect_audio_streams
 from nvidia_transcribe.contract import normalize_language_code
 from nvidia_transcribe.translation import is_english_source_to_english
@@ -389,6 +390,7 @@ class StudioConfig:
 class JobRunner:
     def __init__(self, config: StudioConfig):
         self.config = config
+        provenance.process_start()
         self.config.job_root.mkdir(parents=True, exist_ok=True)
         self.config.upload_root.mkdir(parents=True, exist_ok=True)
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="nemovox-studio")
@@ -500,6 +502,9 @@ class JobRunner:
             ) else "disabled", "directory": None, "items": []},
             "stage_history": [],
         }
+        admission = provenance.capture("studio_admission", JobRunner.submit, JobRunner._run,
+            job_id=job_id, request_sha256=provenance.digest(record["request"]))
+        record["execution_admission"] = {"producer": admission, "sha256": provenance.digest(admission)}
         try:
             if snapshot is not None:
                 raw, observations, parent_id, checkpoint_sha = snapshot
@@ -523,6 +528,17 @@ class JobRunner:
                     (dest / "output").rmdir()
             dest.rmdir()
             raise
+        if snapshot is not None:
+            scope = provenance.Scope(output, "studio_snapshot", JobRunner.submit, _atomic_bytes,
+                job_id=job_id, request_sha256=provenance.digest(record["request"]))
+            parent_ref = provenance.retained_job_artifact(self.config.job_root, parent_id, "selected", sha(raw))
+            scope.bind(output / "translated.contract.json", "selected", "retained_copy",
+                       actual_sha=sha(raw), inputs=[parent_ref])
+            if observations is not None:
+                parent_obs = provenance.retained_job_artifact(self.config.job_root, parent_id,
+                                                               "presentation", sha(observations))
+                scope.bind(output / "presentation.observations.json", "presentation", "retained_copy",
+                           actual_sha=sha(observations), inputs=[parent_obs])
         try:
             self.executor.submit(self._run, job_id)
         except RuntimeError:
@@ -746,6 +762,20 @@ class JobRunner:
         command = [self.config.python, "-m", "nvidia_transcribe.cli", *args]
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
+        # Never inherit another invocation's provenance context.
+        for key in tuple(env):
+            if key.startswith("NEMOVOX_PROVENANCE_"):
+                del env[key]
+        launch = None
+        record = self.get(job_id)
+        if isinstance(record.get("request"), dict):
+            try:
+                launch = provenance.launch_record(job_id, record["request"], args, JobRunner._command)
+                launches = [*record.get("execution_launches", []), launch]
+                self.update(job_id, execution_launches=launches)
+                env.update(provenance.launch_environment(job_id, record["request"], launch))
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+                launch = None
         with path.open("a", encoding="utf-8") as log:
             log.write("\nSTAGE: " + stage + "\n")
             log.flush()
@@ -756,6 +786,13 @@ class JobRunner:
             )
             with self._lock:
                 self._processes[job_id] = process
+                if launch is not None:
+                    try:
+                        launch["pid"] = process.pid
+                        self.update(job_id, execution_launches=launches)
+                    except (OSError, ValueError, TypeError, AttributeError):
+                        # An unrecorded PID limits attribution, not actual CLI execution.
+                        pass
             offset = 0
             try:
                 while process.poll() is None:
@@ -882,6 +919,13 @@ class JobRunner:
                 (imported / "transcript.txt").write_text(
                     _format_existing_transcript(value), encoding="utf-8"
                 )
+                scope = provenance.Scope(imported, "studio_snapshot", JobRunner._run,
+                    _read_transcription_contract_snapshot, job_id=job_id,
+                    request_sha256=provenance.digest(spec.model_dump()))
+                scope.bind(contract, "recording", "retained_copy", actual_sha=sha(source_contract_bytes),
+                    inputs=[provenance.input_reference(source, "recording", expected_sha=sha(source_contract_bytes))])
+                scope.bind(imported / "transcript.txt", "source_transcript", "projection",
+                           inputs=[scope.retain(contract, "recording")])
                 if spec.task != "transcription":
                     # Use the original admitted recording contract. The job-owned copy is exported.
                     contract = source
@@ -1299,6 +1343,20 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             return runner.submit(spec, source_path, snapshot=(raw, observations, evidence_parent, checkpoint_sha))
         except (ValueError, OSError, RuntimeError, KeyError, TypeError, AttributeError, IndexError, RecursionError) as exc:
             raise HTTPException(422, "Selected-English render admission failed.") from exc
+
+    @app.get("/api/jobs/{job_id}/provenance")
+    def job_provenance(job_id: str) -> dict:
+        root = runner.path(job_id)
+        record = runner.get(job_id)
+        if record.get("state") not in ("complete", "failed", "interrupted", "cancelled"):
+            return {"schema": provenance.SCHEMA, "job_id": job_id, "state": "not_terminal"}
+        try:
+            # Keep the existing Studio owned-artifact security boundary.
+            for directory in ("asr", "output"):
+                owned_path(root, directory)
+            return provenance.inspect_job(root, record)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            return {"schema": provenance.SCHEMA, "job_id": job_id, "state": "unavailable"}
 
     @app.get("/api/jobs/{job_id}/retention")
     def retention(job_id: str) -> dict:

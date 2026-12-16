@@ -76,3 +76,7 @@ A completed job can be rerendered into a separate job with explicit render setti
 Offline rendering admission reconciles the selected contract with existing physical subtitle bytes through the canonical shared delivery validator; successful child jobs verify the new receipt and physical lineage before terminal completion. Compatible retained native comparator evidence is also validated when present. The panel supports explicit SRT/ASS selection and optional admitted export destinations; absence of an export choice means internal output only. No historical output or external file is overwritten.
 
 For occurrences without a final comparator reference, Studio shows the retained proposal and veto reason when explicitly present, labeled as not comparator-validated; missing values remain unavailable. Offline delivery verification re-reads the actual retained presentation observation file (including its absence), checks its digest against the snapshot binding and validates recording identity before accepting the child as a new parent.
+
+### Execution attribution
+
+Ordinary jobs record producer and artifact attribution without changing selected-English or native semantic receipt authority. The terminal-job provenance endpoint resolves actual recorded source/child/render/export bindings and reports unavailable historical evidence. See [job-bound execution provenance](EXECUTION_PROVENANCE.md).
