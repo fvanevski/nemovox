@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context, review_literal_context
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
@@ -71,6 +71,7 @@ def replay_comparisons(contract, checkpoint):
         raise ValueError("Invalid review progress records")
     bound = defaultdict(list)
     checked_automatic = set()
+    checked_literals = set()
     for batch_key, wrapped in records.items():
         record = wrapped["record"]
         if digest(record) != wrapped["sha256"] or record["base_sha256"] != batch_key:
@@ -91,6 +92,26 @@ def replay_comparisons(contract, checkpoint):
                         and item.get("supplement_request_sha256") == actual.get("translation_review_supplement_request_sha256")):
                     gap_bound.add(uid)
             if final_proposal:
+                literal=record["snapshot"].get("literal_context")
+                bound_literal=actual.get("translation_review_literal_context_sha256")
+                if literal is not None or bound_literal is not None:
+                    if literal is None or bound_literal!=digest(literal):
+                        raise ValueError("Final visible literal context binding mismatch")
+                    if batch_key not in checked_literals:
+                        from nvidia_transcribe.translation_review import _entry
+                        source_rows=[_entry(r,i) for i,r in enumerate(rows)]
+                        target_ids=literal["target_ids"]
+                        source_order={r["utterance_id"]:i for i,r in enumerate(source_rows)}
+                        first=min(source_order[mid] for mid in target_ids)
+                        prior=[r["translation_review_evidence"] for r in rows[:first]
+                               if "translation_review_evidence" in r]
+                        for mid, entry in record["entries"].items():
+                            if "supplementary_observation" in entry and (
+                                by_id[mid].get("translation_review_evidence")!=entry["supplementary_observation"]):
+                                raise ValueError("Final supplementary literal receipt mismatch")
+                        review_literal_context.validate_batch(record,prior,source_rows,
+                            [source_rows[source_order[mid]] for mid in target_ids])
+                        checked_literals.add(batch_key)
                 if batch_key not in checked_automatic:
                     from nvidia_transcribe.adaptive_semantics import validate_record as validate_adaptive
                     validate_adaptive(rows,contract,report,record,batch_key)

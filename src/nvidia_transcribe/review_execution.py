@@ -160,12 +160,13 @@ class ReviewProgress:
                         raise ValueError("Native review progress digest mismatch")
                     self.records[key]=wrapped["record"]
 
-    def admit(self, base, terms, scenes, caption_context=None):
+    def admit(self, base, terms, scenes, caption_context=None, *, literal_context=None):
         key=digest(base)
         record=self.records.get(key)
         if record is None:
             snapshot={"discourse_terms":deepcopy(terms),"scene_observations":deepcopy(scenes),
-                      "caption_context":deepcopy(caption_context)}
+                      "caption_context":deepcopy(caption_context),
+                      **({"literal_context":deepcopy(literal_context)} if literal_context is not None else {})}
             record={"base_sha256":key,"snapshot":snapshot,
                     "context_sha256":digest({"base":base,"snapshot":snapshot}),
                     "entries":None,"requests":{},"split":False}
@@ -557,6 +558,17 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
     del data["comparisons"]
     del data["passage_checks"]
     restrict_advisory(data, owned)
+    if "batch_literal_contexts" in data:
+        groups=data.pop("batch_literal_contexts")
+        kept=[]
+        for group in groups:
+            members=set(group["target_ids"])
+            if members & owned:
+                if not members <= owned:
+                    raise ValueError("Partial visible literal allocation context")
+                kept.append(group)
+        if kept:
+            data["batch_literal_contexts"]=kept
     pressure=data.pop("pressure_equivalence_targets",[])
     if pressure:
         if preferred or not isinstance(pressure,list) or any(not isinstance(uid,str) for uid in pressure):

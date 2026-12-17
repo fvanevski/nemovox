@@ -32,6 +32,7 @@ from nvidia_transcribe.source_interpretation import (
 )
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
 from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
+from nvidia_transcribe import review_literal_context as literal_context
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
@@ -513,10 +514,11 @@ def _budget_limited_group(ids, entries, provider):
 
 
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
-                            partitions, start, progress, state, telemetry):
-    """Persist acquisitions before refining; retry only incomplete atomic units."""
+                            partitions, start, progress, state, telemetry, *, source_rows=None):
+    """Persist all nominated acquisitions before refining existing atomic units."""
     count=0
     responses=[]
+    pending=[]
     for group in _owned_groups(partitions,start,start+len(targets)):
         subset=[targets[i-start] for i in group]
         by_id={t["utterance_id"]:t for t in subset}
@@ -550,6 +552,14 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             if status in _RETRYABLE_EVIDENCE:
                 waiting=True
             progress.entries(state,entries)
+        pending.append((subset, by_id, ids, receipts, waiting))
+    # Collect first. Later nominations can expose useful nearby writing to
+    # an earlier group which already required supplementary generation.
+    # The acquisition budget, nominations and direct caption scope are unchanged.
+    batch_receipts=[entries[t["utterance_id"]]["supplementary_observation"]
+                    for t in targets if "supplementary_observation" in entries[t["utterance_id"]]]
+    prior_context=state["snapshot"].get("literal_context")
+    for subset, by_id, ids, receipts, waiting in pending:
         observed=any(r["status"]=="observed" for r in receipts)
         error=None
         limit = _budget_limited_group(ids, entries, provider) if waiting else None
@@ -577,6 +587,17 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 {"caption_id":cap["caption_id"],"literal_text":cap["literal_text"],
                  "uncertainty":cap.get("uncertainty","")} for cap in available[uid].values()]
                 for uid in ids}
+            if prior_context is not None:
+                if source_rows is None:
+                    raise ValueError("Missing source rows for visible literal context")
+                contexts=state.setdefault("literal_supplement_contexts",{})
+                if ids[0] not in contexts:
+                    contexts[ids[0]]=literal_context.freeze(batch_receipts,source_rows,ids,
+                        prior_context["provider_sha256"],excluded=ids)
+                    progress.save()
+                local=literal_context.validate(contexts[ids[0]],batch_receipts,source_rows,ids,
+                        prior_context["provider_sha256"],excluded=ids)
+                literal_context.put(payload,"batch_literal_observations",local)
             payload["initial_affected_proposals"]=[{"id":uid,"english":entries[uid]["corrected_text"],
                                                       "reason":entries[uid]["reason"]} for uid in ids]
             payload["read_only_other_proposals"]=[{"id":t["utterance_id"],"source":t["source_text"],
@@ -605,6 +626,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "use only literal text from an admissible caption actually cited for that row; otherwise empty. "
                 "Keep the canonical source immutable. Return discourse_terms and caption_evidence_ids "
                 "(empty if none); do NOT return an evidence_request. No further acquisition.")
+            if payload.get("batch_literal_observations") and literal_context.GUIDANCE not in alternate[0]["content"]:
+                alternate[0]["content"]+=literal_context.GUIDANCE
             if json.loads(alternate[-1]["content"]).get("physical_display_budget"):
                 alternate[0]["content"]+=pressure_conditioning.GUIDANCE
             schema=deepcopy(wire["response_format"]["schema"])
@@ -1336,6 +1359,9 @@ def review_translated_utterances(
                          "initial_comparison_requests":0,"recovery_comparison_requests":0,"evidence_refinement_requests":0,
                          "evidence_proposal_recovery_requests":0}
     provider_start=dict(getattr(evidence_provider,"telemetry",{}))
+    literal_provider=(digest(evidence_provider.identity)
+                      if native_review and literal_context.active(getattr(evidence_provider,"identity",None))
+                      else None)
     context_receipts = []
     evidence_receipts = []
     evidence_assessments = []
@@ -1369,6 +1395,8 @@ def review_translated_utterances(
                          context_mode=cfg.context_mode, context_max_bytes=cfg.context_max_bytes,
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
+    if literal_provider is not None:
+        signature["literal_context_policy"]=literal_context.POLICY
     if physical_context_sha256 is not None:
         signature["physical_context_sha256"]=physical_context_sha256
     if semantic.primary_pressure_conditioning or qualify_pressure:
@@ -1514,7 +1542,16 @@ def review_translated_utterances(
                 base["practical_projection_sha256"]=digest(practical)
             if automatic_plan:
                 base["adaptive_semantics"] = automatic_plan
-            state=progress.admit(base,terms,scenes,caption_context)
+            frozen_literal=(literal_context.freeze(evidence_receipts,list(source_entries.values()),
+                            [t["utterance_id"] for t in targets],literal_provider)
+                            if literal_provider is not None else None)
+            state=progress.admit(base,terms,scenes,caption_context,literal_context=frozen_literal)
+            if literal_provider is not None:
+                prior_literals=literal_context.validate(state["snapshot"].get("literal_context"),
+                    evidence_receipts,list(source_entries.values()),
+                    [t["utterance_id"] for t in targets],literal_provider)
+            else:
+                prior_literals=[]
             adaptive.bind_plan(state,automatic_plan)
             if automatic_plan:
                 adaptive_records[state["base_sha256"]] = automatic_plan
@@ -1632,6 +1669,8 @@ def review_translated_utterances(
                                 "target_utterances":source_only(targets),
                                 "context_after":source_only(after)}
                 if native_review:
+                    literal_context.put(source_payload,"prior_literal_observations",prior_literals)
+                if native_review:
                     if semantic.proposal_source_projection == "mask_targets":
                         source_payload["recording_context"] = source_first_projection(global_context, ids)
                     elif semantic.proposal_source_projection == "source_only":
@@ -1720,6 +1759,8 @@ def review_translated_utterances(
                            "For none use empty reference_id and question, focus none, with reason. Do not investigate routine lexical corrections. "
                            if evidence_provider is not None else "Acquisition is disabled: return kind none with empty reference_id and question, focus none and reason. ")
                     )
+                if native_review and prior_literals:
+                    messages[0]["content"]+=literal_context.GUIDANCE
                 if batch_budgets:
                     messages[0]["content"]+=pressure_conditioning.GUIDANCE
                 if automatic_plan:
@@ -1773,6 +1814,7 @@ def review_translated_utterances(
                                                physical_context_sha256=physical_context_sha256,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
+                    literal_context.validate_batch(state,evidence_receipts,list(source_entries.values()),targets)
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
                               if _completed_unit([all_ids[i] for i in group],entries,state))
                     execution_telemetry["proposal_reuses"]+=len(ids)
@@ -1856,7 +1898,7 @@ def review_translated_utterances(
                         progress.entries(state,entries)
                 if native_review and evidence_provider is not None:
                     responses=_supplemented_proposals(client,evidence_provider,messages,wire,cfg,targets,entries,
-                        partitions,start,progress,state,execution_telemetry)
+                        partitions,start,progress,state,execution_telemetry,source_rows=list(source_entries.values()))
                     for supplement_stage,supplement in responses:
                         attempts=supplement.get("_client_request_diagnostics",{}).get("completion_attempts",[])
                         native_attempts.extend({"stage":supplement_stage,**x} for x in attempts)
@@ -1958,6 +2000,10 @@ def review_translated_utterances(
                             "joined_candidate_passage":" ".join(entries[t["utterance_id"]]["corrected_text"] for t in targets)})}, ensure_ascii=False, separators=(",", ":"))}
                     ]
                     if native_review:
+                        exposure=json.loads(comparison_messages[-1]["content"])
+                        literal_context.put(exposure,"prior_literal_observations",prior_literals)
+                        literal_context.put(exposure,"batch_literal_contexts",literal_context.comparison_contexts(state))
+                        comparison_messages[-1]["content"]=json.dumps(exposure,ensure_ascii=False,separators=(",",":"))
                         comparison_messages[0]["content"] = (
                             "Adjudicate exact primary and proposal allocations from the complete "
                             "source dialogue and surrounding evidence. "
@@ -1995,6 +2041,8 @@ def review_translated_utterances(
                             "from newly introduced ones. Judge exact strings, not an imagined rewrite. "
                             "Give a concise specific reason for each decision. Return only supplied verdict IDs."
                         )
+                        if prior_literals or exposure.get("batch_literal_contexts"):
+                            comparison_messages[0]["content"]+=literal_context.GUIDANCE
                     elif semantic.meaning_policy == "meaning_contrast":
                         comparison_messages[0]["content"] += COMPARISON
                     if native_review and semantic.comparison_context not in ("recording","practical"):
@@ -2153,6 +2201,8 @@ def review_translated_utterances(
                 out[i]["translation_review_evidence_assessment"] = decision
                 evidence_assessments.append(decision)
                 out[i]["translation_review_proposal_request_sha256"]=state["proposal_request_sha256"]
+                if literal_provider is not None:
+                    out[i]["translation_review_literal_context_sha256"]=digest(state["snapshot"]["literal_context"])
                 if item.get("supplement_request_sha256"):
                     out[i]["translation_review_supplement_request_sha256"]=item["supplement_request_sha256"]
                 if item.get("comparison_request_sha256"):
@@ -2455,6 +2505,7 @@ def review_translated_utterances(
         **({"recording_context_sha256": recording_context.identity,
             "recording_context_receipts": context_receipts, "discourse_terms": discourse_ledger,
             "evidence_assessments": evidence_assessments,
+            **({"literal_context_policy":literal_context.POLICY} if literal_provider is not None else {}),
             "scene_observations":scene_ledger,
             "review_execution":{**execution_telemetry,**{k:v-provider_start.get(k,0)
                 for k,v in getattr(evidence_provider,"telemetry",{}).items()}},
