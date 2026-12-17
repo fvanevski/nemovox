@@ -114,6 +114,31 @@ def observation(obs):
     return result
 
 
+def check_source_targets(payload, ids, rows):
+    targets = payload["target_utterances"]
+    require([x["utterance_id"] for x in targets] == ids, "source_target_order")
+    for target in targets:
+        actual = tr._entry(rows[target["utterance_id"]], 0)
+        require(all(k in target and target[k] == actual[k]
+                    for k in ("utterance_id", "source_text", "speaker", "start", "end")),
+                "wire_source_identity")
+
+
+def context_projection(payload):
+    # The actual supplied context may be source-only or primary English, not
+    # the same as the final delivered preceding English. Keep both distinct.
+    return {
+        "preceding_wire": [fields(x, ("utterance_id", "source_text", "speaker", "start", "end",
+            "machine_translation")) for x in payload.get("context_before", [])[-3:]],
+        "following_wire": [fields(x, ("utterance_id", "source_text", "speaker", "start", "end",
+            "machine_translation")) for x in payload.get("context_after", [])[:3]],
+        "recording_context_sha256": digest(payload.get("recording_context")),
+        "other_proposals_sha256": digest(payload.get("read_only_other_proposals")),
+        "full_payload_sha256": digest(payload),
+        "scope": "bounded_wire_projection_not_full_context",
+    }
+
+
 def group_trace(members, rows, bound, comparators):
     """Authenticate exact initial and supplementary complete owner, not its meaning."""
     require(all(uid in bound for uid in members), "missing_final_proposal_binding")
@@ -126,6 +151,7 @@ def group_trace(members, rows, bound, comparators):
     ids = [x["utterance_id"] for x in payload["target_utterances"]]
     require(len(ids) == len(set(ids)) and set(members) <= set(ids) <= set(rows),
             "initial_target_identity")
+    check_source_targets(payload, ids, rows)
     initial = tr._native_proposals({"choices": q["response"]}, [tr._entry(rows[uid], 0) for uid in ids],
         payload.get("response_keys"), require_advisory=True, allow_evidence=True,
         reference_ids=set(rows), allow_visual=tr._visual_nomination_allowed(record["snapshot"]["caption_context"]))
@@ -137,6 +163,7 @@ def group_trace(members, rows, bound, comparators):
         if obs:
             require(obs["target_id"] == uid and obs["request"] == tr._evidence_request(item),
                     "observation_owner_binding")
+            require(rows[uid].get("translation_review_evidence") == obs, "final_observation_binding")
             tr._check_acquisition_outcome(obs)
             if obs.get("kind") == "visual" and obs["status"] == "observed":
                 require(re.visual_digest(obs) == obs["observation_sha256"], "visual_digest")
@@ -158,6 +185,7 @@ def group_trace(members, rows, bound, comparators):
         stage = s["stage"]
         require([x["utterance_id"] for x in supp_payload["target_utterances"]] == members,
                 "supplement_complete_owner_mismatch")
+        check_source_targets(supp_payload, members, rows)
         require(supp_payload["initial_affected_proposals"] ==
                 [{"id":uid, "english":initial[uid]["corrected_text"], "reason":initial[uid]["reason"]}
                  for uid in members], "initial_exposure_mismatch")
@@ -194,7 +222,23 @@ def group_trace(members, rows, bound, comparators):
     for d in decisions.values():
         require(all(x["proposal"] == entries[x["id"]]["corrected_text"] for x in d["allocation"]),
                 "active_proposal_not_final_wire")
+    attempts = []
+    for ref, candidate in record["requests"].items():
+        if candidate["stage"] not in ("evidence_proposal", "evidence_proposal_recovery"):
+            continue
+        body = json.loads(candidate["messages"][-1]["content"])
+        target_ids = [x["utterance_id"] for x in body.get("target_utterances", [])]
+        if set(target_ids).intersection(members):
+            attempts.append({"request_sha256":ref,"stage":candidate["stage"],
+                "target_ids":target_ids,"owner_exact":target_ids == members,
+                "finish_reason":(candidate.get("response") or [{}])[0].get("finish_reason"),
+                "transport_error_present":bool(candidate.get("transport_error")),
+                "response_sha256":digest(candidate.get("response")),
+                "admitted":ref == supplement_ref})
     trace = {"members": members, "batch_key":batch_key, "initial_ref":initial_ref,
+             "initial_context":context_projection(payload),
+             "supplement_context":context_projection(supp_payload) if supp_payload is not None else None,
+             "supplement_attempts":attempts,
              "initial_stage":q["stage"], "supplement_ref":supplement_ref, "supplement_stage":stage,
              "observation_receipts":[observation(x) for x in receipts],
              "available_caption_ids":available, "cited_caption_ids":cited,
@@ -228,7 +272,8 @@ def strata(trace):
         "supplement_recovery":trace["supplement_stage"] == "evidence_proposal_recovery",
         "no_observation":not obs,
         "unavailable_or_failed":trace["supplement_error"] or any(o["status"] != "observed" for o in obs),
-        "no_need":trace["no_final_comparison"] and trace["primary"] == trace["active"],
+        "no_need":trace["no_final_comparison"] and not trace["supplement_error"] and all(
+            a.strip() == b.strip() for a,b in zip(trace["primary"],trace["active"],strict=True)),
     }.items() if v}
 
 
@@ -311,6 +356,8 @@ def collect(spec, mapping):
             "preceding_source":[source_row(rows[u]) for u in preceding],
             "following_source":[source_row(rows[u]) for u in following],
             "observations":t["observation_receipts"],
+            "initial_source_context":{k:v for k,v in t["initial_context"].items() if k != "other_proposals_sha256"},
+            "supplement_source_context":({k:v for k,v in t["supplement_context"].items() if k != "other_proposals_sha256"} if t["supplement_context"] else None),
             "scope":"recognized_source_and_model_observations_not_independent_acoustic_truth"})
         choices = [(k,t[k]) for k in ("primary","initial","supplement") if t[k] is not None]
         shift = int(case[-2:], 16) % len(choices)
@@ -324,6 +371,7 @@ def collect(spec, mapping):
             "supplement_stage":t["supplement_stage"],"initial_superseded":t["initial_superseded"],
             "no_final_comparison":t["no_final_comparison"],
             "comparison_refs":[d["request_sha256"] for d in t["decisions"]],
+            "supplement_attempts":t["supplement_attempts"],
             "observed_caption_count":sum(len(x["visible_text"]) for x in t["observation_receipts"]),
             "available_caption_counts":{u:len(v) for u,v in t["available_caption_ids"].items()},
             "cited_caption_counts":{u:len(v) for u,v in t["cited_caption_ids"].items()},
