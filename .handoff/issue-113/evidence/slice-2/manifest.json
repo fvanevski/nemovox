@@ -1,0 +1,106 @@
+{
+  "schema": "nemovox-113-slice2-evidence-manifest/v1",
+  "tested_source_sha": "631cee2c3ff4f46eaa908dda00c14d38ff400211",
+  "tested_source_tree": "11d43c8960015eb2c953f1fffb9770ec308b7ce1",
+  "parent_commit_sha": "631cee2c3ff4f46eaa908dda00c14d38ff400211",
+  "pr": 110,
+  "issue": 113,
+  "branch": "issue/106",
+  "evidence_root": ".handoff/issue-113/evidence/slice-2/",
+  "required_artifacts": [
+    "admission.json",
+    "retained-admission.json",
+    "freeze.json",
+    "key-freeze.json",
+    "controls.json",
+    "retained-family-03.json",
+    "retained-family-29.json",
+    "native-ledger.json",
+    "private-packet.json",
+    "preservation.json",
+    "friction.yaml",
+    "manifest.json"
+  ],
+  "included_artifacts": [
+    "admission.json",
+    "retained-admission.json",
+    "freeze.json",
+    "key-freeze.json",
+    "controls.json",
+    "retained-family-03.json",
+    "retained-family-29.json",
+    "native-ledger.json",
+    "private-packet.json",
+    "preservation.json",
+    "friction.yaml",
+    "manifest.json"
+  ],
+  "missing_artifacts": [],
+  "manifest_excludes_self": true,
+  "artifacts": {
+    "admission.json": {
+      "bytes": 2709,
+      "sha256": "8526363e93d09b133e3fc12085c6638f7a609a5fcc881d43ab134bfef3148642"
+    },
+    "retained-admission.json": {
+      "bytes": 2024,
+      "sha256": "e212ce6801a17c0da365231bef920f8c9b5ccd77384ace175d84cae3e67dec1f"
+    },
+    "freeze.json": {
+      "bytes": 2738,
+      "sha256": "c466982e744a5cac17e7e898d76559fae114b0f9936d2f2064acbaa4c734eb37"
+    },
+    "key-freeze.json": {
+      "bytes": 630,
+      "sha256": "0240e094de43493ec19af0ba53f89b4b56f61379fc699c76ad5e7db7a08b550c"
+    },
+    "controls.json": {
+      "bytes": 2047,
+      "sha256": "9277cbb105e7017be9e3c22ea33d03307966da6d66538e01ede4e2b4276b969a"
+    },
+    "retained-family-03.json": {
+      "bytes": 2095,
+      "sha256": "b163e48e82395c066e331eb2b251c5d7b4f94194c499e48370f0b60da08560ff"
+    },
+    "retained-family-29.json": {
+      "bytes": 2636,
+      "sha256": "3b4d908f98aa641e546593db2cb13d1e6e78b1db7ff0e5bc1a68b0753710dd12"
+    },
+    "native-ledger.json": {
+      "bytes": 8662,
+      "sha256": "8600dada18c9557fa9e9f425ae249468f07383fe0d79fb97b4216e3c5fad1cf5"
+    },
+    "private-packet.json": {
+      "bytes": 325,
+      "sha256": "92533c7b825b647e855f34c909fedac3c7754bef5b3143935beb37d09f430cdf"
+    },
+    "preservation.json": {
+      "bytes": 2901,
+      "sha256": "a03c7bf8fdaa68a02a1876d3faa5ca91171f358da9366cf8e340705a3037450d"
+    },
+    "friction.yaml": {
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  },
+  "producer_exits": {
+    "focused_tests": 0,
+    "prepare": 0,
+    "execute": 0,
+    "pack": 0
+  },
+  "privacy_screen": {
+    "status": "PASS",
+    "checked_patterns": [
+      "home_paths",
+      "scratch_paths",
+      "tokens",
+      "cjk_dialogue"
+    ],
+    "violations": 0
+  },
+  "omissions": [
+    "prior-diagnostic-keys.json unavailable in private archive (no pre-screened standalone diagnostic key packet existed without inspecting prior candidate English; historical exposed remediation criterion remains unqualified)"
+  ],
+  "semantic_status": "CENTRAL_ASSESSMENT_REQUIRED"
+}

@@ -1,0 +1,119 @@
+{
+  "owners": 322,
+  "contract_sha256": "9295baa729676b14c3352dc43f5493231d0036230a827e433437c09b859d706c",
+  "files": {
+    "srt": {
+      "sha256": "6095cbc30b7fd9b2d531fac70d7cc8bf569af2cd91f665d3ae71f81bb0ce0d25",
+      "bytes": 21760,
+      "owners": 322,
+      "events": 328
+    },
+    "ass": {
+      "sha256": "2e06bcd6b5df0679144ba2e82e9f981d709ba66f1ae83704ac5c8846d52d6330",
+      "bytes": 35560,
+      "owners": 322,
+      "events": 328
+    }
+  },
+  "primary_failures": 0,
+  "fallback_occurrences": 0,
+  "physical_events_reconciled": {
+    "srt": {
+      "state": "physical_events_reconciled",
+      "event_count": 328,
+      "dispositions": {
+        "displayed": 328
+      },
+      "sha256": "6095cbc30b7fd9b2d531fac70d7cc8bf569af2cd91f665d3ae71f81bb0ce0d25"
+    },
+    "ass": {
+      "state": "physical_events_reconciled",
+      "event_count": 328,
+      "dispositions": {
+        "displayed": 328
+      },
+      "sha256": "2e06bcd6b5df0679144ba2e82e9f981d709ba66f1ae83704ac5c8846d52d6330"
+    }
+  },
+  "sample_indices": [
+    6,
+    20,
+    33,
+    46,
+    60,
+    73,
+    87,
+    100,
+    114,
+    127,
+    140,
+    154,
+    167,
+    181,
+    194,
+    207,
+    221,
+    234,
+    248,
+    261,
+    275,
+    288,
+    301,
+    315
+  ],
+  "case": "retained-family-29",
+  "surface": "studio_jobrunner",
+  "child": {
+    "exit": 0,
+    "unknown_batch": false,
+    "primary_complete": true,
+    "fallback_required": 0,
+    "attempts": 322,
+    "blocked": false
+  },
+  "studio_child_provenance": {
+    "selected": {
+      "state": "verified",
+      "launch": "verified",
+      "source": "matched_observed_package"
+    },
+    "render_metadata": {
+      "state": "verified",
+      "launch": "verified",
+      "source": "matched_observed_package"
+    },
+    "srt": {
+      "state": "verified",
+      "launch": "verified",
+      "source": "matched_observed_package"
+    },
+    "ass": {
+      "state": "verified",
+      "launch": "verified",
+      "source": "matched_observed_package"
+    }
+  },
+  "offline": {
+    "exit": 0,
+    "selected_sha256_unchanged": true,
+    "model_attempts": 0,
+    "physical_events_reconciled": {
+      "srt": {
+        "state": "physical_events_reconciled",
+        "event_count": 328,
+        "dispositions": {
+          "displayed": 328
+        },
+        "sha256": "6095cbc30b7fd9b2d531fac70d7cc8bf569af2cd91f665d3ae71f81bb0ce0d25"
+      },
+      "ass": {
+        "state": "physical_events_reconciled",
+        "event_count": 328,
+        "dispositions": {
+          "displayed": 328
+        },
+        "sha256": "2e06bcd6b5df0679144ba2e82e9f981d709ba66f1ae83704ac5c8846d52d6330"
+      }
+    }
+  }
+}

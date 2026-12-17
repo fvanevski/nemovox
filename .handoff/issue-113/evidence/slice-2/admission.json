@@ -1,0 +1,80 @@
+{
+  "schema": "nemovox-113-slice2-admission/v1",
+  "repo": "fvanevski/nemovox",
+  "issue": 113,
+  "parent_issue": 112,
+  "pr": 110,
+  "branch": "issue/106",
+  "remote_url": "https://github.com/fvanevski/nemovox.git",
+  "launch_root": "/workspace/nvidia-transcribe",
+  "harness": "antigravity",
+  "primary_role": "build",
+  "execution_mode": "bounded_native_qualification",
+  "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+  "accepted_slice1_source_sha": "e1c537af8675778f68d6b2e8124251f3eff4a5f6",
+  "accepted_slice1_evidence_sha": "be520be9aa7945c82f42e74d1c18a72cbf84fcbf",
+  "staged_sha": "631cee2c3ff4f46eaa908dda00c14d38ff400211",
+  "staged_tree": "11d43c8960015eb2c953f1fffb9770ec308b7ce1",
+  "authenticated_blobs": {
+    ".handoff/issue-113/slice-2.md": "91f1a65d15f7c08cbb692045308b2a4c86c0cb3f",
+    ".handoff/issue-113/native_qualification.py": "8a8f721412b9de4d235df66c9344ac9721e10074",
+    ".handoff/issue-113/native-controls.json": "096300856dcaf475c2cd20d470743b6950eefbd4"
+  },
+  "remote_refs_verified_before_t1_and_t3": {
+    "refs/heads/main": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "refs/heads/issue/106": "631cee2c3ff4f46eaa908dda00c14d38ff400211"
+  },
+  "host_versions": {
+    "python": "3.13.15",
+    "ffmpeg": "N-130072-g9a7b36b8b8",
+    "ffprobe": "N-130072-g9a7b36b8b8",
+    "gpu": "NVIDIA GeForce RTX 5090 (32607 MiB)"
+  },
+  "selected_model_resources": {
+    "primary_translation": {
+      "name": "hy_mt3_local",
+      "adapter": "hy_mt3_worker"
+    },
+    "fallback_translation": {
+      "name": "plamo_local",
+      "adapter": "plamo_worker"
+    }
+  },
+  "authorized_budget_token": "113-native-v1:557+557:2281472:213888:3600:900",
+  "producer_audit": {
+    "status": "PASS",
+    "checked_boundaries": [
+      "request_ownership",
+      "fallback_eligibility",
+      "budget_enforcement",
+      "unknown_attempt_handling",
+      "runtime_release",
+      "source_key_isolation",
+      "physical_delivery_verification",
+      "evidence_privacy"
+    ],
+    "material_defects_found": 0
+  },
+  "focused_producer_tests": {
+    "command": "pytest -q -m 'not gpu' tests/test_issue113_native_qualification.py",
+    "exit_code": 0,
+    "passed": 6,
+    "duration_s": 1.01
+  },
+  "producer_exits": {
+    "prepare": 0,
+    "execute": 0,
+    "pack": 0
+  },
+  "prior_accepted_ci": {
+    "ci_run_id": 50122810391,
+    "exact_head_sha": "631cee2c3ff4f46eaa908dda00c14d38ff400211",
+    "result": "PASS",
+    "backend_tests_passed": 1268,
+    "frontend_tests_passed": 16,
+    "qualification_producer_tests_passed": 6,
+    "authority_note": "Central authoritative"
+  },
+  "prior_diagnostic_keys_status": "unavailable",
+  "semantic_status": "CENTRAL_ASSESSMENT_REQUIRED"
+}

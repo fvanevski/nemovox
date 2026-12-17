@@ -1,0 +1,10 @@
+{
+  "archive_bytes": 198155,
+  "archive_sha256": "ab68c5aa86881e9010cb4c38c215ec8bcb2f062019cd8f94626c0ed8ada207c3",
+  "manifest_sha256": "8d37461110217d63fd25e25f093aeeb7a0dbb2a0ac62ba2d265170325ce6a61f",
+  "included_members": 13,
+  "missing": [
+    "prior-diagnostic-keys.json"
+  ],
+  "private_attachment_required": true
+}

@@ -1,0 +1,19 @@
+{
+  "source": {
+    "sha": "631cee2c3ff4f46eaa908dda00c14d38ff400211",
+    "tree": "11d43c8960015eb2c953f1fffb9770ec308b7ce1"
+  },
+  "freeze_sha256": "c466982e744a5cac17e7e898d76559fae114b0f9936d2f2064acbaa4c734eb37",
+  "natural_keys_sha256": "fcac51c57990050ac04e554b66039c185d6ec311b788d791faf18666a9599ae3",
+  "counts": {
+    "retained-family-03": {
+      "assessable": 24
+    },
+    "retained-family-29": {
+      "assessable": 24
+    }
+  },
+  "prior_diagnostic_keys_sha256": null,
+  "independence": "source_first_exposed_natural_not_independent_generalization",
+  "approval": "113-native-v1:557+557:2281472:213888:3600:900"
+}

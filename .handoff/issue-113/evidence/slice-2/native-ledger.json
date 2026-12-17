@@ -1,0 +1,256 @@
+{
+  "source": {
+    "sha": "631cee2c3ff4f46eaa908dda00c14d38ff400211",
+    "tree": "11d43c8960015eb2c953f1fffb9770ec308b7ce1"
+  },
+  "budget": {
+    "primary": 557,
+    "fallback": 557,
+    "requests": 1114,
+    "generation_context_tokens": 2281472,
+    "generated_tokens": 213888,
+    "campaign_admission_seconds": 3600,
+    "worker_seconds": 900,
+    "lease_seconds": 30,
+    "cleanup_reserve_seconds": 90,
+    "asr": 0,
+    "review": 0
+  },
+  "intents": [
+    {
+      "case": "controls",
+      "batch": "batch-0-intent.json",
+      "adapter": "hy_mt3_worker",
+      "attempts": 24,
+      "owner_ids_sha256": "935bf2243c8847f67f496d7ec9db6a23727cbc3f6ca4aab46f0b6d0dfc50e3a9",
+      "reserved_generation_context_tokens": 49152,
+      "reserved_generated_tokens": 3072,
+      "state": "intent_unknown_until_settled"
+    },
+    {
+      "case": "retained-family-03",
+      "batch": "batch-0-intent.json",
+      "adapter": "hy_mt3_worker",
+      "attempts": 211,
+      "owner_ids_sha256": "cc4339081347156f6cb97fda9b3f4bce15df5d178c04466383cb4957380fe10b",
+      "reserved_generation_context_tokens": 432128,
+      "reserved_generated_tokens": 27008,
+      "state": "intent_unknown_until_settled"
+    },
+    {
+      "case": "retained-family-29",
+      "batch": "batch-0-intent.json",
+      "adapter": "hy_mt3_worker",
+      "attempts": 322,
+      "owner_ids_sha256": "0f8ef641b484bb657b919d11e803684d416dbca102bd1e47529e52664a444c01",
+      "reserved_generation_context_tokens": 659456,
+      "reserved_generated_tokens": 41216,
+      "state": "intent_unknown_until_settled"
+    }
+  ],
+  "settled": [
+    {
+      "case": "controls",
+      "batch": "batch-0-settled.json",
+      "adapter": "hy_mt3_worker",
+      "attempts": 24,
+      "generation_rows": 24,
+      "states": {
+        "succeeded": 24
+      },
+      "generated_tokens": 265,
+      "generation_input_tokens": 735,
+      "generation_context_tokens": 1000,
+      "overflow_tokenizer_only_input_tokens": 0,
+      "gpu_restored": true,
+      "worker_wall_s": 84.8252207969781,
+      "load_s": 52.01789276301861,
+      "infer_s": 1.0088396799983457,
+      "sampled_owned_peak_mib": 14046,
+      "sample_count": 83,
+      "state": "settled",
+      "runtime_receipt": {
+        "identity": "a30e929169f05b623bec93f6dc89048dd4c1cbec1ff3e0e9a7dc76d543242134",
+        "settings": {
+          "temperature": 0,
+          "max_tokens": 128,
+          "max_model_len": 2048,
+          "max_num_seqs": 4,
+          "gpu_memory_utilization": 0.45,
+          "cpu_offload_gb": 0,
+          "enforce_eager": false,
+          "max_num_batched_tokens": 2048,
+          "compilation_config": {
+            "cudagraph_mode": "FULL_AND_PIECEWISE",
+            "cudagraph_capture_sizes": [
+              1,
+              2,
+              4
+            ]
+          }
+        },
+        "packages": {
+          "torch": "2.13.0",
+          "transformers": "5.18.0",
+          "vllm": "0.32.0",
+          "compressed-tensors": "0.17.0",
+          "flashinfer-python": "0.7.0.post1"
+        },
+        "device": "cuda:0",
+        "compute_capability": "12.0",
+        "torch_cuda": "13.0",
+        "worker_sha256": "03e932a431a988e1aebab6be6397a4a62bfd472d100d2a82a76dd617764b1ce1",
+        "python_sha256": "93a93f4c8af5ae6f127fb0310f923d5fab89eb7257a0b801eec2e44b3f199840",
+        "quantization_sha256": "a6fa94b4e58c412a1a88d76755419a82a18319a28ea936f6ae0e95b7a142e2cf",
+        "gpu_restored": true,
+        "batch_sha256": "bcd2fa2fab39f3baa7e8249b6ba6455482128610149c7f58d4d3f49e3aedd159"
+      },
+      "release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "sample_errors": 0,
+      "batch_sha256": "bcd2fa2fab39f3baa7e8249b6ba6455482128610149c7f58d4d3f49e3aedd159"
+    },
+    {
+      "case": "retained-family-03",
+      "batch": "batch-0-settled.json",
+      "adapter": "hy_mt3_worker",
+      "attempts": 211,
+      "generation_rows": 211,
+      "states": {
+        "succeeded": 211
+      },
+      "generated_tokens": 1747,
+      "generation_input_tokens": 5867,
+      "generation_context_tokens": 7614,
+      "overflow_tokenizer_only_input_tokens": 0,
+      "gpu_restored": true,
+      "worker_wall_s": 77.42559913001605,
+      "load_s": 44.84807214597822,
+      "infer_s": 7.394962866004789,
+      "sampled_owned_peak_mib": 14046,
+      "sample_count": 76,
+      "state": "settled",
+      "runtime_receipt": {
+        "identity": "a30e929169f05b623bec93f6dc89048dd4c1cbec1ff3e0e9a7dc76d543242134",
+        "settings": {
+          "temperature": 0,
+          "max_tokens": 128,
+          "max_model_len": 2048,
+          "max_num_seqs": 4,
+          "gpu_memory_utilization": 0.45,
+          "cpu_offload_gb": 0,
+          "enforce_eager": false,
+          "max_num_batched_tokens": 2048,
+          "compilation_config": {
+            "cudagraph_mode": "FULL_AND_PIECEWISE",
+            "cudagraph_capture_sizes": [
+              1,
+              2,
+              4
+            ]
+          }
+        },
+        "packages": {
+          "torch": "2.13.0",
+          "transformers": "5.18.0",
+          "vllm": "0.32.0",
+          "compressed-tensors": "0.17.0",
+          "flashinfer-python": "0.7.0.post1"
+        },
+        "device": "cuda:0",
+        "compute_capability": "12.0",
+        "torch_cuda": "13.0",
+        "worker_sha256": "03e932a431a988e1aebab6be6397a4a62bfd472d100d2a82a76dd617764b1ce1",
+        "python_sha256": "93a93f4c8af5ae6f127fb0310f923d5fab89eb7257a0b801eec2e44b3f199840",
+        "quantization_sha256": "a6fa94b4e58c412a1a88d76755419a82a18319a28ea936f6ae0e95b7a142e2cf",
+        "gpu_restored": true,
+        "batch_sha256": "75f351944af476048c489b1de5c74a5a69867d35f7740acfbda1684bbed67f73"
+      },
+      "release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "sample_errors": 0,
+      "batch_sha256": "75f351944af476048c489b1de5c74a5a69867d35f7740acfbda1684bbed67f73"
+    },
+    {
+      "case": "retained-family-29",
+      "batch": "batch-0-settled.json",
+      "adapter": "hy_mt3_worker",
+      "attempts": 322,
+      "generation_rows": 322,
+      "states": {
+        "succeeded": 322
+      },
+      "generated_tokens": 2577,
+      "generation_input_tokens": 8834,
+      "generation_context_tokens": 11411,
+      "overflow_tokenizer_only_input_tokens": 0,
+      "gpu_restored": true,
+      "worker_wall_s": 78.19421411500662,
+      "load_s": 43.15431077699759,
+      "infer_s": 11.34519500200986,
+      "sampled_owned_peak_mib": 14046,
+      "sample_count": 77,
+      "state": "settled",
+      "runtime_receipt": {
+        "identity": "a30e929169f05b623bec93f6dc89048dd4c1cbec1ff3e0e9a7dc76d543242134",
+        "settings": {
+          "temperature": 0,
+          "max_tokens": 128,
+          "max_model_len": 2048,
+          "max_num_seqs": 4,
+          "gpu_memory_utilization": 0.45,
+          "cpu_offload_gb": 0,
+          "enforce_eager": false,
+          "max_num_batched_tokens": 2048,
+          "compilation_config": {
+            "cudagraph_mode": "FULL_AND_PIECEWISE",
+            "cudagraph_capture_sizes": [
+              1,
+              2,
+              4
+            ]
+          }
+        },
+        "packages": {
+          "torch": "2.13.0",
+          "transformers": "5.18.0",
+          "vllm": "0.32.0",
+          "compressed-tensors": "0.17.0",
+          "flashinfer-python": "0.7.0.post1"
+        },
+        "device": "cuda:0",
+        "compute_capability": "12.0",
+        "torch_cuda": "13.0",
+        "worker_sha256": "03e932a431a988e1aebab6be6397a4a62bfd472d100d2a82a76dd617764b1ce1",
+        "python_sha256": "93a93f4c8af5ae6f127fb0310f923d5fab89eb7257a0b801eec2e44b3f199840",
+        "quantization_sha256": "a6fa94b4e58c412a1a88d76755419a82a18319a28ea936f6ae0e95b7a142e2cf",
+        "gpu_restored": true,
+        "batch_sha256": "86e7077933823555c9c28ce89c0c84e6e48d143400c88760023e84392aa005ac"
+      },
+      "release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "sample_errors": 0,
+      "batch_sha256": "86e7077933823555c9c28ce89c0c84e6e48d143400c88760023e84392aa005ac"
+    }
+  ],
+  "unknown_batches": 0,
+  "totals": {
+    "requests_reserved": 557,
+    "context_reserved": 1140736,
+    "output_reserved": 71296,
+    "generated_tokens": 4589,
+    "generation_context_tokens": 20025,
+    "overflow_tokenizer_only_input_tokens": 0
+  },
+  "elapsed_s": 277.19299269700423,
+  "completed_cases": [
+    "controls",
+    "retained-family-03",
+    "retained-family-29"
+  ],
+  "media_unchanged": {
+    "controls": true,
+    "retained-family-03": true,
+    "retained-family-29": true
+  },
+  "keys_unchanged": true,
+  "source_unchanged": true,
+  "semantic_status": "CENTRAL_ASSESSMENT_REQUIRED"
+}

@@ -1,0 +1,97 @@
+{
+  "owners": 211,
+  "contract_sha256": "ae674c6a51159993210eea3e519fcb91aee8459125c4dc2e1c8b6fa8d4875877",
+  "files": {
+    "srt": {
+      "sha256": "fa265597f0898289f9413e85ef270b10e220c4c527752ea3b5fc33e00d1fc045",
+      "bytes": 14402,
+      "owners": 211,
+      "events": 214
+    },
+    "ass": {
+      "sha256": "f481cb055e93d352aceb6120333873bd8ba454a57b48fe081f16f8379fb47d0f",
+      "bytes": 23780,
+      "owners": 211,
+      "events": 214
+    }
+  },
+  "primary_failures": 0,
+  "fallback_occurrences": 0,
+  "physical_events_reconciled": {
+    "srt": {
+      "state": "physical_events_reconciled",
+      "event_count": 214,
+      "dispositions": {
+        "displayed": 214
+      },
+      "sha256": "fa265597f0898289f9413e85ef270b10e220c4c527752ea3b5fc33e00d1fc045"
+    },
+    "ass": {
+      "state": "physical_events_reconciled",
+      "event_count": 214,
+      "dispositions": {
+        "displayed": 214
+      },
+      "sha256": "f481cb055e93d352aceb6120333873bd8ba454a57b48fe081f16f8379fb47d0f"
+    }
+  },
+  "sample_indices": [
+    4,
+    13,
+    21,
+    30,
+    39,
+    48,
+    57,
+    65,
+    74,
+    83,
+    92,
+    101,
+    109,
+    118,
+    127,
+    136,
+    145,
+    153,
+    162,
+    171,
+    180,
+    189,
+    197,
+    206
+  ],
+  "case": "retained-family-03",
+  "surface": "cli",
+  "child": {
+    "exit": 0,
+    "unknown_batch": false,
+    "primary_complete": true,
+    "fallback_required": 0,
+    "attempts": 211,
+    "blocked": false
+  },
+  "offline": {
+    "exit": 0,
+    "selected_sha256_unchanged": true,
+    "model_attempts": 0,
+    "physical_events_reconciled": {
+      "srt": {
+        "state": "physical_events_reconciled",
+        "event_count": 214,
+        "dispositions": {
+          "displayed": 214
+        },
+        "sha256": "fa265597f0898289f9413e85ef270b10e220c4c527752ea3b5fc33e00d1fc045"
+      },
+      "ass": {
+        "state": "physical_events_reconciled",
+        "event_count": 214,
+        "dispositions": {
+          "displayed": 214
+        },
+        "sha256": "f481cb055e93d352aceb6120333873bd8ba454a57b48fe081f16f8379fb47d0f"
+      }
+    }
+  }
+}

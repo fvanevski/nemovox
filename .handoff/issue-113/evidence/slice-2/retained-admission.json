@@ -1,0 +1,60 @@
+{
+  "schema": "nemovox-113-retained-admission/v1",
+  "application_model_calls": 0,
+  "asr_acquisitions": 0,
+  "results": [
+    {
+      "family": "retained-family-03",
+      "stream": 2,
+      "media_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+      "packet_count": 211,
+      "packet_identity_sha256": "6933064b18f5a9e0f7f3544f8284e170eebd35fc1e3bcf605ae5106aa41db3a0",
+      "receipt_sha256": "f2c77a5b9f343717a462284715302612aeb6acf05d99dcd6e914b7df3c75c243",
+      "owners": 211,
+      "unknown_speaker_rows": 211,
+      "status": "PASS",
+      "elapsed_s": 1.787,
+      "media_unchanged": true
+    },
+    {
+      "family": "retained-family-29",
+      "stream": 4,
+      "media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+      "packet_count": 322,
+      "packet_identity_sha256": "685da23300d465765d28581c2ad011c307b77b070ef6203c78b6b3dce635814b",
+      "receipt_sha256": "c6aba7094b0621d5cc70cda9cc0c5ed0052c1a0b52fb07d718881268d10a965c",
+      "owners": 322,
+      "unknown_speaker_rows": 322,
+      "status": "PASS",
+      "elapsed_s": 1.431,
+      "media_unchanged": true
+    },
+    {
+      "family": "retained-family-05",
+      "stream": 2,
+      "media_sha256": "5a21d721d43401355c824ae3aff2d0ff681d7586589218ca4bcc76d18dfcff7a",
+      "reason": "subtitle_language_mismatch_or_unknown",
+      "status": "PASS",
+      "elapsed_s": 0.744,
+      "media_unchanged": true
+    },
+    {
+      "family": "retained-family-10",
+      "stream": 2,
+      "media_sha256": "954cbeb0f59d0cad438e43f41c5faed8764b51a4b377b99db7b04c47a1f6cfdf",
+      "reason": "probe_failed",
+      "status": "PASS",
+      "elapsed_s": 0.045,
+      "media_unchanged": true
+    },
+    {
+      "family": "retained-family-29",
+      "stream": 2,
+      "media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+      "reason": "subtitle_language_mismatch_or_unknown",
+      "status": "PASS",
+      "elapsed_s": 0.789,
+      "media_unchanged": true
+    }
+  ]
+}
