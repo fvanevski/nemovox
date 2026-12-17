@@ -1437,7 +1437,6 @@ def test_issue99_actual_child_import_mismatch(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("route,expected", [
     ("audio", ["process-media", "generate-subtitles"]),
-    ("supplement", ["process-media", "generate-subtitles"]),
     ("subtitle", ["generate-subtitles"]),
 ])
 def test_embedded_route_studio_child_selection(client, monkeypatch, route, expected):
@@ -1467,6 +1466,7 @@ def test_embedded_route_studio_child_selection(client, monkeypatch, route, expec
     args = calls[-1]
     assert args[1] == source["value"]
     if route == "subtitle":
+        assert args[args.index("--translation-review") + 1] == "off"
         assert "--recording-contract" not in args
         assert not (settings.job_root / job["id"] / "asr").exists()
     else:
@@ -1481,11 +1481,12 @@ def test_embedded_route_studio_child_selection(client, monkeypatch, route, expec
 
 @pytest.mark.parametrize("route,stream,review,task", [
     ("audio", 4, "balanced", "subtitles"),
-    ("subtitle", None, "balanced", "subtitles"),
-    ("subtitle", 0, "balanced", "subtitles"),
-    ("subtitle", 5, "balanced", "subtitles"),
-    ("subtitle", 4, "balanced", "transcription"),
-    ("supplement", 4, "off", "subtitles"),
+    ("subtitle", None, "off", "subtitles"),
+    ("subtitle", 0, "off", "subtitles"),
+    ("subtitle", 5, "off", "subtitles"),
+    ("subtitle", 4, "off", "transcription"),
+    ("subtitle", 4, "balanced", "subtitles"),
+    ("supplement", 4, "balanced", "subtitles"),
 ])
 def test_embedded_route_studio_rejected_before_job_allocation(client, monkeypatch, route, stream, review, task):
     c, media, _, settings = client

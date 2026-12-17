@@ -73,7 +73,7 @@ export interface JobOptions {
   source_language: string;
   target_language: string;
   audio_stream: number;
-  source_route?: "audio" | "supplement" | "subtitle";
+  source_route?: "audio" | "subtitle";
   subtitle_stream?: number | null;
   translator: "specialist" | "none";
   translation_review: "off" | "conservative" | "balanced" | "expressive";

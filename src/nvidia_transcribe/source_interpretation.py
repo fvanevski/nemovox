@@ -343,9 +343,6 @@ def validate_advisory_payload(payload, advisories, owners, *, enabled):
 
 
 def restrict_advisory(payload, owners):
-    if "advisory_embedded_text" in payload:
-        from nvidia_transcribe.embedded_source import for_owners
-        payload["advisory_embedded_text"] = for_owners(payload["advisory_embedded_text"], owners)
     if "source_interpretation_advisory" in payload:
         values = payload["source_interpretation_advisory"]
         _require(isinstance(values, dict) and set(owners) <= set(values),

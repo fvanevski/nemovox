@@ -59,7 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--overwrite-sidecar", action="store_true", help="Allow overwriting existing sidecar files.")
     gs.add_argument("--audio-stream", type=int, default=0)
     gs.add_argument("--source-route", choices=embedded_source.ROUTES, default="audio",
-                    help="audio: existing speech route; supplement: advisory embedded text; subtitle: translate explicitly selected editorial text without ASR")
+                    help="audio: existing speech route; subtitle: translate explicitly selected editorial text without ASR or English review")
     gs.add_argument("--subtitle-stream", type=int, default=None,
                     help="Explicit global container subtitle stream index (not subtitle ordinal)")
     gs.add_argument("--semantic-config", default=None,
@@ -165,7 +165,7 @@ def _run(args) -> int:
             print(json.dumps({"status": "ERROR", "error": str(exc)}), file=sys.stderr)
             return 1
     if args.command == "generate-subtitles" and args.translation_review is None:
-        args.translation_review = "balanced" if args.translator in DEDICATED_TRANSLATION_BACKENDS else "off"
+        args.translation_review = "balanced" if args.source_route == "audio" and args.translator in DEDICATED_TRANSLATION_BACKENDS else "off"
 
     if args.command == "generate-subtitles":
         try:
@@ -230,6 +230,8 @@ def _run(args) -> int:
         same_language = is_english_source_to_english(source_for_preflight, args.target_language)
         semantic = (SemanticProcessingConfig.from_file(args.semantic_config)
                     if args.semantic_config else SemanticProcessingConfig())
+        if editorial_route and semantic.active:
+            raise ResourceConfigError("Editorial source route does not admit advanced semantic processing")
         if args.re_render and semantic.active:
             raise ResourceConfigError("Offline rerender uses retained effective semantic configuration")
         semantic.validate_route(translator=args.translator, review_profile=args.translation_review,
@@ -241,8 +243,8 @@ def _run(args) -> int:
                 direction(source_for_preflight,args.target_language)
             for role in ("primary_translation","fallback_translation"):
                 specialist_resources[role]=registry.resolve(role,require_local_paths=not args.re_render and not same_language)
-            review_resource=registry.resolve("translation_review", require_local_paths=not args.re_render and not same_language and args.translation_review!="off")
-            visual_resource = registry.resolve("visual_inspection")
+            review_resource = None if editorial_route else registry.resolve("translation_review", require_local_paths=not args.re_render and not same_language and args.translation_review!="off")
+            visual_resource = None if editorial_route else registry.resolve("visual_inspection")
         else:
             review_resource = registry.resolve("translation_review")
             visual_resource = registry.resolve("visual_inspection")
@@ -274,8 +276,8 @@ def _run(args) -> int:
         review_cfg = TranslationReviewConfig(
             profile=args.translation_review, style=args.style,
             target_language=args.target_language,
-            base_url=review_resource.endpoint, model=review_resource.model,
-            resource_fingerprint=review_resource.fingerprint(),
+            **({"base_url": review_resource.endpoint, "model": review_resource.model,
+                "resource_fingerprint": review_resource.fingerprint()} if review_resource is not None else {}),
             context_mode=args.review_context, context_max_bytes=args.review_context_bytes,
             max_evidence_requests_per_batch=args.review_evidence_per_batch,
             semantic_processing=semantic,
@@ -315,8 +317,8 @@ def _run(args) -> int:
                 lifecycle=ModelLifecycle(),
                 lifecycle_resources={
                     **({"asr": asr_resource} if asr_resource is not None else {}),
-                    "translation_review": review_resource,
-                    "visual_inspection": visual_resource,
+                    **({"translation_review": review_resource} if review_resource is not None else {}),
+                    **({"visual_inspection": visual_resource} if visual_resource is not None else {}),
                     **({"speech_activity": activity_resource} if activity_resource else {}),
                     **recovery_resources,
                     **specialist_resources,

@@ -158,8 +158,7 @@ export default function App() {
   const routeValid = sourceRoute === "audio" ? options.subtitle_stream == null :
     isLocalMedia && task !== "transcription" && subtitleTracks.some(t => t.index === options.subtitle_stream)
     && dedicatedBackend && !englishOnly
-    && (sourceRoute !== "supplement" || options.translation_review !== "off")
-    && (sourceRoute !== "subtitle" || options.source_quality !== "on");
+    && options.source_quality !== "on";
   useEffect(() => {
     if (isLocalMedia && audioTracks?.length) {
       const next = normalizeAudioIndex(audioTracks, options.audio_stream);
@@ -250,7 +249,7 @@ export default function App() {
     }
     const req: JobRequest = {
       source: selectedSource, task,
-      options: {...options, semantic_processing: semanticProcessing, formats: task === "subtitles" ? ["srt", "ass"] : ["srt"]},
+      options: {...options, ...(sourceRoute === "subtitle" ? {translation_review: "off" as const} : {}), semantic_processing: semanticProcessing, formats: task === "subtitles" ? ["srt", "ass"] : ["srt"]},
       export: {destination: outputFolder.trim(), artifacts: selectedArtifacts(task, exportSelection),
         save_remote_media: selectedSource.kind === "url" && saveRemoteMedia},
     };
@@ -518,17 +517,17 @@ export default function App() {
             <div className="mb-5 rounded-lg border border-[#344c5f] bg-[#10222c] p-3 text-xs leading-5 text-slate-300" role="status">
               <p className="font-semibold text-teal-200">On-demand model resources</p>
               <p>Nemovox acquires each required model when its processing stage begins; a stopped managed service is not an error.</p>
-              <p>ASR: {selectedSource?.kind === "contract" ? "Not needed for this recording contract" : (managedResources.data?.asr.state ?? (managedResources.isError ? "Readiness unavailable" : "Checking…"))}</p>
+              <p>ASR: {sourceRoute === "subtitle" ? "Not used for editorial source" : selectedSource?.kind === "contract" ? "Not needed for this recording contract" : (managedResources.data?.asr.state ?? (managedResources.isError ? "Readiness unavailable" : "Checking…"))}</p>
               {task !== "transcription" && <p>English review: {englishOnly || options.translation_review === "off" ? "Not required" : (managedResources.data?.translation_review.state ?? "Checking…")}</p>}
               {managedResources.data?.error && <p className="text-amber-300">Resource configuration needs attention: {managedResources.data.error}</p>}
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
               <Field title="Source route">
-                <Select value={sourceRoute} onChange={v => setOptions(prev => ({...prev, source_route: v as "audio" | "supplement" | "subtitle", subtitle_stream: null}))}>
+                <Select value={sourceRoute} onChange={v => setOptions(prev => ({...prev, source_route: v as "audio" | "subtitle", subtitle_stream: null}))}>
                   <option value="audio">Audio-first (default)</option>
-                  {isLocalMedia && task !== "transcription" && <><option value="supplement">Audio + editorial subtitle evidence (experimental)</option><option value="subtitle">Editorial subtitle source, no ASR (experimental)</option></>}
+                  {isLocalMedia && task !== "transcription" && <option value="subtitle">Editorial subtitle source (no ASR)</option>}
                 </Select>
-                <p className="mt-2 text-xs muted">{sourceRoute === "subtitle" ? "Translates selected editorial cues; no speech recognition, verified dialogue coverage or speaker attribution." : sourceRoute === "supplement" ? "MOSS remains authoritative for native source rows. Selected editorial text is bounded advisory review evidence only." : "MOSS recognizes timed, speaker-attributed dialogue. Select the spoken language above."}</p>
+                <p className="mt-2 text-xs muted">{sourceRoute === "subtitle" ? "Translates selected editorial cues with specialist MT; no ASR, English review, verified speech coverage or speaker attribution." : "MOSS recognizes timed, speaker-attributed dialogue. Select the spoken language above."}</p>
               </Field>
               {sourceRoute !== "audio" && <Field title="Embedded subtitle stream">
                 <Select value={options.subtitle_stream ?? ""} onChange={v => option("subtitle_stream", v === "" ? null : Number(v))}>
@@ -559,7 +558,7 @@ export default function App() {
                     <strong className="text-teal-200">{englishOnly ? "English source · translation bypassed" : "Hy-MT3 · conditional PLaMo"}</strong>
                     <p className="mt-1 text-xs leading-5 muted">{englishOnly
                       ? "Already-English source dialogue is preserved as subtitles. No machine translation or text-model translation review is performed."
-                      : "Hy-MT3 translates source occurrences; PLaMo handles eligible generation failures only. Qwen4 reviews the retained English with context."}</p>
+                      : sourceRoute === "subtitle" ? "Hy-MT3 translates editorial cues; PLaMo handles eligible generation failures only. No Qwen4 review." : "Hy-MT3 translates source occurrences; PLaMo handles eligible generation failures only. Qwen4 reviews the retained English with context."}</p>
                     {specialistLanguageInvalid && <p className="mt-2 text-xs text-amber-300">This direction is not admitted for specialist translation.</p>}
                     {!englishOnly && <p className={"mt-2 text-xs " + (mtAvailability?.configured ? "text-teal-300" : "text-amber-300")}>
                       {translationBackends.isPending ? "Checking local translation files…"
@@ -568,9 +567,9 @@ export default function App() {
                     </p>}
                   </div>
                 </Field>
-                <Field title="English translation review"><ExplainedSelect label="English translation review"
+                {sourceRoute === "subtitle" ? <Field title="English translation review"><p className="text-xs muted">Off for editorial source; audio review settings are preserved.</p></Field> : <Field title="English translation review"><ExplainedSelect label="English translation review"
                   value={options.translation_review} items={TRANSLATION_REVIEW}
-                  onChange={v => option("translation_review", v as JobOptions["translation_review"])}/></Field>
+                  onChange={v => option("translation_review", v as JobOptions["translation_review"])}/></Field>}
                 <Field title="Source quality"><Select value={options.source_quality ?? "auto"} onChange={v => option("source_quality", v as JobOptions["source_quality"])}>
                   <option value="auto">Automatic when configured</option><option value="off">Off</option>
                   {selectedSource?.kind !== "contract" && <option value="on">Explicit acoustic assessment</option>}
@@ -590,7 +589,7 @@ export default function App() {
                 <Field title="Review context"><Select value={options.review_context ?? "bilingual"} onChange={v => option("review_context", v as JobOptions["review_context"])}>
                   <option value="bilingual">Bilingual</option><option value="english">English</option>
                 </Select></Field>
-                {options.translation_review !== "off" && <SemanticControls draft={semanticDraft} change={setSemanticDraft}/>}
+                {sourceRoute !== "subtitle" && options.translation_review !== "off" && <SemanticControls draft={semanticDraft} change={setSemanticDraft}/>}
                 <Field title="Advanced semantic processing" hint="Optional JSON controls for native Qwen4 review. Leave blank for the ordinary default. The server validates dependencies and effective settings.">
                   <textarea aria-label="Semantic processing configuration" rows={6}
                     className="w-full rounded-lg border border-[#344c5f] bg-[#12202d] p-3 font-mono text-xs"

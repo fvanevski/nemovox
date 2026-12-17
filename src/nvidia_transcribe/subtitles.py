@@ -659,11 +659,13 @@ def _acoustic_bounds(cue: SubtitleCue) -> tuple[float, float]:
 
 
 def _acoustically_concurrent(a: SubtitleCue, b: SubtitleCue, overlap_threshold_s: float) -> bool:
-    """Real overlap of a substantial fraction of a short voice is concurrency."""
+    """Speech concurrency or positive overlap of independent editorial cue owners."""
     for as0, ae0 in a.source_intervals or [_acoustic_bounds(a)]:
         for bs0, be0 in b.source_intervals or [_acoustic_bounds(b)]:
             overlap = min(ae0, be0) - max(as0, bs0)
             shorter = min(ae0-as0, be0-bs0)
+            if overlap > 0 and a.timing_status == b.timing_status == "editorial_cue":
+                return True
             if overlap > 0 and shorter > 0 and overlap >= min(
                     max(0., overlap_threshold_s), .5 * shorter):
                 return True
@@ -1160,6 +1162,16 @@ def _render_subtitles(
     if "srt" not in fmts:
         srt_displayed, srt_overflow, srt_unrenderable, all_renderable = [], [], [], []
 
+    # An editorial job may not report successful partial delivery. SRT's
+    # ordinary overlap representation includes overflow; ASS must place all.
+    if contract.get("source_kind") == "embedded_editorial_text":
+        expected = {u["id"] for u in utterances}
+        if (not contract.get("translation") or not fmts or fmts - {"ass", "srt"}
+                or ("ass" in fmts and (overflow or unrenderable
+                    or {c.utterance_id for c in displayed} != expected))
+                or ("srt" in fmts and (srt_unrenderable
+                    or {c.utterance_id for c in all_renderable} != expected))):
+            raise ValueError("Editorial delivery cannot represent every selected cue")
     no_renderable_dialogue = bool(cues) and not (("srt" in fmts and all_renderable) or
                                                  ("ass" in fmts and displayed))
     dwell_applied = sum(d["state"] == "applied" for d in (schedule_report or {}).get("decisions", []))

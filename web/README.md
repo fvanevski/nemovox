@@ -123,32 +123,28 @@ new physical qualification. See [the integration ledger](../docs/ISSUE_97_INTEGR
 Terminal jobs expose a read-only, privacy-screened execution attribution projection at `GET /api/jobs/{job_id}/provenance`. See [job-bound execution provenance](../docs/gui/EXECUTION_PROVENANCE.md).
 
 
-### Explicit embedded source routes (experimental)
+### Explicit embedded editorial translation
 
-Audio-first remains the default. For admitted local Matroska/WebM media, the
-`generate-subtitles` command and Studio expose two explicit alternatives:
+Audio-first remains the default. For local Matroska/WebM media, select the
+editorial route in Studio or use
+`generate-subtitles --source-route subtitle --subtitle-stream N --source-language zh`
+with the original media and a new output directory. The source language must
+be zh, ja or fr; N is the global container stream index, not the subtitle
+ordinal. The audio ordinal (`--audio-stream`) and matching language metadata
+remain admission constraints, not proof of spoken language or synchronization.
 
-- `--source-route supplement --subtitle-stream N`: MOSS remains the native
-  source; the selected written track contributes bounded, complete-owner
-  advisory context to English review. Review must be enabled.
-- `--source-route subtitle --subtitle-stream N`: translate the selected
-  editorial cues directly, without acquiring ASR. Speaker attribution,
-  spoken dialogue completeness, edition equivalence and speech synchronization
-  are unknown; packet-derived cue times are not measured speech times.
+The selected ASS or SubRip track must have zero stream origins and supported
+role metadata and literal, single-layer cue projections. Supported overlap is
+retained through the ordinary subtitle renderer; an unrepresentable required
+cue fails delivery instead of silently disappearing. Cue ownership and packet
+times are preserved; display times may be scheduled by the renderer. Speaker
+attribution, acoustic completeness, edition equivalence and speech sync remain
+unknown.
 
-`N` is the global container stream index, not the subtitle ordinal; use
-`--audio-stream` for the audio-only ordinal and specify `--source-language`
-as zh, ja or fr. Select an actual matching-language ASS or SubRip stream.
-The initial operating class requires zero stream origins and rejects
-unsupported role metadata; subtitle-led rejects unnormalized, overlapping,
-multilayer or role-hinted cues rather than silently dropping them. Supply a new
-output directory for each source route/track. Exact same-route continuation
-and offline rerender are supported by retained source receipts; use the media
-and explicit route for new translation, not an editorial contract as native
-recording input. No automatic fallback or track selection.
-
-These routes use the existing specialist MT, review and subtitle renderer.
-Advanced semantic processing is not admitted in the initial embedded-route
-class; automatic native semantic augmentation remains on the audio-first
-route. The experimental routes are not evidence of improved speech
-reconstruction or complete coverage. Live semantic qualification is separate.
+Uses existing specialist MT with its conditional fallback. No ASR, acoustic
+recovery, English review or advanced native semantic processing is acquired.
+English review defaults off for this route; explicit non-off review is rejected.
+No automatic selection or fallback to audio-first. Exact same-route continuation
+and offline rerender use retained receipts; an editorial contract is not a native
+transcription import. Use the original media and explicit route for new
+translation. Semantic and cost qualification are separate from engineering tests.

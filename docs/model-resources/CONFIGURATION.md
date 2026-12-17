@@ -128,16 +128,12 @@ reused. Endpoint, model pack, vision, ownership, authentication and admission
 requirements are unchanged.
 
 
-### Explicit embedded editorial source routes
+### Explicit embedded editorial source route
 
 The default audio-first route retains the admitted MOSS acquisition and source
-recovery resources. The experimental `supplement` route adds a selected
-same-language text track to review as bounded editorial evidence, without
-changing native recording authority or the specialist MT resource binding.
-The explicit `subtitle` route translates selected editorial cues using the
-existing specialist MT/review resources; it does not resolve or acquire ASR
-or acoustic source-recovery workers. No alternate model, download, or fallback
-is implied. Review may be disabled for subtitle-led translation; supplemental
-review requires it. Advanced native semantic controls are not admitted for the
-initial embedded operating class. See the root README for exact stream
-selection, source-admission restrictions and qualification limits.
+recovery resources. Explicit `subtitle` translation uses the existing specialist
+primary and conditional fallback resources, without resolving or acquiring ASR,
+acoustic source-recovery workers, English review or visual-review resources.
+Review must be off; advanced native semantic controls are not admitted.
+No alternate model, automatic download or route substitution is implied.
+See the root README for explicit stream selection and admission limitations.

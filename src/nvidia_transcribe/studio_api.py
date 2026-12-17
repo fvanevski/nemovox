@@ -297,7 +297,7 @@ class Options(RenderOptions):
     source_language: str = Field(default="auto", max_length=24)
     target_language: str = Field(default="en", max_length=24)
     audio_stream: int = Field(default=0, ge=0, le=15)
-    source_route: Literal["audio", "supplement", "subtitle"] = "audio"
+    source_route: Literal["audio", "subtitle"] = "audio"
     subtitle_stream: int | None = Field(default=None, ge=0, le=65535)
     translator: Literal["specialist", "none"] = "specialist"
     translation_review: Literal["off", "conservative", "balanced", "expressive"] = "balanced"
@@ -357,6 +357,8 @@ class JobRequest(BaseModel):
     @model_validator(mode="after")
     def validate_source_route(self):
         opt = self.options
+        if opt.source_route == "subtitle" and "translation_review" not in opt.model_fields_set:
+            opt.translation_review = "off"
         if opt.source_route != "audio" and (self.task == "transcription" or self.source.kind not in ("path", "upload")):
             raise ValueError("Embedded source routes require local media and a translation or subtitle task.")
         semantic = SemanticProcessingConfig.from_mapping(opt.semantic_processing) if opt.semantic_processing else SemanticProcessingConfig()
@@ -1229,7 +1231,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                 if request.options.source_route != "audio" and not any(
                         t["index"] == request.options.subtitle_stream and t["language"] == normalize_language_code(request.options.source_language)
                         for t in embedded_source.inspect_tracks(source)):
-                    raise HTTPException(422, "Select an available embedded text stream in the spoken language.")
+                    raise HTTPException(422, "Select an available embedded text stream in the declared source language.")
         if request.source.kind == "contract" and request.options.source_quality == "on":
             raise HTTPException(422, "Explicit acoustic assessment requires admitted original media.")
         if request.source.kind == "url" and request.options.audio_stream != 0:

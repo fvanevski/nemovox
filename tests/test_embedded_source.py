@@ -54,9 +54,8 @@ def test_editorial_source_receipt_and_no_speech_authority(tmp_path):
         route.validate_contract(bad)
 
 
-@pytest.mark.parametrize("kind", ["subtitle", "supplement"])
-def test_output_identity_no_route_switch(tmp_path, kind):
-    receipt, _ = acquire(make_media(tmp_path), kind)
+def test_output_identity_no_route_switch(tmp_path):
+    receipt, _ = acquire(make_media(tmp_path), "subtitle")
     output = tmp_path / "out"
     route.reserve_output(output, receipt)
     route.reserve_output(output, receipt)
@@ -83,37 +82,27 @@ def test_reject_roles_and_partial_editorial_projection(tmp_path):
         acquire(path, "subtitle")
 
 
-def test_many_to_many_complete_owner_only(tmp_path):
-    receipt, _ = acquire(make_media(tmp_path), "supplement")
-    rows = [{"id": "a", "source_start": .5, "source_end": .75},
-            {"id": "b", "source_start": .75, "source_end": 1.},
-            {"id": "c", "source_start": 1., "source_end": 2.}]
-    records = route.groups(receipt, rows, [[0, 1], [2]])
-    assert [r["owner_ids"] for r in records] == [["a", "b"], ["c"]]
-    assert route.for_owners(records, ["a", "c"]) == records[1:]
-    assert route.groups(receipt, rows, [[0], [1], [2]]) == records[1:]
-    assert route.groups(receipt, [{**rows[0], "source_start": None}, *rows[1:]], [[0, 1], [2]]) == []
-    assert route.groups(receipt, [{**rows[0], "source_end": .8}, *rows[1:]], [[0, 1], [2]]) == records[1:]
-
-
 def test_settings_fail_closed():
     for route_name, stream, kwargs in [
         ("audio", 1, {}), ("subtitle", None, {}), ("subtitle", 1, {"retained": True}),
-        ("subtitle", 1, {"quality": "on"}), ("supplement", 1, {"review": "off"}),
+        ("subtitle", 1, {"quality": "on"}), ("supplement", 1, {"review": "balanced"}),
+        ("subtitle", 1, {"review": "balanced"}),
         ("subtitle", 1, {"advanced": True}), ("subtitle", 1, {"rerender": True}),
     ]:
         with pytest.raises(EmbeddedTextError):
             route.validate_settings(route_name, stream, "zh", media=Path("media.mkv"), **kwargs)
 
 
-def test_actual_editorial_pipeline_without_asr_and_offline_render(tmp_path, monkeypatch):
+@pytest.mark.parametrize("overlap", [False, True])
+def test_actual_editorial_pipeline_without_asr_and_offline_render(tmp_path, monkeypatch, overlap):
     from types import SimpleNamespace
     import json
     from nvidia_transcribe import subtitle_pipeline as pipeline
     from nvidia_transcribe.translation_review import TranslationReviewConfig
     from specialist_fakes import install_mt, resources
 
-    media = make_media(tmp_path)
+    media = make_media(tmp_path, cues=("1\n00:00:00,500 --> 00:00:01,900\n甲\n\n"
+                                      "2\n00:00:01,700 --> 00:00:02,800\n乙\n") if overlap else None)
     receipt, source = acquire(media, "subtitle")
     editorial = route.build_editorial(receipt, source)
     calls = install_mt(monkeypatch, {r["id"]: word for r, word in
@@ -134,42 +123,14 @@ def test_actual_editorial_pipeline_without_asr_and_offline_render(tmp_path, monk
     contract = json.loads(retained)
     route.validate_contract(contract)
     assert all(r["speaker_id"] is None for r in contract["utterances"])
-    assert "First." in next(out.glob("*.srt")).read_text()
-    assert "Second." in next(out.glob("*.ass")).read_text()
+    for fmt in ("srt", "ass"):
+        emitted = next(out.glob("*." + fmt)).read_text()
+        assert "First." in emitted and "Second." in emitted
+    bad = copy.deepcopy(contract)
+    bad["utterances"][0]["translated_text"] = "Invented English."
+    with pytest.raises(EmbeddedTextError, match="selected_translation_changed"):
+        route.validate_contract(bad)
     assert "Editorial subtitle source" in (out / "raw_source_transcript.txt").read_text()
     n = len(calls)
     pipeline.generate_subtitles(output_dir=out, config=pipeline.SubtitlePipelineConfig(re_render_only=True))
     assert selected.read_bytes() == retained and len(calls) == n
-
-
-def test_supplement_canonical_review_and_replay(tmp_path):
-    import json
-    from test_recording_review import Model, row, run, config
-    from nvidia_transcribe.review_projection import replay_comparisons
-
-    receipt, source = acquire(make_media(tmp_path), "supplement")
-    rows = [row(0, "甲", "Old.", start=.5, end=1.), row(1, "乙", "Other.", start=1., end=2.)]
-    model = Model(lambda t, p: {"corrected_text": "New."})
-    path = tmp_path / "review.json"
-    selected, report = run(rows, model, cfg=config(batch_size=1),
-        checkpoint_path=path, embedded_source_receipt=receipt)
-    assert report["status"] == "completed", report.get("errors")
-    assert report["embedded_source_review"]["eligible_groups"] == 2
-    assert len(model.calls) == 4
-    for payload in model.calls:
-        evidence = payload["advisory_embedded_text"]
-        assert len(evidence) == 1
-        assert evidence[0]["owner_ids"] in [[rows[0]["id"]], [rows[1]["id"]]]
-    assert [r["source_text"] for r in selected] == [r["source_text"] for r in rows]
-    contract = {"source": source, "source_language": "zh", "native_dialogue": {},
-        "utterances": selected, "translation_review": report, "embedded_source": receipt}
-    checkpoint = json.loads(path.read_text())
-    replay_comparisons(contract, checkpoint)
-    again = Model(lambda t, p: pytest.fail("unexpected new request"))
-    _, resumed = run(rows, again, cfg=config(batch_size=1), checkpoint_path=path,
-        embedded_source_receipt=receipt)
-    assert resumed["cache_hits"] == 2 and not again.calls
-    changed = copy.deepcopy(contract)
-    changed["translation_review"]["embedded_source_review"]["eligible_groups"] = 0
-    with pytest.raises(ValueError, match="embedded_review"):
-        replay_comparisons(changed, checkpoint)

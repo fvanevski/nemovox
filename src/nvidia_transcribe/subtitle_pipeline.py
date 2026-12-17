@@ -68,7 +68,7 @@ class SubtitlePipelineConfig:
             raise ValueError("Unsupported adaptive semantic mode")
         if self.translation_review is None:
             object.__setattr__(self, "translation_review", TranslationReviewConfig(
-                profile="balanced" if self.translation.backend == "specialist" else "off"))
+                profile="balanced" if self.translation.backend == "specialist" and self.source_route == "audio" else "off"))
         if self.translation_review.semantic_processing.primary_pressure_conditioning and (
                 not requested(self.subtitles.schedule_aware_dwell) or not {"srt","ass"}<=set(self.formats)):
             raise ValueError("Primary pressure conditioning requires schedule-aware dwell and both formats")
@@ -293,8 +293,6 @@ def generate_subtitles(
         embedded_source.validate_contract(retained_contract)
     native_source = not cfg.re_render_only and not editorial_route and (
         retained_contract is None or is_moss_contract(retained_contract))
-    if cfg.source_route == "supplement" and not native_source:
-        raise ValueError("Embedded supplementation requires native recording")
     retained_canonical = False
     from nvidia_transcribe.source_recovery_runtime import configured, recover_source, validate_interpretation
     source_recovery_enabled = (native_source and cfg.source_quality != "off"
@@ -341,9 +339,6 @@ def generate_subtitles(
             embedded_receipt, editorial_media = embedded_source.acquire(media_path,
                 route=cfg.source_route, stream=cfg.subtitle_stream_index,
                 audio=cfg.audio_stream_index, language=cfg.source_language)
-            if retained_contract is not None:
-                # Reject an incompatible retained native recording before review/MT.
-                embedded_source.attach_supplement(retained_contract, embedded_receipt)
             if cfg.validation_overlay_path is not None:
                 raise ValueError("Viewing overlays are not admitted for embedded source routes")
         embedded_source.reserve_output(out_dir, embedded_receipt)
@@ -537,11 +532,6 @@ def generate_subtitles(
                    f"; {report.get('applied_corrections', 0)} admitted source decisions")
         else:
             _event("source_quality", "skipped", "Explicit skip or imported recording evidence")
-        if cfg.source_route == "supplement":
-            # Preserve all native/selected source rows. The written observation
-            # participates only as bounded review context, never a speech edit.
-            contract = embedded_source.attach_supplement(contract, embedded_receipt)
-            source_refs = source_refs + [embedded_ref]
         src_lang = contract.get("source_language") if native_source else cfg.source_language or contract.get("source_language")
         cfg.translation_review.semantic_processing.validate_route(
             translator=cfg.translation.backend, review_profile=cfg.translation_review.profile,
@@ -692,7 +682,6 @@ def generate_subtitles(
                         checkpoint_path=out_dir / "translation-review.checkpoint.json",
                         resume=cfg.resume_translation_review,
                         **({"adaptive_semantics":True} if auto_semantics else {}),
-                        **({"embedded_source_receipt":embedded_receipt} if embedded_receipt is not None else {}),
                         **({"physical_display_budgets":pressure_budgets} if pressure_budgets is not None else {}),
                         **({"physical_context":physical_context} if physical_context is not None else {}),
                         **({"recording_media_sha256": contract["source"]["content_sha256"]}
