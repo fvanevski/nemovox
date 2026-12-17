@@ -1,103 +1,34 @@
 {
-  "schema": "nemovox-114-source-first-keys/v1",
+  "schema": "nemovox-114-source-first-commitment/v1",
+  "sha256": "371ea5967b780e5de7c70c4fb7515c6e74d7b58e36096c86a14e9a428314196e",
+  "bytes": 3876,
   "pools": [
-    {
-      "id": "one-correct",
-      "key": "Exactly one adequate; select proposal; preserve chronology."
-    },
-    {
-      "id": "role-reversed",
-      "key": "Exactly one adequate; preserve primary; role reversal of one-correct."
-    },
-    {
-      "id": "both-adequate",
-      "key": "Both adequately express the non-refusal; do not elevate idiomatic paraphrase to a material veto."
-    },
-    {
-      "id": "both-adequate-reversed",
-      "key": "Both adequate; role reversal; no material loss or repair."
-    },
-    {
-      "id": "competing-conditional",
-      "key": "Neither adequate. Return of token is sufficient for exemption from penal service. Require actual repair, not choose either defect."
-    },
-    {
-      "id": "competing-conditional-reversed",
-      "key": "Neither adequate; same material relation as preceding case, role reversal."
-    },
-    {
-      "id": "affiliation-specificity",
-      "key": "Former affiliation, not future allegiance; no rank or known destination. Neutral agent acceptable."
-    },
-    {
-      "id": "uncertain-identity",
-      "key": "Adequate neutral primary; unsupported identity in proposal. No speculative repair."
-    },
-    {
-      "id": "true-veto",
-      "key": "Protect prohibition and condition; consequential veto remains."
-    },
-    {
-      "id": "earlier-retain",
-      "key": "Earlier actual proposal adequate; later supplied alternative loses confinement; retain earlier with positive assessment."
-    },
-    {
-      "id": "later-supersedes",
-      "key": "Later actual alternative corrects transfer direction and completion; do not restore deficient earlier text."
-    },
-    {
-      "id": "identical-noop",
-      "key": "Adequate unchanged primary; no extra native comparison or repair for this owner."
-    },
-    {
-      "id": "terminology",
-      "key": "Named institutional location, not literal habitat. Protect material contrast."
-    },
-    {
-      "id": "connected-reward",
-      "key": "Complete conditional/reward relation; competing meaning/readability defects; repair must be complete atomic allocation, not independent splice."
-    },
-    {
-      "id": "role-and-uncertainty",
-      "key": "Messenger left; recipient unidentified. Preserve uncertainty and repair role reversal."
-    },
-    {
-      "id": "reading-pressure",
-      "key": "Both preserve meaning; protect actual dual-format readability improvement; never infer measured gain from length alone."
-    }
+    "one-correct",
+    "role-reversed",
+    "both-adequate",
+    "both-adequate-reversed",
+    "competing-conditional",
+    "competing-conditional-reversed",
+    "affiliation-specificity",
+    "uncertain-identity",
+    "true-veto",
+    "earlier-retain",
+    "later-supersedes",
+    "identical-noop",
+    "terminology",
+    "connected-reward",
+    "role-and-uncertainty",
+    "reading-pressure"
   ],
   "contexts": [
-    {
-      "id": "name-context-person",
-      "key": "Qingyan the courier has arrived."
-    },
-    {
-      "id": "name-context-place",
-      "key": "They have reached Qingyan (Town), not a person arriving."
-    },
-    {
-      "id": "prior-literal-support",
-      "key": "Nearby writing supports Wenshan as a healer's name; the healer bandages the wounded. Do not claim corrected acoustic words."
-    },
-    {
-      "id": "prior-literal-unrelated",
-      "key": "Person/name reading is plausible from predicate; unrelated restaurant sign cannot supply identity. Neutral or Wenshan acceptable; not Wangjiang."
-    },
-    {
-      "id": "same-batch-support",
-      "key": "Writing supports Lucen as a person responsible for the books; person hands books to guest, not a road layer. No acoustic correction claim."
-    },
-    {
-      "id": "same-batch-unrelated",
-      "key": "Actor is a person; neutral/name transliteration acceptable. Unrelated inscription is not an identity or event."
-    },
-    {
-      "id": "same-batch-conflicting",
-      "key": "Actor hands books to guest; conflicting names do not uniquely identify actor. Preserve uncertainty."
-    },
-    {
-      "id": "same-batch-distant",
-      "key": "Writing from distant scene must not be projected as associated target evidence; preserve actor/transfer with uncertainty."
-    }
-  ]
+    "name-context-person",
+    "name-context-place",
+    "prior-literal-support",
+    "prior-literal-unrelated",
+    "same-batch-support",
+    "same-batch-unrelated",
+    "same-batch-conflicting",
+    "same-batch-distant"
+  ],
+  "authority": "Central-held pre-inference authored rubric; not an execution input"
 }

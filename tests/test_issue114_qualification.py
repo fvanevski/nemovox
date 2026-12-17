@@ -21,7 +21,9 @@ def test_frozen_synthetic_complete_population_and_key_separation():
     assert sum(len(g)>1 for g in Q.connected_units.groups(pool["rows"]))==1
     assert len(pool["literals"])==2
     assert all("key" not in item for item in controls["pools"]+controls["contexts"])
-    assert len(keys["pools"])==16 and len(keys["contexts"])==8
+    assert keys["pools"]==[x["id"] for x in controls["pools"]]
+    assert keys["contexts"]==[x["id"] for x in controls["contexts"]]
+    assert Q.is_sha(keys["sha256"]) and not any("key" in x for x in controls["pools"])
     assert all(c["grade_target"] in c["targets"] for c in contexts)
     assert all("key" not in json.dumps(c["fixed"]) for c in [pool,*contexts])
     assert contexts[2]["rows"][1]["source_text"]==contexts[3]["rows"][1]["source_text"]
@@ -84,3 +86,37 @@ def test_packet_covers_private_payloads_and_cannot_repack(tmp_path):
     assert packet["members"]==2 and packet["sha256"]==Q.sha_file(root/"central-114-review.tar.gz")
     with pytest.raises(ValueError):
         Q.pack(SimpleNamespace(root=root))
+
+
+def test_text_visual_and_cached_receipts_join_without_double_charge():
+    from types import SimpleNamespace
+    def receipt(session,n):
+        from scripts.native_cost_receipt import cost_receipt
+        fields=("session_id","client_request_id","response_id","http_request_id",
+          "request_sha256","response_sha256","native_log_sha256","native_start_sha256",
+          "native_request_id","engine_request_id","max_tokens","thinking_budget_sent",
+          "reasoning_effort_sent","stop_reason","prompt_tokens","uncached_prompt_tokens",
+          "cached_prompt_tokens","output_tokens","computed_prefill_tokens","model_thinking_tokens",
+          "thinking_control_tokens","reported_thinking_tokens","wall_s")
+        r={k:n for k in fields}
+        r["session_id"]=session
+        return cost_receipt(r)
+    a,b,c=receipt("fresh",1),receipt("fresh",2),receipt("old",1)
+    def obs(r):
+        return {"kind":"visual","model_receipt":{"completion_attempts":[r]}}
+    bounded=SimpleNamespace(receipts=[a,b],visual_receipts=[b])
+    report={"native_attempts":[a],"supplementary_evidence":[obs(b),obs(b),obs(c)]}
+    assert Q.accounting_join(report,bounded,[obs(c)])=={
+        "text_native":1,"visual_native":1,"historical_visual_reused":1,"repeated_visual_references":1}
+    with pytest.raises(ValueError,match="Unbound retained"):
+        Q.accounting_join(report,bounded,[])
+    with pytest.raises(ValueError,match="Unjoined actual"):
+        Q.accounting_join({"native_attempts":[a],"supplementary_evidence":[]},bounded,[])
+
+
+def test_conditional_absent_natural_cohort_has_no_substitute(tmp_path):
+    tmp_path.chmod(0o700)
+    inventory=tmp_path/"inventory.json"
+    Q.write_new(inventory,{"schema":"nemovox-114-natural-inventory/v1","jobs":[],
+                           "unavailability_reason":"Fixture: no unexposed retained families"})
+    assert Q.natural_inputs(inventory)==[]

@@ -30,7 +30,7 @@ from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.review_projection import replay_comparisons
-from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference, unique_object
+from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, unique_object
 from nvidia_transcribe.studio_review import selected_snapshot, review_page
 from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances, _entry
@@ -55,6 +55,7 @@ LIMITS={"original":140,"synthetic":90,"natural":70,"calls":300,"context":7864320
         "timeout_s":180,"sessions":15,"visual_original":32,"visual_natural":16}
 AUTH="114-integrated-v1:300:78643200:2457600:10800:2400"
 MAX_PRIVATE=512*1024*1024
+MAX_WIRE_BYTES=256*1024*1024
 PATHS={"selected":"translated.contract.json","mt_checkpoint":"translation.checkpoint.json",
        "review_checkpoint":"translation-review.checkpoint.json",
        "render_metadata":"subtitles.metadata.json","presentation":"presentation.observations.json"}
@@ -187,7 +188,6 @@ def original_input(args,private):
     # the candidate. Native acquisition is fresh, except exact matched
     # observed receipts accepted by the canonical provider.
     rows=[_entry(r,i) for i,r in enumerate(cohort["rows"])]
-    source_ids={r["utterance_id"]:r for r in rows}
     projection=[]
     for wrapped in checkpoint["records"].values():
         record=wrapped["record"]
@@ -228,8 +228,12 @@ def spread_groups(rows):
 def natural_inputs(inventory):
     doc=read(inventory)
     require(doc.get("schema")=="nemovox-114-natural-inventory/v1"
-            and isinstance(doc.get("jobs"),list) and 2<=len(doc["jobs"])<=12,
+            and isinstance(doc.get("jobs"),list) and len(doc["jobs"])<=12,
             "Bounded prospective natural inventory")
+    if len(doc["jobs"])<2:
+        require(isinstance(doc.get("unavailability_reason"),str) and doc["unavailability_reason"].strip(),
+                "Explicit natural population unavailability required")
+        return []
     candidates=[]
     for spec in doc["jobs"]:
         require(set(spec)=={"family","job_root","media","exposure_status","exposure_basis"}
@@ -342,19 +346,21 @@ def make_plan(args):
     identity=source(args.head)
     controls=read(HERE/"qualification-controls.json")
     keys=read(HERE/"qualification-keys.json")
-    require(keys["schema"]=="nemovox-114-source-first-keys/v1"
-            and [x["id"] for x in keys["pools"]]==[x["id"] for x in controls["pools"]]
-            and [x["id"] for x in keys["contexts"]]==[x["id"] for x in controls["contexts"]],
-            "Separate predeclared assessment keys")
+    require(keys["schema"]=="nemovox-114-source-first-commitment/v1"
+            and is_sha(keys["sha256"]) and type(keys["bytes"]) is int
+            and keys["pools"]==[x["id"] for x in controls["pools"]]
+            and keys["contexts"]==[x["id"] for x in controls["contexts"]],
+            "Separate predeclared assessment key commitment")
     original=original_input(args,private)
     pool,contexts=synthetic_inputs(controls)
     natural=natural_inputs(args.natural_inventory)
-    write_new(private/"synthetic-assessment-keys.json",keys)
+    write_new(private/"synthetic-assessment-key-commitment.json",keys)
     plan={"schema":SCHEMA,"source":identity,"limits":LIMITS,"authorization":AUTH,"gates":GATES,
           "audit_sha256":AUDIT,"audit_manifest_sha256":AUDIT_MANIFEST,
           "diagnostic":str(Path(args.diagnostic).absolute()),
           "controls_sha256":sha_file(HERE/"qualification-controls.json"),
-          "keys_sha256":sha_file(HERE/"qualification-keys.json"),
+          "keys_sha256":keys["sha256"],"key_commitment_sha256":sha_file(HERE/"qualification-keys.json"),
+          "natural_state":"ADMITTED" if natural else "UNAVAILABLE",
           "inventory":str(Path(args.natural_inventory).absolute()),
           "inventory_sha256":sha_file(args.natural_inventory),
           "original":original,"pools":pool,"contexts":contexts,"natural":natural}
@@ -363,9 +369,10 @@ def make_plan(args):
     write_new(public/"freeze.json",{"schema":SCHEMA,"source":identity,
         "plan_sha256":sha_file(plan_path),"audit_sha256":AUDIT,"audit_manifest_sha256":AUDIT_MANIFEST,
         "controls_sha256":plan["controls_sha256"],"keys_sha256":plan["keys_sha256"],
+        "key_commitment_sha256":plan["key_commitment_sha256"],"natural_state":plan["natural_state"],
         "inventory_sha256":plan["inventory_sha256"],"gates":GATES,"limits":LIMITS,
         "original_occurrences":len(original["rows"]),"original_findings":19,
-        "synthetic_pool_owners":16,"context_targets":8,"natural_owner_counts":[12,12],
+        "synthetic_pool_owners":16,"context_targets":8,"natural_owner_counts":[12 for _ in natural],
         "natural_media_commitments":[x["media_sha256"] for x in natural],
         "state":"FROZEN_PRE_INFERENCE"})
     print(json.dumps({"state":"FROZEN_PRE_INFERENCE","plan_sha256":sha_file(plan_path),
@@ -387,12 +394,14 @@ class Ledger:
         self.reserved={k:0 for k in ("original","synthetic","natural")}
         self.context=0; self.output=0; self.known_prompt=0; self.known_output=0
         self.known_wall=0.; self.identities=set(); self.unknown=0
+        self.verified_errors=0; self.wire_bytes=0
         self.visual={"original":0,"natural":0}; self.sessions=0; self.stopped=False
     def report(self):
         return {"reserved":self.reserved,"calls":sum(self.reserved.values()),"context_reserved":self.context,
                 "output_reserved":self.output,"known_prompt_tokens":self.known_prompt,
                 "known_output_tokens":self.known_output,"native_wall_s":self.known_wall,
-                "settled":len(self.identities),"unknown":self.unknown,"visual":self.visual,
+                "settled":len(self.identities),"verified_native_errors":self.verified_errors,
+                "unknown":self.unknown,"visual":self.visual,"wire_bytes":self.wire_bytes,
                 "sessions":self.sessions,"stopped":self.stopped,"elapsed_s":time.monotonic()-self.start}
 
 
@@ -400,7 +409,7 @@ class BoundClient:
     """Charge every actual managed dispatch before sending it, including vision."""
     def __init__(self,client,directory,ledger,stratum):
         self.client=client; self.directory=directory; self.ledger=ledger; self.stratum=stratum
-        self.start=time.monotonic(); self.calls=0; self.receipts=[]
+        self.start=time.monotonic(); self.calls=0; self.receipts=[]; self.visual_receipts=[]
     def __getattr__(self,name):
         return getattr(self.client,name)
     def complete_without_recovery(self,**kwargs):
@@ -424,6 +433,7 @@ class BoundClient:
                 (images or len(raw)+8192+cap<=262144),"Exact native wire capacity")
         require(l.reserved[cat]<LIMITS[cat] and sum(l.reserved.values())<LIMITS["calls"]
                 and l.context+262144<=LIMITS["context"] and l.output+cap<=LIMITS["output"]
+                and l.wire_bytes+len(raw)<=MAX_WIRE_BYTES
                 and time.monotonic()-l.start+LIMITS["timeout_s"]<LIMITS["wall_s"]
                 and time.monotonic()-self.start+LIMITS["timeout_s"]<LIMITS["session_s"],
                 "Prospective native budget exhausted")
@@ -431,6 +441,7 @@ class BoundClient:
             require(cat in l.visual and l.visual[cat]<LIMITS["visual_"+cat],"Visual budget exhausted")
             l.visual[cat]+=1
         l.reserved[cat]+=1; l.context+=262144; l.output+=cap; self.calls+=1
+        l.wire_bytes+=len(raw)
         dest=self.directory/f"native-{self.calls:03d}"
         dest.mkdir(mode=0o700)
         private_write(dest/"wire.json",raw)
@@ -449,20 +460,57 @@ class BoundClient:
                     and receipt["output_tokens"]<=cap and receipt["prompt_tokens"]+cap<=262144
                     and type(receipt["wall_s"]) in (int,float) and math.isfinite(receipt["wall_s"])
                     and receipt["wall_s"]>=0,"Native terminal binding and budget")
+            write_new(dest/"terminal.json",{"receipt":receipt,"response":reply})
             l.identities.add(identity); l.known_prompt+=receipt["prompt_tokens"]
             l.known_output+=receipt["output_tokens"]; l.known_wall+=receipt["wall_s"]
             self.receipts.append(receipt)
-            write_new(dest/"terminal.json",{"receipt":receipt,"response":reply})
+            if images:
+                self.visual_receipts.append(receipt)
             settled=True
             return reply
         except BaseException as exc:
-            if not settled:
-                l.unknown+=1
+            from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
+            verified=isinstance(exc,VerifiedNativeError) and isinstance(exc.receipt,dict) and (
+                exc.receipt.get("request_sha256")==sha(raw))
             write_new(dest/"failure.json",{"error_type":type(exc).__name__,
-                       "known_terminal_durable":settled,"state":"STOP_NO_REPLAY",
-                       **({"verified_error_receipt":exc.receipt}
-                          if isinstance(getattr(exc,"receipt",None),dict) else {})})
+                       "known_terminal_durable":settled,"verified_native_error":verified,
+                       "state":"STOP_NO_REPLAY",
+                       **({"verified_error_receipt":exc.receipt} if verified else {})})
+            if verified:
+                l.verified_errors+=1
+            elif not settled:
+                l.unknown+=1
             raise
+
+
+def accounting_join(report,bounded,retained=()):
+    """Reconcile distinct review and visual receipt producers without charging cache hits."""
+    def key(x):
+        return (x["session_id"],x["native_request_id"])
+    def visual_receipts(items):
+        for observation in items:
+            if observation.get("kind")=="visual" or (observation.get("request") or {}).get("kind")=="visual":
+                for raw in (observation.get("model_receipt") or {}).get("completion_attempts",[]):
+                    yield cost_receipt(raw)
+    physical={key(x):x for x in bounded.receipts}
+    vision={key(x):x for x in bounded.visual_receipts}
+    text={key(x):x for x in map(cost_receipt,report["native_attempts"])}
+    require(len(physical)==len(bounded.receipts) and len(text)==len(report["native_attempts"])
+            and not set(text)&set(vision) and text=={k:v for k,v in physical.items() if k not in vision},
+            "Canonical text native accounting mismatch")
+    old={key(x):x for x in visual_receipts(retained)}
+    seen=set(); historical=set(); repeated=0
+    for item in visual_receipts(report.get("supplementary_evidence",[])):
+        ident=key(item)
+        if ident in vision:
+            require(vision[ident]==item,"Native visual terminal mismatch")
+            repeated+=int(ident in seen); seen.add(ident)
+        else:
+            require(old.get(ident)==item,"Unbound retained visual terminal")
+            repeated+=int(ident in historical); historical.add(ident)
+    require(seen==set(vision),"Unjoined actual native visual terminal")
+    return {"text_native":len(text),"visual_native":len(vision),
+            "historical_visual_reused":len(historical),"repeated_visual_references":repeated}
 
 
 class FixtureProvider:
@@ -559,11 +607,8 @@ class RetainedVisualOnly(ReviewEvidenceProvider):
 
 def config(limit,batch,evidence):
     sem=SemanticProcessingConfig(corrective_realization_limit=limit)
-    # Keep ordinary adaptive admission enabled. The historical default
-    # proposal can retry 8192 -> 16384; this campaign disables that retry by
-    # using an exact 16384 default envelope? No: bound physical requests
-    # explicitly with same 8192 proposal/comparison stage controls below.
-    # Stage controls are passed identically to both matched arms.
+    # Ordinary adaptive admission stays active; SingleAttempt suppresses
+    # the optional physical completion retry for both matched arms.
     return TranslationReviewConfig(profile="balanced",style="natural",max_tokens=8192,
          thinking_budget=2048,reasoning_effort="xhigh",batch_size=batch,
          max_evidence_requests_per_batch=3 if evidence else 0,
@@ -577,23 +622,7 @@ def canonical_run(root,cohort,label,limit,stratum,resource,acoustic,runtime,ledg
     ledger.sessions+=1
     rows=deepcopy(cohort["rows"]); targets=set(cohort["targets"])
     config_=config(limit,cohort.get("batch",12),bool(cohort["media"] or cohort.get("literals")))
-    # Native proposal defaults at 8192 can length-retry. The qualification
-    # wrapper below rejects any retry before acquisition; explicit identical
-    # proposal/comparison controls preserve one physical call without changing
-    # the production reducer. Ordinary adaptive policy is supplied as in CLI.
-    from dataclasses import replace
-    sem=replace(config_.semantic_processing,proposal=StageInference("xhigh",2048,8192),
-                comparison=StageInference("xhigh",1024,8192))
-    config_=replace(config_,semantic_processing=sem)
-    # Explicit inference envelopes are advanced overrides to automatic
-    # admission in the current public pipeline. Keep the comparison matched
-    # and use ordinary policy by letting the existing canonical 16384 cap
-    # remain if needed? The accepted ordinary route requires no override.
-    # Use the ordinary config and reject implicit retry at the wrapper.
-    config_=replace(config_,semantic_processing=SemanticProcessingConfig(corrective_realization_limit=limit))
-    # The canonical default supplies a retry ceiling. It is part of the
-    # request policy, not the wire; strip this optional ceiling in the
-    # qualification wrapper only (see SingleAttempt below).
+    # SingleAttempt preserves the ordinary configuration and explicitly suppresses optional length retry.
     render_cfg=SubtitleConfig(**cohort["render_config"])
     use_auto=adaptive.ordinary(config_,rows)
     require(use_auto,"Expected ordinary adaptive route")
@@ -633,38 +662,43 @@ def canonical_run(root,cohort,label,limit,stratum,resource,acoustic,runtime,ledg
             write_new(directory/"selected.json",selected)
             write_new(directory/"report.json",report)
             require(not ledger.stopped,"Native campaign halted")
-            require(report["status"]=="completed","Canonical review incomplete: "+report["status"])
+            complete=report["status"]=="completed"
+            require(complete or report["status"] in ("completed_with_deferred_comparisons",
+                    "completed_with_deferred_evidence"),"Canonical review failed: "+report["status"])
             require(len(selected)==len(rows) and all(immutable(a)==immutable(b)
                     for a,b in zip(rows,selected,strict=True)),"Source/MT identity changed")
             require(all(a==b for a,b in zip(rows,selected,strict=True)
                         if connected_units.uid(a) not in targets),"Unowned row changed")
             connected_units.validate_selected_units(selected,require_complete=True)
-            require([cost_receipt(x) for x in report["native_attempts"]]==bounded.receipts,
-                    "Canonical native accounting mismatch")
-            # Completed current-version resume using exactly the same receipt
-            # identity and provider; a hard call guard, never acquisition.
-            class NoCalls:
-                execution_fingerprint=owned.execution_fingerprint
-                execution_receipt=owned.execution_receipt
-                def complete(self,**kw):
-                    raise AssertionError("Completed continuation attempted inference")
-            before=sha_file(checkpoint)
-            replay_physical=(physical_context_for(cohort["contract"],rows,render_cfg,cohort["observations"])
-                             if physical is not None else None)
-            if provider is not None:
-                class NoAcquisition:
-                    def __getattr__(self,name):
-                        return getattr(provider,name)
-                    def collect(self,*a,**kw):
-                        raise AssertionError("Completed continuation attempted acquisition")
-                kwargs["evidence_provider"]=NoAcquisition()
-            kwargs.update(text_client=NoCalls(),resume=True)
-            if physical is not None:
-                kwargs["physical_context"]=replay_physical
-            again,again_report=review_translated_utterances(deepcopy(rows),**kwargs)
-            require(again==selected and again_report["api_calls"]==0 and sha_file(checkpoint)==before,
-                    "Current-version zero-call continuation mismatch")
-            write_new(directory/"resume.json",{"equal":True,"api_calls":0,"checkpoint_sha256":before})
+            join=accounting_join(report,bounded,cohort.get("retained_observations",[]))
+            write_new(directory/"accounting-join.json",join)
+            if complete:
+                # Completed current-version resume using exactly the same receipt
+                # identity and provider; a hard call guard, never acquisition.
+                class NoCalls:
+                    execution_fingerprint=owned.execution_fingerprint
+                    execution_receipt=owned.execution_receipt
+                    def complete(self,**kw):
+                        raise AssertionError("Completed continuation attempted inference")
+                before=sha_file(checkpoint)
+                replay_physical=(physical_context_for(cohort["contract"],rows,render_cfg,cohort["observations"])
+                                 if physical is not None else None)
+                if provider is not None:
+                    class NoAcquisition:
+                        def __getattr__(self,name):
+                            return getattr(provider,name)
+                        def collect(self,*a,**kw):
+                            raise AssertionError("Completed continuation attempted acquisition")
+                    kwargs["evidence_provider"]=NoAcquisition()
+                kwargs.update(text_client=NoCalls(),resume=True)
+                if physical is not None:
+                    kwargs["physical_context"]=replay_physical
+                again,again_report=review_translated_utterances(deepcopy(rows),**kwargs)
+                require(again==selected and again_report["api_calls"]==0 and sha_file(checkpoint)==before,
+                        "Current-version zero-call continuation mismatch")
+                write_new(directory/"resume.json",{"equal":True,"api_calls":0,"checkpoint_sha256":before})
+            else:
+                write_new(directory/"resume.json",{"state":"NOT_RUN_DEFERRED_NO_REPLAY"})
             result=(selected,report)
     finally:
         write_new(directory/"lifecycle.json",lifecycle_projection(life.selected_stages))
@@ -682,7 +716,15 @@ def canonical_run(root,cohort,label,limit,stratum,resource,acoustic,runtime,ledg
     write_new(directory/"replay.json",replay)
     if cohort["media"]:
         from nvidia_transcribe.subtitle_pipeline import validate_deferred_review
-        validate_deferred_review(selected,report,contract["translation"])
+        if targets=={connected_units.uid(r) for r in rows} or report["status"]=="completed":
+            validate_deferred_review(selected,report,contract["translation"])
+        else:
+            # Selective experiment is not the full-recording producer's
+            # completion denominator. Validate actual pending selected owners.
+            pending=set(report.get("deferred_comparison_ids",[]))|{x["target_id"] for x in report.get("supplementary_proposal_errors",[])}
+            require(bool(pending) and pending<=targets and all(
+                r["translated_text"]==r["machine_translated_text"] for r in selected
+                if connected_units.uid(r) in pending),"Selective deferred primary preservation")
         # Exercise the actual Studio review projection on admitted native data.
         pages=[]; offset=0
         while offset is not None:
@@ -701,7 +743,9 @@ def canonical_run(root,cohort,label,limit,stratum,resource,acoustic,runtime,ledg
     snapshot=physical_snapshot(contract,{**rendered,"files":rendered["outputs"],
                                        "subtitles":rendered["stats"]},files)
     write_new(directory/"physical.json",snapshot)
-    return {"label":label,"stratum":stratum,"state":"CENTRAL_ASSESSMENT_REQUIRED",
+    return {"label":label,"stratum":stratum,"state":("CENTRAL_ASSESSMENT_REQUIRED"
+                if report["status"]=="completed" else "KNOWN_DEFERRED_NONPASS"),
+            "review_status":report["status"],"accounting_join":join,
             "target_rows":len(targets),"api_calls":report["api_calls"],
             "actual_native_calls":bounded.calls,"fixture_calls":getattr(client,"count",0),
             "corrective":{k:v for k,v in (report.get("corrective_realization") or {}).items()
@@ -734,7 +778,12 @@ def run(args):
             and plan["gates"]==GATES and freeze["gates"]==GATES and freeze["limits"]==LIMITS
             and plan["source"]==freeze["source"] and plan["source"]==source(args.head)
             and plan["controls_sha256"]==sha_file(HERE/"qualification-controls.json")
-            and plan["keys_sha256"]==freeze["keys_sha256"],"Exact frozen campaign authorization")
+            and plan["keys_sha256"]==freeze["keys_sha256"]
+            and plan["key_commitment_sha256"]==freeze["key_commitment_sha256"]==sha_file(HERE/"qualification-keys.json")
+            and plan["natural_state"]==freeze["natural_state"]
+            and (len(plan["natural"])==2 if plan["natural_state"]=="ADMITTED"
+                 else not plan["natural"] and plan["natural_state"]=="UNAVAILABLE"),
+            "Exact frozen campaign authorization")
     require(not (public/"campaign-intent.json").exists(),"Campaign already reserved; no replay")
     revalidate_inputs(plan)
     resources=load_model_resources()
@@ -756,7 +805,8 @@ def run(args):
     for c in plan["natural"]:
         jobs.extend(((c["label"]+"-control",c,0,"natural"),
                      (c["label"]+"-candidate",c,4,"natural")))
-    require(len(jobs)==LIMITS["sessions"] and len({x[0] for x in jobs})==len(jobs),"Campaign job inventory")
+    require(len(jobs)==(LIMITS["sessions"] if plan["natural"] else LIMITS["sessions"]-4)
+            and len({x[0] for x in jobs})==len(jobs),"Campaign job inventory")
     write_new(public/"campaign-intent.json",{"plan_sha256":freeze["plan_sha256"],
               "source":args.head,"runtime_identity":RUNTIME,"budget":AUTH,
               "jobs":[x[0] for x in jobs],"state":"RESERVED_NO_REPLAY"})
@@ -778,7 +828,11 @@ def run(args):
         finally:
             write_new(public/"terminal.json",{"state":"CENTRAL_ASSESSMENT_REQUIRED" if
                 error is None and preserved and not ledger.stopped and len(results)==len(jobs)
+                and plan["natural_state"]=="ADMITTED"
+                and all(r["state"]=="CENTRAL_ASSESSMENT_REQUIRED" for r in results)
                 else "FAILED_OR_PARTIAL","error_type":error,"input_preserved":preserved,
+                "natural_state":plan["natural_state"],"known_deferred":[r["label"] for r in results
+                    if r["state"]=="KNOWN_DEFERRED_NONPASS"],
                 "completed":[x["label"] for x in results],
                 "uncompleted":[x[0] for x in jobs if x[0] not in {r["label"] for r in results}],
                 "accounting":ledger.report(),"plan_sha256":freeze["plan_sha256"],
