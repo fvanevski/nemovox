@@ -26,7 +26,7 @@ ARCHIVES = {
     "98": (2302309, "c88b4d605d4cd600a02c719f0b773e0697ef3d27147e86503c217fd4a2f09626",
            "97db0717dc53e4dfd7d1c03e70534107f50d5b522ced05ab19f18b1b437ca903", 154),
     "101-retained": (180033, "76870a2504463f06f52eed695a75152a88f463d4b434b0dcd5b74f131fa5662e",
-                     "68d8edd59c1ab4ac61e83ff4e78ed9c7882d8057470ece2892609715c32e96", 34),
+                     "68d8edd59c1ab4acac61e83ff4e78ed9c7882d8057470ece2892609715c32e96", 34),
     "101-integrated": (706375, "18b4c27f65db15d9d24a72762f03082235c213535751989d293fc130a991288e",
                        "afd1ca3352d483a28e5852514f7bb6bb7ef7bbfb1a1562dd8e585f7fb4534562", 150),
 }
@@ -72,7 +72,8 @@ def safe_archive(path, label, consumed):
                         and ".." not in PurePosixPath(m.name).parts
                         and "\\" not in m.name for m in members), "unsafe_archive_inventory")
         values = {m.name: tar.extractfile(m).read() for m in members}
-    manifest_names = [n for n in names if PurePosixPath(n).name == "manifest.json"
+    manifest_basename = "MANIFEST.json" if label == "101-integrated" else "manifest.json"
+    manifest_names = [n for n in names if PurePosixPath(n).name == manifest_basename
                       and sha(values[n]) == manifest_sha]
     require(len(manifest_names) == 1, "archive_manifest_identity")
     # The authenticated whole archive binds every byte; the original manifest
@@ -217,7 +218,7 @@ def collect_primary(spec, mapping, consumed, public, source, pairs, verdicts):
                        "source_scope": "recognized_source_not_independent_acoustic_truth",
                        "owned_written_observations": [{"target_id": o.get("target_id"),
                            "status": o.get("status"), "observation_sha256": o.get("observation_sha256"),
-                           "visible_text": [{k: v[k] for k in ("caption_id", "text", "kind", "role", "seek_s", "start_s", "end_s") if k in v}
+                           "visible_text": [{k: v[k] for k in ("caption_id", "literal_text", "text_kind", "text", "kind", "role", "seek_s", "start_s", "end_s") if k in v}
                                             for v in o.get("visible_text", [])]}
                            for o in obs if o.get("visible_text")],
                        "written_observation_scope": "model_observations_not_independent_source_truth",

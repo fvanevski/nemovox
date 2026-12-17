@@ -366,6 +366,49 @@ ALLOCATION_GUIDANCE = (
 )
 
 
+# Model-facing clarification only. No new response field or decision authority.
+COMPARATIVE_ENTAILMENT_GUIDANCE = (
+    " For each material relation, check what each exact English allocation actually conveys "
+    "to a viewer, using only preceding English that is available and supported context. "
+    "A proposition stated in the source or your rationale is not thereby present in the English. "
+    "Assess separately any clear relation and any unresolved identity, quantity or other detail; "
+    "do not transfer uncertainty between them. Distinguish awkward but recoverable syntax "
+    "from wording that materially obscures a relation or imposes a substantial reading burden. "
+    "For consequential readability, state the concrete misunderstanding, loss of recoverability "
+    "or comprehension burden caused by the wording, not just the grammatical defect. "
+    "Retain consequential readability and meaning vetoes for genuine harm; do not infer "
+    "physical reading-pressure gain or excuse unsupported specificity. "
+)
+
+
+def comparison_instruction_identity():
+    return digest(COMPARATIVE_ENTAILMENT_GUIDANCE)
+
+
+def refine_comparison_instruction(messages, schema):
+    """One matched ordinary-comparison instruction change; no allocation edits.
+
+    The same transformation is used for live candidate construction and offline
+    fixed-pair preparation. Reject ambiguous, already-treated or nonordinary
+    preimages instead of silently changing a different comparison policy.
+    """
+    if preferred_schema(schema) or not explicit_findings_schema(schema):
+        raise ValueError("Expected explicit ordinary comparison for entailment refinement")
+    if (not messages or messages[0].get("role") != "system"
+            or messages[-1].get("role") != "user"):
+        raise ValueError("Invalid comparison message order")
+    comparison_ownership(json.loads(messages[-1]["content"]), schema)
+    system = messages[0]["content"]
+    if (system.count(CURRENT_FINDINGS_BINDING) != 1
+            or system.count(ALLOCATION_GUIDANCE) != 1
+            or COMPARATIVE_ENTAILMENT_GUIDANCE in system):
+        raise ValueError("Comparison entailment instruction identity mismatch")
+    alternate = deepcopy(messages)
+    alternate[0]["content"] = system.replace(
+        ALLOCATION_GUIDANCE, ALLOCATION_GUIDANCE + COMPARATIVE_ENTAILMENT_GUIDANCE, 1)
+    return alternate
+
+
 def joined_english(rows):
     return {"original":" ".join(r["machine_translation"].strip() for r in rows),
             "proposal":" ".join(r["proposed_translation"].strip() for r in rows)}
@@ -664,4 +707,5 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
     alternate,schema=strengthen_comparison(alternate,schema,measurements=measurements,binding_authority=True)
+    alternate=refine_comparison_instruction(alternate,schema)
     return alternate,aliases,schema

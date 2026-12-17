@@ -35,7 +35,7 @@ from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressur
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
-    validate_physical_binding, BUDGET_LIMIT_GUIDANCE)
+    validate_physical_binding, BUDGET_LIMIT_GUIDANCE, comparison_instruction_identity)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
@@ -1437,6 +1437,10 @@ def review_translated_utterances(
         signature["narrative_catalog_sha256"] = narrative_receipt
         native_attempts.extend({"stage": "narrative_catalog", **x} for x in catalog_attempts)
         calls += catalog_calls
+    # Bind changed ordinary comparison instructions to the native batch cache.
+    # Narrative acquisition above is unchanged; do not invalidate its identity.
+    if native_review and not semantic.staged_selection:
+        signature["comparison_entailment_sha256"] = comparison_instruction_identity()
     n = len(out)
     batch = max(1, int(cfg.batch_size))
     # Only consecutive selected rows become targets. Other rows remain
