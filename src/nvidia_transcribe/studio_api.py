@@ -327,7 +327,8 @@ class Options(RenderOptions):
         if isinstance(values,dict) and values.get("condense_high_cps"):
             raise ValueError("Extra subtitle condensation has been removed")
         if isinstance(values,dict) and "translation_review" not in values:
-            return {**values,"translation_review":"balanced" if values.get("translator","specialist") == "specialist" else "off"}
+            default_review = "off" if values.get("source_route") == "subtitle" or values.get("translator","specialist") != "specialist" else "balanced"
+            return {**values,"translation_review":default_review}
         return values
     style: Literal["natural", "literal", "expressive"] = "natural"
     glossary: str | None = Field(default=None, max_length=512)
