@@ -62,7 +62,7 @@ def identity(head):
     require(re.fullmatch(r"[a-f0-9]{40}", head) is not None, "invalid_head")
     require(prior.git("rev-parse", "HEAD") == head and
             not prior.git("status", "--porcelain", "--untracked-files=all"), "candidate_identity")
-    require(prior.git("rev-parse", "HEAD^") == BASE, "unexpected_parent")
+    subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", BASE, head], check=True)
     expected = {"src/nvidia_transcribe/specialist_prompts.py",
                 ".handoff/issue-113/context-controls.json",
                 ".handoff/issue-113/context_qualification.py",
@@ -186,7 +186,8 @@ class MTGuard(prior.Guard):
     def __init__(self, items, deadline, root):
         super().__init__({i["id"]:i["request"]["owners"][0]["source"] for i in items},
                          deadline, root)
-        self.items = items
+        # Copy the frozen plan so a caller cannot mutate both actual and expected.
+        self.items = json.loads(json.dumps(items, ensure_ascii=False))
 
     def reserve(self, resource, items):
         require(not self.blocked and self.in_flight is None and not self.events
@@ -235,8 +236,13 @@ def preserved(before, after, selected):
 
 class ReviewGuard:
     """Bound logical targets AND physical native calls; retain original wire evidence."""
-    def __init__(self, target_ids, root, public, deadline):
+    def __init__(self, rows, target_ids, root, public, deadline):
+        from nvidia_transcribe.translation_review import _entry
         self.target_ids=set(target_ids)
+        self.entries=[_entry(r,i) for i,r in enumerate(projection(rows))]
+        self.positions={r["utterance_id"]:i for i,r in enumerate(self.entries)}
+        require(len(self.positions)==len(rows) and self.target_ids<=set(self.positions),
+                "review_frozen_population")
         self.root=root
         self.public=public
         self.deadline=deadline
@@ -265,10 +271,25 @@ class ReviewGuard:
         uid=targets[0]["utterance_id"]
         require(uid in self.target_ids and (uid,stage) not in self.seen
                 and (proposal or (uid,"proposal") in self.seen), "review_target_or_recovery")
+        i=self.positions[uid]
+        before=self.entries[max(0,i-5):i]
+        after=self.entries[i+1:i+5]
+        target=self.entries[i]
         if proposal:
-            require(all("machine_translation" not in r for key in
-                        ("context_before","target_utterances","context_after")
-                        for r in payload[key]), "proposal_english_leak")
+            def source_only(seq):
+                return [{k:v for k,v in r.items() if k!="machine_translation"} for r in seq]
+            require(payload["context_before"]==source_only(before)
+                    and payload["context_after"]==source_only(after)
+                    and targets==source_only([target]), "proposal_frozen_source_or_english_leak")
+        else:
+            require(payload["context_before"]==before and payload["context_after"]==after
+                    and {k:v for k,v in targets[0].items() if k!="proposed_translation"}==target,
+                    "comparison_frozen_source_or_primary")
+            require(len(payload["comparisons"])==1 and
+                    payload["comparisons"][0]["utterance_id"]==uid and
+                    payload["comparisons"][0]["source_and_original"]==target and
+                    payload["comparisons"][0]["proposed_translation"]==targets[0]["proposed_translation"],
+                    "comparison_candidate_binding")
         require(self.count<2*len(self.target_ids) and time.monotonic() <
                 self.deadline-BUDGET["cleanup_seconds"]-BUDGET["review_timeout_seconds"],
                 "review_budget")
@@ -389,7 +410,7 @@ def review_run(rows,indices,resource,lifecycle,deadline,private,public):
     from nvidia_transcribe.translation_review import TranslationReviewConfig,review_translated_utterances
     inputs=projection(rows)
     targets={rows[i]["id"] for i in indices}
-    guard=ReviewGuard(targets,private,public,deadline)
+    guard=ReviewGuard(rows,targets,private,public,deadline)
     stage=StageInference("high",THINK,CAP)
     config=TranslationReviewConfig(profile="balanced",batch_size=1,max_tokens=CAP,
              thinking_budget=THINK,reasoning_effort="high",context_utterances_before=5,
@@ -444,7 +465,17 @@ def pack(root):
                 and not s.st_mode&0o077 and s.st_size<=4*1024*1024, "private_member")
         paths.append({"name":rel,"bytes":s.st_size,"sha256":sha(p)})
     require(sum(x["bytes"] for x in paths)<=32*1024*1024,"private_packet_limit")
-    write(private/"manifest.json",{"schema":"nemovox-113-context-packet/v1","entries":sorted(paths,key=lambda x:x["name"])})
+    expected={"plan.json","A/requests.json","A/native.json","B/requests.json","B/native.json"}
+    for case in CASES:
+        expected.update({f"C/{case}/selected.json",f"C/{case}/checkpoint.json",
+                         f"C/{case}/owned-runtime.json"})
+        for intent in (root/"public"/"C"/case).glob("request-*-intent.json"):
+            prefix=intent.name.removesuffix("-intent.json")
+            expected.update({f"C/{case}/{prefix}/wire.json",f"C/{case}/{prefix}/response.json"})
+    missing=sorted(expected-{x["name"] for x in paths})
+    write(private/"manifest.json",{"schema":"nemovox-113-context-packet/v1",
+          "entries":sorted(paths,key=lambda x:x["name"]),"missing":missing,
+          "manifest_excludes_self":True})
     archive=root/"central-context-review.tar.gz"
     with tarfile.open(archive,"x:gz") as tar:
         for name in [p["name"] for p in paths]+["manifest.json"]:
@@ -452,7 +483,7 @@ def pack(root):
     archive.chmod(0o600)
     write(root/"public/private-packet.json",{"archive_bytes":archive.stat().st_size,
           "archive_sha256":sha(archive),"manifest_sha256":sha(private/"manifest.json"),
-          "included_members":len(paths),"private_attachment_required":True})
+          "included_members":len(paths),"missing":missing,"private_attachment_required":True})
 
 
 def prepare(args):

@@ -16,7 +16,9 @@ def hy_mt3_request(req, model):
         require(set(req) == {"task", "direction", "owners", "context"},
                 "editorial_context_request_shape")
         target = source_text(req)
-        require(set(req["owners"][0]) == {"id", "source"}, "editorial_target_shape")
+        require(set(req["owners"][0]) == {"id", "source"}
+                and isinstance(req["owners"][0]["id"], str) and bool(req["owners"][0]["id"]),
+                "editorial_target_shape")
         ctx = req["context"]
         require(isinstance(ctx, dict) and set(ctx) == {"before", "after"},
                 "editorial_context_shape")

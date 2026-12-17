@@ -63,10 +63,11 @@ def test_review_preservation_and_guard(tmp_path):
     changed[1]["translated_text"]="bad"
     with pytest.raises(RuntimeError):
         cq.preserved(p,changed,{"x"})
-    guard=cq.ReviewGuard({"x"},tmp_path,tmp_path,float("inf"))
+    guard=cq.ReviewGuard(rows,{"x"},tmp_path,tmp_path,float("inf"))
+    mask=lambda r: {k:v for k,v in r.items() if k!="machine_translation"}
     messages=[{"role":"system","content":"test"},{"role":"user","content":
-               json.dumps({"target_utterances":[{"utterance_id":"x"}],
-                           "context_before":[],"context_after":[]})}]
+               json.dumps({"target_utterances":[mask(guard.entries[0])],
+                           "context_before":[],"context_after":[mask(guard.entries[1])]})}]
     kwargs={"temperature":0.0,"thinking_budget":cq.THINK,"reasoning_effort":"high"}
     projected=guard.admit(messages,cq.CAP,kwargs)
     assert "NOT ASR" in projected[0]["content"]
@@ -75,12 +76,68 @@ def test_review_preservation_and_guard(tmp_path):
 
 
 def test_proposal_rejects_english_and_retries(tmp_path):
-    guard=cq.ReviewGuard({"x"},tmp_path,tmp_path,float("inf"))
+    rows=[{"id":"x","start":0.0,"end":1.0,"source":"甲","english":"A"}]
+    guard=cq.ReviewGuard(rows,{"x"},tmp_path,tmp_path,float("inf"))
     messages=[{"role":"system","content":"test"},{"role":"user","content":json.dumps(
-        {"target_utterances":[{"utterance_id":"x","machine_translation":"leak"}],
+        {"target_utterances":[guard.entries[0]],
          "context_before":[],"context_after":[]})}]
     kwargs={"temperature":0.0,"thinking_budget":cq.THINK,"reasoning_effort":"high"}
     with pytest.raises(RuntimeError):
         guard.admit(messages,cq.CAP,kwargs)
     with pytest.raises(RuntimeError):
         guard.admit(messages,cq.CAP,dict(kwargs,retry_max_tokens=4096))
+
+
+def test_real_review_reducer_against_guard(tmp_path):
+    """Exercise actual proposal/comparison payloads, not a hand-shaped facsimile."""
+    from nvidia_transcribe.translation_review import TranslationReviewConfig,review_translated_utterances
+    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig,StageInference
+    rows=[{"id":"before","start":0.0,"end":1.0,"source":"他叫林照。","english":"His name is Lin Zhao."},
+          {"id":"target","start":1.0,"end":2.0,"source":"林照到了。","english":"The light arrived."},
+          {"id":"after","start":2.0,"end":3.0,"source":"快请药师进来。","english":"Invite the apothecary in."}]
+    guard=cq.ReviewGuard(rows,{"target"},tmp_path,tmp_path,float("inf"))
+    stage=StageInference("high",cq.THINK,cq.CAP)
+    cfg=TranslationReviewConfig(profile="balanced",batch_size=1,max_tokens=cq.CAP,
+            thinking_budget=cq.THINK,reasoning_effort="high",max_evidence_requests_per_batch=0,
+            semantic_processing=SemanticProcessingConfig(proposal=stage,comparison=stage))
+    class Fake:
+        def complete(self,*,messages,max_tokens,**kwargs):
+            messages=guard.admit(messages,max_tokens,kwargs)
+            payload=json.loads(messages[1]["content"])
+            assert "NOT ASR" in messages[0]["content"]
+            stage=guard.active[1]
+            guard.active=None
+            if stage=="proposal":
+                result={"reviews":[{"utterance_id":"target","corrected_text":"Lin Zhao has arrived.",
+                                   "reason":"The preceding source identifies his personal name."}]}
+            else:
+                result={"decisions":[{"utterance_id":"target","choice":"proposal","reason":"Correct referent."}]}
+            return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps(result)}}]}
+    inputs=cq.projection(rows)
+    out,summary=review_translated_utterances(inputs,source_language="zh",config=cfg,
+                 text_client=Fake(),target_utterance_ids={"target"},resume=False)
+    cq.preserved(inputs,out,{"target"})
+    assert summary["status"]=="completed", summary["errors"]
+    assert summary["reviewed"]==1 and out[1]["translated_text"]=="Lin Zhao has arrived."
+    assert guard.seen=={("target","proposal"),("target","comparison")}
+
+
+def test_mt_guard_snapshot_and_no_fallback(tmp_path):
+    from types import SimpleNamespace
+    rows=cq.novel()["rows"]
+    items=[cq.contextual(rows,1)]
+    guard=cq.MTGuard(items,float("inf"),tmp_path)
+    # Avoid nonfinite monotonic arithmetic in the real guard.
+    import time
+    guard.deadline=time.monotonic()+600
+    hy=SimpleNamespace(adapter="hy_mt3_worker",name="hy_mt3_local")
+    plamo=SimpleNamespace(adapter="plamo_worker",name="plamo_local")
+    items[0]["request"]["context"]["before"][0]["source"]="mutated"
+    with pytest.raises(RuntimeError):
+        guard.reserve(hy,items)
+    original=guard.items
+    with pytest.raises(RuntimeError):
+        guard.reserve(plamo,original)
+    guard.reserve(hy,original)
+    with pytest.raises(RuntimeError):
+        guard.reserve(hy,original)
