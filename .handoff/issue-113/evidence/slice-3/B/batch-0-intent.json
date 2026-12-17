@@ -1,0 +1,8 @@
+{
+  "adapter": "hy_mt3_worker",
+  "attempts": 60,
+  "request_sha256": "469df793cc6a1efdb4314d6a8b93ebb029ae69e55c0588bf7c77c2f2c2964fd9",
+  "reserved_generation_context_tokens": 122880,
+  "reserved_generated_tokens": 7680,
+  "state": "intent_unknown_until_settled"
+}

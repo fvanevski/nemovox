@@ -1,0 +1,69 @@
+{
+  "schema": "nemovox-113-slice3-preservation/v1",
+  "owner_checkout": {
+    "before": {
+      "head": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+      "tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+      "untracked_count": 51,
+      "untracked_inventory_sha256": "abae45d9bf3d1afc9ff8e93a69b8f73f19a5f48b92337763a6a302605bb8f389"
+    },
+    "after": {
+      "head": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+      "tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+      "untracked_count": 51,
+      "untracked_inventory_sha256": "abae45d9bf3d1afc9ff8e93a69b8f73f19a5f48b92337763a6a302605bb8f389"
+    },
+    "unchanged": true
+  },
+  "baseline_archive": {
+    "bytes": 198155,
+    "before_sha256": "ab68c5aa86881e9010cb4c38c215ec8bcb2f062019cd8f94626c0ed8ada207c3",
+    "after_sha256": "ab68c5aa86881e9010cb4c38c215ec8bcb2f062019cd8f94626c0ed8ada207c3",
+    "unchanged": true
+  },
+  "shared_config_commitments": {
+    "model_resources_local_sha256_before": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "model_resources_local_sha256_after": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "model_lifecycle_local_sha256_before": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "model_lifecycle_local_sha256_after": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "unchanged": true
+  },
+  "service_model_config_unchanged": true,
+  "selected_resource_journal": {
+    "before": "absent",
+    "after": "absent"
+  },
+  "gpu_memory_mib": {
+    "gpu": "NVIDIA GeForce RTX 5090 (32607 MiB)",
+    "before": {
+      "used": 1398,
+      "free": 30730
+    },
+    "after": {
+      "used": 1397,
+      "free": 30730
+    },
+    "owned_gpu_contexts_after": "absent"
+  },
+  "source_unchanged": true,
+  "task_terminal_states": {
+    "T1": {
+      "status": "PASS",
+      "exit_code": 0
+    },
+    "T2": {
+      "status": "PASS",
+      "exit_code": 0
+    },
+    "T3": {
+      "status": "PASS",
+      "exit_code": 0
+    },
+    "T4": {
+      "status": "PASS",
+      "exit_code": 0
+    }
+  },
+  "promotion_or_merge_performed": false,
+  "semantic_status": "CENTRAL_ASSESSMENT_REQUIRED"
+}

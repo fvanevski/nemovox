@@ -1,0 +1,7 @@
+{
+  "request_sha256": "e7c4490a0e8f08ff3da3d5326cac20b231d0838632f05f5bc70478236cbcec5e",
+  "stage": "proposal",
+  "reserved_context": 262144,
+  "reserved_output": 3072,
+  "state": "intent_unknown_until_settled"
+}

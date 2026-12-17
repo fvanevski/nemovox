@@ -1,0 +1,58 @@
+{
+  "adapter": "hy_mt3_worker",
+  "attempts": 60,
+  "generation_rows": 60,
+  "states": {
+    "succeeded": 60
+  },
+  "generated_tokens": 666,
+  "generation_input_tokens": 8777,
+  "generation_context_tokens": 9443,
+  "overflow_tokenizer_only_input_tokens": 0,
+  "gpu_restored": true,
+  "worker_wall_s": 93.93483192299027,
+  "load_s": 59.56205971099553,
+  "infer_s": 2.505557905009482,
+  "sampled_owned_peak_mib": 14012,
+  "sample_count": 92,
+  "state": "settled",
+  "runtime_receipt": {
+    "identity": "a30e929169f05b623bec93f6dc89048dd4c1cbec1ff3e0e9a7dc76d543242134",
+    "settings": {
+      "temperature": 0,
+      "max_tokens": 128,
+      "max_model_len": 2048,
+      "max_num_seqs": 4,
+      "gpu_memory_utilization": 0.45,
+      "cpu_offload_gb": 0,
+      "enforce_eager": false,
+      "max_num_batched_tokens": 2048,
+      "compilation_config": {
+        "cudagraph_mode": "FULL_AND_PIECEWISE",
+        "cudagraph_capture_sizes": [
+          1,
+          2,
+          4
+        ]
+      }
+    },
+    "packages": {
+      "torch": "2.13.0",
+      "transformers": "5.18.0",
+      "vllm": "0.32.0",
+      "compressed-tensors": "0.17.0",
+      "flashinfer-python": "0.7.0.post1"
+    },
+    "device": "cuda:0",
+    "compute_capability": "12.0",
+    "torch_cuda": "13.0",
+    "worker_sha256": "03e932a431a988e1aebab6be6397a4a62bfd472d100d2a82a76dd617764b1ce1",
+    "python_sha256": "93a93f4c8af5ae6f127fb0310f923d5fab89eb7257a0b801eec2e44b3f199840",
+    "quantization_sha256": "a6fa94b4e58c412a1a88d76755419a82a18319a28ea936f6ae0e95b7a142e2cf",
+    "gpu_restored": true,
+    "batch_sha256": "2e383d5fde58aec936d007b5b05d76a57a162cb2c21b18db2d8cf5a9dbfa3043"
+  },
+  "release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+  "sample_errors": 0,
+  "batch_sha256": "2e383d5fde58aec936d007b5b05d76a57a162cb2c21b18db2d8cf5a9dbfa3043"
+}
