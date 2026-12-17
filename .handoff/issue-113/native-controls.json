@@ -1,0 +1,178 @@
+{
+  "schema": "nemovox-113-native-controls/v1",
+  "source_language": "zh",
+  "target_language": "en",
+  "provenance": "Central-authored new controlled contrast pairs, authored before any candidate output; no claim of training-set novelty",
+  "controls": [
+    {
+      "family": "polarity",
+      "cases": [
+        {
+          "source": "他没有打开城门。",
+          "material_key": "He did not open the city gate."
+        },
+        {
+          "source": "他打开了城门。",
+          "material_key": "He opened the city gate."
+        }
+      ]
+    },
+    {
+      "family": "condition",
+      "cases": [
+        {
+          "source": "只有交出印章，你才能离开。",
+          "material_key": "Leaving is permitted only if you hand over the seal."
+        },
+        {
+          "source": "即使不交出印章，你也能离开。",
+          "material_key": "You can leave even without handing over the seal."
+        }
+      ]
+    },
+    {
+      "family": "agency",
+      "cases": [
+        {
+          "source": "守卫救了商人。",
+          "material_key": "The guard rescued the merchant."
+        },
+        {
+          "source": "商人救了守卫。",
+          "material_key": "The merchant rescued the guard."
+        }
+      ]
+    },
+    {
+      "family": "recipient",
+      "cases": [
+        {
+          "source": "把信交给姐姐，不要交给弟弟。",
+          "material_key": "Give the letter to the older sister, not the younger brother."
+        },
+        {
+          "source": "把信交给弟弟，不要交给姐姐。",
+          "material_key": "Give the letter to the younger brother, not the older sister."
+        }
+      ]
+    },
+    {
+      "family": "destination",
+      "cases": [
+        {
+          "source": "我们去北边的渡口，不去南边的码头。",
+          "material_key": "Go to the northern ferry crossing, not the southern dock."
+        },
+        {
+          "source": "我们去南边的码头，不去北边的渡口。",
+          "material_key": "Go to the southern dock, not the northern ferry crossing."
+        }
+      ]
+    },
+    {
+      "family": "chronology",
+      "cases": [
+        {
+          "source": "先关门，再点灯。",
+          "material_key": "Close the door first, then light the lamp."
+        },
+        {
+          "source": "先点灯，再关门。",
+          "material_key": "Light the lamp first, then close the door."
+        }
+      ]
+    },
+    {
+      "family": "quantity",
+      "cases": [
+        {
+          "source": "只剩下三袋粮食。",
+          "material_key": "Only three sacks of grain remain."
+        },
+        {
+          "source": "还剩下十三袋粮食。",
+          "material_key": "Thirteen sacks of grain remain."
+        }
+      ]
+    },
+    {
+      "family": "permission",
+      "cases": [
+        {
+          "source": "你可以带走那把剑。",
+          "material_key": "You may take that sword away."
+        },
+        {
+          "source": "你不许带走那把剑。",
+          "material_key": "You must not take that sword away."
+        }
+      ]
+    },
+    {
+      "family": "causation",
+      "cases": [
+        {
+          "source": "因为桥塌了，车队才停下。",
+          "material_key": "The convoy stopped because the bridge collapsed."
+        },
+        {
+          "source": "车队停下时，桥还没塌。",
+          "material_key": "When the convoy stopped, the bridge had not yet collapsed."
+        }
+      ]
+    },
+    {
+      "family": "relationship",
+      "cases": [
+        {
+          "source": "他是她的师兄，不是她的亲哥哥。",
+          "material_key": "He is her senior fellow disciple, not her biological older brother."
+        },
+        {
+          "source": "他是她的亲哥哥，不是她的师兄。",
+          "material_key": "He is her biological older brother, not her senior fellow disciple."
+        }
+      ]
+    },
+    {
+      "family": "scope",
+      "cases": [
+        {
+          "source": "不是所有村民都同意撤离。",
+          "material_key": "Not all villagers agreed to evacuate."
+        },
+        {
+          "source": "所有村民都不同意撤离。",
+          "material_key": "All villagers disagreed with evacuation / none agreed."
+        }
+      ]
+    },
+    {
+      "family": "time",
+      "cases": [
+        {
+          "source": "在日落之前把药送到。",
+          "material_key": "Deliver the medicine before sunset."
+        },
+        {
+          "source": "在日落之后把药送到。",
+          "material_key": "Deliver the medicine after sunset."
+        }
+      ]
+    }
+  ],
+  "criteria": {
+    "families": 12,
+    "cues": 24,
+    "all_material_keys_preserved": true,
+    "all_contrasts_distinguished": true,
+    "minimum_usable_cues": 22,
+    "critical_errors_allowed": 0,
+    "acceptable_variation": "Natural paraphrase, reasonable register and lexical variation, including equivalent ferry/landing or senior disciple terminology; no required exact English wording. Unassessable is not pass.",
+    "natural_scope": "Exposed practical demonstrations only, independent natural generalization not claimed",
+    "natural_sample_per_family": 24,
+    "natural_minimum_usable_per_family": 22,
+    "natural_critical_errors_allowed": 0,
+    "exposed_remediation": "Use prior source-first diagnostic keys if recoverable, freeze exact source/time binding before inference; no grading from previous English or automatic equivalence of source text and acoustic speech."
+  }
+}
