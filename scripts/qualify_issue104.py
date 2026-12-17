@@ -381,7 +381,7 @@ def render_bound_case(directory,co,result,report,embedded=None,embedded_media_so
 
 
 def review_case(case,arm,*,client=None,ledger=None,directory=None,planned=None,embedded=None,
-                embedded_media_source=None,capture_directory=None):
+                embedded_media_source=None,capture_directory=None,delivery_replay=False):
     co,props=cohort(case,arm)
     adapter=Adapter(case,arm,props,client=client,ledger=ledger,directory=directory,planned=planned)
     provider=Provider(case) if case["id"].startswith("E") else None
@@ -428,10 +428,12 @@ def review_case(case,arm,*,client=None,ledger=None,directory=None,planned=None,e
     for fmt in ("srt","ass"):
         path,=list((directory/"render").glob("*."+fmt))
         rendered[fmt]={"sha256":sha_file(path),"text":path.read_text(encoding="utf-8")}
-    outcome={"case":case["id"],"arm":arm,"status":"executed_pending_assessment","selected":selected,
+    outcome={"case":case["id"],"arm":arm,"status":("retained_native_delivery_replayed_pending_assessment"
+        if delivery_replay else "executed_pending_assessment"),"selected":selected,
         "fixture_initial_sha256":adapter.fixture_initial_sha256,"stages":list(adapter.wires),
         "observations":provider.receipts if provider else [],"physical":snapshot,"rendered":rendered,
-        "scope":"authored source and MT; native semantic requests; no production checkpoint claim"}
+        "scope":("authored source and MT; exact retained replies, zero new native requests; no production checkpoint claim"
+                 if delivery_replay else "authored source and MT; native semantic requests; no production checkpoint claim")}
     write(directory/"outcome.json",outcome)
     return outcome
 
@@ -916,7 +918,8 @@ def export(root,plan,plan_sha,status):
         "supplement.intent.json","supplement.terminal.json","supplement.failure.json",
         "comparison.intent.json","comparison.terminal.json","comparison.failure.json",
         "mt-1.intent.json","mt-1.terminal.json","mt-1.failure.json",
-        "mt-2.intent.json","mt-2.terminal.json","mt-2.failure.json","lifecycle.json"}
+        "mt-2.intent.json","mt-2.terminal.json","mt-2.failure.json","lifecycle.json",
+        "continuation.json","recovery.json","preflight-receipt.json"}
     members={}
     for path in sorted(root.rglob("*.json")):
         if path.name in allowed:
@@ -943,6 +946,9 @@ def export(root,plan,plan_sha,status):
              "native_audio":plan["native_audio"],"unavailable":plan["unavailable"],
              "outcomes":[{"path":k,"status":json.loads(v).get("status")} for k,v in members.items()
                          if k.endswith("outcome.json")],"semantic_acceptance":"not_adjudicated"}
+    if "continuation" in plan:
+        summary["continuation"]=plan["continuation"]
+        summary["charged_elapsed_s"]=time.monotonic()-ledger["started"]
     write(root/"summary.json",summary)
     members["summary.json"]=(root/"summary.json").read_bytes()
     manifest={"plan_sha256":plan_sha,"benchmark_sha256":plan["benchmark_sha256"],"assessment_key_sha256":KEY_SHA,
