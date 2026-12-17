@@ -220,13 +220,32 @@ def b_preflight(args):
             "native_attempts","native_verified_errors","errors")
     REQUIRE(all(after[k]==original[k] for k in fields),"replayed_review_semantic_or_attempt_drift")
     REQUIRE(all(result["physical"][fmt]["events"] for fmt in ("srt","ass")),"recovered_delivery_missing")
+    # Exercise the actual B validator, including failures which a bare
+    # receipt attachment or report-dropping workaround would conceal.
+    from nvidia_transcribe.embedded_text import EmbeddedTextError
+    co,_=q.cohort(case,"treatment")
+    rows=q.read(dest/"selected-local.json")
+    negatives=[]
+    for label,bad_receipt,bad_source,bad_report,reason in (
+        ("media",receipt,{**source,"content_sha256":"0"*64},after,"embedded_source_media_binding"),
+        ("receipt",{**receipt,"sha256":"0"*64},source,after,"embedded_route_receipt_identity"),
+        ("review",receipt,source,{**after,"embedded_source_review":{
+            **after["embedded_source_review"],"eligible_groups_sha256":"0"*64}},"embedded_review_source_binding")):
+        rejected=output/("negative-"+label)
+        try:
+            q.render_bound_case(rejected,co,rows,bad_report,bad_receipt,bad_source)
+        except EmbeddedTextError as exc:
+            REQUIRE(str(exc)==reason and not rejected.exists(),"wrong_negative_render_boundary")
+            negatives.append({"case":label,"reason":reason,"status":"rejected_before_render"})
+        else:
+            raise q.Blocked("invalid_embedded_render_admitted:"+label)
     q.write(output/"recovery.json",{"status":"offline_replay_pass",
         "prior_archive_sha256":PRIOR_ARCHIVE,"prior_plan_sha256":PRIOR_PLAN,
         "original_report_sha256":q.sha_file(old/"run/b/text/B01-treatment/raw-review-local.json"),
         "replayed_report_sha256":q.sha_file(dest/"raw-review-local.json"),
         "recovered_outcome_sha256":q.sha_file(dest/"outcome.json"),
         "matched_report_fields":list(fields),"reused_native_ids":[[PRIOR_SESSION,3],[PRIOR_SESSION,4]],
-        "new_native_attempts":0,"cpu_rendered_arms":captures})
+        "new_native_attempts":0,"cpu_rendered_arms":captures,"negative_authority_checks":negatives})
 
 
 def child(root,mode,args,output,extra=()):
@@ -260,7 +279,8 @@ def prepare(args):
     bdir=q.mkdir(root/"b")
     child(args.b_root,"b-preflight",args,bdir)
     recovery=q.read(bdir/"recovery.json")
-    REQUIRE(recovery["status"]=="offline_replay_pass" and recovery["new_native_attempts"]==0,
+    REQUIRE(recovery["status"]=="offline_replay_pass" and recovery["new_native_attempts"]==0
+            and len(recovery["negative_authority_checks"])==3,
             "recovered_b01_not_qualified")
     runtime=q.observe_runtime(q.load_model_resources(args.registry).resolve(
         "translation_review",require_local_paths=True),root/"runtime.json")
