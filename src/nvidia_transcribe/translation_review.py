@@ -1545,7 +1545,10 @@ def review_translated_utterances(
             frozen_literal=(literal_context.freeze(evidence_receipts,list(source_entries.values()),
                             [t["utterance_id"] for t in targets],literal_provider)
                             if literal_provider is not None else None)
-            state=progress.admit(base,terms,scenes,caption_context,literal_context=frozen_literal)
+            if frozen_literal is None:
+                state=progress.admit(base,terms,scenes,caption_context)
+            else:
+                state=progress.admit(base,terms,scenes,caption_context,literal_context=frozen_literal)
             if literal_provider is not None:
                 prior_literals=literal_context.validate(state["snapshot"].get("literal_context"),
                     evidence_receipts,list(source_entries.values()),

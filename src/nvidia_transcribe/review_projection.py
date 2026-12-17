@@ -108,7 +108,7 @@ def replay_comparisons(contract, checkpoint):
                         for mid, entry in record["entries"].items():
                             if "supplementary_observation" in entry and (
                                 by_id[mid].get("translation_review_evidence")!=entry["supplementary_observation"]):
-                                raise ValueError("Final supplementary literal receipt mismatch")
+                                raise ValueError("Final supplementary literal evidence lacks matching checkpoint receipt")
                         review_literal_context.validate_batch(record,prior,source_rows,
                             [source_rows[source_order[mid]] for mid in target_ids])
                         checked_literals.add(batch_key)
