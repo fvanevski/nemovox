@@ -1,0 +1,20 @@
+{
+  "plan_sha256": "5bca1810c985e1e6e971693959f837bcf122a704a8d391aee619ee1c3c0e539b",
+  "source": "6050d0296d37dee899debea12b1e82af04a2f812",
+  "runtime_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+  "budget": "114-integrated-v1:300:78643200:2457600:10800:2400",
+  "jobs": [
+    "original",
+    "pools-control",
+    "pools-candidate",
+    "name-context-person",
+    "name-context-place",
+    "prior-literal-support",
+    "prior-literal-unrelated",
+    "same-batch-support",
+    "same-batch-unrelated",
+    "same-batch-conflicting",
+    "same-batch-distant"
+  ],
+  "state": "RESERVED_NO_REPLAY"
+}

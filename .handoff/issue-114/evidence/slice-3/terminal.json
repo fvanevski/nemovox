@@ -1,0 +1,47 @@
+{
+  "state": "FAILED_OR_PARTIAL",
+  "error_type": null,
+  "input_preserved": true,
+  "natural_state": "UNAVAILABLE",
+  "known_deferred": [],
+  "completed": [
+    "original",
+    "pools-control",
+    "pools-candidate",
+    "name-context-person",
+    "name-context-place",
+    "prior-literal-support",
+    "prior-literal-unrelated",
+    "same-batch-support",
+    "same-batch-unrelated",
+    "same-batch-conflicting",
+    "same-batch-distant"
+  ],
+  "uncompleted": [],
+  "accounting": {
+    "reserved": {
+      "original": 85,
+      "synthetic": 38,
+      "natural": 0
+    },
+    "calls": 123,
+    "context_reserved": 32243712,
+    "output_reserved": 832512,
+    "known_prompt_tokens": 1713662,
+    "known_output_tokens": 333672,
+    "native_wall_s": 664.7244827487448,
+    "settled": 123,
+    "verified_native_errors": 0,
+    "unknown": 0,
+    "visual": {
+      "original": 14,
+      "natural": 0
+    },
+    "wire_bytes": 13484822,
+    "sessions": 11,
+    "stopped": false,
+    "elapsed_s": 901.3326171429944
+  },
+  "plan_sha256": "5bca1810c985e1e6e971693959f837bcf122a704a8d391aee619ee1c3c0e539b",
+  "semantic_disposition": "CENTRAL_ASSESSMENT_REQUIRED"
+}

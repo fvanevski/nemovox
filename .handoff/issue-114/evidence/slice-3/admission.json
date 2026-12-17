@@ -1,0 +1,65 @@
+{
+  "schema": "nemovox-114-slice3-admission/v1",
+  "source": {
+    "staged_sha": "6050d0296d37dee899debea12b1e82af04a2f812",
+    "staged_tree": "428fb05beef35214d32bf8ddc97f31412c51a0da",
+    "staged_parent": "d5c99b176a7b533f7a2ea79495cd5986c0290a46",
+    "production_candidate_sha": "e87891c15f6c857284b3d91452c3c572b3af9cad",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "five_path_delta_verified": true,
+    "blob_shas": {
+      ".handoff/issue-114/qualification-controls.json": "2f822f4bf84e3f9fde23b03499b769b0dbce0755",
+      ".handoff/issue-114/qualification-keys.json": "6939950c537bdf11fd9ae7c5cb81a3f55abaafb8",
+      ".handoff/issue-114/qualification.py": "caa9c6b21a3157bd2f7ba41c822c6862c5c1a14d",
+      ".handoff/issue-114/slice-3.md": "5cbfe44d80f4c47e2744d960b603d322c2ff9f5c",
+      "tests/test_issue114_qualification.py": "a837c0b3fb69fd73e029889b1558b4a1274222fa"
+    },
+    "candidate_import_isolation_verified": true
+  },
+  "host_environment": {
+    "service_unit": "nemovox-studio.service",
+    "service_active_before": "active",
+    "env_file_sourced": true,
+    "env_file_shell_compatible": true,
+    "model_resources_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "lifecycle_config_sha256": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "lifecycle_lock_env_set": false
+  },
+  "runtime_preflight": {
+    "adapter": "ninfer_qwen4",
+    "resource": "qwen4_local",
+    "fingerprint": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "installation_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "context_limit": 262144,
+    "selected_journal_absent_before": true,
+    "gpu_name": "NVIDIA GeForce RTX 5090",
+    "gpu_memory_total_mib": 32607,
+    "gpu_memory_used_mib_before": 1396,
+    "gpu_memory_free_mib_before": 30732
+  },
+  "focused_verification": {
+    "tests": [
+      "tests/test_issue114_qualification.py",
+      "tests/test_issue114_corrective_realization.py",
+      "tests/test_issue114_literal_context.py"
+    ],
+    "exit_code": 0,
+    "passed": 33,
+    "failed": 0
+  },
+  "adversarial_inspection": {
+    "status": "PASS",
+    "material_source_defects": 0
+  },
+  "natural_cohort_screening": {
+    "state": "UNAVAILABLE",
+    "retained_studio_jobs_screened": 60,
+    "eligible_independent_families": 0,
+    "breakdown": {
+      "exposed_original_104": 1,
+      "missing_required_retained_files": 37,
+      "missing_temporary_test_media": 10,
+      "predates_verified_execution_provenance": 12
+    }
+  }
+}

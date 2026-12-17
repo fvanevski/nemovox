@@ -1,0 +1,146 @@
+{
+  "schema": "nemovox-114-slice3-screened-manifest/v1",
+  "evidence_root": ".handoff/issue-114/evidence/slice-3/",
+  "source_commit": "6050d0296d37dee899debea12b1e82af04a2f812",
+  "privacy_check": "PASS",
+  "integrity_check": "PASS",
+  "required_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "freeze.json",
+    "friction.yaml",
+    "name-context-person.json",
+    "name-context-place.json",
+    "original.json",
+    "pools-candidate.json",
+    "pools-control.json",
+    "preservation.json",
+    "prior-literal-support.json",
+    "prior-literal-unrelated.json",
+    "private-packet.json",
+    "same-batch-conflicting.json",
+    "same-batch-distant.json",
+    "same-batch-support.json",
+    "same-batch-unrelated.json",
+    "terminal.json"
+  ],
+  "included_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "freeze.json",
+    "friction.yaml",
+    "name-context-person.json",
+    "name-context-place.json",
+    "original.json",
+    "pools-candidate.json",
+    "pools-control.json",
+    "preservation.json",
+    "prior-literal-support.json",
+    "prior-literal-unrelated.json",
+    "private-packet.json",
+    "same-batch-conflicting.json",
+    "same-batch-distant.json",
+    "same-batch-support.json",
+    "same-batch-unrelated.json",
+    "terminal.json"
+  ],
+  "missing_artifacts": [],
+  "conditionally_unrun_artifacts": [
+    "natural-1-control.json",
+    "natural-1-candidate.json",
+    "natural-2-control.json",
+    "natural-2-candidate.json"
+  ],
+  "payloads": [
+    {
+      "name": "admission.json",
+      "bytes": 2585,
+      "sha256": "8fec100ae9e00bf13eddd1b43f48c8d74894438206d0de89858d389061278559"
+    },
+    {
+      "name": "campaign-intent.json",
+      "bytes": 630,
+      "sha256": "23e00ab381962a69d1ccebc9d4a9643bbc6a0f2b4e46b6c669405a733f59b160"
+    },
+    {
+      "name": "freeze.json",
+      "bytes": 2788,
+      "sha256": "2d709bfa899dfcbe42398c89b404c683664ea72f31160c0a1d3b8ad4b7fcb981"
+    },
+    {
+      "name": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "name": "name-context-person.json",
+      "bytes": 957,
+      "sha256": "808955ae981cde0f4638d2b62e61049d4d4f799967814f1ebb7509cdead038a8"
+    },
+    {
+      "name": "name-context-place.json",
+      "bytes": 956,
+      "sha256": "076af86d7943539e7c71a1d2994ee49524ee686ee28241417277ac3d532f3c87"
+    },
+    {
+      "name": "original.json",
+      "bytes": 951,
+      "sha256": "290558e6073380839e0d739ad40c19d64cb6c80aced222c0659530287aa42293"
+    },
+    {
+      "name": "pools-candidate.json",
+      "bytes": 958,
+      "sha256": "ce55f59022dfd95777a6bbbff0c7460789ee43b8a53f59e450a5e55c7fc28d64"
+    },
+    {
+      "name": "pools-control.json",
+      "bytes": 819,
+      "sha256": "4814f1aba977064ebe81a3780eec8c3c6702b8bf94e31bfcd8df4a0d49d453ec"
+    },
+    {
+      "name": "preservation.json",
+      "bytes": 1592,
+      "sha256": "29493a0edc3b15d57d6520f3fbf045aaac6972dad8e43ac2d978f47749c0c250"
+    },
+    {
+      "name": "prior-literal-support.json",
+      "bytes": 959,
+      "sha256": "9630656bb7fe13cb6cdc46a2f3223efc68e9ed0f53a16be47caea5b1205edd8b"
+    },
+    {
+      "name": "prior-literal-unrelated.json",
+      "bytes": 961,
+      "sha256": "e2f8946bf70925f4ce2bc73490c68207bd248990f7390c678977bfda02b316d0"
+    },
+    {
+      "name": "private-packet.json",
+      "bytes": 271,
+      "sha256": "0e0581d97594fd9cf93b6ee65300fe41aa7a6867475448b73b216a33285dadb7"
+    },
+    {
+      "name": "same-batch-conflicting.json",
+      "bytes": 960,
+      "sha256": "9ade4896f127b489a302f31584a00edb828db09ce65106975ddebb0bf3d345cd"
+    },
+    {
+      "name": "same-batch-distant.json",
+      "bytes": 956,
+      "sha256": "9a57e27f1366f7fd33430e852a0b627d58c54fc209a599aeefb0aa8f3c787898"
+    },
+    {
+      "name": "same-batch-support.json",
+      "bytes": 956,
+      "sha256": "98be7341835a63e6f3665df6903a8f54c299a393e2c1de01204569568e0446f6"
+    },
+    {
+      "name": "same-batch-unrelated.json",
+      "bytes": 958,
+      "sha256": "0d4db3e6936e85582c7e13c29512053e4876ee3134e148f5f6e0d48e485aa9c9"
+    },
+    {
+      "name": "terminal.json",
+      "bytes": 1154,
+      "sha256": "1220dd623ae207ac554fd38bad63bbd8ffb4ec8ac6ea60b378e2b7492f00df08"
+    }
+  ]
+}
