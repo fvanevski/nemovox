@@ -50,6 +50,7 @@ MAX_NATIVE_WALL = 3600
 MAX_ELAPSED = 5400
 TIMEOUT = 90
 MT_WAIT = 300
+MT_WALL_RESERVATION = 600
 MAX_RESERVE = MAX_BODY + 8192 + CAP
 MAX_AGGREGATE_RESERVE = MAX_TEXT * MAX_RESERVE + MAX_MT_ROWS * 2048
 A_GUIDANCE = (" The authored earlier written context is read-only evidence for the listed "
@@ -66,7 +67,7 @@ E_GUIDANCE = (" Treat the admitted initial complete English allocation as a set 
 LIMITS = {"text_attempts":MAX_TEXT, "mt_rows":MAX_MT_ROWS, "mt_batches":MAX_MT_BATCHES,
           "charged_work":MAX_WORK, "native_wall_s":MAX_NATIVE_WALL,
           "elapsed_s":MAX_ELAPSED, "text_body_bytes":MAX_BODY, "text_output":CAP,
-          "request_timeout_s":TIMEOUT, "mt_worker_wait_s":MT_WAIT,
+          "request_timeout_s":TIMEOUT, "mt_worker_wait_s":MT_WAIT, "mt_batch_wall_reservation_s":MT_WALL_RESERVATION,
           "aggregate_reservation":MAX_AGGREGATE_RESERVE}
 
 
@@ -261,7 +262,7 @@ def fixture_response(case,proposals,wire):
         for i,t in enumerate(p["target_utterances"]):
             uid=t["utterance_id"]
             item={"utterance_id":uid,"corrected_text":proposals[uid] if s=="proposal" else
-                  proposals[uid]+" (offline fixture)","reason":"Authored fixture only.",
+                  proposals[uid]+" (offline fixture)","reason":"Earlier complete interpretation of the supplied source and context.",
                   "discourse_terms":[]}
             if s=="supplement":
                 item["caption_evidence_ids"]=[]
@@ -319,6 +320,14 @@ class Adapter:
             raise AttributeError(name)
         return getattr(self.client,name)
     def complete(self,**canonical):
+        try:
+            return self._complete(**canonical)
+        except Blocked:
+            if self.ledger and not self.ledger.state["stopped"]:
+                self.ledger.stop("structural_or_frozen_input_failure")
+            raise
+
+    def _complete(self,**canonical):
         if self.case_stopped or (self.ledger and self.ledger.state["stopped"]):
             raise CaseStop("prior_stop")
         s=stage(canonical)
@@ -335,6 +344,9 @@ class Adapter:
         if fixed_initial(self.case,s):
             reply=fixture_response(self.case,self.proposals,wire)
             self.fixture_initial_sha256=digest(reply)
+            if self.client:
+                require(wire==self.planned["wires"]["proposal"] and self.fixture_initial_sha256==self.planned["fixture_initial_sha256"],
+                        "fixed_initial_fixture_drift")
             return reply
         if self.client is None:
             return fixture_response(self.case,self.proposals,wire)
@@ -440,8 +452,8 @@ def pair_check(case,plans):
     if prefix=="D" and case.get("physical"):
         p=json.loads(x["messages"][-1]["content"])
         measures=[c["physical_contrast"] for c in p["ordered_passage"] if "physical_contrast" in c]
-        require(len(measures)==1,"physical_control_no_measurement")
-        return bool(measures[0].get("protected_gain"))
+        require(len(measures)<=1,"physical_measurement_count")
+        return bool(measures and measures[0].get("protected_gain"))
     return True
 
 
@@ -512,11 +524,16 @@ def capture_b(args):
     # Actual local artifact admission, no generation or worker startup.
     registry=load_model_resources(args.registry)
     assets={}
-    for role in ("primary_translation","fallback_translation"):
-        r=registry.resolve(role,require_local_paths=True)
-        identities=admit_mt(r.adapter,r.checkpoint_path,r.manifest_path)
-        assets[role]={"fingerprint":r.fingerprint(),"identity_sha256":digest(identities),"files":len(identities)}
-    write(root/"b-plan.json",{"cases":plans,"media_sha256":sha_file(media),
+    editorial_ready=True
+    try:
+        for role in ("primary_translation","fallback_translation"):
+            r=registry.resolve(role,require_local_paths=True)
+            identities=admit_mt(r.adapter,r.checkpoint_path,r.manifest_path)
+            assets[role]={"fingerprint":r.fingerprint(),"identity_sha256":digest(identities),"files":len(identities)}
+    except (OSError,ValueError,RuntimeError) as exc:
+        editorial_ready=False
+        assets={"blocked_error_type":type(exc).__name__}
+    write(root/"b-plan.json",{"cases":plans,"media_sha256":sha_file(media),"editorial_ready":editorial_ready,
         "supplement_sha256":supplement["sha256"],"editorial_sha256":editorial["sha256"],
         "editorial_owners":[cu.uid(r) for r in doc_edit["utterances"]],"mt_assets":assets})
 
@@ -530,6 +547,7 @@ def prepare(args):
     bench=Path(args.benchmark).resolve(strict=True)
     require(bench==Path.cwd()/".handoff/issue-104/benchmark.json","benchmark_path")
     doc=benchmark(bench)
+    registry_sha=sha_file(args.registry)
     cases={}
     d={}
     b={}
@@ -551,10 +569,17 @@ def prepare(args):
             unavailable.append({"case":case["id"],"reason":"no_protected_physical_gain_in_frozen_fixture"})
     write(root/"b-input.json",b)
     bdir=mkdir(root/"b")
-    child(args.b_root,"capture-b",["--benchmark",bench,"--input",root/"b-input.json",
-                                  "--output",bdir,"--registry",args.registry])
-    b_plan=read(bdir/"b-plan.json")
-    cases.update(b_plan["cases"])
+    try:
+        child(args.b_root,"capture-b",["--benchmark",bench,"--input",root/"b-input.json",
+                                      "--output",bdir,"--registry",args.registry])
+    except subprocess.CalledProcessError:
+        b_plan={"status":"preflight_blocked","editorial_ready":False}
+        unavailable.extend({"case":c["id"],"reason":"b_preflight_blocked"} for c in doc["cases"] if c["id"].startswith("B"))
+    else:
+        b_plan=read(bdir/"b-plan.json")
+        b_plan["status"]="preflight_pass"
+        cases.update(b_plan["cases"])
+    require(external_root(args.b_root,B_SHA)==b_id and external_root(args.d_root,D_SHA)==d_id,"candidate_drift")
     probes={}
     for case in doc["cases"]:
         if case["id"] not in ("A01","A02"):continue
@@ -590,10 +615,11 @@ def prepare(args):
             static.append({"case":cid,"arm":arm,"stage":"proposal_probe",**info,"dynamic":False})
     require(planned_attempts<=MAX_TEXT and reserved+MAX_MT_ROWS*2048<=MAX_AGGREGATE_RESERVE,
             "design_reservation_cap")
-    registry_sha=sha_file(args.registry)
+    require(sha_file(args.registry)==registry_sha,"registry_drift")
     resource=load_model_resources(args.registry).resolve("translation_review",require_local_paths=True)
     runtime=observe_runtime(resource,root/"runtime.json")
     require(sha_file(args.registry)==registry_sha,"registry_drift")
+    require(runtime["declared_context_limit"]>=MAX_RESERVE,"declared_context_capacity_insufficient")
     # Context bound is also enforced by native client before each dispatch.
     plan={"schema":"nemovox-104-mechanism-plan/v1","source":identity,"b_source":b_id,"d_source":d_id,
           "benchmark_sha256":sha_file(bench),"assessment_key_sha256":KEY_SHA,
@@ -647,11 +673,12 @@ class Ledger:
         self.save()
     def settle(self,work,wall):
         s=self.state
-        require(type(work) is int and 0<=work<=s["inflight"] and
+        require(type(work) is int and work>=0 and s["inflight"] is not None and
                 type(wall) in (float,int) and math.isfinite(wall) and wall>=0,"invalid_cost_settlement")
+        exceeded_reserve=work>s["inflight"]
         s["known_work"]+=work;s["native_wall"]+=wall;s["inflight"]=None
         self.save()
-        if s["known_work"]+s["unknown_charge"]>MAX_WORK or s["native_wall"]>MAX_NATIVE_WALL or \
+        if exceeded_reserve or s["known_work"]+s["unknown_charge"]>MAX_WORK or s["native_wall"]>MAX_NATIVE_WALL or \
                 time.monotonic()-s["started"]>MAX_ELAPSED:
             self.stop("actual_budget_exceeded")
             raise Blocked("actual_budget_exceeded")
@@ -669,7 +696,10 @@ class Ledger:
             attempt,=reply["_client_request_diagnostics"]["completion_attempts"]
             receipt=cost_receipt(attempt)
             identity=[receipt["session_id"],receipt["native_request_id"]]
-            require(receipt["request_sha256"]==info["sha256"] and identity not in self.state["identities"],
+            require(receipt["request_sha256"]==info["sha256"] and identity not in self.state["identities"]
+                    and receipt["max_tokens"]==wire["max_tokens"]
+                    and receipt["thinking_budget_sent"]==wire["thinking_budget"]
+                    and receipt["reasoning_effort_sent"]==wire["reasoning_effort"],
                     "native_terminal_binding")
             self.state["identities"].append(identity)
             write(prefix.with_suffix(".raw-terminal-local.json"),reply)
@@ -682,6 +712,9 @@ class Ledger:
                 "finish_reason":choice.get("finish_reason"),"raw_terminal_sha256":sha_file(prefix.with_suffix(".raw-terminal-local.json")),
                 "screening":"JSON assistant content only; no provider hidden reasoning"})
             self.settle(receipt["uncached_prompt_tokens"]+receipt["output_tokens"],receipt["wall_s"])
+            if receipt["wall_s"]>TIMEOUT:
+                self.stop("native_wall_exceeded")
+                raise Blocked("native_wall_exceeded")
             return reply
         except BaseException as exc:
             self.fail()
@@ -778,7 +811,7 @@ def editorial_run(args,root,plan,ledger,media):
         require((not adapters and resource.adapter=="hy_mt3_worker") or
                 (adapters==["hy_mt3_worker"] and resource.adapter=="plamo_worker"),"editorial_adapter_order")
         reserve=len(items)*2048
-        ledger.reserve(reserve,MT_WAIT,mt_rows=len(items))
+        ledger.reserve(reserve,MT_WALL_RESERVATION,mt_rows=len(items))
         adapters.append(resource.adapter)
         prefix=root/("mt-"+str(len(adapters)))
         write(prefix.with_suffix(".intent.json"),{"adapter":resource.adapter,"items":items,"reserve":reserve})
@@ -787,6 +820,9 @@ def editorial_run(args,root,plan,ledger,media):
             write(prefix.with_suffix(".terminal.json"),{"rows":rows,"batch":batch})
             require(batch["gpu_restored"] is True,"mt_release_unproved")
             ledger.settle(sum(r["input_tokens"]+(r["output_tokens"] or 0) for r in rows),batch["wall_s"])
+            if batch["wall_s"]>MT_WALL_RESERVATION:
+                ledger.stop("mt_wall_exceeded")
+                raise Blocked("mt_wall_exceeded")
             return rows,batch
         except BaseException as exc:
             ledger.fail()
@@ -823,7 +859,11 @@ def b_execute(args):
     plan=load_plan(args)
     root=Path(args.output)
     ledger=Ledger(root.parent)
-    require((root.parent/"main-complete.json").is_file(),"main_not_complete")
+    permit=read(Path(args.plan).parent/"live-consumption.json")
+    require(permit=={"plan_sha256":args.plan_sha256,"output":str(root.parent.resolve())}
+            and root==root.parent/"b" and read(root.parent/"campaign-start.json")==permit
+            and exact_root(Path.cwd(),B_SHA)==plan["b_source"],"b_execution_authority")
+    write(root/"b-start.json",permit)
     pre=Path(args.plan).parent/"b"
     media=pre/"authored.mkv"
     from nvidia_transcribe import embedded_source as es
@@ -832,7 +872,10 @@ def b_execute(args):
     require(receipt["sha256"]==plan["b"]["supplement_sha256"] and
             sha_file(media)==plan["b"]["media_sha256"],"b_input_drift")
     # Qualify explicit editorial route first, then supplemental semantic wires.
-    editorial_run(args,mkdir(root/"editorial"),plan,ledger,media)
+    if plan["b"]["editorial_ready"]:
+        editorial_run(args,mkdir(root/"editorial"),plan,ledger,media)
+    else:
+        write(mkdir(root/"editorial")/"outcome.json",{"status":"asset_preflight_blocked","scope":"no specialist dispatch"})
     text_phase(mkdir(root/"text"),benchmark(args.benchmark),plan,args.registry,ledger,
                b_only=True,embedded=receipt)
     write(root/"complete.json",{"status":"executed_pending_assessment"})
@@ -867,6 +910,7 @@ def export(root,plan,plan_sha,status):
              "assessment_key_sha256":KEY_SHA,"limits":LIMITS,
              "cost":{k:ledger[k] for k in ("text_attempts","mt_rows","mt_batches","known_work",
                 "unknown_charge","native_wall","reserved","stopped","inflight")},
+             "charged_work_including_inflight":ledger["known_work"]+ledger["unknown_charge"]+(ledger["inflight"] or 0),
              "native_audio":plan["native_audio"],"unavailable":plan["unavailable"],
              "outcomes":[{"path":k,"status":json.loads(v).get("status")} for k,v in members.items()
                          if k.endswith("outcome.json")],"semantic_acceptance":"not_adjudicated"}
@@ -893,13 +937,18 @@ def run(args):
             external_root(args.b_root,B_SHA)==plan["b_source"] and external_root(args.d_root,D_SHA)==plan["d_source"],
             "exact_execution_authority")
     root=safe_root(args.output)
+    permit={"plan_sha256":args.plan_sha256,"output":str(root.resolve())}
+    write(Path(args.plan).parent/"live-consumption.json",permit)
+    write(root/"campaign-start.json",permit)
     ledger=Ledger(root,create=True)
     status="blocked_or_partial"
     try:
+        if plan["b"]["status"]=="preflight_pass":
+            child(args.b_root,"b-execute",["--benchmark",args.benchmark,"--plan",args.plan,
+                "--plan-sha256",args.plan_sha256,"--registry",args.registry,"--output",mkdir(root/"b")])
+            ledger=Ledger(root)
         text_phase(mkdir(root/"main"),benchmark(args.benchmark),plan,args.registry,ledger)
         write(root/"main-complete.json",{"status":"completed"})
-        child(args.b_root,"b-execute",["--benchmark",args.benchmark,"--plan",args.plan,
-            "--plan-sha256",args.plan_sha256,"--registry",args.registry,"--output",mkdir(root/"b")])
         status="executed_pending_assessment"
     finally:
         if sha_file(args.registry)!=plan["registry_sha256"]:
