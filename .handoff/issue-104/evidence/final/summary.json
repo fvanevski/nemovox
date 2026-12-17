@@ -1,0 +1,249 @@
+{
+  "schema": "nemovox-104-final-summary/v1",
+  "status": "blocked_or_partial",
+  "run_exit": 1,
+  "plan_sha256": "e95cc391c41f124ec50d6c6df37b7df6fae1eb09fe893b00d9b68eefbba7827d",
+  "producer_summary_sha256": "662cb4fbd38f0315b06bca7c76a5390a0702a5720d9b593c3da095bb828e7ba9",
+  "source": {
+    "commit": "5327eccb89b2898839b24cd26322e100932b0f73",
+    "tree": "ccfbdb2a9bbe52d9c2e4298d8ca80c6a7ff61c3e"
+  },
+  "b_source": {
+    "commit": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "tree": "ead07aefe6603c8b94af8268b3ce8bfe96ab31a2"
+  },
+  "d_source": {
+    "commit": "7b6a3ca1764e8da2bbe1bd1a8a604437d6b36be9",
+    "tree": "65de3de44b9bc6208d791ac4141440f2afd3af02"
+  },
+  "benchmark_sha256": "f261cdb38910bcfa22bc46a738f48ca681e6add98827d007118e33c2866152ff",
+  "assessment_key_sha256": "b623cb26b4a931e37f7c82a2f8321165ab3d64933a57c788455c9206536862f0",
+  "limits": {
+    "text_attempts": 72,
+    "mt_rows": 8,
+    "mt_batches": 2,
+    "charged_work": 600000,
+    "native_wall_s": 3600,
+    "elapsed_s": 5400,
+    "text_body_bytes": 32768,
+    "text_output": 4096,
+    "request_timeout_s": 90,
+    "mt_worker_wait_s": 300,
+    "mt_batch_wall_reservation_s": 600,
+    "aggregate_reservation": 3260416
+  },
+  "actual_cost": {
+    "text_attempts": 4,
+    "mt_rows": 4,
+    "mt_batches": 1,
+    "known_work": 12856,
+    "unknown_charge": 0,
+    "charged_work_including_inflight": 12856,
+    "reserved": 110598,
+    "native_wall_s": 89.39782275800826,
+    "elapsed_wall_s_approx": 111,
+    "stopped": false,
+    "inflight": null,
+    "settled_native_identities": [
+      [
+        "f84e0a3d78d8472da369a0d3f6a7662f",
+        1
+      ],
+      [
+        "f84e0a3d78d8472da369a0d3f6a7662f",
+        2
+      ],
+      [
+        "f84e0a3d78d8472da369a0d3f6a7662f",
+        3
+      ],
+      [
+        "f84e0a3d78d8472da369a0d3f6a7662f",
+        4
+      ]
+    ]
+  },
+  "b_editorial": {
+    "status": "editorial_route_executed_pending_assessment",
+    "source_kind": "embedded_editorial_text",
+    "asr_acquisition": "skipped_editorial_route",
+    "mt_rows": 4,
+    "mt_batches": 1,
+    "rendered_srt_sha256": "f8fbfe50788ccf8544828479880a787c2bf336b249f9380109c9b720134f9922",
+    "rendered_ass_sha256": "769624cf463a14b8a7c03ac4273ad31bd795aa9e7f8ea7ebacd9a2e4d135bf2e"
+  },
+  "cases": {
+    "A01": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "A02": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "A03": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "A04": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "E01": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "E02": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "E03": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "E04": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "E05": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "E06": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "D01": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "D02": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "D03": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "D04": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "D05": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "D06": {
+      "control": "unavailable_no_protected_physical_gain_in_frozen_fixture",
+      "treatment": "unavailable_no_protected_physical_gain_in_frozen_fixture"
+    },
+    "B01": {
+      "control": "executed_pending_assessment",
+      "treatment": "blocked_post_review_in_render_snapshot_embedded_source_receipt_missing_after_2_native_attempts_settled"
+    },
+    "B02": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "B03": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "B04": {
+      "control": "not_executed_stopped_after_b01_treatment_defect",
+      "treatment": "not_executed_stopped_after_b01_treatment_defect"
+    }
+  },
+  "probes": {
+    "A01": {
+      "hint": "not_executed_stopped_after_b01_treatment_defect",
+      "oracle": "not_executed_stopped_after_b01_treatment_defect"
+    },
+    "A02": {
+      "hint": "not_executed_stopped_after_b01_treatment_defect",
+      "oracle": "not_executed_stopped_after_b01_treatment_defect"
+    }
+  },
+  "unavailable": [
+    {
+      "case": "D06",
+      "reason": "no_protected_physical_gain_in_frozen_fixture"
+    }
+  ],
+  "native_audio": "deferred_no_independently_verified_spoken_specimen",
+  "outcomes_recorded_by_producer": [
+    {
+      "path": "b/editorial/outcome.json",
+      "status": "editorial_route_executed_pending_assessment"
+    },
+    {
+      "path": "b/text/B01-control/outcome.json",
+      "status": "executed_pending_assessment"
+    }
+  ],
+  "blocker": {
+    "classification": "staged_producer_implementation_defect_escalated_to_central",
+    "stage": "b-execute -> text_phase -> review_case(B01, treatment) -> render_snapshot",
+    "exception_type": "nvidia_transcribe.embedded_text.EmbeddedTextError",
+    "exception_message": "embedded_source_receipt_missing",
+    "location": {
+      "producer": "scripts/qualify_issue104.py:397 (review_case -> render_snapshot)",
+      "b_helper": "scripts/qualify_issue97.py:444 (render_snapshot -> render_subtitles)",
+      "b_validator": "src/nvidia_transcribe/embedded_source.py:302 (validate_contract)"
+    },
+    "causal_summary": "During B01-treatment, review_case passed embedded=receipt into translation review, producing report['embedded_source_review'] != None. After both native text attempts settled cleanly, review_case called b/scripts/qualify_issue97.py:render_snapshot(co, result, report), which builds a subtitle contract containing translation_review=report without attaching contract['embedded_source']. b/src/nvidia_transcribe/embedded_source.py:validate_contract therefore rejected the contract with EmbeddedTextError('embedded_source_receipt_missing'). Preflight did not exercise render_snapshot because review_case returns early when client is None.",
+    "remediation_attempted_locally": false,
+    "rerun_attempted": false
+  },
+  "lifecycle": [
+    {
+      "identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+      "model": "neroued/Qwen4-35B-A3B-NInfer",
+      "private_config_sha256": "e425cb389b5dbcfe1f38d749972868658ffcbd5c580b3879cede325b53f8669c",
+      "startup_s": 9.159786050993716,
+      "wall_s": 20.327516959994682,
+      "ready": true,
+      "endpoint": "http://127.0.0.1:18082/v1",
+      "authentication": "session_bearer",
+      "authentication_checks": {
+        "health": 200,
+        "missing_credentials": {
+          "/v1/models": 401,
+          "/v1/messages": 401,
+          "/v1/chat/completions": 401
+        },
+        "wrong_credentials": {
+          "/v1/models": 401,
+          "/v1/messages": 401,
+          "/v1/chat/completions": 401
+        },
+        "models_authenticated": 200
+      },
+      "stage_completed": false,
+      "gpu_restored": true,
+      "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "minimum_free_mib": 27000,
+      "before_free_mib": 30297,
+      "after_free_mib": 30297,
+      "sampled_owned_peak_mib": 27182,
+      "sampled_device_peak_mib": 29017,
+      "sample_count": 21,
+      "sample_errors": 0,
+      "before_nonowned_known_mib": 373,
+      "after_nonowned_known_mib": 373
+    }
+  ],
+  "post_run_gpu": {
+    "memory_used_mib": 1808,
+    "memory_total_mib": 32607,
+    "competing_compute_workloads": 0,
+    "owned_services_released": true
+  },
+  "counts": {
+    "new_asr_acquisitions": 0,
+    "new_visual_acquisitions": 0,
+    "new_model_gradings": 0,
+    "source_mutations": 0
+  },
+  "semantic_acceptance": "not_adjudicated"
+}

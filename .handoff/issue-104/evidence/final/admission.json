@@ -1,0 +1,108 @@
+{
+  "schema": "nemovox-104-final-admission/v1",
+  "repo": "fvanevski/nemovox",
+  "issue_number": 104,
+  "implementation_unit": "FINAL_CONTROLLED_MECHANISM_QUALIFICATION",
+  "branch": "issue/104",
+  "authority": {
+    "live_inference_authority": "conditional_on_completed_preflight",
+    "additional_approval_within_frozen_envelope": "not_required",
+    "source_remote_update": "forbidden",
+    "substantive_source_remediation": "forbidden",
+    "evidence_remote_update": "allowed",
+    "production_mutation": "forbidden",
+    "pr_creation": "forbidden",
+    "merge_deployment_closure": "forbidden",
+    "unplanned_retry_or_replay": "forbidden"
+  },
+  "commitments": {
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "accepted_main_tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "accepted_main_verify_run": "49854086819",
+    "staged_sha": "5327eccb89b2898839b24cd26322e100932b0f73",
+    "staged_tree": "ccfbdb2a9bbe52d9c2e4298d8ca80c6a7ff61c3e",
+    "instruction_path": ".handoff/issue-104/final-campaign.md",
+    "instruction_blob": "b49b7b9ee3c43a674178d603b8c416b8ea4873b5",
+    "benchmark_path": ".handoff/issue-104/benchmark.json",
+    "benchmark_blob": "6dc3cd55e2cd3569343752df864b4e7e7a445f90",
+    "benchmark_sha256": "f261cdb38910bcfa22bc46a738f48ca681e6add98827d007118e33c2866152ff",
+    "producer_path": "scripts/qualify_issue104.py",
+    "producer_blob": "12ece12a04ff5c6ae8c0c7b756ed16240dbe919a",
+    "producer_sha256": "fc2b0508728f0ed838847affadd177d9ce95a06429bf52b3edb765ae5b0b5abb",
+    "test_path": "tests/test_issue104_mechanism_campaign.py",
+    "test_blob": "64105fa55dfb808769d443f018b51d22d41fea30",
+    "central_only_assessment_key_sha256": "b623cb26b4a931e37f7c82a2f8321165ab3d64933a57c788455c9206536862f0",
+    "b_candidate_sha": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "b_candidate_tree": "ead07aefe6603c8b94af8268b3ce8bfe96ab31a2",
+    "d_candidate_sha": "7b6a3ca1764e8da2bbe1bd1a8a604437d6b36be9",
+    "d_candidate_tree": "65de3de44b9bc6208d791ac4141440f2afd3af02",
+    "preserved_draft_prs": [
+      110,
+      111
+    ],
+    "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30"
+  },
+  "deterministic_checks": {
+    "import_isolation_check_exit": 0,
+    "producer_compile_check_exit": 0,
+    "focused_cpu_pytest_exit": 0,
+    "focused_cpu_pytest_passed": 26,
+    "focused_cpu_pytest_failed": 0,
+    "focused_cpu_pytest_duration_s": 0.3,
+    "ci_verify_claimed": false
+  },
+  "runtime_admission": {
+    "status": "admitted",
+    "selected_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "binding": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "policy": "ninfer_qwen4_installation/v4",
+    "declared_context_limit": 262144,
+    "changed_components": [],
+    "files": {
+      "engine": {
+        "bytes": 24079384,
+        "sha256": "e93f7fce7c24ef6782bffd15dbd61b618bb4d5827e86dd9d1d5cf4144b66a174"
+      },
+      "config": {
+        "bytes": 783,
+        "sha256": "0741d0ed6c3a622c2c92620bab642f4d259a756d09e10c48adee23591ca1b702"
+      },
+      "checkpoint": {
+        "bytes": 34205684228,
+        "identity_kind": "resolved_path_and_stat/v1",
+        "installation_identity": "f974c05485f0ade9c18cc7536ffa2b64383239a8f9212eb32745a31289156fc9",
+        "stat": {
+          "device": 56,
+          "inode": 239977553,
+          "bytes": 34205684228,
+          "mtime_ns": 1796680462196505114,
+          "ctime_ns": 1797374940682712517
+        },
+        "content_verification": "not_performed"
+      }
+    },
+    "path_sha256": {
+      "engine": "42f8deccf0b4d61a1bfd5feb90912e98dd5f7d32c5dc13f97237deee8e1308d3",
+      "config": "5c001757f64803a8d04e816b5ac24bbcb58ac6591712795b3c12719b9707c943",
+      "checkpoint": "478aebb50d6363db739be496122b9d1c0cb8cb3ce2595dc60941d41d3bb2d41e"
+    },
+    "cwd_sha256": "1bb907f9f99d666148a08e9ab7a65c435a81f9fe80ec67ed41d745fa19a168ce",
+    "observed_source": {
+      "commit": "06013e643f84b02ed73b3b01a21ff26dfb3aa224",
+      "tree": "816cd4277d0c94d0403e69de0e580b70af1769f7",
+      "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "binary_source_binding": "UNVERIFIED"
+    }
+  },
+  "exits": {
+    "prepare": 0,
+    "run": 1
+  },
+  "counts": {
+    "new_asr_acquisitions": 0,
+    "new_visual_acquisitions": 0,
+    "new_model_gradings": 0,
+    "source_mutations": 0,
+    "production_mutations": 0
+  }
+}

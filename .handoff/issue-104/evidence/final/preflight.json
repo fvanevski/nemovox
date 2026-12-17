@@ -1,0 +1,78 @@
+{
+  "schema": "nemovox-104-final-preflight/v1",
+  "status": "structural_preflight_pass",
+  "prepare_exit": 0,
+  "plan_sha256": "e95cc391c41f124ec50d6c6df37b7df6fae1eb09fe893b00d9b68eefbba7827d",
+  "source": {
+    "commit": "5327eccb89b2898839b24cd26322e100932b0f73",
+    "tree": "ccfbdb2a9bbe52d9c2e4298d8ca80c6a7ff61c3e"
+  },
+  "b_source": {
+    "commit": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "tree": "ead07aefe6603c8b94af8268b3ce8bfe96ab31a2"
+  },
+  "d_source": {
+    "commit": "7b6a3ca1764e8da2bbe1bd1a8a604437d6b36be9",
+    "tree": "65de3de44b9bc6208d791ac4141440f2afd3af02"
+  },
+  "limits": {
+    "text_attempts": 72,
+    "mt_rows": 8,
+    "mt_batches": 2,
+    "charged_work": 600000,
+    "native_wall_s": 3600,
+    "elapsed_s": 5400,
+    "text_body_bytes": 32768,
+    "text_output": 4096,
+    "request_timeout_s": 90,
+    "mt_worker_wait_s": 300,
+    "mt_batch_wall_reservation_s": 600,
+    "aggregate_reservation": 3260416
+  },
+  "numerical_admission": {
+    "maximum_text_attempts": 70,
+    "static_wire_count": 42,
+    "dynamic_wire_count": 28,
+    "total_wire_inventory_count": 70,
+    "max_wire_body_bytes": 17269,
+    "max_wire_reservation": 29557,
+    "sum_static_and_dynamic_inventory_reserve": 1842049,
+    "maximum_aggregate_reservation": 2372606,
+    "declared_context_limit": 262144,
+    "context_accommodates_max_reservation": true
+  },
+  "b_preflight": {
+    "status": "preflight_pass",
+    "editorial_ready": true,
+    "media_sha256": "2e33444a5fa78982e8f26bbf111bb29613fb8609ef425daeee84a7238b1c2114",
+    "supplement_sha256": "84acd399a2900049ad6ae4b647cd967deee86f6ddd7b16d8e90baee076de2ce2",
+    "editorial_sha256": "aa9dd45d6eeb230255c7c4d13e91295f0c28d5b51a48b3c572870a5c6a527146",
+    "editorial_owner_count": 4,
+    "mt_assets": {
+      "primary_translation": {
+        "fingerprint": "1da458055c002a62cda334f79795516724d006c23ecdac1bd8de018a7de97e2c",
+        "identity_sha256": "a3aac2e2cdd3ce10d43794f0d9619ff56d7d810e9abae8f226b5327881974ac2",
+        "files": 12
+      },
+      "fallback_translation": {
+        "fingerprint": "a70126513419f14c7b2647800442ffa475b8c45b999ee0ec0640191c65770b50",
+        "identity_sha256": "5e133bdfd2fec092ba443731dd0753f9aace8ec6d29c48d98c9799ae35fbb0d0",
+        "files": 18
+      }
+    }
+  },
+  "unavailable_scope": [
+    {
+      "case": "D06",
+      "reason": "no_protected_physical_gain_in_frozen_fixture"
+    }
+  ],
+  "native_audio": "deferred_no_independently_verified_spoken_specimen",
+  "gpu_preflight": {
+    "device": "NVIDIA GeForce RTX 5090",
+    "memory_used_mib": 1830,
+    "memory_total_mib": 32607,
+    "competing_compute_workloads": 0
+  },
+  "live_inference_during_prepare": 0
+}

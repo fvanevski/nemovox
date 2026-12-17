@@ -1,0 +1,30 @@
+{
+  "schema": "nemovox-104-final-preservation/v1",
+  "owner_checkout": {
+    "branch": "main",
+    "head_before": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "tree_before": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "head_after": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "tree_after": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "modified_tracked_files": 0,
+    "untracked_entries_preserved": true
+  },
+  "registry": {
+    "sha256_before": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "sha256_after": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "unchanged": true
+  },
+  "preserved_refs_verified_before_live": {
+    "refs/heads/main": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "refs/heads/issue/104": "5327eccb89b2898839b24cd26322e100932b0f73",
+    "refs/heads/issue/106": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "refs/heads/issue/108": "7b6a3ca1764e8da2bbe1bd1a8a604437d6b36be9",
+    "refs/pull/110/head": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "refs/pull/111/head": "7b6a3ca1764e8da2bbe1bd1a8a604437d6b36be9"
+  },
+  "unrelated_services_evicted": 0,
+  "dependencies_installed": 0,
+  "models_downloaded": 0,
+  "plan_rerun_attempted": false,
+  "private_evidence_preserved_locally": true
+}
