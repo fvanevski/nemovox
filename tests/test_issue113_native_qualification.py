@@ -81,3 +81,58 @@ def test_natural_key_binding_and_complete_denominator():
     cases["retained-family-03"][0]["owner_id"]="wrong"
     with pytest.raises(RuntimeError,match="natural_key_binding"):
         q.validate_natural_keys(doc,prepared)
+
+
+def test_actual_control_fixture_guard_and_physical_delivery(tmp_path, monkeypatch):
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    from specialist_fakes import install_mt, resources
+
+    media=q.make_controls(tmp_path)
+    receipt, owners=q.observe(media,1)
+    assert [r["source_text"] for r in owners]==q.control_sources()
+    calls=install_mt(monkeypatch,{r["id"]:f"Control cue number {i+1}."
+                                  for i,r in enumerate(owners)})
+    guard_root=tmp_path/"guard"
+    guard_root.mkdir()
+    guard=q.Guard({r["id"]:r["source_text"] for r in owners},
+                  time.monotonic()+600, guard_root)
+    out=tmp_path/"output"
+    cfg=pipeline.SubtitlePipelineConfig(source_language="zh",source_route="subtitle",
+          subtitle_stream_index=1, translation_review=TranslationReviewConfig(profile="off"))
+    with q.enforce(guard):
+        pipeline.generate_subtitles(media,output_dir=out,config=cfg,
+             lifecycle=SimpleNamespace(selected_stages=[]),lifecycle_resources=resources())
+    assert len(calls)==1 and len(calls[0])==24
+    assert guard.primary_complete and not guard.failed and guard.in_flight is None
+    native=q.read(guard_root/"batch-0-settled.json")
+    assert native["attempts"]==24 and native["generated_tokens"]==96
+    private=tmp_path/"private"
+    private.mkdir()
+    report=q.summarize_output(out,{"receipt_sha256":receipt["sha256"]},owners,private)
+    assert report["owners"]==24
+    assert set(report["physical_events_reconciled"])=={"srt","ass"}
+    assert all(v["event_count"]==24 for v in report["physical_events_reconciled"].values())
+    assert q.offline(out,guard_root,report["contract_sha256"])["model_attempts"]==0
+    assert len(calls)==1
+
+
+def test_private_pack_bounded_allowlist(tmp_path):
+    import tarfile
+    root=tmp_path/"campaign"
+    root.mkdir(mode=0o700)
+    (root/"public").mkdir(mode=0o700)
+    private=root/"private"
+    private.mkdir(mode=0o700)
+    case=private/"controls"
+    case.mkdir(mode=0o700)
+    member=case/"source-first.json"
+    q.write(member,{"case":"controls"})
+    member.chmod(0o600)
+    secret=private/"never-include.txt"
+    secret.write_text("not an allowed member")
+    assert q.pack(root)==0
+    with tarfile.open(root/"central-review.tar.gz") as tar:
+        assert set(tar.getnames())=={"controls/source-first.json","manifest.json"}
+    report=q.read(root/"public/private-packet.json")
+    assert report["archive_sha256"]==q.sha(root/"central-review.tar.gz")

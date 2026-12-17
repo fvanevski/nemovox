@@ -165,7 +165,7 @@ class Guard:
         require(self.in_flight is not None, "missing_intent")
         ids = [i["id"] for i in items]
         require([r["id"] for r in rows] == ids, "native_row_coverage")
-        batch_receipt(adapter, batch)  # includes actual GPU restoration and admitted settings
+        runtime = batch_receipt(adapter, batch)  # actual GPU restoration and admitted settings
         for item, row in zip(items, rows, strict=True):
             validate_native_row(adapter, item, row)
         generated = [r for r in rows if r["state"] != "context_overflow"]
@@ -182,7 +182,10 @@ class Guard:
                   "gpu_restored": True,
                   "worker_wall_s": batch["wall_s"], "load_s": batch["batch_load_s"],
                   "infer_s": batch["batch_infer_s"], "sampled_owned_peak_mib": batch["sampled_owned_peak_mib"],
-                  "sample_count": batch["sample_count"], "state": "settled"}
+                  "sample_count": batch["sample_count"], "state": "settled",
+                  "runtime_receipt": runtime,
+                  "release_basis": batch.get("gpu_release_basis"),
+                  "sample_errors": batch.get("sample_errors") }
         from nvidia_transcribe.selected_models import digest
         result["batch_sha256"] = digest(batch)
         write(self.root / f"batch-{self.in_flight}-settled.json", result)
@@ -347,6 +350,19 @@ def launch(plan_path, plan):
             require(len(state.get("execution_launches", [])) == 1, "studio_child_count")
             job_root = cfg.job_root/job_id
             require(not (job_root/"asr").exists(), "studio_asr_output")
+            from nvidia_transcribe.execution_provenance import inspect_job
+            provenance = inspect_job(job_root, state)
+            require(provenance["admission"]["state"]=="verified", "studio_admission_binding")
+            bindings = {}
+            for kind in ("selected","render_metadata","srt","ass"):
+                artifact = provenance["artifacts"]["output"][kind]
+                require(artifact["state"]=="verified"
+                        and artifact.get("studio_launch_binding")=="verified"
+                        and artifact.get("studio_child_source")=="matched_observed_package",
+                        "studio_child_provenance")
+                bindings[kind] = {"state":artifact["state"], "launch":artifact["studio_launch_binding"],
+                                  "source":artifact["studio_child_source"]}
+            write(root/"studio-binding.json", bindings)
             return job_root/"output", "studio_jobrunner"
     finally:
         runner.executor.shutdown(wait=True)
@@ -584,6 +600,8 @@ def campaign(args):
             require(term["exit"] == 0 and not term["unknown_batch"] and not term["blocked"], "unsettled_child")
             report = summarize_output(out, plan, owners, private/case)
             report.update(case=case, surface=surface, child=term)
+            if surface=="studio_jobrunner":
+                report["studio_child_provenance"] = read(case_root/"studio-binding.json")
             report["offline"] = offline(out, case_root, report["contract_sha256"])
             # Verify rerendered delivery coverage and preserve original outputs.
             rerender = read(out/"subtitles.metadata.json")
@@ -612,13 +630,19 @@ def campaign(args):
                 and totals["output_reserved"] <= BUDGET["generated_tokens"], "campaign_reservation_violation")
         preserved = {case: sha(path)==freeze["cases"][case]["media_sha256"]
                      for case,(path,_,_,_) in prepared.items()}
-        require(sha(keyfile)==read(public/"key-freeze.json")["natural_keys_sha256"], "natural_keys_changed")
-        require(source_identity(args.head)==source, "source_changed")
+        keys_unchanged = sha(keyfile)==read(public/"key-freeze.json")["natural_keys_sha256"]
+        try:
+            source_unchanged = source_identity(args.head)==source
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            source_unchanged = False
         write(public/"native-ledger.json", {"source":source, "budget":BUDGET, "intents":intents,
               "settled":settled, "unknown_batches":len(intents)-len(settled), "totals":totals,
               "elapsed_s":time.monotonic()-start, "completed_cases":reports,
-              "media_unchanged":preserved, "semantic_status":"CENTRAL_ASSESSMENT_REQUIRED"})
+              "media_unchanged":preserved, "keys_unchanged":keys_unchanged,
+              "source_unchanged":source_unchanged, "semantic_status":"CENTRAL_ASSESSMENT_REQUIRED"})
         require(all(preserved.values()), "media_changed")
+        require(keys_unchanged, "natural_keys_changed")
+        require(source_unchanged, "source_changed")
     require(len(reports)==len(CASE_COUNTS) and len(intents)==len(settled), "campaign_incomplete")
     return 0
 
