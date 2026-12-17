@@ -258,7 +258,6 @@ class ReviewGuard:
         require(not self.blocked and self.inflight is None and cap==CAP
                 and kwargs.get("retry_max_tokens") is None
                 and kwargs.get("thinking_budget")==THINK
-                and kwargs.get("reasoning_effort")=="high"
                 and kwargs.get("temperature")==0.0, "review_control_or_unknown")
         require(len(messages)==2 and [m["role"] for m in messages]==["system","user"],
                 "review_message_shape")
@@ -266,6 +265,7 @@ class ReviewGuard:
         proposal="target_utterances" in payload
         field="target_utterances" if proposal else "complete_target_passage"
         stage="proposal" if proposal else "comparison"
+        require(kwargs.get("reasoning_effort")==("high" if proposal else "xhigh"), "review_effort")
         targets=payload[field]
         require(len(targets)==1,"review_single_target")
         uid=targets[0]["utterance_id"]
@@ -340,7 +340,7 @@ class ReviewGuard:
             require(guard.active is not None and not guard.blocked and guard.inflight is None
                     and guard.count<2*len(guard.target_ids)
                     and body["max_tokens"]==CAP and body["thinking"]=={"type":"enabled","budget_tokens":THINK}
-                    and body["output_config"]["effort"]=="high"
+                    and body["output_config"]["effort"]==("high" if guard.active[1]=="proposal" else "xhigh")
                     and 0<client.context_limit<=262144
                     and client.timeout_s<=BUDGET["review_timeout_seconds"], "review_physical_admission")
             raw=wire_bytes(body)
@@ -385,6 +385,17 @@ class ReviewGuard:
             ModelLifecycle._lock,ModelLifecycle.endpoint,ModelLifecycle.worker=lock,endpoint,worker
 
 
+def qualification_controls(kwargs):
+    # The ordinary non-ASR reducer exposes an optional 16384-token
+    # completion retry. Preserve its first-call semantics but explicitly
+    # remove that optional allowance for the separately authorized screen.
+    from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS
+    out=dict(kwargs)
+    retry=out.pop("retry_max_tokens",None)
+    require(retry is None or retry==QUALITY_RETRY_TOKENS,"unexpected_review_retry_control")
+    return out
+
+
 class ReviewClient:
     def __init__(self, client, guard):
         self.client=client
@@ -395,6 +406,7 @@ class ReviewClient:
 
     def complete(self, *, messages, max_tokens, **kwargs):
         try:
+            kwargs=qualification_controls(kwargs)
             messages=self.guard.admit(messages,max_tokens,kwargs)
             result=self.client.complete(messages=messages,max_tokens=max_tokens,**kwargs)
             require(self.guard.active is None and self.guard.inflight is None,"unsettled_review")
@@ -404,23 +416,21 @@ class ReviewClient:
             raise
 
 
-def review_run(rows,indices,resource,lifecycle,deadline,private,public):
+def review_run(rows,indices,resource,runtime_identity,lifecycle,deadline,private,public):
     from nvidia_transcribe.resource_lifecycle import managed_text_client
-    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig,StageInference
     from nvidia_transcribe.translation_review import TranslationReviewConfig,review_translated_utterances
     inputs=projection(rows)
     targets={rows[i]["id"] for i in indices}
     guard=ReviewGuard(rows,targets,private,public,deadline)
-    stage=StageInference("high",THINK,CAP)
     config=TranslationReviewConfig(profile="balanced",batch_size=1,max_tokens=CAP,
              thinking_budget=THINK,reasoning_effort="high",context_utterances_before=5,
-             context_utterances_after=4,max_evidence_requests_per_batch=0,
-             semantic_processing=SemanticProcessingConfig(proposal=stage,comparison=stage))
+             context_utterances_after=4,max_evidence_requests_per_batch=0)
     offset=len(lifecycle.selected_stages)
     try:
         with guard.enforce(lifecycle,resource):
             with managed_text_client(lifecycle,resource,timeout_s=BUDGET["review_timeout_seconds"],
                                      reasoning_effort="high",recover_verified_errors=False) as client:
+                require(client.execution_fingerprint==runtime_identity, "review_runtime_drift")
                 out,summary=review_translated_utterances(inputs,source_language="zh",config=config,
                             text_client=ReviewClient(client,guard),checkpoint_path=private/"checkpoint.json",
                             resume=False,target_utterance_ids=targets)
@@ -440,7 +450,8 @@ def review_run(rows,indices,resource,lifecycle,deadline,private,public):
               for s in stages]})
         if stages:
             write(private/"owned-runtime.json",stages)
-    require(len(stages)==1 and stages[0]["gpu_restored"] is True
+    require(len(stages)==1 and stages[0]["identity"]==runtime_identity
+            and stages[0]["gpu_restored"] is True
             and stages[0]["stage_completed"] is True and not lifecycle.selected_journal.exists(),
             "review_release")
     return out
@@ -524,10 +535,13 @@ def execute(args):
     review=resources.resolve("translation_review",require_local_paths=True)
     require(mt.name=="hy_mt3_local" and mt.adapter=="hy_mt3_worker" and review.adapter=="ninfer_qwen4",
             "resource_role")
+    from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
+    review_identity=Qwen4Snapshot.observe(review).identity
     lifecycle=ModelLifecycle()
     require(not lifecycle.selected_journal.exists(),"preexisting_journal")
     write(public/"campaign-intent.json",{"source":source,"approval":APPROVAL,"budget":BUDGET,
-                 "state":"started","primary_fingerprint":mt.fingerprint(),"review_fingerprint":review.fingerprint()})
+                 "state":"started","primary_fingerprint":mt.fingerprint(),"review_fingerprint":review.fingerprint(),
+                 "review_runtime_identity":review_identity,"completion_retry_policy":"suppressed_by_qualification_guard"})
     start=time.monotonic()
     deadline=start+BUDGET["admission_seconds"]
     state="FAILED_OR_PARTIAL"
@@ -548,7 +562,7 @@ def execute(args):
         for case in CASES:
             (private/"C"/case).mkdir(mode=0o700)
             (public/"C"/case).mkdir(mode=0o700)
-            review_run(cases[case]["rows"],cases[case]["c_indices"],review,lifecycle,deadline,
+            review_run(cases[case]["rows"],cases[case]["c_indices"],review,review_identity,lifecycle,deadline,
                        private/"C"/case,public/"C"/case)
         require(not lifecycle.selected_journal.exists(),"final_release")
         state="CENTRAL_ASSESSMENT_REQUIRED"

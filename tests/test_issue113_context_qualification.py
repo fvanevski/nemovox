@@ -91,17 +91,15 @@ def test_proposal_rejects_english_and_retries(tmp_path):
 def test_real_review_reducer_against_guard(tmp_path):
     """Exercise actual proposal/comparison payloads, not a hand-shaped facsimile."""
     from nvidia_transcribe.translation_review import TranslationReviewConfig,review_translated_utterances
-    from nvidia_transcribe.semantic_processing import SemanticProcessingConfig,StageInference
     rows=[{"id":"before","start":0.0,"end":1.0,"source":"他叫林照。","english":"His name is Lin Zhao."},
           {"id":"target","start":1.0,"end":2.0,"source":"林照到了。","english":"The light arrived."},
           {"id":"after","start":2.0,"end":3.0,"source":"快请药师进来。","english":"Invite the apothecary in."}]
     guard=cq.ReviewGuard(rows,{"target"},tmp_path,tmp_path,float("inf"))
-    stage=StageInference("high",cq.THINK,cq.CAP)
     cfg=TranslationReviewConfig(profile="balanced",batch_size=1,max_tokens=cq.CAP,
-            thinking_budget=cq.THINK,reasoning_effort="high",max_evidence_requests_per_batch=0,
-            semantic_processing=SemanticProcessingConfig(proposal=stage,comparison=stage))
+            thinking_budget=cq.THINK,reasoning_effort="high",max_evidence_requests_per_batch=0)
     class Fake:
         def complete(self,*,messages,max_tokens,**kwargs):
+            kwargs=cq.qualification_controls(kwargs)
             messages=guard.admit(messages,max_tokens,kwargs)
             payload=json.loads(messages[1]["content"])
             assert "NOT ASR" in messages[0]["content"]
@@ -141,3 +139,12 @@ def test_mt_guard_snapshot_and_no_fallback(tmp_path):
     guard.reserve(hy,original)
     with pytest.raises(RuntimeError):
         guard.reserve(hy,original)
+
+
+def test_canonical_optional_retry_suppression_is_qualification_only():
+    from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS
+    original={"retry_max_tokens":QUALITY_RETRY_TOKENS,"temperature":0.0}
+    assert cq.qualification_controls(original)=={"temperature":0.0}
+    assert original["retry_max_tokens"]==QUALITY_RETRY_TOKENS
+    with pytest.raises(RuntimeError):
+        cq.qualification_controls({"retry_max_tokens":4096})
