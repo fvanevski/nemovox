@@ -1,0 +1,115 @@
+{
+  "schema": "nemovox-104-continuation-admission/v1",
+  "repo": "fvanevski/nemovox",
+  "issue_number": 104,
+  "implementation_unit": "FINAL_CAMPAIGN_RESIDUAL_CONTINUATION",
+  "branch": "issue/104",
+  "authority": {
+    "live_inference_authority": "conditional_on_corrective_preflight",
+    "additional_approval_within_frozen_envelope": "not_required",
+    "source_remote_update": "forbidden",
+    "substantive_source_remediation": "forbidden",
+    "evidence_remote_update": "allowed",
+    "production_mutation": "forbidden",
+    "pr_creation": "forbidden",
+    "merge_deployment_closure": "forbidden",
+    "unplanned_retry_or_replay": "forbidden",
+    "local_grading_or_key_retrieval": "forbidden"
+  },
+  "commitments": {
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "accepted_main_tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "staged_sha": "0170a45bb5076abcee0f1850ad54068ad3af5208",
+    "staged_tree": "aa3c0fe7b808b3986c51816232717701595af5e6",
+    "staged_changed_paths_from_parent": [
+      ".handoff/issue-104/continuation.md",
+      "scripts/continue_issue104.py",
+      "tests/test_issue104_continuation.py"
+    ],
+    "instruction_path": ".handoff/issue-104/continuation.md",
+    "instruction_blob": "ffb28dee0a7fca1944ecf36f1a7522b8cb537508",
+    "producer_path": "scripts/continue_issue104.py",
+    "producer_blob": "0144afa0c368c1a301505a8a86e0a112b83a0610",
+    "producer_sha256": "321286312acb1899cfed4a92bd21eb5c73b6cb75aa90c4375043c5bed5f7d0fa",
+    "corrected_helper_path": "scripts/qualify_issue104.py",
+    "corrected_helper_blob": "36ef6a70a18ca67d310b70615a67e1fecd56a41e",
+    "corrected_helper_sha256": "efe69ad9992c1e201bbfcc444be378ba484b52d684e95a3a9e7067f3ad670fc7",
+    "regression_test_path": "tests/test_issue104_continuation.py",
+    "regression_test_blob": "5918bd52fc492fa835c86c739f0e1b279b9ba760",
+    "benchmark_path": ".handoff/issue-104/benchmark.json",
+    "benchmark_sha256": "f261cdb38910bcfa22bc46a738f48ca681e6add98827d007118e33c2866152ff",
+    "central_only_assessment_key_sha256": "b623cb26b4a931e37f7c82a2f8321165ab3d64933a57c788455c9206536862f0",
+    "prior_execution_sha": "5327eccb89b2898839b24cd26322e100932b0f73",
+    "prior_execution_tree": "ccfbdb2a9bbe52d9c2e4298d8ca80c6a7ff61c3e",
+    "prior_evidence_sha": "6f8cc870dd732e9ec0b4f6f9d488b2728f8a9ccb",
+    "prior_evidence_tree": "ceb96c97549b2a4dae10f8e04beb7527a35ab2a1",
+    "prior_plan_sha256": "e95cc391c41f124ec50d6c6df37b7df6fae1eb09fe893b00d9b68eefbba7827d",
+    "prior_archive_sha256": "52425d119f490bbc7959067e698f4cee05bd155c4ad8c96a7ba86141ccc1f36f",
+    "b_candidate_sha": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "b_candidate_tree": "ead07aefe6603c8b94af8268b3ce8bfe96ab31a2",
+    "d_candidate_sha": "7b6a3ca1764e8da2bbe1bd1a8a604437d6b36be9",
+    "d_candidate_tree": "65de3de44b9bc6208d791ac4141440f2afd3af02",
+    "preserved_draft_prs": [
+      110,
+      111
+    ],
+    "registry_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30"
+  },
+  "deterministic_checks": {
+    "import_and_compile_check_exit": 0,
+    "focused_cpu_pytest_exit": 0,
+    "focused_cpu_pytest_passed": 53,
+    "focused_cpu_pytest_failed": 0,
+    "focused_cpu_pytest_duration_s": 0.9,
+    "ci_verify_claimed": false
+  },
+  "runtime_admission": {
+    "status": "admitted",
+    "selected_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "binding": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "policy": "ninfer_qwen4_installation/v4",
+    "declared_context_limit": 262144,
+    "changed_components": [],
+    "files": {
+      "engine": {
+        "bytes": 24079384,
+        "sha256": "e93f7fce7c24ef6782bffd15dbd61b618bb4d5827e86dd9d1d5cf4144b66a174"
+      },
+      "config": {
+        "bytes": 783,
+        "sha256": "0741d0ed6c3a622c2c92620bab642f4d259a756d09e10c48adee23591ca1b702"
+      },
+      "checkpoint": {
+        "bytes": 34205684228,
+        "identity_kind": "resolved_path_and_stat/v1",
+        "installation_identity": "f974c05485f0ade9c18cc7536ffa2b64383239a8f9212eb32745a31289156fc9",
+        "stat": {
+          "device": 56,
+          "inode": 239977553,
+          "bytes": 34205684228,
+          "mtime_ns": 1796680462196505114,
+          "ctime_ns": 1797374940682712517
+        },
+        "content_verification": "not_performed"
+      }
+    },
+    "path_sha256": {
+      "engine": "42f8deccf0b4d61a1bfd5feb90912e98dd5f7d32c5dc13f97237deee8e1308d3",
+      "config": "5c001757f64803a8d04e816b5ac24bbcb58ac6591712795b3c12719b9707c943",
+      "checkpoint": "478aebb50d6363db739be496122b9d1c0cb8cb3ce2595dc60941d41d3bb2d41e"
+    },
+    "cwd_sha256": "1bb907f9f99d666148a08e9ab7a65c435a81f9fe80ec67ed41d745fa19a168ce",
+    "observed_source": {
+      "commit": "06013e643f84b02ed73b3b01a21ff26dfb3aa224",
+      "tree": "816cd4277d0c94d0403e69de0e580b70af1769f7",
+      "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "binary_source_binding": "UNVERIFIED"
+    }
+  },
+  "exits": {
+    "import_compile": 0,
+    "pytest": 0,
+    "prepare": 0,
+    "run": 0
+  }
+}

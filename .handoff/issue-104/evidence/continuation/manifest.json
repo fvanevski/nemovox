@@ -1,0 +1,43 @@
+{
+  "schema": "nemovox-104-continuation-manifest/v1",
+  "parent_commit": "0170a45bb5076abcee0f1850ad54068ad3af5208",
+  "public_evidence_root": ".handoff/issue-104/evidence/continuation",
+  "payloads": {
+    "admission.json": {
+      "sha256": "c5f4c58d102f547ac7b5f58c4588874277a3a222abfcea202434be6fc0251b44",
+      "bytes": 5136
+    },
+    "preflight.json": {
+      "sha256": "9a397869c1d5f542abeb046381ad8b88b3b5c8957a127c4a3affd41ce47ee11a",
+      "bytes": 14971
+    },
+    "summary.json": {
+      "sha256": "18b40b4c4e98cbd8933ec0dbf941a5f22881b6ac4dd6e8c1feac353ecbd490d5",
+      "bytes": 10980
+    },
+    "preservation.json": {
+      "sha256": "3669fa04e03d5a8d425f1066e1226e7e728d65d806fbba878afa9195f88f91d4",
+      "bytes": 1708
+    },
+    "friction.yaml": {
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b",
+      "bytes": 120
+    }
+  },
+  "private_archive": {
+    "filename": "private-evidence.tar.gz",
+    "sha256": "020c825361afaa7096be11377d3883f5f8b06d63a46148cc36beba54a63d2052",
+    "bytes": 276751,
+    "uncompressed_bytes": 1544881,
+    "uncompressed_limit_bytes": 8388608,
+    "within_uncompressed_limit": true,
+    "member_count": 173,
+    "safe_members_only": true,
+    "manifest_member": "nemovox-104-private/manifest.json",
+    "manifest_sha256": "d183bddfc6bc93507fbeca7ebf6d9f38c812fae40744c60e19980f43b0379d47",
+    "sensitivity_screened": true,
+    "host_sensitive_redactions": 0,
+    "published_to_github": false,
+    "requires_private_operator_attachment_to_central": true
+  }
+}

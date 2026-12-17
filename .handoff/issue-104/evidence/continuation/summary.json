@@ -1,0 +1,383 @@
+{
+  "schema": "nemovox-104-continuation-summary/v1",
+  "status": "executed_pending_assessment",
+  "run_exit": 0,
+  "producer_summary_sha256": "580908e677723f4a31becbddec6123a154b684cb42f22784e79d7e8300cdf68d",
+  "plan_sha256": "12ea316969ef763c613a4a54b5817684b25d13db0c5c2bbc5fafad7805d20c9b",
+  "source": {
+    "commit": "0170a45bb5076abcee0f1850ad54068ad3af5208",
+    "tree": "aa3c0fe7b808b3986c51816232717701595af5e6"
+  },
+  "prior_source": {
+    "commit": "5327eccb89b2898839b24cd26322e100932b0f73",
+    "tree": "ccfbdb2a9bbe52d9c2e4298d8ca80c6a7ff61c3e"
+  },
+  "prior_checkout": {
+    "commit": "6f8cc870dd732e9ec0b4f6f9d488b2728f8a9ccb",
+    "tree": "ceb96c97549b2a4dae10f8e04beb7527a35ab2a1"
+  },
+  "b_source": {
+    "commit": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "tree": "ead07aefe6603c8b94af8268b3ce8bfe96ab31a2"
+  },
+  "d_source": {
+    "commit": "7b6a3ca1764e8da2bbe1bd1a8a604437d6b36be9",
+    "tree": "65de3de44b9bc6208d791ac4141440f2afd3af02"
+  },
+  "benchmark_sha256": "f261cdb38910bcfa22bc46a738f48ca681e6add98827d007118e33c2866152ff",
+  "assessment_key_sha256": "b623cb26b4a931e37f7c82a2f8321165ab3d64933a57c788455c9206536862f0",
+  "limits": {
+    "text_attempts": 72,
+    "mt_rows": 8,
+    "mt_batches": 2,
+    "charged_work": 600000,
+    "native_wall_s": 3600,
+    "elapsed_s": 5400,
+    "text_body_bytes": 32768,
+    "text_output": 4096,
+    "request_timeout_s": 90,
+    "mt_worker_wait_s": 300,
+    "mt_batch_wall_reservation_s": 600,
+    "aggregate_reservation": 3260416
+  },
+  "retained_cost": {
+    "text_attempts": 4,
+    "mt_rows": 4,
+    "mt_batches": 1,
+    "known_work": 12856,
+    "unknown_charge": 0,
+    "native_wall": 89.39782275800826,
+    "reserved": 110598
+  },
+  "prior_elapsed_charge_s": 180,
+  "incremental_cost": {
+    "text_attempts": 63,
+    "mt_rows": 0,
+    "mt_batches": 0,
+    "known_work": 150183,
+    "unknown_charge": 0,
+    "native_wall": 198.31559040796128,
+    "reserved": 1660064,
+    "elapsed_s": 258.19228373499936
+  },
+  "cumulative_cost": {
+    "text_attempts": 67,
+    "mt_rows": 4,
+    "mt_batches": 1,
+    "known_work": 163039,
+    "unknown_charge": 0,
+    "native_wall": 287.71341316596954,
+    "reserved": 1770662,
+    "stopped": false,
+    "inflight": null
+  },
+  "charged_work_including_inflight": 163039,
+  "charged_elapsed_s": 438.19228373499936,
+  "native_sessions": [
+    {
+      "session_id": "f84e0a3d78d8472da369a0d3f6a7662f",
+      "attempt_count": 4,
+      "attempt_range": [
+        1,
+        4
+      ],
+      "origin": "retained_prior_run"
+    },
+    {
+      "session_id": "629ea03055504992ad63223165a7e84a",
+      "attempt_count": 9,
+      "attempt_range": [
+        1,
+        9
+      ],
+      "origin": "continuation_run"
+    },
+    {
+      "session_id": "3110b1301fe144dd900fd636b81e66bc",
+      "attempt_count": 54,
+      "attempt_range": [
+        1,
+        54
+      ],
+      "origin": "continuation_run"
+    }
+  ],
+  "reused_cases": [
+    "B01-control",
+    "B01-treatment",
+    "b/editorial"
+  ],
+  "unavailable": [
+    {
+      "case": "D06",
+      "reason": "no_protected_physical_gain_in_frozen_fixture"
+    }
+  ],
+  "native_audio": "deferred_no_independently_verified_spoken_specimen",
+  "outcomes": [
+    {
+      "path": "b/text/B02-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "b/text/B02-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "b/text/B03-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "b/text/B03-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "b/text/B04-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "b/text/B04-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/A01-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/A01-hint/outcome.json",
+      "status": "generation_only_oracle_or_hint"
+    },
+    {
+      "path": "main/A01-oracle/outcome.json",
+      "status": "generation_only_oracle_or_hint"
+    },
+    {
+      "path": "main/A01-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/A02-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/A02-hint/outcome.json",
+      "status": "generation_only_oracle_or_hint"
+    },
+    {
+      "path": "main/A02-oracle/outcome.json",
+      "status": "generation_only_oracle_or_hint"
+    },
+    {
+      "path": "main/A02-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/A03-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/A03-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/A04-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/A04-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/D01-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/D01-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/D02-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/D02-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/D03-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/D03-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/D04-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/D04-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/D05-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/D05-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E01-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E01-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E02-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E02-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E03-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E03-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E04-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E04-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E05-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E05-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E06-control/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "main/E06-treatment/outcome.json",
+      "status": "executed_pending_assessment"
+    },
+    {
+      "path": "recovered/outcome.json",
+      "status": "retained_native_delivery_replayed_pending_assessment"
+    }
+  ],
+  "outcome_counts": {
+    "executed_pending_assessment": 36,
+    "generation_only_oracle_or_hint": 4,
+    "retained_native_delivery_replayed_pending_assessment": 1,
+    "total_outcome_records": 41
+  },
+  "lifecycle": {
+    "b_text": [
+      {
+        "identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+        "model": "neroued/Qwen4-35B-A3B-NInfer",
+        "private_config_sha256": "1d402969aa155e551e0121856f798c5dd37f7e1fb3b307abf50cefa04785a6c9",
+        "startup_s": 11.684340883002733,
+        "wall_s": 56.67652574200474,
+        "ready": true,
+        "endpoint": "http://127.0.0.1:18082/v1",
+        "authentication": "session_bearer",
+        "authentication_checks": {
+          "health": 200,
+          "missing_credentials": {
+            "/v1/models": 401,
+            "/v1/messages": 401,
+            "/v1/chat/completions": 401
+          },
+          "wrong_credentials": {
+            "/v1/models": 401,
+            "/v1/messages": 401,
+            "/v1/chat/completions": 401
+          },
+          "models_authenticated": 200
+        },
+        "stage_completed": true,
+        "gpu_restored": true,
+        "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+        "minimum_free_mib": 27000,
+        "before_free_mib": 30744,
+        "after_free_mib": 30722,
+        "sampled_owned_peak_mib": 27610,
+        "sampled_device_peak_mib": 29020,
+        "sample_count": 55,
+        "sample_errors": 0,
+        "before_nonowned_known_mib": 356,
+        "after_nonowned_known_mib": 367
+      }
+    ],
+    "main": [
+      {
+        "identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+        "model": "neroued/Qwen4-35B-A3B-NInfer",
+        "private_config_sha256": "fafc0eb92ca7960fd14d9bfeac21ae20164cbe9ebc1d2982f32b0f55644e725b",
+        "startup_s": 9.202094395004679,
+        "wall_s": 200.62580975500168,
+        "ready": true,
+        "endpoint": "http://127.0.0.1:18082/v1",
+        "authentication": "session_bearer",
+        "authentication_checks": {
+          "health": 200,
+          "missing_credentials": {
+            "/v1/models": 401,
+            "/v1/messages": 401,
+            "/v1/chat/completions": 401
+          },
+          "wrong_credentials": {
+            "/v1/models": 401,
+            "/v1/messages": 401,
+            "/v1/chat/completions": 401
+          },
+          "models_authenticated": 200
+        },
+        "stage_completed": true,
+        "gpu_restored": true,
+        "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+        "minimum_free_mib": 27000,
+        "before_free_mib": 30722,
+        "after_free_mib": 30722,
+        "sampled_owned_peak_mib": 27610,
+        "sampled_device_peak_mib": 29021,
+        "sample_count": 193,
+        "sample_errors": 0,
+        "before_nonowned_known_mib": 367,
+        "after_nonowned_known_mib": 367
+      }
+    ]
+  },
+  "post_run_gpu": {
+    "device": "NVIDIA GeForce RTX 5090",
+    "memory_used_mib": 1405,
+    "memory_total_mib": 32607,
+    "competing_compute_workloads": 0,
+    "owned_services_released": true
+  },
+  "counts": {
+    "new_mt_rows": 0,
+    "new_mt_batches": 0,
+    "new_asr_acquisitions": 0,
+    "new_visual_acquisitions": 0,
+    "new_model_gradings": 0,
+    "source_mutations": 0
+  },
+  "semantic_acceptance": "not_adjudicated"
+}
