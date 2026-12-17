@@ -63,3 +63,21 @@ def test_deadline_prevents_intent(tmp_path):
     with pytest.raises(RuntimeError, match="campaign_deadline"):
         g.reserve(resource("hy_mt3_worker"),[item("a","甲")])
     assert not list(tmp_path.iterdir())
+
+
+def test_natural_key_binding_and_complete_denominator():
+    import hashlib
+    prepared={}
+    cases={}
+    for case in ("retained-family-03","retained-family-29"):
+        owners=[{"id":str(i),"source_text":"甲"} for i in range(q.CASE_COUNTS[case])]
+        prepared[case]=(None,None,None,owners)
+        cases[case]=[{"index":i,"owner_id":str(i),"source_sha256":hashlib.sha256("甲".encode()).hexdigest(),
+                      "assessment":"assessable","material_propositions":["a material fact"],"ambiguity":""}
+                     for i in q.sample_indices(len(owners))]
+    doc={"schema":"nemovox-113-source-first-keys/v1",
+         "provenance":"private_source_only_before_native_output","cases":cases}
+    assert q.validate_natural_keys(doc,prepared)
+    cases["retained-family-03"][0]["owner_id"]="wrong"
+    with pytest.raises(RuntimeError,match="natural_key_binding"):
+        q.validate_natural_keys(doc,prepared)
