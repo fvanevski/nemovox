@@ -359,7 +359,29 @@ class Adapter:
         return self.ledger.dispatch(self.client,wire,prefix,canonical_sha=digest(canonical))
 
 
-def review_case(case,arm,*,client=None,ledger=None,directory=None,planned=None,embedded=None):
+def render_bound_case(directory,co,result,report,embedded=None,embedded_media_source=None):
+    """Bind the complete source identity at the qualification delivery boundary.
+
+    Native-shaped rows are authored fixtures, never acquired speech. Bind
+    the actual authored container observation without asserting ASR acquisition
+    or changing row, speaker, timing or review authority.
+    """
+    render_co=deepcopy(co)
+    if embedded is not None:
+        from nvidia_transcribe import embedded_source as es
+        require(isinstance(embedded_media_source,dict),"embedded_render_source_missing")
+        contract={**render_co["contract"],"source":deepcopy(embedded_media_source),
+                  "native_dialogue":{"scope":"authored_native_shaped_fixture_not_acquired_ASR"}}
+        render_co["contract"]=es.attach_supplement(contract,embedded)
+        es.validate_contract({**render_co["contract"],"utterances":result,"translation_review":report})
+    else:
+        require(embedded_media_source is None and report.get("embedded_source_review") is None,
+                "unexpected_embedded_render_binding")
+    return render_snapshot(directory,render_co,result,report)
+
+
+def review_case(case,arm,*,client=None,ledger=None,directory=None,planned=None,embedded=None,
+                embedded_media_source=None,capture_directory=None):
     co,props=cohort(case,arm)
     adapter=Adapter(case,arm,props,client=client,ledger=ledger,directory=directory,planned=planned)
     provider=Provider(case) if case["id"].startswith("E") else None
@@ -388,13 +410,16 @@ def review_case(case,arm,*,client=None,ledger=None,directory=None,planned=None,e
     if provider:
         require(len(provider.receipts)==1,"supplement_fixture_not_consumed")
     if client is None:
+        if capture_directory is not None:
+            render_bound_case(capture_directory,co,result,report,embedded,embedded_media_source)
         return {"wires":adapter.wires,"fixture_initial_sha256":adapter.fixture_initial_sha256,
                 "live_stages":[s for s in adapter.wires if not fixed_initial(case,s)],
                 "geometry":co["targets"],"provider_receipts":len(provider.receipts) if provider else 0}
     # Actual canonical selector/guards and both renderers, not production
     # checkpoint provenance. Keep full raw report locally, screened output separate.
     write(directory/"raw-review-local.json",report)
-    snapshot=render_snapshot(directory/"render",co,result,report)
+    write(directory/"selected-local.json",result)
+    snapshot=render_bound_case(directory/"render",co,result,report,embedded,embedded_media_source)
     selected=[{k:r[k] for k in ("id","source_text","machine_translated_text","translated_text",
         "translation_review_status","translation_review_initial_proposal","translation_review_proposal",
         "translation_reviewed_text","translation_comparative_review","translation_unit") if k in r}
@@ -497,7 +522,7 @@ def capture_b(args):
         "-map","0:a","-map","1:s","-c:a","flac","-c:s","subrip",
         "-metadata:s:a:0","language=zho","-metadata:s:s:0","language=chi",
         "-disposition:s:0","0",str(media)],check=True,timeout=30)
-    supplement,_=es.acquire(media,route="supplement",stream=1,audio=0,language="zh")
+    supplement,supplement_source=es.acquire(media,route="supplement",stream=1,audio=0,language="zh")
     editorial,source=es.acquire(media,route="subtitle",stream=1,audio=0,language="zh")
     doc_edit=es.build_editorial(editorial,source)
     es.validate_contract(doc_edit)
@@ -510,7 +535,9 @@ def capture_b(args):
     baseline=read(args.input)
     for case in doc["cases"]:
         if not case["id"].startswith("B"):continue
-        plans[case["id"]]={arm:review_case(case,arm,embedded=supplement if arm=="treatment" else None)
+        plans[case["id"]]={arm:review_case(case,arm,embedded=supplement if arm=="treatment" else None,
+                           embedded_media_source=supplement_source if arm=="treatment" else None,
+                           capture_directory=root/(case["id"]+"-"+arm+"-cpu-render"))
                            for arm in ("control","treatment")}
         require(plans[case["id"]]["control"]["wires"]==baseline[case["id"]]["control"]["wires"],
                 "b_control_not_accepted_main_wire")
@@ -735,7 +762,8 @@ def load_plan(args):
     return p
 
 
-def text_phase(root,doc,plan,registry,ledger,*,b_only=False,embedded=None):
+def text_phase(root,doc,plan,registry,ledger,*,b_only=False,embedded=None,
+               embedded_media_source=None,skip_cases=()):
     life=ModelLifecycle()
     resource=load_model_resources(registry).resolve("translation_review",require_local_paths=True)
     try:
@@ -747,12 +775,13 @@ def text_phase(root,doc,plan,registry,ledger,*,b_only=False,embedded=None):
                    and (prefix=="B")==b_only]
             for case in order:
                 cid=case["id"]
-                if cid in {x["case"] for x in plan["unavailable"]}:continue
+                if cid in {x["case"] for x in plan["unavailable"]} or cid in skip_cases:continue
                 for arm in arms(case):
                     folder=mkdir(root/(cid+"-"+arm))
                     review_case(case,arm,client=client,ledger=ledger,directory=folder,
                                 planned=plan["cases"][cid][arm],
-                                embedded=embedded if b_only and arm=="treatment" else None)
+                                embedded=embedded if b_only and arm=="treatment" else None,
+                                embedded_media_source=embedded_media_source if b_only and arm=="treatment" else None)
                     require(not ledger.state["stopped"],"campaign_latched")
                 if cid in plan["probes"]:
                     for arm,w in plan["probes"][cid].items():
@@ -877,7 +906,7 @@ def b_execute(args):
     else:
         write(mkdir(root/"editorial")/"outcome.json",{"status":"asset_preflight_blocked","scope":"no specialist dispatch"})
     text_phase(mkdir(root/"text"),benchmark(args.benchmark),plan,args.registry,ledger,
-               b_only=True,embedded=receipt)
+               b_only=True,embedded=receipt,embedded_media_source=read(pre/"editorial-contract.json")["source"])
     write(root/"complete.json",{"status":"executed_pending_assessment"})
 
 
