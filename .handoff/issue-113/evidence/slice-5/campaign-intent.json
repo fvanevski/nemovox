@@ -1,0 +1,32 @@
+{
+  "source": {
+    "sha": "4641e8b413f3631a3472b866f5ecb35f2a424abd",
+    "tree": "53c35bef91fc19354291b202595e0ca4b432a607"
+  },
+  "approval": "113-candidate-v1:180:47185920:552960:7200:2400",
+  "budget": {
+    "synthetic_binary": 32,
+    "synthetic_admission": 32,
+    "synthetic_interpretation": 16,
+    "synthetic_repairs": 8,
+    "natural_admission": 60,
+    "natural_repairs": 12,
+    "review_requests": 180,
+    "review_context": 47185920,
+    "review_output": 552960,
+    "review_wire_bytes": 32768,
+    "owned_review_sessions": 4,
+    "admission_seconds": 7200,
+    "review_session_seconds": 2400,
+    "review_timeout_seconds": 120,
+    "lease_seconds": 30,
+    "cleanup_seconds": 90,
+    "mt_requests": 0,
+    "asr": 0,
+    "fallback": 0,
+    "retries": 0
+  },
+  "state": "started",
+  "review_fingerprint": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+  "review_runtime_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23"
+}

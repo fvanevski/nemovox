@@ -1,0 +1,12 @@
+{
+  "source": {
+    "sha": "4641e8b413f3631a3472b866f5ecb35f2a424abd",
+    "tree": "53c35bef91fc19354291b202595e0ca4b432a607"
+  },
+  "state": "FAILED_OR_PARTIAL",
+  "elapsed_s": 222.998052904004,
+  "natural_repair_nominations": 0,
+  "selected_journal_absent": true,
+  "production_activated": false,
+  "semantic_status": "CENTRAL_ASSESSMENT_REQUIRED"
+}

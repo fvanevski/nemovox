@@ -1,0 +1,18 @@
+{
+  "archive_bytes": 229995,
+  "archive_sha256": "a1ef2fead6e7d6b6be057cf5e23ef611b48288f958a8acd001fb1e95ef9e4683",
+  "manifest_sha256": "c4f09583b9579619271d464c6305fa8e52f41749cd9f4ca7697114fe468ac805",
+  "included_members": 166,
+  "missing": [
+    "C/novel/checkpoint.json",
+    "C/novel/owned-runtime.json",
+    "C/novel/selected.json",
+    "C/retained-family-03/checkpoint.json",
+    "C/retained-family-03/owned-runtime.json",
+    "C/retained-family-03/selected.json",
+    "C/retained-family-29/checkpoint.json",
+    "C/retained-family-29/owned-runtime.json",
+    "C/retained-family-29/selected.json"
+  ],
+  "private_attachment_required": true
+}

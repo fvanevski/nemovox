@@ -1,0 +1,87 @@
+{
+  "schema": "nemovox-113-slice5-preservation/v1",
+  "owner_checkout": {
+    "before": {
+      "head": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+      "tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+      "untracked_count": 51,
+      "untracked_inventory_sha256": "493d67b6017a107737695973c04ea8c4c1b4cc7e9ccad76bc4ce4f973b75d9d5"
+    },
+    "after": {
+      "head": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+      "tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+      "untracked_count": 51,
+      "untracked_inventory_sha256": "493d67b6017a107737695973c04ea8c4c1b4cc7e9ccad76bc4ce4f973b75d9d5"
+    },
+    "unchanged": true
+  },
+  "baseline_archive": {
+    "bytes": 523448,
+    "before_sha256": "4802aef1259efa0261c7ca123a6d69e61b0d84649deaf5dec47318093a98903d",
+    "after_sha256": "4802aef1259efa0261c7ca123a6d69e61b0d84649deaf5dec47318093a98903d",
+    "unchanged": true
+  },
+  "media_file": {
+    "bytes": 903812170,
+    "before_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+    "after_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+    "unchanged": true
+  },
+  "original_diagnostic_archive": {
+    "bytes": 846304,
+    "before_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+    "after_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+    "unchanged": true
+  },
+  "shared_config_commitments": {
+    "studio_env_sha256_before": "24f6a5be1aab0d7942bd87bcb2d345440dce4f55cc7c7669f0487a58d8b30dd9",
+    "studio_env_sha256_after": "24f6a5be1aab0d7942bd87bcb2d345440dce4f55cc7c7669f0487a58d8b30dd9",
+    "model_resources_local_sha256_before": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "model_resources_local_sha256_after": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "model_lifecycle_local_sha256_before": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "model_lifecycle_local_sha256_after": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "unchanged": true
+  },
+  "service_model_config_unchanged": true,
+  "unrelated_services_preserved": {
+    "nemovox_studio_service_before": "active",
+    "nemovox_studio_service_after": "active"
+  },
+  "selected_resource_journal": {
+    "before": "absent",
+    "after": "absent"
+  },
+  "gpu_memory_mib": {
+    "gpu": "NVIDIA GeForce RTX 5090 (32607 MiB)",
+    "before": {
+      "used": 1397,
+      "total": 32607
+    },
+    "after": {
+      "used": 1419,
+      "total": 32607
+    },
+    "owned_gpu_contexts_after": "absent"
+  },
+  "source_unchanged": true,
+  "task_terminal_states": {
+    "T1": {
+      "status": "PASS",
+      "exit_code": 0
+    },
+    "T2": {
+      "status": "PASS",
+      "exit_code": 0
+    },
+    "T3": {
+      "status": "FAILED_OR_PARTIAL",
+      "exit_code": 1
+    },
+    "T4": {
+      "status": "PASS",
+      "exit_code": 0
+    }
+  },
+  "promotion_or_merge_performed": false,
+  "semantic_status": "CENTRAL_ASSESSMENT_REQUIRED"
+}

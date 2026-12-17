@@ -1,0 +1,25 @@
+{
+  "status": "both_tracks_verified",
+  "generation_use": false,
+  "media_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+  "retained_receipt_sha256": "f2c77a5b9f343717a462284715302612aeb6acf05d99dcd6e914b7df3c75c243",
+  "retained_stream": 2,
+  "owners": 211,
+  "alternate_stream": 3,
+  "alternate_receipt_sha256": "0bec788ee589b490e9e90da15788002599bf6df3dc2310f3f8a5659f68fef2ce",
+  "alternate_owners": 211,
+  "sampled_exact_interval_pairs": 24,
+  "media_identity_unchanged": true,
+  "track_inventory": [
+    {
+      "index": 2,
+      "codec": "ass",
+      "language": "zh"
+    },
+    {
+      "index": 3,
+      "codec": "ass",
+      "language": "zh"
+    }
+  ]
+}

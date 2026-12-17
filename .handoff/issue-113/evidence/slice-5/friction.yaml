@@ -1,0 +1,17 @@
+COMMAND_SHAPE_FRICTION:
+  encountered: "yes"
+  events:
+    - scenario: "issue113_slice5_t1_runtime_env_binding"
+      requested_shape: "PYTHONPATH=<candidate>/src:<candidate> <py> -c load_model_resources().resolve('translation_review', require_local_paths=True)"
+      effective_shape: "same-as-requested"
+      rewrite_provenance: "none"
+      event_kind: "runtime_misbinding"
+      execution_effect: "recovered_after_retry"
+      correction_or_annotation: "Non-systemd shell lacked NEMOVOX_MODEL_RESOURCES and NEMOVOX_LIFECYCLE_CONFIG; sourced host user service env file before preflight, tests, prepare, and execute."
+      replacement_shape: "set -a; source <user_service_env_file>; set +a; <same command>"
+      recipe_reference: "none"
+      resource_reference: "none"
+      contract_conflict: "no"
+      durable_gap_candidate: "no"
+  omitted_sensitive_values: "yes"
+COMMANDS_MATCH_HANDOFF: "yes"

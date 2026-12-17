@@ -1,0 +1,9 @@
+{
+  "status": "verified_byte_identical",
+  "generation_use": false,
+  "bytes": 846304,
+  "sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+  "manifest_sha256": "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da",
+  "members": 39,
+  "separate_private_attachment": true
+}

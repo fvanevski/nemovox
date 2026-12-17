@@ -1,0 +1,103 @@
+{
+  "schema": "nemovox-113-slice5-admission/v1",
+  "repo": "fvanevski/nemovox",
+  "issue": 113,
+  "parent_issue": 112,
+  "pr": 110,
+  "branch": "issue/106",
+  "harness": "antigravity",
+  "primary_role": "build",
+  "execution_mode": "bounded_candidate_admission_and_selective_realization_repair",
+  "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+  "slice4_evidence_sha": "430a6428bec46757ac8e1abaa9cc6902b37e8388",
+  "staged_sha": "4641e8b413f3631a3472b866f5ecb35f2a424abd",
+  "staged_tree": "53c35bef91fc19354291b202595e0ca4b432a607",
+  "staged_parent": "19e6b8dde458c0530a3240933be648fd330b86fb",
+  "authenticated_blobs": {
+    ".handoff/issue-113/slice-5.md": "88cb703da2bd15924bf1bb5c48eedc657e74b274",
+    ".handoff/issue-113/candidate_admission.py": "ef371fed0a5fafb006571492645453dc386bfab3",
+    ".handoff/issue-113/context_qualification.py": "0cf23c0e7790892b68f360422c31e048dc9d7c4d",
+    ".handoff/issue-113/candidate-controls.json": "d30c0958fb185e25a3495c336f49c460fe83124b",
+    "tests/test_issue113_candidate_admission.py": "dea1b1169c9d943ce083f62ac4e39304a7a0597e"
+  },
+  "remote_refs_verified": {
+    "refs/heads/main": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "refs/heads/issue/106": "4641e8b413f3631a3472b866f5ecb35f2a424abd"
+  },
+  "selected_model_resources": {
+    "translation_review": {
+      "name": "qwen4_local",
+      "adapter": "ninfer_qwen4",
+      "fingerprint": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+      "runtime_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+      "context_limit": 262144
+    }
+  },
+  "authorized_budget_token": "113-candidate-v1:180:47185920:552960:7200:2400",
+  "adversarial_pre_inference_audit": {
+    "status": "PASS",
+    "checked_boundaries": [
+      "mandatory_checkpoint_bound_native_attempt_journal_before_first_direct_call",
+      "exact_candidate_role_reversal_and_unchanged_comparison_evidence",
+      "authenticated_prior_c_candidate_and_comparison_bindings",
+      "source_only_interpretation_and_citation_ownership",
+      "explicit_material_vetoes_and_neither_candidate_admission",
+      "unresolved_fallback_vs_semantic_admission_distinction",
+      "bounded_corrective_realization_and_actual_repair_adjudication",
+      "synthetic_continuation_gate_and_answer_key_exclusion",
+      "physical_request_runtime_identity_and_release_guards",
+      "media_diagnostic_read_only_boundaries_and_private_packaging"
+    ],
+    "material_defects_found": 0
+  },
+  "focused_producer_tests": {
+    "targets": [
+      "tests/test_issue113_candidate_admission.py",
+      "tests/test_issue113_review_refinement.py",
+      "tests/test_issue113_context_qualification.py",
+      "tests/test_issue113_native_qualification.py"
+    ],
+    "exit_code": 0,
+    "passed": 34,
+    "duration_s": 1.1
+  },
+  "producer_exits": {
+    "prepare": 0,
+    "execute": 1,
+    "pack": 0
+  },
+  "execute_failure_summary": {
+    "exception": "RuntimeError: repair_response",
+    "stage": "repair",
+    "request_index": 80,
+    "owner": "e-control-09",
+    "structural_cause": "status_unresolved_with_nonempty_text",
+    "stop_reason": "end_turn",
+    "replayed": false,
+    "unknown_attempts": 0,
+    "synthetic_initial_decision_gate_computed": {
+      "one_correct": 16,
+      "both_correct": 7,
+      "neither_correct": 8,
+      "false_admissions": 0,
+      "false_vetoes": 1,
+      "unnecessary_repairs": 0,
+      "pass": false
+    },
+    "synthetic_gate_json_written": false
+  },
+  "supporting_private_execute_log": {
+    "bytes": 2050,
+    "sha256": "ad607db3d486b6fd853dff6270a3da851521f6f02fecef898d19b88cf1f02b79"
+  },
+  "authenticated_ci": {
+    "ci_run_id": 50158298202,
+    "exact_head_sha": "4641e8b413f3631a3472b866f5ecb35f2a424abd",
+    "result": "PASS",
+    "backend_tests_passed": 1296,
+    "frontend_tests_passed": 16,
+    "new_e_arm_tests_passed": 14,
+    "log_sha256": "17c0dc422c9ee5cd1b7db3e03a468285204c3cd3e389026bb873255ec55d7c6b"
+  },
+  "semantic_status": "CENTRAL_ASSESSMENT_REQUIRED"
+}

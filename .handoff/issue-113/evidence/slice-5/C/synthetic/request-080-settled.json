@@ -1,0 +1,8 @@
+{
+  "request_sha256": "685f41a34c20a2f15cbe1e01cf1f36efad570c06558800ed918455109d6df91a",
+  "stage": "repair",
+  "prompt_tokens": 480,
+  "output_tokens": 345,
+  "native_receipt_sha256": "c78c44d0587d1b743870f311182798fede171ea5819f6415100dcc5d3e51e78b",
+  "state": "settled"
+}

@@ -1,0 +1,7 @@
+{
+  "request_sha256": "ae7d087e4a982f84f1fe3169e084b3f46c243941f15b06a1f6d0542ecd76b2b0",
+  "stage": "binary",
+  "reserved_context": 262144,
+  "reserved_output": 3072,
+  "state": "intent_unknown_until_settled"
+}
