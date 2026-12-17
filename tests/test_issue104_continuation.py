@@ -50,3 +50,77 @@ def test_replay_refuses_altered_intent(tmp_path):
     with pytest.raises(q.Blocked,match="replay_wire_drift"):
         replay.dispatch(None,wire,Path("proposal"),canonical_sha="different")
     assert replay.used==[]
+
+
+# Real Git object tests for evidence publication identity, not mocked status.
+def git_object_fixture(tmp_path, monkeypatch, variant="exact"):
+    import subprocess
+    root = tmp_path/"repo"
+    root.mkdir()
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    producer = root/"scripts/qualify_issue104.py"
+    producer.parent.mkdir()
+    producer.write_text("print('original')\n")
+    git("add", ".")
+    git("commit", "-qm", "execution")
+    base = git("rev-parse", "HEAD")
+    tree = git("rev-parse", "HEAD^{tree}")
+    monkeypatch.setattr(c, "PRIOR_COMMIT", base)
+    monkeypatch.setattr(c, "PRIOR_TREE", tree)
+    monkeypatch.setattr(c, "PRIOR_PRODUCER", q.sha_file(producer))
+    folder = root/".handoff/issue-104/evidence/final"
+    folder.mkdir(parents=True)
+    blobs = {}
+    for name in c.PRIOR_EVIDENCE_BLOBS:
+        path = folder/name
+        path.write_text(name+"\n")
+        blobs[name] = git("hash-object", str(path))
+    monkeypatch.setattr(c, "PRIOR_EVIDENCE_BLOBS", blobs)
+    if variant == "source":
+        producer.write_text("print('modified')\n")
+    elif variant == "extra":
+        (folder/"extra.json").write_text("{}")
+    elif variant == "blob":
+        (folder/"summary.json").write_text("changed")
+    elif variant == "mode":
+        git("add", ".")
+        git("update-index", "--chmod=+x", ".handoff/issue-104/evidence/final/summary.json")
+        (folder/"summary.json").chmod(0o755)
+    elif variant == "parent":
+        git("commit", "--allow-empty", "-qm", "intervening commit")
+    git("add", ".")
+    git("commit", "-qm", "evidence")
+    monkeypatch.setattr(c, "PRIOR_EVIDENCE", git("rev-parse", "HEAD"))
+    monkeypatch.setattr(c, "PRIOR_EVIDENCE_TREE", git("rev-parse", "HEAD^{tree}"))
+    if variant == "dirty":
+        (root/"unexpected.txt").write_text("dirty")
+    elif variant == "descendant":
+        git("commit", "--allow-empty", "-qm", "unexpected descendant")
+    return root
+
+
+def test_admits_clean_exact_evidence_only_child(tmp_path, monkeypatch):
+    root = git_object_fixture(tmp_path, monkeypatch)
+    assert c.admitted_prior_checkout(root) == {
+        "commit": c.PRIOR_EVIDENCE, "tree": c.PRIOR_EVIDENCE_TREE}
+
+
+@pytest.mark.parametrize("variant,reason", [
+    ("source","prior_evidence_delta_inventory"),
+    ("extra","prior_evidence_delta_inventory"),
+    ("blob","prior_evidence_delta_identity"),
+    ("mode","prior_evidence_delta_identity"),
+    ("parent","prior_evidence_parent_identity"),
+    ("dirty","external_candidate_not_clean_exact_head"),
+    ("descendant","external_candidate_not_clean_exact_head"),
+])
+def test_rejects_non_equivalent_evidence_checkout(tmp_path, monkeypatch, variant, reason):
+    root = git_object_fixture(tmp_path, monkeypatch, variant)
+    with pytest.raises(q.Blocked, match=reason):
+        c.admitted_prior_checkout(root)

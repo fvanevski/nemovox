@@ -25,6 +25,16 @@ spec.loader.exec_module(q)
 
 PRIOR_COMMIT = "5327eccb89b2898839b24cd26322e100932b0f73"
 PRIOR_TREE = "ccfbdb2a9bbe52d9c2e4298d8ca80c6a7ff61c3e"
+PRIOR_EVIDENCE = "6f8cc870dd732e9ec0b4f6f9d488b2728f8a9ccb"
+PRIOR_EVIDENCE_TREE = "ceb96c97549b2a4dae10f8e04beb7527a35ab2a1"
+PRIOR_EVIDENCE_BLOBS = {
+    "admission.json": "a91e08f1100b63d4fe0b036f357a83f86d941bbc",
+    "friction.yaml": "f3069ac2e3e6f38581a2c198789cf9584f9a7e09",
+    "manifest.json": "b7cf7566b446555378baf01d206ae4eeda2a96f8",
+    "preflight.json": "7564ffde254662229ff3eb3e61ca2e7e3da9dde3",
+    "preservation.json": "017ba713c0183a880493f45e8165ca78cf3b0daa",
+    "summary.json": "612d9a5f20373485f341482bb3a3b415e7d83694",
+}
 PRIOR_PLAN = "e95cc391c41f124ec50d6c6df37b7df6fae1eb09fe893b00d9b68eefbba7827d"
 PRIOR_ARCHIVE = "52425d119f490bbc7959067e698f4cee05bd155c4ad8c96a7ba86141ccc1f36f"
 PRIOR_MANIFEST = "ee07bb941ea71d534dfdf34a983bfc08fa8786e1c17f6d92602cfdb9bcb65f7a"
@@ -59,6 +69,40 @@ def admitted_archive(path):
     return raw
 
 
+def admitted_prior_checkout(root):
+    """Authenticate historical execution separately from its published handback.
+
+    The only admitted current checkout is the known evidence-only direct child.
+    No arbitrary descendant, reset, source modification or relaxed clean check.
+    """
+    root = Path(root).resolve(strict=True)
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root)
+
+    checkout = q.external_root(root, PRIOR_EVIDENCE)
+    REQUIRE(checkout == {"commit": PRIOR_EVIDENCE, "tree": PRIOR_EVIDENCE_TREE},
+            "prior_evidence_checkout_identity")
+    REQUIRE(git("rev-list", "--parents", "-n", "1", PRIOR_EVIDENCE).decode().split()
+            == [PRIOR_EVIDENCE, PRIOR_COMMIT]
+            and git("rev-parse", PRIOR_COMMIT+"^{tree}").decode().strip() == PRIOR_TREE,
+            "prior_evidence_parent_identity")
+    raw = git("diff-tree", "--no-commit-id", "-r", "--raw", "--no-abbrev",
+              "--no-renames", "-z", PRIOR_COMMIT, PRIOR_EVIDENCE)
+    parts = raw.split(b"\0")
+    REQUIRE(parts[-1] == b"" and len(parts) == 2*len(PRIOR_EVIDENCE_BLOBS)+1,
+            "prior_evidence_delta_inventory")
+    actual = list(zip(parts[1:-1:2], parts[0:-1:2], strict=True))
+    expected = [
+        ((".handoff/issue-104/evidence/final/"+name).encode(),
+         (":000000 100644 "+"0"*40+" "+blob+" A").encode())
+        for name, blob in PRIOR_EVIDENCE_BLOBS.items()
+    ]
+    REQUIRE(sorted(actual) == sorted(expected), "prior_evidence_delta_identity")
+    REQUIRE(q.sha_file(root/"scripts/qualify_issue104.py") == PRIOR_PRODUCER,
+            "original_candidate_drift")
+    return checkout
+
+
 def admitted_prior(args):
     old=Path(args.prior_root).resolve(strict=True)
     REQUIRE(old.is_dir() and old.stat().st_uid==os.getuid() and not old.stat().st_mode&0o077,
@@ -74,9 +118,7 @@ def admitted_prior(args):
             and p["maximum_text_attempts"]==MAX_TOTAL_TEXT
             and p["unavailable"]==[{"case":"D06","reason":"no_protected_physical_gain_in_frozen_fixture"}],
             "prior_plan_identity")
-    REQUIRE(q.external_root(old/"candidate",PRIOR_COMMIT)==p["source"]
-            and q.sha_file(old/"candidate/scripts/qualify_issue104.py")==PRIOR_PRODUCER,
-            "original_candidate_drift")
+    admitted_prior_checkout(old/"candidate")
     permit={"plan_sha256":PRIOR_PLAN,"output":str((old/"run").resolve())}
     REQUIRE(q.read(old/"preflight/live-consumption.json")==permit
             and q.read(old/"run/campaign-start.json")==permit,"prior_consumption_identity")
@@ -292,7 +334,8 @@ def prepare(args):
     plan["source"]=ident
     plan["producer_sha256"]=q.sha_file(q.SCRIPT)
     plan["continuation"]={"prior_plan_sha256":PRIOR_PLAN,"prior_archive_sha256":PRIOR_ARCHIVE,
-        "prior_source":p["source"],"retained_cost":{k:ledger[k] for k in (
+        "prior_source":p["source"],"prior_checkout":admitted_prior_checkout(old/"candidate"),
+        "retained_cost":{k:ledger[k] for k in (
             "text_attempts","mt_rows","mt_batches","known_work","unknown_charge","native_wall","reserved")},
         "prior_elapsed_charge_s":PRIOR_ELAPSED_CHARGE,"max_new_text_attempts":66,
         "new_mt_rows":0,"reused_cases":["B01-control","B01-treatment","b/editorial"],
@@ -324,6 +367,7 @@ def admitted_continuation(args,p):
             and c["continuation_producer_sha256"]==q.sha_file(SCRIPT)
             and c["max_new_text_attempts"]==66 and c["new_mt_rows"]==0
             and c["prior_elapsed_charge_s"]==PRIOR_ELAPSED_CHARGE
+            and c["prior_checkout"]=={"commit":PRIOR_EVIDENCE,"tree":PRIOR_EVIDENCE_TREE}
             and len(c["cpu_rendered_arms"])==38,"continuation_admission")
     baseline=deepcopy(plan)
     del baseline["continuation"]
