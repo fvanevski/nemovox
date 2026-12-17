@@ -1,0 +1,711 @@
+{
+  "schema": "nemovox-c1-case-matrix/v1",
+  "status": "PASS_SCOPED",
+  "independent_assessment_status": "UNQUALIFIED",
+  "semantic_promotion_authorized": false,
+  "case_map": {
+    "sha256": "fca6c421949d1717e83adfba24d867607ee6e8c21b942cba8ef897e5851c477e",
+    "bytes": 1026,
+    "total_entries": 8,
+    "exposed_audit_findings_count": 4,
+    "exposed_source_only_controls_count": 4,
+    "deduplicated_overlaps": true,
+    "unavailable_strata": [
+      "independent_capable_source_first_listening_keys",
+      "held_out_novel_evaluation_cohort",
+      "retained_family_29_recovery_policy_replay_due_to_historical_policy_code_mismatch",
+      "retained_family_29_execution_provenance_receipts_pre_issue_99",
+      "per_crop_worker_wall_clock_cost_not_inferred_from_count_or_duration"
+    ]
+  },
+  "reconciliation_with_prior_audit": {
+    "retained_family_03": {
+      "prior_audit_source_and_effective_rows": 238,
+      "replayed_native_and_selected_rows": 238,
+      "prior_audit_recovery_windows": 12,
+      "replayed_recovery_windows": 12,
+      "prior_audit_deferred_nominations": 51,
+      "replayed_deferred_nominations": 51,
+      "prior_audit_admitted_decisions": 0,
+      "replayed_admitted_decisions": 0,
+      "prior_audit_source_quality_wall_s": 201.29,
+      "retained_job_stage_history_source_quality_wall_s": 201.288,
+      "all_prior_counts_match": true
+    },
+    "retained_family_29": {
+      "replayed_native_and_selected_rows": 140,
+      "recovery_replay_status": "unqualified",
+      "recovery_replay_reason": "historical_policy_code_mismatch",
+      "retained_job_stage_history_source_quality_wall_s": 239.735,
+      "note": "Legacy Studio job predates #99 provenance and current recovery policy code; not conflated with separate #78 MOSS/Hy-MT3 runs."
+    }
+  },
+  "downstream_adapter_boundary": {
+    "retained_source_quality_schema": "nemovox-source-assessment/v1",
+    "review_uncertainty_expected_schema": "nemovox-current-source-quality/v1",
+    "retained_family_03_uncertainty_rows_retained": 0,
+    "retained_family_03_uncertainty_rows_current_adapter": 0,
+    "retained_family_29_uncertainty_rows_retained": 0,
+    "retained_family_29_uncertainty_rows_current_adapter": 0,
+    "review_audit_checkpoint_sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+    "review_audit_included_owners": 7,
+    "review_audit_owners_with_acoustic_or_source_uncertainty_in_logical_payload": 0,
+    "disposition": "observed_structural_adapter_boundary_not_proven_semantic_failure"
+  },
+  "cases": [
+    {
+      "id": "F12",
+      "cohort": "exposed_audit_finding",
+      "original_report_id": "F12",
+      "reference_groups": [
+        "zhg-146",
+        "zhg-147"
+      ],
+      "mapping_basis": "exact_original_audit_finding_interval_and_native_owner_union",
+      "interval_s": [
+        749.92,
+        754.88
+      ],
+      "owner_ids": [
+        "event-00172",
+        "event-00173"
+      ],
+      "native_geometry_overlap_s": 4.64,
+      "detector_activity_overlap_s": {
+        "music": 4.25,
+        "singing": 0.0,
+        "speech": 4.54
+      },
+      "nomination_and_acquisition": {
+        "selected_reason_kinds": {},
+        "deferred_reason_kinds": {
+          "gap": 1
+        },
+        "intersecting_crops": []
+      },
+      "source_admission": {
+        "admitted_source_decisions_for_case": 0,
+        "unchanged_native_source_owners": 2
+      },
+      "downstream_consumption": {
+        "review_uncertainty_adapter_rows_family": 0,
+        "review_audit_owners": {
+          "event-00172": {
+            "batch_key": "78647aa3c0b06acc352298034f6d2b3b6fa52ce82417c98f5c19d553411ebde8",
+            "record_sha256": "c2c39f8e215ce11d141ccae041e70dc553f159565505c20e2273eb9986699f56",
+            "logical_request_count": 4,
+            "logical_request_stages": [
+              "proposal",
+              "evidence_proposal",
+              "evidence_proposal",
+              "comparison"
+            ],
+            "changed_in_review": true,
+            "caption_observations_used": false,
+            "acoustic_or_source_uncertainty_in_logical_payload": false,
+            "logical_payload_not_native_wire": true
+          },
+          "event-00173": {
+            "batch_key": "78647aa3c0b06acc352298034f6d2b3b6fa52ce82417c98f5c19d553411ebde8",
+            "record_sha256": "c2c39f8e215ce11d141ccae041e70dc553f159565505c20e2273eb9986699f56",
+            "logical_request_count": 4,
+            "logical_request_stages": [
+              "proposal",
+              "evidence_proposal",
+              "evidence_proposal",
+              "comparison"
+            ],
+            "changed_in_review": true,
+            "caption_observations_used": false,
+            "acoustic_or_source_uncertainty_in_logical_payload": false,
+            "logical_payload_not_native_wire": true
+          }
+        }
+      },
+      "delivery_lineage": {
+        "event-00172": {
+          "ass_disposition": "displayed",
+          "ass_unit_occurrence_ids": [
+            "event-00172",
+            "event-00173"
+          ],
+          "srt_disposition": "displayed",
+          "srt_unit_occurrence_ids": [
+            "event-00172",
+            "event-00173"
+          ]
+        },
+        "event-00173": {
+          "ass_disposition": "displayed",
+          "ass_unit_occurrence_ids": [
+            "event-00172",
+            "event-00173"
+          ],
+          "srt_disposition": "displayed",
+          "srt_unit_occurrence_ids": [
+            "event-00172",
+            "event-00173"
+          ]
+        }
+      },
+      "earliest_structural_boundary": "no_matching_nomination_in_scheduler_class_for_lexical_question_inter_event_gap_deferred",
+      "structural_note": "Neither event-00172 nor event-00173 was nominated in gap/overlap/timing classes; the deferred gap [752.32, 752.64] is only the 0.32s inter-event pause between them.",
+      "independent_acoustic_truth": "unresolved",
+      "material_semantic_diagnosis": "unresolved_no_independent_acoustic_truth"
+    },
+    {
+      "id": "F14",
+      "cohort": "exposed_audit_finding",
+      "original_report_id": "F14",
+      "reference_groups": [
+        "zhg-181"
+      ],
+      "mapping_basis": "exact_original_audit_finding_interval_and_native_owner",
+      "interval_s": [
+        993.12,
+        995.2
+      ],
+      "owner_ids": [
+        "event-00208"
+      ],
+      "native_geometry_overlap_s": 2.08,
+      "detector_activity_overlap_s": {
+        "music": 2.08,
+        "singing": 2.08,
+        "speech": 0.0
+      },
+      "nomination_and_acquisition": {
+        "selected_reason_kinds": {},
+        "deferred_reason_kinds": {},
+        "intersecting_crops": []
+      },
+      "source_admission": {
+        "admitted_source_decisions_for_case": 0,
+        "unchanged_native_source_owners": 1
+      },
+      "downstream_consumption": {
+        "review_uncertainty_adapter_rows_family": 0,
+        "review_audit_owners": {
+          "event-00208": {
+            "batch_key": "89af3aa38df3d568ed156010dd107aa86fa82cb296c782e5d5af9940164b7607",
+            "record_sha256": "17ab48e99f184eece27b5a80a13ec8756f2577dbeff359f6c939045a39e174d5",
+            "logical_request_count": 3,
+            "logical_request_stages": [
+              "proposal",
+              "evidence_proposal",
+              "comparison"
+            ],
+            "changed_in_review": true,
+            "caption_observations_used": false,
+            "acoustic_or_source_uncertainty_in_logical_payload": false,
+            "logical_payload_not_native_wire": true
+          }
+        }
+      },
+      "delivery_lineage": {
+        "event-00208": {
+          "ass_disposition": "displayed",
+          "ass_unit_occurrence_ids": [
+            "event-00208"
+          ],
+          "srt_disposition": "displayed",
+          "srt_unit_occurrence_ids": [
+            "event-00208"
+          ]
+        }
+      },
+      "earliest_structural_boundary": "no_matching_nomination_in_scheduler_class",
+      "structural_note": "FireRed AED overlaps event-00208 with 2.08s singing and 2.08s music and 0.0s speech; no gap/overlap/timing nomination or crop intersected it.",
+      "independent_acoustic_truth": "unresolved",
+      "material_semantic_diagnosis": "unresolved_no_independent_acoustic_truth"
+    },
+    {
+      "id": "omission-1",
+      "cohort": "exposed_audit_finding",
+      "original_report_id": "F18",
+      "reference_groups": [
+        "zhg-179"
+      ],
+      "mapping_basis": "exact_original_audit_reference_nominated_interval_zero_native_owners",
+      "interval_s": [
+        964.36,
+        965.1
+      ],
+      "owner_ids": [],
+      "native_geometry_overlap_s": 0.0,
+      "detector_activity_overlap_s": {
+        "music": 0.74,
+        "singing": 0.0,
+        "speech": 0.6
+      },
+      "nomination_and_acquisition": {
+        "selected_reason_kinds": {},
+        "deferred_reason_kinds": {
+          "gap": 1
+        },
+        "intersecting_crops": []
+      },
+      "source_admission": {
+        "admitted_source_decisions_for_case": 0,
+        "unchanged_native_source_owners": 0
+      },
+      "downstream_consumption": {
+        "review_uncertainty_adapter_rows_family": 0,
+        "review_audit_owners": {}
+      },
+      "delivery_lineage": {},
+      "earliest_structural_boundary": "deferred_nomination",
+      "structural_note": "Nominated as gap [964.25, 964.96] with 0.60s FireRed speech activity outside native events; deferred by the 12-window recovery budget.",
+      "independent_acoustic_truth": "unresolved",
+      "material_semantic_diagnosis": "unresolved_no_independent_acoustic_truth"
+    },
+    {
+      "id": "omission-2",
+      "cohort": "exposed_audit_finding",
+      "original_report_id": "F19",
+      "reference_groups": [
+        "zhg-180"
+      ],
+      "mapping_basis": "exact_original_audit_reference_nominated_interval_zero_native_owners",
+      "interval_s": [
+        984.12,
+        985.58
+      ],
+      "owner_ids": [],
+      "native_geometry_overlap_s": 0.0,
+      "detector_activity_overlap_s": {
+        "music": 1.46,
+        "singing": 0.0,
+        "speech": 1.27
+      },
+      "nomination_and_acquisition": {
+        "selected_reason_kinds": {
+          "gap": 1
+        },
+        "deferred_reason_kinds": {},
+        "intersecting_crops": [
+          {
+            "case_id": "crop-97e293b37cbda021",
+            "interval_s": [
+              981.58,
+              986.39
+            ],
+            "moss_status": "lexical_observations",
+            "moss_projected": 1,
+            "challenger_projected": 1,
+            "moss_rejected_projection": 0,
+            "challenger_rejected_projection": 0,
+            "ordinary_unique_lexical_pairs": 0,
+            "generation_file_sha256": "80c3692bcda9c87d6f721de4a7067d23795b2d8063b7c9ee48b65b5f57cc00aa",
+            "observation_sha256": "4754a1d6c7db3517ff23998689a8587d2ad1bdb8d5c15954ea4ecf956afed5a3"
+          }
+        ]
+      },
+      "source_admission": {
+        "admitted_source_decisions_for_case": 0,
+        "unchanged_native_source_owners": 0
+      },
+      "downstream_consumption": {
+        "review_uncertainty_adapter_rows_family": 0,
+        "review_audit_owners": {}
+      },
+      "delivery_lineage": {},
+      "earliest_structural_boundary": "observed_rejected_or_uncorroborated_hypothesis",
+      "structural_note": "Selected in crop-97e293b37cbda021 ([981.58, 986.39], reason gap); both MOSS (1) and challenger (1) projected lexical observations with 0 projection rejections, yielding 0 ordinary unique lexical pairs and 0 admitted decisions.",
+      "independent_acoustic_truth": "unresolved",
+      "material_semantic_diagnosis": "unresolved_no_independent_acoustic_truth"
+    },
+    {
+      "id": "control-ordinary",
+      "cohort": "exposed_source_only_control",
+      "original_report_id": null,
+      "reference_groups": [],
+      "mapping_basis": "earliest_timed_native_event_not_overlapping_any_investigation_nomination_or_crop",
+      "interval_s": [
+        11.28,
+        12.64
+      ],
+      "owner_ids": [
+        "event-00000"
+      ],
+      "native_geometry_overlap_s": 1.36,
+      "detector_activity_overlap_s": {
+        "music": 0.0,
+        "singing": 0.0,
+        "speech": 1.34
+      },
+      "nomination_and_acquisition": {
+        "selected_reason_kinds": {},
+        "deferred_reason_kinds": {},
+        "intersecting_crops": []
+      },
+      "source_admission": {
+        "admitted_source_decisions_for_case": 0,
+        "unchanged_native_source_owners": 1
+      },
+      "downstream_consumption": {
+        "review_uncertainty_adapter_rows_family": 0,
+        "review_audit_owners": {
+          "event-00000": {
+            "batch_key": "f2dbfeebcbfac3db3b84f0b8f9cc7b30caad1859986f40ed1ede94f1714b3dde",
+            "record_sha256": "889fc78a06e4d6d06f65c3f5683a01abf2c8496f5aa0da7f5a49a39e27a866a5",
+            "logical_request_count": 5,
+            "logical_request_stages": [
+              "proposal",
+              "evidence_proposal",
+              "evidence_proposal",
+              "evidence_proposal",
+              "comparison"
+            ],
+            "changed_in_review": true,
+            "caption_observations_used": false,
+            "acoustic_or_source_uncertainty_in_logical_payload": false,
+            "logical_payload_not_native_wire": true
+          }
+        }
+      },
+      "delivery_lineage": {
+        "event-00000": {
+          "ass_disposition": "displayed",
+          "ass_unit_occurrence_ids": [
+            "event-00000"
+          ],
+          "srt_disposition": "displayed",
+          "srt_unit_occurrence_ids": [
+            "event-00000"
+          ]
+        }
+      },
+      "earliest_structural_boundary": "no_matching_nomination_in_scheduler_class",
+      "structural_note": "Ordinary non-nominated baseline native event; unchanged through canonical source and delivered in ASS/SRT.",
+      "independent_acoustic_truth": "unresolved",
+      "material_semantic_diagnosis": "unresolved_no_independent_acoustic_truth"
+    },
+    {
+      "id": "control-masked",
+      "cohort": "exposed_source_only_control",
+      "original_report_id": null,
+      "reference_groups": [],
+      "mapping_basis": "earliest_investigation_nomination_with_positive_singing_or_music_overlap",
+      "interval_s": [
+        25.76,
+        25.85
+      ],
+      "owner_ids": [],
+      "native_geometry_overlap_s": 0.0,
+      "detector_activity_overlap_s": {
+        "music": 0.09,
+        "singing": 0.09,
+        "speech": 0.09
+      },
+      "nomination_and_acquisition": {
+        "selected_reason_kinds": {},
+        "deferred_reason_kinds": {},
+        "intersecting_crops": []
+      },
+      "source_admission": {
+        "admitted_source_decisions_for_case": 0,
+        "unchanged_native_source_owners": 0
+      },
+      "downstream_consumption": {
+        "review_uncertainty_adapter_rows_family": 0,
+        "review_audit_owners": {}
+      },
+      "delivery_lineage": {},
+      "earliest_structural_boundary": "investigation_nomination_not_scheduled_into_recovery_windows",
+      "structural_note": "Brief 0.09s speech/singing/music investigation nomination outside native events; below recovery window selection threshold (neither selected nor deferred).",
+      "independent_acoustic_truth": "unresolved",
+      "material_semantic_diagnosis": "unresolved_no_independent_acoustic_truth"
+    },
+    {
+      "id": "control-overlap",
+      "cohort": "exposed_source_only_control",
+      "original_report_id": null,
+      "reference_groups": [],
+      "mapping_basis": "earliest_retained_overlap_reason_with_temporally_overlapping_native_owners",
+      "interval_s": [
+        638.6844062499999,
+        639.98378125
+      ],
+      "owner_ids": [
+        "event-00145",
+        "event-00146"
+      ],
+      "native_geometry_overlap_s": 0.659375,
+      "detector_activity_overlap_s": {
+        "music": 1.299375,
+        "singing": 1.299375,
+        "speech": 1.069375
+      },
+      "nomination_and_acquisition": {
+        "selected_reason_kinds": {
+          "gap": 1,
+          "overlap": 1
+        },
+        "deferred_reason_kinds": {},
+        "intersecting_crops": [
+          {
+            "case_id": "crop-7900a423467578d3",
+            "interval_s": [
+              637.684375,
+              640.98375
+            ],
+            "moss_status": "lexical_observations",
+            "moss_projected": 1,
+            "challenger_projected": 1,
+            "moss_rejected_projection": 0,
+            "challenger_rejected_projection": 0,
+            "ordinary_unique_lexical_pairs": 1,
+            "generation_file_sha256": "ffb1840e7999f7adab4e3ffdf609988c41ccebedac0b8ca701248a22cfb7b112",
+            "observation_sha256": "11636266c14e4cccfcd95c357776df4f1e70a90f5d3f033af8f4a6fb910037c4"
+          }
+        ]
+      },
+      "source_admission": {
+        "admitted_source_decisions_for_case": 0,
+        "unchanged_native_source_owners": 2
+      },
+      "downstream_consumption": {
+        "review_uncertainty_adapter_rows_family": 0,
+        "review_audit_owners": {
+          "event-00145": {
+            "batch_key": "0842927002775d900498075c4480863d61a9cb4097f62875a0fdd1d1b1adfcb4",
+            "record_sha256": "26639ad2cac2921b1a9dc0ccd8125b217d5d88b6d1a6ba62b7c113fe1fe2c542",
+            "logical_request_count": 5,
+            "logical_request_stages": [
+              "proposal",
+              "proposal_recovery",
+              "evidence_proposal",
+              "evidence_proposal",
+              "comparison"
+            ],
+            "changed_in_review": true,
+            "caption_observations_used": false,
+            "acoustic_or_source_uncertainty_in_logical_payload": false,
+            "logical_payload_not_native_wire": true
+          },
+          "event-00146": {
+            "batch_key": "0842927002775d900498075c4480863d61a9cb4097f62875a0fdd1d1b1adfcb4",
+            "record_sha256": "26639ad2cac2921b1a9dc0ccd8125b217d5d88b6d1a6ba62b7c113fe1fe2c542",
+            "logical_request_count": 5,
+            "logical_request_stages": [
+              "proposal",
+              "proposal_recovery",
+              "evidence_proposal",
+              "evidence_proposal",
+              "comparison"
+            ],
+            "changed_in_review": true,
+            "caption_observations_used": false,
+            "acoustic_or_source_uncertainty_in_logical_payload": false,
+            "logical_payload_not_native_wire": true
+          }
+        }
+      },
+      "delivery_lineage": {
+        "event-00145": {
+          "ass_disposition": "displayed",
+          "ass_unit_occurrence_ids": [
+            "event-00145"
+          ],
+          "srt_disposition": "displayed",
+          "srt_unit_occurrence_ids": [
+            "event-00145"
+          ]
+        },
+        "event-00146": {
+          "ass_disposition": "displayed",
+          "ass_unit_occurrence_ids": [
+            "event-00146"
+          ],
+          "srt_disposition": "displayed",
+          "srt_unit_occurrence_ids": [
+            "event-00146"
+          ]
+        }
+      },
+      "earliest_structural_boundary": "observed_compatible_pair_not_admitted",
+      "structural_note": "Selected in crop-7900a423467578d3 ([637.684375, 640.98375], reasons gap+overlap; reason.native_ids=[] while event-00145 and event-00146 overlap interval); MOSS (1) and challenger (1) yielded 1 ordinary unique lexical pair and 0 admitted decisions.",
+      "independent_acoustic_truth": "unresolved",
+      "material_semantic_diagnosis": "unresolved_no_independent_acoustic_truth"
+    },
+    {
+      "id": "control-timing",
+      "cohort": "exposed_source_only_control",
+      "original_report_id": null,
+      "reference_groups": [],
+      "mapping_basis": "earliest_retained_timing_reason_exact_reason_native_ids",
+      "interval_s": [
+        858.72,
+        861.28
+      ],
+      "owner_ids": [
+        "event-00191"
+      ],
+      "native_geometry_overlap_s": 2.56,
+      "detector_activity_overlap_s": {
+        "music": 2.08,
+        "singing": 0.0,
+        "speech": 2.3
+      },
+      "nomination_and_acquisition": {
+        "selected_reason_kinds": {
+          "timing": 1
+        },
+        "deferred_reason_kinds": {},
+        "intersecting_crops": [
+          {
+            "case_id": "crop-56fa4febcf3a7750",
+            "interval_s": [
+              857.72,
+              862.28
+            ],
+            "moss_status": "lexical_observations",
+            "moss_projected": 1,
+            "challenger_projected": 1,
+            "moss_rejected_projection": 0,
+            "challenger_rejected_projection": 1,
+            "ordinary_unique_lexical_pairs": 0,
+            "generation_file_sha256": "a4471647c37a0df2a77b7ec01db313de7911b31b2a422ed3e7edc456928f0e2d",
+            "observation_sha256": "3932e3e5fbe2b2d3f845a3ffda4472e7b3d3d146d15035906721034f5ce7c23e"
+          }
+        ]
+      },
+      "source_admission": {
+        "admitted_source_decisions_for_case": 0,
+        "unchanged_native_source_owners": 1
+      },
+      "downstream_consumption": {
+        "review_uncertainty_adapter_rows_family": 0,
+        "review_audit_owners": {
+          "event-00191": {
+            "batch_key": "ee3b17c63d7e17525b9035018aa2873c33d2a97a967e44b1eaf8fb2389603a8b",
+            "record_sha256": "7ccea1f63922cd97c55385758f3c42104dd157b47fa0af917afbe9786e6a8138",
+            "logical_request_count": 3,
+            "logical_request_stages": [
+              "proposal",
+              "evidence_proposal",
+              "comparison"
+            ],
+            "changed_in_review": true,
+            "caption_observations_used": false,
+            "acoustic_or_source_uncertainty_in_logical_payload": false,
+            "logical_payload_not_native_wire": true
+          }
+        }
+      },
+      "delivery_lineage": {
+        "event-00191": {
+          "ass_disposition": "displayed",
+          "ass_unit_occurrence_ids": [
+            "event-00191"
+          ],
+          "srt_disposition": "displayed",
+          "srt_unit_occurrence_ids": [
+            "event-00191"
+          ]
+        }
+      },
+      "earliest_structural_boundary": "observed_rejected_or_uncorroborated_hypothesis",
+      "structural_note": "Selected in crop-56fa4febcf3a7750 ([857.72, 862.28], reason timing, native_ids=[event-00191]); MOSS (1) and challenger (1, with 1 challenger_rejected_projection) yielded 0 ordinary unique lexical pairs and 0 admitted decisions.",
+      "independent_acoustic_truth": "unresolved",
+      "material_semantic_diagnosis": "unresolved_no_independent_acoustic_truth"
+    }
+  ],
+  "hypotheses": {
+    "H0_reference_condensation_edition_nondialogue_or_timing": {
+      "status": "unresolved_compatible_with_retained_geometry",
+      "basis": "No independent source-first audio listening is admitted; correlated editorial tracks cannot establish acoustic truth. In family-29 opening, 15/15 early editorial cues overlap FireRed singing/music with 0.0s speech (uncalibrated clocks); in F14, event-00208 overlaps 2.08s singing/music with 0.0s speech."
+    },
+    "H1_distinct_failure_boundaries_across_nomination_acquisition_admission_transport": {
+      "status": "supported_structurally",
+      "basis": "Mapped cases localize to distinct structural boundaries: F12 (lexical numeral question outside gap/overlap/timing classes; only 0.32s inter-event gap deferred), F14 (no nomination in any class), omission-1 (budget-deferred gap nomination), omission-2 (selected gap crop with MOSS+challenger lexical projections but 0 unique pairs / 0 admitted decisions), and downstream adapter boundary (0 review_source_uncertainty rows across all 238/140 occurrences and 0/7 audited review logical payloads)."
+    },
+    "H2_existing_recovery_appropriately_conservative": {
+      "status": "unresolved_requires_independent_audio_truth",
+      "basis": "Zero admitted decisions across 12 verified crops (8 with MOSS lexical observations, 12 with challenger projections, 2 ordinary unique lexical pairs including control-overlap) and 0 changes on control-ordinary/control-masked cannot be judged appropriately conservative vs under-admitting without independent capable audio ground truth."
+    },
+    "H3_temporal_overlap_speaker_or_editorial_coverage_discrepancy": {
+      "status": "partially_supported_structurally_unresolved_acoustically",
+      "basis": "Retained geometry separates uncovered duration (927.75s family-03, 1026.42s family-29) from FireRed speech outside events (73.03s family-03, 153.04s family-29), singing (195.72s / 154.68s), and music (1091.03s / 1162.78s); family-29 15 early cues align with singing/music detector activity rather than speech, without proving omitted dialogue or lyrics."
+    },
+    "H4_opportunity_and_resource_prioritization": {
+      "status": "supported_as_measurable_exposure_bound_not_alternate_policy_proof",
+      "basis": "In family-03, 12/12 window budget was exhausted using only 45.02s of the 180s seconds budget (10 gap, 3 overlap, 1 timing reasons across 12 crops) while 51 gap nominations (including omission-1) were deferred; stage source_quality took 201.288s wall for 0 admitted decisions. Per-crop inference wall is unknown; alternate quota superiority is unproven."
+    }
+  },
+  "b4_opening_geometry_and_detector_associations": {
+    "retained_family_29_opening": {
+      "stream": 4,
+      "total_editorial_cues": 322,
+      "no_native_overlap_cues": 18,
+      "before_first_native_event_cues": 15,
+      "first_editorial_start_s": 38.666,
+      "first_native_start_s": 131.88,
+      "early_cues_total_duration_s": 68.533,
+      "detector_overlap_s": {
+        "speech": 0.0,
+        "singing": 67.84,
+        "music": 68.503
+      },
+      "early_cues_with_positive_overlap": {
+        "speech": 0,
+        "singing": 15,
+        "music": 15
+      },
+      "clock_calibration": "unmeasured_packet_pts_vs_decoded_audio",
+      "omitted_dialogue_verified": false,
+      "lyrics_confirmed": false
+    },
+    "retained_family_03_converse": {
+      "stream": 2,
+      "total_editorial_cues": 211,
+      "editorial_cues_with_no_native_overlap": 2,
+      "editorial_cues_before_first_native_event": 0,
+      "first_editorial_start_s": 11.28,
+      "first_native_start_s": 11.28,
+      "b4_prior_native_rows_without_cue_overlap": 26,
+      "clock_calibration": "unmeasured_packet_pts_vs_decoded_audio",
+      "omitted_dialogue_verified": false
+    }
+  },
+  "cost_and_missingness": {
+    "retained_family_03_stage_wall_s": {
+      "asr": 123.36,
+      "source_quality": 201.288,
+      "translation": 105.693,
+      "review": 673.435,
+      "render": 0.405,
+      "export": 0.218
+    },
+    "retained_family_29_stage_wall_s": {
+      "asr": 108.531,
+      "source_quality": 239.735,
+      "translation": 62.588,
+      "review": 375.752,
+      "render": 0.407,
+      "export": 0.057
+    },
+    "retained_family_03_scheduled_crop_s": 45.0206875,
+    "retained_family_03_window_budget_used": "12/12",
+    "retained_family_03_seconds_budget_used": "45.021/180",
+    "per_crop_worker_wall_s": "unknown_not_inferred_from_count_or_duration",
+    "historical_native_worker_attempt_logs": "unavailable_in_retained_job_dir",
+    "new_model_requests": 0,
+    "new_model_tokens": 0,
+    "new_asr_acquisitions": 0,
+    "new_audio_decodings": 0
+  },
+  "source_first_capability_absence": {
+    "independent_capable_listening_admitted": false,
+    "existing_independent_source_first_keys": "absent_in_admitted_records",
+    "non_qualifying_signals_explicitly_excluded_as_ground_truth": [
+      "native_asr",
+      "challenger_asr",
+      "firered_vad_aed",
+      "singing_music_detector",
+      "english_translation_or_review",
+      "paired_editorial_subtitle_tracks"
+    ]
+  }
+}

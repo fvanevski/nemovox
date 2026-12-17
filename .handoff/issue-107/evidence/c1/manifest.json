@@ -1,0 +1,80 @@
+{
+  "schema": "nemovox-c1-evidence-manifest/v1",
+  "issue_number": 107,
+  "parent_issue": 104,
+  "implementation_unit": "C1_RETAINED_SOURCE_UNCERTAINTY_ADJUDICATION",
+  "tested_source_sha": "4c952f3fcff5d14185d2049871da2e85cb62bf04",
+  "tested_source_tree": "85d5d49ef3944a9d640ac647fe0b2a144ddb248c",
+  "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+  "evidence_root": ".handoff/issue-107/evidence/c1",
+  "named_artifacts": [
+    "admission.json",
+    "trace.json",
+    "case-matrix.json",
+    "preservation.json",
+    "friction.yaml",
+    "manifest.json"
+  ],
+  "manifest_excludes_self_from_hashes": true,
+  "payloads": [
+    {
+      "name": "admission.json",
+      "bytes": 5137,
+      "sha256": "f330d463ce028dfc5c813624c4c96d8078ad7e0c38813e39bf8fc14a58eb4acb"
+    },
+    {
+      "name": "trace.json",
+      "bytes": 10472,
+      "sha256": "ca0890eccdf9814b634c31ffb3514e35731f3ed27b06e8081e0c3c51cef6913a"
+    },
+    {
+      "name": "case-matrix.json",
+      "bytes": 27662,
+      "sha256": "303786bffc69f24575253184e64f5bf8a287e85cb2fb0dc9e2d687dd62ace8af"
+    },
+    {
+      "name": "preservation.json",
+      "bytes": 2513,
+      "sha256": "6f34f348120cd6ed61eb7771fa7e52a70346b28294dbd1ad6b067bb1f8f052bb"
+    },
+    {
+      "name": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  ],
+  "criteria_coverage": {
+    "T1": {
+      "status": "PASS_SCOPED",
+      "artifact": "admission.json"
+    },
+    "T2": {
+      "status": "PASS_SCOPED",
+      "artifact": "trace.json"
+    },
+    "T3": {
+      "status": "PASS_SCOPED",
+      "artifact": "case-matrix.json"
+    },
+    "independent_source_first_assessment": {
+      "status": "UNQUALIFIED",
+      "reason": "no_admitted_capable_independent_listening_assessor"
+    },
+    "preservation": {
+      "status": "PASS",
+      "artifact": "preservation.json"
+    },
+    "command_shape_friction": {
+      "status": "RECORDED",
+      "artifact": "friction.yaml"
+    }
+  },
+  "omissions": [
+    "private_helper_detail_with_host_paths_kept_host_local",
+    "raw_review_audit_messages_and_text_kept_host_local",
+    "independent_source_first_audio_keys_absent",
+    "retained_family_29_recovery_replay_unqualified_due_to_historical_policy_code_mismatch",
+    "per_crop_worker_wall_clock_cost_unavailable"
+  ],
+  "private_archive_required": false
+}

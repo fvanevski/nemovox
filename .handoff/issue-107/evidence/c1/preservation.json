@@ -1,0 +1,70 @@
+{
+  "schema": "nemovox-c1-preservation/v1",
+  "status": "PASS",
+  "consumed_files_summary": {
+    "helper_consumed_files": 78,
+    "helper_changed_or_missing": 0,
+    "helper_changed_during_read": 0,
+    "post_run_reverified_consumed_files": 78,
+    "post_run_changed_or_missing": 0
+  },
+  "key_artifacts_pre_post_verified": {
+    "primary_audit_archive": {
+      "bytes": 846304,
+      "sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+      "unchanged": true
+    },
+    "b4_private_observations": {
+      "bytes": 3283321,
+      "sha256": "25cb0c3fa8e5ae552eead47b2271239f71a37bc005f63c277e66d7cd58895848",
+      "unchanged": true
+    },
+    "retained_family_03_native_contract": {
+      "sha256": "00911781bb8cc15151582b2e02d2b3862dc4ec4a29b729e003446898ae3c79aa",
+      "unchanged": true
+    },
+    "retained_family_03_selected_contract": {
+      "sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+      "unchanged": true
+    },
+    "retained_family_03_review_checkpoint": {
+      "sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+      "unchanged": true
+    },
+    "retained_family_03_media": {
+      "sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+      "unchanged": true
+    },
+    "retained_family_29_native_contract": {
+      "sha256": "c7b01fde23f002252396f7633ebe2c26b760f867a686de6d8406c7e6fc05b941",
+      "unchanged": true
+    },
+    "retained_family_29_selected_contract": {
+      "sha256": "ea129503da8f6363e1577ae5a7e15172a8ef207b99fa40bbe7e140367b5caf78",
+      "unchanged": true
+    },
+    "retained_family_29_media": {
+      "sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+      "unchanged": true
+    }
+  },
+  "repository_and_refs": {
+    "owner_checkout_switched_or_modified": false,
+    "owner_checkout_untracked_count_pre_and_post": 6,
+    "remote_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "remote_issue_106_sha": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "remote_issue_107_sha_before_push": "4c952f3fcff5d14185d2049871da2e85cb62bf04",
+    "helper_blob_immutable": true,
+    "instruction_blob_immutable": true
+  },
+  "zero_side_effects": {
+    "new_model_calls": 0,
+    "new_model_tokens": 0,
+    "new_asr_acquisitions": 0,
+    "new_audio_decoding": 0,
+    "service_or_gpu_transitions": 0,
+    "production_or_host_config_mutations": 0,
+    "scratch_root_mode_octal": "0o700",
+    "private_files_kept_host_local": true
+  }
+}

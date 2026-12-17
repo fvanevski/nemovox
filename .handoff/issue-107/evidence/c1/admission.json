@@ -1,0 +1,120 @@
+{
+  "schema": "nemovox-c1-admission/v1",
+  "issue_number": 107,
+  "parent_issue": 104,
+  "implementation_unit": "C1_RETAINED_SOURCE_UNCERTAINTY_ADJUDICATION",
+  "status": "PASS_SCOPED",
+  "authority": {
+    "repo_id": "fvanevski/nemovox",
+    "branch": "issue/107",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "accepted_main_tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "accepted_main_verify_run": 49854086819,
+    "staged_sha": "4c952f3fcff5d14185d2049871da2e85cb62bf04",
+    "staged_tree": "85d5d49ef3944a9d640ac647fe0b2a144ddb248c",
+    "instruction_path": ".handoff/issue-107/c1.md",
+    "instruction_blob": "64ae8b0847c0ef8ca0529922260bd2870681994b",
+    "helper_path": ".handoff/issue-107/c1_audit.py",
+    "helper_blob": "2bc6795502fc88a7a055b6637e7dd7b1e0779087",
+    "preserved_issue_106_head": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "preserved_pr": 110,
+    "remote_refs_verified": {
+      "refs/heads/issue/106": "4b8d54562e829c0f3c370187424cad663672da4a",
+      "refs/heads/issue/107": "4c952f3fcff5d14185d2049871da2e85cb62bf04",
+      "refs/heads/main": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1"
+    }
+  },
+  "runtime": {
+    "harness": "antigravity_cli",
+    "role": "build",
+    "python_version": "3.13.15",
+    "candidate_worktree_detached_head": "4c952f3fcff5d14185d2049871da2e85cb62bf04",
+    "candidate_worktree_clean_before_evidence": true
+  },
+  "t1_checks": {
+    "candidate_import_isolation": {
+      "exit_code": 0,
+      "status": "pass"
+    },
+    "helper_compile": {
+      "exit_code": 0,
+      "status": "pass"
+    },
+    "helper_self_test": {
+      "exit_code": 0,
+      "status": "pass"
+    },
+    "helper_retained_audit": {
+      "exit_code": 0,
+      "status": "pass"
+    },
+    "retained_review_audit": {
+      "exit_code": 0,
+      "status": "pass"
+    },
+    "full_suite_replay": "not_run_reused_accepted_main_verify_49854086819"
+  },
+  "authenticated_originals": {
+    "primary_audit_archive": {
+      "status": "verified_in_memory",
+      "bytes": 846304,
+      "sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+      "manifest_sha256": "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da",
+      "member_count": 39,
+      "payload_count": 38,
+      "verified_payloads": 38,
+      "unsafe_members": 0,
+      "duplicate_members": false,
+      "extracted_to_original_location": false
+    },
+    "b4_private_observations": {
+      "status": "verified",
+      "bytes": 3283321,
+      "sha256": "25cb0c3fa8e5ae552eead47b2271239f71a37bc005f63c277e66d7cd58895848"
+    },
+    "families": {
+      "retained-family-03": {
+        "job_id": "ec4e1a33843c40319d6f36a44d5826d0",
+        "media_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+        "native_contract_sha256": "00911781bb8cc15151582b2e02d2b3862dc4ec4a29b729e003446898ae3c79aa",
+        "selected_contract_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+        "review_checkpoint_sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+        "speech_activity_raw_sha256": "66866475f754ce58319551545b291d55c0368a6f554786bd095a217e709d0517",
+        "job_json_sha256": "c0318e685105086207f4cd469cb58f6f0175b8204773632f6b2fe74528d71f5e",
+        "producing_source_identity": {
+          "commit": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+          "tree": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+          "tracked_dirty": false,
+          "package_tree_match": true,
+          "package_sha256": "1ef7dec5ecf8bb27852a87ce3b9d5c0cd144b57cc4c9c6bdb8ae8bebc5b709bf",
+          "package_file_count": 67,
+          "callable_state": "matched_callable_subset",
+          "callable_count": 2,
+          "historical_loaded_memory_outside_observed_subset": "unverified",
+          "execution_provenance_schema": "nemovox-execution-provenance/v1",
+          "execution_provenance_root_id": "94aa39383236483fa3d8d6b83fdf1b4e"
+        }
+      },
+      "retained-family-29": {
+        "job_id": "41a6a738cd654e1ebd93d79181153ab0",
+        "media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+        "native_contract_sha256": "c7b01fde23f002252396f7633ebe2c26b760f867a686de6d8406c7e6fc05b941",
+        "selected_contract_sha256": "ea129503da8f6363e1577ae5a7e15172a8ef207b99fa40bbe7e140367b5caf78",
+        "speech_activity_raw_sha256": "ab41ea32b02c2021f6ac8f0a482fe3e2dc3adb9436cf5f70dfbf0a7654099328",
+        "job_json_sha256": "c1a2e0727edcad3a7a8dc70fbdd10f37884bc6fd390b09b4f5b45076ef501218",
+        "producing_source_identity": {
+          "execution_admission": "absent_pre_issue_99_job",
+          "execution_provenance": "absent_pre_issue_99_job",
+          "recovery_replay_status": "unqualified",
+          "recovery_replay_reason": "historical_policy_code_mismatch",
+          "historical_loaded_memory": "unverified"
+        }
+      }
+    }
+  },
+  "independent_source_first_assessment": {
+    "status": "UNQUALIFIED",
+    "capable_independent_listening_admitted": false,
+    "existing_independent_keys_for_mapped_windows": "absent"
+  }
+}
