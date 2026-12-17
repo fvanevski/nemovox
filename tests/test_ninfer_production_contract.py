@@ -313,6 +313,7 @@ def test_error_settlement_failure_preserves_pending(tmp_path,monkeypatch):
 
 @pytest.mark.parametrize("mode,posts_expected,success", [
     ("recover",2,True), ("disabled",1,False), ("repeat_error",2,False),
+    ("corrective_no_redispatch",1,False),
     ("unknown_retry",2,False), ("release_failure",1,False), ("same_session",1,False),
     ("prior_completion",2,False), ("changed_request",1,False)])
 def test_managed_verified_error_recovery_uses_fresh_owned_scope_and_durable_budget(
@@ -388,7 +389,8 @@ def test_managed_verified_error_recovery_uses_fresh_owned_scope_and_durable_budg
     def execute():
         with managed_text_client(manager,resource,recover_verified_errors=mode!="disabled") as client:
             client.bind_native_attempt_journal(checkpoint)
-            reply=client.complete(messages=messages,max_tokens=8192,thinking_budget=1024,
+            complete=client.complete_without_recovery if mode=="corrective_no_redispatch" else client.complete
+            reply=complete(messages=messages,max_tokens=8192,thinking_budget=1024,
                 reasoning_effort="xhigh",response_format=FORMAT,
                 retry_max_tokens=16384 if mode=="prior_completion" else None)
             assert len(client.verified_errors)==1
@@ -405,7 +407,7 @@ def test_managed_verified_error_recovery_uses_fresh_owned_scope_and_durable_budg
     else:
         with pytest.raises(ResourceLifecycleError):execute()
     assert len(posts)==posts_expected
-    assert bool(journal.recovery.exists())==(mode not in ("disabled","prior_completion"))
+    assert bool(journal.recovery.exists())==(mode not in ("disabled","prior_completion","corrective_no_redispatch"))
     assert journal.pending.exists()==(mode=="unknown_retry")
     assert len(list(tmp_path.glob(".*.ninfer-error-*.json")))==(2 if mode=="repeat_error" else 1)
     if mode=="prior_completion":

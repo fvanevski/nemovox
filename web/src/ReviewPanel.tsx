@@ -103,6 +103,12 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
             {(["original","proposal"] as const).map(k => <p key={k}>{k}: {item.allocation_adequacy![k].status} · {item.allocation_adequacy![k].basis}</p>)}
           </div>}
           {item.physical_assessment && <p className="text-xs muted">Isolated protected physical gain: {item.physical_assessment.protected_gain ? "yes" : "not established"} · final selection shown above.</p>}
+          {item.corrective_realization && <details className="text-xs muted space-y-1">
+            <summary>Corrective assessment: {item.corrective_realization.status.replaceAll("_"," ")}</summary>
+            <p>Candidate: {item.corrective_realization.selected_kind} · {item.corrective_realization.continuity_fallback ? "Unresolved continuity fallback; not positive adequacy" : "Recorded assessment; final selection shown above"}</p>
+            <p className="break-all">Incumbent: {item.corrective_realization.incumbent_sha256}</p>
+            {Object.entries(item.corrective_realization.attempt_refs).map(([stage,ref])=><p key={stage} className="break-all">{stage}: {ref}</p>)}
+          </details>}
           {item.findings.map((f,j) => <p key={j} className="text-xs">{f.dimension}{f.materiality ? " (" + f.materiality + ")" : ""}: {f.criterion} · {f.original} → {f.proposal} · {f.source_basis}</p>)}
           {item.reason && <p className="text-xs muted">Recorded comparator explanation: {item.reason}</p>}
           {item.request_sha256 && <p className="text-xs break-all muted">Request receipt: {item.request_sha256}</p>}

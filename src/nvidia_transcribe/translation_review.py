@@ -1373,6 +1373,7 @@ def review_translated_utterances(
     corrective_receipts=[]
     corrective_used=0
     corrective_calls=0
+    corrective_incomplete=[]
     source_entries = {_uid(u, i): _entry(u, i) for i, u in enumerate(out)}
     reference_ids = frozenset(source_entries)
     signature = {
@@ -2194,6 +2195,16 @@ def review_translated_utterances(
                             used=corrective_used,executed=executed)
                         corrective_used+=admitted
                         corrective_receipts.extend(receipts)
+                    except Exception as exc:
+                        inventory=corrective.execution_inventory(state)
+                        corrective_incomplete.append({"batch_sha256":state["context_sha256"],
+                                                      "owners":inventory})
+                        corrective_used+=sum(item["admitted"] is True for item in inventory)
+                        if isinstance(exc,ResourceLifecycleError):
+                            raise
+                        # Integrity failure may occur after a settled earlier
+                        # owner; never continue with an uncharged reservation.
+                        raise ResourceLifecycleError("corrective_state_invalid",str(exc)) from exc
                     finally:
                         for stage, reply in executed:
                             attempts=reply.get("_client_request_diagnostics",{}).get("completion_attempts",[])
@@ -2572,7 +2583,8 @@ def review_translated_utterances(
         **({"corrective_realization":{"policy":corrective.POLICY,
                 "owner_limit":base_semantic.corrective_realization_limit,
                 "admitted_owners":corrective_used,"receipts":corrective_receipts,
-                "calls_this_invocation":corrective_calls}}
+                "calls_this_invocation":corrective_calls,
+                **({"incomplete_batches":corrective_incomplete} if corrective_incomplete else {})}}
            if base_semantic.corrective_realization_limit else {}),
         **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning or qualify_pressure or auto_pressure else {}),
         **({"physical_context_sha256":physical_context_sha256,

@@ -161,6 +161,8 @@ def replay_comparisons(contract, checkpoint):
                 or request["stage"] not in ("comparison", "comparison_recovery", "corrective_assessment")
                 or request.get("transport_error")):
             raise ValueError("Invalid referenced comparison request")
+        if request["stage"]=="corrective_assessment" and batch_key not in effective_records:
+            raise ValueError("Unbound final corrective assessment")
         payload = json.loads(request["messages"][-1]["content"])
         if ("practical_context" in payload) != (semantic.get("comparison_context")=="practical" or auto_context):
             raise ValueError("Unexpected or missing practical context exposure")
@@ -275,7 +277,7 @@ def replay_comparisons(contract, checkpoint):
                 "selection_authority":decision["selection_authority"],
                 "physical_assessment":decision["physical_assessment"]}
                if "allocation_adequacy" in decision else {}),
-            **({"corrective_realization":deepcopy_receipt} if (deepcopy_receipt:=
+            **({"corrective_realization":corrective_receipt} if (corrective_receipt:=
                 effective_records.get(batch_key,record["entries"])[members[0]].get("corrective_realization")) else {}),
             **({"preference":{k:v for k,v in decision.items() if k not in ("utterance_id","findings","reason")}}
                if decision.get("selection_policy")=="preferred" else {}),

@@ -25,7 +25,10 @@ ADMISSION_GUIDANCE = (
     "defect. Assess both exact allocations; supported means positively adequate, "
     "deficient means actual material error or loss, uncertain means unresolved. "
     "Do not assert supported complete meaning while reporting a consequential "
-    "meaning deficiency in the same allocation. Give distinct concrete "
+    "meaning deficiency in the same allocation. Faithfully preserving a genuinely "
+    "unresolved source distinction can be positively adequate; uncertainty about "
+    "source is not automatically uncertainty about the adequacy of the English. "
+    "Give distinct concrete "
     "source-based findings for material defects. The application may preserve "
     "an incumbent for continuity without declaring it adequate."
 )
@@ -47,8 +50,10 @@ REPAIR_GUIDANCE = (
     "assessment identifies possible supported material defects; it is fallible "
     "and must be checked against source. Preserve material meaning already "
     "supported in either actual alternative, not their incompatible mistakes. "
-    "Resolve the identified proposition or relationship without adding unsupported "
-    "identity, chronology, scope or facts. Distinguish a contextual written "
+    "Resolve the identified supported proposition or relationship without adding "
+    "unsupported identity, chronology, scope or facts. Preserve separate unresolved "
+    "distinctions in natural neutral English; do not try to settle them by invention. "
+    "Distinguish a contextual written "
     "referent from a spoken word; do not create new caption associations. "
     "Respect source order and complete connected ownership; never shift text "
     "between independent owners. Return one nonempty English string per "
@@ -130,13 +135,17 @@ def disposition(decision, role):
     findings=[f for f in decision["findings"] if f.get("materiality","consequential")!="minor"]
     meaning=[f[role] for f in findings if f["dimension"]=="meaning"]
     # Conflicting claims cannot establish definite adequacy or a safe target.
-    if (adequacy not in ("supported","deficient","uncertain") or adequacy=="uncertain"
-            or any(f[role]=="uncertain" for f in findings)
+    if (adequacy not in ("supported","deficient","uncertain")
             or adequacy=="supported" and "deficient" in meaning
             or adequacy=="deficient" and "deficient" not in meaning):
         return "uncertain"
-    if adequacy=="deficient" or any(f[role]=="deficient" for f in findings):
+    # A separate uncertainty cannot erase a definite material defect. It
+    # still prevents positive admission unless the actual rendering is
+    # positively assessed as faithfully representing that uncertainty.
+    if any(f[role]=="deficient" for f in findings):
         return "deficient"
+    if adequacy!="supported" or any(f[role]=="uncertain" for f in findings):
+        return "uncertain"
     return "supported"
 
 
@@ -214,9 +223,16 @@ def plans(record, targets):
                             entries[members[0]].get("supplement_request_sha256") or record["proposal_request_sha256"])
         states={role:disposition(decision,role) for role in ("original","proposal")}
         incumbent=proposal if decision["choice"]=="proposal" else primary
-        # A supported incumbent is not a repair opportunity. Retain explicit
-        # uncertainty on an incumbent with a known material source deficit.
-        if states[decision["choice"]]=="supported" or not _meaning_defect(decision,"original"):
+        # A supported incumbent does not warrant generation. But a material
+        # supplemental replacement of an actual earlier candidate has not
+        # assessed that earlier candidate at all (even when the incumbent
+        # beats primary). A bounded direct comparison can establish whether
+        # its meaning was legitimately superseded.
+        incumbent_adequate=states[decision["choice"]]=="supported"
+        supplemental_changed=decision["choice"]=="proposal" and all(
+            entries[uid].get("supplement_request_sha256") for uid in members)
+        if (not _meaning_defect(decision,"original")
+                or incumbent_adequate and not supplemental_changed):
             continue
         if initial is None:
             initial=_initial_entries(record,targets)
@@ -243,12 +259,24 @@ def plans(record, targets):
                            record["proposal_request_sha256"]) if supplemental is not None else None
         if earlier and earlier["allocation"] in (primary["allocation"],proposal["allocation"]):
             earlier=None
-        repairable=states=={"original":"deficient","proposal":"deficient"}
-        earlier_allowed=earlier is not None and states[decision["choice"]]=="deficient"
+        # A definite supported gain plus a separate newly uncertain material
+        # claim can justify a neutral repair of the known defect, not an
+        # attempt to resolve the ambiguity itself. Pure ambiguity never does.
+        competing_uncertainty=(states["original"]=="deficient" and states["proposal"]=="uncertain"
+            and _meaning_gain(decision) and any(f["dimension"]=="meaning"
+                and f.get("materiality")=="consequential" and f["proposal"]=="uncertain"
+                and f["original"]!="uncertain" for f in decision["findings"]))
+        repairable=not incumbent_adequate and (
+            states=={"original":"deficient","proposal":"deficient"} or competing_uncertainty)
+        earlier_allowed=earlier is not None and (
+            states[decision["choice"]]=="deficient" or supplemental_changed)
+        if incumbent_adequate and not earlier_allowed:
+            continue
         result.append({"policy":POLICY,"owner":owner,"members":members,"base_ref":ref,
                        "primary":primary,"proposal":proposal,"incumbent":incumbent,
                        "earlier":earlier if earlier_allowed else None,
-                       "base_decision":decision,"dispositions":states,"repairable":repairable})
+                       "base_decision":decision,"dispositions":states,"repairable":repairable,
+                       "incumbent_adequate":incumbent_adequate})
     return result
 
 
@@ -291,12 +319,21 @@ def _owner_payload(record, plan, candidate=None):
     for field in ("caption_alternatives","caption_interpretations"):
         if field in payload:
             payload[field]=[x for x in payload[field] if x["id"] in members]
+    from nvidia_transcribe.recording_context import term_applies
+    terms=[]
+    owned_rows=[r for b in blocks if "key" in b for r in b["constituents"]]
+    for item in payload.get("candidate_discourse_terms",[]):
+        if item["id"] in members:
+            if candidate is None:
+                terms.append(item)
+        else:
+            relevant=[term for term in item["terms"] if any(term_applies(term,t) for t in owned_rows)]
+            if relevant:
+                terms.append({**item,"terms":relevant,"context_only":True})
+    payload["candidate_discourse_terms"]=terms
     if candidate is not None:
-        # Previous citations and discourse nominations belong to the previous
-        # actual proposal, not to the new alternate. Available evidence stays.
+        # Previous citations belong to the actual previous proposal.
         payload["caption_interpretations"]=[]
-        payload["candidate_discourse_terms"]=[x for x in payload.get("candidate_discourse_terms",[])
-                                             if x["id"] not in members and x.get("context_only") is True]
     if "batch_literal_contexts" in payload:
         groups=[g for g in payload.pop("batch_literal_contexts") if set(g["target_ids"])<=set(members)]
         if groups:
@@ -343,11 +380,13 @@ def _support_map(payload):
             add(item["id"],item["source"],"native_source")
     for item in (payload.get("narrative_context") or {}).get("source_anchors",[]):
         add(item.get("id"),item.get("source"),"native_source")
-    for ob in payload.get("supplementary_observations",[]):
-        if ob.get("status")=="observed" and ob.get("kind")=="visual":
-            for cap in ob.get("visible_text",[]):
-                if cap.get("source_language_match") is True:
-                    add(cap.get("caption_id"),cap.get("literal_text"),"observed_writing_not_speech")
+    # Cite only previously admitted direct caption alternatives or the
+    # authenticated read-only literal projection. Raw visible text can
+    # include contradicted frames, unrelated labels or misassociated words.
+    for item in payload.get("caption_alternatives",[]):
+        if item.get("id") in owned:
+            for cap in item["alternatives"]:
+                add(cap.get("caption_id"),cap.get("literal_text"),"observed_writing_not_speech")
     observations=list(payload.get("prior_literal_observations",[]))
     for group in payload.get("batch_literal_contexts",[]):
         observations.extend(group["observations"])
@@ -481,9 +520,15 @@ def _call(client,progress,record,attempts,name,messages,schema,executed,visited)
     except Exception as exc:
         raise ResourceLifecycleError("corrective_unresolved_attempt",type(exc).__name__) from exc
     executed.append((stage,response))
-    ref=progress.request(record,stage,messages,schema,response)
-    attempts[name]={"status":"received","binding":binding,"request_sha256":ref}
-    progress.save()
+    try:
+        ref=progress.request(record,stage,messages,schema,response)
+        attempts[name]={"status":"received","binding":binding,"request_sha256":ref}
+        progress.save()
+    except Exception as exc:
+        # A settled native response without a durable application receipt
+        # is not a new opportunity. Block the entire remaining job.
+        attempts[name]={"status":"reserved","binding":binding}
+        raise ResourceLifecycleError("corrective_receipt_unverified",type(exc).__name__) from exc
     return response,ref
 
 
@@ -516,11 +561,14 @@ def _trial(client,progress,record,plan,attempts,name,candidate,executed,visited)
 
 def _resolve(client,progress,record,plan,attempts,admitted,executed):
     visited=set()
-    result={"status":"unresolved_preserved_incumbent","selected":plan["incumbent"],
+    result={"status":"incumbent_retained_adequate" if plan["incumbent_adequate"]
+                     else "unresolved_preserved_incumbent","selected":plan["incumbent"],
             "assessment_ref":None,"assessment":None,"earlier_assessment":None,"generation":None,
             "repair_assessment":None}
     if not admitted:
-        result["status"]="budget_exhausted" if plan["earlier"] or plan["repairable"] else "uncertainty_or_no_safe_repair"
+        result["status"]=("earlier_assessment_budget_exhausted" if plan["incumbent_adequate"]
+                          else "budget_exhausted" if plan["earlier"] or plan["repairable"]
+                          else "uncertainty_or_no_safe_repair")
     else:
         safe_repair=plan["repairable"]
         if plan["earlier"]:
@@ -631,13 +679,23 @@ def run_batch(client,progress,record,targets,*,limit,used,executed):
                  "incumbent_sha256":plan["incumbent"]["sha256"],
                  "selected_candidate_sha256":result["selected"]["sha256"],
                  "selected_kind":result["selected"]["kind"],
-                 "continuity_fallback":result["assessment"] is None,
+                 "continuity_fallback":result["assessment"] is None and not plan["incumbent_adequate"],
                  "admitted_owner":admit,"attempt_refs":{k:v["request_sha256"] for k,v in slot["attempts"].items()},
                  "result_sha256":digest(result)}
         receipts.append(receipt)
         _effective(entries,targets,plan,result,receipt)
     _require(set(ledger)=={p["owner"] for p in opportunities},"Unexpected corrective owner ledger")
     return entries,receipts,admitted_count
+
+
+def execution_inventory(record):
+    """Screened application terminal inventory, even when a later owner fails."""
+    return [{"owner":owner,"admitted":slot.get("admitted"),"ordinal":slot.get("ordinal"),
+             "plan_sha256":digest(slot["plan"]),
+             "attempts":deepcopy(slot["attempts"]),
+             "result_status":slot.get("result",{}).get("status"),
+             "result_sha256":digest(slot["result"]) if "result" in slot else None}
+            for owner,slot in record.get("corrective_realization",{}).items()]
 
 
 def replay_records(rows,report,wrapped_records):
@@ -654,6 +712,7 @@ def replay_records(rows,report,wrapped_records):
     _require(type(limit) is int and 1<=limit<=MAX_OWNERS and isinstance(summary,dict)
              and summary.get("policy")==POLICY and summary.get("owner_limit")==limit,
              "Invalid final corrective summary")
+    _require(not summary.get("incomplete_batches"),"Incomplete corrective execution; no final replay")
     by_id={_entry(row,i)["utterance_id"]:(i,row) for i,row in enumerate(rows)}
     active=[]
     for key,record in records.items():

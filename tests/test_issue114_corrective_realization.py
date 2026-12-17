@@ -251,3 +251,115 @@ def test_connected_allocation_is_atomic(tmp_path):
     assert out[0]["translation_unit"]==out[1]["translation_unit"]
     assert out[0]["translation_review_corrective_realization"]==out[1]["translation_review_corrective_realization"]
     replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))
+
+
+def test_supported_supplemental_incumbent_does_not_discard_earlier_candidate(tmp_path):
+    rows=fixture_rows(1)
+    uid=rows[0]["id"]
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            return {"corrected_text":"Later candidate."}
+        return {"corrected_text":"Earlier candidate.","evidence_request":evidence_request(uid)}
+    class Earlier(CorrectiveModel):
+        def complete(self,*,messages,**kwargs):
+            p=json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages,**kwargs)
+            self.calls.append(p)
+            return reply({"decisions":{b["key"]:positive() for b in owned_blocks(p)}})
+    model=Earlier(propose)
+    out,report=run(rows,model,cfg=cfg(),evidence_provider=Provider(),checkpoint_path=tmp_path/"review.json")
+    assert report["status"]=="completed" and model.generations==0
+    assert out[0]["translated_text"]=="Earlier candidate."
+    receipt=out[0]["translation_review_corrective_realization"]
+    assert receipt["status"]=="earlier_admitted" and set(receipt["attempt_refs"])=={"earlier","earlier_incumbent"}
+
+
+def test_separate_uncertain_specificity_does_not_erase_known_repair(tmp_path):
+    class Competing(CorrectiveModel):
+        def complete(self,*,messages,**kwargs):
+            p=json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages,**kwargs)
+            self.calls.append(p)
+            value=positive()
+            value["allocation_adequacy"]["proposal"]["status"]="uncertain"
+            value["findings"].append({"dimension":"meaning","criterion":"Specific participant",
+                "source_basis":"Source does not determine the extra specificity.",
+                "materiality":"consequential","original":"supported","proposal":"uncertain"})
+            return reply({"decisions":{b["key"]:value for b in owned_blocks(p)}})
+    model=Competing()
+    out,report=run(fixture_rows(1),model,cfg=cfg(),checkpoint_path=tmp_path/"review.json")
+    assert report["status"]=="completed" and model.generations==1
+    assert out[0]["translation_review_corrective_realization"]["status"]=="repair_admitted"
+
+
+def test_only_ambiguity_never_authorizes_repair(tmp_path):
+    class Ambiguous(CorrectiveModel):
+        def complete(self,*,messages,**kwargs):
+            p=json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages,**kwargs)
+            self.calls.append(p)
+            value=positive(original="uncertain")
+            value["findings"][0]["proposal"]="uncertain"
+            value["allocation_adequacy"]["proposal"]["status"]="uncertain"
+            return reply({"decisions":{b["key"]:value for b in owned_blocks(p)}})
+    model=Ambiguous()
+    _,report=run(fixture_rows(1),model,cfg=cfg(),checkpoint_path=tmp_path/"review.json")
+    assert report["status"]=="completed" and model.generations==0 and len(model.calls)==2
+
+
+def test_unadmitted_raw_visual_literal_is_not_eligible_repair_support():
+    payload={"ordered_passage":[{"key":"d01","constituents":[{"utterance_id":"a","source_text":"原文"}]}],
+             "allocation_keys":{"r01":"a"},"supplementary_observations":[{
+                 "status":"observed","kind":"visual","visible_text":[{
+                     "caption_id":"raw","source_language_match":True,"literal_text":"未经准入"}]}]}
+    response=reply({"result":{"status":"candidate","allocation":{"r01":"English."},
+        "support":[{"id":"a","quote":"原文"},{"id":"raw","quote":"未经准入"}]}})
+    with pytest.raises(ValueError,match="Unbound repair support"):
+        cr._parse_repair(response,payload)
+    payload["caption_alternatives"]=[{"id":"a","alternatives":[{"caption_id":"raw","literal_text":"未经准入"}]}]
+    assert cr._parse_repair(response,payload)[0]==["English."]
+
+
+def test_post_response_checkpoint_failure_stops_remaining_batches(tmp_path,monkeypatch):
+    from nvidia_transcribe.review_execution import ReviewProgress
+    original=ReviewProgress.save
+    failed=False
+    def save(self):
+        nonlocal failed
+        if not failed and any(slot.get("status")=="received"
+                for record in self.records.values()
+                for owner in record.get("corrective_realization",{}).values()
+                for slot in owner["attempts"].values()):
+            failed=True
+            raise OSError("Fixture: disk write failed after physical response")
+        return original(self)
+    monkeypatch.setattr(ReviewProgress,"save",save)
+    model=CorrectiveModel()
+    cp=tmp_path/"review.json"
+    _,report=run(fixture_rows(),model,cfg=cfg(batch_size=1),checkpoint_path=cp)
+    assert failed and report["status"]=="completed_with_errors" and model.generations==1
+    assert report["resource_blocked_reason"]=="corrective_receipt_unverified"
+    assert report["corrective_realization"]["incomplete_batches"]
+    with pytest.raises(ResourceLifecycleError,match="corrective_unresolved_attempt"):
+        run(fixture_rows(),CorrectiveModel(),cfg=cfg(batch_size=1),checkpoint_path=cp,resume=False)
+
+
+def test_studio_config_and_actual_dual_delivery(tmp_path):
+    from nvidia_transcribe.studio_api import Options
+    from nvidia_transcribe.subtitles import render_subtitles,SubtitleConfig
+    from pathlib import Path
+    opt=Options(source_language="zh",semantic_processing={"corrective_realization_limit":2})
+    assert opt.semantic_processing["corrective_realization_limit"]==2
+    rows=fixture_rows(1)
+    cp=tmp_path/"review.json"
+    out,report=run(rows,CorrectiveModel(),cfg=cfg(),checkpoint_path=cp)
+    contract={"utterances":out,"translation_review":report,"source_language":"zh","target_language":"en"}
+    result=render_subtitles(contract,output_dir=tmp_path/"render",episode_stem="fixture",
+                            config=SubtitleConfig(ass_layout="standard"))
+    assert set(result["outputs"])=={"srt","ass"}
+    for path in result["outputs"].values():
+        assert "Faithful complete 0" in Path(path).read_text()
+        assert "Original incomplete." not in Path(path).read_text()
