@@ -105,6 +105,7 @@ class SemanticProcessingConfig:
     continuity_smoothing: bool = False
     advisory_gap_nomination: bool | None = None  # automatic report-only admission
     primary_pressure_conditioning: bool = False
+    corrective_realization_limit: int = 0
 
     def __post_init__(self):
         _require(type(self.version) is int and self.version == SCHEMA_VERSION,
@@ -134,6 +135,12 @@ class SemanticProcessingConfig:
             _require(value is None or isinstance(value, StageInference),
                      f"{name} requires validated stage controls")
         _require(type(self.primary_pressure_conditioning) is bool, "primary_pressure_conditioning must be boolean")
+        _integer(self.corrective_realization_limit, 0, 8, "corrective_realization_limit")
+        if self.corrective_realization_limit:
+            _require(not self.staged_selection and not self.continuity_smoothing
+                     and self.uncertainty_policy == "advisory"
+                     and self.context_mode != "english",
+                     "Corrective realization requires ordinary native source-grounded selection")
         _require(self.advisory_gap_nomination is None or type(self.advisory_gap_nomination) is bool,
                  "advisory_gap_nomination must be boolean or null")
         if self.primary_pressure_conditioning:
@@ -202,6 +209,8 @@ class SemanticProcessingConfig:
             del data["advisory_gap_nomination"]
         if not self.primary_pressure_conditioning:
             del data["primary_pressure_conditioning"]
+        if not self.corrective_realization_limit:
+            del data["corrective_realization_limit"]
         return data
 
     @property
@@ -222,6 +231,8 @@ class SemanticProcessingConfig:
         if native is not None:
             _require(native, "Semantic controls require native source occurrence ownership")
         mode = self.context_mode or context_mode
+        if self.corrective_realization_limit:
+            _require(mode != "english", "Corrective realization requires bilingual source context")
         if (self.interpretation == "source" or self.proposal_source_projection == "source_only"
                 or self.narrative_context != "off" or self.comparison_context in ("source", "practical")):
             _require(mode != "english", "Source-only processing requires bilingual recording context")

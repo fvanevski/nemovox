@@ -305,29 +305,45 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
     if not isinstance(parsed,dict) or set(parsed)!={"decisions"}:
         raise ValueError("invalid_keyed_comparison_envelope")
     values=parsed["decisions"]
-    if not isinstance(values,dict) or set(values)!=set(aliases):
+    # The opt-in admission route can retain independently valid terminal
+    # owners. Duplicate JSON keys still invalidate the envelope; foreign
+    # keys never acquire ownership. Ordinary historical behavior is unchanged.
+    from nvidia_transcribe.corrective_realization import POLICY
+    partial=bool(payload is not None and payload.get("candidate_admission_policy")==POLICY
+                 and schema is not None and typed_adequacy_schema(schema))
+    if not isinstance(values,dict) or (not partial and set(values)!=set(aliases)):
         raise ValueError("invalid_keyed_comparison_ids")
-    result={}
-    for alias,item in values.items():
-        uid=aliases[alias]
-        if schema is not None and explicit_findings_schema(schema):
-            if payload is None:
-                raise ValueError("Explicit findings require exact comparison payload")
-            actual, _, _ = comparison_ownership(payload, schema)
-            if actual != aliases:
-                raise ValueError("Comparison response owner mismatch")
+    explicit=schema is not None and explicit_findings_schema(schema)
+    if explicit:
+        if payload is None:
+            raise ValueError("Explicit findings require exact comparison payload")
+        actual, _, _ = comparison_ownership(payload, schema)
+        if actual != aliases:
+            raise ValueError("Comparison response owner mismatch")
+    def decode(alias,item):
+        if explicit:
             if not isinstance(item,dict) or not isinstance(item.get("findings"),list) or any(
                     not isinstance(f,dict) or "materiality" not in f for f in item["findings"]):
                 raise ValueError("missing_explicit_finding_materiality")
             block = next(b for b in payload["ordered_passage"] if b.get("key")==alias)
             if typed_adequacy_schema(schema):
                 from nvidia_transcribe.physical_authority import reduce_assessment
-                result[uid]={"utterance_id":uid,**reduce_assessment(item,block.get("physical_contrast"))}
-                continue
-            # Read-only interpretation of the historical v6 observation.
+                return reduce_assessment(item,block.get("physical_contrast"))
             from nvidia_transcribe.allocation_physics import apply_measured_finding
             item = apply_measured_finding(item, block.get("physical_contrast"))
-        result[uid]={"utterance_id":uid,**evaluate_findings(item)}
+        return evaluate_findings(item)
+    result={}
+    for alias in aliases:
+        if alias not in values:
+            continue
+        try:
+            decision=decode(alias,values[alias])
+        except (ValueError,TypeError,KeyError,IndexError):
+            if not partial:
+                raise
+            continue
+        uid=aliases[alias]
+        result[uid]={"utterance_id":uid,**decision}
     return result
 
 
@@ -429,14 +445,14 @@ def validate_physical_binding(payload, expected, *, schema=None, require_typed=F
             raise ValueError("Current physical authority requires typed adequacy")
 
 
-def strengthen_comparison(messages, schema, *, measurements=None, binding_authority=False):
+def strengthen_comparison(messages, schema, *, measurements=None, binding_authority=False, candidate_admission=False):
     """Canonical representation change, shared by ordinary review and matched trials."""
     alternate=deepcopy(messages)
     data=json.loads(alternate[-1]["content"])
     aliases, _, _ = comparison_ownership(data,schema)
     if preferred_schema(schema) or explicit_findings_schema(schema):
         raise ValueError("Expected ordinary pre-strengthening comparison")
-    typed=bool(measurements) and binding_authority
+    typed=(bool(measurements) and binding_authority) or candidate_admission
     _, current=keyed_schema(list(aliases.values()),explicit_materiality=True,typed_adequacy=typed)
     for block in data["ordered_passage"]:
         if block.get("atomic") is True:
@@ -449,6 +465,12 @@ def strengthen_comparison(messages, schema, *, measurements=None, binding_author
     alternate[0]["content"]=system.replace(FINDINGS_BINDING,CURRENT_FINDINGS_BINDING,1)+ALLOCATION_GUIDANCE
     if any("physical_contrast" in b for b in data["ordered_passage"]):
         alternate[0]["content"]+=TYPED_PHYSICAL_GUIDANCE if typed else MEASURED_GUIDANCE
+    if candidate_admission:
+        from nvidia_transcribe.corrective_realization import POLICY, ADMISSION_GUIDANCE
+        data["candidate_admission_policy"]=POLICY
+        if not any("physical_contrast" in b for b in data["ordered_passage"]):
+            alternate[0]["content"]+=TYPED_PHYSICAL_GUIDANCE
+        alternate[0]["content"]+=ADMISSION_GUIDANCE
     alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
     comparison_ownership(data,current)
     return alternate, current
@@ -531,8 +553,10 @@ def comparison_ownership(payload, schema):
 
 
 def comparison_messages(messages, ids, *, recovery=False, preferred=False, accessibility=False,
-                        measurements=None):
+                        measurements=None, candidate_admission=False):
     """Bind each decision directly to ordered exact alternatives and context."""
+    if candidate_admission and preferred:
+        raise ValueError("Corrective admission requires ordinary comparison")
     if measurements and (preferred or not accessibility):
         raise ValueError("Invalid measured comparison scope")
     alternate=[dict(x) for x in messages]
@@ -675,5 +699,6 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
         + allocation_contrast.comparison_guidance(data, accessibility=accessibility)
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
-    alternate,schema=strengthen_comparison(alternate,schema,measurements=measurements,binding_authority=True)
+    alternate,schema=strengthen_comparison(alternate,schema,measurements=measurements,binding_authority=True,
+                                           candidate_admission=candidate_admission)
     return alternate,aliases,schema

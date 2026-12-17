@@ -26,7 +26,7 @@ def ordinary(config, rows):
     """Advanced semantic policies take precedence; report-only override is independent."""
     return (config.profile != "off" and config.target_language == "en"
             and config.context_mode == "bilingual" and config.wire_protocol == "ninfer_messages"
-            and replace(config.semantic_processing, advisory_gap_nomination=None)
+            and replace(config.semantic_processing, advisory_gap_nomination=None, corrective_realization_limit=0)
                 == SemanticProcessingConfig()
             and bool(rows) and all(connected_units.native(row) for row in rows))
 

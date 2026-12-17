@@ -121,3 +121,5 @@ changed-context offline rerender preserves selected English but is not a
 new physical qualification. See [the integration ledger](../docs/ISSUE_97_INTEGRATION.md).
 
 Terminal jobs expose a read-only, privacy-screened execution attribution projection at `GET /api/jobs/{job_id}/provenance`. See [job-bound execution provenance](../docs/gui/EXECUTION_PROVENANCE.md).
+
+Optional candidate-admission/corrective-realization control: the existing advanced semantic-processing JSON accepts `"corrective_realization_limit": 0..8` (default 0). It limits complete native owners enrolled in a single bounded repair opportunity; it does not enable new source acquisition or alter default operation. See [semantic controls](../docs/model-resources/SEMANTIC_CONTROLS.md) for applicability, budgets, provenance and qualification limitations.

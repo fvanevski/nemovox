@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context, review_literal_context
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context, review_literal_context, corrective_realization
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
@@ -69,6 +69,7 @@ def replay_comparisons(contract, checkpoint):
     records = checkpoint["records"]
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")
+    effective_records=corrective_realization.replay_records(rows,report,records)
     bound = defaultdict(list)
     checked_automatic = set()
     checked_literals = set()
@@ -125,7 +126,8 @@ def replay_comparisons(contract, checkpoint):
                     expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in supplemental["target_utterances"] if r["utterance_id"] in budgets}
                     if supplemental.get("physical_display_budget")!=(expected or None):
                         raise ValueError("Final supplementary physical budget mismatch")
-            ref = item.get("comparison_request_sha256")
+            effective=effective_records.get(batch_key,record["entries"])[uid]
+            ref = effective.get("comparison_request_sha256")
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
                 bound[uid].append((batch_key, record, ref))
     if gap_bound != set(gap_receipts):
@@ -156,7 +158,7 @@ def replay_comparisons(contract, checkpoint):
             checked_practical.add(batch_key)
         request = record["requests"].get(ref)
         if (not isinstance(request, dict)
-                or request["stage"] not in ("comparison", "comparison_recovery")
+                or request["stage"] not in ("comparison", "comparison_recovery", "corrective_assessment")
                 or request.get("transport_error")):
             raise ValueError("Invalid referenced comparison request")
         payload = json.loads(request["messages"][-1]["content"])
@@ -203,7 +205,7 @@ def replay_comparisons(contract, checkpoint):
                 raise ValueError("Comparison speaker/timing binding mismatch")
             if mid not in members:
                 continue
-            item = record["entries"].get(mid)
+            item = effective_records.get(batch_key,record["entries"]).get(mid)
             if not isinstance(item, dict) or stored["proposed_translation"] != item.get("corrected_text"):
                 raise ValueError("Comparison proposal binding mismatch")
             original = actual["machine_translated_text"]
@@ -273,6 +275,8 @@ def replay_comparisons(contract, checkpoint):
                 "selection_authority":decision["selection_authority"],
                 "physical_assessment":decision["physical_assessment"]}
                if "allocation_adequacy" in decision else {}),
+            **({"corrective_realization":deepcopy_receipt} if (deepcopy_receipt:=
+                effective_records.get(batch_key,record["entries"])[members[0]].get("corrective_realization")) else {}),
             **({"preference":{k:v for k,v in decision.items() if k not in ("utterance_id","findings","reason")}}
                if decision.get("selection_policy")=="preferred" else {}),
             **({"context_exposure":payload["practical_context"],

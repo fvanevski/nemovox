@@ -1,0 +1,253 @@
+"""Exact production corrective-realization regressions, no native model spend."""
+from copy import deepcopy
+import json
+
+import pytest
+
+from nvidia_transcribe import corrective_realization as cr, connected_units
+from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.review_projection import replay_comparisons
+from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
+from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+from test_recording_review import row, config, Model, Provider, run, reply, evidence_request, owned_blocks
+
+
+def cfg(limit=2,**kwargs):
+    return config(semantic_processing=SemanticProcessingConfig(corrective_realization_limit=limit),**kwargs)
+
+
+def assessment(*, original="deficient", proposal="deficient", readability=True):
+    findings=[{"dimension":"meaning","criterion":"Affiliation relation","source_basis":"Actual source role relation",
+               "materiality":"consequential","original":original,"proposal":"supported"}]
+    if readability:
+        findings.append({"dimension":"readability","criterion":"Complete joined clause",
+                         "source_basis":"Actual complete English syntax","materiality":"consequential",
+                         "original":"supported","proposal":"deficient"})
+    # The defective proposal may preserve the meaning but lose readability.
+    return {"findings":findings,"reason":"Compare actual relation and complete syntax.",
+            "allocation_adequacy":{"original":{"status":original,"basis":"Actual source relation"},
+                                   "proposal":{"status":"supported","basis":"Actual source relation"}}}
+
+
+def positive(*, original="deficient"):
+    return assessment(original=original,proposal="supported",readability=False)
+
+
+class CorrectiveModel(Model):
+    def __init__(self, propose=None, *, invalid_first=False, unknown=False, prior=False, incumbent=False):
+        super().__init__(propose or (lambda t,p:{"corrected_text":"A malformed conditional"}))
+        self.invalid_first=invalid_first
+        self.unknown=unknown
+        self.prior=prior
+        self.incumbent=incumbent
+        self.bound=None
+        self.generations=0
+    def bind_native_attempt_journal(self,path):
+        self.bound=path
+    def complete_without_recovery(self,**kwargs):
+        assert self.bound is not None and "retry_max_tokens" not in kwargs
+        assert kwargs["max_tokens"] in (3072,4096)
+        p=json.loads(kwargs["messages"][-1]["content"])
+        self.calls.append(p)
+        if "allocation_keys" in p:
+            self.generations+=1
+            if self.unknown:
+                raise ResourceLifecycleError("ninfer_native_attempt_unverified")
+            if self.invalid_first and self.generations==1:
+                return reply({"result":{"status":"unresolved","allocation":{"r01":"Inconsistent text"}}})
+            owned=[t for b in owned_blocks(p) for t in b["constituents"]]
+            return reply({"result":{"status":"candidate",
+                "allocation":{k:"Faithful complete "+str(i) for i,k in enumerate(p["allocation_keys"])},
+                "support":[{"id":owned[0]["utterance_id"],"quote":owned[0]["source_text"]}]}})
+        if "assessment" in kwargs["response_format"]["schema"]["properties"]:
+            assert p["corrective_context"]["incumbent"]["kind"]=="proposal"
+            assert all(t["machine_translation"]=="Original incomplete."
+                       for b in owned_blocks(p) for t in b["constituents"])
+            return reply({"assessment":positive()})
+        assert p["corrective_context"]["challenger"]["kind"] in ("earlier","repair")
+        return reply({"decisions":{"d01":positive()}})
+    def complete(self,*,messages,**kwargs):
+        p=json.loads(messages[-1]["content"])
+        if "target_utterances" in p:
+            return super().complete(messages=messages,**kwargs)
+        self.calls.append(p)
+        assert p["candidate_admission_policy"]==cr.POLICY
+        value=assessment()
+        if self.incumbent:
+            # Independent meaning repair selected even though a shared
+            # consequential readability defect remains.
+            value["findings"][1]["original"]="deficient"
+        return reply({"decisions":{b["key"]:value for b in owned_blocks(p)}})
+
+
+def fixture_rows(n=2):
+    return [row(i,"若失信则不得赏。","Original incomplete.",speaker=f"S{i}") for i in range(n)]
+
+
+def test_repair_actual_selected_delivery_replay_and_owner_local_invalid(tmp_path):
+    rows=fixture_rows()
+    cp=tmp_path/"review.json"
+    model=CorrectiveModel(invalid_first=True)
+    out,report=run(rows,model,cfg=cfg(),checkpoint_path=cp)
+    assert report["status"]=="completed" and model.generations==2
+    assert out[0]["translated_text"]==rows[0]["machine_translated_text"]
+    assert out[0]["translation_review_status"]=="review_unresolved_corrective_preserved_machine_translation"
+    assert out[1]["translated_text"]=="Faithful complete 0"
+    assert out[1]["translation_review_status"]=="corrected"
+    assert report["corrective_realization"]["calls_this_invocation"]==3
+    a,b=report["corrective_realization"]["receipts"]
+    assert a["continuity_fallback"] and b["status"]=="repair_admitted"
+    assert [r["source_text"] for r in out]==[r["source_text"] for r in rows]
+    assert [r["machine_translated_text"] for r in out]==[r["machine_translated_text"] for r in rows]
+    doc=json.loads(cp.read_text())
+    replayed=replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},doc)
+    assert replayed["decision_count"]==2
+    assert replayed["decisions"][1]["corrective_realization"]==b
+    again=CorrectiveModel()
+    same,summary=run(rows,again,cfg=cfg(),checkpoint_path=cp)
+    assert same==out and not again.calls and summary["api_calls"]==0
+    assert summary["corrective_realization"]["receipts"]==[a,b]
+
+
+def test_prior_complete_candidate_is_assessed_without_regeneration(tmp_path):
+    rows=fixture_rows(1)
+    uid=rows[0]["id"]
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            return {"corrected_text":"A malformed conditional"}
+        return {"corrected_text":"Prior complete candidate.","evidence_request":evidence_request(uid)}
+    model=CorrectiveModel(propose,prior=True)
+    cp=tmp_path/"review.json"
+    out,report=run(rows,model,cfg=cfg(),evidence_provider=Provider(),checkpoint_path=cp)
+    assert report["status"]=="completed" and model.generations==0
+    assert out[0]["translated_text"]=="Prior complete candidate."
+    assert out[0]["translation_review_initial_proposal"]["corrected_text"]=="Prior complete candidate."
+    assert out[0]["translation_review_corrective_realization"]["status"]=="earlier_admitted"
+    assert out[0]["translation_review_supplement_request_sha256"]
+    assert report["corrective_realization"]["calls_this_invocation"]==1
+    replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))
+
+
+def test_selected_incumbent_is_not_relabelled_primary(tmp_path):
+    rows=fixture_rows(1)
+    model=CorrectiveModel(incumbent=True)
+    # Current selected candidate has a shared readability defect, so its
+    # whole-allocation disposition is deficient despite material gain.
+    cp=tmp_path/"review.json"
+    out,report=run(rows,model,cfg=cfg(),checkpoint_path=cp)
+    assert report["status"]=="completed"
+    assert out[0]["translated_text"]=="Faithful complete 0"
+    assert report["corrective_realization"]["calls_this_invocation"]==3
+    assert "repair_incumbent" in out[0]["translation_review_corrective_realization"]["attempt_refs"]
+    assert out[0]["machine_translated_text"]=="Original incomplete."
+
+
+def test_budget_and_unknown_attempt_no_replay_even_fresh(tmp_path):
+    rows=fixture_rows()
+    model=CorrectiveModel()
+    cp=tmp_path/"review.json"
+    out,report=run(rows,model,cfg=cfg(limit=1),checkpoint_path=cp)
+    assert report["corrective_realization"]["admitted_owners"]==1 and model.generations==1
+    assert out[1]["translation_review_corrective_realization"]["status"]=="budget_exhausted"
+    unknown=CorrectiveModel(unknown=True)
+    other=tmp_path/"unknown.json"
+    _,failed=run(rows,unknown,cfg=cfg(),checkpoint_path=other)
+    assert failed["status"]=="completed_with_errors" and unknown.generations==1
+    for resume in (True,False):
+        fresh=CorrectiveModel()
+        with pytest.raises(ResourceLifecycleError,match="corrective_unresolved_attempt"):
+            run(rows,fresh,cfg=cfg(),checkpoint_path=other,resume=resume)
+        assert not fresh.calls
+
+
+@pytest.mark.parametrize("defect",["wrong_owner","missing_owner","duplicate_key","bad_quote","foreign_citation",
+                                  "duplicate_citation","unresolved_with_text","empty_text"])
+def test_repair_strict_discrimination_and_source_binding(defect):
+    t={"utterance_id":"a","source_text":"若失信则不得赏。"}
+    payload={"ordered_passage":[{"key":"d01","constituents":[t]}],
+             "allocation_keys":{"r01":"a"}}
+    item={"status":"candidate","allocation":{"r01":"No reward if faith is broken."},
+          "support":[{"id":"a","quote":"若失信"}]}
+    if defect=="wrong_owner":
+        item["allocation"]={"r02":"Wrong"}
+    elif defect=="missing_owner":
+        item["allocation"]={}
+    elif defect=="duplicate_key":
+        raw='{"result":{"status":"candidate","allocation":{"r01":"A","r01":"B"},"support":[{"id":"a","quote":"若失信"}]}}'
+        with pytest.raises(ValueError):
+            cr._parse_repair({"choices":[{"finish_reason":"stop","message":{"content":raw}}]},payload)
+        return
+    elif defect=="bad_quote":
+        item["support"][0]["quote"]="not present"
+    elif defect=="foreign_citation":
+        item["support"][0]["id"]="foreign"
+    elif defect=="duplicate_citation":
+        item["support"]*=2
+    elif defect=="unresolved_with_text":
+        item["status"]="unresolved"
+    else:
+        item["allocation"]["r01"]=" "
+    with pytest.raises(ValueError):
+        cr._parse_repair(reply({"result":item}),payload)
+    assert cr._parse_repair(reply({"result":{"status":"unresolved"}}),payload) is None
+
+
+def test_adequate_incumbent_and_disabled_route_do_not_dispatch_correction(tmp_path):
+    rows=fixture_rows(1)
+    class Adequate(CorrectiveModel):
+        def complete(self,*,messages,**kwargs):
+            p=json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages,**kwargs)
+            self.calls.append(p)
+            return reply({"decisions":{b["key"]:positive() for b in owned_blocks(p)}})
+    client=Adequate()
+    _,report=run(rows,client,cfg=cfg(),checkpoint_path=tmp_path/"review.json")
+    assert report["status"]=="completed" and len(client.calls)==2
+    assert report["corrective_realization"]["receipts"]==[]
+    base=Model(lambda t,p:{"corrected_text":"Ordinary."})
+    _,report=run(rows,base,checkpoint_path=tmp_path/"ordinary.json")
+    assert "corrective_realization" not in report and len(base.calls)==2
+    assert "corrective_realization_limit" not in SemanticProcessingConfig().as_dict()
+
+
+def test_rehashed_corrective_wire_rejected_on_resume_and_replay(tmp_path):
+    rows=fixture_rows(1)
+    cp=tmp_path/"review.json"
+    out,report=run(rows,CorrectiveModel(),cfg=cfg(),checkpoint_path=cp)
+    assert report["status"]=="completed"
+    doc=json.loads(cp.read_text())
+    wrapped,=doc["records"].values()
+    record=wrapped["record"]
+    slot=record["corrective_realization"][rows[0]["id"]]["attempts"]["generation"]
+    req=record["requests"].pop(slot["request_sha256"])
+    payload=json.loads(req["messages"][-1]["content"])
+    payload["corrective_context"]["incumbent"]["allocation"][0]["english"]="Fabricated incumbent"
+    req["messages"][-1]["content"]=json.dumps(payload)
+    ref=digest(req)
+    record["requests"][ref]=req
+    slot["request_sha256"]=ref
+    wrapped["sha256"]=digest(record)
+    cp.write_text(json.dumps(doc),encoding="utf-8")
+    with pytest.raises(ValueError,match="Corrective request projection mismatch"):
+        replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},doc)
+    model=CorrectiveModel()
+    _,failed=run(rows,model,cfg=cfg(),checkpoint_path=cp)
+    assert failed["status"]=="completed_with_errors" and not model.calls
+
+
+def test_connected_allocation_is_atomic(tmp_path):
+    rows=[row(0,"若失信","Original incomplete.",start=1,end=2),
+          row(1,"则不得赏。","Original incomplete.",start=2.1,end=3)]
+    for group in connected_units.nominate(rows):
+        candidate={**connected_units.request_record(group,[]),"joint_mt":"Original incomplete.","joint_input_tokens":8}
+        for r in group:
+            r["translation_unit_candidate"]=deepcopy(candidate)
+    assert connected_units.groups(rows)==[[0,1]]
+    cp=tmp_path/"review.json"
+    out,report=run(rows,CorrectiveModel(),cfg=cfg(),checkpoint_path=cp)
+    assert report["status"]=="completed"
+    assert [r["translated_text"] for r in out]==["Faithful complete 0","Faithful complete 1"]
+    assert out[0]["translation_unit"]==out[1]["translation_unit"]
+    assert out[0]["translation_review_corrective_realization"]==out[1]["translation_review_corrective_realization"]
+    replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))

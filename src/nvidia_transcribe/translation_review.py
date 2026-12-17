@@ -33,6 +33,7 @@ from nvidia_transcribe.source_interpretation import (
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
 from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
 from nvidia_transcribe import review_literal_context as literal_context
+from nvidia_transcribe import corrective_realization as corrective
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
@@ -892,7 +893,8 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
                     measured[owner]=value
         alternate,aliases,schema=keyed_messages(messages,ids,recovery=recovery,
                     preferred=cfg.semantic_processing.staged_selection,
-                    accessibility=allocation_contrast.accessibility_enabled(cfg),measurements=measured)
+                    accessibility=allocation_contrast.accessibility_enabled(cfg),measurements=measured,
+                    **({"candidate_admission":True} if cfg.semantic_processing.corrective_realization_limit else {}))
         alternate = narrative_context.condition(alternate, narrative, narrative_receipt)
         if practical is not None:
             alternate=practical_context.apply(alternate,practical,expanded=expanded,
@@ -1368,6 +1370,9 @@ def review_translated_utterances(
     discourse_receipts = []
     supplementary_proposal_errors = []
     budget_limited_groups = []
+    corrective_receipts=[]
+    corrective_used=0
+    corrective_calls=0
     source_entries = {_uid(u, i): _entry(u, i) for i, u in enumerate(out)}
     reference_ids = frozenset(source_entries)
     signature = {
@@ -1404,6 +1409,9 @@ def review_translated_utterances(
     if qualify_pressure:
         signature["pressure_qualification"]="ordinary-pressure/v1"
     ckpt = Path(checkpoint_path) if checkpoint_path else None
+    if semantic.corrective_realization_limit and (
+            ckpt is None or cfg.target_language != "en" or cfg.context_mode != "bilingual"):
+        raise ValueError("Corrective realization requires durable native bilingual English review")
     if semantic.continuity_smoothing and ckpt is None:
         raise ValueError("Continuity smoothing requires a durable review checkpoint")
     # The same managed client serves proposals, comparisons and inherited
@@ -1413,6 +1421,12 @@ def review_translated_utterances(
     if ckpt is not None and callable(bind_attempt_journal):
         bind_attempt_journal(ckpt)
     progress=ReviewProgress(ckpt,resume) if native_review else None
+    if progress is not None:
+        # An application reservation can outlive a settled native journal.
+        # Fresh translation may not erase an unresolved corrective dispatch.
+        retained=(progress if resume or ckpt is None or not ckpt.is_file()
+                  else ReviewProgress(ckpt,True))
+        corrective.check_pending(retained.records)
     # Validate before admitting any frozen context, serving completed rows or
     # starting new inference. A later record may depend on an earlier receipt.
     validate_retained = getattr(evidence_provider, "validate_retained_progress", None)
@@ -2171,6 +2185,22 @@ def review_translated_utterances(
                                             entries[uid]["comparative_review"] = {
                                                 **verdict, "utterance_id": uid,
                                                 "atomic_verdict_id": passage["utterance_id"]}
+                if native_review and base_semantic.corrective_realization_limit:
+                    executed=[]
+                    try:
+                        entries, receipts, admitted=corrective.run_batch(
+                            client,progress,state,targets,
+                            limit=base_semantic.corrective_realization_limit,
+                            used=corrective_used,executed=executed)
+                        corrective_used+=admitted
+                        corrective_receipts.extend(receipts)
+                    finally:
+                        for stage, reply in executed:
+                            attempts=reply.get("_client_request_diagnostics",{}).get("completion_attempts",[])
+                            native_attempts.extend({"stage":stage,**a} for a in attempts)
+                            calls+=max(1,len(attempts))
+                            corrective_calls+=max(1,len(attempts))
+                            comparative_calls+=int(stage!="corrective_generation")
             except Exception as exc:
                 # The final exhausted or invalid proposal may have no admitted
                 # entries and no later batch to flush its actual request.
@@ -2206,6 +2236,8 @@ def review_translated_utterances(
                 out[i]["translation_review_proposal_request_sha256"]=state["proposal_request_sha256"]
                 if literal_provider is not None:
                     out[i]["translation_review_literal_context_sha256"]=digest(state["snapshot"]["literal_context"])
+                if item.get("corrective_realization"):
+                    out[i]["translation_review_corrective_realization"]=deepcopy(item["corrective_realization"])
                 if item.get("supplement_request_sha256"):
                     out[i]["translation_review_supplement_request_sha256"]=item["supplement_request_sha256"]
                 if item.get("comparison_request_sha256"):
@@ -2284,6 +2316,8 @@ def review_translated_utterances(
                     out[i]["translation_review_status"] = (
                         preferred_selection.UNRESOLVED_STATUS
                         if comparison.get("selection_status") == "unresolved_preserved_primary"
+                        else "review_unresolved_corrective_preserved_machine_translation"
+                        if (item.get("corrective_realization") or {}).get("continuity_fallback")
                         else "review_rejected_comparative_preserved_machine_translation")
                     comparative_rejections += 1
                     reviewed_count += 1
@@ -2535,6 +2569,11 @@ def review_translated_utterances(
                 "rejected_units": narrative["rejected"], "reconciliation_status": narrative["reconciliation_status"],
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": effective_semantic,
+        **({"corrective_realization":{"policy":corrective.POLICY,
+                "owner_limit":base_semantic.corrective_realization_limit,
+                "admitted_owners":corrective_used,"receipts":corrective_receipts,
+                "calls_this_invocation":corrective_calls}}
+           if base_semantic.corrective_realization_limit else {}),
         **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning or qualify_pressure or auto_pressure else {}),
         **({"physical_context_sha256":physical_context_sha256,
             "physical_preview_execution":{"owner_attempts_this_invocation":physical_context.attempted,
