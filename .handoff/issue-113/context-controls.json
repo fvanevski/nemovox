@@ -1,0 +1,91 @@
+{
+  "schema": "nemovox-113-context-controls/v1",
+  "language": "zh",
+  "provenance": "Central-authored coherent fictional written dialogue; prospective target keys, no previous model output",
+  "rows": [
+    {
+      "source": "城里的药师叫林照，照明的照。"
+    },
+    {
+      "source": "林照已经到了。",
+      "key": "Lin Zhao (the apothecary, a person's name) has arrived; not a verb meaning to illuminate."
+    },
+    {
+      "source": "这是药师的徒弟，叫小竹。"
+    },
+    {
+      "source": "她不是药师的女儿。",
+      "key": "She is not the apothecary's daughter; preserve negation, female referent and relationship."
+    },
+    {
+      "source": "北门外有渡口，南门外是仓库。"
+    },
+    {
+      "source": "别把药送到南门外。",
+      "key": "Do not deliver the medicine outside the south gate; preserve negative destination."
+    },
+    {
+      "source": "守卫拦住了小竹，不让她过去。"
+    },
+    {
+      "source": "后来是林照救了她。",
+      "key": "Later Lin Zhao rescued her (Xiaozhu), not the reverse or a light-related action."
+    },
+    {
+      "source": "三袋粮食给守卫，十三袋留在仓库。"
+    },
+    {
+      "source": "只准拿走那三袋。",
+      "key": "Permission extends only to those three sacks; not thirteen; preserve restriction."
+    },
+    {
+      "source": "那枚玉印是进城的凭证。"
+    },
+    {
+      "source": "不交出玉印就不能进城。",
+      "key": "Cannot enter the city unless the jade seal is handed over; preserve necessity/negation."
+    },
+    {
+      "source": "他们称那个山谷为回声谷。"
+    },
+    {
+      "source": "天黑以前必须到回声谷。",
+      "key": "Must reach Echo Valley (named valley; reasonable transliteration) before dark, not afterward."
+    },
+    {
+      "source": "桥已经断了，车队只好停下。"
+    },
+    {
+      "source": "并不是守卫下令停的。",
+      "key": "It was not the guard who ordered the stop; no attribution of order to guard."
+    },
+    {
+      "source": "白鸢是林照的师兄，不是亲哥哥。"
+    },
+    {
+      "source": "白鸢要亲自来接他。",
+      "key": "Bai Yuan (personal name, not literal white kite/bird) will personally come to meet/pick him up."
+    },
+    {
+      "source": "这封信只是借用印章的申请。"
+    },
+    {
+      "source": "还没得到许可呢。",
+      "key": "Permission has not yet been obtained; preserve not yet, no invented refusal or grant."
+    },
+    {
+      "source": "小竹问，是等车队回来，还是自己走？"
+    },
+    {
+      "source": "还是等他们回来吧。",
+      "key": "Better wait for them to come back (the convoy), choose waiting rather than going alone."
+    },
+    {
+      "source": "城门会在日落后关闭。"
+    },
+    {
+      "source": "在那之前送到就行。",
+      "key": "Delivery before that time is sufficient; before gate closes after sunset, not a new requirement before sunset."
+    }
+  ]
+}
