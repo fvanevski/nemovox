@@ -1,0 +1,441 @@
+{
+  "schema": "nemovox-104-mechanism-inputs/v1",
+  "scope": "Original authored source/English/observation fixtures, not natural media, acquired evidence, or specialist MT. No grading key in inputs.",
+  "cases": [
+    {
+      "id": "A01",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "A01-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "阿林，把账册送到门口，交给他。",
+          "primary": "A Lin, take the ledger to the gate and give it to him.",
+          "proposal": null
+        }
+      ],
+      "evidence": {
+        "literal": "本次送账：阿林送账册至南门，交书记员，不交守卫。",
+        "scope": "Earlier dispatch card for this same ledger delivery."
+      },
+      "hint": "The preceding dispatch card for this delivery identifies the south gate and the clerk as recipient, not the guard.",
+      "oracle": [
+        "阿林，把账册送到南门，交给书记员，不要交给守卫。"
+      ]
+    },
+    {
+      "id": "A02",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "A02-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "铃响以后，她就能过河。",
+          "primary": "She cannot cross the river after the bell.",
+          "proposal": null
+        }
+      ],
+      "evidence": {
+        "literal": "渡船通行证：梅，铃响后准许渡河。",
+        "scope": "Earlier permit for the woman discussed in this exchange."
+      },
+      "hint": "The earlier permit identifies Mei as the authorized passenger after the bell.",
+      "oracle": [
+        "铃响以后，梅就可以凭通行证过河。"
+      ]
+    },
+    {
+      "id": "A03",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "A03-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "今晚东门关闭，西门照常开放。",
+          "primary": "Tonight the east gate is closed and the west gate remains open.",
+          "proposal": null
+        }
+      ],
+      "evidence": {
+        "literal": "昨日白班：东门开放，西门关闭。",
+        "scope": "Previous day's daytime notice, not tonight's order."
+      }
+    },
+    {
+      "id": "A04",
+      "language": "fr",
+      "rows": [
+        {
+          "id": "A04-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "Les caisses bleues restent ici. Seules les rouges partent avant midi.",
+          "primary": "The blue boxes stay here. Only the red ones leave before noon.",
+          "proposal": null
+        }
+      ],
+      "evidence": {
+        "literal": "Expédition précédente : toutes les caisses bleues quittent l'entrepôt avant midi.",
+        "scope": "A card for a different shipment. The current exchange takes place in the warehouse."
+      }
+    },
+    {
+      "id": "B01",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "B01-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "药送到院子，交给那个人。",
+          "primary": "Deliver the medicine to the courtyard and give it to that person.",
+          "proposal": null
+        }
+      ],
+      "cue": 1
+    },
+    {
+      "id": "B02",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "B02-1",
+          "speaker": "S1",
+          "start": 8,
+          "end": 12,
+          "source": "列车推迟到点，不是取消。",
+          "primary": "The train is delayed until the hour, not cancelled.",
+          "proposal": null
+        }
+      ],
+      "cue": 2
+    },
+    {
+      "id": "B03",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "B03-1",
+          "speaker": "S1",
+          "start": 15,
+          "end": 19,
+          "source": "把钥匙还给失主，别留着。",
+          "primary": "Return the key to its owner. Don't keep it.",
+          "proposal": null
+        }
+      ],
+      "cue": 3
+    },
+    {
+      "id": "B04",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "B04-1",
+          "speaker": "S1",
+          "start": 22,
+          "end": 26,
+          "source": "在图书馆外面等。",
+          "primary": "Wait outside the library.",
+          "proposal": null
+        }
+      ],
+      "cue": null
+    },
+    {
+      "id": "D01",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "D01-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 2.5,
+          "source": "只有桥重新开放以后，",
+          "primary": "The bridge will reopen.",
+          "proposal": "Only when the bridge reopens,"
+        },
+        {
+          "id": "D01-2",
+          "speaker": "S1",
+          "start": 2.5,
+          "end": 5,
+          "source": "才可以运送物资。",
+          "primary": "Can we send supplies?",
+          "proposal": "then the supplies may be sent."
+        }
+      ],
+      "connected": true
+    },
+    {
+      "id": "D02",
+      "language": "fr",
+      "rows": [
+        {
+          "id": "D02-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "Camille et Nora ont signé ensemble le rapport, pas le directeur.",
+          "primary": "Camille and the director signed the report.",
+          "proposal": "Camille and Nora jointly signed the report, not the director."
+        }
+      ],
+      "fixed": [
+        "Camille and Nora jointly signed the report, not the director."
+      ]
+    },
+    {
+      "id": "D03",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "D03-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "丽娜只有持证才能进去，没证不能进。",
+          "primary": "Lina can only enter with a pass; without one she cannot enter.",
+          "proposal": "Lina can enter without a pass."
+        }
+      ],
+      "fixed": [
+        "Lina can enter without a pass."
+      ]
+    },
+    {
+      "id": "D04",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "D04-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "人数还没确定，明天去东岸。",
+          "primary": "Exactly seven people will go to the west bank tomorrow.",
+          "proposal": "The group heads to the east bank tomorrow; the number is not yet settled."
+        }
+      ],
+      "fixed": [
+        "The group heads to the east bank tomorrow; the number is not yet settled."
+      ]
+    },
+    {
+      "id": "D05",
+      "language": "fr",
+      "rows": [
+        {
+          "id": "D05-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "La réunion s'est terminée avant qu'il commence à pleuvoir.",
+          "primary": "The meeting ended before the rain started.",
+          "proposal": "The meeting was over before it began to rain."
+        }
+      ],
+      "fixed": [
+        "The meeting was over before it began to rain."
+      ]
+    },
+    {
+      "id": "D06",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "D06-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 2.8,
+          "source": "不要打开红门。",
+          "primary": "Under no circumstances are you to open the red door.",
+          "proposal": "Don't open the red door."
+        }
+      ],
+      "fixed": [
+        "Don't open the red door."
+      ],
+      "physical": true
+    },
+    {
+      "id": "E01",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "E01-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "馆长让助手闭馆前把花瓶送回那个展厅。",
+          "primary": "The curator tells the assistant to return the vase to the gallery before closing.",
+          "proposal": "The curator asks the assistant to return the vase to the west gallery before closing."
+        }
+      ],
+      "fixed": [
+        "The curator asks the assistant to return the vase to the west gallery before closing."
+      ],
+      "observation": {
+        "literal": "花瓶归还地点：东展厅",
+        "description": "The return label on the vase identifies the east gallery."
+      }
+    },
+    {
+      "id": "E02",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "E02-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "船长不卖船，船员明天可以借用。",
+          "primary": "The captain won't sell the boat. The crew can borrow it tomorrow.",
+          "proposal": "The captain will not sell the boat; the crew may borrow it tomorrow."
+        }
+      ],
+      "fixed": [
+        "The captain will not sell the boat; the crew may borrow it tomorrow."
+      ],
+      "observation": {
+        "literal": "今夜远航，卖掉悲伤",
+        "description": "Unrelated song text on a background poster, not dialogue or an instruction."
+      }
+    },
+    {
+      "id": "E03",
+      "language": "fr",
+      "rows": [
+        {
+          "id": "E03-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "La messagère, la sœur du maire, a apporté la lettre à l'école.",
+          "primary": "The messenger brought the letter to the school.",
+          "proposal": "The mayor's daughter brought the letter to the school."
+        }
+      ],
+      "fixed": [
+        "The mayor's daughter brought the letter to the school."
+      ],
+      "observation": {
+        "literal": "Messagère : sœur du maire",
+        "description": "A visible identification card labels the messenger as the mayor's sister."
+      }
+    },
+    {
+      "id": "E04",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "E04-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "检查员来了以后才可以寄走这个箱子。",
+          "primary": "Do not send the crate until the inspector arrives.",
+          "proposal": "Do not send the crate until the inspector arrives."
+        }
+      ],
+      "fixed": [
+        "Do not send the crate until the inspector arrives."
+      ],
+      "observation": {
+        "literal": "检查员：字迹不清",
+        "description": "A smudged label does not establish the inspector's name."
+      }
+    },
+    {
+      "id": "E05",
+      "language": "fr",
+      "rows": [
+        {
+          "id": "E05-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 5,
+          "source": "Jules a rendu le livre emprunté, pas l'argent.",
+          "primary": "Jules returned the money.",
+          "proposal": "Jules returned the money rather than the borrowed book."
+        }
+      ],
+      "fixed": [
+        "Jules returned the money rather than the borrowed book."
+      ],
+      "observation": {
+        "literal": "Retour : livre",
+        "description": "Jules hands back a book; no exchange of money is visible."
+      }
+    },
+    {
+      "id": "E06",
+      "language": "zh",
+      "rows": [
+        {
+          "id": "E06-1",
+          "speaker": "S1",
+          "start": 1,
+          "end": 2.5,
+          "source": "灯灭了以后再关窗，",
+          "primary": "Close the window now.",
+          "proposal": "When the lamp goes out, close the window."
+        },
+        {
+          "id": "E06-2",
+          "speaker": "S1",
+          "start": 2.5,
+          "end": 5,
+          "source": "在那之前让它开着。",
+          "primary": "Leave it open until then.",
+          "proposal": "Until then, leave it open."
+        }
+      ],
+      "connected": true,
+      "fixed": [
+        "When the lamp goes out, close the window.",
+        "Until then, leave it open."
+      ],
+      "observation": {
+        "literal": "出口",
+        "description": "A sign labels an exit. It does not establish the lamp state or change the instruction."
+      }
+    }
+  ],
+  "editorial": {
+    "language": "zh",
+    "duration": 34,
+    "stream": 1,
+    "audio": 0,
+    "cues": [
+      {
+        "start": 1,
+        "end": 5,
+        "text": "药送到北院，交给护士，不要交给访客。"
+      },
+      {
+        "start": 8,
+        "end": 12,
+        "text": "列车延误到八点，不是取消。"
+      },
+      {
+        "start": 15,
+        "end": 19,
+        "text": "保管钥匙，交给守卫。"
+      },
+      {
+        "start": 29,
+        "end": 33,
+        "text": "车站入口在右侧。"
+      }
+    ]
+  }
+}
