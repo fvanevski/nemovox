@@ -96,7 +96,7 @@ def test_instruction_identity_invalidates_prior_batch_but_current_resume_uses_ca
     assert report["status"] == "completed" and report["cache_hits"] == 0
     assert len(prompts) == 2 and re.COMPARATIVE_ENTAILMENT_GUIDANCE not in prompts[0]
     assert prompts[1].count(re.COMPARATIVE_ENTAILMENT_GUIDANCE) == 1
-    assert selected == old or selected[0]["translated_text"] == old[0]["translated_text"]
+    assert selected[0]["translated_text"] == old[0]["translated_text"] == "Return and you get a gift."
     assert selected[0]["source_text"] == rows[0]["source_text"]
     assert selected[0]["machine_translated_text"] == rows[0]["machine_translated_text"]
     records = json.loads(path.read_text())["records"]
@@ -108,8 +108,8 @@ def test_instruction_identity_invalidates_prior_batch_but_current_resume_uses_ca
 
 def test_no_need_does_not_create_extra_comparison():
     rows = [row(0, "走吧。", "Let's go.")]
-    model = Model(lambda t,p:{"corrected_text":t["machine_translation"]})
-    # Source-only proposal projection is optional; ordinary fixture supplies MT.
+    model = Model(lambda t,p:{"corrected_text":"Let\'s go."})
+    # Authored source-first response happens to equal primary; the app detects no change.
     out, report = run(rows, model)
     assert len(model.calls) == 1 and report["status"] == "completed"
     assert out[0]["translated_text"] == rows[0]["translated_text"]
@@ -186,3 +186,44 @@ def test_d3_offline_native_pair_is_exact_and_gated(monkeypatch):
         d3.matched_pair(bad)
     with pytest.raises(ValueError, match="instruction identity"):
         d3.matched_pair(pair["candidate"])
+
+
+@pytest.mark.parametrize("defect", ["missing", "duplicate", "misplaced"])
+def test_resealed_current_checkpoint_cannot_bypass_instruction_identity(tmp_path, defect):
+    rows = [row(0,"关门。","Close it.")]
+    path = tmp_path / "review.json"
+    _, report = run(rows, Model(lambda t,p:{"corrected_text":"Close the door."}), checkpoint_path=path)
+    assert report["status"] == "completed"
+    doc = json.loads(path.read_text())
+    wrapped, = doc["records"].values()
+    record = wrapped["record"]
+    ref, = [k for k,v in record["requests"].items() if v["stage"] == "comparison"]
+    request = record["requests"].pop(ref)
+    system = request["messages"][0]["content"]
+    guidance = re.COMPARATIVE_ENTAILMENT_GUIDANCE
+    if defect == "missing":
+        system = system.replace(guidance, "")
+    elif defect == "duplicate":
+        system += guidance
+    else:
+        system = guidance + system.replace(guidance, "")
+    request["messages"][0]["content"] = system
+    new_ref = digest(request)
+    record["requests"][new_ref] = request
+    for item in record["entries"].values():
+        if item.get("comparison_request_sha256") == ref:
+            item["comparison_request_sha256"] = new_ref
+    wrapped["sha256"] = digest(record)
+    path.write_text(json.dumps(doc))
+    model = Model(lambda *a:pytest.fail("Resealed invalid progress must not regenerate"))
+    out, report = run(rows, model, checkpoint_path=path)
+    assert report["status"] == "completed_with_errors"
+    assert any("comparison instruction mismatch" in e for e in report["errors"])
+    assert not model.calls and out[0]["translated_text"] == rows[0]["machine_translated_text"]
+
+
+@pytest.mark.parametrize("statuses", [("supported","supported"),("uncertain","uncertain"),
+                                     ("deficient","deficient")])
+def test_equivalence_or_shared_uncertainty_does_not_authorize_change(statuses):
+    assert re.evaluate_findings({"findings":[finding("same relation",*statuses)],
+        "reason":"No supported improvement."})["choice"] == "original"

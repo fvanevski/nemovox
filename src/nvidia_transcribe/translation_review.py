@@ -35,7 +35,8 @@ from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressur
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
-    validate_physical_binding, BUDGET_LIMIT_GUIDANCE, comparison_instruction_identity)
+    validate_physical_binding, BUDGET_LIMIT_GUIDANCE, comparison_instruction_identity,
+    validate_comparison_instruction)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
@@ -795,6 +796,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             if (preferred_schema(record["schema"]) != semantic.staged_selection
                     or (not semantic.staged_selection and not explicit_findings_schema(record["schema"]))):
                 raise ValueError("Native progress comparison policy mismatch")
+            if not semantic.staged_selection:
+                validate_comparison_instruction(record["messages"])
             expected_pressure=sorted(set(physical_budgets or {}).intersection(
                 mid for members in members_by_owner.values() for mid in members))
             if payload.get("pressure_equivalence_targets")!=((expected_pressure or None) if qualify_pressure else None):

@@ -369,8 +369,9 @@ ALLOCATION_GUIDANCE = (
 # Model-facing clarification only. No new response field or decision authority.
 COMPARATIVE_ENTAILMENT_GUIDANCE = (
     " For each material relation, check what each exact English allocation actually conveys "
-    "to a viewer, using only preceding English that is available and supported context. "
-    "A proposition stated in the source or your rationale is not thereby present in the English. "
+    "to a viewer. Use viewer-available preceding English for comprehension; source-only context "
+    "can justify a reading but cannot supply meaning absent from English. Do not assume other "
+    "proposals are delivered. A proposition in your rationale is not thereby present in the English. "
     "Assess separately any clear relation and any unresolved identity, quantity or other detail; "
     "do not transfer uncertainty between them. Distinguish awkward but recoverable syntax "
     "from wording that materially obscures a relation or imposes a substantial reading burden. "
@@ -407,6 +408,16 @@ def refine_comparison_instruction(messages, schema):
     alternate[0]["content"] = system.replace(
         ALLOCATION_GUIDANCE, ALLOCATION_GUIDANCE + COMPARATIVE_ENTAILMENT_GUIDANCE, 1)
     return alternate
+
+
+def validate_comparison_instruction(messages):
+    """Current-policy resume must contain the exact admitted instruction once."""
+    system = messages[0]["content"]
+    if (messages[0].get("role") != "system"
+            or system.count(COMPARATIVE_ENTAILMENT_GUIDANCE) != 1
+            or system.count(ALLOCATION_GUIDANCE + COMPARATIVE_ENTAILMENT_GUIDANCE) != 1
+            or system.count(CURRENT_FINDINGS_BINDING) != 1):
+        raise ValueError("Native progress comparison instruction mismatch")
 
 
 def joined_english(rows):

@@ -16,6 +16,7 @@ from nvidia_transcribe import allocation_physics as physics
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.review_execution import (
     ALLOCATION_GUIDANCE, CURRENT_FINDINGS_BINDING, FINDINGS_BINDING, MEASURED_GUIDANCE,
+    COMPARATIVE_ENTAILMENT_GUIDANCE, validate_comparison_instruction,
     comparison_ownership, keyed_schema, strengthen_comparison,
 )
 from nvidia_transcribe.subtitles import SubtitleConfig
@@ -96,7 +97,13 @@ def novel_pair(spec):
     _,report=review_translated_utterances(deepcopy(cohort["rows"]),source_language=cohort["language"],
         config=config(),text_client=capture,resume=False,target_utterance_ids=set(cohort["targets"]))
     require(report["status"]=="completed" and len(capture.wires)==1,"Novel canonical capture")
-    current=capture.wires[0]
+    # This is the original #97 representation intervention, not a #108 trial.
+    # Authenticate the captured current instruction and remove only the later
+    # instruction delta before reconstructing the pre-D2 matched pair.
+    current=deepcopy(capture.wires[0])
+    validate_comparison_instruction(current["messages"])
+    current["messages"][0]["content"]=current["messages"][0]["content"].replace(
+        ALLOCATION_GUIDANCE+COMPARATIVE_ENTAILMENT_GUIDANCE,ALLOCATION_GUIDANCE,1)
     control=deepcopy(current)
     payload,schema=wire_parts(control)
     aliases,_,_=comparison_ownership(payload,schema)

@@ -10,6 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 
 from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes
 from nvidia_transcribe.recording_context import digest
@@ -176,6 +177,16 @@ def main():
     parser.add_argument("--candidate-commit", required=True)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
+    root = Path.cwd().resolve()
+    require(Path(__file__).resolve() == root / "scripts/prepare_issue108_d3.py",
+            "Expected candidate repository root")
+    from nvidia_transcribe import review_execution
+    require(Path(review_execution.__file__).resolve().is_relative_to(root / "src"),
+            "Candidate import identity mismatch")
+    require(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+            == args.candidate_commit, "Candidate commit mismatch")
+    require(not subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"],
+            cwd=root, text=True).strip(), "Candidate worktree not clean")
     raw = args.inputs.read_bytes()
     require(sha(raw) == args.inputs_sha256, "Frozen input digest mismatch")
     require(args.output.parent.is_dir() and not args.output.parent.stat().st_mode & 0o077,
