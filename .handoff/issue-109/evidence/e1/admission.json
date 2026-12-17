@@ -1,0 +1,104 @@
+{
+  "schema": "nemovox-109-e1-admission/v1",
+  "issue": 109,
+  "parent_issue": 104,
+  "unit": "E1_RETAINED_SUPPLEMENTARY_REPLACEMENT_DIAGNOSTICS",
+  "status": "PASS_SCOPED",
+  "authority": {
+    "tested_source_sha": "dc60cc440deed887d769437cbef676a837c434d3",
+    "tested_source_tree": "621dabf96e5fdc1970e5e23d831ccc84e974ef65",
+    "instruction_path": ".handoff/issue-109/e1.md",
+    "instruction_blob": "9d1b28b0b946d56b0dbbe352a14cc17d64128a2e",
+    "helper_path": ".handoff/issue-109/e1_audit.py",
+    "helper_blob": "e722dfcad3d74dd74e40c46303792a233b12db6d",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "accepted_main_verify_run": 49854086819,
+    "preserved_issue_106_head": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "preserved_issue_107_head": "830f3fb42aa3dc59c1ae4bafab9d1acb5b078ef5",
+    "preserved_issue_108_head": "7b6a3ca1764e8da2bbe1bd1a8a604437d6b36be9",
+    "preserved_draft_prs": [
+      110,
+      111
+    ]
+  },
+  "runtime": {
+    "harness": "antigravity-cli",
+    "intent": "build",
+    "python_version": "3.13.15",
+    "interpreter_role": "venv-studio",
+    "isolated_worktree": true
+  },
+  "checks": {
+    "t1_candidate_import_exit": 0,
+    "t1_helper_compile_exit": 0,
+    "t1_helper_self_test_exit": 0,
+    "t2_helper_run_exit": 0,
+    "t2_bounded_request_audit_exit": 0,
+    "t2_request_audit_selected_ids": 4,
+    "t2_request_audit_missing_entry_ids": 0,
+    "full_deterministic_suite_reused_from_main_verify_run": 49854086819,
+    "helper_ci_claimed": false
+  },
+  "inputs": {
+    "primary_job_id": "ec4e1a33843c40319d6f36a44d5826d0",
+    "contract_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+    "checkpoint_sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+    "audit_archive_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+    "audit_archive_bytes": 846304,
+    "audit_archive_members": 39,
+    "audit_manifest_recheck_basis": {
+      "method": "fresh_readonly_in_memory_tar_verification",
+      "manifest_sha256": "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da",
+      "verified_manifest_entries": 38,
+      "total_archive_members": 39,
+      "helper_verified_members": {
+        "manifest.json": "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da",
+        "audit-report.md": "47c3e798b236ad1a1954d90f675bf4dc72439850b13131d9ecbe6bc11693d8d8",
+        "findings.jsonl": "bc1d5d412a1e1effca5e6e47461355d3ea08c58ed119bdbddbeeb606a4b78f5f"
+      }
+    },
+    "metadata_sha256": "c7a40db3fe2e4f885c122b9456710b78890f2f7a2adafa37234ca2fdc676b52e",
+    "srt_sha256": "4f90da636312c8d3b71ccdcbfa4d6a70d0b43fb9d39122ec9a5d9e1ea3be7133",
+    "ass_sha256": "da5052083f0d3c137683bef4bbfde831b09b86100f6fff7eced40e2db88283ad"
+  },
+  "case_map": {
+    "case_map_file_sha256": "d02bf19ad205587d0909079f3b1d310eb42206867b5987e12e9e4cccb3e8b83a",
+    "case_map_canonical_sha256": "e10ae942b9779d3612bc0a512a5f9a3b5e6e654b327f366a62c36beef54c227d",
+    "frozen_before_helper_run": true,
+    "mapping_basis_findings_lines": {
+      "F09": 9,
+      "F01": 1
+    },
+    "mapping_basis_report_lines": {
+      "F09": [
+        49
+      ],
+      "F01": [
+        36,
+        44
+      ]
+    },
+    "mapping": {
+      "F09": [
+        "event-00147"
+      ],
+      "F01": [
+        "event-00001",
+        "event-00002",
+        "event-00003"
+      ]
+    }
+  },
+  "missingness": {
+    "unqualified_groups": 0,
+    "missing_strata": [
+      "supplement_recovery",
+      "unavailable_or_failed"
+    ],
+    "independent_owners_admitted": 0,
+    "independent_families_admitted": 0,
+    "prior_98_101_controls_reused_by_central_only": true,
+    "central_d1_private_archive_sha256": "bdffee3bf7e9c519a11c5d1c5a371e0ea6eb28c3543e68f927492eedf8334d97",
+    "central_d1_assessment_record_sha256": "57da8b9490a33fd46f1212d77dd561f969f09a5fd569a035ba4247f421af1222"
+  }
+}

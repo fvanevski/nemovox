@@ -1,0 +1,75 @@
+{
+  "schema": "nemovox-109-e1-public-manifest/v1",
+  "issue": 109,
+  "parent_issue": 104,
+  "unit": "E1_RETAINED_SUPPLEMENTARY_REPLACEMENT_DIAGNOSTICS",
+  "tested_source_sha": "dc60cc440deed887d769437cbef676a837c434d3",
+  "tested_source_tree": "621dabf96e5fdc1970e5e23d831ccc84e974ef65",
+  "criterion_status": {
+    "T1_isolation_and_authenticated_inputs": "PASS",
+    "T2_fixed_causal_reconstruction": "PASS",
+    "T3_private_evidence_and_public_handback": "PASS",
+    "overall": "PASS_SCOPED",
+    "semantic_grading_performed_locally": false,
+    "central_review_attachment_required": true
+  },
+  "payloads": [
+    {
+      "path": ".handoff/issue-109/evidence/e1/admission.json",
+      "bytes": 3927,
+      "sha256": "7fc458206cfa12e63027eb33d7bbd6ecd2ee6e420fd5d240211c0b64203bc9b2"
+    },
+    {
+      "path": ".handoff/issue-109/evidence/e1/trace.json",
+      "bytes": 12021,
+      "sha256": "f12c86559d1ce08c46afe66037270881c57b64eff9fdaeaafb206873ea72ed59"
+    },
+    {
+      "path": ".handoff/issue-109/evidence/e1/cohort.json",
+      "bytes": 916,
+      "sha256": "3cdd79c58737eec4618c9a7125359a7d19406378971d7df4a6d74ae4b2a631d5"
+    },
+    {
+      "path": ".handoff/issue-109/evidence/e1/preservation.json",
+      "bytes": 2591,
+      "sha256": "91000c59b295ef5a89a50c8daff2e8c00126226d4be234fb35344b32511ee3d9"
+    },
+    {
+      "path": ".handoff/issue-109/evidence/e1/friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  ],
+  "private_archive": {
+    "root": "nemovox-109-e1-private/",
+    "published_to_github": false,
+    "bytes": 21439,
+    "uncompressed_bytes": 102976,
+    "sha256": "1f4c56b3dfc38ffa937b1ab661617fc3622c46d4899f5de8b5d8cb0d03527bd8",
+    "manifest_sha256": "520643b68e80baf1f1527e540a0618b3e3b2a118bdb5a985a00f908683d8f96d",
+    "manifest_bytes": 3206,
+    "member_count": 5,
+    "members": [
+      {
+        "path": "nemovox-109-e1-private/source-first.json",
+        "bytes": 51598,
+        "sha256": "13b50dea3e341498c8ec3e8c0a15771bb5b0bbe87063fe83f9ca05dc0f9dec0d"
+      },
+      {
+        "path": "nemovox-109-e1-private/alternatives.json",
+        "bytes": 2827,
+        "sha256": "af53a64ca4b2980d0a5b380d5d1ffb4f12534bcf9dbb6cfa1d5c009ab11a1a97"
+      },
+      {
+        "path": "nemovox-109-e1-private/verdicts.json",
+        "bytes": 40160,
+        "sha256": "dcb44338bbea86de89472ccb2f07b815c86309c511a8a2e703f90fae1cda144a"
+      },
+      {
+        "path": "nemovox-109-e1-private/mapping-basis.json",
+        "bytes": 5185,
+        "sha256": "d7352b18d32aa64260ce02ee74148bfedfa0f2c3b035c004903a25226e21ebe1"
+      }
+    ]
+  }
+}

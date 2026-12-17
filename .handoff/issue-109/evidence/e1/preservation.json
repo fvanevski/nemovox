@@ -1,0 +1,70 @@
+{
+  "schema": "nemovox-109-e1-preservation/v1",
+  "issue": 109,
+  "unit": "E1_RETAINED_SUPPLEMENTARY_REPLACEMENT_DIAGNOSTICS",
+  "original_artifacts": {
+    "contract": {
+      "pre_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+      "post_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+      "bytes": 4816552,
+      "unchanged": true
+    },
+    "checkpoint": {
+      "pre_sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+      "post_sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+      "bytes": 6068373,
+      "unchanged": true
+    },
+    "audit": {
+      "pre_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+      "post_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+      "bytes": 846304,
+      "unchanged": true
+    },
+    "metadata": {
+      "pre_sha256": "c7a40db3fe2e4f885c122b9456710b78890f2f7a2adafa37234ca2fdc676b52e",
+      "post_sha256": "c7a40db3fe2e4f885c122b9456710b78890f2f7a2adafa37234ca2fdc676b52e",
+      "bytes": 1326951,
+      "unchanged": true
+    },
+    "srt": {
+      "pre_sha256": "4f90da636312c8d3b71ccdcbfa4d6a70d0b43fb9d39122ec9a5d9e1ea3be7133",
+      "post_sha256": "4f90da636312c8d3b71ccdcbfa4d6a70d0b43fb9d39122ec9a5d9e1ea3be7133",
+      "bytes": 16084,
+      "unchanged": true
+    },
+    "ass": {
+      "pre_sha256": "da5052083f0d3c137683bef4bbfde831b09b86100f6fff7eced40e2db88283ad",
+      "post_sha256": "da5052083f0d3c137683bef4bbfde831b09b86100f6fff7eced40e2db88283ad",
+      "bytes": 25384,
+      "unchanged": true
+    }
+  },
+  "owner_checkout": {
+    "modified": false,
+    "switched": false,
+    "cleaned": false,
+    "head_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "tracked_changes": [],
+    "preexisting_untracked_count": 6
+  },
+  "remote_refs_pre_push": {
+    "refs/heads/issue/106": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "refs/heads/issue/107": "830f3fb42aa3dc59c1ae4bafab9d1acb5b078ef5",
+    "refs/heads/issue/108": "7b6a3ca1764e8da2bbe1bd1a8a604437d6b36be9",
+    "refs/heads/issue/109": "dc60cc440deed887d769437cbef676a837c434d3",
+    "refs/heads/main": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1"
+  },
+  "resource_and_inference_bounds": {
+    "new_model_requests": 0,
+    "new_model_tokens": 0,
+    "new_asr_acquisitions": 0,
+    "new_mt_acquisitions": 0,
+    "new_audio_decoding": 0,
+    "new_visual_acquisition": 0,
+    "new_assessment_inference": 0,
+    "service_gpu_transitions": 0,
+    "production_mutations": 0,
+    "source_edits": 0
+  }
+}

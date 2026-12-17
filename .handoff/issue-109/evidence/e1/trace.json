@@ -1,0 +1,412 @@
+{
+  "source_contract": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+  "checkpoint": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+  "audit_member_commitments": {
+    "manifest.json": "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da",
+    "audit-report.md": "47c3e798b236ad1a1954d90f675bf4dc72439850b13131d9ecbe6bc11693d8d8",
+    "findings.jsonl": "bc1d5d412a1e1effca5e6e47461355d3ea08c58ed119bdbddbeeb606a4b78f5f"
+  },
+  "occurrences": 238,
+  "acquisition_groups": 181,
+  "reconstructed_groups": 181,
+  "unqualified_groups": [],
+  "final_comparison_owners": 180,
+  "cases": [
+    {
+      "case_id": "560adc5c89a5a1682df6f0e6411584deb165ef0bce2bf1a4bc291a0e12f5a897",
+      "labels": [
+        "F09"
+      ],
+      "members": [
+        "event-00147"
+      ],
+      "state": "reconstructed",
+      "initial_ref": "501c72c03cc5d8248561904ce4ba04bcb3049eec9fe1b3418ef4139dbba9635d",
+      "supplement_ref": "67723a2a62c4cb44d8c95d82cd2e1c93bc2dfd304c472b6cc8790ab9cace903a",
+      "supplement_stage": "evidence_proposal",
+      "initial_superseded": true,
+      "no_final_comparison": false,
+      "comparison_refs": [
+        "1a27eddb72b6b4ea91540f86c998fdf09d457e2d64c092f4775bb9db8eed2953"
+      ],
+      "supplement_attempts": [
+        {
+          "request_sha256": "67723a2a62c4cb44d8c95d82cd2e1c93bc2dfd304c472b6cc8790ab9cace903a",
+          "stage": "evidence_proposal",
+          "target_ids": [
+            "event-00147"
+          ],
+          "owner_exact": true,
+          "finish_reason": "stop",
+          "transport_error_present": false,
+          "response_sha256": "58b5a2befaaedd6640d6fccd9003658952ebee95b28c3315d83af501a953f8a2",
+          "admitted": true
+        }
+      ],
+      "observed_caption_count": 2,
+      "available_caption_counts": {
+        "event-00147": 2
+      },
+      "cited_caption_counts": {
+        "event-00147": 0
+      },
+      "delivery": {
+        "srt": [
+          {
+            "occurrence_id": "event-00147",
+            "display_event_id": 147,
+            "disposition": "displayed",
+            "display_interval": [
+              663.04,
+              665.6
+            ]
+          }
+        ],
+        "ass": [
+          {
+            "occurrence_id": "event-00147",
+            "display_event_id": 147,
+            "disposition": "displayed",
+            "display_interval": [
+              663.04,
+              666.21
+            ]
+          }
+        ]
+      },
+      "private_projection_sha256": "bb1dc5de7164a020a71ca01dd6d29d4c5869800474ab1cf81bd2f0868268a01e"
+    },
+    {
+      "case_id": "72fb45f8dd3958df4742b2544459a7ea4898ede38a6cafb669d7034c1b83a2ea",
+      "labels": [
+        "F01",
+        "other_text_observed",
+        "uncertain_written",
+        "uncited_written",
+        "connected"
+      ],
+      "members": [
+        "event-00001",
+        "event-00002",
+        "event-00003"
+      ],
+      "state": "reconstructed",
+      "initial_ref": "f9045ee90b97e095603dd3012e17b4ec510744e34b41e1718ee2b1c43d5049f1",
+      "supplement_ref": "b8b509e86205915b970349956794d74392cac17d1b2ae1f0badccfdf6786c548",
+      "supplement_stage": "evidence_proposal",
+      "initial_superseded": true,
+      "no_final_comparison": false,
+      "comparison_refs": [
+        "b09eaa2868f1a1e5d8d24b4b99ac0feb08a2e4a731a874d65e853d3e4889833b"
+      ],
+      "supplement_attempts": [
+        {
+          "request_sha256": "b8b509e86205915b970349956794d74392cac17d1b2ae1f0badccfdf6786c548",
+          "stage": "evidence_proposal",
+          "target_ids": [
+            "event-00001",
+            "event-00002",
+            "event-00003"
+          ],
+          "owner_exact": true,
+          "finish_reason": "stop",
+          "transport_error_present": false,
+          "response_sha256": "2cb7c52e9e58ff65fbe5cdc41f203657af682b59d38e397e5f17cb7a515e1177",
+          "admitted": true
+        }
+      ],
+      "observed_caption_count": 2,
+      "available_caption_counts": {
+        "event-00001": 0,
+        "event-00002": 0,
+        "event-00003": 0
+      },
+      "cited_caption_counts": {
+        "event-00001": 0,
+        "event-00002": 0,
+        "event-00003": 0
+      },
+      "delivery": {
+        "srt": [
+          {
+            "occurrence_id": "event-00001",
+            "display_event_id": 1,
+            "disposition": "displayed",
+            "display_interval": [
+              13.6,
+              16.32
+            ]
+          },
+          {
+            "occurrence_id": "event-00002",
+            "display_event_id": 2,
+            "disposition": "displayed",
+            "display_interval": [
+              16.32,
+              17.92
+            ]
+          },
+          {
+            "occurrence_id": "event-00003",
+            "display_event_id": 3,
+            "disposition": "displayed",
+            "display_interval": [
+              17.92,
+              21.42
+            ]
+          }
+        ],
+        "ass": [
+          {
+            "occurrence_id": "event-00001",
+            "display_event_id": 1,
+            "disposition": "displayed",
+            "display_interval": [
+              13.6,
+              16.32
+            ]
+          },
+          {
+            "occurrence_id": "event-00002",
+            "display_event_id": 2,
+            "disposition": "displayed",
+            "display_interval": [
+              16.32,
+              17.92
+            ]
+          },
+          {
+            "occurrence_id": "event-00003",
+            "display_event_id": 3,
+            "disposition": "displayed",
+            "display_interval": [
+              17.92,
+              21.42
+            ]
+          }
+        ]
+      },
+      "private_projection_sha256": "a45f05b4b44054b656d23e74ec47115d0d41b3da9d8b7bbe798b8e459a3f98ae"
+    },
+    {
+      "case_id": "1dbd14c0b39cb42bbfef6c0aacd3ec3da8ef4dc928b37532ddf24151c09f92a4",
+      "labels": [
+        "caption_cited"
+      ],
+      "members": [
+        "event-00037",
+        "event-00038",
+        "event-00039"
+      ],
+      "state": "reconstructed",
+      "initial_ref": "c14fbb1510abeef7583920ae34e720e0ff7d9f324a1e333e01287e1673c68b2c",
+      "supplement_ref": "2026fc858df411fd98abb9c4ceb43f9b3acaea66371f0882c0289418c02356e4",
+      "supplement_stage": "evidence_proposal",
+      "initial_superseded": true,
+      "no_final_comparison": false,
+      "comparison_refs": [
+        "eb4fd0f15a0aa302441b22640189cbab958811930f0a3d8fe57f750e3604507a"
+      ],
+      "supplement_attempts": [
+        {
+          "request_sha256": "2026fc858df411fd98abb9c4ceb43f9b3acaea66371f0882c0289418c02356e4",
+          "stage": "evidence_proposal",
+          "target_ids": [
+            "event-00037",
+            "event-00038",
+            "event-00039"
+          ],
+          "owner_exact": true,
+          "finish_reason": "stop",
+          "transport_error_present": false,
+          "response_sha256": "fed98eacd895222c1acfd337d4712b108a3d172495520b68f1e9c93ef7b9a018",
+          "admitted": true
+        }
+      ],
+      "observed_caption_count": 6,
+      "available_caption_counts": {
+        "event-00037": 0,
+        "event-00038": 0,
+        "event-00039": 1
+      },
+      "cited_caption_counts": {
+        "event-00037": 0,
+        "event-00038": 0,
+        "event-00039": 1
+      },
+      "delivery": {
+        "srt": [
+          {
+            "occurrence_id": "event-00037",
+            "display_event_id": 37,
+            "disposition": "displayed",
+            "display_interval": [
+              138.4,
+              140.96
+            ]
+          },
+          {
+            "occurrence_id": "event-00038",
+            "display_event_id": 38,
+            "disposition": "displayed",
+            "display_interval": [
+              140.96,
+              143.2
+            ]
+          },
+          {
+            "occurrence_id": "event-00039",
+            "display_event_id": 39,
+            "disposition": "displayed",
+            "display_interval": [
+              143.2,
+              145.6
+            ]
+          }
+        ],
+        "ass": [
+          {
+            "occurrence_id": "event-00037",
+            "display_event_id": 37,
+            "disposition": "displayed",
+            "display_interval": [
+              138.4,
+              140.96
+            ]
+          },
+          {
+            "occurrence_id": "event-00038",
+            "display_event_id": 38,
+            "disposition": "displayed",
+            "display_interval": [
+              140.96,
+              143.2
+            ]
+          },
+          {
+            "occurrence_id": "event-00039",
+            "display_event_id": 39,
+            "disposition": "displayed",
+            "display_interval": [
+              143.2,
+              145.6
+            ]
+          }
+        ]
+      },
+      "private_projection_sha256": "984d1fe5b696f71eb1c38b1b746d2676b920e1f11e373842052cd455dd8a8855"
+    },
+    {
+      "case_id": "fcb495941abfe1c7115992113898293a7410857ac71a7c48c9314edf5ba56a5a",
+      "labels": [
+        "no_observation"
+      ],
+      "members": [
+        "event-00000"
+      ],
+      "state": "reconstructed",
+      "initial_ref": "f9045ee90b97e095603dd3012e17b4ec510744e34b41e1718ee2b1c43d5049f1",
+      "supplement_ref": null,
+      "supplement_stage": null,
+      "initial_superseded": false,
+      "no_final_comparison": false,
+      "comparison_refs": [
+        "b09eaa2868f1a1e5d8d24b4b99ac0feb08a2e4a731a874d65e853d3e4889833b"
+      ],
+      "supplement_attempts": [],
+      "observed_caption_count": 0,
+      "available_caption_counts": {},
+      "cited_caption_counts": {},
+      "delivery": {
+        "srt": [
+          {
+            "occurrence_id": "event-00000",
+            "display_event_id": 0,
+            "disposition": "displayed",
+            "display_interval": [
+              11.28,
+              12.64
+            ]
+          }
+        ],
+        "ass": [
+          {
+            "occurrence_id": "event-00000",
+            "display_event_id": 0,
+            "disposition": "displayed",
+            "display_interval": [
+              11.28,
+              12.64
+            ]
+          }
+        ]
+      },
+      "private_projection_sha256": "21b52834c46822c8e9183360f32b30fbc5b0d940081e2ca233ee46c379728ed0"
+    },
+    {
+      "case_id": "8ee19a769b5e1ec51cb1c7277f037e897bf562410be6222af886a7002221fb23",
+      "labels": [
+        "no_need"
+      ],
+      "members": [
+        "event-00095"
+      ],
+      "state": "reconstructed",
+      "initial_ref": "febf6e9c5ebab2105f6ef28888fe119977bcf51d4af0c5d5594276636481fdde",
+      "supplement_ref": null,
+      "supplement_stage": null,
+      "initial_superseded": false,
+      "no_final_comparison": true,
+      "comparison_refs": [],
+      "supplement_attempts": [],
+      "observed_caption_count": 0,
+      "available_caption_counts": {},
+      "cited_caption_counts": {},
+      "delivery": {
+        "srt": [
+          {
+            "occurrence_id": "event-00095",
+            "display_event_id": 95,
+            "disposition": "displayed",
+            "display_interval": [
+              379.04,
+              380.24
+            ]
+          }
+        ],
+        "ass": [
+          {
+            "occurrence_id": "event-00095",
+            "display_event_id": 95,
+            "disposition": "displayed",
+            "display_interval": [
+              379.04,
+              380.24
+            ]
+          }
+        ]
+      },
+      "private_projection_sha256": "8f70b7d84e2e257429a48686b3b2af67ec9fb1d83e54052da869a794d213709a"
+    }
+  ],
+  "render_provenance": {
+    "metadata": {
+      "state": "verified",
+      "bound_to_exact_selected": true
+    },
+    "srt": {
+      "state": "verified",
+      "bound_to_exact_selected": true
+    },
+    "ass": {
+      "state": "verified",
+      "bound_to_exact_selected": true
+    }
+  },
+  "render_event_counts": {
+    "srt": 236,
+    "ass": 236
+  },
+  "scope": "structural_reconstruction_not_semantic_relevance",
+  "case_map_file_sha256": "d02bf19ad205587d0909079f3b1d310eb42206867b5987e12e9e4cccb3e8b83a"
+}

@@ -1,0 +1,28 @@
+{
+  "exposure": "development_only",
+  "mapping_sha256": "e10ae942b9779d3612bc0a512a5f9a3b5e6e654b327f366a62c36beef54c227d",
+  "strata_counts": {
+    "no_observation": 164,
+    "other_text_observed": 5,
+    "connected": 41,
+    "uncited_written": 7,
+    "uncertain_written": 7,
+    "caption_cited": 1,
+    "no_need": 1
+  },
+  "missing_strata": [
+    "supplement_recovery",
+    "unavailable_or_failed"
+  ],
+  "selected_count": 5,
+  "independent_owners_admitted": 0,
+  "independent_families_admitted": 0,
+  "new_inference_authorized": 0,
+  "case_ids": [
+    "560adc5c89a5a1682df6f0e6411584deb165ef0bce2bf1a4bc291a0e12f5a897",
+    "72fb45f8dd3958df4742b2544459a7ea4898ede38a6cafb669d7034c1b83a2ea",
+    "1dbd14c0b39cb42bbfef6c0aacd3ec3da8ef4dc928b37532ddf24151c09f92a4",
+    "fcb495941abfe1c7115992113898293a7410857ac71a7c48c9314edf5ba56a5a",
+    "8ee19a769b5e1ec51cb1c7277f037e897bf562410be6222af886a7002221fb23"
+  ]
+}
