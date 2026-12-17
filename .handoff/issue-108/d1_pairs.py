@@ -178,13 +178,19 @@ def collect_primary(spec, mapping, consumed, public, source, pairs, verdicts):
     if all(p.get(k) for k in ("metadata", "srt", "ass")):
         try:
             meta = json.loads(read_file(p["metadata"], consumed=consumed))
-            files = {k: read_file(p[k], consumed=consumed) for k in ("srt", "ass")}
+            files = {k: read_file(p[k], {"srt": "4f90da636312c8d3b71ccdcbfa4d6a70d0b43fb9d39122ec9a5d9e1ea3be7133",
+                       "ass": "da5052083f0d3c137683bef4bbfde831b09b86100f6fff7eced40e2db88283ad"}[k], consumed)
+                     for k in ("srt", "ass")}
             render = render_inventory(contract, meta, files, contract_sha256=SELECTED)
             root = Path(p["contract"]).resolve(strict=True).parent
             summary["render"] = {fmt: {k: v for k, v in render["formats"][fmt].items() if k != "lineage"}
                                  for fmt in ("srt", "ass")}
-            summary["render_provenance"] = {kind: execution_provenance.resolve(root, Path(p[name]), kind)["state"]
-                                          for kind, name in (("render_metadata", "metadata"), ("srt", "srt"), ("ass", "ass"))}
+            receipts = {kind: execution_provenance.resolve(root, Path(p[name]), kind)
+                        for kind, name in (("render_metadata", "metadata"), ("srt", "srt"), ("ass", "ass"))}
+            summary["render_provenance"] = {k: {"state": v["state"],
+                "bound_to_exact_selected": v["state"] == "verified" and any(
+                    ref.get("state") == "verified" and ref.get("artifact_sha256") == SELECTED
+                    for ref in v.get("inputs", []))} for k, v in receipts.items()}
         except (ValueError, KeyError, OSError, TypeError) as exc:
             summary["render"] = {"status": "unqualified", "error_type": type(exc).__name__}
             render = None
@@ -209,6 +215,12 @@ def collect_primary(spec, mapping, consumed, public, source, pairs, verdicts):
                if o.get("target_id") in members]
         source.append({"case_id": cid, "language": "zh", "exposure": "development",
                        "source_scope": "recognized_source_not_independent_acoustic_truth",
+                       "owned_written_observations": [{"target_id": o.get("target_id"),
+                           "status": o.get("status"), "observation_sha256": o.get("observation_sha256"),
+                           "visible_text": [{k: v[k] for k in ("caption_id", "text", "kind", "role", "seek_s", "start_s", "end_s") if k in v}
+                                            for v in o.get("visible_text", [])]}
+                           for o in obs if o.get("visible_text")],
+                       "written_observation_scope": "model_observations_not_independent_source_truth",
                        "source": [source_row(rows[index[m]]) for m in members],
                        "preceding_source": [source_row(x) for x in previous],
                        "following_source": [source_row(x) for x in following]})
@@ -225,6 +237,12 @@ def collect_primary(spec, mapping, consumed, public, source, pairs, verdicts):
                    "system_sha256": digest(q["messages"][0]["content"]), "schema_sha256": digest(q["schema"]),
                    "request_payload_sha256": digest(payload), "actual_payload_keys": sorted(payload),
                    "actual_context_before_sha256": digest(payload.get("context_before")),
+                   "actual_context_before_projection": [{k: x.get(k) for k in
+                       ("utterance_id", "speaker", "start", "end", "source_text", "machine_translation")}
+                       for x in (payload.get("context_before") or [])[-2:]],
+                   "actual_preceding_passage_projection": [{k: x.get(k) for k in
+                       ("utterance_id", "speaker", "start", "end", "source_text", "machine_translation", "proposed_translation")}
+                       for x in passage[:next(i for i, x in enumerate(passage) if x["utterance_id"] == members[0])][-2:]],
                    "actual_recording_context_sha256": digest(payload.get("recording_context")),
                    "actual_owner_source_context": [{k: x.get(k) for k in
                        ("utterance_id", "source_quality_status", "accepted_source_context",
@@ -249,6 +267,25 @@ def collect_primary(spec, mapping, consumed, public, source, pairs, verdicts):
                 if x["occurrence_id"] in members] for fmt in ("srt", "ass")}
         verdicts.append(verdict)
     # A missing final comparison is a different boundary, not a manufactured pair.
+    # Preserve explicit no-final-pair witnesses without fabricating alternatives.
+    for label, ids in unmapped.items():
+        for uid in ids:
+            row = rows[index[uid]]
+            cid = digest({"checkpoint": CHECKPOINT, "unpaired": uid})
+            if any(v["case_id"] == cid for v in verdicts):
+                continue
+            source.append({"case_id": cid, "language": "zh", "exposure": "development",
+                           "source_scope": "recognized_source_not_independent_acoustic_truth",
+                           "source": [source_row(row)], "comparison_pair_available": False})
+            verdicts.append({"case_id": cid, "labels": [k for k, v in unmapped.items() if uid in v],
+                             "members": [uid], "comparison_pair_available": False,
+                             "primary": row.get("machine_translated_text"),
+                             "retained_proposal": row.get("translation_reviewed_text"),
+                             "selected": row.get("translated_text"),
+                             "final_status": row.get("translation_review_status"),
+                             "proposal_ref": row.get("translation_review_proposal_request_sha256"),
+                             "supplement_ref": row.get("translation_review_supplement_request_sha256"),
+                             "rejection_reason": row.get("translation_review_rejection_reason")})
     public["primary"] = summary
     public["primary"]["named_case_joins"] = {k: {
         "mapped_occurrences": len(mapping[k]), "without_final_pair": len(unmapped[k]),
@@ -337,17 +374,30 @@ def run(spec, mapping, out):
         try:
             data, status = safe_archive(path, label, consumed)
             public["archives"][label] = status
-            if label == "98":
-                history[label] = historical_98(data)
-            elif label == "101-retained":
-                history[label] = historical_101(data)
+            try:
+                if label == "98":
+                    history[label] = historical_98(data)
+                    status["projection"] = "observed"
+                    status["projected_case_count"] = len(history[label])
+                elif label == "101-retained":
+                    history[label] = historical_101(data)
+                    status["projection"] = "observed"
+                    status["projected_case_count"] = len(history[label]["cases"])
+            except (ValueError, KeyError, TypeError, IndexError) as exc:
+                status["projection"] = "unqualified"
+                status["projection_error_type"] = type(exc).__name__
             # Integrated archive is only identity re-admission here. Its prior
             # exact frozen-key adjudication remains historical control evidence.
         except (ValueError, KeyError, OSError, TypeError, tarfile.TarError) as exc:
             public["archives"][label] = {"status": "unqualified", "error_type": type(exc).__name__}
     for label in ARCHIVES:
         public["archives"].setdefault(label, {"status": "unavailable"})
-    collect_primary(spec, mapping, consumed, public, source, pairs, verdicts)
+    try:
+        collect_primary(spec, mapping, consumed, public, source, pairs, verdicts)
+    except (ValueError, KeyError, OSError, TypeError, IndexError) as exc:
+        public["primary"] = {"status": "unqualified", "error_type": type(exc).__name__,
+                             "partial_source_records": len(source), "partial_pair_records": len(pairs),
+                             "partial_verdict_records": len(verdicts)}
     changed = 0
     for path, expected in consumed.items():
         try:
