@@ -416,12 +416,13 @@ class ReviewClient:
             raise
 
 
-def review_run(rows,indices,resource,runtime_identity,lifecycle,deadline,private,public):
+def review_run(rows,indices,resource,runtime_identity,lifecycle,deadline,private,public, *,
+               guard_factory=ReviewGuard):
     from nvidia_transcribe.resource_lifecycle import managed_text_client
     from nvidia_transcribe.translation_review import TranslationReviewConfig,review_translated_utterances
     inputs=projection(rows)
     targets={rows[i]["id"] for i in indices}
-    guard=ReviewGuard(rows,targets,private,public,deadline)
+    guard=guard_factory(rows,targets,private,public,deadline)
     config=TranslationReviewConfig(profile="balanced",batch_size=1,max_tokens=CAP,
              thinking_budget=THINK,reasoning_effort="high",context_utterances_before=5,
              context_utterances_after=4,max_evidence_requests_per_batch=0)
@@ -457,18 +458,27 @@ def review_run(rows,indices,resource,runtime_identity,lifecycle,deadline,private
     return out
 
 
-def pack(root):
+def pack(root, *, cases=CASES, arms=("A", "B"),
+         archive_name="central-context-review.tar.gz",
+         schema="nemovox-113-context-packet/v1"):
     # Explicitly allow only controlled source/decision records, not host
     # configs, private service keys, arbitrary logs or failed-runtime trees.
+    require(len(set(cases))==len(cases) and
+            all(re.fullmatch(r"[a-z0-9-]+",case) for case in cases)
+            and set(arms)<={"A","B"} and len(set(arms))==len(arms)
+            and re.fullmatch(r"central-[a-z-]+-review\.tar\.gz",archive_name),
+            "private_packet_scope")
+    case_pattern="(?:"+"|".join(re.escape(case) for case in cases)+")"
     private=root/"private"
     paths=[]
     for p in private.rglob("*"):
         if p.is_dir():
             continue
         rel=p.relative_to(private).as_posix()
-        admitted=(rel=="plan.json" or rel in ("A/requests.json","A/native.json","B/requests.json","B/native.json")
-                  or re.fullmatch(r"C/(retained-family-03|retained-family-29|novel)/(selected|checkpoint|owned-runtime)\.json",rel)
-                  or re.fullmatch(r"C/(retained-family-03|retained-family-29|novel)/request-[0-9]{3}/(wire|response)\.json",rel))
+        admitted=(rel=="plan.json" or rel in {f"{arm}/{leaf}" for arm in arms
+                                              for leaf in ("requests.json","native.json")}
+                  or re.fullmatch(r"C/"+case_pattern+r"/(selected|checkpoint|owned-runtime)\.json",rel)
+                  or re.fullmatch(r"C/"+case_pattern+r"/request-[0-9]{3}/(wire|response)\.json",rel))
         if not admitted:
             continue
         s=p.lstat()
@@ -476,18 +486,18 @@ def pack(root):
                 and not s.st_mode&0o077 and s.st_size<=4*1024*1024, "private_member")
         paths.append({"name":rel,"bytes":s.st_size,"sha256":sha(p)})
     require(sum(x["bytes"] for x in paths)<=32*1024*1024,"private_packet_limit")
-    expected={"plan.json","A/requests.json","A/native.json","B/requests.json","B/native.json"}
-    for case in CASES:
+    expected={"plan.json"} | {f"{arm}/{leaf}" for arm in arms for leaf in ("requests.json","native.json")}
+    for case in cases:
         expected.update({f"C/{case}/selected.json",f"C/{case}/checkpoint.json",
                          f"C/{case}/owned-runtime.json"})
         for intent in (root/"public"/"C"/case).glob("request-*-intent.json"):
             prefix=intent.name.removesuffix("-intent.json")
             expected.update({f"C/{case}/{prefix}/wire.json",f"C/{case}/{prefix}/response.json"})
     missing=sorted(expected-{x["name"] for x in paths})
-    write(private/"manifest.json",{"schema":"nemovox-113-context-packet/v1",
+    write(private/"manifest.json",{"schema":schema,
           "entries":sorted(paths,key=lambda x:x["name"]),"missing":missing,
           "manifest_excludes_self":True})
-    archive=root/"central-context-review.tar.gz"
+    archive=root/archive_name
     with tarfile.open(archive,"x:gz") as tar:
         for name in [p["name"] for p in paths]+["manifest.json"]:
             tar.add(private/name,arcname=name,recursive=False)

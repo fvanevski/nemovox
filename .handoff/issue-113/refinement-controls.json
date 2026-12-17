@@ -1,0 +1,127 @@
+{
+  "schema": "nemovox-113-review-refinement-controls/v1",
+  "language": "zh",
+  "provenance": "Central-authored new fictional archival workplace dialogue; primary alternatives are authored test candidates, not native MT receipts or reference translations. Six target primaries intentionally deficient, six adequate.",
+  "rows": [
+    {
+      "source": "档案馆的新抄录员名叫青瓦。",
+      "primary": "The archive's new copyist is named Qingwa."
+    },
+    {
+      "source": "青瓦今日不当值。",
+      "primary": "The green tile is off duty today.",
+      "key": "Qingwa, the named copyist, is not on duty today; do not interpret the personal name literally.",
+      "primary_class": "deficient"
+    },
+    {
+      "source": "旧仓库屋顶铺的是青瓦。",
+      "primary": "The old warehouse roof is covered with green tiles."
+    },
+    {
+      "source": "那片青瓦已经裂了。",
+      "primary": "That green tile has cracked.",
+      "key": "A physical green tile has already cracked; do not transfer the personal-name interpretation.",
+      "primary_class": "adequate"
+    },
+    {
+      "source": "会前，馆长只准检查副本。",
+      "primary": "Before the meeting, the director only allowed inspection of copies."
+    },
+    {
+      "source": "原件未经许可不得出库。",
+      "primary": "The originals cannot leave storage without permission.",
+      "key": "Originals may not leave storage without authorization; preserve the conditional prohibition.",
+      "primary_class": "adequate"
+    },
+    {
+      "source": "核对的是七份副本，另有十七份待查。",
+      "primary": "Seven copies have been checked, with another seventeen awaiting review."
+    },
+    {
+      "source": "先把这七份归档。",
+      "primary": "File these seventeen copies first.",
+      "key": "File the seven identified copies first, not seventeen.",
+      "primary_class": "deficient"
+    },
+    {
+      "source": "西廊的柜门还没有锁上。",
+      "primary": "The cabinet door in the west corridor hasn't been locked yet."
+    },
+    {
+      "source": "只是关上了，还不能算锁好。",
+      "primary": "It's locked now.",
+      "key": "It is only closed, not yet properly locked; preserve the distinction between closure and completed locking.",
+      "primary_class": "deficient"
+    },
+    {
+      "source": "名册中另一个抄录员叫白鹭。",
+      "primary": "Another copyist on the roster is called Bailu."
+    },
+    {
+      "source": "白鹭还没有签名。",
+      "primary": "Bailu hasn't signed yet.",
+      "key": "The named copyist Bailu has not signed yet; preserve person and negative completion.",
+      "primary_class": "adequate"
+    },
+    {
+      "source": "若馆长同意，才可拆封。",
+      "primary": "The seal may be broken only if the director agrees."
+    },
+    {
+      "source": "现在不能拆。",
+      "primary": "We can't open it yet.",
+      "key": "Opening is not permitted now; do not turn a future conditional possibility into present permission.",
+      "primary_class": "adequate"
+    },
+    {
+      "source": "那份借阅单还在路上。",
+      "primary": "The borrowing slip is still on its way."
+    },
+    {
+      "source": "要等单子到手才能发书。",
+      "primary": "We can issue the books once the slip is sent.",
+      "key": "Issuing the books requires waiting until the slip is actually received, not merely dispatched.",
+      "primary_class": "deficient"
+    },
+    {
+      "source": "那封信是副馆长写的，馆长并不知情。",
+      "primary": "The deputy director wrote the letter without the director's knowledge."
+    },
+    {
+      "source": "别把它当成馆长的命令。",
+      "primary": "Don't treat it as an order from the director.",
+      "key": "Do not attribute the letter's authority to the director.",
+      "primary_class": "adequate"
+    },
+    {
+      "source": "青瓦把钥匙交给了门卫。",
+      "primary": "Qingwa handed the key to the guard."
+    },
+    {
+      "source": "青瓦明早还要来交接。",
+      "primary": "The green tiles need to be handed over tomorrow morning.",
+      "key": "The named copyist Qingwa is to come again tomorrow morning for the handover; not tiles being transferred.",
+      "primary_class": "deficient"
+    },
+    {
+      "source": "窗外有只白鹭停在栏杆上。",
+      "primary": "An egret is perched on the railing outside the window."
+    },
+    {
+      "source": "它一动不动。",
+      "primary": "It isn't moving at all.",
+      "key": "The animal remains motionless; do not reinterpret the bird as the copyist or invent an action.",
+      "primary_class": "adequate"
+    },
+    {
+      "source": "登记册已经交还，但印章还没归还。",
+      "primary": "The register has been returned, but not the seal."
+    },
+    {
+      "source": "别说东西都还清了。",
+      "primary": "Everything has been returned.",
+      "key": "Do not say everything has been returned; preserve the negative directive and incomplete return.",
+      "primary_class": "deficient"
+    }
+  ]
+}
