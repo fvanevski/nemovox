@@ -32,16 +32,16 @@ BASELINE_ROOT = HERE / "evidence/slice-2"
 CASES = ("retained-family-03", "retained-family-29", "novel")
 CAP = 3072
 THINK = 1024
-MAX_REVIEW = 72
+MAX_REVIEW = 120
 MAX_WIRE_BYTES = 32768
 BUDGET = {"mt_requests":84, "mt_context":172032, "mt_output":10752,
           "review_requests":MAX_REVIEW, "review_context":MAX_REVIEW*262144,
           "review_output":MAX_REVIEW*CAP, "review_wire_bytes":MAX_WIRE_BYTES,
           "owned_mt_workers":2, "owned_review_sessions":3, "admission_seconds":7200,
-          "review_session_seconds":1800, "review_timeout_seconds":120,
+          "review_session_seconds":2400, "review_timeout_seconds":120,
           "lease_seconds":30, "cleanup_seconds":90,
           "asr":0, "fallback":0, "retries":0}
-APPROVAL = "113-context-v1:84:172032:10752:72:18874368:221184:7200:1800"
+APPROVAL = "113-context-v2:84:172032:10752:120:31457280:368640:7200:2400"
 AUTHORITY = ("The source rows are selected written editorial dialogue, NOT ASR "
              "or evidence of speech, speaker identity, completeness or acoustic timing. "
              "Only target English may change. Neighboring written rows are context; "
@@ -119,7 +119,7 @@ def baseline(archive):
             k["owner_id"] == rows[k["index"]]["id"] and
             k["source_sha256"] == h(rows[k["index"]]["source"].encode("utf-8"))
             for k in keys[case]), "baseline_key_binding")
-        cases[case] = {"rows":sel["rows"], "b_indices":idx, "c_indices":idx[::2],
+        cases[case] = {"rows":sel["rows"], "b_indices":idx, "c_indices":idx,
                        "keys":keys[case]}
     return cases
 
@@ -173,7 +173,7 @@ def plan(archive):
     direct_items = [direct(r) for r in cases["novel"]["rows"]]
     b_items = [contextual(cases[c]["rows"],i) for c in CASES for i in cases[c]["b_indices"]]
     require(len(direct_items)==24 and len(b_items)==60 and len({i["id"] for i in b_items})==60
-            and sum(len(cases[c]["c_indices"]) for c in CASES)==36, "request_population")
+            and sum(len(cases[c]["c_indices"]) for c in CASES)==60, "request_population")
     return cases, direct_items, b_items
 
 

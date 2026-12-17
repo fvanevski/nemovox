@@ -49,7 +49,7 @@ def test_budget_and_new_control_inventory():
     assert cq.BUDGET["mt_requests"]==24+48+12
     assert cq.BUDGET["mt_context"]==cq.BUDGET["mt_requests"]*2048
     assert cq.BUDGET["mt_output"]==cq.BUDGET["mt_requests"]*128
-    assert cq.BUDGET["review_requests"]==2*(12+12+12)
+    assert cq.BUDGET["review_requests"]==2*(24+24+12)
     assert cq.BUDGET["review_output"]==cq.MAX_REVIEW*cq.CAP
 
 
