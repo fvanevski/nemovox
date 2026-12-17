@@ -1,0 +1,11 @@
+{
+  "source": {
+    "sha": "c5ab0b8de5c11f7a5aa0d5652fc1515d15a97938",
+    "tree": "3cc53143f94f17346413282f115851bb9cd82d9f"
+  },
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "elapsed_s": 358.3841886380105,
+  "selected_journal_absent": true,
+  "semantic_status": "CENTRAL_ASSESSMENT_REQUIRED",
+  "production_activated": false
+}

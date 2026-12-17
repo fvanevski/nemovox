@@ -1,0 +1,8 @@
+{
+  "request_sha256": "e2bb3b37177010ff5999cb308c3dc6c7d414491cb8551280678d52388cf886dc",
+  "stage": "proposal",
+  "prompt_tokens": 2331,
+  "output_tokens": 1251,
+  "native_receipt_sha256": "a07a9dd55b74be2ceb8e5a1d9bbd6db57a7e2f7f7f6f44ccb62007dfa9c66b73",
+  "state": "settled"
+}

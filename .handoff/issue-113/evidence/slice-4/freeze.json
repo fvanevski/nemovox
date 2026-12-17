@@ -1,0 +1,132 @@
+{
+  "source": {
+    "sha": "c5ab0b8de5c11f7a5aa0d5652fc1515d15a97938",
+    "tree": "3cc53143f94f17346413282f115851bb9cd82d9f"
+  },
+  "prior_archive_sha256": "4802aef1259efa0261c7ca123a6d69e61b0d84649deaf5dec47318093a98903d",
+  "prior_manifest_sha256": "f7c1b32b3612d4c7f91fb84facc235ca2b201df5a00968aedf119b2e714affe7",
+  "prior_plan_sha256": "6d76438284ce5395bc4abe484dec13c37c8d2b224189fa2671caab1c5300462c",
+  "control_sha256": "9b239d87f1978a31176c79c4cc32c33ad5a4185c161f34a4fa24419967962b73",
+  "private_plan_sha256": "43cda2aad95f51b12ecc00a2c1604daaeead2bcb617fb4e432b98a14f552d7fc",
+  "budget": {
+    "review_targets": 72,
+    "review_requests": 144,
+    "review_context": 37748736,
+    "review_output": 442368,
+    "review_wire_bytes": 32768,
+    "owned_review_sessions": 4,
+    "admission_seconds": 7200,
+    "review_session_seconds": 2400,
+    "review_timeout_seconds": 120,
+    "lease_seconds": 30,
+    "cleanup_seconds": 90,
+    "mt_requests": 0,
+    "asr": 0,
+    "fallback": 0,
+    "retries": 0
+  },
+  "case_populations": {
+    "retained-family-03": [
+      4,
+      13,
+      21,
+      30,
+      39,
+      48,
+      57,
+      65,
+      74,
+      83,
+      92,
+      101,
+      109,
+      118,
+      127,
+      136,
+      145,
+      153,
+      162,
+      171,
+      180,
+      189,
+      197,
+      206
+    ],
+    "retained-family-29": [
+      6,
+      20,
+      33,
+      46,
+      60,
+      73,
+      87,
+      100,
+      114,
+      127,
+      140,
+      154,
+      167,
+      181,
+      194,
+      207,
+      221,
+      234,
+      248,
+      261,
+      275,
+      288,
+      301,
+      315
+    ],
+    "novel": [
+      1,
+      3,
+      5,
+      7,
+      9,
+      11,
+      13,
+      15,
+      17,
+      19,
+      21,
+      23
+    ],
+    "fresh": [
+      1,
+      3,
+      5,
+      7,
+      9,
+      11,
+      13,
+      15,
+      17,
+      19,
+      21,
+      23
+    ]
+  },
+  "source_anchor_commitments": {
+    "retained-family-03": {
+      "sha256": "0188440b59799fa4b26f4b4828a77c2b160f46c65398db75f8fb70effb33d7f3",
+      "nonempty_targets": 15,
+      "anchors": 43
+    },
+    "retained-family-29": {
+      "sha256": "44b6b923ac4fd7e687b5b463a79b90a6a0545e657ee506b6eee76e54861003e1",
+      "nonempty_targets": 16,
+      "anchors": 44
+    },
+    "novel": {
+      "sha256": "bc768b098c042748dd27658772d9379ea5cd4db05068340f3c87516ef8508563",
+      "nonempty_targets": 7,
+      "anchors": 14
+    },
+    "fresh": {
+      "sha256": "25db7ad8511d15cd652052112ea1fe2b22ab848e054b3c0bb05aa03ac1481f2f",
+      "nonempty_targets": 5,
+      "anchors": 12
+    }
+  }
+}

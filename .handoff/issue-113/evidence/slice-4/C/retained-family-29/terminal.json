@@ -1,0 +1,16 @@
+{
+  "attempts_reserved": 46,
+  "settled": 46,
+  "unknown": false,
+  "blocked": false,
+  "sessions": 1,
+  "release": [
+    {
+      "identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+      "gpu_restored": true,
+      "stage_completed": true,
+      "release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+      "wall_s": 125.86316813898156
+    }
+  ]
+}

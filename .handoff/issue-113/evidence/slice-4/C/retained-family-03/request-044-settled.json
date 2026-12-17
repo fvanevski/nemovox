@@ -1,0 +1,8 @@
+{
+  "request_sha256": "1089ad84b51277523eb1a8c0470f8a0eb91dbdb989d743d6c84005c30f283339",
+  "stage": "comparison",
+  "prompt_tokens": 2572,
+  "output_tokens": 1228,
+  "native_receipt_sha256": "251f08ddf27cb25c0281d27bcb37dd49747d4dbf78ffac6310e74cb183cf8565",
+  "state": "settled"
+}

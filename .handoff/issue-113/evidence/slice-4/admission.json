@@ -1,0 +1,78 @@
+{
+  "schema": "nemovox-113-slice4-admission/v1",
+  "repo": "fvanevski/nemovox",
+  "issue": 113,
+  "parent_issue": 112,
+  "pr": 110,
+  "branch": "issue/106",
+  "harness": "antigravity",
+  "primary_role": "build",
+  "execution_mode": "bounded_editorial_review_refinement",
+  "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+  "slice3_evidence_sha": "f2d1ac440cdc575146cb1815096d8314de01fa38",
+  "staged_sha": "c5ab0b8de5c11f7a5aa0d5652fc1515d15a97938",
+  "staged_tree": "3cc53143f94f17346413282f115851bb9cd82d9f",
+  "staged_parent": "f2d1ac440cdc575146cb1815096d8314de01fa38",
+  "authenticated_blobs": {
+    ".handoff/issue-113/slice-4.md": "099c012c9f27e0ec608c8750999dedec9303bd1d",
+    ".handoff/issue-113/review_refinement.py": "535f0e2eda7cb446164d01bc3aafefce7a11ada8",
+    ".handoff/issue-113/context_qualification.py": "cfdd5afe2fda7a16fbc64bebccf1f368b7c1dacb",
+    ".handoff/issue-113/refinement-controls.json": "fd0d20415fff4df00e39eaca68a25b2b56c1de36",
+    "tests/test_issue113_review_refinement.py": "45415e8f0a4254e5319a360b216311f15a50d2ca"
+  },
+  "remote_refs_verified": {
+    "refs/heads/main": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "refs/heads/issue/106": "c5ab0b8de5c11f7a5aa0d5652fc1515d15a97938"
+  },
+  "selected_model_resources": {
+    "translation_review": {
+      "name": "qwen4_local",
+      "adapter": "ninfer_qwen4",
+      "fingerprint": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+      "runtime_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23"
+    }
+  },
+  "authorized_budget_token": "113-review-v1:144:37748736:442368:7200:2400",
+  "adversarial_pre_inference_audit": {
+    "status": "PASS",
+    "checked_boundaries": [
+      "archived_population_and_owner_source_binding",
+      "distant_source_retrieval_and_byte_bounds",
+      "proposal_english_and_key_exclusion",
+      "comparison_primary_proposal_binding",
+      "runtime_fingerprint_and_installation_identity",
+      "physical_request_limits_retry_suppression_and_unknown_handling",
+      "owned_resource_release_and_private_evidence_packaging"
+    ],
+    "material_defects_found": 0
+  },
+  "focused_producer_tests": {
+    "targets": [
+      "tests/test_issue113_review_refinement.py",
+      "tests/test_issue113_context_qualification.py",
+      "tests/test_issue113_native_qualification.py"
+    ],
+    "exit_code": 0,
+    "passed": 20,
+    "duration_s": 1.02
+  },
+  "producer_exits": {
+    "prepare": 0,
+    "execute": 0,
+    "pack": 0
+  },
+  "supporting_private_execute_log": {
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "authenticated_ci": {
+    "ci_run_id": 50145774641,
+    "exact_head_sha": "c5ab0b8de5c11f7a5aa0d5652fc1515d15a97938",
+    "result": "PASS",
+    "backend_tests_passed": 1282,
+    "frontend_tests_passed": 16,
+    "new_focused_tests_passed": 6,
+    "log_sha256": "ad4ff1fdad5e25e306bf92d6ce91a3ab4d25edb1c0bbf46c56f732958ec40c8b"
+  },
+  "semantic_status": "CENTRAL_ASSESSMENT_REQUIRED"
+}
