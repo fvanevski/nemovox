@@ -51,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--style", default="natural", choices=["natural", "literal", "expressive"])
     gs.add_argument("--translation-review", default=None,
                     choices=["off", "conservative", "balanced", "expressive"],
-                    help="Contextual English post-edit; defaults to balanced with dedicated MT, otherwise off.")
+                    help="Contextual English post-edit; defaults to balanced for audio-first specialist MT, otherwise off.")
     gs.add_argument("--glossary", default=None, help="Path to character/term glossary (.yaml/.json) or comma-separated terms.")
     gs.add_argument("--formats", default="srt,ass", help="Comma-separated subtitle formats (default: srt,ass).")
     gs.add_argument("--episode-stem", default=None, help="Override subtitle output filename stem.")

@@ -132,8 +132,9 @@ requirements are unchanged.
 
 The default audio-first route retains the admitted MOSS acquisition and source
 recovery resources. Explicit `subtitle` translation uses the existing specialist
-primary and conditional fallback resources, without resolving or acquiring ASR,
-acoustic source-recovery workers, English review or visual-review resources.
+primary and conditional fallback resources. The registry still validates its
+configured roles; the editorial task does not acquire ASR, acoustic recovery,
+English review or visual-review resources.
 Review must be off; advanced native semantic controls are not admitted.
 No alternate model, automatic download or route substitution is implied.
 See the root README for explicit stream selection and admission limitations.

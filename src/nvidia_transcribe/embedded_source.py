@@ -296,10 +296,10 @@ def validate_contract(contract):
                 not any(actual.get(k) for k in ("global_speaker_id", "local_speaker_id", "raw_speaker_tag",
                        "source_lineage", "source_caption_evidence", "source_semantic_resolution",
                        "translation_unit_candidate", "translation_unit", "source_turn_ids", "source_turn_id",
-                       "suppressed", "duplicate_of", "grouped_utterance_ids")) and
+                       "merged_into", "fragment_suppressed", "overlay_suppressed",
+                       "suppressed_duplicate_of", "grouped_utterance_ids")) and
                 all(actual.get(k) in (None, row["source_text"]) for k in ("raw_source_text", "refined_text")),
                 "editorial_owner_source_or_timing_changed")
-
 
     translation = contract.get("translation")
     if translation is not None:

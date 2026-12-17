@@ -134,3 +134,66 @@ def test_actual_editorial_pipeline_without_asr_and_offline_render(tmp_path, monk
     n = len(calls)
     pipeline.generate_subtitles(output_dir=out, config=pipeline.SubtitlePipelineConfig(re_render_only=True))
     assert selected.read_bytes() == retained and len(calls) == n
+
+
+def test_editorial_cli_only_selects_specialist_task_resources(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from nvidia_transcribe import cli
+    from specialist_fakes import resources
+
+    bindings = resources()
+    selected = []
+    calls = []
+
+    def resolve(role, **kwargs):
+        selected.append(role)
+        assert role in ("primary_translation", "fallback_translation")
+        return bindings[role]
+
+    def generate(*args, **kwargs):
+        calls.append(kwargs)
+        return {}
+
+    monkeypatch.setattr(cli, "load_model_resources", lambda *a, **k:
+                        SimpleNamespace(resolve=resolve, roles={}))
+    monkeypatch.setattr(cli, "ModelLifecycle", lambda: SimpleNamespace())
+    monkeypatch.setattr(cli, "generate_subtitles", generate)
+    media = make_media(tmp_path)
+    args = ["generate-subtitles", str(media), "--output-dir", str(tmp_path / "out"),
+            "--source-language", "zh", "--source-route", "subtitle",
+            "--subtitle-stream", "1"]
+    assert cli.main(args) == 0
+    assert selected == ["primary_translation", "fallback_translation"]
+    assert len(calls) == 1
+    assert calls[0]["config"].source_route == "subtitle"
+    assert calls[0]["config"].translation_review.profile == "off"
+    assert set(calls[0]["lifecycle_resources"]) == set(selected)
+    assert cli.main(args + ["--translation-review", "balanced"]) == 2
+    assert len(calls) == 1
+
+
+def test_editorial_mt_failure_is_not_success_or_audio_fallback(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from nvidia_transcribe import specialist_translation as st, subtitle_pipeline as pipeline
+    from specialist_fakes import resources
+
+    media = make_media(tmp_path)
+    invoked = []
+    def failed(resource, items, lifecycle):
+        invoked.append(resource.adapter)
+        raise RuntimeError("synthetic transport failure")
+
+    def no_asr(*args, **kwargs):
+        pytest.fail("editorial failure must not acquire ASR")
+
+    monkeypatch.setattr(st, "run_mt", failed)
+    monkeypatch.setattr(pipeline, "process_moss_media", no_asr)
+    out = tmp_path / "out"
+    cfg = pipeline.SubtitlePipelineConfig(source_language="zh", source_route="subtitle",
+                                          subtitle_stream_index=1)
+    with pytest.raises(RuntimeError, match="synthetic transport failure"):
+        pipeline.generate_subtitles(media, output_dir=out, config=cfg,
+            lifecycle=SimpleNamespace(selected_stages=[]), lifecycle_resources=resources())
+    assert invoked == ["hy_mt3_worker"]
+    assert not list(out.glob("*.srt")) and not list(out.glob("*.ass"))
+    assert not (out / "asr").exists()
