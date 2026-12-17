@@ -1,0 +1,131 @@
+{
+  "schema": "nemovox-d1-fixed-pair-evidence/v1",
+  "new_inference": 0,
+  "archives": {
+    "primary": {
+      "status": "authenticated_archive_bytes",
+      "archive_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+      "bytes": 846304,
+      "members": 39,
+      "manifest_sha256": "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da",
+      "payload_recheck": "original_manifest_identity_only"
+    },
+    "98": {
+      "status": "authenticated_archive_bytes",
+      "archive_sha256": "c88b4d605d4cd600a02c719f0b773e0697ef3d27147e86503c217fd4a2f09626",
+      "bytes": 2302309,
+      "members": 154,
+      "manifest_sha256": "97db0717dc53e4dfd7d1c03e70534107f50d5b522ced05ab19f18b1b437ca903",
+      "payload_recheck": "complete",
+      "projection": "observed",
+      "projected_case_count": 4
+    },
+    "101-retained": {
+      "status": "unqualified",
+      "error_type": "ValueError"
+    },
+    "101-integrated": {
+      "status": "unqualified",
+      "error_type": "ValueError"
+    }
+  },
+  "primary": {
+    "all_final_comparison_owners": 180,
+    "all_occurrences": 238,
+    "without_final_comparison_reference": 4,
+    "selected_owners": 10,
+    "uncompared_named_occurrence_counts": {
+      "F08": 0,
+      "F10": 0,
+      "F17": 0
+    },
+    "missing_named_mappings": [],
+    "missing_control_strata": [
+      "physical_withdrawn"
+    ],
+    "available_stratum_counts": {
+      "repair_nominated": 92,
+      "connected": 41,
+      "both_defective_nominated": 4,
+      "ambiguous_nominated": 11,
+      "harm_nominated": 9,
+      "equivalent_nominated": 15,
+      "physical_authority": 1
+    },
+    "selection_replay": "canonical",
+    "semantic_truth_assessed": false,
+    "render": {
+      "srt": {
+        "state": "physical_events_reconciled",
+        "event_count": 236,
+        "dispositions": {
+          "displayed": 236
+        },
+        "sha256": "4f90da636312c8d3b71ccdcbfa4d6a70d0b43fb9d39122ec9a5d9e1ea3be7133"
+      },
+      "ass": {
+        "state": "physical_events_reconciled",
+        "event_count": 236,
+        "dispositions": {
+          "displayed": 236
+        },
+        "sha256": "da5052083f0d3c137683bef4bbfde831b09b86100f6fff7eced40e2db88283ad"
+      }
+    },
+    "render_provenance": {
+      "render_metadata": {
+        "state": "verified",
+        "bound_to_exact_selected": true
+      },
+      "srt": {
+        "state": "verified",
+        "bound_to_exact_selected": true
+      },
+      "ass": {
+        "state": "verified",
+        "bound_to_exact_selected": true
+      }
+    },
+    "named_case_joins": {
+      "F08": {
+        "mapped_occurrences": 1,
+        "without_final_pair": 0,
+        "complete_owner_count": 1
+      },
+      "F10": {
+        "mapped_occurrences": 1,
+        "without_final_pair": 0,
+        "complete_owner_count": 1
+      },
+      "F17": {
+        "mapped_occurrences": 3,
+        "without_final_pair": 0,
+        "complete_owner_count": 1
+      }
+    },
+    "frozen_cases_sha256": "566d982a9451081054814039417eac7daaf6423ef5384dc744dce3fb9eee5920",
+    "no_independent_keys_claimed": true
+  },
+  "preservation": {
+    "consumed_files": 9,
+    "changed_or_missing": 0
+  },
+  "private_projections": {
+    "source-first.json": {
+      "bytes": 15812,
+      "sha256": "cdc7194e646051978797bafa4967a05b4b4a4e99786be0a7d47efad1f7aee6ca"
+    },
+    "fixed-pairs.json": {
+      "bytes": 5447,
+      "sha256": "dd6a7e3928b910ee64c90d6cf4c0e686ce06377c238106c58065ad359c5b20b7"
+    },
+    "verdicts.json": {
+      "bytes": 70828,
+      "sha256": "41710fc773ddd81c224e13d670bf3e3850182f376b00bce13d0b8ff8f2faafc9"
+    },
+    "historical-controls.json": {
+      "bytes": 9362,
+      "sha256": "d920cbdbe7bfe3b3a368c73f832f5f689b6ab44c2b34ec6a48a457827b68a4c7"
+    }
+  }
+}

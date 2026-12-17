@@ -1,0 +1,113 @@
+{
+  "schema": "nemovox-108-d1-cohort/v1",
+  "status": "PASS_SCOPED",
+  "d1_scope_note": "D1 diagnostic preparation only; no local semantic grading or qualification claimed.",
+  "frozen_mapping": {
+    "case_map_sha256": "ffcbb6e4b49104c6060b4ecb0faf1167c4e4d5697bef76cf3a84fd886ed1bb2f",
+    "frozen_cases_sha256": "566d982a9451081054814039417eac7daaf6423ef5384dc744dce3fb9eee5920",
+    "source_audit_report_member": "audit-report.md",
+    "source_audit_report_sha256": "47c3e798b236ad1a1954d90f675bf4dc72439850b13131d9ecbe6bc11693d8d8",
+    "source_findings_member": "findings.jsonl",
+    "source_findings_sha256": "bc1d5d412a1e1effca5e6e47461355d3ea08c58ed119bdbddbeeb606a4b78f5f",
+    "named_cases": {
+      "F08": {
+        "mapped_occurrence_count": 1,
+        "complete_owner_count": 1,
+        "without_final_pair": 0
+      },
+      "F10": {
+        "mapped_occurrence_count": 1,
+        "complete_owner_count": 1,
+        "without_final_pair": 0
+      },
+      "F17": {
+        "mapped_occurrence_count": 3,
+        "complete_owner_count": 1,
+        "without_final_pair": 0
+      }
+    },
+    "missing_named_mappings": []
+  },
+  "primary_population": {
+    "all_occurrences": 238,
+    "all_final_comparison_owners": 180,
+    "without_final_comparison_reference": 4,
+    "selected_complete_owners_total": 10,
+    "selected_named_owners": 3,
+    "selected_fixed_control_owners": 7,
+    "exposed_denominator": 10,
+    "independent_held_out_denominator": 0,
+    "available_stratum_counts": {
+      "repair_nominated": 92,
+      "connected": 41,
+      "both_defective_nominated": 4,
+      "ambiguous_nominated": 11,
+      "harm_nominated": 9,
+      "equivalent_nominated": 15,
+      "physical_authority": 1,
+      "physical_withdrawn": 0
+    },
+    "missing_control_strata": [
+      "physical_withdrawn"
+    ],
+    "render_reconciliation": {
+      "srt_events_displayed": 236,
+      "ass_events_displayed": 236,
+      "bound_to_exact_selected": true
+    }
+  },
+  "context_and_availability_scope": {
+    "request_audit_sha256": "be3530f9dfde5806cbffb08bc4b77e03b67d1f840d96b94ff82af9f91f95e143",
+    "audited_constituent_count": 5,
+    "F08_earlier_proposal_present": false,
+    "F08_owned_visual_observations": 0,
+    "F10_earlier_proposal_present": true,
+    "F10_owned_visual_observations": 1,
+    "F17_earlier_connected_joint_mt_present": true,
+    "F17_owned_visual_observations": 0,
+    "independent_source_first_keys": "unavailable"
+  },
+  "historical_controls": {
+    "98_slice4": {
+      "status": "authenticated_and_projected_by_helper",
+      "archive_sha256": "c88b4d605d4cd600a02c719f0b773e0697ef3d27147e86503c217fd4a2f09626",
+      "projected_cases": [
+        "retained-01",
+        "retained-02",
+        "novel-01-D",
+        "novel-02/A"
+      ],
+      "projected_case_count": 4,
+      "exposure": "exposed_historical"
+    },
+    "101_retained": {
+      "status": "helper_unqualified_readonly_authenticated_in_supplement",
+      "archive_sha256": "76870a2504463f06f52eed695a75152a88f463d4b434b0dcd5b74f131fa5662e",
+      "plan_sha256": "dd411556169dfbe4b79ec95e8098ccb0d0c7bd52ce77a5963761c2c13c7caa10",
+      "intent_decision_pairs_count": 8,
+      "exposure": "exposed_historical"
+    },
+    "101_integrated": {
+      "status": "helper_unqualified_readonly_identity_readmitted_in_supplement",
+      "archive_sha256": "18b4c27f65db15d9d24a72762f03082235c213535751989d293fc130a991288e",
+      "manifest_sha256": "afd1ca3352d483a28e5852514f7bb6bb7ef7bbfb1a1562dd8e585f7fb4534562",
+      "frozen_owner_count": 6,
+      "prior_accepted_aggregate": "1/6 activated, 0 incremental gains, 0 introduced losses",
+      "scope": "scoped_prior_acceptance_not_new_independent_cases"
+    },
+    "97_protected_physical_control": {
+      "status": "retained_prior_verified_qualification",
+      "verified_cps_reduction": "31.77->17.98 CPS",
+      "neighbor_protection": "preserved",
+      "primary_measured_authority_control_present": true,
+      "primary_physical_withdrawn_control_present": false
+    }
+  },
+  "private_archive_commitment": {
+    "sha256": "bdffee3bf7e9c519a11c5d1c5a371e0ea6eb28c3543e68f927492eedf8334d97",
+    "bytes": 23915,
+    "uncompressed_bytes": 120175,
+    "private_manifest_sha256": "080645135874de87c33ef3c2258e154238de8c11cd99d56b4e701e0302914dd7",
+    "member_count": 6
+  }
+}

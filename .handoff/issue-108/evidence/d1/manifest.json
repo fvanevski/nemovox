@@ -1,0 +1,49 @@
+{
+  "schema": "nemovox-108-d1-public-manifest/v1",
+  "issue": 108,
+  "parent_issue": 104,
+  "unit": "D1_FIXED_OWNED_PAIR_DIAGNOSTICS",
+  "tested_source_sha": "19372718c5866b5b8660e601085f6e05de9f73ba",
+  "tested_source_tree": "3c8f43c03439e984706767419fa2efc21a670dfc",
+  "instruction_blob": "2499d821bda4c2a0aea8a2b7f0fa1577932feb76",
+  "helper_blob": "b9e2f40ea893ca70fcd9132cfa90b8e78baf0157",
+  "dispositions": {
+    "T1": "PASS_SCOPED",
+    "T2": "PASS_SCOPED",
+    "T3": "PASS_SCOPED"
+  },
+  "omissions": [
+    "No raw source, reference, English subtitles, messages, findings free text, host paths, credentials, media, images, or raw reasoning published.",
+    "Helper safe_archive ValueError on 101-retained and 101-integrated preserved in trace.json; read-only authenticated 101 commitments documented in admission.json, cohort.json, and private supplement.json.",
+    "physical_withdrawn control stratum absent in primary population; independent source-first keys unavailable."
+  ],
+  "private_archive_commitment": {
+    "sha256": "bdffee3bf7e9c519a11c5d1c5a371e0ea6eb28c3543e68f927492eedf8334d97",
+    "bytes": 23915,
+    "uncompressed_bytes": 120175,
+    "private_manifest_sha256": "080645135874de87c33ef3c2258e154238de8c11cd99d56b4e701e0302914dd7",
+    "member_count": 6
+  },
+  "payloads": {
+    "admission.json": {
+      "bytes": 4515,
+      "sha256": "4277d23aaba62be75d40c83ccb8395ba56d60d33510dbe90b396cbe0fd0a3734"
+    },
+    "trace.json": {
+      "bytes": 3773,
+      "sha256": "9728596c6c1a0ef30e2a58cb7418e74d6bcfb6a5f23f26d3a391cde90b1b3aaf"
+    },
+    "cohort.json": {
+      "bytes": 4313,
+      "sha256": "02d656338843cd94827cd7cf3597497e8d9e6dd30c9d172bb2d0d60d87e6ad9b"
+    },
+    "preservation.json": {
+      "bytes": 3383,
+      "sha256": "6846ccbb5399ed7e6c902fe4f45fc3a4d03c83d67dc32141900225bf08bb75c0"
+    },
+    "friction.yaml": {
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    }
+  }
+}

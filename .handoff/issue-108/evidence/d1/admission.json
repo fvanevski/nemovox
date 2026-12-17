@@ -1,0 +1,85 @@
+{
+  "schema": "nemovox-108-d1-admission/v1",
+  "issue": 108,
+  "parent_issue": 104,
+  "unit": "D1_FIXED_OWNED_PAIR_DIAGNOSTICS",
+  "status": "PASS_SCOPED",
+  "authority": {
+    "tested_source_sha": "19372718c5866b5b8660e601085f6e05de9f73ba",
+    "tested_source_tree": "3c8f43c03439e984706767419fa2efc21a670dfc",
+    "instruction_path": ".handoff/issue-108/d1.md",
+    "instruction_blob": "2499d821bda4c2a0aea8a2b7f0fa1577932feb76",
+    "helper_path": ".handoff/issue-108/d1_pairs.py",
+    "helper_blob": "b9e2f40ea893ca70fcd9132cfa90b8e78baf0157",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "accepted_main_verify_run": 49854086819,
+    "preserved_issue_106_head": "4b8d54562e829c0f3c370187424cad663672da4a",
+    "preserved_issue_107_head": "830f3fb42aa3dc59c1ae4bafab9d1acb5b078ef5",
+    "preserved_pr": 110
+  },
+  "runtime": {
+    "harness": "antigravity-cli",
+    "intent": "build",
+    "python_version": "3.13.15",
+    "interpreter_role": "venv-studio",
+    "isolated_worktree": true
+  },
+  "checks": {
+    "candidate_import_check_exit": 0,
+    "helper_compile_check_exit": 0,
+    "helper_self_test_exit": 0,
+    "helper_run_exit": 0,
+    "bounded_request_audit_exit": 0,
+    "full_deterministic_suite_reused_from_main_verify_run": 49854086819
+  },
+  "original_inputs": {
+    "primary_job_id": "ec4e1a33843c40319d6f36a44d5826d0",
+    "primary_selected_contract_sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+    "primary_review_checkpoint_sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+    "primary_subtitles_metadata_sha256": "c7a40db3fe2e4f885c122b9456710b78890f2f7a2adafa37234ca2fdc676b52e",
+    "primary_srt_sha256": "4f90da636312c8d3b71ccdcbfa4d6a70d0b43fb9d39122ec9a5d9e1ea3be7133",
+    "primary_ass_sha256": "da5052083f0d3c137683bef4bbfde831b09b86100f6fff7eced40e2db88283ad",
+    "archives": {
+      "primary": {
+        "helper_status": "authenticated_archive_bytes",
+        "archive_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+        "bytes": 846304,
+        "members": 39,
+        "manifest_sha256": "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da"
+      },
+      "98": {
+        "helper_status": "authenticated_archive_bytes",
+        "archive_sha256": "c88b4d605d4cd600a02c719f0b773e0697ef3d27147e86503c217fd4a2f09626",
+        "bytes": 2302309,
+        "members": 154,
+        "manifest_sha256": "97db0717dc53e4dfd7d1c03e70534107f50d5b522ced05ab19f18b1b437ca903",
+        "payload_recheck": "complete"
+      },
+      "101-retained": {
+        "helper_status": "unqualified",
+        "helper_error_type": "ValueError",
+        "helper_defect_cause": "d1_pairs.py ARCHIVES['101-retained'] contains a 62-char truncated manifest SHA256 literal missing 'ac', triggering archive_manifest_identity failure; helper preserved unchanged per contract.",
+        "independent_readonly_archive_sha256": "76870a2504463f06f52eed695a75152a88f463d4b434b0dcd5b74f131fa5662e",
+        "independent_readonly_bytes": 180033,
+        "independent_readonly_members": 34,
+        "independent_readonly_manifest_member": "manifest.json",
+        "independent_readonly_manifest_sha256": "68d8edd59c1ab4acac61e83ff4e78ed9c7882d8057470ece2892609715c32e96",
+        "independent_readonly_plan_sha256": "dd411556169dfbe4b79ec95e8098ccb0d0c7bd52ce77a5963761c2c13c7caa10"
+      },
+      "101-integrated": {
+        "helper_status": "unqualified",
+        "helper_error_type": "ValueError",
+        "helper_defect_cause": "d1_pairs.py safe_archive checks lowercase 'manifest.json' only, whereas 101-integrated contains uppercase 'MANIFEST.json' with exact expected SHA256; helper preserved unchanged per contract.",
+        "independent_readonly_archive_sha256": "18b4c27f65db15d9d24a72762f03082235c213535751989d293fc130a991288e",
+        "independent_readonly_bytes": 706375,
+        "independent_readonly_members": 150,
+        "independent_readonly_manifest_member": "MANIFEST.json",
+        "independent_readonly_manifest_sha256": "afd1ca3352d483a28e5852514f7bb6bb7ef7bbfb1a1562dd8e585f7fb4534562"
+      }
+    }
+  },
+  "missingness": [
+    "Helper safe_archive rejected 101-retained and 101-integrated on archive_manifest_identity due to helper literal/casing defects; whole archives and manifests independently authenticated read-only and recorded in private supplement.json without modifying helper.",
+    "No independent human/audio source-first ground-truth keys available."
+  ]
+}
