@@ -275,3 +275,48 @@ def test_media_diagnostic_binds_recorded_streams_and_owner_timing(tmp_path,monke
     assert result["paired"]==[{"index":0,"owner":"a","matches":[
            {"id":"traditional-a","source":"簡體"}]}]
     assert result["generation_use"] is False
+
+
+def test_owned_session_binds_actual_deferred_native_journal_before_call(tmp_path,monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from nvidia_transcribe import resource_lifecycle as rl
+    from nvidia_transcribe import qwen4_runtime
+    from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
+    r=e.controls()[0]
+    rows,i,p=e.scenario(r)
+    private=tmp_path/"private"
+    public=tmp_path/"public"
+    runtime="fixture-runtime"
+    observed=[]
+    resource=SimpleNamespace(adapter="ninfer_qwen4")
+    lifecycle=SimpleNamespace(selected_stages=[],selected_journal=tmp_path/"selected-journal")
+    monkeypatch.setattr(qwen4_runtime.Qwen4Snapshot,"observe",
+                        lambda resource:SimpleNamespace(identity=runtime,context_limit=262144,
+                                                        check=lambda **kwargs:None))
+    @contextmanager
+    def fake_enforce(guard,manager,candidate):
+        assert manager is lifecycle and candidate is resource
+        observed.append(guard)
+        yield
+        manager.selected_stages.append({"identity":runtime,"gpu_restored":True,
+                                        "stage_completed":True})
+    monkeypatch.setattr(e.cq.ReviewGuard,"enforce",fake_enforce)
+    # Exercise the actual deferred-client journal check without acquiring
+    # an endpoint. The intentionally blocked endpoint proves ordering.
+    class EndpointReached(Exception):
+        pass
+    def endpoint(candidate,**kwargs):
+        guard=observed[-1]
+        assert guard.active==(r["id"],"admission")
+        raise EndpointReached()
+    lifecycle.endpoint=endpoint
+    with pytest.raises(EndpointReached):
+        with e.owned_session(rows,[r["id"]],resource,runtime,lifecycle,float("inf"),
+                             private,public,2,[]) as session:
+            assert isinstance(session.client.attempt_journal,NInferAttemptJournal)
+            assert session.client.attempt_journal.pending==private/".checkpoint.json.ninfer-inflight"
+            session.call(r["id"],"admission",[],{})
+    assert observed[0].blocked
+    assert observed[0].count==0
+    assert e.read(public/"terminal.json")["complete"] is False

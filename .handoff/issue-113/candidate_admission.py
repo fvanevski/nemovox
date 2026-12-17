@@ -470,7 +470,11 @@ def owned_session(rows,target_ids,resource,runtime,lifecycle,deadline,private,pu
             with managed_text_client(lifecycle,resource,timeout_s=BUDGET["review_timeout_seconds"],
                                      reasoning_effort="xhigh",recover_verified_errors=False) as client:
                 require(client.execution_fingerprint==runtime,"review_runtime_drift")
+                # Direct calls bypass the ordinary reducer, which normally binds
+                # this mandatory durable native-attempt journal before acquisition.
+                client.bind_native_attempt_journal(private/"checkpoint.json")
                 yield Session(client,g)
+                client.attempt_journal.check_clear()
                 require(not g.blocked and g.inflight is None and g.active is None,"review_unknown")
         complete=True
     finally:
