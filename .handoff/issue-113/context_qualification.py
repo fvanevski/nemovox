@@ -250,6 +250,7 @@ class ReviewGuard:
         self.inflight=None
         self.blocked=False
         self.count=0
+        self.physical_limit=2*len(self.target_ids)
         self.settled=[]
         self.session_starts=0
         self.active=None
@@ -290,7 +291,7 @@ class ReviewGuard:
                     payload["comparisons"][0]["source_and_original"]==target and
                     payload["comparisons"][0]["proposed_translation"]==targets[0]["proposed_translation"],
                     "comparison_candidate_binding")
-        require(self.count<2*len(self.target_ids) and time.monotonic() <
+        require(self.count<self.physical_limit and time.monotonic() <
                 self.deadline-BUDGET["cleanup_seconds"]-BUDGET["review_timeout_seconds"],
                 "review_budget")
         self.seen.add((uid,stage))
@@ -338,7 +339,7 @@ class ReviewGuard:
 
         def bounded_attempt(client,http,body):
             require(guard.active is not None and not guard.blocked and guard.inflight is None
-                    and guard.count<2*len(guard.target_ids)
+                    and guard.count<guard.physical_limit
                     and body["max_tokens"]==CAP and body["thinking"]=={"type":"enabled","budget_tokens":THINK}
                     and body["output_config"]["effort"]==("high" if guard.active[1]=="proposal" else "xhigh")
                     and 0<client.context_limit<=262144

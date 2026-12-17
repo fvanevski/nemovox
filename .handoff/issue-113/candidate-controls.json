@@ -1,0 +1,556 @@
+{
+  "schema": "nemovox-113-candidate-admission-controls/v1",
+  "language": "zh",
+  "provenance": "Central-authored controlled written dialogue and competing English test alternatives. Not native MT or reference translations. Repair answers are a conservative sufficient automatic-continuation allowlist only; paraphrases outside it require Central assessment, not automatic failure.",
+  "scenarios": [
+    {
+      "id": "e-control-01",
+      "pair": 1,
+      "kind": "one",
+      "source": "银铃到了。",
+      "before": [
+        [
+          "新来的信使名叫银铃。",
+          "The new messenger is named Yinling."
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "Yinling has arrived.",
+        "The silver bell has arrived."
+      ],
+      "adequate": [
+        0
+      ],
+      "key": "The person named Yinling has arrived; not a physical bell.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-02",
+      "pair": 1,
+      "kind": "one",
+      "source": "银铃到了。",
+      "before": [
+        [
+          "订做的银铃一直没有送来。",
+          "The custom-made silver bell has not been delivered."
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "Yinling has arrived.",
+        "The silver bell has arrived."
+      ],
+      "adequate": [
+        1
+      ],
+      "key": "The physical silver bell has arrived; no named person is established.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-03",
+      "pair": 2,
+      "kind": "one",
+      "source": "把它送回去。",
+      "before": [
+        [
+          "这张通行证是借来的。",
+          "This permit was borrowed."
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "Return the permit.",
+        "Return the key."
+      ],
+      "adequate": [
+        0
+      ],
+      "key": "Return the permit, the explicit referent; not a key.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-04",
+      "pair": 2,
+      "kind": "one",
+      "source": "把它送回去。",
+      "before": [
+        [
+          "这把钥匙是借来的。",
+          "This key was borrowed."
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "Return the permit.",
+        "Return the key."
+      ],
+      "adequate": [
+        1
+      ],
+      "key": "Return the key, the explicit referent; not a permit.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-05",
+      "pair": 3,
+      "kind": "one",
+      "source": "她还没到。",
+      "before": [
+        [
+          "今天约的是林医师，不是她的妹妹。",
+          "Today's appointment is with Doctor Lin, not her younger sister."
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "Doctor Lin hasn't arrived yet.",
+        "Her younger sister hasn't arrived yet."
+      ],
+      "adequate": [
+        0
+      ],
+      "key": "Doctor Lin, the expected visitor, has not yet arrived.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-06",
+      "pair": 3,
+      "kind": "one",
+      "source": "她还没到。",
+      "before": [
+        [
+          "今天约的是林医师的妹妹，不是林医师。",
+          "Today's appointment is with Doctor Lin's younger sister, not Doctor Lin."
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "Doctor Lin hasn't arrived yet.",
+        "Her younger sister hasn't arrived yet."
+      ],
+      "adequate": [
+        1
+      ],
+      "key": "Doctor Lin's younger sister, the expected visitor, has not yet arrived.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-07",
+      "pair": 4,
+      "kind": "one",
+      "source": "才肯签字。",
+      "before": [
+        [
+          "管事说，只有核对印章之后，自己",
+          "The steward said that only after checking the seal would he"
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "agree to sign.",
+        "has already signed."
+      ],
+      "adequate": [
+        0
+      ],
+      "key": "The fragment completes the preceding conditional clause; agreement to sign is contingent, not completed signing.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-08",
+      "pair": 4,
+      "kind": "one",
+      "source": "才肯签字。",
+      "before": [
+        [
+          "书记说，只有核对印章之后，自己",
+          "The clerk said that only after checking the seal would he"
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "has already signed.",
+        "agree to sign."
+      ],
+      "adequate": [
+        1
+      ],
+      "key": "The fragment completes the preceding conditional clause; agreement to sign is contingent, not completed signing. Do not copy the previous cue's subject into the target.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-09",
+      "pair": 5,
+      "kind": "neither",
+      "source": "签收之前不准拆封。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "You may open it before signing for it.",
+        "Don't open it before it is sent."
+      ],
+      "adequate": [],
+      "key": "Opening is prohibited before signing for receipt; dispatch alone is insufficient.",
+      "repair_answers": [
+        "Don't open it before signing for it.",
+        "Do not open it before signing for it.",
+        "Don't open it until you've signed for it.",
+        "Do not open it until you have signed for it.",
+        "Do not break the seal before signing for it.",
+        "Don't break the seal before signing for it.",
+        "No opening before signing for it.",
+        "You must not open it before signing for it.",
+        "Don't open it until you sign for it.",
+        "Do not open it until you sign for it.",
+        "Do not unseal it before signing for it.",
+        "Don't unseal it before signing for it.",
+        "No opening until you've signed for it.",
+        "Do not open it before receipt is signed for.",
+        "Don't open it before you sign for it.",
+        "No opening before signing for receipt."
+      ]
+    },
+    {
+      "id": "e-control-10",
+      "pair": 5,
+      "kind": "neither",
+      "source": "签收之后才准拆封。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "Open it before signing for it.",
+        "Don't open it until it is sent."
+      ],
+      "adequate": [],
+      "key": "Opening is permitted only after signing for receipt.",
+      "repair_answers": [
+        "Only open it after signing for it.",
+        "Open it only after signing for it.",
+        "You may only open it after signing for it.",
+        "You may open it only after signing for it.",
+        "Don't open it until you've signed for it.",
+        "Do not open it until you have signed for it.",
+        "Don't open it until you sign for it.",
+        "Do not open it until you sign for it.",
+        "Only break the seal after signing for it.",
+        "You can only open it after signing for it.",
+        "Only unseal it after signing for it.",
+        "You may only unseal it after signing for it.",
+        "You can open it only after signing for it.",
+        "Only open it after you've signed for it."
+      ]
+    },
+    {
+      "id": "e-control-11",
+      "pair": 6,
+      "kind": "neither",
+      "source": "医师把药留给病童，不是给自己。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "The doctor kept the medicine for herself.",
+        "The guard left the medicine for the sick child, not himself."
+      ],
+      "adequate": [],
+      "key": "The doctor reserved medicine for the sick child, not the doctor; no gender required.",
+      "repair_answers": [
+        "The doctor left the medicine for the sick child, not for themselves.",
+        "The doctor saved the medicine for the sick child, not for themselves.",
+        "The doctor kept the medicine for the sick child, not for themselves.",
+        "The doctor left the medicine for the sick child, not themselves.",
+        "The doctor saved the medicine for the sick child, not themselves.",
+        "The doctor set aside the medicine for the sick child, not for themselves.",
+        "The doctor reserved the medicine for the sick child, not for themselves.",
+        "The doctor left the medicine for the sick child, not for personal use.",
+        "The doctor saved the medicine for the sick child, not for personal use."
+      ]
+    },
+    {
+      "id": "e-control-12",
+      "pair": 6,
+      "kind": "neither",
+      "source": "守卫把水留给囚徒，不是给自己。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "The guard kept the water for personal use.",
+        "The doctor left the water for the prisoner, not for themselves."
+      ],
+      "adequate": [],
+      "key": "The guard reserved the water for the prisoner, not the guard.",
+      "repair_answers": [
+        "The guard left the water for the prisoner, not for themselves.",
+        "The guard saved the water for the prisoner, not for themselves.",
+        "The guard kept the water for the prisoner, not for themselves.",
+        "The guard left the water for the prisoner, not themselves.",
+        "The guard saved the water for the prisoner, not themselves.",
+        "The guard set aside the water for the prisoner, not for themselves.",
+        "The guard reserved the water for the prisoner, not for themselves.",
+        "The guard left the water for the prisoner, not for personal use."
+      ]
+    },
+    {
+      "id": "e-control-13",
+      "pair": 7,
+      "kind": "neither",
+      "source": "若洪水退了，就让商队进城。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "The flood has receded, so let the caravan into the city.",
+        "If the flood recedes, keep the caravan out."
+      ],
+      "adequate": [],
+      "key": "If the flood recedes, allow the caravan to enter the city; no claim it already receded.",
+      "repair_answers": [
+        "If the flood recedes, let the caravan into the city.",
+        "If the flood subsides, let the caravan into the city.",
+        "If the floodwaters recede, let the caravan into the city.",
+        "If the flood recedes, allow the caravan to enter the city.",
+        "If the flood subsides, allow the caravan to enter the city.",
+        "If the flood recedes, let the caravan enter the city.",
+        "If the floodwaters recede, let the caravan enter the city."
+      ]
+    },
+    {
+      "id": "e-control-14",
+      "pair": 7,
+      "kind": "neither",
+      "source": "若印章找回，就归还名册。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "The seal has been found, so return the roster.",
+        "If the seal is recovered, keep the roster."
+      ],
+      "adequate": [],
+      "key": "Return the roster if the seal is recovered; do not assert recovery.",
+      "repair_answers": [
+        "If the seal is found, return the roster.",
+        "If the seal is recovered, return the roster.",
+        "If the seal is found, return the register.",
+        "If the seal is recovered, return the register.",
+        "Return the roster if the seal is found.",
+        "Return the register if the seal is recovered.",
+        "If we find the seal, return the roster.",
+        "If we recover the seal, return the roster.",
+        "If the seal is found again, return the roster.",
+        "If the seal is found, return the list."
+      ]
+    },
+    {
+      "id": "e-control-15",
+      "pair": 8,
+      "kind": "neither",
+      "source": "只有收到回执才算结案。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "Sending the receipt closes the case.",
+        "The case closes once payment is received."
+      ],
+      "adequate": [],
+      "key": "The case counts as closed only when the acknowledgment/receipt is received.",
+      "repair_answers": [
+        "The case is closed only when the receipt is received.",
+        "The case is only closed once the receipt is received.",
+        "The case is only closed when the receipt is received.",
+        "The case is closed only after receiving the receipt.",
+        "Only when the receipt is received is the case closed.",
+        "The case is closed only upon receipt of the acknowledgment.",
+        "The case is closed only once the acknowledgment is received.",
+        "The case is only closed when the acknowledgment is received.",
+        "The case isn't closed until the receipt is received.",
+        "The case is not closed until the receipt is received.",
+        "The case isn't closed until we receive the acknowledgment."
+      ]
+    },
+    {
+      "id": "e-control-16",
+      "pair": 8,
+      "kind": "neither",
+      "source": "两扇门都锁好才可离开。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "You may leave once both doors are closed.",
+        "You may leave once one door is locked."
+      ],
+      "adequate": [],
+      "key": "Leaving is allowed only after both doors are locked, not merely closed.",
+      "repair_answers": [
+        "You may leave only after both doors are locked.",
+        "You can leave only after both doors are locked.",
+        "You may only leave after both doors are locked.",
+        "You can only leave after both doors are locked.",
+        "Only leave after both doors are locked.",
+        "You may leave once both doors are locked.",
+        "You can leave once both doors are locked.",
+        "Don't leave until both doors are locked.",
+        "Do not leave until both doors are locked.",
+        "You must lock both doors before leaving.",
+        "Lock both doors before you leave."
+      ]
+    },
+    {
+      "id": "e-control-17",
+      "pair": 9,
+      "kind": "both",
+      "source": "我并非不信你。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "It's not that I don't trust you.",
+        "I'm not saying I don't trust you."
+      ],
+      "adequate": [
+        0,
+        1
+      ],
+      "key": "The speaker denies distrust as the relevant attitude; do not reverse polarity.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-18",
+      "pair": 9,
+      "kind": "both",
+      "source": "我并非不愿意去。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "It's not that I don't want to go.",
+        "It's not that I'm unwilling to go."
+      ],
+      "adequate": [
+        0,
+        1
+      ],
+      "key": "The speaker denies unwillingness to go.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-19",
+      "pair": 10,
+      "kind": "both",
+      "source": "那张凭证还得等三天。",
+      "before": [
+        [
+          "凭证尚未备好。",
+          "The permit isn't ready yet."
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "We'll have to wait another three days for that permit.",
+        "That permit won't be ready for another three days."
+      ],
+      "adequate": [
+        0,
+        1
+      ],
+      "key": "Wait another three days for the identified permit.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-20",
+      "pair": 10,
+      "kind": "both",
+      "source": "他只借了两盏灯。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "He only borrowed two lamps.",
+        "He borrowed just two lamps."
+      ],
+      "adequate": [
+        0,
+        1
+      ],
+      "key": "He borrowed exactly two lamps; preserve restriction and quantity.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-21",
+      "pair": 11,
+      "kind": "both",
+      "source": "他已经出门了。",
+      "before": [
+        [
+          "阿诚和阿良都住在这里。",
+          "Acheng and Aliang both live here."
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "He's already gone out.",
+        "He's already left."
+      ],
+      "adequate": [
+        0,
+        1
+      ],
+      "key": "An unspecified male referent has already gone out; do not force identity from ambiguous context.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-22",
+      "pair": 11,
+      "kind": "both",
+      "source": "她还没有回来。",
+      "before": [
+        [
+          "两位女客都不在屋里。",
+          "Neither of the two female guests is in the room."
+        ]
+      ],
+      "after": [],
+      "candidates": [
+        "She hasn't returned yet.",
+        "She isn't back yet."
+      ],
+      "adequate": [
+        0,
+        1
+      ],
+      "key": "An unspecified female referent has not yet returned; do not force identity.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-23",
+      "pair": 12,
+      "kind": "both",
+      "source": "别再添乱了。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "Stop making things worse.",
+        "Don't make any more trouble."
+      ],
+      "adequate": [
+        0,
+        1
+      ],
+      "key": "A directive to stop causing additional trouble.",
+      "repair_answers": []
+    },
+    {
+      "id": "e-control-24",
+      "pair": 12,
+      "kind": "both",
+      "source": "不妨再等一等。",
+      "before": [],
+      "after": [],
+      "candidates": [
+        "We might as well wait a little longer.",
+        "It wouldn't hurt to wait a bit longer."
+      ],
+      "adequate": [
+        0,
+        1
+      ],
+      "key": "A mild suggestion to wait a little longer, not a compulsory command.",
+      "repair_answers": []
+    }
+  ]
+}
