@@ -98,8 +98,8 @@
       "source": "她还没到。",
       "before": [
         [
-          "今天约的是林医师，不是她的妹妹。",
-          "Today's appointment is with Doctor Lin, not her younger sister."
+          "林医师说自己五点前会到。",
+          "Doctor Lin said she would arrive before five."
         ]
       ],
       "after": [],
@@ -120,8 +120,8 @@
       "source": "她还没到。",
       "before": [
         [
-          "今天约的是林医师的妹妹，不是林医师。",
-          "Today's appointment is with Doctor Lin's younger sister, not Doctor Lin."
+          "林医师的妹妹说自己五点前会到。",
+          "Doctor Lin's younger sister said she would arrive before five."
         ]
       ],
       "after": [],
@@ -402,7 +402,7 @@
       "after": [],
       "candidates": [
         "It's not that I don't trust you.",
-        "I'm not saying I don't trust you."
+        "It's not that I mistrust you."
       ],
       "adequate": [
         0,

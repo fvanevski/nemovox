@@ -190,3 +190,88 @@ def test_budget_guard_default_and_campaign_limit(tmp_path):
             raise AssertionError("must not execute")
     with pytest.raises(RuntimeError):
         e.Session(NoCall(),g).call(r["id"],"admission",[],{})
+
+
+def test_partial_repair_opportunities_are_not_fabricated():
+    items=e.controls()
+    neither=[r for r in items if r["kind"]=="neither"]
+    records=[{"id":r["id"],"result":{"outcome":{"status":"admitted","selected_role":"repair",
+              "selected":r["repair_answers"][0]}}} for r in neither]
+    records[-1]={"id":neither[-1]["id"],"result":None,"not_run":"not_nominated"}
+    result=e.repair_gate(items,records)
+    assert result["nominated"]==7 and result["not_nominated"]==1
+    assert result["positively_verified"]==7 and not result["automatic_continuation"]
+
+
+def test_retained_distant_context_preserves_exact_source_ids_and_excludes_english():
+    from nvidia_transcribe import preferred_selection
+    rows=[{"id":f"source-{i}","source":"其他","english":"PRIVATE ENGLISH",
+           "start":float(i),"end":float(i+1)} for i in range(16)]
+    rows[0]["source"]="此人名叫山竹"
+    rows[10]["source"]="山竹到了"
+    context=e.distant_context(rows,10)
+    assert context["dialogue"]==[["source-0","此人名叫山竹"]]
+    assert context["authority"]=="written_observations_only"
+    assert "PRIVATE ENGLISH" not in json.dumps(context)
+    payload,aliases,schema=e.explicit_payload(e.comparison_payload(rows,10,"Shanzhu has arrived."))
+    payload["recording_context"]=context
+    assert "source-0" in preferred_selection.allowed_source_ids(payload)
+    view=e.source_view(rows,10,distant=True)
+    assert view["source_rows"][0]=={"id":"source-0","source_text":"此人名叫山竹",
+                                    "context_scope":"distant"}
+    assert "PRIVATE ENGLISH" not in json.dumps(view)
+    e.validate_support([{"source_id":"source-0","quote":"山竹"},
+                        {"source_id":"source-10","quote":"山竹到了"}],view)
+
+
+def test_original_diagnostic_archive_identity_without_extracting(tmp_path,monkeypatch):
+    import hashlib
+    import io
+    import tarfile
+    p=tmp_path/"original.tar.gz"
+    manifest=b'{"historical":"manifest"}'
+    with tarfile.open(p,"w:gz") as tar:
+        for name,data in (("record.json",b"private"),("manifest.json",manifest)):
+            m=tarfile.TarInfo(name)
+            m.size=len(data)
+            tar.addfile(m,io.BytesIO(data))
+    monkeypatch.setattr(e,"ORIGINAL_DIAGNOSTIC_BYTES",p.stat().st_size)
+    monkeypatch.setattr(e,"ORIGINAL_DIAGNOSTIC_SHA",e.sha(p))
+    monkeypatch.setattr(e,"ORIGINAL_DIAGNOSTIC_MANIFEST",hashlib.sha256(manifest).hexdigest())
+    monkeypatch.setattr(e,"ORIGINAL_DIAGNOSTIC_MEMBERS",2)
+    result=e.original_diagnostic(p)
+    assert result["status"]=="verified_byte_identical"
+    assert result["generation_use"] is False and result["separate_private_attachment"] is True
+    assert str(p) not in json.dumps(result)
+    assert list(tmp_path.iterdir())==[p]
+    assert e.original_diagnostic(tmp_path/"absent")["status"]=="unavailable"
+
+
+def test_media_diagnostic_binds_recorded_streams_and_owner_timing(tmp_path,monkeypatch):
+    from nvidia_transcribe import embedded_source as es,embedded_text as et
+    media=tmp_path/"episode.mkv"
+    media.write_bytes(b"fixture")
+    rows=[{"id":"a","source":"简体","english":"primary","start":0.0,"end":1.0}]
+    calls=[]
+    def acquire(path,*,route,stream,audio,language):
+        calls.append((stream,audio,language))
+        return {"sha256":e.MEDIA_RECEIPT if stream==2 else "alternate-receipt",
+                "stream":stream},{"content_sha256":e.MEDIA_SHA}
+    def build(receipt,source):
+        primary=receipt["stream"]==2
+        return {"utterances":[{"id":"a" if primary else "traditional-a",
+                 "source_text":"简体" if primary else "簡體",
+                 "source_start":0.0,"source_end":1.0}]}
+    monkeypatch.setattr(es,"acquire",acquire)
+    monkeypatch.setattr(es,"build_editorial",build)
+    monkeypatch.setattr(es,"inspect_tracks",lambda path:[
+        {"index":2,"codec":"ass","language":"zh","title":"Simplified"},
+        {"index":3,"codec":"ass","language":"zh","title":"Traditional"},
+        {"index":4,"codec":"ass","language":"zh","title":"Other"}])
+    monkeypatch.setattr(et,"_identity",lambda path:(1,2,3,4))
+    result=e.media_diagnostic(media,{"rows":rows,"indices":[0]})
+    assert result["status"]=="both_tracks_verified"
+    assert calls==[(2,0,"zh"),(3,0,"zh")]
+    assert result["paired"]==[{"index":0,"owner":"a","matches":[
+           {"id":"traditional-a","source":"簡體"}]}]
+    assert result["generation_use"] is False

@@ -14,9 +14,10 @@ from copy import deepcopy
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path,PurePosixPath
 import re
 import subprocess
+import tarfile
 import time
 
 import context_qualification as cq
@@ -30,6 +31,11 @@ BINARY_SYSTEM_SHA = "6ef806b06ca06169e3f64adf11985d088f7c0cf072df93ca90aeec86a3d
 MEDIA_SHA = "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8"
 MEDIA_RECEIPT = "f2c77a5b9f343717a462284715302612aeb6acf05d99dcd6e914b7df3c75c243"
 MEDIA_STREAM = 2
+MEDIA_ALTERNATE_STREAM = 3
+ORIGINAL_DIAGNOSTIC_BYTES = 846304
+ORIGINAL_DIAGNOSTIC_SHA = "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc"
+ORIGINAL_DIAGNOSTIC_MANIFEST = "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da"
+ORIGINAL_DIAGNOSTIC_MEMBERS = 39
 APPROVAL = "113-candidate-v1:180:47185920:552960:7200:2400"
 PACK_NAME = "central-evaluation-review.tar.gz"
 BUDGET = {"synthetic_binary":32,"synthetic_admission":32,
@@ -55,6 +61,10 @@ EXPLICIT = (
     "choose none; do not call a defective fallback semantically admitted. If the two alternatives "
     "are literally identical, treat them as one allocation, not independent support. "
     "Where both are materially adequate either may be preferred. "
+    "If recording_context is supplied, it contains only verbatim distant written source "
+    "occurrences sharing exact literals with the target. These are advisory editorial "
+    "observations, not proof of a common referent, ASR, or speech/speaker/timing authority. "
+    "Do not import context-only content. "
 )
 REPAIR = (
     "Produce one new concise English allocation for the exact owned target, or explicitly "
@@ -62,7 +72,8 @@ REPAIR = (
     "Read the source and its complete surrounding clause first. The rejected candidates and "
     "source-bound veto explanations are fallible diagnostics, not authoritative facts or reference "
     "answers. Address their real defects without importing context-only dialogue, adding facts, "
-    "changing source or timing, or reproducing a rejected string. Preserve source-supported "
+    "changing source or timing, or reproducing a rejected string. Distant shared literals "
+    "are advisory, not automatic referent identity. Preserve source-supported "
     "roles, polarity, conditionality, result states, quantity, scope and unresolved ambiguity. "
     "Return only the requested owner, status, text and reason. No alternative list."
 )
@@ -185,6 +196,8 @@ def retained(archive):
             else:
                 require(row["id"] not in original,"unexpected_identical_comparison")
     require(observed==set(original),"prior_comparison_coverage")
+    for c in cases.values():
+        c["anchors"]={c["rows"][i]["id"]:rf.distant_occurrences(c["rows"],i) for i in c["indices"]}
     return cases,system
 
 
@@ -316,13 +329,32 @@ def admission(decision,primary,proposal):
             "selected_role":preferred,"repair_eligible":False}
 
 
-def source_view(rows,index,*,full=True):
-    idx=list(range(max(0,index-5),min(len(rows),index+5))) if full else [index]
+def distant_context(rows,index):
+    anchors=rf.distant_occurrences(rows,index)
+    if not anchors:
+        return None
+    return {"representation":"source","source_kind":"embedded_editorial_text",
+            "authority":"written_observations_only","coverage":"bounded",
+            "selection":"distant_exact_literal","columns":["id","source"],
+            "dialogue":[[a["owner"],a["source"]] for a in anchors],
+            "matched_literals":[{"id":a["owner"],"literal":a["matched_literal"],
+                                 "source_index":a["index"]} for a in anchors]}
+
+
+def source_view(rows,index,*,full=True,distant=False):
+    require(full or not distant,"target_only_context")
+    local=set(range(max(0,index-5),min(len(rows),index+5))) if full else {index}
+    anchors=rf.distant_occurrences(rows,index) if distant else []
+    idx=sorted(local|{a["index"] for a in anchors})
     return {"schema":"nemovox-editorial-source-interpretation/v1",
             "source_language":"zh","coverage":"bounded" if len(idx)<len(rows) else "complete",
             "total_occurrences":len(rows),"source_rows":[{"id":rows[i]["id"],
-                "source_text":rows[i]["source"]} for i in idx],
-            "owned_keys":{"i01":rows[index]["id"]},"max_hypotheses":2}
+                "source_text":rows[i]["source"],**({"context_scope":"distant" if i not in local
+                else "local"} if distant else {})} for i in idx],
+            "owned_keys":{"i01":rows[index]["id"]},"max_hypotheses":2,
+            **({"distant_source_occurrences":[{"source_id":a["owner"],
+                "matched_literal":a["matched_literal"],"source_index":a["index"]} for a in anchors]}
+                if distant else {})}
 
 
 def interpretation(session,rows,index,full):
@@ -371,11 +403,11 @@ def repair_check_result(reply,uid,view):
     return result
 
 
-def repair(session,rows,index,proposal,decision,outcome):
+def repair(session,rows,index,proposal,decision,outcome,*,distant=False):
     uid=rows[index]["id"]
     primary=rows[index]["english"]
     require(outcome["repair_eligible"] and outcome["status"]=="unresolved","repair_not_nominated")
-    view=source_view(rows,index)
+    view=source_view(rows,index,distant=distant)
     payload={"source":view,"rejected_candidates":{"original":primary,"proposal":proposal},
              "fallible_diagnostics":{"vetoes":decision["vetoes"],"reason":decision["reason"]}}
     r=repair_result(session.call(uid,"repair",messages(cq.AUTHORITY+"\n"+REPAIR,payload),
@@ -456,10 +488,14 @@ def owned_session(rows,target_ids,resource,runtime,lifecycle,deadline,private,pu
             and not lifecycle.selected_journal.exists(),"review_release")
 
 
-def compare(session,rows,index,proposal,stage):
+def compare(session,rows,index,proposal,stage,*,distant=False):
     from nvidia_transcribe import preferred_selection as ps
     uid=rows[index]["id"]
     payload,aliases,schema=explicit_payload(comparison_payload(rows,index,proposal))
+    if distant:
+        context=distant_context(rows,index)
+        if context is not None:
+            payload["recording_context"]=context
     reply=session.call(uid,stage,messages(cq.AUTHORITY+"\n"+EXPLICIT+ps.GUIDANCE,payload),schema)
     decision=preference(reply,payload,aliases,schema)
     return decision,admission(decision,rows[index]["english"],proposal)
@@ -502,7 +538,12 @@ def repair_gate(items,repairs):
             "synthetic_repair_coverage")
     positive=0
     unassessed=0
+    nominated=0
     for r,x in zip(expected,repairs,strict=True):
+        if x.get("result") is None:
+            require(x.get("not_run")=="not_nominated","synthetic_repair_disposition")
+            continue
+        nominated+=1
         out=x["result"]["outcome"]
         if out["status"]!="admitted":
             continue
@@ -513,9 +554,10 @@ def repair_gate(items,repairs):
             # Outside a finite pre-authored positive set is NOT a semantic
             # failure. Stop automatic continuation for Central assessment.
             unassessed+=1
-    return {"positively_verified":positive,"unassessed_admitted":unassessed,
+    return {"nominated":nominated,"not_nominated":8-nominated,
+            "positively_verified":positive,"unassessed_admitted":unassessed,
             "unresolved":8-positive-unassessed,
-            "automatic_continuation":positive>=7 and unassessed==0,
+            "automatic_continuation":nominated==8 and positive>=7 and unassessed==0,
             "central_assessment_required":unassessed>0}
 
 
@@ -548,19 +590,23 @@ def synthetic(items,system,resource,runtime,lifecycle,deadline,private,public):
                 records["interpretation"].append({"id":r["id"],"full_context":full,
                                                   "result":interpretation(s,rr,i,full)})
         gate["decisions"]=synthetic_decision_gate(items,records["admission"])
-        if gate["decisions"]["pass"]:
-            by_id={r["id"]:r for r in records["admission"] if not r["swap"]}
-            for r in items:
-                if r["kind"]!="neither":
-                    continue
-                rr,i,p=scenario(r)
-                a=by_id[r["id"]]
-                result=repair(s,rr,i,p,a["decision"],a["outcome"])
-                records["repairs"].append({"id":r["id"],"result":result})
-            gate["repairs"]=repair_gate(items,records["repairs"])
-        else:
-            gate["repairs"]={"not_run":"initial_synthetic_decision_gate_nonpass",
-                             "automatic_continuation":False,"central_assessment_required":False}
+        # The initial decision gate controls retained-media continuation,
+        # not the opportunity to collect independently useful repair evidence.
+        # Only the preregistered neither-adequate diagnostic cohort may enter
+        # this tranche, and only an actual bound model nomination triggers it.
+        # Never repair a positive-control pool or force a missed nomination.
+        by_id={r["id"]:r for r in records["admission"] if not r["swap"]}
+        for r in items:
+            if r["kind"]!="neither":
+                continue
+            rr,i,p=scenario(r)
+            a=by_id[r["id"]]
+            if not a["outcome"]["repair_eligible"]:
+                records["repairs"].append({"id":r["id"],"result":None,"not_run":"not_nominated"})
+                continue
+            result=repair(s,rr,i,p,a["decision"],a["outcome"])
+            records["repairs"].append({"id":r["id"],"result":result})
+        gate["repairs"]=repair_gate(items,records["repairs"])
     return gate
 
 
@@ -572,7 +618,7 @@ def natural(c,resource,runtime,lifecycle,deadline,private,public,repair_counter)
                        len(ids)+2*BUDGET["natural_repairs"],records) as s:
         for p in c["prior_review"]:
             i=p["index"]
-            decision,out=compare(s,rows,i,p["proposal"],"admission")
+            decision,out=compare(s,rows,i,p["proposal"],"admission",distant=True)
             record={"index":i,"owner":rows[i]["id"],"decision":decision,"initial_outcome":out,
                     "repair":None,"outcome":out}
             records.append(record)
@@ -581,7 +627,7 @@ def natural(c,resource,runtime,lifecycle,deadline,private,public,repair_counter)
                     record["repair_deferred"]="campaign_repair_limit"
                     continue
                 repair_counter[0]+=1
-                result=repair(s,rows,i,p["proposal"],decision,out)
+                result=repair(s,rows,i,p["proposal"],decision,out,distant=True)
                 record["repair"]=result
                 record["outcome"]=result["outcome"]
 
@@ -608,9 +654,9 @@ def media_diagnostic(path,c):
         report.update(status="retained_track_verified",media_sha256=MEDIA_SHA,
                       retained_receipt_sha256=receipt["sha256"],retained_stream=MEDIA_STREAM,
                       owners=len(rows),tracks=zh)
-        alternatives=[t for t in zh if t["index"]!=MEDIA_STREAM]
+        alternatives=[t for t in zh if t["index"]==MEDIA_ALTERNATE_STREAM]
         if len(alternatives)==1:
-            alt=alternatives[0]["index"]
+            alt=MEDIA_ALTERNATE_STREAM
             try:
                 ar,asource=es.acquire(p,route="subtitle",stream=alt,audio=0,language="zh")
                 require(asource["content_sha256"]==MEDIA_SHA,"alternate_media_drift")
@@ -631,12 +677,43 @@ def media_diagnostic(path,c):
             except (ValueError,OSError,RuntimeError,KeyError,TypeError) as exc:
                 report.update(alternate_status="not_admitted",alternate_error_type=type(exc).__name__)
         else:
-            report["alternate_status"]="not_uniquely_identified"
+            report["alternate_status"]="recorded_alternate_not_identified"
         require(et._identity(p)==before,"media_changed_during_diagnostic")
         report["media_identity_unchanged"]=True
         return report
     except (ValueError,OSError,RuntimeError,KeyError,TypeError) as exc:
         return {**report,"status":"not_admitted","error_type":type(exc).__name__}
+
+
+def original_diagnostic(path):
+    """Authenticate only the recorded historical archive; never extract it."""
+    result={"status":"unavailable","generation_use":False}
+    if path is None or not path.is_file():
+        return result
+    if path.stat().st_size!=ORIGINAL_DIAGNOSTIC_BYTES or sha(path)!=ORIGINAL_DIAGNOSTIC_SHA:
+        return {**result,"status":"different_archive"}
+    try:
+        with tarfile.open(path,"r:gz") as tar:
+            members=tar.getmembers()
+            names=[m.name for m in members]
+            require(len(members)==ORIGINAL_DIAGNOSTIC_MEMBERS and len(set(names))==len(names)
+                    and all(m.isfile() and not PurePosixPath(m.name).is_absolute()
+                            and ".." not in PurePosixPath(m.name).parts
+                            and m.size<=16*1024*1024 for m in members)
+                    and sum(m.size for m in members)<=64*1024*1024,"original_archive_members")
+            matched=0
+            for m in members:
+                h=hashlib.sha256(tar.extractfile(m).read()).hexdigest()
+                matched+=int(h==ORIGINAL_DIAGNOSTIC_MANIFEST)
+            require(matched==1,"original_manifest_identity")
+        require(path.stat().st_size==ORIGINAL_DIAGNOSTIC_BYTES
+                and sha(path)==ORIGINAL_DIAGNOSTIC_SHA,"original_archive_changed")
+        return {"status":"verified_byte_identical","generation_use":False,
+                "bytes":ORIGINAL_DIAGNOSTIC_BYTES,"sha256":ORIGINAL_DIAGNOSTIC_SHA,
+                "manifest_sha256":ORIGINAL_DIAGNOSTIC_MANIFEST,"members":len(members),
+                "separate_private_attachment":True}
+    except (ValueError,OSError,RuntimeError,tarfile.TarError) as exc:
+        return {**result,"status":"not_admitted","error_type":type(exc).__name__}
 
 
 def prepare(args):
@@ -651,8 +728,9 @@ def prepare(args):
     media=media_diagnostic(args.media,cases["retained-family-03"])
     require(media.get("status")!="not_admitted" or not media.get("media_sha256"),
             "media_integrity")
+    diagnostic=original_diagnostic(args.diagnostic_archive)
     plan={"source":source,"baseline_sha256":rf.ARCHIVE_SHA,"binary_system":system,
-          "cases":cases,"controls":items,"media":media}
+          "cases":cases,"controls":items,"media":media,"original_diagnostic":diagnostic}
     private,public=root/"private",root/"public"
     write(private/"plan.json",plan)
     # No host filenames, track titles, source rows or paired dialogue in public.
@@ -660,13 +738,18 @@ def prepare(args):
     safe_media["track_inventory"]=[{k:t[k] for k in ("index","codec","language")}
                                    for t in media["tracks"]]
     write(public/"media.json",safe_media)
+    write(public/"original-diagnostic.json",diagnostic)
     write(public/"freeze.json",{"source":source,"baseline_sha256":rf.ARCHIVE_SHA,
           "baseline_manifest_sha256":rf.MANIFEST_SHA,"baseline_plan_sha256":rf.PLAN_SHA,
           "controls_sha256":sha(HERE/"candidate-controls.json"),
           "private_plan_sha256":sha(private/"plan.json"),"binary_system_sha256":BINARY_SYSTEM_SHA,
           "synthetic_scenarios":len(items),"synthetic_configurations":len(variants(items)),
           "case_populations":{k:v["indices"] for k,v in cases.items()},
-          "media_diagnostic_sha256":digest(media),"budget":BUDGET})
+          "retained_anchor_commitments":{k:{"sha256":digest(v["anchors"]),
+              "nonempty_targets":sum(bool(a) for a in v["anchors"].values()),
+              "anchors":sum(len(a) for a in v["anchors"].values())} for k,v in cases.items()},
+          "media_diagnostic_sha256":digest(media),
+          "original_diagnostic_sha256":digest(diagnostic),"budget":BUDGET})
 
 
 def execute(args):
@@ -686,8 +769,13 @@ def execute(args):
     cases,system=retained(args.baseline)
     items=controls()
     require(plan=={"source":source,"baseline_sha256":rf.ARCHIVE_SHA,"binary_system":system,
-                   "cases":cases,"controls":items,"media":plan["media"]}
-            and frozen["media_diagnostic_sha256"]==digest(plan["media"]),"plan_drift")
+                   "cases":cases,"controls":items,"media":plan["media"],
+                   "original_diagnostic":plan["original_diagnostic"]}
+            and frozen["media_diagnostic_sha256"]==digest(plan["media"])
+            and frozen["original_diagnostic_sha256"]==digest(plan["original_diagnostic"])
+            and frozen["case_populations"]=={k:v["indices"] for k,v in cases.items()}
+            and all(frozen["retained_anchor_commitments"][k]["sha256"]==digest(v["anchors"])
+                    for k,v in cases.items()),"plan_drift")
     require(2*len(variants(items))+16+2*BUDGET["synthetic_repairs"]==96
             and sum(len(c["indices"]) for c in cases.values())==60
             and 96+60+2*BUDGET["natural_repairs"]==BUDGET["review_requests"]
@@ -717,12 +805,12 @@ def execute(args):
         gate=synthetic(items,system,review,runtime,lifecycle,deadline,
                        private/"C/synthetic",public/"C/synthetic")
         write(public/"synthetic-gate.json",gate)
-        if gate["repairs"]["automatic_continuation"]:
+        if gate["decisions"]["pass"] and gate["repairs"]["automatic_continuation"]:
             for case in cq.CASES:
                 natural(cases[case],review,runtime,lifecycle,deadline,
                         private/"C"/case,public/"C"/case,repair_counter)
             state="CENTRAL_ASSESSMENT_REQUIRED"
-        elif gate["repairs"]["central_assessment_required"]:
+        elif gate["decisions"]["pass"] and gate["repairs"]["central_assessment_required"]:
             state="SYNTHETIC_CENTRAL_ASSESSMENT_REQUIRED"
         else:
             state="SYNTHETIC_SCREEN_NONPASS"
@@ -746,6 +834,7 @@ def main():
         p.add_argument("--baseline",type=Path,required=True)
         if action=="prepare":
             p.add_argument("--media",type=Path)
+            p.add_argument("--diagnostic-archive",type=Path)
         else:
             p.add_argument("--authorize-budget",required=True)
     p=sub.add_parser("pack")
