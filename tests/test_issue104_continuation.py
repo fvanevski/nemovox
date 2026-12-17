@@ -1,8 +1,9 @@
 """Regression for the actual qualification delivery and residual admission."""
 from pathlib import Path
 import pytest
-from scripts import qualify_issue104 as q
 from scripts import continue_issue104 as c
+
+q=c.q
 
 CASES={r["id"]:r for r in q.benchmark(Path(".handoff/issue-104/benchmark.json"))["cases"]}
 
@@ -35,3 +36,17 @@ def test_missing_receipt_does_not_allow_unbound_render(tmp_path):
     co,_=q.cohort(CASES["B01"],"control")
     with pytest.raises(q.Blocked,match="unexpected_embedded_render_binding"):
         q.render_bound_case(tmp_path,co,co["rows"],{"embedded_source_review":{"route":"supplement"}})
+
+
+def test_replay_refuses_altered_intent(tmp_path):
+    case=CASES["B01"]
+    capture=q.review_case(case,"control")
+    wire=capture["wires"]["proposal"]
+    path="b/text/B01-treatment/proposal"
+    raw={path+".intent.json":q.json.dumps({"wire":wire,"native":q.wire_info(wire),
+        "canonical_wire_sha256":"expected"}).encode(),
+         path+".terminal.json":b"{}"}
+    replay=c.ReplayLedger(tmp_path,raw)
+    with pytest.raises(q.Blocked,match="replay_wire_drift"):
+        replay.dispatch(None,wire,Path("proposal"),canonical_sha="different")
+    assert replay.used==[]
