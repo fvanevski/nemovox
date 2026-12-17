@@ -1,0 +1,55 @@
+{
+  "schema": "nemovox-issue-113-slice-1-preservation/v1",
+  "issue": 113,
+  "slice": 1,
+  "owner_checkout": {
+    "branch_before": "main",
+    "branch_after": "main",
+    "head_sha_before": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "head_sha_after": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "tracked_modifications_before": 0,
+    "tracked_modifications_after": 0,
+    "untracked_entries_count_before": 6,
+    "untracked_entries_count_after": 6,
+    "owner_checkout_mutated": false
+  },
+  "retained_media_inputs": {
+    "retained-family-03": {
+      "before_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+      "after_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+      "unchanged": true
+    },
+    "retained-family-05": {
+      "before_sha256": "5a21d721d43401355c824ae3aff2d0ff681d7586589218ca4bcc76d18dfcff7a",
+      "after_sha256": "5a21d721d43401355c824ae3aff2d0ff681d7586589218ca4bcc76d18dfcff7a",
+      "unchanged": true
+    },
+    "retained-family-10": {
+      "before_sha256": "954cbeb0f59d0cad438e43f41c5faed8764b51a4b377b99db7b04c47a1f6cfdf",
+      "after_sha256": "954cbeb0f59d0cad438e43f41c5faed8764b51a4b377b99db7b04c47a1f6cfdf",
+      "unchanged": true
+    },
+    "retained-family-29": {
+      "before_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+      "after_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+      "unchanged": true
+    }
+  },
+  "scratch_isolation": {
+    "isolated_detached_worktree_used": true,
+    "scratch_mode_octal": "0o700",
+    "recursive_cleanup_performed": false
+  },
+  "zero_inference_and_host_safety": {
+    "application_model_requests": 0,
+    "assessment_model_requests": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "model_wall_seconds": 0,
+    "asr_acquisitions": 0,
+    "host_services_modified": false,
+    "model_files_modified_or_downloaded": false,
+    "shared_config_or_credentials_modified": false
+  },
+  "status": "PASS"
+}

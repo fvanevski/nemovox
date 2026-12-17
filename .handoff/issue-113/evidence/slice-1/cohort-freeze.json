@@ -1,0 +1,198 @@
+{
+  "schema": "nemovox-issue-113-slice-1-cohort-freeze/v1",
+  "issue": 113,
+  "parent_gate": 112,
+  "slice": 1,
+  "t4_status": "UNQUALIFIED_ZERO_INDEPENDENT_SEMANTIC_COHORT",
+  "t4_preparation_complete": true,
+  "semantic_qualification_pass": false,
+  "freeze_before_candidate_outputs": true,
+  "model_inference_budget_this_slice": {
+    "model_requests": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "model_wall_seconds": 0,
+    "asr_acquisitions": 0
+  },
+  "denominators": {
+    "registered_retained_families_total": 4,
+    "eligible_independent_families": 0,
+    "unknown_independence_families": 0,
+    "excluded_or_exposed_positive_families": 2,
+    "negative_control_cases_verified": 3,
+    "independent_source_first_keys_available": 0,
+    "admitted_independent_semantic_units": 0,
+    "exposed_diagnostic_only_families": [
+      "retained-family-03",
+      "retained-family-29"
+    ],
+    "negative_control_families": [
+      "retained-family-05",
+      "retained-family-10"
+    ],
+    "co_located_negative_control": {
+      "family": "retained-family-29",
+      "stream": 2,
+      "expected_reason": "subtitle_language_mismatch_or_unknown"
+    },
+    "exclusion_reasons": {
+      "retained-family-03": [
+        "prior_exposure_in_issue_105_and_106_audits",
+        "independent_source_first_keys_absent"
+      ],
+      "retained-family-29": [
+        "prior_exposure_in_issue_78_practical_qualification_and_106_b1",
+        "independent_source_first_keys_absent"
+      ]
+    },
+    "alternate_script_track_rule": "correlated_not_independent"
+  },
+  "prior_controlled_editorial_baseline": {
+    "historical_result": "3_of_4_non_pass",
+    "preserved_failure_defect": "ambiguous_destination_terminology_in_controlled_editorial_trial",
+    "exposed_diagnostic_remediation_scope": "diagnostic_only_not_independent_generalization",
+    "extraction_evidence_equals_semantic_acceptance": false
+  },
+  "independent_source_first_keys": {
+    "status": "absent_unavailable",
+    "provenance": "none_present_in_repo_or_bounded_retained_inventory",
+    "disqualified_substitutes_not_used": [
+      "native_moss_asr",
+      "historical_selected_english",
+      "alternate_script_tracks",
+      "candidate_english_grading"
+    ]
+  },
+  "frozen_prospective_owner_populations": {
+    "route": "subtitle",
+    "translation_backend": "specialist",
+    "translation_review_profile": "off",
+    "asr_acquisitions_per_run": 0,
+    "english_review_calls_per_run": 0,
+    "request_bound_rule": "max_1_primary_mt_request_per_cue_plus_max_1_conditional_fallback_mt_request_per_failed_eligible_cue",
+    "families": {
+      "retained-family-03": {
+        "independence_class": "exposed_diagnostic_only",
+        "media_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+        "stream": 2,
+        "audio_ordinal": 0,
+        "source_language": "zh",
+        "target_language": "en",
+        "eligible_editorial_owners": 211,
+        "unknown_speaker_rows": 211,
+        "overlapping_adjacent_pairs": 0,
+        "time_range_s": [
+          11.28,
+          1259.66
+        ],
+        "receipt_sha256": "f2c77a5b9f343717a462284715302612aeb6acf05d99dcd6e914b7df3c75c243",
+        "packet_identity_sha256": "6933064b18f5a9e0f7f3544f8284e170eebd35fc1e3bcf605ae5106aa41db3a0",
+        "owner_inventory_sha256": "9ca02394789efa620545d0893c704b4225cc026780d80763128b7b8e6db63bc2",
+        "first_owner_id": "editorial-832a07e48dac04712eb36700d84f3db274a20d1164a60335583c582257199d60",
+        "last_owner_id": "editorial-cdc424562226231a1584641564bad10d8b17301757bd7ebe2107c946643c2cee",
+        "max_primary_mt_requests": 211,
+        "max_conditional_fallback_mt_requests": 211
+      },
+      "retained-family-29": {
+        "independence_class": "exposed_prior_issue_78_not_independent",
+        "media_sha256": "ff34f364516c28637cbd5a26b33ab0e8a7d814925c8095bd390052101626bbcd",
+        "stream": 4,
+        "audio_ordinal": 0,
+        "source_language": "zh",
+        "target_language": "en",
+        "eligible_editorial_owners": 322,
+        "unknown_speaker_rows": 322,
+        "overlapping_adjacent_pairs": 0,
+        "time_range_s": [
+          38.666,
+          1485.666
+        ],
+        "receipt_sha256": "c6aba7094b0621d5cc70cda9cc0c5ed0052c1a0b52fb07d718881268d10a965c",
+        "packet_identity_sha256": "685da23300d465765d28581c2ad011c307b77b070ef6203c78b6b3dce635814b",
+        "owner_inventory_sha256": "07c6f56d566a19c83d0b87eba07c9c56a39b616e5c28c497a2a6fda78480ddfc",
+        "first_owner_id": "editorial-4b2fbfa4b7d05104e089834aa24d59097ec6dbf5720e485443d6e47e1fc49c5d",
+        "last_owner_id": "editorial-1d38d98ab6f29d30c39484e026e9fbf53286b19729ab5a24b8077500d6035503",
+        "max_primary_mt_requests": 322,
+        "max_conditional_fallback_mt_requests": 322
+      }
+    },
+    "total_exposed_positive_owners": 533,
+    "total_max_primary_mt_requests": 533,
+    "total_max_conditional_fallback_mt_requests": 533
+  },
+  "selected_mt_roles_and_effective_settings": {
+    "primary_translation": {
+      "resource_name": "hy_mt3_local",
+      "adapter": "hy_mt3_worker",
+      "repo": "tencent/Hy-MT3-7B-FP8",
+      "revision": "890a023b5ab94a5be510892d68ea2de81865fffd",
+      "manifest_sha256": "3331da48c87a923ce1a640e6c1f41f82cfa9a80e0f3c87ca77bba23726388eb3",
+      "device": "cuda:0",
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 128,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.45,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false,
+        "max_num_batched_tokens": 2048
+      }
+    },
+    "fallback_translation": {
+      "resource_name": "plamo_local",
+      "adapter": "plamo_worker",
+      "repo": "pfnet/plamo-3-translate-8b-NVFP4",
+      "revision": "ed1f11e7d18e99df250edf95efbb1b69a35fdec0",
+      "manifest_sha256": "80e0e38d3dec87de199b2419c0bc9c516484ce4d2583bac3141dd8f56c74b670",
+      "device": "cuda:0",
+      "settings": {
+        "temperature": 0,
+        "max_tokens": 256,
+        "max_model_len": 2048,
+        "max_num_seqs": 4,
+        "gpu_memory_utilization": 0.65,
+        "cpu_offload_gb": 0,
+        "enforce_eager": false
+      }
+    },
+    "asr_role_acquired": false,
+    "review_role_acquired": false
+  },
+  "historical_specialist_mt_usage_observational_only": {
+    "source_provenance": "frozen_b4_cohort_freeze_and_issue_78_records",
+    "b1_observations_sha256": "9ed8e8f26faf978b7fe0092c8b1333f32364c1df813f559d1a2c376b22176a7d",
+    "b4_cohort_freeze_sha256": "0e3ef741e9fc23227d4046deab3fa3fd9cb20528974085fa307935dbb9f3c2ef",
+    "retained_family_03_historical_specialist_mt": {
+      "mt_backend": "specialist_hy_mt3",
+      "utterances": 238,
+      "primary_failures": 0,
+      "fallback_occurrences": 0,
+      "elapsed_s": 105.601,
+      "per_cue_token_extrapolation_performed": false
+    },
+    "retained_family_29_issue_78_specialist_mt": {
+      "mt_backend": "specialist_hy_mt3",
+      "owners": 140,
+      "primary_failures": 0,
+      "fallback_occurrences": 0,
+      "elapsed_s": 365.906,
+      "per_cue_token_extrapolation_performed": false
+    }
+  },
+  "missing_enforceable_budget_controls": [
+    "No runtime-enforced hard cap on total specialist MT request count per editorial run beyond cue count.",
+    "No runtime-enforced cumulative input/output token ceiling across an editorial specialist MT run.",
+    "No runtime-enforced wall-time ceiling across an editorial specialist MT run.",
+    "Central numerical budget finalization and separate explicit user approval are required before any native execution."
+  ],
+  "independent_protected_key_criteria_frozen_before_output": [
+    "no_material_meaning_regression",
+    "no_unsupported_invented_speaker_or_speech_coverage",
+    "actual_delivered_ownership_in_both_srt_and_ass_formats",
+    "no_hidden_dropped_supported_overlap",
+    "no_unapproved_model_work",
+    "verified_lifecycle_release"
+  ],
+  "disposition": "UNQUALIFIED_PENDING_INDEPENDENT_KEYS_AND_CENTRAL_BUDGET_AUTHORIZATION"
+}

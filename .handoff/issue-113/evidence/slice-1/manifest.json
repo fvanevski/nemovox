@@ -1,0 +1,158 @@
+{
+  "schema": "nemovox-issue-113-slice-1-manifest/v1",
+  "issue": 113,
+  "parent_gate": 112,
+  "pr_number": 110,
+  "slice": 1,
+  "kickoff_staged_sha": "1277fe03b694fb3c8a9b113f85dda11fd0dfe3ca",
+  "kickoff_staged_tree": "a98a5c0e69d04a521408610b78c2e201f332e20e",
+  "tested_source_sha": "e1c537af8675778f68d6b2e8124251f3eff4a5f6",
+  "tested_source_tree": "f1535e163f292ae21db87bf24c184c8c93f0dab4",
+  "github_evidence_root": ".handoff/issue-113/evidence/slice-1/",
+  "manifest_excludes_self": true,
+  "required_artifacts": [
+    "admission.json",
+    "host-tests.json",
+    "real-media.json",
+    "cohort-freeze.json",
+    "preservation.json",
+    "friction.yaml",
+    "manifest.json"
+  ],
+  "included_artifacts": [
+    "admission.json",
+    "host-tests.json",
+    "real-media.json",
+    "cohort-freeze.json",
+    "preservation.json",
+    "friction.yaml",
+    "manifest.json"
+  ],
+  "missing_artifacts": [],
+  "criterion_summary": {
+    "T1": {
+      "status": "PASS",
+      "exits": {
+        "initial_import_check": 0,
+        "initial_compile_check": 0,
+        "final_import_check": 0,
+        "final_compile_check": 0
+      }
+    },
+    "T2": {
+      "status": "PASS",
+      "exits": {
+        "initial_focused_pytest_on_staged_sha": 1,
+        "final_focused_pytest_on_tested_source_sha": 0,
+        "targeted_studio_api_pytest_on_tested_source_sha": 0
+      },
+      "counts": {
+        "initial_focused": {
+          "passed": 22,
+          "failed": 2,
+          "total": 24
+        },
+        "final_focused": {
+          "passed": 24,
+          "failed": 0,
+          "total": 24
+        },
+        "targeted_studio_api": {
+          "passed": 9,
+          "failed": 0,
+          "deselected": 79
+        }
+      }
+    },
+    "T3": {
+      "status": "PASS",
+      "exits": {
+        "retained_admission_helper": 0
+      },
+      "counts": {
+        "positive_admitted": 2,
+        "negative_verified": 3,
+        "total": 5
+      }
+    },
+    "T4": {
+      "status": "UNQUALIFIED_ZERO_INDEPENDENT_SEMANTIC_COHORT",
+      "preparation_complete": true,
+      "independent_families_admitted": 0,
+      "admitted_independent_semantic_units": 0
+    },
+    "preservation": {
+      "status": "PASS"
+    }
+  },
+  "artifacts": [
+    {
+      "name": "admission.json",
+      "relative_path": ".handoff/issue-113/evidence/slice-1/admission.json",
+      "bytes": 1755,
+      "sha256": "c46fcacd7fdbbcc9e5d19bfcbf7c23b5ed53ef5cac06c55357bfcf3985b4c63f",
+      "criteria": [
+        "T1_exact_source_and_isolated_host"
+      ],
+      "privacy": "public_screened"
+    },
+    {
+      "name": "host-tests.json",
+      "relative_path": ".handoff/issue-113/evidence/slice-1/host-tests.json",
+      "bytes": 4418,
+      "sha256": "ee73714c8710645ec34eb96ece55eda8ef5a9fb7de8c5408abc54a64acdbd5a5",
+      "criteria": [
+        "T2_focused_host_validation"
+      ],
+      "privacy": "public_screened"
+    },
+    {
+      "name": "real-media.json",
+      "relative_path": ".handoff/issue-113/evidence/slice-1/real-media.json",
+      "bytes": 2024,
+      "sha256": "9674f169b1b00e3a8eab335cd19c5b57ecd3298c66716e76f6feb8d1e0447f2a",
+      "criteria": [
+        "T3_actual_retained_track_qualification"
+      ],
+      "privacy": "public_screened"
+    },
+    {
+      "name": "cohort-freeze.json",
+      "relative_path": ".handoff/issue-113/evidence/slice-1/cohort-freeze.json",
+      "bytes": 8020,
+      "sha256": "b1c11c8a6b0acbc6588a4e70e6407e0137380a5979019f205f6c22565b9d4254",
+      "criteria": [
+        "T4_prospective_semantic_and_cost_preflight"
+      ],
+      "privacy": "public_screened"
+    },
+    {
+      "name": "preservation.json",
+      "relative_path": ".handoff/issue-113/evidence/slice-1/preservation.json",
+      "bytes": 2021,
+      "sha256": "2d280552c7dd206cef6849b31c5b18abe2584f2e20e7fa64f132091bdf205c20",
+      "criteria": [
+        "preservation_and_zero_inference"
+      ],
+      "privacy": "public_screened"
+    },
+    {
+      "name": "friction.yaml",
+      "relative_path": ".handoff/issue-113/evidence/slice-1/friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b",
+      "criteria": [
+        "command_shape_friction"
+      ],
+      "privacy": "public_screened"
+    }
+  ],
+  "private_omissions_and_limits": {
+    "raw_pytest_logs_retained_local_only": true,
+    "retained_media_paths_retained_local_only": true,
+    "independent_source_first_keys": "absent_unavailable_not_manufactured",
+    "private_archive_required": false,
+    "private_archive_reason": "independent_keys_absent_no_archive_of_absent_evidence_and_public_packet_complete"
+  },
+  "completeness": "complete_for_slice_1_engineering_and_prospective_preparation"
+}

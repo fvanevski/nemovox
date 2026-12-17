@@ -1,0 +1,50 @@
+{
+  "schema": "nemovox-issue-113-slice-1-admission/v1",
+  "issue": 113,
+  "parent_gate": 112,
+  "pr_number": 110,
+  "slice": 1,
+  "working_branch": "issue/106",
+  "repository": "fvanevski/nemovox",
+  "kickoff_identities": {
+    "staged_sha": "1277fe03b694fb3c8a9b113f85dda11fd0dfe3ca",
+    "staged_tree": "a98a5c0e69d04a521408610b78c2e201f332e20e",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "instruction_path": ".handoff/issue-113/slice-1.md",
+    "instruction_blob": "87904948a176e4ef6611f07e7d5925fb21dca9a5",
+    "helper_path": ".handoff/issue-113/retained_admission.py",
+    "helper_blob": "a52a6445ffa07c7c472f66fce49dd9e7f88b45ab",
+    "fetch_head_verified": true,
+    "remote_main_verified": true,
+    "remote_branch_verified": true
+  },
+  "final_tested_source": {
+    "source_fix_commit_applied": true,
+    "parent_sha": "1277fe03b694fb3c8a9b113f85dda11fd0dfe3ca",
+    "tested_source_sha": "e1c537af8675778f68d6b2e8124251f3eff4a5f6",
+    "tested_source_tree": "f1535e163f292ae21db87bf24c184c8c93f0dab4",
+    "changed_paths": [
+      "src/nvidia_transcribe/embedded_source.py",
+      "src/nvidia_transcribe/studio_api.py"
+    ],
+    "remote_readback_verified": true
+  },
+  "runtime_environment": {
+    "harness": "antigravity-cli",
+    "role": "build",
+    "os": "linux",
+    "python_version": "3.13.15",
+    "python_env_kind": "venv-studio",
+    "ffmpeg_version": "N-130072-g9a7b36b8b8",
+    "ffprobe_version": "N-130072-g9a7b36b8b8",
+    "isolated_worktree_detached": true,
+    "scratch_umask": "077"
+  },
+  "checks": {
+    "initial_staged_import_check_exit": 0,
+    "initial_staged_compile_check_exit": 0,
+    "final_source_import_check_exit": 0,
+    "final_source_compile_check_exit": 0
+  },
+  "status": "PASS"
+}

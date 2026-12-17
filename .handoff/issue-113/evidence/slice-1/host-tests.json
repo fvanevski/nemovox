@@ -1,0 +1,93 @@
+{
+  "schema": "nemovox-issue-113-slice-1-host-tests/v1",
+  "issue": 113,
+  "slice": 1,
+  "final_tested_source_sha": "e1c537af8675778f68d6b2e8124251f3eff4a5f6",
+  "final_tested_source_tree": "f1535e163f292ae21db87bf24c184c8c93f0dab4",
+  "runtime": {
+    "python_version": "3.13.15",
+    "ffmpeg_version": "N-130072-g9a7b36b8b8",
+    "ffprobe_version": "N-130072-g9a7b36b8b8"
+  },
+  "initial_run_on_staged_sha": {
+    "source_sha": "1277fe03b694fb3c8a9b113f85dda11fd0dfe3ca",
+    "command": "PYTHONPATH=src:. PYTHONDONTWRITEBYTECODE=1 \"$PY\" -m pytest -q -m \"not gpu\" tests/test_embedded_text.py tests/test_embedded_source.py",
+    "exit_code": 1,
+    "passed": 22,
+    "failed": 2,
+    "total": 24,
+    "duration_s": 3.47,
+    "failures": [
+      {
+        "test": "tests/test_embedded_source.py::test_actual_editorial_pipeline_without_asr_and_offline_render[False]",
+        "error": "EmbeddedTextError: editorial_owner_source_or_timing_changed",
+        "location": "src/nvidia_transcribe/embedded_source.py:294",
+        "root_cause": "translation.py unconditionally sets singleton grouped_utterance_ids=[uid] on every translated utterance while validate_contract forbade any truthy grouped_utterance_ids"
+      },
+      {
+        "test": "tests/test_embedded_source.py::test_actual_editorial_pipeline_without_asr_and_offline_render[True]",
+        "error": "EmbeddedTextError: editorial_owner_source_or_timing_changed",
+        "location": "src/nvidia_transcribe/embedded_source.py:294",
+        "root_cause": "translation.py unconditionally sets singleton grouped_utterance_ids=[uid] on every translated utterance while validate_contract forbade any truthy grouped_utterance_ids"
+      }
+    ],
+    "private_log_sha256": "ffa86182066571cd7f1b78790c9bd56f78bd9e09ebd4520cceb780a0434275a6",
+    "private_log_bytes": 5873
+  },
+  "authorized_in_scope_repairs": {
+    "commit_sha": "e1c537af8675778f68d6b2e8124251f3eff4a5f6",
+    "classification": "unambiguous_in_scope_integration_repair",
+    "tests_modified": false,
+    "items": [
+      {
+        "path": "src/nvidia_transcribe/embedded_source.py",
+        "summary": "Allow singleton grouped_utterance_ids == [row['id']] (or None) in validate_contract while still rejecting any multi-owner grouping or foreign owner ID."
+      },
+      {
+        "path": "src/nvidia_transcribe/studio_api.py",
+        "summary": "In Options.default_review_for_backend (before-validator), default omitted translation_review to 'off' when source_route == 'subtitle' so JobRequest.validate_source_route receives the intended default instead of a pre-injected 'balanced' value; explicit non-off values remain rejected."
+      }
+    ]
+  },
+  "final_run_on_tested_source_sha": {
+    "source_sha": "e1c537af8675778f68d6b2e8124251f3eff4a5f6",
+    "command": "PYTHONPATH=src:. PYTHONDONTWRITEBYTECODE=1 \"$PY\" -m pytest -q -m \"not gpu\" tests/test_embedded_text.py tests/test_embedded_source.py",
+    "exit_code": 0,
+    "passed": 24,
+    "failed": 0,
+    "total": 24,
+    "duration_s": 3.68,
+    "private_log_sha256": "e399fd547507d40b46a1cebcc9eb9f9ad88dcedb3910c3b5591dd5ccfd99990f",
+    "private_log_bytes": 99
+  },
+  "targeted_studio_api_verification": {
+    "source_sha": "e1c537af8675778f68d6b2e8124251f3eff4a5f6",
+    "command": "PYTHONPATH=src:. PYTHONDONTWRITEBYTECODE=1 \"$PY\" -m pytest -q -m \"not gpu\" tests/test_studio_api.py -k embedded_route",
+    "exit_code": 0,
+    "passed": 9,
+    "deselected": 79,
+    "failed": 0,
+    "duration_s": 0.71,
+    "private_log_sha256": "9dad2ff216c05a8da005067a9f7f8995432bc9a7d5740ba9feb354c4bf26f7c3",
+    "private_log_bytes": 113
+  },
+  "covered_assertions": {
+    "no_asr_or_review_acquisition": true,
+    "srt_and_ass_emitted_ordinary_and_overlapping": true,
+    "retained_identity_and_zero_inference_on_rerender": true,
+    "failure_before_publication": true,
+    "unchanged_audio_first_behavior": true,
+    "synthetic_test_transports_only": true,
+    "native_resource_release_qualified": false
+  },
+  "github_actions_ci_observation": {
+    "workflow": "Deterministic verification",
+    "run_id": 50116916738,
+    "head_sha": "e1c537af8675778f68d6b2e8124251f3eff4a5f6",
+    "status": "completed",
+    "conclusion": "success",
+    "central_adjudication_required": true,
+    "note": "Observed separately from host tests; not conflated with Central acceptance or native semantic/resource qualification."
+  },
+  "status": "PASS"
+}
