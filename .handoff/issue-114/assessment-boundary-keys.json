@@ -1,0 +1,26 @@
+{
+  "schema": "nemovox-114-assessment-source-first-commitment/v1",
+  "sha256": "40c31e7989fdbc04eef55e588c23df0b7fe90289fd68481342019fb950d03a0e",
+  "bytes": 5952,
+  "exposed": [
+    "fresh-conditional-a",
+    "fresh-conditional-b",
+    "fresh-connected",
+    "fresh-role-uncertainty",
+    "fresh-neutral",
+    "fresh-paraphrase",
+    "fresh-true-veto",
+    "fresh-noop"
+  ],
+  "fresh": [
+    "assessment-condition-a",
+    "assessment-condition-b",
+    "assessment-connected",
+    "assessment-role",
+    "assessment-neutral",
+    "assessment-paraphrase",
+    "assessment-veto",
+    "assessment-noop",
+    "assessment-shared"
+  ]
+}
