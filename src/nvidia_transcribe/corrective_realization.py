@@ -401,13 +401,15 @@ def _support_inventory(payload):
         item={"scope":scope,**binding}
         if item not in entry["bindings"]:
             entry["bindings"].append(item)
+    from nvidia_transcribe.translation_review import _available_captions
+    by_id={row["utterance_id"]:row for row in rows}
     for item in payload.get("caption_alternatives",[]):
         _require(item["id"] in owned,"Foreign direct repair caption")
         for cap in item["alternatives"]:
             receipts=sorted({digest(obs) for obs in payload.get("supplementary_observations",[])
-                if obs.get("status")=="observed" and obs.get("kind")=="visual"
-                and any(v.get("caption_id")==cap["caption_id"] and v.get("literal_text")==cap["literal_text"]
-                        for v in obs.get("visible_text",[]))})
+                if obs.get("target_id") in owned
+                and (actual:=_available_captions(by_id[item["id"]],[obs]).get(cap["caption_id"])) is not None
+                and actual["literal_text"]==cap["literal_text"]})
             _require(bool(receipts),"Missing admitted repair caption receipt")
             add(cap,"direct_admitted",{"owner":item["id"],"receipt_sha256s":receipts})
     observations=list(payload.get("prior_literal_observations",[]))

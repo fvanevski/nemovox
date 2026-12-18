@@ -352,8 +352,9 @@ def test_only_ambiguity_never_authorizes_repair(tmp_path):
 
 def test_unadmitted_raw_visual_literal_is_not_eligible_repair_support():
     payload,_=repair_payload()
-    receipt={"status":"observed","kind":"visual","visible_text":[{
-        "caption_id":"raw","source_language_match":True,"literal_text":"未经准入"}]}
+    receipt={"status":"observed","kind":"visual","target_id":"a","visible_text":[{
+        "caption_id":"raw","source_language_match":True,"literal_text":"未经准入",
+        "text_kind":"dialogue_caption","related_occurrence_ids":["a"]}]}
     payload["supplementary_observations"]=[receipt]
     messages,_=cr._repair_projection(payload,["a"])
     data=json.loads(messages[-1]["content"])
@@ -366,6 +367,9 @@ def test_unadmitted_raw_visual_literal_is_not_eligible_repair_support():
     _,support=cr._parse_repair(reply({"result":{"allocation":{"r01":"English."},"writing_refs":["w01"]}}),data)
     assert support["writing"][0]["bindings"]==[{"scope":"direct_admitted","owner":"a",
                                                    "receipt_sha256s":[digest(receipt)]}]
+    payload["supplementary_observations"]=[{**receipt,"target_id":"foreign"}]
+    with pytest.raises(ValueError,match="Missing admitted repair caption receipt"):
+        cr._repair_projection(payload,["a"])
     payload["supplementary_observations"]=[]
     with pytest.raises(ValueError,match="Missing admitted repair caption receipt"):
         cr._repair_projection(payload,["a"])
