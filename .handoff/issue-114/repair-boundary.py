@@ -163,6 +163,17 @@ def fresh_inputs(controls):
     return pool,probes
 
 
+def key_commitment(controls, exposed):
+    keys=q.read(HERE/"repair-boundary-keys.json")
+    q.require(keys["schema"]=="nemovox-114-slice5-source-first-commitment/v1"
+              and q.is_sha(keys["sha256"]) and type(keys["bytes"]) is int and keys["bytes"]>0
+              and keys["exposed"]==[x["id"] for x in exposed]
+              and keys["fresh_pools"]==[x["id"] for x in controls["pools"]]
+              and keys["fresh_writing"]==[x["id"] for x in controls["contexts"]],
+              "Independent frozen source-first rubric commitment")
+    return keys
+
+
 def prepare(args):
     root=q.safe_root(args.root); private=root/"private"; private.mkdir(mode=0o700)
     public=root/"public"; public.mkdir(mode=0o700)
@@ -170,14 +181,19 @@ def prepare(args):
     controls=q.read(HERE/"repair-boundary-controls.json")
     exposed=prior_cases(args.previous)
     pool,probes=fresh_inputs(controls)
+    keys=key_commitment(controls,exposed)
+    q.write_new(private/"assessment-key-commitment.json",keys)
     plan={"schema":SCHEMA,"source":identity,"limits":LIMITS,"gates":GATES,"authorization":AUTH,
           "prior":str(Path(args.previous).absolute()),"prior_sha256":PRIOR,"prior_plan_sha256":PRIOR_PLAN,
           "controls_sha256":q.sha_file(HERE/"repair-boundary-controls.json"),
+          "key_commitment_sha256":q.sha_file(HERE/"repair-boundary-keys.json"),
+          "rubric_sha256":keys["sha256"],
           "exposed":exposed,"fresh_writing":probes,"fresh_pool":pool}
     q.write_new(private/"plan.json",plan)
     q.write_new(public/"freeze.json",{"schema":SCHEMA,"source":identity,
           "limits":LIMITS,"gates":GATES,"prior_sha256":PRIOR,"prior_plan_sha256":PRIOR_PLAN,
           "controls_sha256":plan["controls_sha256"],"plan_sha256":q.sha_file(private/"plan.json"),
+          "key_commitment_sha256":plan["key_commitment_sha256"],"rubric_sha256":plan["rubric_sha256"],
           "exposed_generation_inputs":10,"fresh_writing_targets":2,"fresh_pool_owners":8,
           "natural_state":"UNAVAILABLE","state":"FROZEN_PRE_INFERENCE"})
     print(json.dumps({"state":"FROZEN_PRE_INFERENCE","authorization":AUTH,
@@ -249,6 +265,8 @@ def execute(args):
               and plan["prior_sha256"]==freeze["prior_sha256"]==q.sha_file(plan["prior"])==PRIOR
               and plan["prior_plan_sha256"]==freeze["prior_plan_sha256"]==PRIOR_PLAN
               and plan["controls_sha256"]==freeze["controls_sha256"]==q.sha_file(HERE/"repair-boundary-controls.json")
+              and plan["key_commitment_sha256"]==freeze["key_commitment_sha256"]==q.sha_file(HERE/"repair-boundary-keys.json")
+              and plan["rubric_sha256"]==freeze["rubric_sha256"]==q.read(HERE/"repair-boundary-keys.json")["sha256"]
               and len(plan["exposed"])==10 and len(plan["fresh_writing"])==2,
               "Exact frozen repair-boundary authorization")
     q.require(not (public/"campaign-intent.json").exists(),"Campaign already reserved; no replay")

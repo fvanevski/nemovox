@@ -1,0 +1,32 @@
+{
+  "schema": "nemovox-114-slice5-source-first-commitment/v1",
+  "sha256": "f5a960da1526c864dd7a18881cca1bf00123985d0a424b4da8e073a54c65354f",
+  "bytes": 6605,
+  "exposed": [
+    "exposed-01",
+    "exposed-02",
+    "exposed-03",
+    "exposed-04",
+    "exposed-05",
+    "exposed-06",
+    "exposed-07",
+    "exposed-08",
+    "exposed-09",
+    "exposed-10"
+  ],
+  "fresh_pools": [
+    "fresh-conditional-a",
+    "fresh-conditional-b",
+    "fresh-connected",
+    "fresh-role-uncertainty",
+    "fresh-neutral",
+    "fresh-paraphrase",
+    "fresh-true-veto",
+    "fresh-noop"
+  ],
+  "fresh_writing": [
+    "fresh-writing-relevant",
+    "fresh-writing-unrelated"
+  ],
+  "authority": "Central-held pre-inference source-first rubric, not model input"
+}

@@ -65,3 +65,13 @@ def test_direct_candidate_is_never_admitted_and_unknown_ref_is_invalid():
     assert R.LIMITS["context"]==262144*R.LIMITS["calls"]
     assert R.LIMITS["output"]==8192*R.LIMITS["calls"]
     assert R.LIMITS["visual_original"]==R.LIMITS["visual_natural"]==0
+
+
+def test_frozen_rubric_commitment_matches_cohorts():
+    controls=R.q.read(DIRECTORY/"repair-boundary-controls.json")
+    exposed=[{"id":f"exposed-{i:02d}"} for i in range(1,11)]
+    keys=R.key_commitment(controls,exposed)
+    assert R.q.is_sha(keys["sha256"])
+    assert keys["bytes"]>0
+    with pytest.raises(ValueError,match="rubric commitment"):
+        R.key_commitment(controls,list(reversed(exposed)))
