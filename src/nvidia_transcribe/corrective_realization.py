@@ -797,7 +797,53 @@ def adequate_lane_limit(limit):
     return limit//2
 
 
-def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used=0,routing="explicit_limit",physical_context=None):
+def _slot_admission(slot, *, limit):
+    _require(isinstance(slot,dict)
+             and set(slot)<={"plan","admitted","ordinal","attempts","result"}
+             and type(slot.get("admitted")) is bool
+             and isinstance(slot.get("plan"),dict)
+             and type(slot["plan"].get("incumbent_adequate")) is bool
+             and isinstance(slot.get("attempts"),dict),
+             "Corrective owner admission mismatch")
+    admitted=slot["admitted"]
+    ordinal=slot.get("ordinal")
+    if admitted:
+        _require(type(ordinal) is int and 0<=ordinal<limit,"Corrective owner admission mismatch")
+    else:
+        _require(ordinal is None,"Corrective owner admission mismatch")
+    return admitted,ordinal,slot["plan"]["incumbent_adequate"]
+
+
+def reserved_admissions(records, *, limit, routing):
+    """Validate and collect already-persisted corrective ordinals across batches."""
+    _require(type(limit) is int and 1<=limit<=MAX_OWNERS,"Invalid corrective owner budget")
+    binding={"mode":routing,"owner_limit":limit}
+    _require(routing in ("automatic","explicit_limit") and
+             (routing!="automatic" or limit==MAX_OWNERS),"Invalid corrective routing")
+    ordinals=set()
+    adequate=0
+    for record in records:
+        if "corrective_routing" in record:
+            _require(record["corrective_routing"]==binding,"Retained corrective routing mismatch")
+        ledger=record.get("corrective_realization")
+        if ledger is None:
+            continue
+        _require(isinstance(ledger,dict),"Invalid corrective ledger")
+        if ledger:
+            _require(record.get("corrective_routing")==binding,"Missing retained corrective routing")
+        for slot in ledger.values():
+            admitted,ordinal,incumbent_adequate=_slot_admission(slot,limit=limit)
+            if admitted:
+                _require(ordinal not in ordinals,"Duplicate retained corrective ordinal")
+                ordinals.add(ordinal)
+                if incumbent_adequate:
+                    adequate+=1
+    _require(len(ordinals)<=limit,"Retained corrective owner budget exceeded")
+    _require(adequate<=adequate_lane_limit(limit),"Retained corrective adequate-incumbent budget exceeded")
+    return ordinals,adequate
+
+
+def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used=0,routing="explicit_limit",physical_context=None,external_ordinals=None,external_adequate=None):
     """Canonical execution and deterministic replay share the same state reducer."""
     _require(type(limit) is int and 1<=limit<=MAX_OWNERS and type(used) is int and 0<=used<=limit,
              "Invalid corrective owner budget")
@@ -814,6 +860,19 @@ def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used
     entries=deepcopy(record["entries"])
     _require(type(adequate_used) is int and 0<=adequate_used<=min(used,adequate_lane_limit(limit)),
              "Invalid adequate-incumbent budget")
+    ext_ordinals=set(range(used)) if external_ordinals is None else set(external_ordinals)
+    ext_adequate=adequate_used if external_adequate is None else external_adequate
+    _require(all(type(i) is int and 0<=i<limit for i in ext_ordinals)
+             and len(ext_ordinals)<=limit
+             and type(ext_adequate) is int
+             and 0<=ext_adequate<=min(len(ext_ordinals),adequate_lane_limit(limit)),
+             "Invalid retained corrective budget")
+    own_ordinals,own_adequate=reserved_admissions([record],limit=limit,routing=routing)
+    _require(not ext_ordinals.intersection(own_ordinals),"Duplicate retained corrective ordinal")
+    taken_ordinals=ext_ordinals|own_ordinals
+    taken_adequate=ext_adequate+own_adequate
+    _require(len(taken_ordinals)<=limit,"Retained corrective owner budget exceeded")
+    _require(taken_adequate<=adequate_lane_limit(limit),"Retained corrective adequate-incumbent budget exceeded")
     opportunities=sorted(plans(record,targets),key=lambda p:p["incumbent_adequate"])
     ledger=record.get("corrective_realization",{})
     _require(isinstance(ledger,dict),"Invalid corrective ledger")
@@ -821,21 +880,31 @@ def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used
     admitted_count=0
     for plan in opportunities:
         owner=plan["owner"]
-        admit=bool((plan["earlier"] or plan["repairable"]) and used+admitted_count<limit
-                   and (not plan["incumbent_adequate"] or adequate_used<adequate_lane_limit(limit)))
-        if admit and plan["incumbent_adequate"]:
-            adequate_used+=1
-        admission={"plan":plan,"admitted":admit,"ordinal":used+admitted_count if admit else None}
-        if owner not in ledger:
+        if owner in ledger:
+            slot=ledger[owner]
+            admit,ordinal,_=_slot_admission(slot,limit=limit)
+            _require(slot.get("plan")==plan,"Corrective owner admission mismatch")
+            if admit:
+                _require(bool(plan["earlier"] or plan["repairable"]),"Corrective owner admission mismatch")
+            elif plan["earlier"] or plan["repairable"]:
+                _require(len(taken_ordinals)>=limit
+                         or (plan["incumbent_adequate"] and taken_adequate>=adequate_lane_limit(limit)),
+                         "Corrective owner admission mismatch")
+        else:
             _require(progress is not None,"Missing retained corrective disposition")
-            ledger[owner]={**admission,"attempts":{}}
+            admit=bool((plan["earlier"] or plan["repairable"]) and len(taken_ordinals)<limit
+                       and (not plan["incumbent_adequate"] or taken_adequate<adequate_lane_limit(limit)))
+            if admit:
+                ordinal=next(i for i in range(limit) if i not in taken_ordinals)
+                taken_ordinals.add(ordinal)
+                if plan["incumbent_adequate"]:
+                    taken_adequate+=1
+            else:
+                ordinal=None
+            ledger[owner]={"plan":plan,"admitted":admit,"ordinal":ordinal,"attempts":{}}
             record["corrective_realization"]=ledger
             progress.save()
         slot=ledger[owner]
-        _require(all(slot.get(k)==v for k,v in admission.items()) and
-                 set(slot)<={"plan","admitted","ordinal","attempts","result"}
-                 and isinstance(slot.get("attempts"),dict),
-                 "Corrective owner admission mismatch")
         admitted_count+=int(admit)
         result=_resolve(client,progress,record,plan,slot["attempts"],admit,executed,physical_context)
         if "result" in slot:
@@ -902,20 +971,35 @@ def replay_records(rows,report,wrapped_records):
         if matching:
             _require(set(matching)==set(entries),"Partial final corrective batch binding")
             active.append((min(by_id[uid][0] for uid in matching),key,record))
+    active_sorted=sorted(active)
+    per_batch={}
+    all_ordinals=set()
+    all_adequate=0
+    for _,key,record in active_sorted:
+        ords,adeq=reserved_admissions([record],limit=limit,routing=routing)
+        _require(not all_ordinals.intersection(ords),"Duplicate retained corrective ordinal")
+        all_ordinals.update(ords)
+        all_adequate+=adeq
+        per_batch[key]=(ords,adeq)
+    _require(len(all_ordinals)<=limit,"Retained corrective owner budget exceeded")
+    _require(all_adequate<=adequate_lane_limit(limit),"Retained corrective adequate-incumbent budget exceeded")
+    _require(all_ordinals==set(range(len(all_ordinals))),"Invalid retained corrective ordinal")
     used=0
     receipts=[]
     effective={}
     seen=set()
-    for _,key,record in sorted(active):
+    for _,key,record in active_sorted:
         ref=record["proposal_request_sha256"]
         request=_terminal_request(record,ref,("proposal","proposal_recovery"))
         ids=[t["utterance_id"] for t in _json(request["messages"])["target_utterances"]]
         _require(not seen.intersection(ids),"Ambiguous final corrective batch identity")
         seen.update(ids)
         targets=[_entry(by_id[uid][1],by_id[uid][0]) for uid in ids]
-        entries,items,admitted=run_batch(None,None,record,targets,limit=limit,used=used,executed=[],routing=routing,
-             adequate_used=sum(x["admitted_owner"] and x["opportunity_class"]=="adequate_incumbent"
-                               for x in receipts))
+        own_ords,own_adeq=per_batch[key]
+        ext_ords=all_ordinals-own_ords
+        ext_adeq=all_adequate-own_adeq
+        entries,items,admitted=run_batch(None,None,record,targets,limit=limit,used=len(ext_ords),executed=[],routing=routing,
+             adequate_used=ext_adeq,external_ordinals=ext_ords,external_adequate=ext_adeq)
         used+=admitted
         receipts.extend(items)
         effective[key]=entries

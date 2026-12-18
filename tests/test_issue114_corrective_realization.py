@@ -854,3 +854,209 @@ def test_v6_comparator_rubric_policy_rejects_stale_v5_payload(tmp_path):
     stale["candidate_admission_policy"] = "bounded-corrective-realization/v5"
     with pytest.raises(ValueError, match="Candidate admission policy/schema mismatch"):
         comparison_ownership(stale, request["schema"])
+
+
+@pytest.mark.parametrize("limit", [1, 2])
+def test_resume_reserves_later_batch_corrective_admissions_and_preserves_ordinals(tmp_path, limit):
+    rows = fixture_rows(2)
+    u0, u1 = [r["id"] for r in rows]
+    cp = tmp_path / "review.json"
+
+    class DeferredFirstBatch(CorrectiveModel):
+        def __init__(self, *, fail_first_comparison=False):
+            super().__init__()
+            self.fail_first_comparison = fail_first_comparison
+
+        def complete(self, *, messages, **kwargs):
+            p = json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages, **kwargs)
+            self.calls.append(p)
+            blocks = owned_blocks(p)
+            if self.fail_first_comparison and any(b["constituents"][0]["utterance_id"] == u0 for b in blocks):
+                return reply({"decisions": {b["key"]: {"invalid": "deferred comparison fixture"} for b in blocks}})
+            return reply({"decisions": {b["key"]: assessment() for b in blocks}})
+
+    first = DeferredFirstBatch(fail_first_comparison=True)
+    out1, rep1 = run(rows, first, cfg=cfg(limit=limit, batch_size=1), checkpoint_path=cp)
+    assert rep1["status"] == "completed_with_deferred_comparisons"
+    assert rep1["deferred_comparison_ids"] == [u0]
+    assert first.generations == 1
+    assert out1[1]["translated_text"] == "Faithful complete 0"
+    assert out1[1]["translation_review_corrective_realization"]["status"] == "repair_admitted"
+
+    second = DeferredFirstBatch(fail_first_comparison=False)
+    out2, rep2 = run(rows, second, cfg=cfg(limit=limit, batch_size=1), checkpoint_path=cp)
+    assert rep2["status"] == "completed", rep2["errors"]
+    assert out2[1]["translated_text"] == "Faithful complete 0"
+    assert out2[1]["translation_review_corrective_realization"]["status"] == "repair_admitted"
+    if limit == 1:
+        assert second.generations == 0
+        assert rep2["corrective_realization"]["admitted_owners"] == 1
+        assert rep2["corrective_realization"]["calls_this_invocation"] == 0
+        assert out2[0]["translation_review_corrective_realization"]["status"] == "budget_exhausted"
+    else:
+        assert second.generations == 1
+        assert rep2["corrective_realization"]["admitted_owners"] == 2
+        assert out2[0]["translated_text"] == "Faithful complete 0"
+        assert out2[0]["translation_review_corrective_realization"]["status"] == "repair_admitted"
+
+    doc = json.loads(cp.read_text())
+    slots = {
+        owner: slot
+        for wrapped in doc["records"].values()
+        for owner, slot in (wrapped["record"].get("corrective_realization") or {}).items()
+    }
+    assert slots[u1]["admitted"] is True and slots[u1]["ordinal"] == 0
+    if limit == 1:
+        assert slots[u0]["admitted"] is False and slots[u0]["ordinal"] is None
+    else:
+        assert slots[u0]["admitted"] is True and slots[u0]["ordinal"] == 1
+
+    contract = {"utterances": out2, "source_language": "zh", "translation_review": rep2}
+    replayed = replay_comparisons(contract, doc)
+    assert replayed["decision_count"] == 2
+    before = cp.read_bytes()
+    third = DeferredFirstBatch(fail_first_comparison=False)
+    out3, rep3 = run(rows, third, cfg=cfg(limit=limit, batch_size=1), checkpoint_path=cp)
+    assert out3 == out2 and not third.calls and rep3["api_calls"] == 0 and cp.read_bytes() == before
+
+
+def test_resume_reserves_later_batch_adequate_lane_budget(tmp_path):
+    rows = fixture_rows(2)
+    u0, u1 = [r["id"] for r in rows]
+    cp = tmp_path / "review.json"
+
+    def propose(t, p):
+        uid = t["utterance_id"]
+        if "supplementary_observations" in p:
+            return {"corrected_text": "Later candidate."}
+        return {"corrected_text": "Earlier candidate.", "evidence_request": evidence_request(uid)}
+
+    class FailFirstProvider(Provider):
+        def __init__(self, *, fail_u0):
+            super().__init__()
+            self.fail_u0 = fail_u0
+
+        def collect(self, uid, request):
+            obs = super().collect(uid, request)
+            if self.fail_u0 and uid == u0:
+                obs["status"] = "acquisition_failed"
+            return obs
+
+    class AdequateLater(CorrectiveModel):
+        def complete(self, *, messages, **kwargs):
+            p = json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages, **kwargs)
+            self.calls.append(p)
+            return reply({"decisions": {b["key"]: positive() for b in owned_blocks(p)}})
+
+    first = AdequateLater(propose)
+    out1, rep1 = run(rows, first, cfg=cfg(limit=2, batch_size=1),
+                     evidence_provider=FailFirstProvider(fail_u0=True), checkpoint_path=cp)
+    assert rep1["status"] == "completed_with_deferred_evidence"
+    assert rep1["corrective_realization"]["adequate_incumbents_examined"] == 1
+    assert out1[1]["translation_review_corrective_realization"]["status"] == "earlier_admitted"
+
+    second = AdequateLater(propose)
+    out2, rep2 = run(rows, second, cfg=cfg(limit=2, batch_size=1),
+                     evidence_provider=FailFirstProvider(fail_u0=False), checkpoint_path=cp)
+    assert rep2["status"] == "completed", rep2["errors"]
+    assert rep2["corrective_realization"]["adequate_incumbents_examined"] == 1
+    assert rep2["corrective_realization"]["calls_this_invocation"] == 0
+    assert out2[0]["translation_review_corrective_realization"]["status"] == "earlier_assessment_budget_exhausted"
+    assert out2[1]["translation_review_corrective_realization"]["status"] == "earlier_admitted"
+    replay_comparisons({"utterances": out2, "source_language": "zh", "translation_review": rep2},
+                       json.loads(cp.read_text()))
+
+
+@pytest.mark.parametrize("limit", [1, 2])
+def test_resume_preserves_intrabatch_retained_corrective_ordinal(tmp_path, limit):
+    rows = fixture_rows(2)
+    u0, u1 = [r["id"] for r in rows]
+    cp = tmp_path / "review.json"
+
+    class PartialBatch(CorrectiveModel):
+        def __init__(self, *, defer_u0=False):
+            super().__init__()
+            self.defer_u0 = defer_u0
+
+        def complete(self, *, messages, **kwargs):
+            p = json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages, **kwargs)
+            self.calls.append(p)
+            decisions = {}
+            for block in owned_blocks(p):
+                uid = block["constituents"][0]["utterance_id"]
+                if self.defer_u0 and uid == u0:
+                    decisions[block["key"]] = {"invalid": "partial deferred owner"}
+                else:
+                    decisions[block["key"]] = assessment()
+            return reply({"decisions": decisions})
+
+    first = PartialBatch(defer_u0=True)
+    out1, rep1 = run(rows, first, cfg=cfg(limit=limit, batch_size=2), checkpoint_path=cp)
+    assert rep1["status"] == "completed_with_deferred_comparisons"
+    assert rep1["deferred_comparison_ids"] == [u0]
+    assert first.generations == 1
+    assert out1[1]["translated_text"] == "Faithful complete 0"
+
+    second = PartialBatch(defer_u0=False)
+    out2, rep2 = run(rows, second, cfg=cfg(limit=limit, batch_size=2), checkpoint_path=cp)
+    assert rep2["status"] == "completed", rep2["errors"]
+    assert out2[1]["translated_text"] == "Faithful complete 0"
+    if limit == 1:
+        assert second.generations == 0
+        assert out2[0]["translation_review_corrective_realization"]["status"] == "budget_exhausted"
+    else:
+        assert second.generations == 1
+        assert out2[0]["translated_text"] == "Faithful complete 0"
+    replay_comparisons({"utterances": out2, "source_language": "zh", "translation_review": rep2},
+                       json.loads(cp.read_text()))
+
+
+def test_replay_rejects_duplicate_gap_or_unjustified_nonadmitted_corrective_ordinals(tmp_path):
+    rows = fixture_rows(2)
+    u0, u1 = [r["id"] for r in rows]
+    cp = tmp_path / "review.json"
+    out, rep = run(rows, CorrectiveModel(), cfg=cfg(limit=2, batch_size=1), checkpoint_path=cp)
+    assert rep["status"] == "completed"
+    base_doc = json.loads(cp.read_text())
+    contract = {"utterances": out, "source_language": "zh", "translation_review": rep}
+
+    # Duplicate ordinal across batches.
+    dup = deepcopy(base_doc)
+    for wrapped in dup["records"].values():
+        rec = wrapped["record"]
+        if u1 in (rec.get("corrective_realization") or {}):
+            rec["corrective_realization"][u1]["ordinal"] = 0
+            wrapped["sha256"] = digest(rec)
+    with pytest.raises(ValueError, match="Duplicate retained corrective ordinal"):
+        replay_comparisons(contract, dup)
+
+    # Non-contiguous ordinal gap ({0, 2} with limit=3).
+    cp3 = tmp_path / "review3.json"
+    out3, rep3 = run(rows, CorrectiveModel(), cfg=cfg(limit=3, batch_size=1), checkpoint_path=cp3)
+    gap = json.loads(cp3.read_text())
+    for wrapped in gap["records"].values():
+        rec = wrapped["record"]
+        if u1 in (rec.get("corrective_realization") or {}):
+            rec["corrective_realization"][u1]["ordinal"] = 2
+            wrapped["sha256"] = digest(rec)
+    with pytest.raises(ValueError, match="Invalid retained corrective ordinal"):
+        replay_comparisons({"utterances": out3, "source_language": "zh", "translation_review": rep3}, gap)
+
+    # Unjustified admitted=False when budget was not exhausted.
+    unjustified = deepcopy(base_doc)
+    for wrapped in unjustified["records"].values():
+        rec = wrapped["record"]
+        if u1 in (rec.get("corrective_realization") or {}):
+            slot = rec["corrective_realization"][u1]
+            slot["admitted"] = False
+            slot["ordinal"] = None
+            slot["attempts"] = {}
+            wrapped["sha256"] = digest(rec)
+    with pytest.raises(ValueError, match="Corrective owner admission mismatch"):
+        replay_comparisons(contract, unjustified)

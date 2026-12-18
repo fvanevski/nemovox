@@ -1410,6 +1410,8 @@ def review_translated_utterances(
     budget_limited_groups = []
     corrective_receipts=[]
     corrective_used=0
+    corrective_ordinals=set()
+    corrective_adequate_used=0
     corrective_calls=0
     corrective_incomplete=[]
     source_entries = {_uid(u, i): _entry(u, i) for i, u in enumerate(out)}
@@ -1561,6 +1563,68 @@ def review_translated_utterances(
         ranges[index+1:index+1]=[(start,mid),(mid,end)]
         subdivisions.append({"stage":stage,"target_ids":all_ids[start:end],
                              "subranges":[all_ids[start:mid],all_ids[mid:end]]})
+    def _retained_future_corrective_records(after_index):
+        if progress is None:
+            return []
+        found=[]
+        seen_keys=set()
+        queue=list(ranges[after_index+1:])
+        sim_ledger=list(discourse_ledger)
+        while queue:
+            s,e=queue.pop(0)
+            b_semantic=base_semantic
+            b_nom=(automatic_interpretation[2] if automatic_interpretation
+                   and automatic_interpretation[:2]==(s,e) else None)
+            if b_nom is not None:
+                b_semantic=adaptive.interpretation_config(base_semantic)
+            b_before=[_entry(out[i],i) for i in range(max(0,s-cfg.context_utterances_before),s)]
+            b_targets=[_entry(out[i],i) for i in range(s,e)]
+            b_after=[_entry(out[i],i) for i in range(e,min(n,e+cfg.context_utterances_after))]
+            b_global=recording_context.for_targets(s,e)
+            b_practical=(practical_context.plan(recording_context,s,e,
+                         cfg.context_utterances_before,cfg.context_utterances_after)
+                         if b_semantic.comparison_context=="practical" else None)
+            b_terms=relevant_terms(sim_ledger,b_targets)
+            if adaptive_semantics:
+                b_refs=adaptive.source_references(out,recording_context,s,e,b_terms)
+                b_practical=practical_context.adaptive_plan(recording_context,s,e,
+                            cfg.context_utterances_before,cfg.context_utterances_after,b_global,
+                            references=b_refs)
+            b_budgets={uid:budgets[uid] for uid in all_ids[s:e] if uid in budgets}
+            b_continuity=adaptive.continuity_opportunities(out[s:e],b_terms) if adaptive_semantics else []
+            b_plan=(adaptive.plan_for_batch(b_practical,b_nom,b_budgets,b_continuity)
+                    if adaptive_semantics else {})
+            b_base={"config":signature,"before":b_before,"targets":b_targets,"after":b_after,
+                    "recording_context":b_global}
+            if b_practical is not None:
+                b_base["practical_projection_sha256"]=digest(b_practical)
+            if b_plan:
+                b_base["adaptive_semantics"]=b_plan
+            k=digest(b_base)
+            rec=progress.records.get(k)
+            if rec is None or k in seen_keys:
+                continue
+            if rec.get("split"):
+                pts=split_points(s,e)
+                if pts:
+                    mid=min(pts,key=lambda i:abs(i-(s+e)/2))
+                    queue=[(s,mid),(mid,e)]+queue
+                continue
+            seen_keys.add(k)
+            if rec.get("corrective_realization") or "corrective_routing" in rec:
+                found.append(rec)
+            rec_entries=rec.get("entries") or {}
+            if rec_entries and adaptive_semantics:
+                for uid,entry in rec_entries.items():
+                    if (uid in source_entries and not entry.get("budget_limited_review")
+                            and not entry.get("supplement_error") and not entry.get("deferred_comparison")):
+                        comp=entry.get("comparative_review") or {}
+                        if ((not entry.get("changed") or comp.get("choice")=="proposal")
+                                and comp.get("selection_authority")!="measured_physical"):
+                            for term in supported_terms(entry,source_entries[uid],source_entries):
+                                if term not in sim_ledger:
+                                    sim_ledger.append(term)
+        return found
     for range_index,(start,end) in enumerate(ranges):
         semantic = base_semantic
         nomination = (automatic_interpretation[2] if automatic_interpretation
@@ -2231,14 +2295,28 @@ def review_translated_utterances(
                 if native_review and base_semantic.corrective_realization_limit:
                     executed=[]
                     try:
+                        future_records=_retained_future_corrective_records(range_index)
+                        future_ordinals,future_adequate=corrective.reserved_admissions(
+                            future_records,limit=base_semantic.corrective_realization_limit,
+                            routing=corrective_routing)
+                        if corrective_ordinals.intersection(future_ordinals):
+                            raise ValueError("Duplicate retained corrective ordinal")
+                        ext_ordinals=corrective_ordinals|future_ordinals
+                        ext_adequate=corrective_adequate_used+future_adequate
                         entries, receipts, admitted=corrective.run_batch(
                             client,progress,state,targets,
                             limit=base_semantic.corrective_realization_limit,
-                            routing=corrective_routing,used=corrective_used,executed=executed,
+                            routing=corrective_routing,used=len(ext_ordinals),executed=executed,
                             physical_context=physical_context,
-                            adequate_used=sum(x["admitted_owner"] and x["opportunity_class"]=="adequate_incumbent"
-                                              for x in corrective_receipts))
+                            adequate_used=ext_adequate,
+                            external_ordinals=ext_ordinals,
+                            external_adequate=ext_adequate)
+                        batch_ordinals,batch_adequate=corrective.reserved_admissions(
+                            [state],limit=base_semantic.corrective_realization_limit,
+                            routing=corrective_routing)
+                        corrective_ordinals.update(batch_ordinals)
                         corrective_used+=admitted
+                        corrective_adequate_used+=batch_adequate
                         corrective_receipts.extend(receipts)
                     except Exception as exc:
                         inventory=corrective.execution_inventory(state)
