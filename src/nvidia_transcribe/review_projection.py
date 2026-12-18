@@ -277,6 +277,7 @@ def replay_comparisons(contract, checkpoint):
                 "selection_authority":decision["selection_authority"],
                 "physical_assessment":decision["physical_assessment"]}
                if "allocation_adequacy" in decision else {}),
+            **({k:decision[k] for k in ("assessment_pair","meaning_dispositions") if k in decision}),
             **({"corrective_realization":corrective_receipt} if (corrective_receipt:=
                 effective_records.get(batch_key,record["entries"])[members[0]].get("corrective_realization")) else {}),
             **({"preference":{k:v for k,v in decision.items() if k not in ("utterance_id","findings","reason")}}

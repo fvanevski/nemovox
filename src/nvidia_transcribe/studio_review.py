@@ -223,7 +223,7 @@ def review_page(contract, checkpoint, *, offset, limit):
                                  "replayed_choice", "findings", "reason", "allocation")}
         for key in ("context_exposure", "initial_comparison_request_sha256",
                     "allocation_adequacy","selection_authority","physical_assessment",
-                    "corrective_realization"):
+                    "corrective_realization","assessment_pair","meaning_dispositions"):
             if key in d:
                 item[key] = d[key]
         item["comparison_state"] = "compared"

@@ -98,14 +98,17 @@ export function ReviewPanel({job, onJob}: {job: Job; onJob: (job: Job) => void})
             <p className="text-xs muted">{row.selection_status ?? "Status unavailable"} {row.rejection_reason ?? ""}</p>
           </div>)}
           {item.selection_authority && <p className="text-xs muted">Comparison authority: {item.selection_authority.replaceAll("_", " ")}</p>}
+          {item.assessment_pair && <div className="text-xs space-y-1"><p>Exact assessment roles (primary MT remains the reference above)</p>
+            {(["original","proposal"] as const).map(k => <p key={k}>{k} ({item.assessment_pair![k].kind}): {item.assessment_pair![k].allocation.map(a => a.english).join(" ")}</p>)}
+          </div>}
           {item.allocation_adequacy && <div className="text-xs space-y-1">
             <p>Recorded complete-allocation assessment (not independent truth)</p>
-            {(["original","proposal"] as const).map(k => <p key={k}>{k}: {item.allocation_adequacy![k].status} · {item.allocation_adequacy![k].basis}</p>)}
+            {(["original","proposal"] as const).map(k => <p key={k}>{k}: {item.allocation_adequacy![k].status}{item.meaning_dispositions?.[k] === "conflicted" && " (conflicting findings)"} · {item.allocation_adequacy![k].basis}</p>)}
           </div>}
           {item.physical_assessment && <p className="text-xs muted">Isolated protected physical gain: {item.physical_assessment.protected_gain ? "yes" : "not established"} · final selection shown above.</p>}
           {item.corrective_realization && <details className="text-xs muted space-y-1">
             <summary>Corrective assessment: {item.corrective_realization.status.replaceAll("_"," ")}</summary>
-            <p>Candidate: {item.corrective_realization.selected_kind} · {item.corrective_realization.continuity_fallback ? "Unresolved continuity fallback; not positive adequacy" : "Recorded assessment; final selection shown above"}</p>
+            <p>Candidate: {item.corrective_realization.selected_kind}{item.corrective_realization.selected_disposition && " · " + item.corrective_realization.selected_disposition} · {item.corrective_realization.continuity_fallback ? "Unresolved continuity fallback; not positive adequacy" : "Recorded assessment; final selection shown above"}</p>
             <p className="break-all">Incumbent: {item.corrective_realization.incumbent_sha256}</p>
             {Object.entries(item.corrective_realization.attempt_refs).map(([stage,ref])=><p key={stage} className="break-all">{stage}: {ref}</p>)}
           </details>}
