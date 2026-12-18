@@ -1,6 +1,6 @@
 # Canonical semantic controls (version 1)
 
-The accepted ordinary architecture is Hy-MT3 with bounded failure-only PLaMo recovery, plus balanced contextual review through owned NInfer native Messages ([#67 final deployment acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263)). #70 accepted subsequent Studio/delivery changes. Optional model-mediated semantic stages remain disabled by default; the #86 candidate makes the report-only caption advisory automatic. No model download, alternate reviewer, source rewrite or experimental mode is implied by configuration.
+The accepted ordinary architecture is Hy-MT3 with bounded failure-only PLaMo recovery, plus balanced contextual review through owned NInfer native Messages ([#67 final deployment acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263)), with subsequent deployed Studio/delivery (#70), opt-in narrative (#73), resource consolidation (#76), practical opt-in (#78), guarded automatic presentation/caption advisory (#86), verified-error recovery (#88), adaptive semantic assistance (#93), measured physical authority (#97), and execution provenance (#99). Optional advanced semantic stages remain disabled by default; report-only caption advisory and adaptive semantic assistance are automatic on the ordinary native route. No model download, alternate reviewer, source rewrite or experimental mode is implied by configuration.
 
 CLI: `generate-subtitles --semantic-config PATH ...`. Studio: advanced semantic JSON, passed through the same validated configuration to its child CLI. Both use the same dependency validation. Offline rerender uses the admitted translated contract, not newly supplied semantic controls.
 
@@ -9,6 +9,7 @@ CLI: `generate-subtitles --semantic-config PATH ...`. Studio: advanced semantic 
 | version | 1 | 1 |
 | advisory_gap_nomination | null (automatic) | false (off), true (request on admissible native review); report-only |
 | primary_pressure_conditioning | false | true with practical bilingual staged selection, both formats and dwell not disabled |
+| corrective_realization_limit | null (automatic, ceiling 32) | 0 (disabled control), 1–32 (explicit owner cap); requires ordinary native bilingual English review (#114 candidate) |
 | narrative_context / narrative_reconcile | off / false | global, progressive; reconciliation requires progressive |
 | staged_selection / comparison_context | false / recording | staged selection; recording, local, source, practical (requires staged selection; alternative to narrative catalog) |
 | continuity_smoothing | false | true with staged selection |
@@ -38,7 +39,7 @@ Do not infer a semantic improvement from accepted JSON, valid receipts or succes
 
 ## Native material-narrative comparison
 
-The accepted #73 ordinary policy assesses the exact existing primary and proposal against shared consequential meaning/readability criteria. Historical findings with omitted materiality are interpreted conservatively as consequential. The #97 current non-staged candidate requires explicit materiality (`consequential` or `minor`) and exact joined English for atomic owners; measured batches use typed adequacy and binding physical authority as described below. A supported consequential improvement may survive a minor difference, but not an introduced consequential deficiency or newly unresolved consequential criterion. Natural condensation and supported implicit meaning are legitimate. Lexical polarity and unresolved-primary lexical-change heuristics are recorded as diagnostics after native adjudication, not automatic independent vetoes. Source observations, primary MT, occurrence ownership, material contradictions, actual evidence limitations and atomic allocations remain protected. Non-native legacy routes are not granted new authority. The changed native request policy invalidates dependent old progress, not independently compatible MT. All model assessments remain fallible; no default-quality superiority claim follows from this implementation.
+The accepted #73 ordinary policy assesses the exact existing primary and proposal against shared consequential meaning/readability criteria. Historical findings with omitted materiality are interpreted conservatively as consequential. The accepted #97 non-staged route requires explicit materiality (`consequential` or `minor`) and exact joined English for atomic owners; measured batches use typed adequacy and binding physical authority as described below. The #114 candidate extends ordinary native review (`mt_postedit_native_material_narrative_review_v8`) with receipt-bound visible literal carryover (`native-visible-literal-context/v3`) and automatic bounded corrective realization (`bounded-corrective-realization/v6`). A supported consequential improvement may survive a minor difference, but not an introduced consequential deficiency or newly unresolved consequential criterion. Natural condensation and supported implicit meaning are legitimate. Lexical polarity and unresolved-primary lexical-change heuristics are recorded as diagnostics after native adjudication, not automatic independent vetoes. Source observations, primary MT, occurrence ownership, material contradictions, actual evidence limitations and atomic allocations remain protected. Non-native legacy routes are not granted new authority. The changed native request policy invalidates dependent old progress, not independently compatible MT. All model assessments remain fallible; no default-quality superiority claim follows from this implementation.
 
 Source interpretation/adjudication now permits exactly one same-batch recovery for an otherwise valid completed response missing its mandatory owned-source quotation. Both attempts retain exact request/response identities, the same source and schema, no extra completion expansion. Only a fully revalidated response may condition downstream review. No citation repair by application, partial adoption, unknown transport replay or repeated semantic sampling. Completed rejected attempts are included in actual execution accounting. Any unresolved required stage still fails closed. This recovery is not an improvement claim; changed recovery policy requires qualification.
 
@@ -120,9 +121,8 @@ as local-only or infer token savings solely from comparison context.
 ### Optional caption-gap diagnostics and primary display budgets (#80)
 
 Both use the existing CLI `--semantic-config` JSON or Studio advanced
-semantic-processing controls. In the #86 candidate, caption advisory is
-automatic (omitted/null), while pressure conditioning is still explicit
-default-off.
+semantic-processing controls. Caption advisory is automatic (omitted/null,
+deployed in #86), while pressure conditioning remains explicit default-off.
 
 - Caption advisory reports at most 16 qualifying uncovered
   caption frame seeks from already acquired, row-bound visual observations.
@@ -186,7 +186,7 @@ B1's independent CPU challenger evidence was model-only; the source hypotheses a
 The visual provider retains a bounded allowlisted native terminal receipt when a physical response returns but fails visual application admission. A rejected receipt has schema nemovox-rejected-visual-terminal/v1, application_validity rejected, and accounting_status native_terminal_retained when the scalar native commitment/cost fields are present and valid; otherwise accounting_status unavailable with no claimed completion attempt. Unavailable is not zero cost. No raw response, reasoning, frame/image data, arbitrary diagnostics or credentials are copied. The receipt is stored in the existing failed acquisition record, checkpoint and output review summary. It is excluded from semantic comparison/refinement prompt accounting metadata. The failure remains acquisition_failed, no observation hash, no observation-cache admission, no downstream assertion of seen content, and no changed selection or evidence authority. Unknown native transport/ownership outcomes remain governed by the existing fail-closed/no-replay contract. Historical absent receipts cannot be manufactured by rerender, continuation or this correction; previously retained evidence remains unchanged. No inference, acquisition or UI control is added by this change. The existing ordinary CLI/Studio review-off, no-media, export and offline rerender paths remain unchanged.
 
 
-## #93 adaptive semantic integration candidate
+## Adaptive semantic integration (#93, deployed)
 
 Ordinary CLI/Studio review evaluates application-owned opportunities (CLI
 `--adaptive-semantics auto|off`, Studio **Adaptive semantic assistance**).
@@ -224,36 +224,31 @@ non-native, review-off and offline routes remain unchanged.
   Do not create whole-recording narrative catalogs or a rollback pass
   automatically without evidence of incremental need or an admitted fallback.
   The existing advanced stages are not silently enabled merely because another
-  mechanism is eligible. Reassess actual remaining long-range and eligible
-  rollback opportunity at C3 acceptance, without reviving failed global routes.
+  mechanism is eligible.
 
 Actual affected batch plans and automatic interpretation stages are retained
 in review progress and final review summary; ordinary no-op batch identities
-are unchanged. The historical C2/C2R/CSU negative screens remain negative;
-this candidate changes invocation and context composition, not the
-experimental acceptance results. Native quality benefit and release remain
-separate from deterministic integration and scoped operational acceptance.
+are unchanged. The historical C2/C2R/CSU negative screens remain negative.
+Deployed and accepted in [#93](https://github.com/fvanevski/nemovox/issues/93#issuecomment-7718552448) within the scoped defensible-integration contract; universal quality superiority is not claimed.
 
 
-### Candidate measured allocation contrast (Issue #97)
+### Measured allocation contrast and binding physical authority (#97, deployed)
 
 For ordinary automatic balanced/expressive nonliteral English with both
-formats and schedule-aware dwell enabled, current candidate review can
-measure a bounded isolated primary-versus-proposal physical contrast.
-It keeps exact semantic ownership, requires explicit consequential
-positive meaning assessment of both alternatives before introducing an
-application-origin reading-burden finding, and preserves existing material
-vetoes. Measurement is a counterfactual preview, not final emitted
-delivery or independent evidence of meaning. Unavailable/uncertain/no-gain
-cases do not receive that preference. No additional model request or public
-mechanism switch is introduced. Current non-staged native comparisons
-require explicit materiality and mechanically joined English for atomic
-owners; historical optional classifications retain conservative interpretation.
-See [Issue #97 qualification](../ISSUE_97_QUALIFICATION.md) for scope and
-empirical promotion limits.
-
-
-### Binding measured physical authority (v7 candidate)
+formats and schedule-aware dwell enabled, review can measure a bounded
+isolated primary-versus-proposal physical contrast. It keeps exact semantic
+ownership, requires explicit consequential positive meaning assessment of
+both alternatives before introducing an application-origin reading-burden
+finding, and preserves existing material vetoes. Measurement is a
+counterfactual preview, not final emitted delivery or independent evidence
+of meaning. Unavailable/uncertain/no-gain cases do not receive that
+preference. No additional model request or public mechanism switch is
+introduced. Non-staged native comparisons require explicit materiality and
+mechanically joined English for atomic owners; historical optional
+classifications retain conservative interpretation. See
+[Issue #97 qualification](../ISSUE_97_QUALIFICATION.md) and
+[Issue #97 integration](../ISSUE_97_INTEGRATION.md) for deployed scope and
+empirical limits.
 
 The measured route requires typed complete-allocation adequacy and uses actual
 protected physical gain as the only positive reading-pressure authority.
@@ -267,14 +262,17 @@ Ordinary same-context emitted geometry is checked before measured sidecar
 export. Offline changed-layout rendering keeps selected English immutable
 and does not claim renewed physical qualification.
 
-### Bounded corrective realization (automatic integration candidate)
+### Receipt-bound literal context and bounded corrective realization (#114 candidate)
 
-Ordinary CLI/Studio native bilingual English review resolves corrective realization automatically under the existing automatic semantic route, with a ceiling of 32 complete nominated owners per job. No feature setting is required. The advanced semantic-processing `corrective_realization_limit` resource/diagnostic override accepts 0–32 (zero is the matched disabled control); an omitted/null limit delegates to automatic admission. This is not an ordinary activation control. Requires active specialist native bilingual English review, durable checkpoint, ordinary findings selection (not staged selection, continuity smoothing or preserve-primary-on-unresolved policy). No separate model or acquisition. Existing ordinary source-context/physical policy is retained.
+Ordinary CLI/Studio native bilingual English review (`mt_postedit_native_material_narrative_review_v8`) integrates two stage-local mechanisms automatically under the existing automatic semantic route, with no feature activation switch required:
 
-Policy v4 makes the complete owned material-meaning judgment (`owned_meaning`, stored as `allocation_adequacy`) independently actionable: a coherent supported whole judgment replacing a deficient or uncertain allocation need not be restated in a separate consequential finding. Distinct local findings remain relevant for new material harm, linguistic defects and explicitly shared residuals. A specific supported gain with accounted shared defects can be useful without full adequacy; its residual disposition is retained. A contradictory positive whole judgment is conflicted, not genuine source ambiguity or positive adequacy. It cannot erase a definite defect or consequential regression. Unaccounted deficiency does not establish safe partial improvement. Measured physical-only preference and combined reconciliation remain exclusive application authority.
+1. **Receipt-bound visible literal context (`native-visible-literal-context/v3`):** exact, stream- and receipt-validated prior-batch and same-batch acquired visible writing (bounded to 6 complete observations, 8,192 UTF-8 JSON bytes, <=12 native owner positions, <=30 s interval gap) is projected read-only into initial proposal batches, supplementary generation (after all nominated same-batch acquisitions settle), and comparison. Extra text-only supplementary generation is bounded to non-caption (`other_text`) writing within the existing per-batch acquisition budget. Context-only writing does not expand `admissible_caption_ids`, authorize direct caption citation, assert spoken wording, or transfer neighboring propositions across owners. Connected groups whose remaining nominated acquisitions exceed the remaining per-batch evidence budget are skipped atomically as budget-limited rather than partially acquired; `validate_deferred_review` validates their exact `meaning_dispositions` / `allocation_adequacy` receipts.
+2. **Bounded corrective realization (`bounded-corrective-realization/v6`):** automatic admission resolves a ceiling of 32 complete nominated owners per job. The advanced semantic-processing `corrective_realization_limit` resource/diagnostic override accepts 0–32 (zero is the matched disabled control); an omitted/null limit delegates to automatic admission. This is not an ordinary activation control. Requires active specialist native bilingual English review, durable checkpoint, and ordinary findings selection (not staged selection, continuity smoothing, or `preserve_primary_on_unresolved`). No separate model or acquisition. Existing ordinary source-context and physical authority are retained.
 
-At most half of the owner allowance may be spent examining adequate incumbents; unresolved material owners have priority within each batch. No generation merely to rewrite an adequate incumbent or settle pure ambiguity. Assess an actual displaced earlier allocation before generating where applicable. A definite material defect anywhere in the actual assessed pair, without an adequate selected allocation, can justify one complete-owner repair; both alternatives need not explicitly declare deficiency. A settled nonadmitted earlier assessment cannot cancel the independently supported base opportunity. Pure uncertainty alone does not justify repair. Compare each earlier/repair candidate once against the exact incumbent, retaining immutable primary MT as reference rather than a redundant second admission gate. Exact role pair, candidate and receipt are retained and replayed. Structured assessment, not diagnostic prose, governs selection.
+Policy `bounded-corrective-realization/v6` makes the complete owned material-meaning judgment (`owned_meaning`, stored as `allocation_adequacy`) independently actionable: a coherent `supported` whole judgment replacing a `deficient` or `uncertain` allocation need not be restated in a separate consequential finding. `supported` means defensible complete material meaning expressed as a coherent spoken subtitle realization (including faithful neutral ambiguity); `deficient` means a material error, loss, or broken communicative form that alters or obscures the speech act (such as title-case heading/label fragments for spoken dialogue, unjoined clauses that break a conditional/correlative/purpose link, or dropped/reversed actor or addressee). Harmless adjacent-cue punctuation stays minor when the speech act remains clear, and idiomatic vastness/hyperbole equivalents preserving meaning and reading speed are not marked deficient for nonliteral unit wording. Distinct local findings remain relevant for new consequential harm, linguistic defects, and explicitly shared residuals. A specific supported gain with accounted shared defects can be useful without full adequacy; its residual disposition is retained. A contradictory positive whole judgment is `conflicted`, not genuine source ambiguity or positive adequacy, and cannot erase a definite defect or consequential regression. Unaccounted deficiency does not establish safe partial improvement. Measured physical-only preference and combined reconciliation remain exclusive application authority.
 
-The v3 repair generation representation is unchanged: candidate object or null, complete allocation keys, application-owned source spans and finite eligible writing aliases; no recopy/free-form IDs. No invented speech or caption association. Unknown refs, incomplete ownership, contradictory generation branches and source-script annotations remain rejected without rewriting native output. At most three extra calls per enrolled owner, same 3,072 generation / 4,096 assessment output tokens, no new-stage retries, 196,608-byte input cap. Durable reservations, owner-local settled invalidity and unknown-attempt no replay remain. Retain actual incumbent with explicit residual if no defensible improvement is admitted. Earlier policy checkpoints are not rebound to v4.
+At most half of the owner allowance (`limit // 2`) may be spent examining adequate incumbents; unresolved material owners have priority within each batch. No generation merely to rewrite an adequate incumbent or settle pure ambiguity. An adequate primary incumbent with a measured severe cue (`>25 CPS`) whose initial proposal lacked protected physical gain may receive one bounded `physical_repair` nomination with actual measured `reading_burden`, verified against a fresh isolated physical measurement (`corrective=True`) and final combined reconciliation. Assess an actual displaced earlier allocation before generating where applicable. A definite material defect anywhere in the actual assessed pair, without an adequate selected allocation, can justify one complete-owner repair; both alternatives need not explicitly declare deficiency. A settled nonadmitted earlier assessment cannot cancel the independently supported base opportunity. Pure uncertainty alone does not justify repair. Compare each earlier or repair candidate once against the exact incumbent, retaining immutable primary MT as reference rather than a redundant second admission gate. Exact role pair, candidate, and receipt are retained and replayed. Structured assessment, not diagnostic prose, governs selection.
 
-Engineering candidate, not a universal quality guarantee. The shared ordinary CLI/Studio route now automatically admits stage-local opportunities based on reasonable expected utility, not certainty of benefit. Current exact-source native qualification remains necessary before claiming operational promotion. Engineering correctness and defensible incremental benefit within supported applicability can justify guarded automatic use despite imperfect semantic coverage; broader claims require appropriate evidence. Central must qualify this routing before promotion. Prior failed campaigns and original remediation residuals remain recorded. Ownership, source/evidence integrity, consequential-harm protection, lifecycle, protected physical authority and separate merge/deploy/activation gates remain mandatory.
+The repair generation response contract uses a single discriminated envelope: `result` is either `null` (explicit abstention) or a candidate object with complete `allocation` keys, application-bound owned native source spans, and finite eligible `writing_refs` aliases (no source recopy or free-form IDs). No invented speech or caption association. Unknown refs, incomplete ownership, contradictory generation branches, and bracketed source-script annotations remain rejected without rewriting native output. At most three extra calls per enrolled owner (`earlier`, `generation`, `repair`), 3,072 generation (`high`/1024 thinking) / 4,096 assessment (`xhigh`/1024 thinking) output tokens, no new-stage verified-error redispatch, 196,608-byte input cap. Durable reservations, owner-local settled invalidity, and unknown-attempt no-replay remain mandatory. Retain the actual incumbent with explicit residual if no defensible improvement is admitted. Earlier policy checkpoints (`v1`–`v5`) are not rebound to `v6`.
+
+Integration candidate, not yet merged or deployed, and not a universal quality guarantee. Qualification across `slice-6`, `refinement-v2` (unseen 24-owner natural cohort), and `refinement-v3` (`v6` complete exposed cohort) is recorded on PR #115; prior nonpasses and documented semantic/physical residuals remain preserved. Ownership, source/evidence integrity, consequential-harm protection, lifecycle, protected physical authority, and separate review/merge/deploy/activation gates remain mandatory.

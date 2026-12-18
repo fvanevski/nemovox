@@ -8,7 +8,7 @@ For development and review, use the live repository source and exact Git branch/
 
 React/Vite Studio → FastAPI local HTTP → one-job subprocess worker → existing Nemovox Python CLI:
 process-media (MOSS native recording dialogue events and geometry assessment) → generate-subtitles
-(configured selective source recovery when applicable → Hy-MT3 primary translation with bounded PLaMo recovery → balanced contextual English review through owned NInfer Qwen4 native Messages → SRT/ASS). Original native speech observations remain intact; interpreted source has separate authority. The #76 candidate removes generic translation and source refinement request selectors. Specialist English translation and source-preserving transcription remain; historical jobs are read-only and retained translations can be rerendered without inference. Rendering does not invoke another text model. Ordinary auto source-quality can perform bounded configured recovery with original media and complete roles; otherwise geometry-only. See [application architecture](../ARCHITECTURE.md).
+(configured selective source recovery when applicable → Hy-MT3 primary translation with bounded PLaMo recovery → balanced contextual English review through owned NInfer Qwen4 native Messages → SRT/ASS). Original native speech observations remain intact; interpreted source has separate authority. Generic translation and source refinement request selectors are retired (#76). Specialist English translation and source-preserving transcription remain; historical jobs are read-only and retained translations can be rerendered without inference. Rendering does not invoke another text model. Ordinary auto source-quality can perform bounded configured recovery with original media and complete roles; otherwise geometry-only. See [application architecture](../ARCHITECTURE.md).
 
 There must be only ONE owner of ASR, diarization, translation, text refinement and subtitle rendering: the existing Python source modules. The web layer only validates and configures requests, submits CLI jobs, retrieves output contracts, and visualizes results.
 
@@ -39,6 +39,10 @@ Use a separate HTTP Studio environment and NEMOVOX_CLI_PYTHON to invoke the mode
 | GET /api/jobs/{id}/artifacts | Download links for output files |
 | GET /api/jobs/{id}/artifact/{path} | Allowed output file download |
 | GET /api/jobs/{id}/media | Source video/audio stream for preview |
+| GET /api/jobs/{id}/review | Bounded receipt-bound pages of complete native comparison allocations |
+| POST /api/jobs/{id}/rerender | Queue inference-free offline rerender from completed selected English |
+| GET /api/jobs/{id}/retention | Read-only inventory of terminal generated SRT/ASS outputs |
+| GET /api/jobs/{id}/provenance | Read-only privacy-screened producing-source and artifact provenance (#99) |
 
 Task models are Pydantic in `src/nvidia_transcribe/studio_api.py` and mirrored as TypeScript interfaces in `web/src/api.ts`. Keep both in sync. Model-resource resolution runs in the child CLI using `model_resources.py` and its inherited `NEMOVOX_MODEL_RESOURCES` environment; Studio must not silently promote host environment values into higher-precedence CLI overrides. See [model-resource configuration](../model-resources/CONFIGURATION.md).
 
