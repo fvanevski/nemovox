@@ -207,3 +207,60 @@ def test_disabled_acquisition_no_literal_context_no_extra_calls():
     assert report["status"]=="completed" and len(client.calls)==2 and not provider.requests
     assert "literal_context_policy" not in report
     assert not any("literal_context" in k for r in out for k in r)
+
+
+def test_current_writing_reaches_owner_without_own_nomination_and_replays(tmp_path):
+    rows,texts=fixtures(); a,b,c=[r["id"] for r in rows]
+    provider=BoundProvider(rows,texts)
+    def propose(t,p):
+        uid=t["utterance_id"]
+        if "supplementary_observations" not in p:
+            return {"corrected_text":t["source_text"],
+                    **({"evidence_request":evidence_request(a)} if uid==a else {})}
+        if uid==b:
+            assert p["supplementary_observations"]==[]
+            assert p["admissible_caption_ids"]=={b:[]}
+            assert p["batch_literal_observations"][0]["acquisition_target_id"]==a
+        return {"corrected_text":"Contextual correction "+uid}
+    cp=tmp_path/"progress.json"
+    client=Model(propose)
+    out,report=run(rows,client,cfg=config(max_evidence_requests_per_batch=1),
+                   evidence_provider=provider,checkpoint_path=cp)
+    assert report["status"]=="completed",report["errors"]
+    assert len(provider.requests)==1
+    assert any([t["utterance_id"] for t in p.get("target_utterances",[])]==[b]
+               and "batch_literal_observations" in p for p in client.calls)
+    # c was not dispatched, but the existing comparator sees the independently
+    # scoped acquisition. No expanded caption authority or new visual call.
+    comparator=client.calls[-1]
+    assert any(g["target_ids"]==[c] for g in comparator["batch_literal_contexts"])
+    fresh=BoundProvider(rows,texts)
+    again,summary=run(rows,Model(lambda *_:pytest.fail("completed review repeated")),
+                     cfg=config(max_evidence_requests_per_batch=1),evidence_provider=fresh,checkpoint_path=cp)
+    assert again==out and summary["api_calls"]==0 and not fresh.requests
+    assert replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},
+                              json.loads(cp.read_text()))["decision_count"]==3
+
+
+def test_pre_review_valid_retained_writing_without_new_acquisition(tmp_path):
+    rows,texts=fixtures(); a,b,c=[r["id"] for r in rows]
+    producer=BoundProvider(rows,texts)
+    receipt=producer.collect(a,evidence_request(a))
+    class Seeded(BoundProvider):
+        def retained_literal_receipts(self):
+            return [deepcopy(receipt)]
+        def collect(self,*_):
+            pytest.fail("retained writing is not a new acquisition")
+    cp=tmp_path/"progress.json"
+    def propose(t,p):
+        assert any(o["receipt_sha256"]==digest(receipt) for o in p["prior_literal_observations"])
+        return {"corrected_text":"Contextual candidate "+t["utterance_id"]}
+    out,report=run(rows,Model(propose),evidence_provider=Seeded(rows,texts),checkpoint_path=cp)
+    assert report["status"]=="completed",report["errors"]
+    assert report["retained_literal_receipts"]==[receipt]
+    assert report["review_execution"]["provider_requests"]==0
+    doc=json.loads(cp.read_text())
+    replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},doc)
+    wrong=deepcopy(report); wrong["retained_literal_receipts"]=[]
+    with pytest.raises(ValueError,match="Retained literal inventory binding mismatch"):
+        replay_comparisons({"utterances":out,"translation_review":wrong,"source_language":"zh"},doc)

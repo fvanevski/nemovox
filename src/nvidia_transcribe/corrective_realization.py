@@ -13,7 +13,7 @@ from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.semantic_processing import unique_object
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 
-POLICY = "bounded-corrective-realization/v4"
+POLICY = "bounded-corrective-realization/v5"
 MAX_OWNERS = 32
 MAX_INPUT_BYTES = 196608
 STAGES = ("earlier", "generation", "repair")
@@ -31,6 +31,10 @@ ADMISSION_GUIDANCE = (
     "defects and useful readability diagnostics; an empty list is valid if no additional contrast "
     "is needed. Include actual new consequential losses or newly unresolved material claims. "
     "Ensure statuses and findings agree and describe the English actually present in each role. "
+    "Assess relation, argument roles, polarity and lexical specificity as distinct criteria. "
+    "For adjacent cues of one owner, a missing joining comma, harmless punctuation or recoverable "
+    "fragment is minor if the viewer can still unambiguously understand the supported proposition; "
+    "a real consequential ambiguity, loss or changed speech act must still veto. "
     "Do not confuse dispreferred style, singular they, double negatives, natural condensation "
     "or faithful neutral wording with material harm. Readability belongs to readability, not "
     "owned_meaning. Actual consequential linguistic defects matter; physical-only preference "
@@ -55,6 +59,12 @@ REPAIR_GUIDANCE = (
     "assessment identifies possible supported material defects; it is fallible "
     "and must be checked against source. Preserve material meaning already "
     "supported in either actual alternative, not their incompatible mistakes. "
+    "If an actual alternate establishes a missing relation, retain that relation and repair its "
+    "specific remaining defect. Write the COMPLETE joined sentence with punctuation at the "
+    "correct constituent boundary, rather than converting a condition or consequence into "
+    "separate questions. Use concise readable English without dropping supported material meaning. "
+    "If corrective_context identifies measured reading burden, improve the dense cue with concise "
+    "meaning-preserving English; no extra factual detail or invented measurement. "
     "Resolve the identified supported proposition or relationship without adding "
     "unsupported identity, chronology, scope or facts. Preserve separate unresolved "
     "distinctions in natural neutral English; do not try to settle them by invention. "
@@ -194,7 +204,7 @@ def reduce_candidate_assessment(item, measurement):
     veto=any(f["original"]!=f["proposal"] and f["proposal"]!="supported" for f in findings)
     typed_regression=(states["original"]=="supported" and states["proposal"]!="supported"
                       or states["original"]=="uncertain" and states["proposal"]=="deficient")
-    safe=not veto and not typed_regression and (states["proposal"]=="supported" or shared_residual)
+    safe=not veto and not typed_regression and states["proposal"]!="conflicted" and (states["proposal"]=="supported" or shared_residual)
     gain=_meaning_gain(decision)
     readability_gain=any(f["dimension"]=="readability" and f["original"]!="supported"
                          and f["proposal"]=="supported" for f in findings)
@@ -319,6 +329,15 @@ def plans(record, targets):
         # repair before asking for it. Pure uncertainty alone is not a defect.
         known_defect=any(_meaning_defect(decision,role) for role in ("original","proposal"))
         repairable=not incumbent_adequate and known_defect
+        from nvidia_transcribe.allocation_physics import POLICY as PHYSICAL_POLICY
+        block=next(b for b in payload["ordered_passage"] if "key" in b and aliases[b["key"]]==owner)
+        contrast=block.get("physical_contrast") or {}
+        physical_repair=(incumbent["kind"]=="primary" and _meaning_state(decision,"original")=="supported"
+                         and _meaning_state(decision,"proposal")=="supported"
+                         and contrast.get("schema")==PHYSICAL_POLICY
+                         and not contrast["protected_gain"]
+                         and any(v["before_peak"]>25 for v in contrast["formats"].values()))
+        repairable=repairable or physical_repair
         if not repairable and not supplemental_changed:
             continue
         if initial is None:
@@ -354,11 +373,11 @@ def plans(record, targets):
                        "primary":primary,"proposal":proposal,"incumbent":incumbent,
                        "earlier":earlier if earlier_allowed else None,
                        "base_decision":decision,"dispositions":states,"repairable":repairable,
-                       "incumbent_adequate":incumbent_adequate})
+                       "incumbent_adequate":incumbent_adequate,"physical_repair":physical_repair})
     return result
 
 
-def _owner_payload(record, plan, candidate=None):
+def _owner_payload(record, plan, candidate=None, measurement=None):
     """Preserve actual base evidence; restrict ownership, never relabel MT."""
     from nvidia_transcribe.review_execution import (comparison_ownership, joined_english,
                                                       keyed_schema)
@@ -388,9 +407,15 @@ def _owner_payload(record, plan, candidate=None):
         if "physical_contrast" in block:
             context=block["physical_contrast"]["context_sha256"]
             measured=True
-            # No new physical preference is authorized by this stage. Retain
-            # typed physical scope and exact new alternative identity.
+            # Default to unavailable; only an exact primary-incumbent
+            # rendering measurement can authorize physical preference.
             block["physical_contrast"]=unavailable_contrast(context,block["constituents"])
+            if measurement is not None:
+                from nvidia_transcribe.allocation_physics import validate_measurement
+                _require(candidate is not None and plan["incumbent"]["kind"]=="primary"
+                         and measurement["context_sha256"]==context,
+                         "Corrective physical contrast incumbent/context mismatch")
+                block["physical_contrast"]=validate_measurement(measurement,block["constituents"])
         blocks.append(block)
     payload["ordered_passage"]=blocks
     restrict_advisory(payload,members)
@@ -422,7 +447,13 @@ def _owner_payload(record, plan, candidate=None):
             payload["pressure_equivalence_targets"]=pressure
     payload["corrective_context"]={k:deepcopy(plan[k]) for k in (
         "policy","owner","members","base_ref","primary","proposal","incumbent",
-        "earlier","base_decision","dispositions")}
+        "earlier","base_decision","dispositions","physical_repair")}
+    if plan["physical_repair"] and candidate is None:
+        base_block=next(b for b in _json(req["messages"])["ordered_passage"]
+                        if "key" in b and aliases[b["key"]]==plan["owner"])
+        payload["corrective_context"]["reading_burden"]={
+            fmt:{"primary_peak_cps":v["before_peak"],"proposed_peak_cps":v["after_peak"]}
+            for fmt,v in base_block["physical_contrast"]["formats"].items()}
     if candidate is not None:
         payload["corrective_context"]["challenger"]=candidate
     _,schema=keyed_schema([plan["owner"]],explicit_materiality=True,typed_adequacy=True,
@@ -543,9 +574,9 @@ def _parse_repair(response,payload):
     return [allocation[key].strip() for key in aliases],support
 
 
-def _assessment_request(record,plan,candidate,*,support=None):
+def _assessment_request(record,plan,candidate,*,support=None,measurement=None):
     from nvidia_transcribe.review_execution import comparison_ownership
-    payload,schema,_=_owner_payload(record,plan,candidate)
+    payload,schema,_=_owner_payload(record,plan,candidate,measurement)
     _require((candidate["kind"]=="repair")== (support is not None),"Repair assessment evidence missing")
     guidance=""
     if support is not None:
@@ -639,8 +670,20 @@ def _call(client,progress,record,attempts,name,messages,schema,executed,visited)
     return response,ref
 
 
-def _trial(client,progress,record,plan,attempts,name,candidate,executed,visited,*,support=None):
-    messages,schema=_assessment_request(record,plan,candidate,support=support)
+def _trial(client,progress,record,plan,attempts,name,candidate,executed,visited,*,support=None,physical_context=None):
+    measurement=None
+    if plan["physical_repair"]:
+        if name in attempts:
+            retained=_terminal_request(record,attempts[name]["request_sha256"],("corrective_assessment",))
+            block=next(b for b in _json(retained["messages"])["ordered_passage"] if "key" in b)
+            from nvidia_transcribe.allocation_physics import POLICY as PHYSICAL_POLICY
+            prior=block.get("physical_contrast") or {}
+            if prior.get("schema")==PHYSICAL_POLICY:
+                measurement=prior
+        elif physical_context is not None:
+            measurement=physical_context.measure(plan["members"],
+                [r["english"] for r in candidate["allocation"]],corrective=True)
+    messages,schema=_assessment_request(record,plan,candidate,support=support,measurement=measurement)
     response,ref=_call(client,progress,record,attempts,name,messages,schema,executed,visited)
     if response is None:
         return {"status":"context_unavailable"},None
@@ -653,7 +696,7 @@ def _trial(client,progress,record,plan,attempts,name,candidate,executed,visited,
     return result,decision if result["admitted"] else None
 
 
-def _resolve(client,progress,record,plan,attempts,admitted,executed):
+def _resolve(client,progress,record,plan,attempts,admitted,executed,physical_context=None):
     visited=set()
     result={"status":"incumbent_retained_adequate" if plan["incumbent_adequate"]
                      else "unresolved_preserved_incumbent","selected":plan["incumbent"],
@@ -666,7 +709,7 @@ def _resolve(client,progress,record,plan,attempts,admitted,executed):
     else:
         safe_repair=plan["repairable"]
         if plan["earlier"]:
-            trial,decision=_trial(client,progress,record,plan,attempts,"earlier",plan["earlier"],executed,visited)
+            trial,decision=_trial(client,progress,record,plan,attempts,"earlier",plan["earlier"],executed,visited,physical_context=physical_context)
             result["earlier_assessment"]=trial
             if decision is not None:
                 result.update(status="earlier_admitted",selected=plan["earlier"],
@@ -699,7 +742,7 @@ def _resolve(client,progress,record,plan,attempts,admitted,executed):
                                           else "candidate","request_sha256":ref,"candidate":candidate,
                                           "support":support}
                     if candidate["allocation"] not in known:
-                        trial,decision=_trial(client,progress,record,plan,attempts,"repair",candidate,executed,visited,support=support)
+                        trial,decision=_trial(client,progress,record,plan,attempts,"repair",candidate,executed,visited,support=support,physical_context=physical_context)
                         result["repair_assessment"]=trial
                         if decision is not None:
                             result.update(status="repair_admitted",selected=candidate,
@@ -708,7 +751,7 @@ def _resolve(client,progress,record,plan,attempts,admitted,executed):
     return result
 
 
-def _effective(entries,targets,plan,result,receipt):
+def _effective(entries,targets,plan,result,receipt,record):
     from nvidia_transcribe.translation_review import _passage_checks
     for uid in plan["members"]:
         entries[uid]["corrective_realization"]=deepcopy(receipt)
@@ -716,6 +759,7 @@ def _effective(entries,targets,plan,result,receipt):
         return
     candidate=result["selected"]
     decision=result["assessment"]
+    earlier_entries=_initial_entries(record,targets) if candidate["kind"]=="earlier" else {}
     for value in candidate["allocation"]:
         uid=value["id"]
         target=next(t for t in targets if t["utterance_id"]==uid)
@@ -725,7 +769,11 @@ def _effective(entries,targets,plan,result,receipt):
             item.pop(field,None)
         item.update(corrected_text=value["english"],changed=value["english"]!=target["machine_translation"].strip(),
                     reason="Admitted exact "+candidate["kind"]+" allocation by bounded comparative assessment.",
-                    discourse_terms=[])
+                    discourse_terms=deepcopy(earlier_entries[uid].get("discourse_terms",[]))
+                    if candidate["kind"]=="earlier" else [
+                        deepcopy(term) for term in item.get("discourse_terms",[])
+                        if plan["incumbent"]["kind"]=="proposal"
+                        and not (term.get("interpretation") or {}).get("source_alternative")])
     passage=next((p for p in _passage_checks(targets,entries) if p["utterance_id"]==plan["owner"]),None)
     for uid in plan["members"]:
         item=entries[uid]
@@ -741,7 +789,7 @@ def adequate_lane_limit(limit):
     return limit//2
 
 
-def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used=0,routing="explicit_limit"):
+def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used=0,routing="explicit_limit",physical_context=None):
     """Canonical execution and deterministic replay share the same state reducer."""
     _require(type(limit) is int and 1<=limit<=MAX_OWNERS and type(used) is int and 0<=used<=limit,
              "Invalid corrective owner budget")
@@ -781,7 +829,7 @@ def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used
                  and isinstance(slot.get("attempts"),dict),
                  "Corrective owner admission mismatch")
         admitted_count+=int(admit)
-        result=_resolve(client,progress,record,plan,slot["attempts"],admit,executed)
+        result=_resolve(client,progress,record,plan,slot["attempts"],admit,executed,physical_context)
         if "result" in slot:
             _require(slot["result"]==result,"Corrective final disposition mismatch")
         else:
@@ -800,7 +848,7 @@ def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used
                      else "unresolved_material"),"attempt_refs":{k:v["request_sha256"] for k,v in slot["attempts"].items()},
                  "result_sha256":digest(result)}
         receipts.append(receipt)
-        _effective(entries,targets,plan,result,receipt)
+        _effective(entries,targets,plan,result,receipt,record)
     _require(set(ledger)=={p["owner"] for p in opportunities},"Unexpected corrective owner ledger")
     return entries,receipts,admitted_count
 

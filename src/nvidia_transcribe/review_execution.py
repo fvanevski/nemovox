@@ -582,8 +582,9 @@ def comparison_ownership(payload, schema):
             raise ValueError("Unexpected context-only candidate in corrective assessment")
         if "physical_contrast" in block:
             from nvidia_transcribe.physical_authority import UNAVAILABLE
-            if block["physical_contrast"]["schema"]!=UNAVAILABLE:
-                raise ValueError("Corrective assessment cannot claim measured preference")
+            if (block["physical_contrast"]["schema"]!=UNAVAILABLE and
+                    pair["original"]["kind"]!="primary"):
+                raise ValueError("Corrective measured preference requires actual primary incumbent")
     keys = schema["properties"]["decisions"]["required"]
     if len(keys) != len(set(keys)) or list(aliases) != keys or list(schema["properties"]["decisions"]["properties"]) != keys:
         raise ValueError("Comparison schema/ownership mismatch")

@@ -12,7 +12,7 @@ import re
 
 from nvidia_transcribe.recording_context import digest
 
-POLICY = "native-visible-literal-context/v2"
+POLICY = "native-visible-literal-context/v3"
 MAX_OCCURRENCE_DISTANCE = 12
 MAX_INTERVAL_GAP_S = 30
 MAX_OBSERVATIONS = 6
@@ -25,6 +25,11 @@ GUIDANCE = (
     "relevant to a target. Compare its literal wording and actual discourse with the "
     "native source; it may clarify a name, lexical alternative or relationship, but "
     "may instead be a label, lyric, unrelated scene, wrong reading or conflicting text. "
+    "When native recognition is anomalous and coherent observed writing plus surrounding "
+    "native clauses corroborate the same referent, action or relation, prefer that supported "
+    "interpretation to an otherwise incoherent literal ASR reading. A local negative caption "
+    "observation or unrelated title does not negate independently relevant prior writing. "
+    "Do not choose a specific alternative merely because the ASR is anomalous. "
     "Keep the distinction between referent and literal sense, and preserve uncertainty "
     "where support is insufficient. Never assert that writing establishes spoken words, "
     "identity, timing, speaker, or a new occurrence association. Context-only literal "
@@ -180,7 +185,7 @@ def _observations(receipt, by_id, order, target_ids, provider_sha256, excluded):
     return result
 
 
-def freeze(receipts, rows, target_ids, provider_sha256, *, excluded=()):
+def freeze(receipts, rows, target_ids, provider_sha256, *, excluded=(), seed_sha256=None):
     """Bound whole observations; rank by source proximity, not inferred meaning."""
     if not _hex(provider_sha256):
         raise ValueError("Invalid visible literal provider commitment")
@@ -203,10 +208,11 @@ def freeze(receipts, rows, target_ids, provider_sha256, *, excluded=()):
     return {"policy": POLICY, "provider_sha256": provider_sha256,
             "target_ids": list(target_ids),
             "receipt_sha256s": sorted({x["receipt_sha256"] for x in selected}),
-            "observations": selected}
+            "observations": selected,
+            **({"seed_sha256":seed_sha256} if seed_sha256 is not None else {})}
 
 
-def validate(record, receipts, rows, target_ids, provider_sha256, *, excluded=()):
+def validate(record, receipts, rows, target_ids, provider_sha256, *, excluded=(), seed_sha256=None):
     """Replay the exact frozen exposure, even if later observations now exist."""
     if not isinstance(record, dict) or not isinstance(record.get("receipt_sha256s"), list):
         raise ValueError("Missing frozen visible literal context")
@@ -218,7 +224,7 @@ def validate(record, receipts, rows, target_ids, provider_sha256, *, excluded=()
     if not set(refs) <= set(available):
         raise ValueError("Missing visible literal source receipt")
     expected = freeze([available[ref] for ref in refs], rows, target_ids,
-                      provider_sha256, excluded=excluded)
+                      provider_sha256, excluded=excluded,seed_sha256=seed_sha256)
     if record != expected:
         raise ValueError("Frozen visible literal context mismatch")
     return record["observations"]
@@ -237,13 +243,11 @@ def _match(payload, key, value):
 
 
 def comparison_contexts(record, owned=None):
-    """Only contexts of actual generated and retained proposal allocations."""
-    entries = record.get("entries") or {}
+    """Expose already acquired writing for every complete comparison owner."""
     result = []
     for group in record.get("literal_supplement_contexts", {}).values():
         ids = group["target_ids"]
-        if not group["observations"] or not all(
-                entries[uid].get("supplement_request_sha256") for uid in ids):
+        if not group["observations"]:
             continue
         if owned is not None and not set(ids) & set(owned):
             continue
@@ -253,7 +257,7 @@ def comparison_contexts(record, owned=None):
     return result
 
 
-def validate_batch(record, prior_receipts, rows, targets):
+def validate_batch(record, prior_receipts, rows, targets, *, retained=()):
     """Authenticate actual generation/comparison wire exposure on resume/replay."""
     from nvidia_transcribe.review_execution import comparison_ownership
     ids = [t["utterance_id"] for t in targets]
@@ -263,7 +267,8 @@ def validate_batch(record, prior_receipts, rows, targets):
             raise ValueError("Unbound supplementary literal context")
         return
     provider = frozen["provider_sha256"]
-    prior = validate(frozen, prior_receipts, rows, ids, provider)
+    prior = validate(frozen, list(retained)+prior_receipts, rows, ids, provider,
+                     seed_sha256=digest(list(retained)))
     entries = record["entries"]
     current = [entries[uid]["supplementary_observation"] for uid in ids
                if "supplementary_observation" in entries[uid]]

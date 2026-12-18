@@ -41,7 +41,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
-_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v7"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v8"
 _MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v2"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
@@ -560,8 +560,31 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
     batch_receipts=[entries[t["utterance_id"]]["supplementary_observation"]
                     for t in targets if "supplementary_observation" in entries[t["utterance_id"]]]
     prior_context=state["snapshot"].get("literal_context")
+    # An owner need not nominate its own acquisition to use newly acquired
+    # nearby writing. Bound new text-only refinements by the existing budget.
+    contexts={}
+    if prior_context is not None:
+        if source_rows is None:
+            raise ValueError("Missing source rows for visible literal context")
+        contexts=state.setdefault("literal_supplement_contexts",{})
+        for group in _owned_groups(partitions,start,start+len(targets)):
+            members=[targets[i-start]["utterance_id"] for i in group]
+            if members[0] not in contexts:
+                contexts[members[0]]=literal_context.freeze(batch_receipts,source_rows,members,
+                    prior_context["provider_sha256"],excluded=members)
+        progress.save()
+    contextual_used=sum(
+        bool(entries[targets[group[0]-start]["utterance_id"]].get("supplement_request_sha256"))
+        and not any((entries[targets[i-start]["utterance_id"]].get("supplementary_observation") or {}).get("status")=="observed"
+                    for i in group)
+        for group in _owned_groups(partitions,start,start+len(targets)))
     for subset, by_id, ids, receipts, waiting in pending:
         observed=any(r["status"]=="observed" for r in receipts)
+        local=contexts.get(ids[0],{}).get("observations",[])
+        contextual=bool(local and not observed and not waiting
+                        and contextual_used<cfg.max_evidence_requests_per_batch)
+        if contextual:
+            contextual_used+=1
         error=None
         limit = _budget_limited_group(ids, entries, provider) if waiting else None
         if limit is not None:
@@ -571,7 +594,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 entries[uid]["budget_limited_review"] = deepcopy(limit)
         elif waiting:
             error="unresolved_evidence_acquisition"
-        elif observed:
+        elif observed or contextual:
             alternate=[dict(m) for m in messages]
             payload=json.loads(alternate[-1]["content"])
             payload["target_utterances"]=[t for t in payload["target_utterances"] if t["utterance_id"] in ids]
@@ -591,11 +614,6 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             if prior_context is not None:
                 if source_rows is None:
                     raise ValueError("Missing source rows for visible literal context")
-                contexts=state.setdefault("literal_supplement_contexts",{})
-                if ids[0] not in contexts:
-                    contexts[ids[0]]=literal_context.freeze(batch_receipts,source_rows,ids,
-                        prior_context["provider_sha256"],excluded=ids)
-                    progress.save()
                 local=literal_context.validate(contexts[ids[0]],batch_receipts,source_rows,ids,
                         prior_context["provider_sha256"],excluded=ids)
                 literal_context.put(payload,"batch_literal_observations",local)
@@ -1369,6 +1387,12 @@ def review_translated_utterances(
     literal_provider=(digest(evidence_provider.identity)
                       if native_review and literal_context.active(getattr(evidence_provider,"identity",None))
                       else None)
+    retained_literals=(evidence_provider.retained_literal_receipts()
+                       if literal_provider is not None and callable(
+                           getattr(evidence_provider,"retained_literal_receipts",None)) else [])
+    if any(r.get("provider")!=evidence_provider.identity or r.get("kind")!="visual"
+           or r.get("status")!="observed" for r in retained_literals):
+        raise ValueError("Invalid retained literal receipt inventory")
     context_receipts = []
     evidence_receipts = []
     evidence_assessments = []
@@ -1411,6 +1435,7 @@ def review_translated_utterances(
         signature["corrective_realization_routing"]=corrective_routing
     if literal_provider is not None:
         signature["literal_context_policy"]=literal_context.POLICY
+        signature["retained_literal_receipts_sha256"]=digest(retained_literals)
     if physical_context_sha256 is not None:
         signature["physical_context_sha256"]=physical_context_sha256
     if semantic.primary_pressure_conditioning or qualify_pressure:
@@ -1565,8 +1590,8 @@ def review_translated_utterances(
                 base["practical_projection_sha256"]=digest(practical)
             if automatic_plan:
                 base["adaptive_semantics"] = automatic_plan
-            frozen_literal=(literal_context.freeze(evidence_receipts,list(source_entries.values()),
-                            [t["utterance_id"] for t in targets],literal_provider)
+            frozen_literal=(literal_context.freeze(retained_literals+evidence_receipts,list(source_entries.values()),
+                            [t["utterance_id"] for t in targets],literal_provider,seed_sha256=digest(retained_literals))
                             if literal_provider is not None else None)
             if frozen_literal is None:
                 state=progress.admit(base,terms,scenes,caption_context)
@@ -1574,8 +1599,8 @@ def review_translated_utterances(
                 state=progress.admit(base,terms,scenes,caption_context,literal_context=frozen_literal)
             if literal_provider is not None:
                 prior_literals=literal_context.validate(state["snapshot"].get("literal_context"),
-                    evidence_receipts,list(source_entries.values()),
-                    [t["utterance_id"] for t in targets],literal_provider)
+                    retained_literals+evidence_receipts,list(source_entries.values()),
+                    [t["utterance_id"] for t in targets],literal_provider,seed_sha256=digest(retained_literals))
             else:
                 prior_literals=[]
             adaptive.bind_plan(state,automatic_plan)
@@ -1840,7 +1865,7 @@ def review_translated_utterances(
                                                physical_context_sha256=physical_context_sha256,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
-                    literal_context.validate_batch(state,evidence_receipts,list(source_entries.values()),targets)
+                    literal_context.validate_batch(state,evidence_receipts,list(source_entries.values()),targets,retained=retained_literals)
                     hits+=sum(len(group) for group in _owned_groups(partitions,start,end)
                               if _completed_unit([all_ids[i] for i in group],entries,state))
                     execution_telemetry["proposal_reuses"]+=len(ids)
@@ -1918,7 +1943,7 @@ def review_translated_utterances(
                     if native_review:
                         for group in _owned_groups(partitions,start,end):
                             members=[entries[all_ids[i]] for i in group]
-                            if evidence_provider is None or all(x["evidence_request"]["kind"]=="none" for x in members):
+                            if evidence_provider is None or (literal_provider is None and all(x["evidence_request"]["kind"]=="none" for x in members)):
                                 for item in members:
                                     item["supplement_done"]=True
                         progress.entries(state,entries)
@@ -2201,6 +2226,7 @@ def review_translated_utterances(
                             client,progress,state,targets,
                             limit=base_semantic.corrective_realization_limit,
                             routing=corrective_routing,used=corrective_used,executed=executed,
+                            physical_context=physical_context,
                             adequate_used=sum(x["admitted_owner"] and x["opportunity_class"]=="adequate_incumbent"
                                               for x in corrective_receipts))
                         corrective_used+=admitted
@@ -2563,7 +2589,8 @@ def review_translated_utterances(
         **({"recording_context_sha256": recording_context.identity,
             "recording_context_receipts": context_receipts, "discourse_terms": discourse_ledger,
             "evidence_assessments": evidence_assessments,
-            **({"literal_context_policy":literal_context.POLICY} if literal_provider is not None else {}),
+            **({"literal_context_policy":literal_context.POLICY,
+                "retained_literal_receipts":retained_literals} if literal_provider is not None else {}),
             "scene_observations":scene_ledger,
             "review_execution":{**execution_telemetry,**{k:v-provider_start.get(k,0)
                 for k,v in getattr(evidence_provider,"telemetry",{}).items()}},
@@ -2601,6 +2628,7 @@ def review_translated_utterances(
         **({"physical_display_budgets":budgets} if semantic.primary_pressure_conditioning or qualify_pressure or auto_pressure else {}),
         **({"physical_context_sha256":physical_context_sha256,
             "physical_preview_execution":{"owner_attempts_this_invocation":physical_context.attempted,
+                "corrective_owner_attempts_this_invocation":physical_context.corrective_attempted,
                 "abstentions_this_invocation":physical_context.abstentions,
                 "reconciliation_owner_attempts_this_invocation":reconciliation_attempts}}
            if physical_context_sha256 is not None else {}),

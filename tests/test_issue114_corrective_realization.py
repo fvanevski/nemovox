@@ -686,3 +686,70 @@ def test_settled_invalid_earlier_does_not_cancel_independent_repair(tmp_path):
     assert report["status"]=="completed" and model.generations==1
     receipt=out[0]["translation_review_corrective_realization"]
     assert receipt["status"]=="repair_admitted" and set(receipt["attempt_refs"])=={"earlier","generation","repair"}
+
+
+def test_minor_join_imperfection_does_not_erase_supported_relation():
+    raw=positive()
+    raw["findings"].append({"dimension":"readability","criterion":"Recoverable join punctuation",
+        "source_basis":"The contiguous cues unambiguously complete the same clause",
+        "materiality":"minor","original":"supported","proposal":"deficient"})
+    assert cr.reduce_candidate_assessment(raw,None)["choice"]=="proposal"
+    raw["findings"][-1]["materiality"]="consequential"
+    assert cr.reduce_candidate_assessment(raw,None)["choice"]=="original"
+    # Material lexical loss still vetoes even if joining punctuation is minor.
+    raw["findings"][-1]["materiality"]="minor"
+    raw["findings"].append({"dimension":"meaning","criterion":"Distinct lost referent",
+        "source_basis":"The source specifies a material referent",
+        "materiality":"consequential","original":"supported","proposal":"deficient"})
+    assert cr.reduce_candidate_assessment(raw,None)["choice"]=="original"
+
+
+def test_measured_adequate_incumbent_can_receive_bounded_readability_repair(tmp_path):
+    from nvidia_transcribe.allocation_physics import PhysicalContrast
+    from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
+    from nvidia_transcribe.physical_authority import validate_final_record
+
+    primary="If you fail to keep your promise, you will not receive any reward whatsoever."
+    short="Break your promise, lose your reward."
+    rows=[row(0,"若失信则不得赏。",primary,start=1.,end=2.8)]
+    uid=rows[0]["id"]
+    contract={"source":{"path":"authored.wav","duration_s":2.8},"source_language":"zh","utterances":rows}
+    render_cfg=SubtitleConfig(ass_layout="standard")
+    context=PhysicalContrast(contract,rows,render_cfg,None)
+    assert context.measure([uid],[primary+"!"])["protected_gain"] is False
+    assert context.measure([uid],[short],corrective=True)["protected_gain"] is True
+    context=PhysicalContrast(contract,rows,render_cfg,None)
+
+    class Adequate(Model):
+        def __init__(self):
+            super().__init__(lambda t,p:{"corrected_text":primary+"!"},
+                             lambda p,k:reply({"decisions":{b["key"]:positive(original="supported")
+                                                          for b in owned_blocks(p)}}))
+        def bind_native_attempt_journal(self,path):
+            pass
+        def complete_without_recovery(self,**wire):
+            p=json.loads(wire["messages"][-1]["content"])
+            self.calls.append(p)
+            if "allocation_keys" in p:
+                assert p["corrective_context"]["reading_burden"]
+                return reply({"result":{"allocation":{"r01":short}}})
+            assert owned_blocks(p)[0]["physical_contrast"]["protected_gain"]
+            return reply({"decisions":{"d01":positive(original="supported")}})
+
+    cp=tmp_path/"review.json"
+    kw=dict(cfg=cfg(),checkpoint_path=cp,adaptive_semantics=True)
+    model=Adequate()
+    selected,report=run(rows,model,physical_context=context,**kw)
+    assert report["status"]=="completed",report["errors"]
+    assert selected[0]["translated_text"]==short
+    assert context.corrective_attempted==1
+    assert report["corrective_realization"]["receipts"][0]["status"]=="repair_admitted"
+    assert validate_final_record(selected,report["physical_reconciliation"],context.identity)==1
+    delivery=render_subtitles({**contract,"utterances":selected,"translation_review":report},
+        output_dir=tmp_path/"delivery",episode_stem="actual",config=render_cfg,require_reconciled_delivery=True)
+    assert delivery["physical_reconciliation_check"]["status"]=="verified"
+    before=cp.read_bytes()
+    replay_comparisons({**contract,"utterances":selected,"translation_review":report},json.loads(before))
+    other=Adequate()
+    same,summary=run(rows,other,physical_context=PhysicalContrast(contract,rows,render_cfg,None),**kw)
+    assert same==selected and summary["api_calls"]==0 and not other.calls and cp.read_bytes()==before

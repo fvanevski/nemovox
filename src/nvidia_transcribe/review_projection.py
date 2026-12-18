@@ -22,7 +22,7 @@ def replay_comparisons(contract, checkpoint):
         raise ValueError("Invalid contract occurrence identity")
     report = contract.get("translation_review") or {}
     reconciliation=report.get("physical_reconciliation")
-    if report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7":
+    if report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8"):
         from nvidia_transcribe.physical_authority import validate_final_record, WITHDRAWN
         physical_rows=[r for r in rows if (r.get("translation_comparative_review") or {}).get("selection_authority")=="measured_physical"
                        and r.get("translation_review_status") in ("corrected",WITHDRAWN)]
@@ -104,6 +104,9 @@ def replay_comparisons(contract, checkpoint):
                         target_ids=literal["target_ids"]
                         source_order={r["utterance_id"]:i for i,r in enumerate(source_rows)}
                         first=min(source_order[mid] for mid in target_ids)
+                        seeds=report.get("retained_literal_receipts",[])
+                        if not isinstance(seeds,list) or digest(seeds)!=literal.get("seed_sha256"):
+                            raise ValueError("Retained literal inventory binding mismatch")
                         prior=[r["translation_review_evidence"] for r in rows[:first]
                                if "translation_review_evidence" in r]
                         for mid, entry in record["entries"].items():
@@ -111,7 +114,7 @@ def replay_comparisons(contract, checkpoint):
                                 by_id[mid].get("translation_review_evidence")!=entry["supplementary_observation"]):
                                 raise ValueError("Final supplementary literal evidence lacks matching checkpoint receipt")
                         review_literal_context.validate_batch(record,prior,source_rows,
-                            [source_rows[source_order[mid]] for mid in target_ids])
+                            [source_rows[source_order[mid]] for mid in target_ids],retained=seeds)
                         checked_literals.add(batch_key)
                 if batch_key not in checked_automatic:
                     from nvidia_transcribe.adaptive_semantics import validate_record as validate_adaptive
@@ -168,13 +171,14 @@ def replay_comparisons(contract, checkpoint):
             raise ValueError("Unexpected or missing practical context exposure")
         if (preferred_schema(request["schema"]) != semantic.get("staged_selection",False)
                 or (report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v6",
-                        "mt_postedit_native_material_narrative_review_v7")
+                        "mt_postedit_native_material_narrative_review_v7",
+                        "mt_postedit_native_material_narrative_review_v8")
                     and not semantic.get("staged_selection",False)
                     and not explicit_findings_schema(request["schema"]))):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
         validate_physical_binding(payload,report.get("physical_context_sha256"),schema=request["schema"],
-            require_typed=report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7")
+            require_typed=report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8"))
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
         if payload.get("pressure_equivalence_targets") != (expected_pressure or None if trial else None):
             raise ValueError("Comparison pressure qualification binding mismatch")
