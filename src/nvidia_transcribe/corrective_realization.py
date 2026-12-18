@@ -319,8 +319,7 @@ def plans(record, targets):
         # repair before asking for it. Pure uncertainty alone is not a defect.
         known_defect=any(_meaning_defect(decision,role) for role in ("original","proposal"))
         repairable=not incumbent_adequate and known_defect
-        has_supplement=any(entries[uid].get("supplement_request_sha256") for uid in members)
-        if not repairable and not (has_supplement and (supplemental_changed or not incumbent_adequate and known_defect)):
+        if not repairable and not supplemental_changed:
             continue
         if initial is None:
             initial=_initial_entries(record,targets)

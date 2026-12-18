@@ -182,7 +182,7 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
                 aliases,_,_=comparison_ownership(payload,wire["response_format"]["schema"])
                 assert all("physical_contrast" in b for b in payload["ordered_passage"] if "key" in b)
                 body={"decisions":{key:{"findings":[finding("material relation")],
-                    "allocation_adequacy":adequacy(),"reason":"Fixture positive adequacy."}
+                    ("owned_meaning" if "candidate_admission_policy" in payload else "allocation_adequacy"):adequacy(),"reason":"Fixture positive adequacy."}
                                    for key in aliases}}
                 response={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(body)}}]}
             return response
@@ -341,7 +341,7 @@ def test_combined_reconciliation_withdraws_only_contingent_choice(tmp_path,monke
                 for alias,owner in aliases.items():
                     independent=owners[owner]==["P3"]
                     decisions[alias]={"findings":[finding("meaning",original="deficient" if independent else "supported")],
-                        "allocation_adequacy":adequacy(original="deficient" if independent else "supported"),
+                        ("owned_meaning" if "candidate_admission_policy" in payload else "allocation_adequacy"):adequacy(original="deficient" if independent else "supported"),
                         "reason":"Authored regression control."}
                 response={"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"decisions":decisions})}}]}
             return response

@@ -628,10 +628,10 @@ def test_ordinary_automatic_repair_and_zero_call_replay(tmp_path):
 
 def test_automatic_exact_noop_and_explicit_control_are_inexpensive(tmp_path):
     rows=fixture_rows(1)
-    model=CorrectiveModel(lambda t,p:{"corrected_text":t["machine_translation"]})
+    model=CorrectiveModel(lambda t,p:{"corrected_text":rows[0]["machine_translated_text"]})
     cp=tmp_path/"noop.json"
     out,report=run(rows,model,checkpoint_path=cp,adaptive_semantics=True)
-    assert report["status"]=="completed" and len(model.calls)==1 and not model.generations
+    assert report["status"]=="completed" and len(model.calls)==1 and not model.generations,report["errors"]
     assert report["corrective_realization"]["receipts"]==[]
     assert report["corrective_realization"]["calls_this_invocation"]==0
     again=CorrectiveModel()
