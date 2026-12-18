@@ -40,12 +40,11 @@ ADMISSION_GUIDANCE = (
 CHALLENGER_GUIDANCE = (
     " This is a bounded alternate-candidate assessment, not another opinion "
     "about the old comparison. Original is the immutable primary MT; proposal "
-    "is the actual challenger. Corrective_context identifies the real incumbent "
-    "separately, the prior exact alternatives and fallible previous assessments. "
-    "Read the actual source and admissible evidence; previous reasons are "
-    "diagnostic, not facts. Protect all supported propositions of BOTH prior "
-    "alternatives, including complete connected relations, and do not copy "
-    "unsupported specificity. Contextual visible writing is not spoken truth. "
+    "is the actual challenger. Read only the actual owned source, admissible "
+    "evidence and exact primary/challenger strings in ordered_passage. No earlier "
+    "verdict is supplied as authority. Preserve all supported material propositions "
+    "including complete connected relations, and do not copy unsupported "
+    "specificity. Contextual visible writing is not spoken truth. "
     "Assess the actual complete challenger, including readability; no new text "
     "or invented evidence. Return only the requested decision key."
 )
@@ -480,6 +479,10 @@ def _assessment_request(record,plan,candidate,*,incumbent=False):
             block.pop("physical_contrast",None)
         return [{"role":"system","content":INCUMBENT_GUIDANCE},
                 {"role":"user","content":_encode(payload)}],_object({"assessment":value}),measured
+    # Keep the role-correct primary/challenger projection; the previous verdict
+    # and competing older English belong only to the generation diagnosis.
+    payload["corrective_context"]={k:deepcopy(plan[k]) for k in ("policy","owner","members","base_ref")}
+    payload["corrective_context"]["challenger"]=deepcopy(candidate)
     system=record["requests"][plan["base_ref"]]["messages"][0]["content"]+CHALLENGER_GUIDANCE
     return [{"role":"system","content":system},
             {"role":"user","content":_encode(payload)}],schema,measured

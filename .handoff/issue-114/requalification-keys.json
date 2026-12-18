@@ -1,0 +1,22 @@
+{
+  "schema": "nemovox-114-slice4-source-first-commitment/v1",
+  "sha256": "dbcfdcffd6c2bd95584eb8d6e67b1037af8a2a5b1895b18c655fea07671e27a9",
+  "bytes": 2503,
+  "pools": [
+    "fresh-physical",
+    "fresh-neutral",
+    "fresh-double-negative",
+    "fresh-conditional",
+    "fresh-conditional-reversed",
+    "fresh-earlier-retain",
+    "fresh-later-supersedes",
+    "fresh-veto"
+  ],
+  "contexts": [
+    "fresh-owned-person",
+    "fresh-owned-place",
+    "fresh-same-support",
+    "fresh-same-unrelated"
+  ],
+  "authority": "Central-held authored rubric; not an execution input"
+}

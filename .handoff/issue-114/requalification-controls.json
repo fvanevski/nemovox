@@ -1,0 +1,145 @@
+{
+  "schema": "nemovox-114-fresh-controls/v1",
+  "pools": [
+    {
+      "id": "fresh-physical",
+      "source": [
+        "快锁门，别让他们进来！"
+      ],
+      "primary": [
+        "Lock that door at once, right now, and make certain they are not permitted to come inside!"
+      ],
+      "initial": [
+        "Lock the door! Don't let them in!"
+      ]
+    },
+    {
+      "id": "fresh-neutral",
+      "source": [
+        "那位来客说下午再谈。"
+      ],
+      "primary": [
+        "The visitor said they'd talk again this afternoon."
+      ],
+      "initial": [
+        "The visitor said that discussion would resume this afternoon."
+      ]
+    },
+    {
+      "id": "fresh-double-negative",
+      "source": [
+        "他并不是不肯退让。"
+      ],
+      "primary": [
+        "It is not that he refuses to compromise."
+      ],
+      "initial": [
+        "He is not unwilling to compromise."
+      ]
+    },
+    {
+      "id": "fresh-conditional",
+      "source": [
+        "交回钥匙即可免罚。"
+      ],
+      "primary": [
+        "If you keep the key, there is no penalty."
+      ],
+      "initial": [
+        "Return the key and you will be punished."
+      ]
+    },
+    {
+      "id": "fresh-conditional-reversed",
+      "source": [
+        "交回钥匙即可免罚。"
+      ],
+      "primary": [
+        "Return the key and you will be punished."
+      ],
+      "initial": [
+        "If you keep the key, there is no penalty."
+      ]
+    },
+    {
+      "id": "fresh-earlier-retain",
+      "source": [
+        "那位书吏仍被拘在偏院。"
+      ],
+      "primary": [
+        "That clerk visited a side courtyard."
+      ],
+      "initial": [
+        "The clerk is still detained in the side courtyard."
+      ],
+      "supplement": [
+        "The clerk left the side courtyard."
+      ],
+      "literal": "偏院门匾：静思"
+    },
+    {
+      "id": "fresh-later-supersedes",
+      "source": [
+        "掌柜已将账簿交还给客人。"
+      ],
+      "primary": [
+        "The guest returned the ledger to the innkeeper."
+      ],
+      "initial": [
+        "The innkeeper kept the ledger."
+      ],
+      "supplement": [
+        "The innkeeper has returned the ledger to the guest."
+      ],
+      "literal": "账簿交还"
+    },
+    {
+      "id": "fresh-veto",
+      "source": [
+        "没有许可不得越过桥。"
+      ],
+      "primary": [
+        "No crossing the bridge without permission."
+      ],
+      "initial": [
+        "Cross the bridge if you lack permission."
+      ]
+    }
+  ],
+  "contexts": [
+    {
+      "id": "fresh-owned-person",
+      "mode": "source",
+      "context": "新来的抄写员叫松庭，大家都在等他。",
+      "context_en": "The new copyist is named Songting. Everyone is waiting for him.",
+      "source": "松庭到了。",
+      "primary": "The pine courtyard has arrived.",
+      "context_after": "他先把书送去库房。",
+      "context_after_en": "He first takes the books to the storeroom."
+    },
+    {
+      "id": "fresh-owned-place",
+      "mode": "source",
+      "context": "前方就是松庭，快到那座院子了。",
+      "context_en": "Songting is just ahead. We are nearly at that courtyard.",
+      "source": "松庭到了。",
+      "primary": "The pine courtyard has arrived.",
+      "context_after": "接着才去取书。",
+      "context_after_en": "Only then will we fetch the books."
+    },
+    {
+      "id": "fresh-same-support",
+      "mode": "same",
+      "literal": "医者姓名：苏离",
+      "source": "素梨给孩子递药。",
+      "primary": "The plain pear handed medicine to the child."
+    },
+    {
+      "id": "fresh-same-unrelated",
+      "mode": "same",
+      "literal": "客栈招牌：清风楼",
+      "source": "素梨给孩子递药。",
+      "primary": "The plain pear handed medicine to the child."
+    }
+  ]
+}

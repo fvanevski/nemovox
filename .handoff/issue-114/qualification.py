@@ -285,9 +285,10 @@ def authored_cohort(label,rows,targets,fixed,literals,*,batch=8):
             "commitments":{},"scope":"authored source/MT/candidate/observation fixture; NOT native audio or visual generation"}
 
 
-def synthetic_inputs(controls):
+def synthetic_inputs(controls, *, pool_count=16, context_count=8):
     require(controls["schema"]=="nemovox-114-fresh-controls/v1"
-            and len(controls["pools"])==16 and len(controls["contexts"])==8,"Frozen synthetic population")
+            and len(controls["pools"])==pool_count and len(controls["contexts"])==context_count,
+            "Frozen synthetic population")
     rows=[]; fixed={}; literals={}; cases=[]
     for i,spec in enumerate(controls["pools"]):
         members=[]
@@ -304,7 +305,7 @@ def synthetic_inputs(controls):
             members.append(uid)
         cases.append({"id":spec["id"],"owners":members})
     pool=authored_cohort("pools",rows,[r["id"] for r in rows],fixed,literals)
-    require(len(connected_units.groups(rows))==16,"Authored pool owner inventory")
+    require(len(connected_units.groups(rows))==pool_count,"Authored pool owner inventory")
     pool["cases"]=cases
     contexts=[]
     for spec in controls["contexts"]:
@@ -314,6 +315,8 @@ def synthetic_inputs(controls):
         if mode=="source":
             rows=[authored_row(anchor,spec["context"],spec["context_en"],0,1,3,"S0"),
                   authored_row(target,spec["source"],spec["primary"],1,4,7,"S1")]
+            if "context_after" in spec:
+                rows.append(authored_row("after",spec["context_after"],spec["context_after_en"],2,7.2,10,"S2"))
             targets=[target]; fixed={}; literals={}; batch=1
         else:
             anchor_time=1. if mode=="prior" else 7.
@@ -389,7 +392,8 @@ def revalidate_inputs(plan):
 
 
 class Ledger:
-    def __init__(self):
+    def __init__(self, limits=None):
+        self.limits=deepcopy(LIMITS if limits is None else limits)
         self.start=time.monotonic()
         self.reserved={k:0 for k in ("original","synthetic","natural")}
         self.context=0; self.output=0; self.known_prompt=0; self.known_output=0
@@ -422,23 +426,23 @@ class BoundClient:
             ledger.stopped=True
             raise
     def _dispatch(self,**kwargs):
-        l=self.ledger; cat=self.stratum
+        l=self.ledger; cat=self.stratum; limits=l.limits
         cap=kwargs["max_tokens"]
         require(not l.stopped and kwargs.get("retry_max_tokens") is None
-                and type(cap) is int and 0<cap<=LIMITS["call_output"],"Unplanned retry or completion bound")
+                and type(cap) is int and 0<cap<=limits["call_output"],"Unplanned retry or completion bound")
         body,images=wire_body(kwargs["messages"],cap,kwargs.get("thinking_budget"),
             kwargs.get("reasoning_effort"),kwargs["response_format"],kwargs["temperature"])
         raw=wire_bytes(body)
         require(len(raw)<=24*1024*1024 and
                 (images or len(raw)+8192+cap<=262144),"Exact native wire capacity")
-        require(l.reserved[cat]<LIMITS[cat] and sum(l.reserved.values())<LIMITS["calls"]
-                and l.context+262144<=LIMITS["context"] and l.output+cap<=LIMITS["output"]
+        require(l.reserved[cat]<limits[cat] and sum(l.reserved.values())<limits["calls"]
+                and l.context+262144<=limits["context"] and l.output+cap<=limits["output"]
                 and l.wire_bytes+len(raw)<=MAX_WIRE_BYTES
-                and time.monotonic()-l.start+LIMITS["timeout_s"]<LIMITS["wall_s"]
-                and time.monotonic()-self.start+LIMITS["timeout_s"]<LIMITS["session_s"],
+                and time.monotonic()-l.start+limits["timeout_s"]<limits["wall_s"]
+                and time.monotonic()-self.start+limits["timeout_s"]<limits["session_s"],
                 "Prospective native budget exhausted")
         if images:
-            require(cat in l.visual and l.visual[cat]<LIMITS["visual_"+cat],"Visual budget exhausted")
+            require(cat in l.visual and l.visual[cat]<limits["visual_"+cat],"Visual budget exhausted")
             l.visual[cat]+=1
         l.reserved[cat]+=1; l.context+=262144; l.output+=cap; self.calls+=1
         l.wire_bytes+=len(raw)
@@ -618,7 +622,7 @@ def config(limit,batch,evidence):
 def canonical_run(root,cohort,label,limit,stratum,resource,acoustic,runtime,ledger):
     directory=root/label
     directory.mkdir(mode=0o700)
-    require(not ledger.stopped and ledger.sessions<LIMITS["sessions"],"Native campaign stop/session bound")
+    require(not ledger.stopped and ledger.sessions<ledger.limits["sessions"],"Native campaign stop/session bound")
     ledger.sessions+=1
     rows=deepcopy(cohort["rows"]); targets=set(cohort["targets"])
     config_=config(limit,cohort.get("batch",12),bool(cohort["media"] or cohort.get("literals")))
@@ -635,7 +639,7 @@ def canonical_run(root,cohort,label,limit,stratum,resource,acoustic,runtime,ledg
     checkpoint=directory/"review.json"
     result=None
     try:
-        with managed_text_client(life,resource,timeout_s=LIMITS["timeout_s"],
+        with managed_text_client(life,resource,timeout_s=ledger.limits["timeout_s"],
                                  reasoning_effort="xhigh",recover_verified_errors=False) as owned:
             require_campaign_runtime(owned,runtime)
             bounded=SingleAttempt(owned,directory,ledger,stratum)
