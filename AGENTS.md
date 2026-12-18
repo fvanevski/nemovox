@@ -276,14 +276,14 @@ otherwise imply automatic mechanism rejection.
   unauthorized semantic remediation and return diagnostic evidence; that stop
   does not prohibit subsequent Central-directed research.
 - Mechanisms with a defensible functional purpose and reasonable potential
-  utility should be retained as configurable, opt-in capabilities once
-  engineering-qualified. Empirical evaluation determines appropriate
+  utility should be integrated through the ordinary application-managed
+  route once engineering-qualified and supported within a defensible applicability class. Empirical evaluation determines appropriate
   conditions of use, default activation and further refinement, rather than
   serving solely as a binary inclusion/exclusion gate. This operator-approved
   principle (2026-12-05, roadmap #57 and issue #60) governs prospectively.
   Separate engineering qualification (mandatory), functional plausibility,
   and default-operation qualification. Record implementation disposition
-  (default-qualified, opt-in operational, research-only/revise, or rejected/
+  (always-on qualified, guarded-auto qualified, research-only/revise, or rejected/
   deferred), scoped mechanism evidence (supported/promising/inconclusive/
   unsupported), and research direction (continue/defer/discontinue) separately.
   Lack of aggregate improvement in a tested configuration alone is not grounds
@@ -292,11 +292,13 @@ otherwise imply automatic mechanism rejection.
   the deployed control until representative semantic/cost qualification and
   separate activation authorization support change; do not revoke a selected
   target allocation solely because subsequent optional treatments fail.
-- Opt-in features require explicit activation, documented supported
-  applicability and dependencies, reversible configuration, bounded resources,
-  independently assessed semantic risks and ordinary operational/integrity
-  qualification. Do not imply empirical superiority or confer canonical source
-  or unqualified model decision authority by opt-in status. No invalid
+- Promoted mechanisms require documented applicability and dependencies,
+  reasonable stage-local automatic admission, bounded resources, independently
+  assessed semantic risks and ordinary operational/integrity qualification.
+  Do not imply empirical superiority or confer canonical source or unqualified
+  model decision authority merely from integration. Internal experimental
+  arm controls and justified troubleshooting overrides are not user activation
+  requirements. No invalid
   combinations, silent substitution, weakened invariants or bypassed gates.
   Retain effective settings and sufficient private current-run stage/decision
   receipts to make live-use failures reproducible for bounded future evaluation;
@@ -322,24 +324,25 @@ Operator-approved prospective architectural principle, 2026-12-12
 Forward Development, Functional Requirements and Proportionate Admission,
 and Evidence-Driven Experimental Refinement.
 
-> Operator-selectable mechanisms are an appropriate intermediate delivery state for engineering-qualified capabilities whose conditions of utility are not yet sufficiently established for automatic operation. The preferred mature state is application-managed, context-sensitive activation of qualified mechanisms according to observed applicability, expected utility, resource constraints and protected invariants. Operators should primarily specify desired outcomes and tradeoffs, rather than orchestrate internal processing mechanisms.
+> Operator clarification, 2026-12-17 (supersedes older opt-in language): promoted mechanisms must be application-managed in ordinary operation, either always-on when generally useful or conditionally activated when stage-local observations indicate reasonable potential utility. An operator must not have to predict latent case applicability. Engineering-qualified mechanisms not yet ready for defensible automatic routing remain candidates for bounded integration/qualification, not a manually enabled operational delivery target. Internal experimental controls and justified diagnostic overrides remain permissible.
 
 - Distinguish engineering availability, observed applicability, expected
   marginal utility and admission under the effective resource/risk budget.
   Evaluate these at the relevant canonical pipeline boundary, when the
-  necessary evidence is available; eligibility alone does not establish
-  beneficial automatic use. Prefer shared deterministic predicates,
+  useful information is available. Eligibility alone is not proof of benefit,
+  but proof or certainty of benefit is not required for invocation. Admit a
+  reasonable prospect of marginal utility under bounded cost and risk. Prefer shared deterministic predicates,
   compatible receipt reuse and bounded stage-local decisions over another
   global reasoning controller or redundant inference.
-- Progress qualified mechanisms from explicit opt-in to guarded automatic
-  use only within supported applicability classes. Qualify the routing
+- Integrate qualified mechanisms as always-on infrastructure or guarded automatic
+  use within defensible applicability classes. Qualify the routing
   decision, dependencies, interaction, bypass/abstention, actual delivered
   output and incremental cost; preserve material semantic vetoes, native
   source/ownership/timing authority, resource/lifecycle, privacy/security,
   receipt/checkpoint identity and unknown-attempt no-replay. Do not silently
   enable a broader semantic prerequisite or weaken an invariant to activate
-  a mechanism. Retain justified opt-ins and deferrals where automatic use
-  remains unqualified; universal efficacy is not required.
+  a mechanism. Defer or revise unsound routing; do not use manual opt-in as a
+  substitute for application-managed admission. Universal efficacy is not required.
 - Ordinary CLI/Studio controls should express outcomes, meaningful
   preferences and resource tradeoffs. Keep advanced overrides only where
   justified by a current use; automatic, force-off or request-when-admissible
@@ -359,6 +362,23 @@ authorization to alter deployed defaults, enable every optional mechanism,
 change existing budgets, or bypass existing merge/deployment/activation
 gates. The accepted #80 default-off settings and original empirical outcomes
 remain in force until separately qualified and authorized changes.
+
+## Development Contract: Task-scoped inference authority
+
+Operator clarification, 2026-12-17. A user's task instruction authorizes
+reasonable necessary in-scope inference and execution. Central defines
+prospective empirical controls, resource ceilings and stopping conditions
+as technical execution constraints, not separate permission gates. Do not
+require a separate numerical spend grant, authorization token, repeated
+approval after CI, or an operator handback merely to perform the already
+requested native qualification. Escalate only material changes to the
+governing objective, commitments, scope or risk/resource envelope, or a
+genuinely separate authority boundary. Preserve exact identity, actual
+resource admission, no unknown-attempt replay, frozen evaluation and
+cost accounting. A planning-only request remains planning; do not infer
+unrequested execution. Historical authorization receipts remain evidence,
+not current requirements. This supersedes conflicting earlier language
+in issue bodies, handoffs and research artifacts prospectively.
 
 ## Workspace Boundaries
 - This repository (normally `/workspace/nvidia-transcribe`, but isolated worktrees are supported) is the Nemovox development workspace. Recording recognition uses the local MOSS native-event worker, configured by role.

@@ -19,7 +19,6 @@ PRIOR="71d9d34f5d439802b309cd28800901d2a60d35d1a28bde075150423ca5822fee"
 PRIOR_MANIFEST="44ce86d7dfdc90cbbac292fdffa654eda44f8ef6f88f3f67000f47d262ed32e1"
 PRIOR_PLAN="5706ad26d367eb652e4f6f0588768f416e5aed2f4a22b89ac7821ef5ee4758d0"
 PRIOR_HEAD="d16e7840062988d3e165ffd8dd88707277bfe7a9"
-AUTH="114-assessment-v4:80:20971520:655360:3600:1200"
 LIMITS={"original":0,"synthetic":80,"natural":0,"calls":80,
         "context":20971520,"output":655360,"call_output":8192,
         "wall_s":3600,"session_s":1200,"timeout_s":180,"sessions":3,
@@ -28,7 +27,7 @@ GATES={
     "engineering":{"unknown":0,"integrity_failures":0,"unverified_release":0,
                    "unowned_changes":0,"unreconciled_delivery":0,"replay_calls":0,
                    "explicit_consequential_veto_bypasses":0},
-    "opt_in_utility":{"fresh_owners":9,"fresh_material_improvements_min":1,
+    "scoped_automatic_utility":{"fresh_owners":9,"fresh_material_improvements_min":1,
                       "fresh_net_material_improvements_min":1,
                       "fresh_actual_complementary_defect_repairs_min":1,
                       "partial_improvement_counts":True,
@@ -152,7 +151,7 @@ def prepare(args):
         directory=retained/label; directory.mkdir(mode=0o700)
         for name in ("review.json","selected-contract.json","physical.json","replay.json","report.json"):
             (directory/name).write_bytes(data[label+"/"+name])
-    plan={"schema":SCHEMA,"source":identity,"limits":LIMITS,"gates":GATES,"authorization":AUTH,
+    plan={"schema":SCHEMA,"source":identity,"limits":LIMITS,"gates":GATES,
           "prior":str(Path(args.previous).absolute()),"prior_sha256":PRIOR,"prior_plan_sha256":PRIOR_PLAN,
           "controls_sha256":q.sha_file(HERE/"assessment-boundary-controls.json"),
           "key_commitment_sha256":q.sha_file(HERE/"assessment-boundary-keys.json"),
@@ -169,7 +168,7 @@ def prepare(args):
                "assessments":len(offline),
                "changed_reducer_choices":sum(x["v3_reducer_choice"]!=x["v4_counterfactual_choice"] for x in offline),
                "conflicted_assessments":sum("conflicted" in x["meaning_dispositions"].values() for x in offline)})
-    print(json.dumps({"state":"FROZEN_PRE_INFERENCE","authorization":AUTH,
+    print(json.dumps({"state":"FROZEN_PRE_INFERENCE","limits":LIMITS,
                       "plan_sha256":q.sha_file(private/"plan.json")}))
 
 
@@ -183,8 +182,7 @@ def execute(args):
     root=Path(args.root); private=root/"private"; public=root/"public"
     freeze=q.read(public/"freeze.json")
     plan=q.stable_read(private/"plan.json",freeze["plan_sha256"])
-    q.require(args.authorize_budget==AUTH==plan["authorization"]
-              and plan["schema"]==freeze["schema"]==SCHEMA
+    q.require(plan["schema"]==freeze["schema"]==SCHEMA
               and plan["source"]==freeze["source"]==q.source(args.head)
               and plan["limits"]==freeze["limits"]==LIMITS and plan["gates"]==freeze["gates"]==GATES
               and plan["prior_sha256"]==freeze["prior_sha256"]==q.sha_file(plan["prior"])==PRIOR
@@ -193,7 +191,7 @@ def execute(args):
               and plan["key_commitment_sha256"]==freeze["key_commitment_sha256"]==q.sha_file(HERE/"assessment-boundary-keys.json")
               and plan["rubric_sha256"]==freeze["rubric_sha256"]==q.read(HERE/"assessment-boundary-keys.json")["sha256"]
               and plan["offline_sha256"]==freeze["offline_sha256"]==q.sha_file(private/"offline-diagnostics.json"),
-              "Exact frozen assessment-boundary authorization")
+              "Exact frozen assessment-boundary plan")
     q.require(not (public/"campaign-intent.json").exists(),"Campaign already reserved; no replay")
     data,exposed=prior_data(plan["prior"])
     fresh,_=inputs()
@@ -205,7 +203,7 @@ def execute(args):
     q.require(runtime["identity"]==q.RUNTIME and runtime["declared_context_limit"]==262144,"Runtime drift")
     work=jobs(plan)
     q.write_new(public/"campaign-intent.json",{"source":args.head,"plan_sha256":freeze["plan_sha256"],
-              "budget":AUTH,"jobs":[x[0] for x in work],"state":"RESERVED_NO_REPLAY"})
+              "limits":LIMITS,"jobs":[x[0] for x in work],"state":"RESERVED_NO_REPLAY"})
     ledger=q.Ledger(LIMITS); completed=[]; error=None
     try:
         for label,cohort,limit in work:
@@ -224,7 +222,7 @@ def execute(args):
                    "completed":completed,"uncompleted":[x[0] for x in work if x[0] not in completed],
                    "accounting":ledger.report(),"plan_sha256":freeze["plan_sha256"],
                    "natural_state":"UNAVAILABLE","integrated_acceptance":"UNFULFILLED",
-                   "opt_in_disposition":"CENTRAL_ASSESSMENT_REQUIRED"})
+                   "scoped_automatic_disposition":"CENTRAL_ASSESSMENT_REQUIRED"})
         q.require(preserved,"Prior archive changed")
 
 
@@ -235,7 +233,7 @@ def main():
     for name in ("head","root","previous"):
         p.add_argument("--"+name,required=True)
     p=sub.add_parser("execute")
-    for name in ("head","root","authorize-budget"):
+    for name in ("head","root"):
         p.add_argument("--"+name,required=True)
     p=sub.add_parser("pack"); p.add_argument("--root",required=True)
     args=parser.parse_args()
