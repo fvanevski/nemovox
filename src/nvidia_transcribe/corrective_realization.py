@@ -792,6 +792,25 @@ def _effective(entries,targets,plan,result,receipt,record):
                 item["passage_review"]={**passage,"verdict":decision}
 
 
+def effective_retained_entries(record, targets):
+    """Project settled retained corrective selections onto a copy of entries without inference."""
+    entries=deepcopy(record.get("entries") or {})
+    ledger=record.get("corrective_realization")
+    if not entries or not isinstance(ledger,dict):
+        return entries
+    for slot in ledger.values():
+        if not isinstance(slot,dict) or "plan" not in slot or "result" not in slot:
+            continue
+        plan=slot["plan"]
+        result=slot["result"]
+        if not isinstance(plan,dict) or not isinstance(result,dict) or result.get("assessment") is None:
+            continue
+        receipt={"policy":POLICY,"owner":plan["owner"],"members":plan["members"],
+                 "status":result["status"],"admitted_owner":bool(slot.get("admitted"))}
+        _effective(entries,targets,plan,result,receipt,record)
+    return entries
+
+
 def adequate_lane_limit(limit):
     """Reserve at least half the job allowance for unresolved material owners."""
     return limit//2

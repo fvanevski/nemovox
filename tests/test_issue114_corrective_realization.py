@@ -1060,3 +1060,102 @@ def test_replay_rejects_duplicate_gap_or_unjustified_nonadmitted_corrective_ordi
             wrapped["sha256"] = digest(rec)
     with pytest.raises(ValueError, match="Corrective owner admission mismatch"):
         replay_comparisons(contract, unjustified)
+
+
+def test_resume_lookahead_propagates_effective_corrective_discourse_terms_for_adaptive_batches(tmp_path):
+    rows = [
+        row(0, "若失信则不得赏。", "Original incomplete.", speaker="S0"),
+        row(1, "燕国使者来了。", "Original incomplete.", speaker="S1"),
+        row(2, "燕国使者若失信则不得赏。", "Original incomplete.", speaker="S2"),
+    ]
+    u0, u1, u2 = [r["id"] for r in rows]
+    cp = tmp_path / "review.json"
+    yan_term = {
+        "source": "燕国",
+        "english": "Yan",
+        "reference_ids": [u2],
+        "interpretation": {
+            "kind": "entity",
+            "sense": "State of Yan",
+            "referent": "The state of Yan",
+            "confidence": "supported",
+            "basis": "Consistent polity reference",
+            "source_alternative": "",
+            "mentions": [{"source": "燕国", "reference_id": u2, "relation": "context"}],
+        },
+    }
+
+    def propose(t, p):
+        uid = t["utterance_id"]
+        if uid == u1:
+            if "supplementary_observations" in p:
+                return {"corrected_text": "A malformed conditional", "discourse_terms": []}
+            return {
+                "corrected_text": "Yan envoy arrived.",
+                "discourse_terms": [yan_term],
+                "evidence_request": evidence_request(uid),
+            }
+        return {"corrected_text": "A malformed conditional"}
+
+    class AdaptiveResumeModel(CorrectiveModel):
+        def __init__(self, *, fail_first_comparison=False):
+            super().__init__(propose)
+            self.fail_first_comparison = fail_first_comparison
+
+        def complete(self, *, messages, **kwargs):
+            p = json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages, **kwargs)
+            self.calls.append(p)
+            blocks = owned_blocks(p)
+            if self.fail_first_comparison and any(b["constituents"][0]["utterance_id"] == u0 for b in blocks):
+                return reply({"decisions": {b["key"]: {"invalid": "deferred comparison fixture"} for b in blocks}})
+            return reply({"decisions": {b["key"]: assessment() for b in blocks}})
+
+    first = AdaptiveResumeModel(fail_first_comparison=True)
+    out1, rep1 = run(
+        rows, first, cfg=cfg(limit=2, batch_size=1),
+        evidence_provider=Provider(), checkpoint_path=cp, adaptive_semantics=True,
+    )
+    assert rep1["status"] == "completed_with_deferred_comparisons"
+    assert rep1["deferred_comparison_ids"] == [u0]
+    assert first.generations == 1
+    assert out1[1]["translated_text"] == "Yan envoy arrived."
+    assert out1[1]["translation_review_corrective_realization"]["status"] == "earlier_admitted"
+    assert out1[2]["translated_text"] == "Faithful complete 0"
+    assert out1[2]["translation_review_corrective_realization"]["status"] == "repair_admitted"
+    assert any(plan.get("continuity") for plan in rep1["adaptive_semantics"]["batches"].values())
+
+    second = AdaptiveResumeModel(fail_first_comparison=False)
+    out2, rep2 = run(
+        rows, second, cfg=cfg(limit=2, batch_size=1),
+        evidence_provider=Provider(), checkpoint_path=cp, adaptive_semantics=True,
+    )
+    assert rep2["status"] == "completed", rep2["errors"]
+    assert second.generations == 0
+    assert rep2["corrective_realization"]["admitted_owners"] == 2
+    assert rep2["corrective_realization"]["calls_this_invocation"] == 0
+    assert out2[0]["translation_review_corrective_realization"]["status"] == "budget_exhausted"
+    assert out2[1]["translated_text"] == "Yan envoy arrived."
+    assert out2[2]["translated_text"] == "Faithful complete 0"
+
+    doc = json.loads(cp.read_text())
+    slots = {
+        owner: slot
+        for wrapped in doc["records"].values()
+        for owner, slot in (wrapped["record"].get("corrective_realization") or {}).items()
+    }
+    assert slots[u0]["admitted"] is False and slots[u0]["ordinal"] is None
+    assert slots[u1]["admitted"] is True and slots[u1]["ordinal"] == 0
+    assert slots[u2]["admitted"] is True and slots[u2]["ordinal"] == 1
+
+    contract = {"utterances": out2, "source_language": "zh", "translation_review": rep2}
+    replayed = replay_comparisons(contract, doc)
+    assert replayed["decision_count"] == 3
+    before = cp.read_bytes()
+    third = AdaptiveResumeModel(fail_first_comparison=False)
+    out3, rep3 = run(
+        rows, third, cfg=cfg(limit=2, batch_size=1),
+        evidence_provider=Provider(), checkpoint_path=cp, adaptive_semantics=True,
+    )
+    assert out3 == out2 and not third.calls and rep3["api_calls"] == 0 and cp.read_bytes() == before

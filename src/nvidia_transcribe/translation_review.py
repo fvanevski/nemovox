@@ -1613,17 +1613,40 @@ def review_translated_utterances(
             seen_keys.add(k)
             if rec.get("corrective_realization") or "corrective_routing" in rec:
                 found.append(rec)
-            rec_entries=rec.get("entries") or {}
+            rec_entries=corrective.effective_retained_entries(rec,b_targets)
             if rec_entries and adaptive_semantics:
-                for uid,entry in rec_entries.items():
-                    if (uid in source_entries and not entry.get("budget_limited_review")
-                            and not entry.get("supplement_error") and not entry.get("deferred_comparison")):
-                        comp=entry.get("comparative_review") or {}
-                        if ((not entry.get("changed") or comp.get("choice")=="proposal")
-                                and comp.get("selection_authority")!="measured_physical"):
-                            for term in supported_terms(entry,source_entries[uid],source_entries):
-                                if term not in sim_ledger:
-                                    sim_ledger.append(term)
+                for group in _owned_groups(partitions,s,e):
+                    g_ids=[all_ids[i] for i in group]
+                    if any(uid not in rec_entries for uid in g_ids):
+                        continue
+                    def _selected_text(uid):
+                        item=rec_entries[uid]
+                        if item.get("supplement_error") or (item.get("changed") and item.get("deferred_comparison")):
+                            return None
+                        if item.get("changed"):
+                            comp=item.get("comparative_review") or {}
+                            if comp.get("choice")!="proposal":
+                                return None
+                            passage=item.get("passage_review")
+                            if passage is not None and (passage.get("verdict") or {}).get("choice")!="proposal":
+                                return None
+                            return str(item.get("corrected_text") or "").strip()
+                        return str(source_entries[uid]["machine_translation"])
+                    texts=[_selected_text(uid) for uid in g_ids]
+                    if any(t is None for t in texts):
+                        continue
+                    joined=" ".join(texts)
+                    orig_joined=" ".join(str(source_entries[uid]["machine_translation"]) for uid in g_ids)
+                    if _bad_joined_direction(joined) and not _bad_joined_direction(orig_joined):
+                        continue
+                    for uid in g_ids:
+                        entry=rec_entries[uid]
+                        if (entry.get("budget_limited_review") or
+                                (entry.get("comparative_review") or {}).get("selection_authority")=="measured_physical"):
+                            continue
+                        for term in supported_terms(entry,source_entries[uid],source_entries):
+                            if term not in sim_ledger:
+                                sim_ledger.append(term)
         return found
     for range_index,(start,end) in enumerate(ranges):
         semantic = base_semantic
