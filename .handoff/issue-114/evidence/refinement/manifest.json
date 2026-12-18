@@ -1,0 +1,76 @@
+{
+  "schema": "nemovox-114-refinement-screened-manifest/v1",
+  "evidence_root": ".handoff/issue-114/evidence/refinement/",
+  "source_commit": "e2ab5f2094cb33ba220918028ce9942dbfd5f62a",
+  "privacy_check": "PASS",
+  "integrity_check": "PASS_PARTIAL_FAILED_ORIGINAL_BLOCKER",
+  "required_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "freeze.json",
+    "friction.yaml",
+    "natural-1-candidate.json",
+    "natural-1-control.json",
+    "natural-2-candidate.json",
+    "natural-2-control.json",
+    "natural-freeze.json",
+    "original.json",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "included_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "freeze.json",
+    "friction.yaml",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "missing_artifacts": [
+    "natural-1-candidate.json",
+    "natural-1-control.json",
+    "natural-2-candidate.json",
+    "natural-2-control.json",
+    "natural-freeze.json",
+    "original.json"
+  ],
+  "payloads": [
+    {
+      "name": "admission.json",
+      "bytes": 6032,
+      "sha256": "45fa2e1d111fc071676376ba4b49ef426d58f480cbbc05b8d8dc853069283709"
+    },
+    {
+      "name": "campaign-intent.json",
+      "bytes": 266,
+      "sha256": "108c76659db00e27d5c00c9a7d469c1bf19ecaa9dfc6fb6dbc57e80e074beefa"
+    },
+    {
+      "name": "freeze.json",
+      "bytes": 2494,
+      "sha256": "34fc8a3e5e35c9fbb572775d3d2c153c4cd7f08dadc1724e4cd008a3ece126e5"
+    },
+    {
+      "name": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "name": "preservation.json",
+      "bytes": 2531,
+      "sha256": "8465e1357e46a925999f1e988d6b604f43d3c5b9cb2c93b25129d391e112bce1"
+    },
+    {
+      "name": "private-packet.json",
+      "bytes": 271,
+      "sha256": "4b8dc780304d79f865a737c6228fec5cbf28ed409b52484a8e14cf70dd2185fc"
+    },
+    {
+      "name": "terminal.json",
+      "bytes": 977,
+      "sha256": "3c04cc0807c77435bb7ff2c2b2322a7d1507a54aeaaafaf34f26d80d4afe1de3"
+    }
+  ]
+}

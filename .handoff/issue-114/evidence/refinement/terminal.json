@@ -1,0 +1,40 @@
+{
+  "state": "FAILED_OR_PARTIAL",
+  "natural_state": "UNAVAILABLE",
+  "error_type": "RuntimeError",
+  "input_preserved": true,
+  "completed": [],
+  "uncompleted": [
+    "original",
+    "natural-1-control",
+    "natural-1-candidate",
+    "natural-2-candidate",
+    "natural-2-control"
+  ],
+  "accounting": {
+    "reserved": {
+      "original": 137,
+      "synthetic": 0,
+      "natural": 0
+    },
+    "calls": 137,
+    "context_reserved": 35913728,
+    "output_reserved": 903168,
+    "known_prompt_tokens": 2940906,
+    "known_output_tokens": 342371,
+    "native_wall_s": 767.3710945411585,
+    "settled": 137,
+    "verified_native_errors": 0,
+    "unknown": 0,
+    "visual": {
+      "original": 23,
+      "natural": 0
+    },
+    "wire_bytes": 18895904,
+    "sessions": 1,
+    "stopped": false,
+    "elapsed_s": 1008.5807903859823
+  },
+  "plan_sha256": "f7c55d378de4e8da369a9772ed4781ddeb05488e64b030d6cafaffb1a5ec2497",
+  "semantic_disposition": "CENTRAL_ASSESSMENT_REQUIRED"
+}
