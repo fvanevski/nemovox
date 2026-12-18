@@ -434,3 +434,21 @@ def test_quality_budget_reserves_material_lane_across_batches(tmp_path):
     assert SemanticProcessingConfig(corrective_realization_limit=32).corrective_realization_limit==32
     with pytest.raises(ValueError):
         SemanticProcessingConfig(corrective_realization_limit=33)
+
+
+def test_candidate_policy_cannot_be_rebound_to_legacy_semantic_schema(tmp_path):
+    from nvidia_transcribe.review_execution import comparison_ownership, keyed_schema
+    cp=tmp_path/"review.json"
+    out,report=run(fixture_rows(1),CorrectiveModel(),cfg=cfg(),checkpoint_path=cp)
+    assert report["status"]=="completed"
+    record=next(iter(json.loads(cp.read_text())["records"].values()))["record"]
+    request=next(r for r in record["requests"].values() if r["stage"]=="comparison")
+    payload=json.loads(request["messages"][-1]["content"])
+    aliases,_,_=comparison_ownership(payload,request["schema"])
+    _,legacy=keyed_schema(list(aliases.values()),explicit_materiality=True,typed_adequacy=True)
+    with pytest.raises(ValueError,match="Candidate admission policy/schema mismatch"):
+        comparison_ownership(payload,legacy)
+    wrong=deepcopy(payload)
+    wrong.pop("candidate_admission_policy")
+    with pytest.raises(ValueError,match="Candidate admission policy/schema mismatch"):
+        comparison_ownership(wrong,request["schema"])

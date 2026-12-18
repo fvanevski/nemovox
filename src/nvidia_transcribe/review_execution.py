@@ -496,6 +496,11 @@ def comparison_ownership(payload, schema):
     """
     explicit = explicit_findings_schema(schema)
     typed = typed_adequacy_schema(schema)
+    from nvidia_transcribe.corrective_realization import POLICY
+    candidate=candidate_adequacy_schema(schema)
+    policy=payload.get("candidate_admission_policy")
+    if (candidate and policy!=POLICY) or (policy is not None and (policy!=POLICY or not candidate)):
+        raise ValueError("Candidate admission policy/schema mismatch")
     aliases = {}
     members_by_owner = {}
     rows = []
