@@ -526,6 +526,12 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
         ids=list(by_id)
         if all(entries[uid].get("supplement_done") for uid in ids):
             continue
+        needed=sum(
+            entries[uid]["evidence_request"]["kind"]!="none"
+            and not (isinstance(entries[uid].get("supplementary_observation"),dict)
+                     and entries[uid]["supplementary_observation"].get("status") in _TERMINAL_EVIDENCE)
+            for uid in ids)
+        group_budget_exhausted=needed>max(0,cfg.max_evidence_requests_per_batch-count)
         receipts=[]
         waiting=False
         for uid in ids:
@@ -538,7 +544,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             if isinstance(prior,dict) and prior.get("status") in _TERMINAL_EVIDENCE:
                 observation=prior
                 telemetry["checkpoint_acquisition_reuses"]+=int(observation["status"]=="observed")
-            elif count>=cfg.max_evidence_requests_per_batch:
+            elif group_budget_exhausted or count>=cfg.max_evidence_requests_per_batch:
                 observation={"target_id":uid,"request":request,"provider":provider.identity,
                              "status":"batch_budget_exhausted"}
             else:

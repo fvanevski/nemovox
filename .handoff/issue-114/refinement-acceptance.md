@@ -86,3 +86,16 @@ COMMANDS_MATCH_HANDOFF: "yes"
 ```
 
 Report actual friction events using GHDEV-10 canonical fields (requested/effective command shape, rewrite/guard provenance and execution effect; no secrets), not a fabricated empty ledger. End at evidence return; no new PR, source changes, production activation or merge.
+
+## Post-blocker execution addendum (Attempt 2 — refinement-v2)
+
+Attempt 1 (tested source `e2ab5f2094cb33ba220918028ce9942dbfd5f62a`, evidence-carrier `20ae77d5bbb1df238621c038cbbbb14bf6e84121`, public `.handoff/issue-114/evidence/refinement/`, private archive `/workspace/nemovox-114-refinement.hT5XYph8/campaign/central-114-review.tar.gz`, `19255029` bytes, SHA256 `9c6840d3767135400f57fb3cca06ed395994f3cd122469378fe0e47002c15a04`, manifest `295158d819d3ccc3efaa66e063577c28081d1b96026980a11764aec9d7db6826`, `504` members) is preserved as historical blocked evidence and must not be deleted or overwritten.
+
+Two production defects identified from Attempt 1 are fixed on `issue/114`:
+- `src/nvidia_transcribe/subtitle_pipeline.py:validate_deferred_review` now dispatches budget-limited receipt validation by actual stored reducer (`preferred`, `reduce_candidate_assessment`, `reduce_assessment`, or legacy `evaluate_findings`) with exact key/authority verification and rejects `measured_physical` or `translation_review_corrective_realization` on budget-limited rows.
+- `src/nvidia_transcribe/translation_review.py:_supplemented_proposals` now checks whole-group uncached nomination count against remaining per-batch evidence slots before acquiring, preventing wasted partial acquisitions on connected groups that cannot complete within the batch budget.
+
+The frozen populations, gates, ceilings (`450` calls: `250` original / `200` natural / `0` synthetic), `refinement-acceptance.py` producer, and prior integrated/slice-6 inputs are unchanged. For Attempt 2:
+- Use scratch root prefix `/workspace/nemovox-114-refinement-v2.XXXXXXXX` and publish public-only evidence to `.handoff/issue-114/evidence/refinement-v2/` (exact parent = new `STAGED_SHA`).
+- Check prior-attempt exclusion against `/workspace/nemovox-114-refinement-v2.*`, `/tmp` counterparts, active `refinement-acceptance.py`/`ninfer` processes, selected native journal, and remote `.handoff/issue-114/evidence/refinement-v2/`. Preserve Attempt 1's `/workspace/nemovox-114-refinement.hT5XYph8` and `.handoff/issue-114/evidence/refinement/` intact, and include Attempt 1's archive digest (`9c6840d3...`) in `preservation.json` alongside prior integrated (`a2bb0ab3...`) and slice-6 (`d565e056...`) archives.
+- Include `tests/test_deferred_review.py` and `tests/test_recording_review.py` in the focused detached-worktree deterministic pytest verification before `prepare`/`execute`/`pack`.

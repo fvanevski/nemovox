@@ -2549,24 +2549,72 @@ def test_budget_limit_is_whole_connected_allocation_not_partial(tmp_path, budget
     cfg = config(max_evidence_requests_per_batch=budget)
     cp = tmp_path/"review.json"
     out,report = run(rows,model,cfg=cfg,evidence_provider=provider,checkpoint_path=cp)
-    assert len(provider.requests) == budget
-    if budget == 1:
-        assert report["status"] == "completed"
-        assert report["budget_limited_groups"] == [{"policy":"compare_initial_under_budget_limit",
-            "target_ids":[b,c],"exhausted_ids":[b,c]}]
-        assert [r["translated_text"] for r in out[1:]] == ["Pick up","the item."]
-        assert out[1]["translation_unit"] == out[2]["translation_unit"]
-        assert out[1]["translation_unit"]["selection"] == "jointly_adjudicated"
-        replay=Model(lambda t,p:pytest.fail("Unexpected proposal"))
-        replayed, receipt=run(rows,replay,cfg=cfg,evidence_provider=Provider(),checkpoint_path=cp)
-        assert replayed==out and receipt["api_calls"]==0
-    else:
-        assert report["status"] == "completed_with_deferred_evidence"
-        assert report["budget_limited_groups"] == []
-        assert {x["target_id"] for x in report["supplementary_proposal_errors"]} == {b,c}
-        assert [r["translated_text"] for r in out[1:]] == ["Take","that."]
-        assert not any("translation_comparative_review" in r for r in out[1:])
+    assert len(provider.requests) == 1
+    assert report["status"] == "completed"
+    assert report["budget_limited_groups"] == [{"policy":"compare_initial_under_budget_limit",
+        "target_ids":[b,c],"exhausted_ids":[b,c]}]
+    assert [r["translated_text"] for r in out[1:]] == ["Pick up","the item."]
+    assert out[1]["translation_unit"] == out[2]["translation_unit"]
+    assert out[1]["translation_unit"]["selection"] == "jointly_adjudicated"
+    replay=Model(lambda t,p:pytest.fail("Unexpected proposal"))
+    replayed, receipt=run(rows,replay,cfg=cfg,evidence_provider=Provider(),checkpoint_path=cp)
+    assert replayed==out and receipt["api_calls"]==0
     validate_deferred_review(out,report,{})
+
+
+def test_budget_skip_preserves_remaining_slot_and_mixed_connected_group_stays_deferred(tmp_path):
+    from nvidia_transcribe.subtitle_pipeline import validate_deferred_review
+    rows = [row(0, "好了。", "Fine.", start=1, end=2),
+            row(1, "拿", "Take", start=10, end=11),
+            row(2, "那个", "that.", start=11.1, end=12),
+            row(3, "走吧。", "Go.", start=25, end=26)]
+    for group in connected_units.nominate(rows):
+        record = {**connected_units.request_record(group, []),
+                  "joint_mt": "Take that.", "joint_input_tokens": 8}
+        for member in group:
+            member["translation_unit_candidate"] = deepcopy(record)
+    assert connected_units.groups(rows) == [[0], [1, 2], [3]]
+    a, b, c, d = [r["id"] for r in rows]
+    replacements = {a: "Fine.", b: "Pick up", c: "the item.", d: "Let's go."}
+    def propose(t, p):
+        uid = t["utterance_id"]
+        if "supplementary_observations" in p:
+            assert uid in (a, d)
+            return {"corrected_text": "Let's head out." if uid == d else replacements[uid]}
+        return {"corrected_text": replacements[uid], "evidence_request": evidence_request(uid)}
+    # Budget 2: group [a] uses 1, connected [b, c] needs 2 (> 1 remaining) so it
+    # skips without partial acquisition, leaving slot 2 usable by singleton [d].
+    provider = Provider()
+    cp = tmp_path / "skip.json"
+    out, report = run(rows, Model(propose), cfg=config(max_evidence_requests_per_batch=2),
+                      evidence_provider=provider, checkpoint_path=cp)
+    assert [uid for uid, _ in provider.requests] == [a, d]
+    assert report["status"] == "completed"
+    assert report["budget_limited_groups"] == [{"policy": "compare_initial_under_budget_limit",
+        "target_ids": [b, c], "exhausted_ids": [b, c]}]
+    assert [r["translated_text"] for r in out[1:]] == ["Pick up", "the item.", "Let's head out."]
+    validate_deferred_review(out, report, {})
+    replayed, receipt = run(rows, Model(lambda t, p: pytest.fail("Unexpected proposal")),
+                            cfg=config(max_evidence_requests_per_batch=2),
+                            evidence_provider=Provider(), checkpoint_path=cp)
+    assert replayed == out and receipt["api_calls"] == 0
+
+    # A genuinely mixed connected group (one observed + one acquisition_failed)
+    # still defers the complete connected allocation and preserves primary MT.
+    class MixedProvider(Provider):
+        def collect(self, uid, request):
+            obs = super().collect(uid, request)
+            if uid == c:
+                obs["status"] = "acquisition_failed"
+            return obs
+    mixed_out, mixed_report = run(rows[:3], Model(propose), cfg=config(max_evidence_requests_per_batch=3),
+                                  evidence_provider=MixedProvider(), checkpoint_path=tmp_path / "mixed.json")
+    assert mixed_report["status"] == "completed_with_deferred_evidence"
+    assert mixed_report["budget_limited_groups"] == []
+    assert {x["target_id"] for x in mixed_report["supplementary_proposal_errors"]} == {b, c}
+    assert [r["translated_text"] for r in mixed_out[1:]] == ["Take", "that."]
+    assert not any("translation_comparative_review" in r for r in mixed_out[1:])
+    validate_deferred_review(mixed_out, mixed_report, {})
 
 
 def test_budget_limited_review_material_uncertainty_still_blocks_selection(tmp_path):

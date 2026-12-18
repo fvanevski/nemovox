@@ -175,6 +175,7 @@ def validate_deferred_review(rows, review, translation, *, allow_viewing_overlay
                     or row.get("translation_review_discourse_terms")
                     or row.get("translation_review_supplement_request_sha256")
                     or row.get("translation_review_caption_interpretation")
+                    or row.get("translation_review_corrective_realization")
                     or (uid in limit["exhausted_ids"] and
                         (not isinstance(ob, dict) or set(ob) != {"target_id", "request", "provider", "status"}
                          or ob.get("target_id") != uid or nomination.get("target_id") != uid
@@ -188,10 +189,36 @@ def validate_deferred_review(rows, review, translation, *, allow_viewing_overlay
             if row.get("translated_text") != row.get("machine_translated_text"):
                 comparison = row.get("translation_comparative_review") or {}
                 try:
+                    if not isinstance(comparison, dict):
+                        raise TypeError("Invalid budget-limited comparative review")
                     if comparison.get("selection_policy") == "preferred":
                         from nvidia_transcribe.preferred_selection import validate_receipt
                         derived = validate_receipt(comparison)
+                    elif "meaning_dispositions" in comparison:
+                        from nvidia_transcribe.corrective_realization import reduce_candidate_assessment
+                        derived = reduce_candidate_assessment(
+                            {"owned_meaning": comparison["allocation_adequacy"],
+                             "findings": comparison["findings"],
+                             "reason": comparison["reason"]},
+                            None,
+                        )
+                        if (set(comparison) - {"utterance_id", "atomic_verdict_id"} != set(derived)
+                                or any(comparison[k] != v for k, v in derived.items())):
+                            raise ValueError("Candidate admission receipt mismatch")
+                    elif "allocation_adequacy" in comparison:
+                        from nvidia_transcribe.physical_authority import reduce_assessment
+                        derived = reduce_assessment(
+                            {"allocation_adequacy": comparison["allocation_adequacy"],
+                             "findings": comparison["findings"],
+                             "reason": comparison["reason"]},
+                            None,
+                        )
+                        if (set(comparison) - {"utterance_id", "atomic_verdict_id"} != set(derived)
+                                or any(comparison[k] != v for k, v in derived.items())):
+                            raise ValueError("Typed adequacy receipt mismatch")
                     else:
+                        if comparison.get("selection_policy") is not None:
+                            raise ValueError("Unsupported selection policy")
                         derived = evaluate_findings({k: comparison[k] for k in ("findings", "reason")})
                 except (KeyError, ValueError, TypeError) as exc:
                     raise RuntimeError("Invalid budget-limited review findings") from exc

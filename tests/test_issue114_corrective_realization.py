@@ -753,3 +753,85 @@ def test_measured_adequate_incumbent_can_receive_bounded_readability_repair(tmp_
     other=Adequate()
     same,summary=run(rows,other,physical_context=PhysicalContrast(contract,rows,render_cfg,None),**kw)
     assert same==selected and summary["api_calls"]==0 and not other.calls and cp.read_bytes()==before
+
+
+@pytest.mark.parametrize("findings", [
+    [{"dimension": "readability", "criterion": "Local flow", "source_basis": "Joined English",
+      "materiality": "minor", "original": "deficient", "proposal": "supported"}],
+    [],
+])
+def test_automatic_budget_limited_connected_owner_passes_pipeline_and_studio_validation(tmp_path, findings):
+    from nvidia_transcribe import subtitle_pipeline as pipeline, studio_review
+    from nvidia_transcribe.subtitles import SubtitleConfig
+
+    rows = [
+        row(0, "好了。", "Fine.", start=1.0, end=2.0),
+        row(1, "若失信", "Original incomplete.", start=10.0, end=11.0),
+        row(2, "则不得赏。", "Original reward.", start=11.1, end=12.5),
+    ]
+    for group in connected_units.nominate(rows):
+        candidate = {**connected_units.request_record(group, []),
+                     "joint_mt": "Original incomplete. Original reward.", "joint_input_tokens": 8}
+        for r in group:
+            r["translation_unit_candidate"] = deepcopy(candidate)
+    assert connected_units.groups(rows) == [[0], [1, 2]]
+    a, b, c = [r["id"] for r in rows]
+
+    def propose(t, p):
+        uid = t["utterance_id"]
+        if "supplementary_observations" in p:
+            assert uid == a
+            return {"corrected_text": "Fine."}
+        texts = {a: "Fine.", b: "If you break faith,", c: "you get no reward."}
+        return {"corrected_text": texts[uid], "evidence_request": evidence_request(uid)}
+
+    def compare(p, kw):
+        assert p["candidate_admission_policy"] == cr.POLICY
+        return reply({"decisions": {block["key"]: {
+            "owned_meaning": {
+                "original": {"status": "deficient", "basis": "Missing conditional relation"},
+                "proposal": {"status": "supported", "basis": "Complete conditional relation"},
+            },
+            "findings": findings,
+            "reason": "Whole-meaning improvement without extra aggregate finding.",
+        } for block in owned_blocks(p)}})
+
+    provider = Provider()
+    cp = tmp_path / "review.json"
+    out, report = run(rows, Model(propose, compare),
+                      cfg=config(max_evidence_requests_per_batch=2),
+                      evidence_provider=provider, checkpoint_path=cp, adaptive_semantics=True)
+    assert report["status"] == "completed"
+    assert [uid for uid, _ in provider.requests] == [a]
+    assert report["budget_limited_groups"] == [{"policy": "compare_initial_under_budget_limit",
+        "target_ids": [b, c], "exhausted_ids": [b, c]}]
+    assert [r["translated_text"] for r in out[1:]] == ["If you break faith,", "you get no reward."]
+    assert not any("translation_review_corrective_realization" in r for r in out[1:])
+    pipeline.validate_deferred_review(out, report, {})
+    contract = {
+        "schema_version": "nemotron-recording-contract/v1",
+        "source": {"path": "clip.wav", "duration_s": 15.0},
+        "source_language": "zh",
+        "target_language": "en",
+        "utterances": out,
+        "translation": {"backend": "none"},
+        "translation_review": report,
+    }
+    replay_comparisons(contract, json.loads(cp.read_text()))
+    job_dir = tmp_path / "job"
+    (job_dir / "output").mkdir(parents=True)
+    (job_dir / "output" / "translated.contract.json").write_text(json.dumps(contract), encoding="utf-8")
+    _, snap = studio_review.selected_snapshot(job_dir)
+    assert len(snap["utterances"]) == 3
+    rendered = pipeline.generate_subtitles(
+        output_dir=job_dir / "output",
+        config=pipeline.SubtitlePipelineConfig(
+            re_render_only=True,
+            subtitles=SubtitleConfig(ass_layout="standard"),
+        ),
+    )
+    assert rendered["subtitles"]["srt_displayed_cues"] > 0
+    again, summary = run(rows, Model(lambda *a: pytest.fail("Unexpected call")),
+                         cfg=config(max_evidence_requests_per_batch=2),
+                         evidence_provider=Provider(), checkpoint_path=cp, adaptive_semantics=True)
+    assert again == out and summary["api_calls"] == 0
