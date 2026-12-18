@@ -1,0 +1,117 @@
+{
+  "schema": "nemovox-114-refinement-admission/v1",
+  "attempt": "refinement-v3",
+  "prior_attempt_exclusion": {
+    "classification": "NO_PRIOR_V3_ATTEMPT_ESTABLISHED",
+    "checked_surfaces": [
+      "workspace_scratch_roots_v3",
+      "git_worktrees",
+      "tmp_directories_v3",
+      "active_processes",
+      "selected_native_journal",
+      "remote_issue_114_tree_v3"
+    ],
+    "attempt1_preserved_untouched": true,
+    "attempt2_preserved_untouched": true
+  },
+  "source": {
+    "staged_sha": "388aab31315bfdd581c739a323b30f923473f1e9",
+    "staged_tree": "143e27e86fe0d79eaab72be3ee31d52e1478073a",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "exact_head_ci_run": "50382080983",
+    "exact_head_ci_result": "PASS",
+    "blob_shas": {
+      ".handoff/issue-114/refinement-acceptance.md": "7f9bd2f9fc2f1babba847b75a99c286c086ad9d5",
+      ".handoff/issue-114/refinement-acceptance.py": "7a604d1bc43ffdf14d0a263a9e88f197f6892b3d",
+      "src/nvidia_transcribe/corrective_realization.py": "f113ff8f1d5b155d0376d57bbcba75b53ddf9edd",
+      "tests/test_deferred_review.py": "81c9168c41ad4802b14ac8b0c5d634f47111982a",
+      "tests/test_recording_review.py": "ba966ac6c6c5951be2fbcdd1fdbc6a4ca01dacac",
+      "tests/test_issue114_integrated_acceptance.py": "91456441d9ce2d2577682e43373d0d5dd9e6f44d",
+      "tests/test_issue114_corrective_realization.py": "cfd94787d1fe58654d89b0592eb3aa53e8d8f42b"
+    },
+    "candidate_import_isolation_verified": true
+  },
+  "host_environment": {
+    "service_unit": "nemovox-studio.service",
+    "service_scope": "user",
+    "service_active_before": "active",
+    "env_file_sourced": true,
+    "env_file_shell_compatible": true,
+    "model_resources_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "lifecycle_config_sha256": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "lifecycle_lock_env_set": false
+  },
+  "runtime_preflight": {
+    "adapter": "ninfer_qwen4",
+    "resource": "qwen4_local",
+    "fingerprint": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "installation_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "context_limit": 262144,
+    "selected_journal_absent_before": true,
+    "gpu_name": "NVIDIA GeForce RTX 5090",
+    "gpu_memory_total_mib": 32607,
+    "gpu_memory_used_mib_before": 1883,
+    "gpu_memory_free_mib_before": 30244
+  },
+  "focused_verification": {
+    "tests": [
+      "tests/test_deferred_review.py",
+      "tests/test_recording_review.py",
+      "tests/test_issue114_integrated_acceptance.py",
+      "tests/test_issue114_qualification.py",
+      "tests/test_issue114_requalification.py",
+      "tests/test_issue114_assessment_boundary.py",
+      "tests/test_issue114_corrective_realization.py",
+      "tests/test_issue114_literal_context.py",
+      "tests/test_issue114_repair_boundary.py",
+      "tests/test_adaptive_semantic_integration.py",
+      "tests/test_connected_units.py",
+      "tests/test_issue97_measured_allocation.py"
+    ],
+    "exit_code": 0,
+    "passed": 314,
+    "failed": 0
+  },
+  "prior_packet_admission": {
+    "previous_integrated": {
+      "state": "VERIFIED",
+      "bytes": 27866365,
+      "sha256": "a2bb0ab3012d61205b92ff4c067488e0fbf0decf40c8fc3af70061f4b714ed0f",
+      "manifest_sha256": "37c5ff608bd2f54d5b7b164dbf4f1a0730e2858dc41895e418786e89d2b6c570",
+      "members": 847,
+      "payloads": 846,
+      "retained_observation_union": 57
+    },
+    "slice6": {
+      "state": "VERIFIED",
+      "bytes": 663377,
+      "sha256": "d565e056b4cd938bf4c52948e3bda8ce4b3c0f091c670d5657f1d57d58c0d27b",
+      "manifest_sha256": "926ac497681198f1f589208f38bc1560d025562de671eb50319fa970397b91d2",
+      "members": 147,
+      "payloads": 146
+    }
+  },
+  "frozen_populations": {
+    "original": {
+      "findings": 19,
+      "occurrences": 238,
+      "cached_observations": 57,
+      "state": "COMPLETED"
+    },
+    "synthetic": {
+      "executed": false,
+      "calls": 0
+    },
+    "natural_media": {
+      "state": "UNAVAILABLE",
+      "scope": "operator_authorized_path2_original_only",
+      "fresh_preparation_used": false,
+      "fresh_recordings_prepared": 0,
+      "distinct_families_selected": 0,
+      "total_natural_owners": 0,
+      "inventory_sha256": "e0217d9ad225ba314b5582e64d51c4b605b8b2b392963d0ada451e350ad940d4",
+      "retained_prior_evidence": "refinement-v2 (24 unseen owners across 2 families)"
+    }
+  },
+  "execution_blocker": null
+}
