@@ -1,0 +1,76 @@
+{
+  "schema": "nemovox-114-refinement-acceptance/v1",
+  "source": {
+    "commit": "388aab31315bfdd581c739a323b30f923473f1e9",
+    "python_version": "3.13.15 (main, Sep  1 2026, 14:18:08) [Clang 22.1.3 ]",
+    "scope": "actual_exporter_execution_not_original_run",
+    "tree": "143e27e86fe0d79eaab72be3ee31d52e1478073a"
+  },
+  "limits": {
+    "original": 250,
+    "synthetic": 0,
+    "natural": 200,
+    "calls": 450,
+    "context": 117964800,
+    "output": 3686400,
+    "call_output": 8192,
+    "wall_s": 10800,
+    "session_s": 3600,
+    "timeout_s": 180,
+    "sessions": 5,
+    "visual_original": 64,
+    "visual_natural": 48
+  },
+  "gates": {
+    "original": {
+      "all_findings": 19,
+      "priority_supported_repairs": 4,
+      "protected": 5,
+      "new_consequential": 0,
+      "unresolved": [
+        "F14",
+        "F18",
+        "F19"
+      ],
+      "other_material": "improve_or_explicit_residual"
+    },
+    "natural": {
+      "families": 2,
+      "owners_per_family": 12,
+      "adequate_total_min": 22,
+      "adequate_family_min": 10,
+      "net_repairs_min": 3,
+      "net_repairs_family_min": 1,
+      "new_consequential": 0
+    },
+    "structural": {
+      "unknown": 0,
+      "integrity_failures": 0,
+      "unverified_release": 0,
+      "unowned_changes": 0,
+      "unreconciled_delivery": 0,
+      "replay_calls": 0
+    },
+    "slice6": "accepted scoped automatic utility; no synthetic redispatch",
+    "physical": "no protected consequential physical loss; measured tradeoffs separately adjudicated",
+    "natural_denominator": "12 pre-outcome complete timed owners per family; no replacement"
+  },
+  "prep": {
+    "max_recordings": 2,
+    "max_duration_s": 1800,
+    "max_occurrences": 600,
+    "max_per_recording_s": 3600,
+    "max_total_s": 7200
+  },
+  "plan_sha256": "b88cf85272e72b94c188015da4e9e156be0b237285561c00cc22ba652af16617",
+  "prior_sha256": "a2bb0ab3012d61205b92ff4c067488e0fbf0decf40c8fc3af70061f4b714ed0f",
+  "slice6_sha256": "d565e056b4cd938bf4c52948e3bda8ce4b3c0f091c670d5657f1d57d58c0d27b",
+  "inventory_sha256": "e0217d9ad225ba314b5582e64d51c4b605b8b2b392963d0ada451e350ad940d4",
+  "original_findings": 19,
+  "original_occurrences": 238,
+  "cached_observations": 57,
+  "natural_media_commitments": [],
+  "natural_preparation_count": 0,
+  "natural_state": "UNAVAILABLE",
+  "state": "FROZEN_PRE_INFERENCE"
+}

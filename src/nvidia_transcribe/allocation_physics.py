@@ -236,6 +236,7 @@ class PhysicalContrast:
         self.baseline=None
         self.cache={}
         self.attempted=0
+        self.corrective_attempted=0
         self.abstentions={}
 
     def _snapshot(self,rows,members=(),presentation=None):
@@ -297,7 +298,7 @@ class PhysicalContrast:
                "proposed_translation":text} for uid,text in zip(members,proposals,strict=True)]
         return unavailable_contrast(self.identity,wire)
 
-    def measure(self,members,proposals):
+    def measure(self,members,proposals,*,corrective=False):
         members=tuple(members)
         if len(members)!=len(proposals) or any(not isinstance(v,str) or not v.strip() for v in proposals):
             raise ValueError("Invalid physical preview alternatives")
@@ -306,13 +307,16 @@ class PhysicalContrast:
             return deepcopy(self.cache[key])
         if self.admitted is None:
             self._admit()
-        if members not in self.admitted or self.attempted>=MAX_OWNERS:
+        if members not in self.admitted or (self.corrective_attempted if corrective else self.attempted)>=MAX_OWNERS:
             return None
         rows=deepcopy(self.rows)
         chunk=[rows[self.by_id[uid]] for uid in members]
         if all(r["translated_text"].strip()==v.strip() for r,v in zip(chunk,proposals,strict=True)):
             return None
-        self.attempted+=1
+        if corrective:
+            self.corrective_attempted+=1
+        else:
+            self.attempted+=1
         wire=[{"utterance_id":uid,"machine_translation":r["machine_translated_text"],
                "proposed_translation":v} for uid,r,v in zip(members,chunk,proposals,strict=True)]
         for row,proposal in zip(chunk,proposals,strict=True):

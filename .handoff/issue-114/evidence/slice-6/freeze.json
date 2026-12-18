@@ -1,0 +1,61 @@
+{
+  "schema": "nemovox-114-assessment-boundary/v2",
+  "source": {
+    "commit": "34293c6b67da8be76adb8ffe9452bf2a6ef6fda4",
+    "python_version": "3.13.15 (main, Sep  1 2026, 14:18:08) [Clang 22.1.3 ]",
+    "scope": "actual_exporter_execution_not_original_run",
+    "tree": "c7d31a3c1b271cedc289918f72d9bd074566623a"
+  },
+  "limits": {
+    "original": 0,
+    "synthetic": 80,
+    "natural": 0,
+    "calls": 80,
+    "context": 20971520,
+    "output": 655360,
+    "call_output": 8192,
+    "wall_s": 3600,
+    "session_s": 1200,
+    "timeout_s": 180,
+    "sessions": 3,
+    "visual_original": 0,
+    "visual_natural": 0
+  },
+  "gates": {
+    "engineering": {
+      "unknown": 0,
+      "integrity_failures": 0,
+      "unverified_release": 0,
+      "unowned_changes": 0,
+      "unreconciled_delivery": 0,
+      "replay_calls": 0,
+      "explicit_consequential_veto_bypasses": 0,
+      "routing_contract_violations": 0
+    },
+    "scoped_automatic_utility": {
+      "fresh_owners": 9,
+      "fresh_material_improvements_min": 1,
+      "fresh_net_material_improvements_min": 1,
+      "fresh_actual_complementary_defect_repairs_min": 1,
+      "partial_improvement_counts": true,
+      "risk": "independent severity and applicability adjudication of any introduced consequential loss; no blanket perfect-coverage gate"
+    },
+    "exposed": {
+      "owners": 8,
+      "scope": "changed-policy historical comparison, diagnostic; no retrospective waiver"
+    },
+    "original_and_natural": "UNFULFILLED; no automatic-use or issue closure claim"
+  },
+  "prior_sha256": "71d9d34f5d439802b309cd28800901d2a60d35d1a28bde075150423ca5822fee",
+  "prior_plan_sha256": "5706ad26d367eb652e4f6f0588768f416e5aed2f4a22b89ac7821ef5ee4758d0",
+  "plan_sha256": "9607b700944c24aef2a4d5dc1911c1bb5425a98fe6cb84a0040b1a49ca1bfec4",
+  "controls_sha256": "b5c0ae06d90a7d0f20affef46057877e7edae9f6bdb4bac81c34140e071d2008",
+  "key_commitment_sha256": "c5f7ed3f73fb28b1b42c8dfecb21583b32235e278fe7c0e4b5118abf8a59fd49",
+  "rubric_sha256": "40c31e7989fdbc04eef55e588c23df0b7fe90289fd68481342019fb950d03a0e",
+  "offline_sha256": "99a724ac83befba5d311480cc464d2ceab504a7ae48e097023e681c223830b09",
+  "exposed_owners": 8,
+  "fresh_owners": 9,
+  "offline_assessments": 11,
+  "natural_state": "UNAVAILABLE",
+  "state": "FROZEN_PRE_INFERENCE"
+}

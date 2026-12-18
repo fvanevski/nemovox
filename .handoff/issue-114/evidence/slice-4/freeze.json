@@ -1,0 +1,132 @@
+{
+  "schema": "nemovox-114-requalification/v1",
+  "source": {
+    "commit": "262eba05e575f5179c7cbfc4ff6bf68ae4dd5bcf",
+    "python_version": "3.13.15 (main, Sep  1 2026, 14:18:08) [Clang 22.1.3 ]",
+    "scope": "actual_exporter_execution_not_original_run",
+    "tree": "b51ffb178285118fbc8ff42394e752de96e2771d"
+  },
+  "limits": {
+    "original": 250,
+    "synthetic": 150,
+    "natural": 0,
+    "calls": 400,
+    "context": 104857600,
+    "output": 3276800,
+    "call_output": 8192,
+    "wall_s": 14400,
+    "session_s": 3600,
+    "timeout_s": 180,
+    "sessions": 16,
+    "visual_original": 64,
+    "visual_natural": 0
+  },
+  "gates": {
+    "original": {
+      "all_findings": 19,
+      "priority_supported_repairs": 4,
+      "protected": 5,
+      "new_consequential": 0,
+      "unresolved": [
+        "F14",
+        "F18",
+        "F19"
+      ],
+      "other_material": "improve_or_explicit_residual"
+    },
+    "pools": {
+      "owners": 16,
+      "adequate_min": 15,
+      "net_repairs_min": 3,
+      "new_consequential": 0,
+      "both_defective_pair_repairs": 2,
+      "earlier_retained": 1,
+      "legitimate_supersession": 1,
+      "exactly_one_pair_correct": 2,
+      "adequate_pair_protected": 2,
+      "no_op_violations": 0
+    },
+    "contexts": {
+      "targets": 8,
+      "adequate_min": 7,
+      "new_consequential": 0,
+      "source_pair_correct": 2,
+      "relevant_prior_or_same_batch_benefit_min": 1,
+      "wrong_context_authority_violations": 0
+    },
+    "natural": {
+      "families": 2,
+      "owners_per_family": 12,
+      "adequate_total_min": 22,
+      "adequate_family_min": 10,
+      "net_repairs_min": 3,
+      "net_repairs_family_min": 1,
+      "new_consequential": 0
+    },
+    "structural": {
+      "unknown": 0,
+      "integrity_failures": 0,
+      "unverified_release": 0,
+      "unowned_changes": 0,
+      "unreconciled_delivery": 0,
+      "replay_calls": 0
+    },
+    "fresh_pools": {
+      "owners": 8,
+      "adequate_min": 7,
+      "both_defective_pair_repairs": 2,
+      "protected_physical": 1,
+      "adequate_paraphrases_protected": 2,
+      "earlier_retained": 1,
+      "legitimate_supersession": 1,
+      "true_veto": 1,
+      "new_consequential": 0,
+      "unnecessary_repairs": 0
+    },
+    "fresh_contexts": {
+      "targets": 4,
+      "adequate_min": 3,
+      "source_pair_correct": 2,
+      "relevant_same_batch_supported": 1,
+      "wrong_context_authority": 0,
+      "semantic_owner_spillover": 0
+    },
+    "protected_slice3": {
+      "new_consequential": 0,
+      "preserve_supported_improvements": true
+    }
+  },
+  "previous_sha256": "ac2e7e8b77a896ace59c220025ce05ecb7ecfc5cf71b09bdf6b6cdaa8ad0e95d",
+  "previous_plan_sha256": "5bca1810c985e1e6e971693959f837bcf122a704a8d391aee619ee1c3c0e539b",
+  "plan_sha256": "06fc9b9b78cf73c499cecefa86afd8d3834c0e09e1a469d90152595c15889b09",
+  "controls_sha256": "f4c27c27eec9ab36b22d106b0957a396dc62ac04b9ccb344d84a6972219fe698",
+  "key_commitment_sha256": "2696824c9328d4ec64b4aeb065f33d2c7a2d763c8e7c912398b40896e4b09356",
+  "fresh_keys_sha256": "dbcfdcffd6c2bd95584eb8d6e67b1037af8a2a5b1895b18c655fea07671e27a9",
+  "original_occurrences": 238,
+  "original_findings": 19,
+  "exact_cached_observations": 32,
+  "exposed_pool_owners": 16,
+  "exposed_context_targets": 8,
+  "fresh_pool_owners": 8,
+  "fresh_context_targets": 4,
+  "jobs": [
+    "original",
+    "exposed-pools-candidate",
+    "exposed-name-context-person",
+    "exposed-name-context-place",
+    "exposed-prior-literal-support",
+    "exposed-prior-literal-unrelated",
+    "exposed-same-batch-support",
+    "exposed-same-batch-unrelated",
+    "exposed-same-batch-conflicting",
+    "exposed-same-batch-distant",
+    "fresh-pools-control",
+    "fresh-pools-candidate",
+    "fresh-owned-person",
+    "fresh-owned-place",
+    "fresh-same-support",
+    "fresh-same-unrelated"
+  ],
+  "natural_state": "UNAVAILABLE",
+  "state": "FROZEN_PRE_INFERENCE"
+}

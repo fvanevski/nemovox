@@ -48,13 +48,13 @@ def validate_contrast(value,rows):
     return physics.validate_measurement(value,rows)
 
 
-def reduce_assessment(item,measurement):
+def reduce_assessment(item,measurement, *, allow_empty=False):
     from nvidia_transcribe.review_execution import evaluate_findings, MAX_FINDINGS
     if not isinstance(item,dict) or set(item)!={"allocation_adequacy","findings","reason"}:
         raise ValueError("Missing typed allocation adequacy")
     adequacy=validate_adequacy(item["allocation_adequacy"])
     raw={"findings":item["findings"],"reason":item["reason"]}
-    ordinary=evaluate_findings(raw)
+    ordinary=evaluate_findings(raw,allow_empty=allow_empty)
     findings=ordinary["findings"]
     if any("materiality" not in f for f in findings):
         raise ValueError("missing_explicit_finding_materiality")
@@ -70,7 +70,7 @@ def reduce_assessment(item,measurement):
     for f in effective:
         if f["dimension"]=="readability" and f["proposal"]=="supported":
             f["original"]=f["proposal"]
-    semantic=evaluate_findings({"findings":effective,"reason":raw["reason"]})
+    semantic=evaluate_findings({"findings":effective,"reason":raw["reason"]},allow_empty=allow_empty)
     original=adequacy["original"]["status"]
     proposal=adequacy["proposal"]["status"]
     typed_regression=original!=proposal and proposal!="supported"

@@ -1,0 +1,34 @@
+{
+  "schema": "nemovox-114-source-first-commitment/v1",
+  "sha256": "371ea5967b780e5de7c70c4fb7515c6e74d7b58e36096c86a14e9a428314196e",
+  "bytes": 3876,
+  "pools": [
+    "one-correct",
+    "role-reversed",
+    "both-adequate",
+    "both-adequate-reversed",
+    "competing-conditional",
+    "competing-conditional-reversed",
+    "affiliation-specificity",
+    "uncertain-identity",
+    "true-veto",
+    "earlier-retain",
+    "later-supersedes",
+    "identical-noop",
+    "terminology",
+    "connected-reward",
+    "role-and-uncertainty",
+    "reading-pressure"
+  ],
+  "contexts": [
+    "name-context-person",
+    "name-context-place",
+    "prior-literal-support",
+    "prior-literal-unrelated",
+    "same-batch-support",
+    "same-batch-unrelated",
+    "same-batch-conflicting",
+    "same-batch-distant"
+  ],
+  "authority": "Central-held pre-inference authored rubric; not an execution input"
+}

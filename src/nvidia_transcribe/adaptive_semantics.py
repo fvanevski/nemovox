@@ -26,9 +26,25 @@ def ordinary(config, rows):
     """Advanced semantic policies take precedence; report-only override is independent."""
     return (config.profile != "off" and config.target_language == "en"
             and config.context_mode == "bilingual" and config.wire_protocol == "ninfer_messages"
-            and replace(config.semantic_processing, advisory_gap_nomination=None)
+            and replace(config.semantic_processing, advisory_gap_nomination=None, corrective_realization_limit=None)
                 == SemanticProcessingConfig()
             and bool(rows) and all(connected_units.native(row) for row in rows))
+
+
+def corrective_allowance(config, *, automatic, checkpoint):
+    """Resolve a bounded allowance; actual owner nomination happens after comparison.
+
+    The common ordinary route needs no feature switch. The advanced explicit
+    cap remains useful for controlled comparisons and resource troubleshooting.
+    A missing durable checkpoint cannot authorize additional automatic work.
+    """
+    from nvidia_transcribe.corrective_realization import MAX_OWNERS
+    requested = config.semantic_processing.corrective_realization_limit
+    if requested is not None:
+        return requested, "explicit_limit" if requested else "disabled"
+    if automatic and checkpoint is not None:
+        return MAX_OWNERS, "automatic"
+    return 0, "inapplicable"
 
 
 def pressure_allowed(config, subtitles, formats):

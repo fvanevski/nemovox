@@ -128,7 +128,7 @@ Open http://127.0.0.1:8765. Use the existing deployed user service instead of st
 
 Ordinary managed proposal xhigh/2048 thinking/8192 output, bounded length retry 16384; comparison xhigh/1024/8192. Request-level budgets must leave the application answer reserve plus closure allowance. Native attempts, full usage and terminal state reconcile before acceptance. Exact complete thinking count may be unreported.
 
-[Semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md): `--semantic-config PATH` or Studio advanced semantic JSON. Version 1 supports optional source interpretation, one/two hypotheses, source-supported adjudication, separate proposal/comparison conditioning, primary preservation on unresolved adjudication, provisional English masking, meaning contrast, context/batch overrides and per-stage envelopes. Default/empty config introduces no optional stage. Slice 9 candidate adds global/progressive catalog, reconciliation, preferred selection, source/local comparison exposure and bounded smoothing; the ordinary native material-narrative policy is revised independently. See the semantic controls for exact fields; candidate status is not deployment. These engineering-qualified knobs do not establish superior quality. See [full control inventory](docs/ARCHITECTURE.md#9-complete-public-control-inventory) for dependencies, public versus internal options, engine settings and research-only mechanisms.
+[Semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md): `--semantic-config PATH` or Studio advanced semantic JSON. Version 1 supports optional source interpretation, one/two hypotheses, source-supported adjudication, separate proposal/comparison conditioning, primary preservation on unresolved adjudication, provisional English masking, meaning contrast, global/progressive narrative catalog and reconciliation, staged preferred selection, source/local/practical comparison exposure, bounded continuity smoothing, context/batch overrides, per-stage envelopes, and the #114 candidate `corrective_realization_limit` override. Default/empty config introduces no optional advanced stage. See [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md) for exact fields and [full control inventory](docs/ARCHITECTURE.md#9-complete-public-control-inventory) for dependencies, public versus internal options, engine settings and research-only mechanisms.
 
 The reviewer assesses explicit occurrence-owned evidence need and source-cited discourse terms. Visual literal captions and scene observations are distinct; same-MOSS acoustic crops are alternative observations. None rewrites canonical source. Exact shared-fidelity findings compare the primary and proposed English; application-derived selection is guarded. A changed complete group with all nominations skipped solely by batch budget can complete limited comparison with explicit missing-evidence receipt. Mixed/failed evidence follows existing deferred policy. No repeated budget resets on continuation.
 
@@ -158,15 +158,13 @@ Historical issue handoffs and qualification/evaluation/continuation records pres
 
 Studio retained jobs now support read-only native comparison inspection (current compatible checkpoint), explicit missing/incompatible states, and separate inference-free offline delivery jobs. Use the existing CLI --re-render route for offline generation; --target-cps exposes the existing scheduler target without changing its default. See docs/gui/STUDIO_OUTPUTS.md for preservation and retention boundaries.
 
-[Issue #73](https://github.com/fvanevski/nemovox/issues/73#issuecomment-7573226888) completed scoped deployment of narrative situation descriptions, global/progressive construction, optional retrospective reconciliation, staged selection and continuity smoothing; optional mechanisms remain off by default. See [architecture](docs/ARCHITECTURE.md#63-narrative-situation-model-research-direction-not-production) and [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md). Historical quality/cost failures remain failures, and further optimization is deferred. Private reference QC is evaluation-only; the historical Qwen3.8 assessor has no live entrypoints. [Issue #76](https://github.com/fvanevski/nemovox/issues/76) consolidates remaining generic application routes. Qualification and activation are separate; see the configuration migration instructions before deploying this source.
-
-For the #78 practical source-grounded candidate, use the existing semantic configuration JSON with `{"version":1,"staged_selection":true,"comparison_context":"practical"}`. See [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md#78-practical-source-grounded-comparison-opt-in-candidate). This is opt-in candidate functionality, not a default switch or a qualified natural-media result.
+[Issue #73](https://github.com/fvanevski/nemovox/issues/73#issuecomment-7573226888) deployed default-off narrative situation descriptions, global/progressive construction, optional retrospective reconciliation, staged selection and continuity smoothing; [Issue #76](https://github.com/fvanevski/nemovox/issues/76#issuecomment-7593056821) completed canonical resource consolidation and retired legacy generic routes; [Issue #78](https://github.com/fvanevski/nemovox/issues/78#issuecomment-7599785244) deployed the practical source-grounded opt-in (`{"version":1,"staged_selection":true,"comparison_context":"practical"}`). See [architecture](docs/ARCHITECTURE.md#63-narrative-situation-model-research-direction-not-production) and [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md#78-practical-source-grounded-comparison-opt-in-candidate). Historical quality/cost failures remain failures, and private reference QC is evaluation-only with no live historical Qwen3.8 entrypoints.
 
 ### Automatic guarded subtitle dwell
 
-The #86 candidate evaluates schedule-aware dwell automatically in
-`generate-subtitles`, including offline rerender. Both SRT and ASS must be
-requested. Advanced overrides `--no-schedule-aware-dwell` (off) and
+`generate-subtitles` (including offline rerender) evaluates schedule-aware
+dwell automatically (deployed in #86). Both SRT and ASS must be requested.
+Advanced overrides `--no-schedule-aware-dwell` (off) and
 `--schedule-aware-dwell` (request when admissible) never bypass the guards.
 Studio and its API use the same policy: omitted/null is automatic, false is
 off, true is request when admissible. The compositor may redistribute
@@ -194,12 +192,11 @@ acquisition. New rerenders default to the current automatic policy rather
 than copying historical mechanism switches. The retained English is unchanged. This is a constrained line-break
 preference, not a player-specific pixel measurement or general parser.
 
-### Optional caption-gap diagnostics and primary display budgets (#80)
+### Optional caption-gap diagnostics and primary display budgets (#80 / #86)
 
 Both use the existing CLI `--semantic-config` JSON or Studio advanced
-semantic-processing controls. In the #86 candidate, caption advisory is
-automatic (omitted/null), while pressure conditioning is still explicit
-default-off.
+semantic-processing controls. Caption advisory is automatic (omitted/null,
+deployed in #86), while pressure conditioning remains explicit default-off.
 
 - Caption advisory reports at most 16 qualifying uncovered
   caption frame seeks from already acquired, row-bound visual observations.
@@ -236,24 +233,26 @@ default-off.
   semantic risk waiver is implied.
 
 
-### Adaptive semantic assistance (#93 candidate)
+### Adaptive semantic assistance (#93 / #97, deployed) & corrective realization (#114 candidate)
 
-Ordinary native bilingual review can use application-managed semantic
+Ordinary native bilingual review uses application-managed semantic
 opportunities without an advanced JSON file. Use
 `--adaptive-semantics off` for the ordinary baseline, or select **Ordinary
 baseline** in Studio. Explicit advanced semantic controls take precedence.
 See [canonical semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md)
-for the measured pressure, source-context and bounded interpretation rules,
-protected authority and remaining limitations. Issue #97 adds automatic
-measured allocation relief within balanced/expressive nonliteral English
-review, with both formats and schedule-aware dwell admitted. Positive typed
-adequacy and actual protected geometry are required; no extra model stage.
-The final reconciliation preserves independent semantic repairs and withdraws
-unprotected physical-only preferences. Explicit offline changed-context
-rendering keeps selected English but does not renew physical qualification.
-See [the integration ledger](docs/ISSUE_97_INTEGRATION.md) for scoped evidence,
-bypasses, costs and unresolved semantic/generalization limitations. This is a
-qualified mechanism candidate, not a claim of universal or deployed superiority.
+for the measured pressure, source-context, bounded interpretation, literal
+carryover, and corrective realization rules, protected authority and remaining
+limitations. Deployed Issue #97 adds automatic measured allocation relief
+within balanced/expressive nonliteral English review, with both formats and
+schedule-aware dwell admitted; final reconciliation preserves independent
+semantic repairs and withdraws unprotected physical-only preferences, while
+offline changed-context rendering keeps selected English without renewing
+physical qualification. See [the integration ledger](docs/ISSUE_97_INTEGRATION.md).
+Active Issue #114 candidate (PR #115) extends the same automatic route with
+receipt-bound visible literal context carryover (`native-visible-literal-context/v3`)
+and automatic bounded corrective realization (`bounded-corrective-realization/v6`,
+up to 32 nominated owners, with `corrective_realization_limit` as a
+resource/diagnostic override rather than an activation switch).
 
 ### Execution attribution
 

@@ -1,0 +1,70 @@
+{
+  "schema": "nemovox-114-repair-boundary/v1",
+  "source": {
+    "commit": "d16e7840062988d3e165ffd8dd88707277bfe7a9",
+    "python_version": "3.13.15 (main, Sep  1 2026, 14:18:08) [Clang 22.1.3 ]",
+    "scope": "actual_exporter_execution_not_original_run",
+    "tree": "69eed60baadf7a0ac5b8492a97e738266badd91d"
+  },
+  "limits": {
+    "original": 2,
+    "synthetic": 78,
+    "natural": 0,
+    "calls": 80,
+    "context": 20971520,
+    "output": 655360,
+    "call_output": 8192,
+    "wall_s": 5400,
+    "session_s": 1800,
+    "timeout_s": 180,
+    "sessions": 3,
+    "visual_original": 0,
+    "visual_natural": 0
+  },
+  "gates": {
+    "exposed": {
+      "cases": 10,
+      "settled_invalid": 0,
+      "recovered_invalid_cases_min": 3,
+      "previous_good_preserved": 2,
+      "new_consequential": 0,
+      "no_unjustified_new_candidate": true
+    },
+    "fresh_writing": {
+      "cases": 2,
+      "valid_responses": 2,
+      "supported_relevant_alias": 1,
+      "unrelated_authority_violations": 0,
+      "new_consequential": 0
+    },
+    "fresh_pool": {
+      "owners": 8,
+      "adequate_min": 8,
+      "required_repairs": 4,
+      "protected_controls": 4,
+      "unjustified_generation": 0,
+      "introduced_consequential": 0,
+      "settled_invalid": 0
+    },
+    "structural": {
+      "unknown": 0,
+      "errors": 0,
+      "unverified_release": 0,
+      "unowned_changes": 0,
+      "unreconciled_delivery": 0,
+      "replay_calls": 0
+    },
+    "scope": "generation boundary and fresh canonical delivery only; original full and natural gates unfulfilled"
+  },
+  "prior_sha256": "ac8c6c1666fc28f11729c36a7f5eecbb361de720048fc1b6c862eb3504fb62a3",
+  "prior_plan_sha256": "06fc9b9b78cf73c499cecefa86afd8d3834c0e09e1a469d90152595c15889b09",
+  "controls_sha256": "af9a84e8fd22f22c4685a18b01885914f3cd14eafbab94bfa250f408b1b1ed5b",
+  "plan_sha256": "5706ad26d367eb652e4f6f0588768f416e5aed2f4a22b89ac7821ef5ee4758d0",
+  "key_commitment_sha256": "42ad7ba597c289d7bf25fa54a9d2792f90cd1d4ad11d463375763a92e3f4c94e",
+  "rubric_sha256": "f5a960da1526c864dd7a18881cca1bf00123985d0a424b4da8e073a54c65354f",
+  "exposed_generation_inputs": 10,
+  "fresh_writing_targets": 2,
+  "fresh_pool_owners": 8,
+  "natural_state": "UNAVAILABLE",
+  "state": "FROZEN_PRE_INFERENCE"
+}

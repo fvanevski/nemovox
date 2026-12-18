@@ -103,7 +103,7 @@ def test_real_native_wire_and_resume(tmp_path):
     assert ac.PROPOSAL_ACCESSIBILITY in model.systems[0]
     assert ac.COMPARISON_GROUNDING in model.systems[1]
     assert "Nominal peak constituent" in model.systems[1]
-    assert report["native_semantic_policy"].endswith("_v7")
+    assert report["native_semantic_policy"].endswith("_v8")
     for name in ("source_text", "source_start", "source_end", "speaker_id", "machine_translated_text"):
         assert selected[0][name] == rows[0][name]
     before = checkpoint.read_bytes()

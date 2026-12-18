@@ -1,0 +1,27 @@
+{
+  "label": "original",
+  "stratum": "original",
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "review_status": "completed",
+  "accounting_join": {
+    "text_native": 99,
+    "visual_native": 18,
+    "historical_visual_reused": 6,
+    "repeated_visual_references": 2
+  },
+  "target_rows": 238,
+  "api_calls": 99,
+  "actual_native_calls": 117,
+  "fixture_calls": 0,
+  "corrective": {
+    "policy": "bounded-corrective-realization/v2",
+    "owner_limit": 32,
+    "admitted_owners": 18,
+    "calls_this_invocation": 32
+  },
+  "srt_sha256": "410226774ef5bbcc032a851f842e3892fe11c4534b17ff4e64a3df67babc1623",
+  "ass_sha256": "ca5677e6945e6d3de00b513f831aa1e0167c2973494602c0af65d9841e6a05c0",
+  "selected_sha256": "eaab19844c0cde4ec589470094364dd188e7edb82a6713b30936293a186339d5",
+  "checkpoint_sha256": "4667794ebc05fa837995be041df0962d83a407e5b2af3314804dfb37f69b1e61",
+  "replay_sha256": "f0378846d8e59e138b44fd6db7433eaf15d082bd5678e23b2c28b119024b7b6a"
+}

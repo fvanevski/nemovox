@@ -1,0 +1,22 @@
+{
+  "label": "pools-control",
+  "stratum": "synthetic",
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "review_status": "completed",
+  "accounting_join": {
+    "text_native": 3,
+    "visual_native": 0,
+    "historical_visual_reused": 0,
+    "repeated_visual_references": 0
+  },
+  "target_rows": 17,
+  "api_calls": 8,
+  "actual_native_calls": 3,
+  "fixture_calls": 5,
+  "corrective": {},
+  "srt_sha256": "0f15a0888afb38b90ca3f3dc57f0411c30be288a101c1bc1db67c939ccbe3a6a",
+  "ass_sha256": "96840d85b6c483f0f2d03fa3f7371d17c9cb385d32c9b10ef21719ccbe3772f5",
+  "selected_sha256": "7c70a5352b7792ac86c4e7c638f48f2d5103133c2f13ab11ad32a78f36df476f",
+  "checkpoint_sha256": "f3be22374af046ac2c7073e010f88572af64e34e56c2c824f581ddf53110561f",
+  "replay_sha256": "4092df4e6d0dadcfe300a90dd9b0ee5fd4b2689928eb44370656cbf4e3daced9"
+}

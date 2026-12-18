@@ -1,0 +1,91 @@
+{
+  "schema": "nemovox-114-slice6-screened-manifest/v1",
+  "evidence_root": ".handoff/issue-114/evidence/slice-6/",
+  "source_commit": "34293c6b67da8be76adb8ffe9452bf2a6ef6fda4",
+  "privacy_check": "PASS",
+  "integrity_check": "PASS",
+  "required_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "exposed-pools-candidate.json",
+    "freeze.json",
+    "fresh-pools-candidate.json",
+    "fresh-pools-control.json",
+    "friction.yaml",
+    "offline.json",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "included_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "exposed-pools-candidate.json",
+    "freeze.json",
+    "fresh-pools-candidate.json",
+    "fresh-pools-control.json",
+    "friction.yaml",
+    "offline.json",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "missing_artifacts": [],
+  "payloads": [
+    {
+      "name": "admission.json",
+      "bytes": 3091,
+      "sha256": "49a900dd3fc1478568145d7330f3dd539c73f0c84970e9dc3a1e035528c49dd4"
+    },
+    {
+      "name": "campaign-intent.json",
+      "bytes": 579,
+      "sha256": "feee93318dfe758a30af44e87bea9cbbbacdb84be4775c1967e82511cca53c12"
+    },
+    {
+      "name": "exposed-pools-candidate.json",
+      "bytes": 991,
+      "sha256": "953fbbfbd410d0eaa8c0ce7ae3ad28ff1cd226956db60347138f3e4d3377e46d"
+    },
+    {
+      "name": "freeze.json",
+      "bytes": 2302,
+      "sha256": "8dd71ad5a108d605fcf2fd172ba502a7bf4f3aa758d9459dc6c15cd5bc7fed0e"
+    },
+    {
+      "name": "fresh-pools-candidate.json",
+      "bytes": 993,
+      "sha256": "4a3932eb5a0800e192c255cf9cd0ac0c56f281898ae7cb45eea781c5bfea157c"
+    },
+    {
+      "name": "fresh-pools-control.json",
+      "bytes": 825,
+      "sha256": "aae0efa6f69c9a0971484a5218da1e02cca0c4a1e68f62963faf34871c598098"
+    },
+    {
+      "name": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "name": "offline.json",
+      "bytes": 137,
+      "sha256": "aa00edd6bd9154f56a705ad8253272237eb139a382e4d106a1151325d982acab"
+    },
+    {
+      "name": "preservation.json",
+      "bytes": 2178,
+      "sha256": "57eed6880c982a8b6e743221dbd0f69a2d228410dc7de9e44e67b1f184604faa"
+    },
+    {
+      "name": "private-packet.json",
+      "bytes": 269,
+      "sha256": "90161652dcf621e9ea27a9de898ee7ee1a6d067fc70019153139d359f57356fa"
+    },
+    {
+      "name": "terminal.json",
+      "bytes": 985,
+      "sha256": "b19eff42847c06e694bdaad49f62cea406cb60fbfda663e6492aad282b36c4fd"
+    }
+  ]
+}

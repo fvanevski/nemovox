@@ -276,14 +276,14 @@ otherwise imply automatic mechanism rejection.
   unauthorized semantic remediation and return diagnostic evidence; that stop
   does not prohibit subsequent Central-directed research.
 - Mechanisms with a defensible functional purpose and reasonable potential
-  utility should be retained as configurable, opt-in capabilities once
-  engineering-qualified. Empirical evaluation determines appropriate
+  utility should be integrated through the ordinary application-managed
+  route once engineering-qualified and supported within a defensible applicability class. Empirical evaluation determines appropriate
   conditions of use, default activation and further refinement, rather than
   serving solely as a binary inclusion/exclusion gate. This operator-approved
   principle (2026-12-05, roadmap #57 and issue #60) governs prospectively.
   Separate engineering qualification (mandatory), functional plausibility,
   and default-operation qualification. Record implementation disposition
-  (default-qualified, opt-in operational, research-only/revise, or rejected/
+  (always-on qualified, guarded-auto qualified, research-only/revise, or rejected/
   deferred), scoped mechanism evidence (supported/promising/inconclusive/
   unsupported), and research direction (continue/defer/discontinue) separately.
   Lack of aggregate improvement in a tested configuration alone is not grounds
@@ -292,11 +292,13 @@ otherwise imply automatic mechanism rejection.
   the deployed control until representative semantic/cost qualification and
   separate activation authorization support change; do not revoke a selected
   target allocation solely because subsequent optional treatments fail.
-- Opt-in features require explicit activation, documented supported
-  applicability and dependencies, reversible configuration, bounded resources,
-  independently assessed semantic risks and ordinary operational/integrity
-  qualification. Do not imply empirical superiority or confer canonical source
-  or unqualified model decision authority by opt-in status. No invalid
+- Promoted mechanisms require documented applicability and dependencies,
+  reasonable stage-local automatic admission, bounded resources, independently
+  assessed semantic risks and ordinary operational/integrity qualification.
+  Do not imply empirical superiority or confer canonical source or unqualified
+  model decision authority merely from integration. Internal experimental
+  arm controls and justified troubleshooting overrides are not user activation
+  requirements. No invalid
   combinations, silent substitution, weakened invariants or bypassed gates.
   Retain effective settings and sufficient private current-run stage/decision
   receipts to make live-use failures reproducible for bounded future evaluation;
@@ -313,7 +315,7 @@ otherwise imply automatic mechanism rejection.
   or every historical artifact. Reject or defer unsound, unsafe, unjustified
   or engineering-unqualified mechanisms; no obligatory shipping PR for them.
 
-The post-Slice-8 #73 objective is [opt-in operational integration](docs/ISSUE_73_OPT_IN_INTEGRATION.md), not research-only closure. Retain qualified construction, reconciliation and smoothing as reversible explicit options. Preserve historical failed gates and protected ordinary invariants; the operator-authorized ordinary native material-narrative review policy supersedes prior strict selection behavior. Default-off optional mechanisms must introduce no additional requests or checkpoint changes relative to the revised ordinary path. Replace superseded production candidates clean-forward.
+The [#73 opt-in operational integration](docs/ISSUE_73_OPT_IN_INTEGRATION.md) is completed and deployed: qualified construction, reconciliation and smoothing are retained as reversible explicit options, historical failed gates and protected ordinary invariants remain preserved, and the ordinary native material-narrative review policy governs. Default-off optional mechanisms must introduce no additional requests or checkpoint changes relative to the ordinary path. Replace superseded production candidates clean-forward.
 
 ## Development Contract: Adaptive Mechanism Selection
 
@@ -322,24 +324,25 @@ Operator-approved prospective architectural principle, 2026-12-12
 Forward Development, Functional Requirements and Proportionate Admission,
 and Evidence-Driven Experimental Refinement.
 
-> Operator-selectable mechanisms are an appropriate intermediate delivery state for engineering-qualified capabilities whose conditions of utility are not yet sufficiently established for automatic operation. The preferred mature state is application-managed, context-sensitive activation of qualified mechanisms according to observed applicability, expected utility, resource constraints and protected invariants. Operators should primarily specify desired outcomes and tradeoffs, rather than orchestrate internal processing mechanisms.
+> Operator clarification, 2026-12-17 (supersedes older opt-in language): promoted mechanisms must be application-managed in ordinary operation, either always-on when generally useful or conditionally activated when stage-local observations indicate reasonable potential utility. An operator must not have to predict latent case applicability. Engineering-qualified mechanisms not yet ready for defensible automatic routing remain candidates for bounded integration/qualification, not a manually enabled operational delivery target. Internal experimental controls and justified diagnostic overrides remain permissible.
 
 - Distinguish engineering availability, observed applicability, expected
   marginal utility and admission under the effective resource/risk budget.
   Evaluate these at the relevant canonical pipeline boundary, when the
-  necessary evidence is available; eligibility alone does not establish
-  beneficial automatic use. Prefer shared deterministic predicates,
+  useful information is available. Eligibility alone is not proof of benefit,
+  but proof or certainty of benefit is not required for invocation. Admit a
+  reasonable prospect of marginal utility under bounded cost and risk. Prefer shared deterministic predicates,
   compatible receipt reuse and bounded stage-local decisions over another
   global reasoning controller or redundant inference.
-- Progress qualified mechanisms from explicit opt-in to guarded automatic
-  use only within supported applicability classes. Qualify the routing
+- Integrate qualified mechanisms as always-on infrastructure or guarded automatic
+  use within defensible applicability classes. Qualify the routing
   decision, dependencies, interaction, bypass/abstention, actual delivered
   output and incremental cost; preserve material semantic vetoes, native
   source/ownership/timing authority, resource/lifecycle, privacy/security,
   receipt/checkpoint identity and unknown-attempt no-replay. Do not silently
   enable a broader semantic prerequisite or weaken an invariant to activate
-  a mechanism. Retain justified opt-ins and deferrals where automatic use
-  remains unqualified; universal efficacy is not required.
+  a mechanism. Defer or revise unsound routing; do not use manual opt-in as a
+  substitute for application-managed admission. Universal efficacy is not required.
 - Ordinary CLI/Studio controls should express outcomes, meaningful
   preferences and resource tradeoffs. Keep advanced overrides only where
   justified by a current use; automatic, force-off or request-when-admissible
@@ -357,8 +360,28 @@ and Evidence-Driven Experimental Refinement.
 This is a prospective design and qualification requirement, not immediate
 authorization to alter deployed defaults, enable every optional mechanism,
 change existing budgets, or bypass existing merge/deployment/activation
-gates. The accepted #80 default-off settings and original empirical outcomes
-remain in force until separately qualified and authorized changes.
+gates. Deployed automatic routes (#86 guarded presentation/caption advisory,
+#93 adaptive semantic assistance, #97 measured physical authority) and
+remaining default-off advanced options (such as #80 M15 pressure conditioning
+and #73 narrative/smoothing) remain in force with their original empirical
+outcomes until separately qualified and authorized changes.
+
+## Development Contract: Task-scoped inference authority
+
+Operator clarification, 2026-12-17. A user's task instruction authorizes
+reasonable necessary in-scope inference and execution. Central defines
+prospective empirical controls, resource ceilings and stopping conditions
+as technical execution constraints, not separate permission gates. Do not
+require a separate numerical spend grant, authorization token, repeated
+approval after CI, or an operator handback merely to perform the already
+requested native qualification. Escalate only material changes to the
+governing objective, commitments, scope or risk/resource envelope, or a
+genuinely separate authority boundary. Preserve exact identity, actual
+resource admission, no unknown-attempt replay, frozen evaluation and
+cost accounting. A planning-only request remains planning; do not infer
+unrequested execution. Historical authorization receipts remain evidence,
+not current requirements. This supersedes conflicting earlier language
+in issue bodies, handoffs and research artifacts prospectively.
 
 ## Workspace Boundaries
 - This repository (normally `/workspace/nvidia-transcribe`, but isolated worktrees are supported) is the Nemovox development workspace. Recording recognition uses the local MOSS native-event worker, configured by role.
@@ -392,6 +415,6 @@ MOSS is the normal recording backend. Assess event coverage, including both reco
 
 The #67 operator-selected architecture retains Hy-MT3 FP8 for fr/ja/zh -> en, one batched PLaMo NVFP4 fallback only for objectively failed required generation, and one owned NInfer D7-VL native Messages route. The NInfer transition was engineering-qualified, deployed and operator-accepted at 054831f4610cd2080c4039530d3658fab74537a9 ([#67 final acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263)); #70 subsequently accepted the Studio/delivery update at a82103d8b38616b556eb6049073f96ccbf55c69c ([#70 final acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677)). #62 Basalt B0 is historical, not the current serving baseline. No independent multilingual superiority/noninferiority established; original structured D failure remains, corrected D research-only. Ordinary strict selection and chronological owner binding describe the accepted production implementation, not a permanent restriction on prospectively authorized selection-policy research. #68 and #69 closed as completed research with nonpromoted/deferred treatments; preserve operational cache/control/budget settings. Bind actual executable and configuration content, model-pack installation continuity (resolved path and filesystem identity), owned session, exact request/response and native log identity. Full checkpoint hashing is an explicit diagnostic, not ordinary Qwen4 or matched-campaign admission; do not claim cryptographically verified weight contents or loaded-model integrity from installation observations. Keep unresolved native intents blocking across backend change. Preserve source/MT authority and reject incompatible review checkpoints. No production data or external installations are retirement targets.
 
-[Roadmap #64](https://github.com/fvanevski/nemovox/issues/64#issuecomment-7593129469) and [#76 resource consolidation](https://github.com/fvanevski/nemovox/issues/76#issuecomment-7593056821) are completed and deployed. [#73 final acceptance](https://github.com/fvanevski/nemovox/issues/73#issuecomment-7573226888) records the deployed narrative mechanisms and residuals. [#78](https://github.com/fvanevski/nemovox/issues/78) is the distinct practical source-grounded comparison objective; preserve the accepted baseline and qualify the opt-in candidate before activation. Earlier frozen protocols, test contracts and handoffs are evidence of their original experiments, not authorization to repeat them or reinstate superseded objectives. Refresh exact live source and issue authority before consequential work.
+Completed and deployed milestones on accepted `main` (`40b305b51c8b5fbac7102e677ebcb83995ee3bd1`): [roadmap #64](https://github.com/fvanevski/nemovox/issues/64#issuecomment-7593129469), [#73 narrative opt-ins](https://github.com/fvanevski/nemovox/issues/73#issuecomment-7573226888), [#76 resource consolidation](https://github.com/fvanevski/nemovox/issues/76#issuecomment-7593056821), [#78 practical opt-in](https://github.com/fvanevski/nemovox/issues/78#issuecomment-7599785244), [#80](https://github.com/fvanevski/nemovox/issues/80#issuecomment-7661529285), [#86 adaptive presentation/port-18082 migration](https://github.com/fvanevski/nemovox/issues/86#issuecomment-7665039781), [#88 verified-error recovery](https://github.com/fvanevski/nemovox/issues/88#issuecomment-7677197161), [roadmap #90](https://github.com/fvanevski/nemovox/issues/90#issuecomment-7718566899) ([#92](https://github.com/fvanevski/nemovox/issues/92#issuecomment-7706800870), [#93](https://github.com/fvanevski/nemovox/issues/93#issuecomment-7718552448)), and [roadmap #96](https://github.com/fvanevski/nemovox/issues/96#issuecomment-7779872340) ([#97 measured physical authority](https://github.com/fvanevski/nemovox/issues/97#issuecomment-7755705300), [#99 job-bound execution provenance](https://github.com/fvanevski/nemovox/issues/99#issuecomment-7779744713)). Completed nonpromoted/deferred research tracks (#91, #98, #101, #104–#109, #113) are preserved as immutable historical records. Active roadmap [#112](https://github.com/fvanevski/nemovox/issues/112) / implementation [#114](https://github.com/fvanevski/nemovox/issues/114) targets receipt-bound literal carryover and bounded corrective realization on the canonical audio-first route. Earlier frozen protocols, test contracts and handoffs are evidence of their original experiments, not authorization to repeat them or reinstate superseded objectives. Refresh exact live source and issue authority before consequential work.
 
 Keep accepted main and deployed configuration untouched through candidate qualification. Merge, deployment, fresh-process acceptance and issue closure are separate gates. At authorized activation reconcile only verified application-owned settings and paths. Do not remove external shared models, environments, unrelated services, original media, user outputs or history.

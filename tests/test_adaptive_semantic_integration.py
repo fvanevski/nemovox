@@ -52,14 +52,17 @@ def test_actual_direct_source_exposure_and_resume(tmp_path):
         replay_comparisons({"utterances":out,"source_language":"zh","translation_review":bad},json.loads(before))
 
 
-def test_no_op_retains_ordinary_checkpoint_identity(tmp_path):
+def test_unaffected_adaptive_context_control_retains_ordinary_checkpoint_identity(tmp_path):
     rows=[row(0,"Bonjour.","Hello.")]
     path=tmp_path/"review.json"
     ordinary=Model(lambda t,p:{"corrected_text":"Good morning."})
-    out,rep=run(rows,ordinary,checkpoint_path=path)
+    # Isolate unchanged contextual admission from the intentionally changed
+    # v4 comparison policy. The explicit zero is a matched diagnostic control.
+    control=config(semantic_processing=SemanticProcessingConfig(corrective_realization_limit=0))
+    out,rep=run(rows,ordinary,cfg=control,checkpoint_path=path)
     before=path.read_bytes()
     auto_model=Model(lambda t,p:{"corrected_text":"Unexpected."})
-    actual,auto_report=run(rows,auto_model,checkpoint_path=path,adaptive_semantics=True)
+    actual,auto_report=run(rows,auto_model,cfg=control,checkpoint_path=path,adaptive_semantics=True)
     assert actual==out and not auto_model.calls
     assert auto_report["adaptive_semantics"]["batches"]=={}
     assert path.read_bytes()==before

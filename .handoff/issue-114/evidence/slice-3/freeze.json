@@ -1,0 +1,90 @@
+{
+  "schema": "nemovox-114-integrated-qualification/v1",
+  "source": {
+    "commit": "6050d0296d37dee899debea12b1e82af04a2f812",
+    "python_version": "3.13.15 (main, Sep  1 2026, 14:18:08) [Clang 22.1.3 ]",
+    "scope": "actual_exporter_execution_not_original_run",
+    "tree": "428fb05beef35214d32bf8ddc97f31412c51a0da"
+  },
+  "plan_sha256": "5bca1810c985e1e6e971693959f837bcf122a704a8d391aee619ee1c3c0e539b",
+  "audit_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+  "audit_manifest_sha256": "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da",
+  "controls_sha256": "d5e35101de56015a190d15245943df82158b14520efebc12f47082ba6b2358bf",
+  "keys_sha256": "371ea5967b780e5de7c70c4fb7515c6e74d7b58e36096c86a14e9a428314196e",
+  "key_commitment_sha256": "7f1dab098c8833f6b182fe63da4de41575e3ad688c9fcc6c3f3975b8c8cd349d",
+  "natural_state": "UNAVAILABLE",
+  "inventory_sha256": "2a9964c4d873edba6fb5350e890b91b4ba95995dc40e15ff655d832d296acfc4",
+  "gates": {
+    "original": {
+      "all_findings": 19,
+      "priority_supported_repairs": 4,
+      "protected": 5,
+      "new_consequential": 0,
+      "unresolved": [
+        "F14",
+        "F18",
+        "F19"
+      ],
+      "other_material": "improve_or_explicit_residual"
+    },
+    "pools": {
+      "owners": 16,
+      "adequate_min": 15,
+      "net_repairs_min": 3,
+      "new_consequential": 0,
+      "both_defective_pair_repairs": 2,
+      "earlier_retained": 1,
+      "legitimate_supersession": 1,
+      "exactly_one_pair_correct": 2,
+      "adequate_pair_protected": 2,
+      "no_op_violations": 0
+    },
+    "contexts": {
+      "targets": 8,
+      "adequate_min": 7,
+      "new_consequential": 0,
+      "source_pair_correct": 2,
+      "relevant_prior_or_same_batch_benefit_min": 1,
+      "wrong_context_authority_violations": 0
+    },
+    "natural": {
+      "families": 2,
+      "owners_per_family": 12,
+      "adequate_total_min": 22,
+      "adequate_family_min": 10,
+      "net_repairs_min": 3,
+      "net_repairs_family_min": 1,
+      "new_consequential": 0
+    },
+    "structural": {
+      "unknown": 0,
+      "integrity_failures": 0,
+      "unverified_release": 0,
+      "unowned_changes": 0,
+      "unreconciled_delivery": 0,
+      "replay_calls": 0
+    }
+  },
+  "limits": {
+    "original": 140,
+    "synthetic": 90,
+    "natural": 70,
+    "calls": 300,
+    "context": 78643200,
+    "output": 2457600,
+    "call_output": 8192,
+    "wall_s": 10800,
+    "session_s": 2400,
+    "timeout_s": 180,
+    "sessions": 15,
+    "visual_original": 32,
+    "visual_natural": 16
+  },
+  "original_occurrences": 238,
+  "original_findings": 19,
+  "synthetic_pool_owners": 16,
+  "context_targets": 8,
+  "natural_owner_counts": [],
+  "natural_media_commitments": [],
+  "state": "FROZEN_PRE_INFERENCE"
+}

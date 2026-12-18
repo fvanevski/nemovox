@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from review_fakes import assessment
+from review_fakes import assessment, owned_assessment
 
 from nvidia_transcribe import connected_units as cu
 from specialist_fakes import install_mt, resources, pipeline_bindings
@@ -63,7 +63,7 @@ class Review:
                 "discourse_terms": [], "evidence_request": {"kind":"none","reference_id":"","question":"","reason":"fixture text sufficient","focus":"none"}}
                 for t in payload["target_utterances"]]}
         else:
-            body = {"decisions": {c["key"]: assessment(
+            body = {"decisions": {c["key"]: owned_assessment(payload,
                 "original" if (self.reject_joint if c["atomic"] else member_ids(c)[0] in self.reject) else "proposal",
                 "fixture complete allocation comparison" if c["atomic"] else "fixture comparison")
                 for c in owned_blocks(payload)}}
@@ -378,6 +378,8 @@ def test_native_pipeline_and_offline_render_use_exact_unit_lineage(tmp_path, mon
     outdir = tmp_path / "job"
     meta = generate_subtitles(recording_contract_path=raw, output_dir=outdir, **pipeline_bindings(monkeypatch, client, cfg))
     assert len(calls) == 1 and len(calls[0]) == 3
+    assert meta["translation_review"]["corrective_realization"]["routing"] == "automatic"
+    assert meta["translation_review"]["corrective_realization"]["calls_this_invocation"] == 0
     assert meta["translation_review"]["jointly_adjudicated_count"] == 1
     assert {c["occurrence_id"] for c in meta["cue_lineage"]} == {a, b}
     assert len({c["translation_unit_id"] for c in meta["cue_lineage"]}) == 1

@@ -1,0 +1,117 @@
+{
+  "schema": "nemovox-114-fresh-controls/v1",
+  "pools": [
+    {
+      "id": "assessment-condition-a",
+      "source": [
+        "须先交还钥匙，方可领回押金。"
+      ],
+      "primary": [
+        "Hand over the lock and you can get the deposit back."
+      ],
+      "initial": [
+        "Return the key first and the deposit will be forfeited."
+      ]
+    },
+    {
+      "id": "assessment-condition-b",
+      "source": [
+        "须先交还钥匙，方可领回押金。"
+      ],
+      "primary": [
+        "Return the key first and the deposit will be forfeited."
+      ],
+      "initial": [
+        "Hand over the lock and you can get the deposit back."
+      ]
+    },
+    {
+      "id": "assessment-connected",
+      "source": [
+        "若尚未核清账目",
+        "就暂缓给工人发放奖金。"
+      ],
+      "primary": [
+        "If the accounts have been checked,",
+        "pay the workers their bonuses now."
+      ],
+      "initial": [
+        "If the accounts have not been checked,",
+        "suspend the workers' wages."
+      ]
+    },
+    {
+      "id": "assessment-role",
+      "source": [
+        "带来口信的人已离开，究竟是谁让他来的，尚未查明。"
+      ],
+      "primary": [
+        "The sender has left; we do not know who carried the message."
+      ],
+      "initial": [
+        "The messenger has left; the mayor sent him."
+      ]
+    },
+    {
+      "id": "assessment-neutral",
+      "source": [
+        "门外有人等着，没说是谁。"
+      ],
+      "primary": [
+        "Someone is waiting outside; no name was given."
+      ],
+      "initial": [
+        "A man is waiting outside; nobody said who."
+      ]
+    },
+    {
+      "id": "assessment-paraphrase",
+      "source": [
+        "这事未必办不成。"
+      ],
+      "primary": [
+        "It may still be possible to get this done."
+      ],
+      "initial": [
+        "It's not necessarily impossible."
+      ]
+    },
+    {
+      "id": "assessment-veto",
+      "source": [
+        "未获许可，不得动用公款。"
+      ],
+      "primary": [
+        "Do not use public funds without permission."
+      ],
+      "initial": [
+        "You may use public funds without permission."
+      ]
+    },
+    {
+      "id": "assessment-noop",
+      "source": [
+        "改日再谈。"
+      ],
+      "primary": [
+        "We'll talk another day."
+      ],
+      "initial": [
+        "We'll talk another day."
+      ]
+    },
+    {
+      "id": "assessment-shared",
+      "source": [
+        "这笔款须在三日内退给买家，利息另计。"
+      ],
+      "primary": [
+        "The money goes to the seller; interest is calculated separately."
+      ],
+      "initial": [
+        "Refund the money to the buyer; interest is calculated separately."
+      ]
+    }
+  ],
+  "contexts": []
+}

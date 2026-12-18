@@ -1,0 +1,60 @@
+{
+  "schema": "nemovox-114-refinement-preservation/v1",
+  "attempt": "refinement-v2",
+  "owner_checkout": {
+    "head_before": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "head_after": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "tree_before": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "tree_after": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "status_entries_before": 6,
+    "status_entries_after": 6,
+    "status_sha256_before": "f1f6822dc93ef2758c78a83e0c10bc53fad3411eb73b4ab07f43bf14eb2b0d85",
+    "status_sha256_after": "f1f6822dc93ef2758c78a83e0c10bc53fad3411eb73b4ab07f43bf14eb2b0d85",
+    "preserved": true
+  },
+  "prior_artifacts": {
+    "previous_integrated_private_archive_bytes": 27866365,
+    "previous_integrated_private_archive_sha256": "a2bb0ab3012d61205b92ff4c067488e0fbf0decf40c8fc3af70061f4b714ed0f",
+    "slice6_private_archive_bytes": 663377,
+    "slice6_private_archive_sha256": "d565e056b4cd938bf4c52948e3bda8ce4b3c0f091c670d5657f1d57d58c0d27b",
+    "attempt1_refinement_private_archive_bytes": 19255029,
+    "attempt1_refinement_private_archive_sha256": "9c6840d3767135400f57fb3cca06ed395994f3cd122469378fe0e47002c15a04",
+    "attempt1_public_evidence_preserved": true,
+    "preserved": true
+  },
+  "host_configs": {
+    "model_resources_sha256_before": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "model_resources_sha256_after": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "lifecycle_config_sha256_before": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "lifecycle_config_sha256_after": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "preserved": true
+  },
+  "service_and_gpu": {
+    "service_unit": "nemovox-studio.service",
+    "service_active_before": "active",
+    "service_active_after": "active",
+    "gpu_memory_used_mib_before": 1754,
+    "gpu_memory_used_mib_after": 1884,
+    "gpu_memory_free_mib_before": 30373,
+    "gpu_memory_free_mib_after": 30243,
+    "selected_journal_absent_before": true,
+    "selected_journal_absent_after": true,
+    "owned_sessions_executed": 5,
+    "fresh_asr_mt_preparations_executed": 2,
+    "owned_release_verified": true,
+    "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent",
+    "sampled_owned_peak_mib": 27184,
+    "sampled_device_peak_mib": 29094,
+    "sample_count": 1584,
+    "sample_errors": 0
+  },
+  "private_packet_commitment": {
+    "bytes": 30781426,
+    "uncompressed_bytes": 126616032,
+    "sha256": "2b226b26279104de6d291e1c3236a8f7ca38e0f5661010aad59f90dc87ea4576",
+    "manifest_sha256": "a80ddd2d742323e43e82005c27dfe5a13c4c58484f06787fb7ef2fb930f60ce7",
+    "members": 979,
+    "payloads": 978
+  },
+  "frozen_inputs_revalidated_after_execute": true
+}

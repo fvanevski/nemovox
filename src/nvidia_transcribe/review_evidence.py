@@ -6,6 +6,7 @@ frame timestamps, hidden model substitutions or unowned lifecycle operations.
 from __future__ import annotations
 
 import hashlib
+from copy import deepcopy
 import json
 import math
 import re
@@ -186,6 +187,8 @@ class ReviewEvidenceProvider:
             if self.presentation is not None:
                 self.identity["presentation_context_sha256"]=digest(self.presentation)
         self.cache = {}
+        self._retained_context = {}
+        self._retained_context_sealed = False
         self.telemetry = {"visual_attempts":0,"acoustic_attempts":0,"in_memory_reuses":0,
                           "visual_elapsed_s":0.0,"acoustic_elapsed_s":0.0,
                           "caption_attempts":0,"caption_cache_reuses":0}
@@ -304,6 +307,15 @@ class ReviewEvidenceProvider:
                              or (receipt.get("request") or {}).get("kind") == "visual")):
                     self.validate_retained_visual(receipt)
 
+    def retained_literal_receipts(self):
+        """Seal exact pre-review, stream-validated visual receipts as context.
+
+        Restoring a checkpoint's current acquisitions later cannot alter the
+        initial evidence inventory. These receipts never expand caption scope.
+        """
+        self._retained_context_sealed = True
+        return [deepcopy(self._retained_context[key]) for key in sorted(self._retained_context)]
+
     def restore(self, receipt):
         """Restore an exact successful acquisition for another matching request."""
         if receipt.get("status")!="observed" or receipt.get("provider")!=self.identity:
@@ -320,6 +332,9 @@ class ReviewEvidenceProvider:
         if key in self.cache and self.cache[key]!=result:
             raise ValueError("Conflicting retained evidence for exact request")
         self.cache[key]=result
+        if (receipt.get("kind")=="visual" and not getattr(self,"_retained_context_sealed",True)
+                and receipt.get("visible_text")):
+            self._retained_context[digest(receipt)]=deepcopy(receipt)
 
     def _visual(self, s, e, question, reference_id, focus):
         if self.visual_resource is None:

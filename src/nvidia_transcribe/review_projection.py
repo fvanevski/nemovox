@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context, review_literal_context, corrective_realization
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
@@ -22,7 +22,7 @@ def replay_comparisons(contract, checkpoint):
         raise ValueError("Invalid contract occurrence identity")
     report = contract.get("translation_review") or {}
     reconciliation=report.get("physical_reconciliation")
-    if report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7":
+    if report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8"):
         from nvidia_transcribe.physical_authority import validate_final_record, WITHDRAWN
         physical_rows=[r for r in rows if (r.get("translation_comparative_review") or {}).get("selection_authority")=="measured_physical"
                        and r.get("translation_review_status") in ("corrected",WITHDRAWN)]
@@ -69,8 +69,10 @@ def replay_comparisons(contract, checkpoint):
     records = checkpoint["records"]
     if not isinstance(records, dict):
         raise ValueError("Invalid review progress records")
+    effective_records=corrective_realization.replay_records(rows,report,records)
     bound = defaultdict(list)
     checked_automatic = set()
+    checked_literals = set()
     for batch_key, wrapped in records.items():
         record = wrapped["record"]
         if digest(record) != wrapped["sha256"] or record["base_sha256"] != batch_key:
@@ -91,6 +93,29 @@ def replay_comparisons(contract, checkpoint):
                         and item.get("supplement_request_sha256") == actual.get("translation_review_supplement_request_sha256")):
                     gap_bound.add(uid)
             if final_proposal:
+                literal=record["snapshot"].get("literal_context")
+                bound_literal=actual.get("translation_review_literal_context_sha256")
+                if literal is not None or bound_literal is not None:
+                    if literal is None or bound_literal!=digest(literal):
+                        raise ValueError("Final visible literal context binding mismatch")
+                    if batch_key not in checked_literals:
+                        from nvidia_transcribe.translation_review import _entry
+                        source_rows=[_entry(r,i) for i,r in enumerate(rows)]
+                        target_ids=literal["target_ids"]
+                        source_order={r["utterance_id"]:i for i,r in enumerate(source_rows)}
+                        first=min(source_order[mid] for mid in target_ids)
+                        seeds=report.get("retained_literal_receipts",[])
+                        if not isinstance(seeds,list) or digest(seeds)!=literal.get("seed_sha256"):
+                            raise ValueError("Retained literal inventory binding mismatch")
+                        prior=[r["translation_review_evidence"] for r in rows[:first]
+                               if "translation_review_evidence" in r]
+                        for mid, entry in record["entries"].items():
+                            if "supplementary_observation" in entry and (
+                                by_id[mid].get("translation_review_evidence")!=entry["supplementary_observation"]):
+                                raise ValueError("Final supplementary literal evidence lacks matching checkpoint receipt")
+                        review_literal_context.validate_batch(record,prior,source_rows,
+                            [source_rows[source_order[mid]] for mid in target_ids],retained=seeds)
+                        checked_literals.add(batch_key)
                 if batch_key not in checked_automatic:
                     from nvidia_transcribe.adaptive_semantics import validate_record as validate_adaptive
                     validate_adaptive(rows,contract,report,record,batch_key)
@@ -104,7 +129,8 @@ def replay_comparisons(contract, checkpoint):
                     expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in supplemental["target_utterances"] if r["utterance_id"] in budgets}
                     if supplemental.get("physical_display_budget")!=(expected or None):
                         raise ValueError("Final supplementary physical budget mismatch")
-            ref = item.get("comparison_request_sha256")
+            effective=effective_records.get(batch_key,record["entries"])[uid]
+            ref = effective.get("comparison_request_sha256")
             if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
                 bound[uid].append((batch_key, record, ref))
     if gap_bound != set(gap_receipts):
@@ -135,21 +161,24 @@ def replay_comparisons(contract, checkpoint):
             checked_practical.add(batch_key)
         request = record["requests"].get(ref)
         if (not isinstance(request, dict)
-                or request["stage"] not in ("comparison", "comparison_recovery")
+                or request["stage"] not in ("comparison", "comparison_recovery", "corrective_assessment")
                 or request.get("transport_error")):
             raise ValueError("Invalid referenced comparison request")
+        if request["stage"]=="corrective_assessment" and batch_key not in effective_records:
+            raise ValueError("Unbound final corrective assessment")
         payload = json.loads(request["messages"][-1]["content"])
         if ("practical_context" in payload) != (semantic.get("comparison_context")=="practical" or auto_context):
             raise ValueError("Unexpected or missing practical context exposure")
         if (preferred_schema(request["schema"]) != semantic.get("staged_selection",False)
                 or (report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v6",
-                        "mt_postedit_native_material_narrative_review_v7")
+                        "mt_postedit_native_material_narrative_review_v7",
+                        "mt_postedit_native_material_narrative_review_v8")
                     and not semantic.get("staged_selection",False)
                     and not explicit_findings_schema(request["schema"]))):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
         validate_physical_binding(payload,report.get("physical_context_sha256"),schema=request["schema"],
-            require_typed=report.get("native_semantic_policy")=="mt_postedit_native_material_narrative_review_v7")
+            require_typed=report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8"))
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
         if payload.get("pressure_equivalence_targets") != (expected_pressure or None if trial else None):
             raise ValueError("Comparison pressure qualification binding mismatch")
@@ -182,7 +211,7 @@ def replay_comparisons(contract, checkpoint):
                 raise ValueError("Comparison speaker/timing binding mismatch")
             if mid not in members:
                 continue
-            item = record["entries"].get(mid)
+            item = effective_records.get(batch_key,record["entries"]).get(mid)
             if not isinstance(item, dict) or stored["proposed_translation"] != item.get("corrected_text"):
                 raise ValueError("Comparison proposal binding mismatch")
             original = actual["machine_translated_text"]
@@ -252,6 +281,9 @@ def replay_comparisons(contract, checkpoint):
                 "selection_authority":decision["selection_authority"],
                 "physical_assessment":decision["physical_assessment"]}
                if "allocation_adequacy" in decision else {}),
+            **({k:decision[k] for k in ("assessment_pair","meaning_dispositions") if k in decision}),
+            **({"corrective_realization":corrective_receipt} if (corrective_receipt:=
+                effective_records.get(batch_key,record["entries"])[members[0]].get("corrective_realization")) else {}),
             **({"preference":{k:v for k,v in decision.items() if k not in ("utterance_id","findings","reason")}}
                if decision.get("selection_policy")=="preferred" else {}),
             **({"context_exposure":payload["practical_context"],

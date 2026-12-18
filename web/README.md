@@ -25,20 +25,20 @@ export NEMOVOX_LIFECYCLE_CONFIG="$PWD/configs/model-lifecycle.local.json"
 PYTHONPATH="$PWD/src" .venv-studio/bin/python -m uvicorn nvidia_transcribe.studio_api:app --host 127.0.0.1 --port 8765
 ```
 
-Use an existing deployed service rather than a competing server. One Uvicorn worker, local only. Use 127.0.0.1 or localhost in the browser URL. Native API clients must send X-Nemovox-Request: 1 on POSTs; browser requests use the shared API client. Uploads require Content-Length, with a 4 GiB file cap and at most 1 MiB additional multipart envelope. Foreign origins and arbitrary Host headers are rejected. This is not authentication and does not authorize LAN/public exposure. The #76 candidate rejects retired generic translation and source refinement request selectors. Retained jobs and admitted offline rerender remain available. Host controls and all CLI flags are not per-job UI options. See [Studio architecture](../docs/gui/ARCHITECTURE.md), [outputs](../docs/gui/STUDIO_OUTPUTS.md) and [#70 deployed Studio acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677).
+Use an existing deployed service rather than a competing server. One Uvicorn worker, local only. Use 127.0.0.1 or localhost in the browser URL. Native API clients must send X-Nemovox-Request: 1 on POSTs; browser requests use the shared API client. Uploads require Content-Length, with a 4 GiB file cap and at most 1 MiB additional multipart envelope. Foreign origins and arbitrary Host headers are rejected. This is not authentication and does not authorize LAN/public exposure. Studio rejects retired generic translation and source refinement request selectors (#76). Retained jobs and admitted offline rerender remain available. Host controls and all CLI flags are not per-job UI options. See [Studio architecture](../docs/gui/ARCHITECTURE.md), [outputs](../docs/gui/STUDIO_OUTPUTS.md) and [#70 deployed Studio acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677).
 
 ### Inspect retained review and render another copy
 
 Open a completed job and select **Inspect review and offline delivery**. Current compatible native checkpoints provide receipt-bound pages of complete comparison allocations. Missing or incompatible evidence is explicit. Choose presentation settings and queue an offline rerender to create a separate job without model inference or modifying the parent. Generated subtitle inventory is read-only; automatic deletion is disabled.
 
-The #78 practical context candidate is available through the existing semantic-processing JSON input: `{"version":1,"staged_selection":true,"comparison_context":"practical"}`. The API validates active specialist native review and dependencies; ordinary defaults are unchanged. See [semantic controls](../docs/model-resources/SEMANTIC_CONTROLS.md#78-practical-source-grounded-comparison-opt-in-candidate).
+The deployed #78 practical context opt-in is available through the existing semantic-processing JSON input: `{"version":1,"staged_selection":true,"comparison_context":"practical"}`. The API validates active specialist native review and dependencies; ordinary defaults are unchanged. See [semantic controls](../docs/model-resources/SEMANTIC_CONTROLS.md#78-practical-source-grounded-comparison-opt-in-candidate).
 
 ### Automatic guarded subtitle dwell
 
-The #86 candidate evaluates schedule-aware dwell automatically in
-`generate-subtitles`, including offline rerender. Both SRT and ASS must be
-requested. Advanced overrides `--no-schedule-aware-dwell` (off) and
-`--schedule-aware-dwell` (request when admissible) never bypass the guards.
+`generate-subtitles` (including offline rerender) evaluates schedule-aware
+dwell automatically (#86). Both SRT and ASS must be requested. Advanced
+overrides `--no-schedule-aware-dwell` (off) and `--schedule-aware-dwell`
+(request when admissible) never bypass the guards.
 Studio and its API use the same policy: omitted/null is automatic, false is
 off, true is request when admissible. The compositor may redistribute
 centiseconds within an isolated coarse-text partition only when both ordinary
@@ -65,12 +65,11 @@ acquisition. New rerenders default to the current automatic policy rather
 than copying historical mechanism switches. The retained English is unchanged. This is a constrained line-break
 preference, not a player-specific pixel measurement or general parser.
 
-### Optional caption-gap diagnostics and primary display budgets (#80)
+### Optional caption-gap diagnostics and primary display budgets (#80 / #86)
 
 Both use the existing CLI `--semantic-config` JSON or Studio advanced
-semantic-processing controls. In the #86 candidate, caption advisory is
-automatic (omitted/null), while pressure conditioning is still explicit
-default-off.
+semantic-processing controls. Caption advisory is automatic (omitted/null,
+deployed in #86), while pressure conditioning remains explicit default-off.
 
 - Caption advisory reports at most 16 qualifying uncovered
   caption frame seeks from already acquired, row-bound visual observations.
@@ -121,3 +120,5 @@ changed-context offline rerender preserves selected English but is not a
 new physical qualification. See [the integration ledger](../docs/ISSUE_97_INTEGRATION.md).
 
 Terminal jobs expose a read-only, privacy-screened execution attribution projection at `GET /api/jobs/{job_id}/provenance`. See [job-bound execution provenance](../docs/gui/EXECUTION_PROVENANCE.md).
+
+Automatic corrective realization & literal carryover (#114 candidate): ordinary native bilingual English review uses the shared application-managed route with receipt-bound visible literal context (`native-visible-literal-context/v3`) and invokes `bounded-corrective-realization/v6` only at worthwhile observed opportunities, with a bounded allowance of 32 complete owners per job. No operator activation is required. The advanced `corrective_realization_limit` setting is a resource/diagnostic cap (0 disables that intervention for comparison), not a normal feature switch. No additional source acquisition is enabled. Review inspection exposes `assessment_pair`, `meaning_dispositions`, and `corrective_realization` receipts alongside ordinary findings. See [semantic controls](../docs/model-resources/SEMANTIC_CONTROLS.md) for applicability, budgets, provenance and qualification limitations.

@@ -1,0 +1,40 @@
+{
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "natural_state": "ADMITTED",
+  "error_type": null,
+  "input_preserved": true,
+  "completed": [
+    "original",
+    "natural-1-control",
+    "natural-1-candidate",
+    "natural-2-candidate",
+    "natural-2-control"
+  ],
+  "uncompleted": [],
+  "accounting": {
+    "reserved": {
+      "original": 86,
+      "synthetic": 0,
+      "natural": 127
+    },
+    "calls": 213,
+    "context_reserved": 55836672,
+    "output_reserved": 1519616,
+    "known_prompt_tokens": 4012616,
+    "known_output_tokens": 459289,
+    "native_wall_s": 964.8284588175011,
+    "settled": 213,
+    "verified_native_errors": 0,
+    "unknown": 0,
+    "visual": {
+      "original": 7,
+      "natural": 15
+    },
+    "wire_bytes": 23942681,
+    "sessions": 5,
+    "stopped": false,
+    "elapsed_s": 2096.854818543012
+  },
+  "plan_sha256": "ee52d79f6857eee66def67360dc26839e7dfc335f846dd920e91abf860c0ac79",
+  "semantic_disposition": "CENTRAL_ASSESSMENT_REQUIRED"
+}

@@ -105,6 +105,9 @@ class SemanticProcessingConfig:
     continuity_smoothing: bool = False
     advisory_gap_nomination: bool | None = None  # automatic report-only admission
     primary_pressure_conditioning: bool = False
+    # None delegates opportunity admission to the ordinary automatic route.
+    # Explicit caps (including zero) are advanced diagnostic/resource controls.
+    corrective_realization_limit: int | None = None
 
     def __post_init__(self):
         _require(type(self.version) is int and self.version == SCHEMA_VERSION,
@@ -134,6 +137,13 @@ class SemanticProcessingConfig:
             _require(value is None or isinstance(value, StageInference),
                      f"{name} requires validated stage controls")
         _require(type(self.primary_pressure_conditioning) is bool, "primary_pressure_conditioning must be boolean")
+        if self.corrective_realization_limit is not None:
+            _integer(self.corrective_realization_limit, 0, 32, "corrective_realization_limit")
+        if self.corrective_realization_limit:
+            _require(not self.staged_selection and not self.continuity_smoothing
+                     and self.uncertainty_policy == "advisory"
+                     and self.context_mode != "english",
+                     "Corrective realization requires ordinary native source-grounded selection")
         _require(self.advisory_gap_nomination is None or type(self.advisory_gap_nomination) is bool,
                  "advisory_gap_nomination must be boolean or null")
         if self.primary_pressure_conditioning:
@@ -202,14 +212,18 @@ class SemanticProcessingConfig:
             del data["advisory_gap_nomination"]
         if not self.primary_pressure_conditioning:
             del data["primary_pressure_conditioning"]
+        if self.corrective_realization_limit is None:
+            del data["corrective_realization_limit"]
         return data
 
     @property
     def active(self):
         # Report-only automatic/default or explicit opt-out does not activate
         # review or require native source ownership on bypass routes.
-        return (replace(self, advisory_gap_nomination=None) if self.advisory_gap_nomination is False
-                else self) != SemanticProcessingConfig()
+        policy = replace(self, advisory_gap_nomination=None) if self.advisory_gap_nomination is False else self
+        if policy.corrective_realization_limit == 0:
+            policy = replace(policy, corrective_realization_limit=None)
+        return policy != SemanticProcessingConfig()
 
     def validate_route(self, *, translator, review_profile, wire_protocol=None,
                        context_mode=None, native=None, same_language=False):
@@ -222,6 +236,8 @@ class SemanticProcessingConfig:
         if native is not None:
             _require(native, "Semantic controls require native source occurrence ownership")
         mode = self.context_mode or context_mode
+        if self.corrective_realization_limit:
+            _require(mode != "english", "Corrective realization requires bilingual source context")
         if (self.interpretation == "source" or self.proposal_source_projection == "source_only"
                 or self.narrative_context != "off" or self.comparison_context in ("source", "practical")):
             _require(mode != "english", "Source-only processing requires bilingual recording context")

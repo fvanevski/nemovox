@@ -260,14 +260,23 @@ class _DeferredTextClient:
         finally:
             self._completion_lock.release()
 
-    def _complete_with_recovery(self, **kwargs):
+    def complete_without_recovery(self, **kwargs):
+        """Use the same owned/journaled client, without native error redispatch."""
+        if not self._completion_lock.acquire(blocking=False):
+            raise ResourceLifecycleError("ninfer_concurrent_native_request")
+        try:
+            return self._complete_with_recovery(allow_verified_error_recovery=False, **kwargs)
+        finally:
+            self._completion_lock.release()
+
+    def _complete_with_recovery(self, *, allow_verified_error_recovery=True, **kwargs):
         from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
         try:
             return self._complete_once(**kwargs)
         except VerifiedNativeError as exc:
             observed = {"receipt": exc.receipt, "recovery": "not_attempted"}
             self.verified_errors.append(observed)
-            if not self.recover_verified_errors or not exc.recovery_eligible:
+            if not allow_verified_error_recovery or not self.recover_verified_errors or not exc.recovery_eligible:
                 raise
             try:
                 reserved = self.attempt_journal.reserve_error_recovery(exc.receipt)

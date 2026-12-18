@@ -1,0 +1,84 @@
+{
+  "schema": "nemovox-114-slice6-admission/v1",
+  "prior_attempt_exclusion": {
+    "classification": "NO_PRIOR_ATTEMPT_ESTABLISHED",
+    "checked_surfaces": [
+      "workspace_scratch_roots",
+      "git_worktrees",
+      "tmp_directories",
+      "active_processes",
+      "selected_native_journal",
+      "remote_issue_114_tree"
+    ]
+  },
+  "source": {
+    "staged_sha": "34293c6b67da8be76adb8ffe9452bf2a6ef6fda4",
+    "staged_tree": "c7d31a3c1b271cedc289918f72d9bd074566623a",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "exact_head_ci_run": "50221295335",
+    "exact_head_ci_result": "PASS",
+    "blob_shas": {
+      ".handoff/issue-114/slice-6.md": "fda373ea5e21ed4c9d637128c99a445c06f12f68",
+      ".handoff/issue-114/assessment-boundary.py": "12125322f39d5299bd8f323de3ea5c2d40d2de0f"
+    },
+    "candidate_import_isolation_verified": true
+  },
+  "host_environment": {
+    "service_unit": "nemovox-studio.service",
+    "service_scope": "user",
+    "service_active_before": "active",
+    "env_file_sourced": true,
+    "env_file_shell_compatible": true,
+    "model_resources_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "lifecycle_config_sha256": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "lifecycle_lock_env_set": false
+  },
+  "runtime_preflight": {
+    "adapter": "ninfer_qwen4",
+    "resource": "qwen4_local",
+    "fingerprint": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "installation_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "context_limit": 262144,
+    "selected_journal_absent_before": true,
+    "gpu_name": "NVIDIA GeForce RTX 5090",
+    "gpu_memory_total_mib": 32607,
+    "gpu_memory_used_mib_before": 1395,
+    "gpu_memory_free_mib_before": 30732
+  },
+  "focused_verification": {
+    "tests": [
+      "tests/test_adaptive_semantic_integration.py",
+      "tests/test_connected_units.py",
+      "tests/test_issue97_measured_allocation.py",
+      "tests/test_issue114_corrective_realization.py",
+      "tests/test_issue114_literal_context.py",
+      "tests/test_issue114_qualification.py",
+      "tests/test_issue114_requalification.py",
+      "tests/test_issue114_repair_boundary.py",
+      "tests/test_issue114_assessment_boundary.py"
+    ],
+    "exit_code": 0,
+    "passed": 107,
+    "failed": 0
+  },
+  "prior_packet_admission": {
+    "state": "VERIFIED",
+    "bytes": 348808,
+    "sha256": "71d9d34f5d439802b309cd28800901d2a60d35d1a28bde075150423ca5822fee",
+    "manifest_sha256": "44ce86d7dfdc90cbbac292fdffa654eda44f8ef6f88f3f67000f47d262ed32e1",
+    "plan_sha256": "5706ad26d367eb652e4f6f0588768f416e5aed2f4a22b89ac7821ef5ee4758d0",
+    "members": 112,
+    "payloads": 111,
+    "uncompressed_bytes": 1882080
+  },
+  "frozen_populations": {
+    "exposed_pool_owners": 8,
+    "fresh_pool_owners": 9,
+    "offline_assessments": 11,
+    "rubric_sha256": "40c31e7989fdbc04eef55e588c23df0b7fe90289fd68481342019fb950d03a0e",
+    "natural_media": {
+      "state": "UNAVAILABLE",
+      "executed": false
+    }
+  }
+}

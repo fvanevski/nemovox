@@ -1,0 +1,27 @@
+{
+  "label": "exposed-name-context-person",
+  "stratum": "synthetic",
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "review_status": "completed",
+  "accounting_join": {
+    "text_native": 2,
+    "visual_native": 0,
+    "historical_visual_reused": 0,
+    "repeated_visual_references": 0
+  },
+  "target_rows": 1,
+  "api_calls": 2,
+  "actual_native_calls": 2,
+  "fixture_calls": 0,
+  "corrective": {
+    "policy": "bounded-corrective-realization/v2",
+    "owner_limit": 4,
+    "admitted_owners": 0,
+    "calls_this_invocation": 0
+  },
+  "srt_sha256": "606c35b003163f32c14ae5360423b1d9678c8c1ec4f1878fa104056dcedab706",
+  "ass_sha256": "0acc7f9c6e0b71176bab3b9a1a146ffb1a3f064f4c481b87767b72be43a9eb84",
+  "selected_sha256": "eab38ebf90ed515abe4122ca51ac166db0756dcef2c235baa051cbdafc9b8657",
+  "checkpoint_sha256": "161daff86f8670f8cb49066253741e99d3da48d62fc66cab7c77c0e95fa18ed7",
+  "replay_sha256": "48f542a996c17804adc8b9ac49284b3398da5036fe83eb9276d65a9207d33225"
+}

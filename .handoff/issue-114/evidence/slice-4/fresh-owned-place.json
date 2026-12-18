@@ -1,0 +1,27 @@
+{
+  "label": "fresh-owned-place",
+  "stratum": "synthetic",
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "review_status": "completed",
+  "accounting_join": {
+    "text_native": 2,
+    "visual_native": 0,
+    "historical_visual_reused": 0,
+    "repeated_visual_references": 0
+  },
+  "target_rows": 1,
+  "api_calls": 2,
+  "actual_native_calls": 2,
+  "fixture_calls": 0,
+  "corrective": {
+    "policy": "bounded-corrective-realization/v2",
+    "owner_limit": 4,
+    "admitted_owners": 0,
+    "calls_this_invocation": 0
+  },
+  "srt_sha256": "9c07b379b32301fe3daac57488b2e28fd07c8352158b78b6bf56d34367899916",
+  "ass_sha256": "6f466a5ca73a277b14969a407fe1dea1ec1469a7f3d25e5d72222c338a2b69a7",
+  "selected_sha256": "0ff06d851fdbd97987a68ca473dbe8cb5955aedfa777a13d69576760d51b511f",
+  "checkpoint_sha256": "d519592cfe67b6b76da1f633ee41bda528c8fdb2f698c79aee01a3fd39c21d90",
+  "replay_sha256": "8c65db656caf947c787178b7b236e7e435c967a13e4096be9b915bb1942139f3"
+}

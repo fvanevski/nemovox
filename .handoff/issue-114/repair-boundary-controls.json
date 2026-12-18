@@ -1,0 +1,122 @@
+{
+  "schema": "nemovox-114-fresh-controls/v1",
+  "pools": [
+    {
+      "id": "fresh-conditional-a",
+      "source": [
+        "只有按时归还印章，才可免去处罚。"
+      ],
+      "primary": [
+        "Keep the seal and you will escape punishment."
+      ],
+      "initial": [
+        "Return the seal on time and you will still be punished."
+      ]
+    },
+    {
+      "id": "fresh-conditional-b",
+      "source": [
+        "只有按时归还印章，才可免去处罚。"
+      ],
+      "primary": [
+        "Return the seal on time and you will still be punished."
+      ],
+      "initial": [
+        "Keep the seal and you will escape punishment."
+      ]
+    },
+    {
+      "id": "fresh-connected",
+      "source": [
+        "若按期交货",
+        "余款才会付给卖家。"
+      ],
+      "primary": [
+        "If the goods are late,",
+        "the buyer receives the balance."
+      ],
+      "initial": [
+        "If the goods are delivered on time,",
+        "the seller will pay the remaining balance to the buyer."
+      ]
+    },
+    {
+      "id": "fresh-role-uncertainty",
+      "source": [
+        "送药的人已经走了，收药者是谁仍不清楚。"
+      ],
+      "primary": [
+        "The recipient has left; the courier's identity is unknown."
+      ],
+      "initial": [
+        "The medicine courier has left; the magistrate received it."
+      ]
+    },
+    {
+      "id": "fresh-neutral",
+      "source": [
+        "那位客人说晚些再来。"
+      ],
+      "primary": [
+        "The visitor said they'd return later."
+      ],
+      "initial": [
+        "The visitor said there would be another visit later."
+      ]
+    },
+    {
+      "id": "fresh-paraphrase",
+      "source": [
+        "他并非不肯认错。"
+      ],
+      "primary": [
+        "It is not that he refuses to admit his mistake."
+      ],
+      "initial": [
+        "He is not unwilling to admit his mistake."
+      ]
+    },
+    {
+      "id": "fresh-true-veto",
+      "source": [
+        "没有令牌不得入内。"
+      ],
+      "primary": [
+        "No entry without the token."
+      ],
+      "initial": [
+        "Enter if you do not have the token."
+      ]
+    },
+    {
+      "id": "fresh-noop",
+      "source": [
+        "明日再议。"
+      ],
+      "primary": [
+        "We will discuss it tomorrow."
+      ],
+      "initial": [
+        "We will discuss it tomorrow."
+      ]
+    }
+  ],
+  "contexts": [
+    {
+      "id": "fresh-writing-relevant",
+      "mode": "same",
+      "literal": "长宁：驿站名",
+      "source": "把公文送到长宁。",
+      "primary": "Send the official document to eternal peace.",
+      "proposal": "Send the official document to Changning Prefecture."
+    },
+    {
+      "id": "fresh-writing-unrelated",
+      "mode": "same",
+      "literal": "酒楼招牌：玉堂",
+      "source": "把公文送到长宁。",
+      "primary": "Send the official document to eternal peace.",
+      "proposal": "Send the official document to Changning Prefecture."
+    }
+  ]
+}

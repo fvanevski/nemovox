@@ -1,0 +1,25 @@
+{
+  "plan_sha256": "06fc9b9b78cf73c499cecefa86afd8d3834c0e09e1a469d90152595c15889b09",
+  "source": "262eba05e575f5179c7cbfc4ff6bf68ae4dd5bcf",
+  "runtime_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+  "budget": "114-remediation-v2:400:104857600:3276800:14400:3600",
+  "jobs": [
+    "original",
+    "exposed-pools-candidate",
+    "exposed-name-context-person",
+    "exposed-name-context-place",
+    "exposed-prior-literal-support",
+    "exposed-prior-literal-unrelated",
+    "exposed-same-batch-support",
+    "exposed-same-batch-unrelated",
+    "exposed-same-batch-conflicting",
+    "exposed-same-batch-distant",
+    "fresh-pools-control",
+    "fresh-pools-candidate",
+    "fresh-owned-person",
+    "fresh-owned-place",
+    "fresh-same-support",
+    "fresh-same-unrelated"
+  ],
+  "state": "RESERVED_NO_REPLAY"
+}

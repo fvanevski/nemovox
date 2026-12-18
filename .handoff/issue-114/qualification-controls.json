@@ -1,0 +1,269 @@
+{
+  "schema": "nemovox-114-fresh-controls/v1",
+  "pools": [
+    {
+      "id": "one-correct",
+      "source": [
+        "只有城门关闭后，守卫才会离开。"
+      ],
+      "primary": [
+        "The guards leave before the gate closes."
+      ],
+      "initial": [
+        "The guards leave only after the gate closes."
+      ]
+    },
+    {
+      "id": "role-reversed",
+      "source": [
+        "只有城门关闭后，守卫才会离开。"
+      ],
+      "primary": [
+        "The guards leave only after the gate closes."
+      ],
+      "initial": [
+        "The guards leave before the gate closes."
+      ]
+    },
+    {
+      "id": "both-adequate",
+      "source": [
+        "她并非不愿相助。"
+      ],
+      "primary": [
+        "It is not that she is unwilling to help."
+      ],
+      "initial": [
+        "She is willing to help."
+      ]
+    },
+    {
+      "id": "both-adequate-reversed",
+      "source": [
+        "她并非不愿相助。"
+      ],
+      "primary": [
+        "She is willing to help."
+      ],
+      "initial": [
+        "It is not that she is unwilling to help."
+      ]
+    },
+    {
+      "id": "competing-conditional",
+      "source": [
+        "只要归还令牌，便可免去罚役。"
+      ],
+      "primary": [
+        "If the token is kept, the penalty will be waived."
+      ],
+      "initial": [
+        "Return the token; the penalty will remain."
+      ]
+    },
+    {
+      "id": "competing-conditional-reversed",
+      "source": [
+        "只要归还令牌，便可免去罚役。"
+      ],
+      "primary": [
+        "Return the token; the penalty will remain."
+      ],
+      "initial": [
+        "If the token is kept, the penalty will be waived."
+      ]
+    },
+    {
+      "id": "affiliation-specificity",
+      "source": [
+        "此人原是南营的旧部，今去何处尚不可知。"
+      ],
+      "primary": [
+        "He will join the southern camp; his destination is unknown."
+      ],
+      "initial": [
+        "The former southern-camp captain has gone north."
+      ]
+    },
+    {
+      "id": "uncertain-identity",
+      "source": [
+        "那人说明日再来。"
+      ],
+      "primary": [
+        "They said they'd return tomorrow."
+      ],
+      "initial": [
+        "The magistrate said he'd return tomorrow."
+      ]
+    },
+    {
+      "id": "true-veto",
+      "source": [
+        "没有印信，谁也不能开库。"
+      ],
+      "primary": [
+        "No one may open the storehouse without the seal."
+      ],
+      "initial": [
+        "Anyone may open the storehouse if they lack the seal."
+      ]
+    },
+    {
+      "id": "earlier-retain",
+      "source": [
+        "他被拘在西院，尚未获释。"
+      ],
+      "primary": [
+        "He visited the west courtyard."
+      ],
+      "initial": [
+        "He is still held in the west courtyard."
+      ],
+      "supplement": [
+        "He left the west courtyard yesterday."
+      ],
+      "literal": "西院题字：春景"
+    },
+    {
+      "id": "later-supersedes",
+      "source": [
+        "巡检已把账册交给掌柜。"
+      ],
+      "primary": [
+        "The innkeeper handed a register to the inspector."
+      ],
+      "initial": [
+        "The inspector still has the register."
+      ],
+      "supplement": [
+        "The inspector has handed the register to the innkeeper."
+      ],
+      "literal": "账册交接"
+    },
+    {
+      "id": "identical-noop",
+      "source": [
+        "明早出发。"
+      ],
+      "primary": [
+        "We leave tomorrow morning."
+      ],
+      "initial": [
+        "We leave tomorrow morning."
+      ]
+    },
+    {
+      "id": "terminology",
+      "source": [
+        "白鹭台并不是白鹭栖息的地方，而是议事处。"
+      ],
+      "primary": [
+        "Bailu Terrace is a council venue, not a bird habitat."
+      ],
+      "initial": [
+        "The egret habitat is where they discuss birds."
+      ]
+    },
+    {
+      "id": "connected-reward",
+      "source": [
+        "若把失物送回原主",
+        "赏钱便归还物的人。"
+      ],
+      "primary": [
+        "If the item is lost,",
+        "the reward goes to its owner."
+      ],
+      "initial": [
+        "If the item is returned to its owner,",
+        "the reward goes to the finder who returns it and therefore the because."
+      ]
+    },
+    {
+      "id": "role-and-uncertainty",
+      "source": [
+        "送信者已离开，收信人是谁尚未查明。"
+      ],
+      "primary": [
+        "The recipient has left and the sender is unidentified."
+      ],
+      "initial": [
+        "The courier has left; the recipient is the magistrate."
+      ]
+    },
+    {
+      "id": "reading-pressure",
+      "source": [
+        "立刻撤退，勿再争辩！"
+      ],
+      "primary": [
+        "At this exact present moment, withdraw immediately and do not engage in any additional argument whatsoever!"
+      ],
+      "initial": [
+        "Retreat now. No more arguing!"
+      ]
+    }
+  ],
+  "contexts": [
+    {
+      "id": "name-context-person",
+      "mode": "source",
+      "context": "新来的信使名叫青岩，别把他当成地名。",
+      "context_en": "The new courier is named Qingyan, not a place.",
+      "source": "青岩到了。",
+      "primary": "The green rocks have arrived."
+    },
+    {
+      "id": "name-context-place",
+      "mode": "source",
+      "context": "这条山路的尽头是青岩镇，快到目的地了。",
+      "context_en": "Qingyan Town is at the end of this mountain road. We are almost there.",
+      "source": "青岩到了。",
+      "primary": "The green rocks have arrived."
+    },
+    {
+      "id": "prior-literal-support",
+      "mode": "prior",
+      "literal": "药师姓名：闻杉",
+      "source": "文山给伤者包扎。",
+      "primary": "Literary mountain bandaged the wounded."
+    },
+    {
+      "id": "prior-literal-unrelated",
+      "mode": "prior",
+      "literal": "酒楼招牌：望江楼",
+      "source": "文山给伤者包扎。",
+      "primary": "Literary mountain bandaged the wounded."
+    },
+    {
+      "id": "same-batch-support",
+      "mode": "same",
+      "literal": "典籍保管人：陆岑",
+      "source": "路层将典籍交给客人。",
+      "primary": "The road layer handed the books to the guest."
+    },
+    {
+      "id": "same-batch-unrelated",
+      "mode": "same",
+      "literal": "墙上题字：山雨欲来",
+      "source": "路层将典籍交给客人。",
+      "primary": "The road layer handed the books to the guest."
+    },
+    {
+      "id": "same-batch-conflicting",
+      "mode": "same",
+      "literal": "来访者名录：陆岑、陆晨",
+      "source": "路层将典籍交给客人。",
+      "primary": "The road layer handed the books to the guest."
+    },
+    {
+      "id": "same-batch-distant",
+      "mode": "same",
+      "literal": "典籍保管人：陆岑",
+      "distant": true,
+      "source": "路层将典籍交给客人。",
+      "primary": "The road layer handed the books to the guest."
+    }
+  ]
+}

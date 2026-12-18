@@ -1,0 +1,13 @@
+{
+  "natural_state": "ADMITTED",
+  "owner_counts": [
+    12,
+    12
+  ],
+  "target_rows": [
+    12,
+    12
+  ],
+  "private_sha256": "5f44cd55969df6fb96cb96fffedab8344ac3b9ec0d42623d0072826249939b16",
+  "state": "FROZEN_BEFORE_REVIEW"
+}

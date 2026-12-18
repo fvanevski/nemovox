@@ -144,7 +144,13 @@ export interface ReviewItem {
   findings: {dimension: string; criterion: string; source_basis: string; original: string; proposal: string; materiality?: string}[];
   allocation_adequacy?: Record<"original" | "proposal", {status: string; basis: string}>;
   selection_authority?: string;
+  meaning_dispositions?: Record<"original" | "proposal", string>;
+  assessment_pair?: Record<"original" | "proposal", {kind: string; sha256: string; request_sha256: string | null;
+    allocation: {id: string; english: string}[]}>;
   physical_assessment?: {protected_gain: boolean; positive_adequacy: boolean; consequential_veto: boolean; typed_regression: boolean} | null;
+  corrective_realization?: {status: string; selected_kind: string; selected_disposition?: string; continuity_fallback: boolean;
+    base_comparison_sha256: string; incumbent_sha256: string; selected_candidate_sha256: string;
+    attempt_refs: Record<string,string>};
   allocation: ReviewAllocation[];
 }
 export interface CaptionGapAdvisory {

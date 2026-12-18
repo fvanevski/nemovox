@@ -1,0 +1,22 @@
+{
+  "label": "natural-2-control",
+  "stratum": "natural",
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "review_status": "completed",
+  "accounting_join": {
+    "text_native": 28,
+    "visual_native": 5,
+    "historical_visual_reused": 0,
+    "repeated_visual_references": 0
+  },
+  "target_rows": 12,
+  "api_calls": 28,
+  "actual_native_calls": 33,
+  "fixture_calls": 0,
+  "corrective": {},
+  "srt_sha256": "d6595c0c01dbb00b26bfb9e1834d6462054ee5c80841af9c60ace4c438e4ceb5",
+  "ass_sha256": "97eb323ed0a780fbb1946058df7dd5293a3883ca9510e0af7d29519fcbe637ff",
+  "selected_sha256": "619c9e0f57b0284e9ea5a05a8895ad86ad85a6c80934d639f9a22c800f8c8505",
+  "checkpoint_sha256": "b9e19a33be1c4254719c79302eb63e2849acf787c2ba4ab0f0c7fe4ac81b4415",
+  "replay_sha256": "30aa4cb421d70259f22f5387b94e403201d4c566b4ac8c7ef8f57f66089f994d"
+}

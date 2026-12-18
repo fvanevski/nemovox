@@ -1,0 +1,84 @@
+{
+  "schema": "nemovox-114-slice5-screened-manifest/v1",
+  "evidence_root": ".handoff/issue-114/evidence/slice-5/",
+  "source_commit": "d16e7840062988d3e165ffd8dd88707277bfe7a9",
+  "privacy_check": "PASS",
+  "integrity_check": "PASS",
+  "required_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "direct.json",
+    "freeze.json",
+    "fresh-pools-candidate.json",
+    "fresh-pools-control.json",
+    "friction.yaml",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "included_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "direct.json",
+    "freeze.json",
+    "fresh-pools-candidate.json",
+    "fresh-pools-control.json",
+    "friction.yaml",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "missing_artifacts": [],
+  "payloads": [
+    {
+      "name": "admission.json",
+      "bytes": 2885,
+      "sha256": "0631a96b4d332480eb38d2f9b19130092bf9ce7d91d6a922b878a128e139dc9f"
+    },
+    {
+      "name": "campaign-intent.json",
+      "bytes": 329,
+      "sha256": "a44b630d27e5cb09d68288d0191c913cce25c9f69698c543d177d2ecb18529f9"
+    },
+    {
+      "name": "direct.json",
+      "bytes": 157,
+      "sha256": "d6523b0215564c269d1beece8682ce4050ecf90b1cf12c6e42f1f6d3f6207199"
+    },
+    {
+      "name": "freeze.json",
+      "bytes": 2261,
+      "sha256": "da4c5a927be8ccb513bee07cdbbc5d4f43e30c48f61f80c105f2b817dcbc3f3d"
+    },
+    {
+      "name": "fresh-pools-candidate.json",
+      "bytes": 960,
+      "sha256": "f7465fb6ee51348a2ae845ebf2d5e7b9a919b6e4216550bc66271c8ef3bbfcb4"
+    },
+    {
+      "name": "fresh-pools-control.json",
+      "bytes": 824,
+      "sha256": "bae59cb19b62a3a8cdffe368d1919b277b041a360660f2176d7dde495fad79fc"
+    },
+    {
+      "name": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "name": "preservation.json",
+      "bytes": 2180,
+      "sha256": "19d112b15b91911ba5974b2357276e79e5ea7f238522112808da5de6fb5564e4"
+    },
+    {
+      "name": "private-packet.json",
+      "bytes": 269,
+      "sha256": "7866984a8cdb801b91359a66232b846e9e513658ed2cba3770be59c52852e315"
+    },
+    {
+      "name": "terminal.json",
+      "bytes": 901,
+      "sha256": "ca37637549bf3b1f9126cf1f7021768ab5d8876af279e5ed18d5ab4cf843f855"
+    }
+  ]
+}

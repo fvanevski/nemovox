@@ -2,7 +2,7 @@
 
 MOSS and selected specialist MT are isolated local GPU workers, admitted under the cooperative model-stage lock and actual free-memory checks. They exit when the stage finishes. Never stop an unrelated service, silently downgrade device or implicitly download weights. The optional FireRed AED observation worker explicitly uses CPU.
 
-The #76 candidate admits general-purpose reasoning only through the owned Qwen4 transient native session. Healthy external endpoints and generic service mappings are not adopted. The lifecycle configuration must contain an empty services mapping; recovery uses the selected-unit journal under the cooperative lease. Preserve exact ownership, capacity and release checks; never stop unrelated services.
+NemoVox admits general-purpose reasoning only through the owned Qwen4 transient native session (#76, deployed). Healthy external endpoints and generic service mappings are not adopted. The lifecycle configuration must contain an empty services mapping; recovery uses the selected-unit journal under the cooperative lease. Preserve exact ownership, capacity and release checks; never stop unrelated services.
 
 NInfer Messages uses explicit bounded per-request thinking and JSON Schema. No fallback to unbounded thinking. Offline rerender does not acquire inference resources. Studio status is read-only.
 

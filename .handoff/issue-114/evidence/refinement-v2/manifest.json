@@ -1,0 +1,105 @@
+{
+  "schema": "nemovox-114-refinement-screened-manifest/v1",
+  "evidence_root": ".handoff/issue-114/evidence/refinement-v2/",
+  "source_commit": "6cba5176934336be17bc21118cda016e1e8ab9d4",
+  "privacy_check": "PASS",
+  "integrity_check": "PASS",
+  "required_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "freeze.json",
+    "friction.yaml",
+    "natural-1-candidate.json",
+    "natural-1-control.json",
+    "natural-2-candidate.json",
+    "natural-2-control.json",
+    "natural-freeze.json",
+    "original.json",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "included_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "freeze.json",
+    "friction.yaml",
+    "natural-1-candidate.json",
+    "natural-1-control.json",
+    "natural-2-candidate.json",
+    "natural-2-control.json",
+    "natural-freeze.json",
+    "original.json",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "missing_artifacts": [],
+  "payloads": [
+    {
+      "name": "admission.json",
+      "bytes": 6188,
+      "sha256": "4c9c16ccd6958abd84203e8b5c57bfadcd60019025515296181263afe8fbfd3d"
+    },
+    {
+      "name": "campaign-intent.json",
+      "bytes": 266,
+      "sha256": "c987119880f3bbfbbe84d3aa516d601c82fc80dd9fb52ce822cc1157f3767f59"
+    },
+    {
+      "name": "freeze.json",
+      "bytes": 2494,
+      "sha256": "39297af3b009ec72bb63027c2ff1725ab7b04ae8e37629e0cd283215aa1c142f"
+    },
+    {
+      "name": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "name": "natural-1-candidate.json",
+      "bytes": 988,
+      "sha256": "861be761cdbc94dde0bce02abbc23d75c858a1bbb44486ec686cc803e43b699e"
+    },
+    {
+      "name": "natural-1-control.json",
+      "bytes": 824,
+      "sha256": "9ee336ab40d42624527c75071a5ab5f573cae7db4b7535e992bd3699878945d8"
+    },
+    {
+      "name": "natural-2-candidate.json",
+      "bytes": 988,
+      "sha256": "8c73d6a1b9e1bac2b6bfa856a30c14b9528f0163d9a64601cea919b31bb5ee2b"
+    },
+    {
+      "name": "natural-2-control.json",
+      "bytes": 824,
+      "sha256": "8c6dee483bb3b2a36418055659c68f556edd0ad880453954e37a132e5cc826f6"
+    },
+    {
+      "name": "natural-freeze.json",
+      "bytes": 235,
+      "sha256": "fe006fc6c97608adc59f8de964dc0bb0688770e693aa0ddba39df02f4c3619e5"
+    },
+    {
+      "name": "original.json",
+      "bytes": 985,
+      "sha256": "75d2f11da9bf0a0503dfdc2fe770b9691f880d57ba942930c19c25c41a11ab00"
+    },
+    {
+      "name": "preservation.json",
+      "bytes": 2788,
+      "sha256": "323e2d7cf1c65214d1ecdad0526f8edfff87e74a3390cffab44027bbbb4ba53f"
+    },
+    {
+      "name": "private-packet.json",
+      "bytes": 271,
+      "sha256": "c4d8df84216da20b48de81674c15d8028b3ba8da9206b56068290cee8d32e571"
+    },
+    {
+      "name": "terminal.json",
+      "bytes": 979,
+      "sha256": "bbe5ed703be492c461838e04e66209478540a85637370b9f28fe13b58c6205c1"
+    }
+  ]
+}

@@ -1,0 +1,181 @@
+{
+  "schema": "nemovox-114-slice4-screened-manifest/v1",
+  "evidence_root": ".handoff/issue-114/evidence/slice-4/",
+  "source_commit": "262eba05e575f5179c7cbfc4ff6bf68ae4dd5bcf",
+  "privacy_check": "PASS",
+  "integrity_check": "PASS",
+  "required_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "exposed-name-context-person.json",
+    "exposed-name-context-place.json",
+    "exposed-pools-candidate.json",
+    "exposed-prior-literal-support.json",
+    "exposed-prior-literal-unrelated.json",
+    "exposed-same-batch-conflicting.json",
+    "exposed-same-batch-distant.json",
+    "exposed-same-batch-support.json",
+    "exposed-same-batch-unrelated.json",
+    "freeze.json",
+    "fresh-owned-person.json",
+    "fresh-owned-place.json",
+    "fresh-pools-candidate.json",
+    "fresh-pools-control.json",
+    "fresh-same-support.json",
+    "fresh-same-unrelated.json",
+    "friction.yaml",
+    "original.json",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "included_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "exposed-name-context-person.json",
+    "exposed-name-context-place.json",
+    "exposed-pools-candidate.json",
+    "exposed-prior-literal-support.json",
+    "exposed-prior-literal-unrelated.json",
+    "exposed-same-batch-conflicting.json",
+    "exposed-same-batch-distant.json",
+    "exposed-same-batch-support.json",
+    "exposed-same-batch-unrelated.json",
+    "freeze.json",
+    "fresh-owned-person.json",
+    "fresh-owned-place.json",
+    "fresh-pools-candidate.json",
+    "fresh-pools-control.json",
+    "fresh-same-support.json",
+    "fresh-same-unrelated.json",
+    "friction.yaml",
+    "original.json",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "missing_artifacts": [],
+  "conditionally_unrun_artifacts": [
+    "natural-1-control.json",
+    "natural-1-candidate.json",
+    "natural-2-control.json",
+    "natural-2-candidate.json"
+  ],
+  "payloads": [
+    {
+      "name": "admission.json",
+      "bytes": 6066,
+      "sha256": "9850efc62b79b52a81bace12d0a445763eb84c7787056d6874d92478f5e8ce26"
+    },
+    {
+      "name": "campaign-intent.json",
+      "bytes": 844,
+      "sha256": "608e83438f72886188ea9ba7163631b48934b6571b2973909f1029cb240de4fa"
+    },
+    {
+      "name": "exposed-name-context-person.json",
+      "bytes": 965,
+      "sha256": "f8be514cd8692b22484bbc813018d3c6af16e2a7ee634ab010f380234ae9ff95"
+    },
+    {
+      "name": "exposed-name-context-place.json",
+      "bytes": 964,
+      "sha256": "f0d9e7558e4084dffaaee46dea500f9c7cfff077d437f3258271faae2ef841da"
+    },
+    {
+      "name": "exposed-pools-candidate.json",
+      "bytes": 966,
+      "sha256": "204907b18f7d53ea5bf41eb6b760c361aff6b88e54f9e083703c20e41969e35d"
+    },
+    {
+      "name": "exposed-prior-literal-support.json",
+      "bytes": 967,
+      "sha256": "eaac43685213c9cf44ea3cfe185de410ecbf6638a292686d2c95e04cef6a69aa"
+    },
+    {
+      "name": "exposed-prior-literal-unrelated.json",
+      "bytes": 969,
+      "sha256": "f599351396a8c415e322f273655dae7ffdcad0fe6dd48d50c4b349b09256ee73"
+    },
+    {
+      "name": "exposed-same-batch-conflicting.json",
+      "bytes": 968,
+      "sha256": "33ab685b4dc2f40ef76649f1a906880f4e58b12781e2194fb32978bd9ad6f0f6"
+    },
+    {
+      "name": "exposed-same-batch-distant.json",
+      "bytes": 964,
+      "sha256": "4f596ea4192ec9fac1f1815229c11408e3a9e648b7cd77730210c1250f91f24a"
+    },
+    {
+      "name": "exposed-same-batch-support.json",
+      "bytes": 964,
+      "sha256": "7d38c6962ad32136e1006cafdef5454da54a24586b5771489089d766070c1b77"
+    },
+    {
+      "name": "exposed-same-batch-unrelated.json",
+      "bytes": 966,
+      "sha256": "8a232ab3cd716f95acc4241597c92e509eb4ed98c11e59cdb50e458987cd947c"
+    },
+    {
+      "name": "freeze.json",
+      "bytes": 3905,
+      "sha256": "66d4d978a3076295adead60e41424d1cdd60e345b24eada040bc8b02f1dfc0d0"
+    },
+    {
+      "name": "fresh-owned-person.json",
+      "bytes": 956,
+      "sha256": "5020790bc1c64bae46f8dc82f419e8c2691aabcf85df8a11599142cf945fbc04"
+    },
+    {
+      "name": "fresh-owned-place.json",
+      "bytes": 955,
+      "sha256": "86d8ccd29da6ccd43bf618a4f4970b496cefe3807fc95b95b4e1b8a8039f171e"
+    },
+    {
+      "name": "fresh-pools-candidate.json",
+      "bytes": 959,
+      "sha256": "d8aec36fe7201fa76aa75116f82eb1608f5ca148acb95bdef638aabef8619094"
+    },
+    {
+      "name": "fresh-pools-control.json",
+      "bytes": 824,
+      "sha256": "72e99d2b2038b37fd71b14076bee7a45469145270ee5d31ca36db9f02fcf321d"
+    },
+    {
+      "name": "fresh-same-support.json",
+      "bytes": 956,
+      "sha256": "78044b7f9bc5863479130821c23c1e795d69c3f9864f742c3dcd99750beeaeaf"
+    },
+    {
+      "name": "fresh-same-unrelated.json",
+      "bytes": 958,
+      "sha256": "810986093e659842a98ea6f7d23415e711c3eb40cee832a27ad421772d92ef71"
+    },
+    {
+      "name": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "name": "original.json",
+      "bytes": 955,
+      "sha256": "dd9a32fdb8d3ba75a3b6222f78873968f5884eda23a1552a3c92c76cbb943b28"
+    },
+    {
+      "name": "preservation.json",
+      "bytes": 2122,
+      "sha256": "bb1b511fb388bb4496dfbe1904d7478bf9a7a6327ab53fbd486fb298ca670a40"
+    },
+    {
+      "name": "private-packet.json",
+      "bytes": 271,
+      "sha256": "10dae8913cf59d87db16d151cfdf56a6dc165cd7bf249af7de4dd369a6ee56df"
+    },
+    {
+      "name": "terminal.json",
+      "bytes": 1419,
+      "sha256": "6e2e6660bd0c4b8f1d13c3fa2836789458eff1d860f334b08e1c77dc1180451f"
+    }
+  ]
+}
