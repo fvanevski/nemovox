@@ -1,0 +1,11 @@
+{
+  "source": "d16e7840062988d3e165ffd8dd88707277bfe7a9",
+  "plan_sha256": "5706ad26d367eb652e4f6f0588768f416e5aed2f4a22b89ac7821ef5ee4758d0",
+  "budget": "114-repair-boundary-v3:80:20971520:655360:5400:1800",
+  "jobs": [
+    "direct",
+    "fresh-pools-control",
+    "fresh-pools-candidate"
+  ],
+  "state": "RESERVED_NO_REPLAY"
+}

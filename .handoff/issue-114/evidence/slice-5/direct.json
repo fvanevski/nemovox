@@ -1,0 +1,10 @@
+{
+  "state": "CENTRAL_ASSESSMENT_REQUIRED_NOT_ADMITTED",
+  "calls": 12,
+  "exposed": {
+    "candidate": 10
+  },
+  "fresh_writing": {
+    "candidate": 2
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "schema": "nemovox-114-slice5-admission/v1",
+  "prior_attempt_exclusion": {
+    "classification": "NO_PRIOR_ATTEMPT_ESTABLISHED",
+    "checked_surfaces": [
+      "workspace_scratch_roots",
+      "git_worktrees",
+      "tmp_directories",
+      "active_processes",
+      "selected_native_journal",
+      "remote_issue_114_tree"
+    ]
+  },
+  "source": {
+    "staged_sha": "d16e7840062988d3e165ffd8dd88707277bfe7a9",
+    "staged_tree": "69eed60baadf7a0ac5b8492a97e738266badd91d",
+    "slice4_evidence_head": "2e7d6850ec83d1f2fa2b2d7fd592ea0b3916bc6e",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "exact_head_ci_run": "50208558410",
+    "exact_head_ci_result": "PASS",
+    "blob_shas": {
+      ".handoff/issue-114/slice-5.md": "1d641bd86584ac2fc0096787e64cfb93b86d14fe",
+      ".handoff/issue-114/repair-boundary.py": "ef666bc854d92dc27c3343aeb7bd86c7420aec15"
+    },
+    "candidate_import_isolation_verified": true
+  },
+  "host_environment": {
+    "service_unit": "nemovox-studio.service",
+    "service_scope": "user",
+    "service_active_before": "active",
+    "env_file_sourced": true,
+    "env_file_shell_compatible": true,
+    "model_resources_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "lifecycle_config_sha256": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "lifecycle_lock_env_set": false
+  },
+  "runtime_preflight": {
+    "adapter": "ninfer_qwen4",
+    "resource": "qwen4_local",
+    "fingerprint": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "installation_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "context_limit": 262144,
+    "selected_journal_absent_before": true,
+    "gpu_name": "NVIDIA GeForce RTX 5090",
+    "gpu_memory_total_mib": 32607,
+    "gpu_memory_used_mib_before": 1712,
+    "gpu_memory_free_mib_before": 30415
+  },
+  "focused_verification": {
+    "tests": [
+      "tests/test_issue114_corrective_realization.py",
+      "tests/test_issue114_literal_context.py",
+      "tests/test_issue114_qualification.py",
+      "tests/test_issue114_requalification.py",
+      "tests/test_issue114_repair_boundary.py"
+    ],
+    "exit_code": 0,
+    "passed": 46,
+    "failed": 0
+  },
+  "prior_packet_admission": {
+    "state": "VERIFIED",
+    "bytes": 18116294,
+    "sha256": "ac8c6c1666fc28f11729c36a7f5eecbb361de720048fc1b6c862eb3504fb62a3",
+    "manifest_sha256": "92335211a74323620f13388641a868d27370c480067e29406683a1bf06ccd91a",
+    "plan_sha256": "06fc9b9b78cf73c499cecefa86afd8d3834c0e09e1a469d90152595c15889b09",
+    "members": 793,
+    "payloads": 792,
+    "uncompressed_bytes": 66938876
+  },
+  "frozen_populations": {
+    "exposed_generation_inputs": 10,
+    "fresh_writing_targets": 2,
+    "fresh_pool_owners": 8,
+    "natural_media": {
+      "state": "UNAVAILABLE",
+      "executed": false
+    }
+  }
+}
