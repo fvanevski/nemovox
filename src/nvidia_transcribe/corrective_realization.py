@@ -313,8 +313,14 @@ def plans(record, targets):
         incumbent_adequate=states[decision["choice"]]=="supported"
         supplemental_changed=decision["choice"]=="proposal" and all(
             entries[uid].get("supplement_request_sha256") for uid in members)
-        if (not _meaning_defect(decision,"original")
-                or incumbent_adequate and not supplemental_changed):
+        # A concrete material defect anywhere in the assessed pair, without
+        # an adequate selected allocation, is a reasonable bounded opportunity.
+        # Do not require both summaries to declare deficiency or prove the
+        # repair before asking for it. Pure uncertainty alone is not a defect.
+        known_defect=any(_meaning_defect(decision,role) for role in ("original","proposal"))
+        repairable=not incumbent_adequate and known_defect
+        has_supplement=any(entries[uid].get("supplement_request_sha256") for uid in members)
+        if not repairable and not (has_supplement and (supplemental_changed or not incumbent_adequate and known_defect)):
             continue
         if initial is None:
             initial=_initial_entries(record,targets)
@@ -341,20 +347,9 @@ def plans(record, targets):
                            record["proposal_request_sha256"]) if supplemental is not None else None
         if earlier and earlier["allocation"] in (primary["allocation"],proposal["allocation"]):
             earlier=None
-        # A definite supported gain plus a separate newly uncertain material
-        # claim can justify a neutral repair of the known defect, not an
-        # attempt to resolve the ambiguity itself. Pure ambiguity never does.
-        competing_uncertainty=(_meaning_defect(decision,"original") and states["proposal"]=="uncertain"
-            and _meaning_gain(decision) and any(f["dimension"]=="meaning"
-                and f.get("materiality")=="consequential" and f["proposal"]=="uncertain"
-                and f["original"]!="uncertain" for f in decision["findings"]))
-        repairable=not incumbent_adequate and (
-            (_meaning_defect(decision,"original") and
-             (_meaning_defect(decision,"proposal") or states["proposal"]=="deficient"))
-            or competing_uncertainty)
         earlier_allowed=earlier is not None and (
-            states[decision["choice"]] in ("deficient","conflicted") or supplemental_changed)
-        if incumbent_adequate and not earlier_allowed:
+            repairable or supplemental_changed)
+        if not repairable and not earlier_allowed:
             continue
         result.append({"policy":POLICY,"owner":owner,"members":members,"base_ref":ref,
                        "primary":primary,"proposal":proposal,"incumbent":incumbent,
@@ -678,12 +673,10 @@ def _resolve(client,progress,record,plan,attempts,admitted,executed):
                 result.update(status="earlier_admitted",selected=plan["earlier"],
                               assessment_ref=trial["request_sha256"],assessment=decision)
                 safe_repair=False
-            else:
-                # Invalid, uncertain, or already adequate but nonadmitted:
-                # do not invent a need for new generation.
-                safe_repair &= (trial.get("disposition")=="deficient" or
-                                trial.get("disposition")=="conflicted" and
-                                _meaning_defect(trial["decision"],"proposal"))
+            # A settled earlier assessment that did not yield an admitted
+            # allocation does not erase an independently established repair
+            # opportunity in the base pair. Unknown execution still raises.
+            # No generation is enabled here if the base plan did not nominate it.
         if safe_repair:
             messages,schema=_repair_request(record,plan,result["earlier_assessment"])
             response,ref=_call(client,progress,record,attempts,"generation",messages,schema,executed,visited)
@@ -749,10 +742,20 @@ def adequate_lane_limit(limit):
     return limit//2
 
 
-def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used=0):
+def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used=0,routing="explicit_limit"):
     """Canonical execution and deterministic replay share the same state reducer."""
     _require(type(limit) is int and 1<=limit<=MAX_OWNERS and type(used) is int and 0<=used<=limit,
              "Invalid corrective owner budget")
+    binding={"mode":routing,"owner_limit":limit}
+    _require(routing in ("automatic","explicit_limit") and
+             (routing!="automatic" or limit==MAX_OWNERS),"Invalid corrective routing")
+    if "corrective_routing" not in record:
+        _require(progress is not None and not record.get("corrective_realization"),
+                 "Missing retained corrective routing")
+        record["corrective_routing"]=binding
+        progress.save()
+    else:
+        _require(record["corrective_routing"]==binding,"Retained corrective routing mismatch")
     entries=deepcopy(record["entries"])
     _require(type(adequate_used) is int and 0<=adequate_used<=min(used,adequate_lane_limit(limit)),
              "Invalid adequate-incumbent budget")
@@ -816,7 +819,7 @@ def execution_inventory(record):
 def replay_records(rows,report,wrapped_records):
     """Bind actual final contract rows to exact earlier/repair selection lineage."""
     from nvidia_transcribe.translation_review import _entry
-    limit=(report.get("semantic_processing") or {}).get("corrective_realization_limit",0)
+    limit=(report.get("semantic_processing") or {}).get("corrective_realization_limit") or 0
     summary=report.get("corrective_realization")
     records={key:wrapped["record"] for key,wrapped in wrapped_records.items()}
     check_pending(records)
@@ -827,6 +830,11 @@ def replay_records(rows,report,wrapped_records):
     _require(type(limit) is int and 1<=limit<=MAX_OWNERS and isinstance(summary,dict)
              and summary.get("policy")==POLICY and summary.get("owner_limit")==limit,
              "Invalid final corrective summary")
+    routing=summary.get("routing")
+    _require(routing in ("automatic","explicit_limit") and
+             (routing!="automatic" or (limit==MAX_OWNERS and
+                 (report.get("adaptive_semantics") or {}).get("mode")=="auto")),
+             "Invalid final corrective routing")
     _require(not summary.get("incomplete_batches"),"Incomplete corrective execution; no final replay")
     by_id={_entry(row,i)["utterance_id"]:(i,row) for i,row in enumerate(rows)}
     active=[]
@@ -850,7 +858,7 @@ def replay_records(rows,report,wrapped_records):
         _require(not seen.intersection(ids),"Ambiguous final corrective batch identity")
         seen.update(ids)
         targets=[_entry(by_id[uid][1],by_id[uid][0]) for uid in ids]
-        entries,items,admitted=run_batch(None,None,record,targets,limit=limit,used=used,executed=[],
+        entries,items,admitted=run_batch(None,None,record,targets,limit=limit,used=used,executed=[],routing=routing,
              adequate_used=sum(x["admitted_owner"] and x["opportunity_class"]=="adequate_incumbent"
                                for x in receipts))
         used+=admitted

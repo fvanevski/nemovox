@@ -14,7 +14,7 @@ from nvidia_transcribe import corrective_realization as cr
 from nvidia_transcribe.physical_authority import reduce_assessment
 
 HERE=Path(__file__).resolve().parent
-SCHEMA="nemovox-114-assessment-boundary/v1"
+SCHEMA="nemovox-114-assessment-boundary/v2"
 PRIOR="71d9d34f5d439802b309cd28800901d2a60d35d1a28bde075150423ca5822fee"
 PRIOR_MANIFEST="44ce86d7dfdc90cbbac292fdffa654eda44f8ef6f88f3f67000f47d262ed32e1"
 PRIOR_PLAN="5706ad26d367eb652e4f6f0588768f416e5aed2f4a22b89ac7821ef5ee4758d0"
@@ -26,7 +26,7 @@ LIMITS={"original":0,"synthetic":80,"natural":0,"calls":80,
 GATES={
     "engineering":{"unknown":0,"integrity_failures":0,"unverified_release":0,
                    "unowned_changes":0,"unreconciled_delivery":0,"replay_calls":0,
-                   "explicit_consequential_veto_bypasses":0},
+                   "explicit_consequential_veto_bypasses":0,"routing_contract_violations":0},
     "scoped_automatic_utility":{"fresh_owners":9,"fresh_material_improvements_min":1,
                       "fresh_net_material_improvements_min":1,
                       "fresh_actual_complementary_defect_repairs_min":1,
@@ -173,9 +173,10 @@ def prepare(args):
 
 
 def jobs(plan):
-    return [("exposed-pools-candidate",plan["exposed"],8),
+    # None uses the real ordinary application route, not a forced candidate cap.
+    return [("exposed-pools-candidate",plan["exposed"],None),
             ("fresh-pools-control",plan["fresh"],0),
-            ("fresh-pools-candidate",plan["fresh"],9)]
+            ("fresh-pools-candidate",plan["fresh"],None)]
 
 
 def execute(args):
@@ -209,6 +210,9 @@ def execute(args):
         for label,cohort,limit in work:
             summary=q.canonical_run(private,cohort,label,limit,"synthetic",resource,None,runtime,ledger)
             q.write_new(public/(label+".json"),summary)
+            q.require(summary["corrective"].get("routing")=="automatic" and
+                      summary["corrective"].get("owner_limit")==cr.MAX_OWNERS if limit is None
+                      else not summary["corrective"],"Actual automatic/matched-control routing mismatch")
             if summary["state"]=="CENTRAL_ASSESSMENT_REQUIRED":
                 completed.append(label)
     except BaseException as exc:

@@ -1293,6 +1293,11 @@ def review_translated_utterances(
         raise ValueError("Adaptive semantic admission flag must be boolean")
     if adaptive_semantics and (qualify_pressure or not adaptive.ordinary(cfg,out)):
         raise ValueError("Incompatible automatic semantic admission")
+    corrective_limit, corrective_routing = adaptive.corrective_allowance(
+        cfg, automatic=adaptive_semantics, checkpoint=checkpoint_path)
+    if corrective_routing == "automatic":
+        semantic = replace(semantic, corrective_realization_limit=corrective_limit)
+        cfg = replace(cfg, semantic_processing=semantic)
     if physical_context is not None:
         from nvidia_transcribe.allocation_physics import PhysicalContrast
         if (not isinstance(physical_context,PhysicalContrast) or not adaptive_semantics
@@ -1403,6 +1408,7 @@ def review_translated_utterances(
                          evidence_budget=cfg.max_evidence_requests_per_batch)
     if semantic.corrective_realization_limit:
         signature["corrective_realization_policy"]=corrective.POLICY
+        signature["corrective_realization_routing"]=corrective_routing
     if literal_provider is not None:
         signature["literal_context_policy"]=literal_context.POLICY
     if physical_context_sha256 is not None:
@@ -2194,7 +2200,7 @@ def review_translated_utterances(
                         entries, receipts, admitted=corrective.run_batch(
                             client,progress,state,targets,
                             limit=base_semantic.corrective_realization_limit,
-                            used=corrective_used,executed=executed,
+                            routing=corrective_routing,used=corrective_used,executed=executed,
                             adequate_used=sum(x["admitted_owner"] and x["opportunity_class"]=="adequate_incumbent"
                                               for x in corrective_receipts))
                         corrective_used+=admitted
@@ -2585,7 +2591,7 @@ def review_translated_utterances(
                 "revision_count": len(narrative["revisions"])}} if narrative is not None else {}),
         "semantic_processing": effective_semantic,
         **({"corrective_realization":{"policy":corrective.POLICY,
-                "owner_limit":base_semantic.corrective_realization_limit,
+                "routing":corrective_routing,"owner_limit":base_semantic.corrective_realization_limit,
                 "admitted_owners":corrective_used,"receipts":corrective_receipts,
                 "adequate_incumbents_examined":sum(x["admitted_owner"] and x["opportunity_class"]=="adequate_incumbent"
                                                    for x in corrective_receipts),

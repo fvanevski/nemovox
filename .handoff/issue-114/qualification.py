@@ -753,7 +753,7 @@ def canonical_run(root,cohort,label,limit,stratum,resource,acoustic,runtime,ledg
             "target_rows":len(targets),"api_calls":report["api_calls"],
             "actual_native_calls":bounded.calls,"fixture_calls":getattr(client,"count",0),
             "corrective":{k:v for k,v in (report.get("corrective_realization") or {}).items()
-                           if k in ("policy","owner_limit","admitted_owners","calls_this_invocation")},
+                           if k in ("policy","routing","owner_limit","admitted_owners","calls_this_invocation")},
             "srt_sha256":snapshot["srt"]["sha256"],"ass_sha256":snapshot["ass"]["sha256"],
             "selected_sha256":sha_file(directory/"selected-contract.json"),
             "checkpoint_sha256":sha_file(checkpoint),"replay_sha256":sha_file(directory/"replay.json")}

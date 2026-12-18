@@ -105,7 +105,9 @@ class SemanticProcessingConfig:
     continuity_smoothing: bool = False
     advisory_gap_nomination: bool | None = None  # automatic report-only admission
     primary_pressure_conditioning: bool = False
-    corrective_realization_limit: int = 0
+    # None delegates opportunity admission to the ordinary automatic route.
+    # Explicit caps (including zero) are advanced diagnostic/resource controls.
+    corrective_realization_limit: int | None = None
 
     def __post_init__(self):
         _require(type(self.version) is int and self.version == SCHEMA_VERSION,
@@ -135,7 +137,8 @@ class SemanticProcessingConfig:
             _require(value is None or isinstance(value, StageInference),
                      f"{name} requires validated stage controls")
         _require(type(self.primary_pressure_conditioning) is bool, "primary_pressure_conditioning must be boolean")
-        _integer(self.corrective_realization_limit, 0, 32, "corrective_realization_limit")
+        if self.corrective_realization_limit is not None:
+            _integer(self.corrective_realization_limit, 0, 32, "corrective_realization_limit")
         if self.corrective_realization_limit:
             _require(not self.staged_selection and not self.continuity_smoothing
                      and self.uncertainty_policy == "advisory"
@@ -209,7 +212,7 @@ class SemanticProcessingConfig:
             del data["advisory_gap_nomination"]
         if not self.primary_pressure_conditioning:
             del data["primary_pressure_conditioning"]
-        if not self.corrective_realization_limit:
+        if self.corrective_realization_limit is None:
             del data["corrective_realization_limit"]
         return data
 
@@ -217,8 +220,10 @@ class SemanticProcessingConfig:
     def active(self):
         # Report-only automatic/default or explicit opt-out does not activate
         # review or require native source ownership on bypass routes.
-        return (replace(self, advisory_gap_nomination=None) if self.advisory_gap_nomination is False
-                else self) != SemanticProcessingConfig()
+        policy = replace(self, advisory_gap_nomination=None) if self.advisory_gap_nomination is False else self
+        if policy.corrective_realization_limit == 0:
+            policy = replace(policy, corrective_realization_limit=None)
+        return policy != SemanticProcessingConfig()
 
     def validate_route(self, *, translator, review_profile, wire_protocol=None,
                        context_mode=None, native=None, same_language=False):

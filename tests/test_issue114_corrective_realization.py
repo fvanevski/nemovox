@@ -404,11 +404,12 @@ def test_studio_config_and_actual_dual_delivery(tmp_path):
     from nvidia_transcribe.studio_api import Options
     from nvidia_transcribe.subtitles import render_subtitles,SubtitleConfig
     from pathlib import Path
-    opt=Options(source_language="zh",semantic_processing={"corrective_realization_limit":2})
-    assert opt.semantic_processing["corrective_realization_limit"]==2
+    opt=Options(source_language="zh")
+    assert opt.adaptive_semantics=="auto" and opt.semantic_processing is None
     rows=fixture_rows(1)
     cp=tmp_path/"review.json"
-    out,report=run(rows,CorrectiveModel(),cfg=cfg(),checkpoint_path=cp)
+    out,report=run(rows,CorrectiveModel(),checkpoint_path=cp,adaptive_semantics=True)
+    assert report["corrective_realization"]["routing"]=="automatic"
     contract={"utterances":out,"translation_review":report,"source_language":"zh","target_language":"en"}
     result=render_subtitles(contract,output_dir=tmp_path/"render",episode_stem="fixture",
                             config=SubtitleConfig(ass_layout="standard"))
@@ -595,3 +596,93 @@ def test_old_candidate_schema_not_reinterpreted_as_new_policy(tmp_path):
         value["properties"]["findings"]["minItems"]=1
     with pytest.raises(ValueError,match="Candidate admission policy/schema mismatch"):
         comparison_ownership(payload,schema)
+
+
+def test_ordinary_automatic_repair_and_zero_call_replay(tmp_path):
+    from nvidia_transcribe.adaptive_semantics import ordinary, corrective_allowance
+    rows=fixture_rows(2)
+    cp=tmp_path/"review.json"
+    default=config()
+    assert ordinary(default,rows)
+    assert corrective_allowance(default,automatic=True,checkpoint=cp)==(cr.MAX_OWNERS,"automatic")
+    assert corrective_allowance(default,automatic=False,checkpoint=cp)==(0,"inapplicable")
+    assert corrective_allowance(default,automatic=True,checkpoint=None)==(0,"inapplicable")
+    model=CorrectiveModel()
+    out,report=run(rows,model,checkpoint_path=cp,adaptive_semantics=True)
+    assert report["status"]=="completed" and model.generations==2
+    assert report["corrective_realization"]["routing"]=="automatic"
+    assert report["corrective_realization"]["owner_limit"]==cr.MAX_OWNERS
+    assert report["corrective_realization"]["admitted_owners"]==2
+    assert all(r["translated_text"]=="Faithful complete 0" for r in out)
+    before=cp.read_bytes()
+    contract={"utterances":out,"source_language":"zh","translation_review":report}
+    replay_comparisons(contract,json.loads(before))
+    other=CorrectiveModel()
+    again,summary=run(rows,other,checkpoint_path=cp,adaptive_semantics=True)
+    assert again==out and not other.calls and summary["api_calls"]==0 and cp.read_bytes()==before
+    bad=deepcopy(contract)
+    bad["translation_review"]["corrective_realization"]["routing"]="explicit_limit"
+    with pytest.raises(ValueError,match="Retained corrective routing mismatch"):
+        replay_comparisons(bad,json.loads(before))
+
+
+def test_automatic_exact_noop_and_explicit_control_are_inexpensive(tmp_path):
+    rows=fixture_rows(1)
+    model=CorrectiveModel(lambda t,p:{"corrected_text":t["machine_translation"]})
+    cp=tmp_path/"noop.json"
+    out,report=run(rows,model,checkpoint_path=cp,adaptive_semantics=True)
+    assert report["status"]=="completed" and len(model.calls)==1 and not model.generations
+    assert report["corrective_realization"]["receipts"]==[]
+    assert report["corrective_realization"]["calls_this_invocation"]==0
+    again=CorrectiveModel()
+    same,summary=run(rows,again,checkpoint_path=cp,adaptive_semantics=True)
+    assert same==out and not again.calls and summary["api_calls"]==0
+    control=Model(lambda t,p:{"corrected_text":"Ordinary proposal."})
+    off=config(semantic_processing=SemanticProcessingConfig(corrective_realization_limit=0))
+    _,report=run(rows,control,cfg=off,checkpoint_path=tmp_path/"control.json",adaptive_semantics=True)
+    assert report["status"]=="completed" and len(control.calls)==2
+    assert "corrective_realization" not in report
+    assert "candidate_admission_policy" not in control.calls[-1]
+    assert SemanticProcessingConfig.from_mapping({"corrective_realization_limit":0}).as_dict()["corrective_realization_limit"]==0
+
+
+def test_automatic_single_known_defect_is_enough_for_opportunity(tmp_path):
+    class OneDefect(CorrectiveModel):
+        def complete(self,*,messages,**kwargs):
+            p=json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages,**kwargs)
+            self.calls.append(p)
+            value={"owned_meaning":{"original":{"status":"uncertain","basis":"Material relation unresolved"},
+                       "proposal":{"status":"deficient","basis":"Actual introduced wrong consequence"}},
+                   "findings":[{"dimension":"meaning","criterion":"Consequence","source_basis":"Actual source consequence",
+                       "materiality":"consequential","original":"uncertain","proposal":"deficient"}],
+                   "reason":"No adequate allocation yet; specific defect in proposal"}
+            return reply({"decisions":{b["key"]:value for b in owned_blocks(p)}})
+    model=OneDefect()
+    out,report=run(fixture_rows(1),model,checkpoint_path=tmp_path/"review.json",adaptive_semantics=True)
+    assert report["status"]=="completed" and model.generations==1
+    assert out[0]["translated_text"]=="Faithful complete 0"
+    assert out[0]["translation_review_corrective_realization"]["status"]=="repair_admitted"
+
+
+def test_settled_invalid_earlier_does_not_cancel_independent_repair(tmp_path):
+    rows=fixture_rows(1)
+    uid=rows[0]["id"]
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            return {"corrected_text":"A malformed conditional"}
+        return {"corrected_text":"Earlier candidate.","evidence_request":evidence_request(uid)}
+    class EarlierInvalid(CorrectiveModel):
+        def complete_without_recovery(self,**kwargs):
+            p=json.loads(kwargs["messages"][-1]["content"])
+            if p.get("assessment_pair",{}).get("proposal",{}).get("kind")=="earlier":
+                self.calls.append(p)
+                return reply({"decisions":{"d01":{"invalid":"settled invalid fixture"}}})
+            return super().complete_without_recovery(**kwargs)
+    model=EarlierInvalid(propose)
+    out,report=run(rows,model,evidence_provider=Provider(),checkpoint_path=tmp_path/"review.json",
+                   adaptive_semantics=True)
+    assert report["status"]=="completed" and model.generations==1
+    receipt=out[0]["translation_review_corrective_realization"]
+    assert receipt["status"]=="repair_admitted" and set(receipt["attempt_refs"])=={"earlier","generation","repair"}

@@ -24,7 +24,7 @@ def test_frozen_assessment_cohorts_and_limits():
     exposed,_=A.q.synthetic_inputs(A.q.read(DIRECTORY/"repair-boundary-controls.json"),
                                    pool_count=8,context_count=2)
     assert [(label,limit) for label,_,limit in A.jobs({"fresh":fresh,"exposed":exposed})]==[
-        ("exposed-pools-candidate",8),("fresh-pools-control",0),("fresh-pools-candidate",9)]
+        ("exposed-pools-candidate",None),("fresh-pools-control",0),("fresh-pools-candidate",None)]
     assert A.LIMITS["context"]==262144*A.LIMITS["calls"]
     assert A.LIMITS["output"]==8192*A.LIMITS["calls"]
     assert A.LIMITS["original"]==A.LIMITS["natural"]==A.LIMITS["visual_original"]==0
@@ -57,3 +57,14 @@ def test_cohort_identity_survives_persisted_json_without_weakening_comparison():
     changed=deepcopy(fresh)
     changed["render_config"]["play_res"]=[1280,720]
     assert A.wire_cohort(changed)!=fresh
+
+
+def test_candidate_uses_ordinary_auto_and_control_is_explicit_zero():
+    from nvidia_transcribe import adaptive_semantics as adaptive, corrective_realization as cr
+    fresh,_=A.inputs()
+    candidate=A.q.config(None,fresh["batch"],False)
+    control=A.q.config(0,fresh["batch"],False)
+    assert adaptive.ordinary(candidate,fresh["rows"]) and adaptive.ordinary(control,fresh["rows"])
+    assert candidate.semantic_processing.corrective_realization_limit is None
+    assert adaptive.corrective_allowance(candidate,automatic=True,checkpoint=Path("review.json"))==(cr.MAX_OWNERS,"automatic")
+    assert adaptive.corrective_allowance(control,automatic=True,checkpoint=Path("review.json"))==(0,"disabled")

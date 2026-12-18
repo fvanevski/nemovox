@@ -48,8 +48,13 @@ def ids(payload):
 
 
 def decisions(payload,choice="proposal"):
-    return reply({"decisions":{c["key"]:assessment(choice, "specific source meaning")
-                               for c in owned_blocks(payload)}})
+    value=assessment(choice, "specific source meaning")
+    # Authored fixture response, not a production fallback or inference repair.
+    if "candidate_admission_policy" in payload:
+        value["owned_meaning"]={role:{"status":"supported" if role==choice else "deficient",
+                                     "basis":"Fixture source meaning"}
+                               for role in ("original","proposal")}
+    return reply({"decisions":{c["key"]:value for c in owned_blocks(payload)}})
 
 
 class Model:
