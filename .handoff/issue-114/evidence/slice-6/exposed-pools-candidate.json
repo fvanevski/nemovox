@@ -1,0 +1,28 @@
+{
+  "label": "exposed-pools-candidate",
+  "stratum": "synthetic",
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "review_status": "completed",
+  "accounting_join": {
+    "text_native": 9,
+    "visual_native": 0,
+    "historical_visual_reused": 0,
+    "repeated_visual_references": 0
+  },
+  "target_rows": 9,
+  "api_calls": 11,
+  "actual_native_calls": 9,
+  "fixture_calls": 2,
+  "corrective": {
+    "policy": "bounded-corrective-realization/v4",
+    "routing": "automatic",
+    "owner_limit": 32,
+    "admitted_owners": 4,
+    "calls_this_invocation": 8
+  },
+  "srt_sha256": "a26be2033f1f176527335730ac7de4a5f416d9040aa1844823f4770dff2fe9fd",
+  "ass_sha256": "665b23d7902d4321ceed8cb5c125c55f7c5208ecb88a6e12729b3ebc796a7875",
+  "selected_sha256": "f80e3e0ff8687b1b12b6b179d686d8ff5b2b9489c356641fd876759be3af5370",
+  "checkpoint_sha256": "3fa7832c3919866e059bcc77adffb3169a6ba15d8b46679d631deaac6dc8aa29",
+  "replay_sha256": "fec2c93e2490870b261217d4d5d2a0e128f723e8988e3cd038a13860416e4bd1"
+}

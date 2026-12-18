@@ -1,0 +1,22 @@
+{
+  "label": "fresh-pools-control",
+  "stratum": "synthetic",
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "review_status": "completed",
+  "accounting_join": {
+    "text_native": 2,
+    "visual_native": 0,
+    "historical_visual_reused": 0,
+    "repeated_visual_references": 0
+  },
+  "target_rows": 10,
+  "api_calls": 4,
+  "actual_native_calls": 2,
+  "fixture_calls": 2,
+  "corrective": {},
+  "srt_sha256": "5a4a332be08f3933573af2acf3acf6e47d734aa2a28d9376f38a7e7087026e18",
+  "ass_sha256": "1493df2766b1e8e0fc951873d37fa3573b0abf7e16853f276d6f7f5b7020b431",
+  "selected_sha256": "c38e6c0566c9060554013216d0cdca1fff8d87b4c84f447e2ed8205edb32239c",
+  "checkpoint_sha256": "03ce8d6ee64ced1c4a52a546a9415f266e936156e449f6a3145da45c485d8d2e",
+  "replay_sha256": "f733dd24bba4894408c1946f7c40b131d0f8c2ac338d873ac9bd8f27c856d0ec"
+}

@@ -1,0 +1,49 @@
+{
+  "schema": "nemovox-114-slice6-preservation/v1",
+  "owner_checkout": {
+    "head_before": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "head_after": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "tree_before": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "tree_after": "8da992cc9c40115d1989302a2b1f73a3e886d698",
+    "status_entries_before": 6,
+    "status_entries_after": 6,
+    "status_sha256_before": "f1f6822dc93ef2758c78a83e0c10bc53fad3411eb73b4ab07f43bf14eb2b0d85",
+    "status_sha256_after": "f1f6822dc93ef2758c78a83e0c10bc53fad3411eb73b4ab07f43bf14eb2b0d85",
+    "preserved": true
+  },
+  "prior_artifacts": {
+    "slice5_private_archive_bytes": 348808,
+    "slice5_private_archive_sha256": "71d9d34f5d439802b309cd28800901d2a60d35d1a28bde075150423ca5822fee",
+    "preserved": true
+  },
+  "host_configs": {
+    "model_resources_sha256_before": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "model_resources_sha256_after": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "lifecycle_config_sha256_before": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "lifecycle_config_sha256_after": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "preserved": true
+  },
+  "service_and_gpu": {
+    "service_unit": "nemovox-studio.service",
+    "service_active_before": "active",
+    "service_active_after": "active",
+    "gpu_memory_used_mib_before": 1395,
+    "gpu_memory_used_mib_after": 1395,
+    "gpu_memory_free_mib_before": 30732,
+    "gpu_memory_free_mib_after": 30732,
+    "selected_journal_absent_before": true,
+    "selected_journal_absent_after": true,
+    "owned_sessions_executed": 3,
+    "owned_release_verified": true,
+    "gpu_release_basis": "owned_unit_released_and_observed_gpu_contexts_absent"
+  },
+  "private_packet_commitment": {
+    "bytes": 663377,
+    "uncompressed_bytes": 3588389,
+    "sha256": "d565e056b4cd938bf4c52948e3bda8ce4b3c0f091c670d5657f1d57d58c0d27b",
+    "manifest_sha256": "926ac497681198f1f589208f38bc1560d025562de671eb50319fa970397b91d2",
+    "members": 147,
+    "payloads": 146
+  },
+  "frozen_inputs_revalidated_after_execute": true
+}

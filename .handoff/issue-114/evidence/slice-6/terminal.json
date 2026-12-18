@@ -1,0 +1,39 @@
+{
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "error_type": null,
+  "input_preserved": true,
+  "completed": [
+    "exposed-pools-candidate",
+    "fresh-pools-control",
+    "fresh-pools-candidate"
+  ],
+  "uncompleted": [],
+  "accounting": {
+    "reserved": {
+      "original": 0,
+      "synthetic": 29,
+      "natural": 0
+    },
+    "calls": 29,
+    "context_reserved": 7602176,
+    "output_reserved": 126976,
+    "known_prompt_tokens": 116472,
+    "known_output_tokens": 33062,
+    "native_wall_s": 61.49376028307597,
+    "settled": 29,
+    "verified_native_errors": 0,
+    "unknown": 0,
+    "visual": {
+      "original": 0,
+      "natural": 0
+    },
+    "wire_bytes": 555012,
+    "sessions": 3,
+    "stopped": false,
+    "elapsed_s": 106.99305812999955
+  },
+  "plan_sha256": "9607b700944c24aef2a4d5dc1911c1bb5425a98fe6cb84a0040b1a49ca1bfec4",
+  "natural_state": "UNAVAILABLE",
+  "integrated_acceptance": "UNFULFILLED",
+  "scoped_automatic_disposition": "CENTRAL_ASSESSMENT_REQUIRED"
+}

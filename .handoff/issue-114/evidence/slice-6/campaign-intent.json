@@ -1,0 +1,25 @@
+{
+  "source": "34293c6b67da8be76adb8ffe9452bf2a6ef6fda4",
+  "plan_sha256": "9607b700944c24aef2a4d5dc1911c1bb5425a98fe6cb84a0040b1a49ca1bfec4",
+  "limits": {
+    "original": 0,
+    "synthetic": 80,
+    "natural": 0,
+    "calls": 80,
+    "context": 20971520,
+    "output": 655360,
+    "call_output": 8192,
+    "wall_s": 3600,
+    "session_s": 1200,
+    "timeout_s": 180,
+    "sessions": 3,
+    "visual_original": 0,
+    "visual_natural": 0
+  },
+  "jobs": [
+    "exposed-pools-candidate",
+    "fresh-pools-control",
+    "fresh-pools-candidate"
+  ],
+  "state": "RESERVED_NO_REPLAY"
+}
