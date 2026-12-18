@@ -1,0 +1,105 @@
+{
+  "schema": "nemovox-114-integrated-screened-manifest/v1",
+  "evidence_root": ".handoff/issue-114/evidence/integrated/",
+  "source_commit": "17a84aabf6cd39d8982898167c5ab6627c211dc8",
+  "privacy_check": "PASS",
+  "integrity_check": "PASS",
+  "required_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "freeze.json",
+    "friction.yaml",
+    "natural-1-candidate.json",
+    "natural-1-control.json",
+    "natural-2-candidate.json",
+    "natural-2-control.json",
+    "natural-freeze.json",
+    "original.json",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "included_artifacts": [
+    "admission.json",
+    "campaign-intent.json",
+    "freeze.json",
+    "friction.yaml",
+    "natural-1-candidate.json",
+    "natural-1-control.json",
+    "natural-2-candidate.json",
+    "natural-2-control.json",
+    "natural-freeze.json",
+    "original.json",
+    "preservation.json",
+    "private-packet.json",
+    "terminal.json"
+  ],
+  "missing_artifacts": [],
+  "payloads": [
+    {
+      "name": "admission.json",
+      "bytes": 5866,
+      "sha256": "b4c55dc75da498c096e4c99a532d72f6487af11a18f39c938ad649e918980a2c"
+    },
+    {
+      "name": "campaign-intent.json",
+      "bytes": 266,
+      "sha256": "0f17f90eafdbb766bd81db1681b2134b3b81e2ada0212b9ae759b6cceb7585c1"
+    },
+    {
+      "name": "freeze.json",
+      "bytes": 2494,
+      "sha256": "f439559164caaf8d2ee7415cff91d0aa3bdf142111ca8269c1145eb272db319a"
+    },
+    {
+      "name": "friction.yaml",
+      "bytes": 120,
+      "sha256": "672f79cc9eb5037628c3fd35c3f09a11d7276bcf3f325eb555363de97367698b"
+    },
+    {
+      "name": "natural-1-candidate.json",
+      "bytes": 988,
+      "sha256": "eee9c2aae2b8e66268d9f0a397e86d013ba7432c0755409c61c6f412978277bd"
+    },
+    {
+      "name": "natural-1-control.json",
+      "bytes": 824,
+      "sha256": "bc92556bf7027a409e08426409a7ea7f535b5c1a19f20c56c89f4448493bba46"
+    },
+    {
+      "name": "natural-2-candidate.json",
+      "bytes": 988,
+      "sha256": "fb0e42e71a04c79b52cb9bf0db9f777404259591b3a9a4a1a8dcfa28b4cb73a4"
+    },
+    {
+      "name": "natural-2-control.json",
+      "bytes": 824,
+      "sha256": "8727231351b805569c4db7752ea755ccb607b7d3c2af45a6353d84f4624b6125"
+    },
+    {
+      "name": "natural-freeze.json",
+      "bytes": 235,
+      "sha256": "4243fb9c0fe842dd3da95774c4f448e5f0169791041eb4bad225be222f6db534"
+    },
+    {
+      "name": "original.json",
+      "bytes": 981,
+      "sha256": "05c912d66331ed1072566657e2332437d37ddca654e3fec0496ece6956ed0039"
+    },
+    {
+      "name": "preservation.json",
+      "bytes": 2382,
+      "sha256": "b41f31653e29bc95fbf1bb8f93f2812ff79581b06307dab17eb78be4282126f7"
+    },
+    {
+      "name": "private-packet.json",
+      "bytes": 271,
+      "sha256": "c4aeef5fa9bc290526cf68e7ed103045376f637721e21ca650a9078d0a49cbdf"
+    },
+    {
+      "name": "terminal.json",
+      "bytes": 975,
+      "sha256": "7a39aadc83597f9d169345b6bddfce9c79e6037f5ad06a195e37f6339994d3bd"
+    }
+  ]
+}

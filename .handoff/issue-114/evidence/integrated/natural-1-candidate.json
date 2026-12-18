@@ -1,0 +1,28 @@
+{
+  "label": "natural-1-candidate",
+  "stratum": "natural",
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "review_status": "completed",
+  "accounting_join": {
+    "text_native": 24,
+    "visual_native": 1,
+    "historical_visual_reused": 0,
+    "repeated_visual_references": 0
+  },
+  "target_rows": 12,
+  "api_calls": 24,
+  "actual_native_calls": 25,
+  "fixture_calls": 0,
+  "corrective": {
+    "policy": "bounded-corrective-realization/v4",
+    "routing": "automatic",
+    "owner_limit": 32,
+    "admitted_owners": 1,
+    "calls_this_invocation": 1
+  },
+  "srt_sha256": "63b0aaf95e6b39c37c61d3c73aecca7e3add904df9d157d8f16188475fe5a0b5",
+  "ass_sha256": "3ce7032e5078f6d91bf9fb48b618a612298a1699fbc92349e6912e2f0c5fccad",
+  "selected_sha256": "98e6aaf0964882cac91ae8264e3ba378ecf71bb194b2d2f2829072f7cd6f1f7e",
+  "checkpoint_sha256": "09af7fe0db23be0a50ef48f2fc8b7ba9d0073b69b295da3cafd4742872e18331",
+  "replay_sha256": "dc23942f8f77530e487251ccea84aca97288c201df89316fb99f80e4c9ae316a"
+}

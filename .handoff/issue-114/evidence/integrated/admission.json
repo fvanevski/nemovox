@@ -1,0 +1,171 @@
+{
+  "schema": "nemovox-114-integrated-admission/v1",
+  "prior_attempt_exclusion": {
+    "classification": "NO_PRIOR_ATTEMPT_ESTABLISHED",
+    "checked_surfaces": [
+      "workspace_scratch_roots",
+      "git_worktrees",
+      "tmp_directories",
+      "active_processes",
+      "selected_native_journal",
+      "remote_issue_114_tree"
+    ]
+  },
+  "source": {
+    "staged_sha": "17a84aabf6cd39d8982898167c5ab6627c211dc8",
+    "staged_tree": "a7258ffbd97f9cdeef3424b3c0c49d4e7e9aae5a",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "exact_head_ci_run": "50337394598",
+    "exact_head_ci_result": "PASS",
+    "blob_shas": {
+      ".handoff/issue-114/integrated-acceptance.md": "b4e9a03b8edf2e279dbb37c39b4e043679ea4f25",
+      ".handoff/issue-114/integrated-acceptance.py": "17c7bae9416d96097a680d1ff1f35dcf64ec28e4",
+      "tests/test_issue114_integrated_acceptance.py": "91456441d9ce2d2577682e43373d0d5dd9e6f44d"
+    },
+    "candidate_import_isolation_verified": true
+  },
+  "host_environment": {
+    "service_unit": "nemovox-studio.service",
+    "service_scope": "user",
+    "service_active_before": "active",
+    "env_file_sourced": true,
+    "env_file_shell_compatible": true,
+    "model_resources_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "lifecycle_config_sha256": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "lifecycle_lock_env_set": false
+  },
+  "runtime_preflight": {
+    "adapter": "ninfer_qwen4",
+    "resource": "qwen4_local",
+    "fingerprint": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "installation_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "context_limit": 262144,
+    "selected_journal_absent_before": true,
+    "gpu_name": "NVIDIA GeForce RTX 5090",
+    "gpu_memory_total_mib": 32607,
+    "gpu_memory_used_mib_before": 1383,
+    "gpu_memory_free_mib_before": 30744,
+    "prep_resources": {
+      "asr": {
+        "name": "moss_local",
+        "adapter": "moss_events",
+        "fingerprint": "57826061bf43c59bcb2cbf024760a65a52c8117e9f3cabf703af6748b37dc50b"
+      },
+      "primary_translation": {
+        "name": "hy_mt3_local",
+        "adapter": "hy_mt3_worker",
+        "fingerprint": "1da458055c002a62cda334f79795516724d006c23ecdac1bd8de018a7de97e2c"
+      },
+      "fallback_translation": {
+        "name": "plamo_local",
+        "adapter": "plamo_worker",
+        "fingerprint": "a70126513419f14c7b2647800442ffa475b8c45b999ee0ec0640191c65770b50"
+      }
+    }
+  },
+  "focused_verification": {
+    "tests": [
+      "tests/test_issue114_integrated_acceptance.py",
+      "tests/test_issue114_qualification.py",
+      "tests/test_issue114_requalification.py",
+      "tests/test_issue114_assessment_boundary.py",
+      "tests/test_issue114_corrective_realization.py",
+      "tests/test_issue114_literal_context.py",
+      "tests/test_issue114_repair_boundary.py",
+      "tests/test_adaptive_semantic_integration.py",
+      "tests/test_connected_units.py",
+      "tests/test_issue97_measured_allocation.py"
+    ],
+    "exit_code": 0,
+    "passed": 111,
+    "failed": 0
+  },
+  "prior_packet_admission": {
+    "slice4": {
+      "state": "VERIFIED",
+      "bytes": 18116294,
+      "sha256": "ac8c6c1666fc28f11729c36a7f5eecbb361de720048fc1b6c862eb3504fb62a3",
+      "manifest_sha256": "92335211a74323620f13388641a868d27370c480067e29406683a1bf06ccd91a",
+      "members": 793,
+      "payloads": 792
+    },
+    "slice6": {
+      "state": "VERIFIED",
+      "bytes": 663377,
+      "sha256": "d565e056b4cd938bf4c52948e3bda8ce4b3c0f091c670d5657f1d57d58c0d27b",
+      "manifest_sha256": "926ac497681198f1f589208f38bc1560d025562de671eb50319fa970397b91d2",
+      "members": 147,
+      "payloads": 146
+    }
+  },
+  "frozen_populations": {
+    "original": {
+      "findings": 19,
+      "occurrences": 238,
+      "cached_observations": 50
+    },
+    "synthetic": {
+      "executed": false,
+      "calls": 0
+    },
+    "natural_media": {
+      "state": "ADMITTED",
+      "retained_studio_jobs_audited": 60,
+      "eligible_unexposed_retained_jobs": 0,
+      "fresh_preparation_used": true,
+      "fresh_recordings_prepared": 2,
+      "distinct_families": 2,
+      "owners_per_family": 12,
+      "total_natural_owners": 24,
+      "inventory_sha256": "1e6365258ecc5383e4f0e9f5e4ab06733753812eb1739bc038bcf9a4831ee5c1",
+      "specimens": [
+        {
+          "specimen_index": 1,
+          "media_sha256": "d941e47b8ad9c6936b1394d0ba433ce6ff7774c33637f752374a197b9f02e647",
+          "language": "fr",
+          "audio_stream": 0,
+          "duration_s": 1674.76,
+          "occurrences": 481,
+          "asr_wall_s": 316.32,
+          "mt_batches": [
+            {
+              "adapter": "hy_mt3_worker",
+              "request_count": 566,
+              "wall_s": 261.972,
+              "gpu_restored": true
+            }
+          ],
+          "review_calls": 0,
+          "elapsed_s": 597.182,
+          "gpu_free_mib_before": 30745,
+          "gpu_free_mib_after": 30744,
+          "new_compute_contexts": false,
+          "state": "PREPARED"
+        },
+        {
+          "specimen_index": 2,
+          "media_sha256": "e6fc1d2b00a4e135363d9f89ef3af216ab05d0894f62cd59c32c749b8c54ee18",
+          "language": "ja",
+          "audio_stream": 0,
+          "duration_s": 1442.07,
+          "occurrences": 171,
+          "asr_wall_s": 140.003,
+          "mt_batches": [
+            {
+              "adapter": "hy_mt3_worker",
+              "request_count": 171,
+              "wall_s": 99.706,
+              "gpu_restored": true
+            }
+          ],
+          "review_calls": 0,
+          "elapsed_s": 252.935,
+          "gpu_free_mib_before": 30744,
+          "gpu_free_mib_after": 30744,
+          "new_compute_contexts": false,
+          "state": "PREPARED"
+        }
+      ]
+    }
+  }
+}
