@@ -37,6 +37,11 @@ GATES={
     "original_and_natural":"UNFULFILLED; no automatic-use or issue closure claim"}
 
 
+def wire_cohort(cohort):
+    """Compare complete authored cohorts in their persisted JSON representation."""
+    return q.json_bytes(json.dumps(cohort,ensure_ascii=False,allow_nan=False).encode("utf-8"))
+
+
 def prior_data(path):
     path=Path(path)
     q.require(path.stat().st_size==348808 and q.sha_file(path)==PRIOR,"Prior slice-5 archive identity")
@@ -64,6 +69,7 @@ def prior_data(path):
     plan=q.json_bytes(data["plan.json"])
     q.require(plan["source"]["commit"]==PRIOR_HEAD,"Prior tested source")
     exposed,_=q.synthetic_inputs(q.read(HERE/"repair-boundary-controls.json"),pool_count=8,context_count=2)
+    exposed=wire_cohort(exposed)
     q.require(plan["fresh_pool"]==exposed,"Exact retained fixed-candidate cohort")
     for label in ("fresh-pools-control","fresh-pools-candidate"):
         report=q.json_bytes(data[label+"/report.json"])
@@ -125,7 +131,7 @@ def inputs():
               and q.is_sha(keys["sha256"]) and type(keys["bytes"]) is int and keys["bytes"]>0
               and keys["fresh"]==[c["id"] for c in controls["pools"]],
               "Frozen independent rubric commitment")
-    return pool,keys
+    return wire_cohort(pool),keys
 
 
 def prepare(args):

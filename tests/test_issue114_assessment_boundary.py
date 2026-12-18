@@ -3,6 +3,7 @@ from importlib.util import spec_from_file_location,module_from_spec
 from pathlib import Path
 import sys
 from copy import deepcopy
+import json
 
 ROOT=Path(__file__).resolve().parents[1]
 DIRECTORY=ROOT/".handoff/issue-114"
@@ -45,3 +46,14 @@ def test_offline_rule_diagnostic_never_relabels_a_native_receipt():
         "source_basis":"Actual source contrast","materiality":"consequential",
         "original":"supported","proposal":"deficient"})
     assert A.diagnostic_assessment(item,None)["v4_counterfactual_choice"]=="original"
+
+
+def test_cohort_identity_survives_persisted_json_without_weakening_comparison():
+    fresh,_=A.inputs()
+    exposed,_=A.q.synthetic_inputs(A.q.read(DIRECTORY/"repair-boundary-controls.json"),
+                                   pool_count=8,context_count=2)
+    assert A.wire_cohort(exposed)==json.loads(json.dumps(exposed))
+    assert fresh==json.loads(json.dumps(fresh))
+    changed=deepcopy(fresh)
+    changed["render_config"]["play_res"]=[1280,720]
+    assert A.wire_cohort(changed)!=fresh
