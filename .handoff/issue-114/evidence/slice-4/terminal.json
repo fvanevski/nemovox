@@ -1,0 +1,53 @@
+{
+  "state": "FAILED_OR_PARTIAL",
+  "scope_disposition": "ADMITTED_SCOPE_COMPLETE",
+  "error_type": null,
+  "input_preserved": true,
+  "natural_state": "UNAVAILABLE",
+  "completed": [
+    "original",
+    "exposed-pools-candidate",
+    "exposed-name-context-person",
+    "exposed-name-context-place",
+    "exposed-prior-literal-support",
+    "exposed-prior-literal-unrelated",
+    "exposed-same-batch-support",
+    "exposed-same-batch-unrelated",
+    "exposed-same-batch-conflicting",
+    "exposed-same-batch-distant",
+    "fresh-pools-control",
+    "fresh-pools-candidate",
+    "fresh-owned-person",
+    "fresh-owned-place",
+    "fresh-same-support",
+    "fresh-same-unrelated"
+  ],
+  "uncompleted": [],
+  "known_deferred": [],
+  "accounting": {
+    "reserved": {
+      "original": 117,
+      "synthetic": 45,
+      "natural": 0
+    },
+    "calls": 162,
+    "context_reserved": 42467328,
+    "output_reserved": 1036288,
+    "known_prompt_tokens": 2469280,
+    "known_output_tokens": 408661,
+    "native_wall_s": 863.9426056921657,
+    "settled": 162,
+    "verified_native_errors": 0,
+    "unknown": 0,
+    "visual": {
+      "original": 18,
+      "natural": 0
+    },
+    "wire_bytes": 17288587,
+    "sessions": 16,
+    "stopped": false,
+    "elapsed_s": 1202.9847322920104
+  },
+  "plan_sha256": "06fc9b9b78cf73c499cecefa86afd8d3834c0e09e1a469d90152595c15889b09",
+  "semantic_disposition": "CENTRAL_ASSESSMENT_REQUIRED"
+}

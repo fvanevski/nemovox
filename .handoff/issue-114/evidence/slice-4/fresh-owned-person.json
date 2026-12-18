@@ -1,0 +1,27 @@
+{
+  "label": "fresh-owned-person",
+  "stratum": "synthetic",
+  "state": "CENTRAL_ASSESSMENT_REQUIRED",
+  "review_status": "completed",
+  "accounting_join": {
+    "text_native": 2,
+    "visual_native": 0,
+    "historical_visual_reused": 0,
+    "repeated_visual_references": 0
+  },
+  "target_rows": 1,
+  "api_calls": 2,
+  "actual_native_calls": 2,
+  "fixture_calls": 0,
+  "corrective": {
+    "policy": "bounded-corrective-realization/v2",
+    "owner_limit": 4,
+    "admitted_owners": 0,
+    "calls_this_invocation": 0
+  },
+  "srt_sha256": "ab9dba93d1cf22ae5db037fda10cab12d876e3a39ed28c44a9fd2d299d164e51",
+  "ass_sha256": "2111bea893851adf8296a21d507f2cc972c26558deb27e56656d4d410117f54f",
+  "selected_sha256": "13a43ceb4baf8306c29cf987a71241d706151fd6ef5366eb1a72afd7722e462a",
+  "checkpoint_sha256": "28738de7d08ab6c50ca7de19d9ef57a722bd1f9a521dc5877d082078559fcf85",
+  "replay_sha256": "0936a2d1fb5452a62a4329d1978aa8b3ffd800e85fd5241e2bb4cd8bed1fbdb6"
+}

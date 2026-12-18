@@ -1,0 +1,144 @@
+{
+  "schema": "nemovox-114-slice4-admission/v1",
+  "source": {
+    "staged_sha": "262eba05e575f5179c7cbfc4ff6bf68ae4dd5bcf",
+    "staged_tree": "b51ffb178285118fbc8ff42394e752de96e2771d",
+    "staged_parent": "4ae2fc3d11c21b620eabb192906671913dd64b17",
+    "slice3_evidence_head": "fd209cea9ea022055a12572229b092094a48a389",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "exact_head_ci_run": "50198815902",
+    "exact_head_ci_result": "PASS",
+    "fourteen_path_delta_verified": true,
+    "blob_shas": {
+      ".handoff/issue-114/qualification.py": "50c8ae9551043613910d403dc7432a14a91785db",
+      ".handoff/issue-114/requalification-controls.json": "57ed75515ee4de04596c50a687109d2766c8384b",
+      ".handoff/issue-114/requalification-keys.json": "41b196aa063ba2b94f23d907b0d59516a68e81d1",
+      ".handoff/issue-114/requalification.py": "43044ca9cac326264c724b127220958c40209e92",
+      ".handoff/issue-114/slice-4.md": "269d90cae30db53b6f4f65f1114e182aa2704e07",
+      "docs/model-resources/SEMANTIC_CONTROLS.md": "b2873309c139f03498eccdc7a91c7baa97e146a1",
+      "src/nvidia_transcribe/corrective_realization.py": "12a00cd8f9dff3db684197c2fe25fdb46e15be26",
+      "src/nvidia_transcribe/review_execution.py": "67f99683fc93608383f5a0cc60a63091575c00de",
+      "src/nvidia_transcribe/review_literal_context.py": "862136f8893548f69a717a20d92b90789df182fb",
+      "src/nvidia_transcribe/semantic_processing.py": "528b22caca6bf8976010bd65bdc5d7a2dafbfe54",
+      "src/nvidia_transcribe/translation_review.py": "232fe1b4c03184d524c1495968650e36550c28ad",
+      "tests/test_issue114_corrective_realization.py": "d709c2ba4220b46b57ad705cef579a437cbad8ca",
+      "tests/test_issue114_requalification.py": "284de6546784967dfc44962f48b7397bdae1e6fe",
+      "web/README.md": "bbb00cdb948930ec0a3f17855ec30a3a1ce7251c"
+    },
+    "candidate_import_isolation_verified": true
+  },
+  "host_environment": {
+    "service_unit": "nemovox-studio.service",
+    "service_active_before": "active",
+    "env_file_sourced": true,
+    "env_file_shell_compatible": true,
+    "model_resources_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "lifecycle_config_sha256": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "lifecycle_lock_env_set": false
+  },
+  "runtime_preflight": {
+    "adapter": "ninfer_qwen4",
+    "resource": "qwen4_local",
+    "fingerprint": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "installation_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "context_limit": 262144,
+    "selected_journal_absent_before": true,
+    "gpu_name": "NVIDIA GeForce RTX 5090",
+    "gpu_memory_total_mib": 32607,
+    "gpu_memory_used_mib_before": 1902,
+    "gpu_memory_free_mib_before": 30225
+  },
+  "focused_verification": {
+    "tests": [
+      "tests/test_issue114_corrective_realization.py",
+      "tests/test_issue114_literal_context.py",
+      "tests/test_issue114_qualification.py",
+      "tests/test_issue114_requalification.py"
+    ],
+    "exit_code": 0,
+    "passed": 40,
+    "failed": 0
+  },
+  "adversarial_inspection": {
+    "status": "PASS",
+    "boundaries_checked": 10,
+    "material_source_defects": 0
+  },
+  "prior_packet_admission": {
+    "state": "VERIFIED",
+    "bytes": 15075474,
+    "sha256": "ac2e7e8b77a896ace59c220025ce05ecb7ecfc5cf71b09bdf6b6cdaa8ad0e95d",
+    "manifest_sha256": "f383a4b71f84c1917d160d6b36a102fa162a7372b4fa28dc9c9238f52d64336a",
+    "plan_sha256": "5bca1810c985e1e6e971693959f837bcf122a704a8d391aee619ee1c3c0e539b",
+    "tested_source": "6050d0296d37dee899debea12b1e82af04a2f812",
+    "members": 597,
+    "payloads": 596,
+    "uncompressed_bytes": 58560261
+  },
+  "original_baseline_admission": {
+    "state": "VERIFIED",
+    "diagnostic_bytes": 846304,
+    "diagnostic_sha256": "7985e2b17ee57a5e7bee7771dd99bed236f18d1cede783da80c014e27d250abc",
+    "diagnostic_manifest_sha256": "e1b89f02b72374d732762887e153a55b539192e54ad2aa1798a24dcef32010da",
+    "media_sha256": "40405e22a6ec5227f5ae0fe03bd53daa6319ce24dd6d542e16c0e77c3cd857c8",
+    "native_occurrences": 238,
+    "original_findings": 19,
+    "exact_cached_observations": 32,
+    "retained_job_commitments": {
+      "selected": {
+        "sha256": "3839c83b0d87fe0103106c8ea6429aad14e53eb5bc4a228829b7525862cf1b57",
+        "receipt_sha256": "8f2b594c1a2772a075959a262a43e2319a3b79699990b86597d591f83b5be439"
+      },
+      "mt_checkpoint": {
+        "sha256": "34895c12a6279d8b8399e5c32f8af232434691488a6fe4a660a557e9cb46b8f7",
+        "receipt_sha256": "a26a7ca19deb06036a69e531437be4a5033e406ffb79875fcc9a78e369b80223"
+      },
+      "review_checkpoint": {
+        "sha256": "d7fad9a8c1e0dacf9f0c969f9f4524914e1785aac21b7f2275bca9cba01c51aa",
+        "receipt_sha256": "6507961191c8fcbf49dbe6c0c345e87b2a135622ee86be8df29ef142b20b1746"
+      },
+      "render_metadata": {
+        "sha256": "c7a40db3fe2e4f885c122b9456710b78890f2f7a2adafa37234ca2fdc676b52e",
+        "receipt_sha256": "1a2abd3f7330ea636f677bba11ba814661d0c3c34e9e07d1c8bc1bb6bc87064f"
+      },
+      "presentation": {
+        "sha256": "4fddc5650d753ec36a22ef243b7180a803a79c87974f93b61cecae2fa7c15cb6",
+        "receipt_sha256": "205eb9491dd25ac8d9cbb8c138f041b0af5c910973474fbfbf174b78ed7883fe"
+      }
+    }
+  },
+  "frozen_populations": {
+    "original": {
+      "state": "ADMITTED",
+      "occurrences": 238,
+      "findings": 19,
+      "corrective_limit": 32
+    },
+    "exposed_pools": {
+      "state": "ADMITTED",
+      "owners": 16,
+      "corrective_limit": 16,
+      "control_retained_from_slice3": true
+    },
+    "exposed_contexts": {
+      "state": "ADMITTED",
+      "targets": 8,
+      "corrective_limit_per_scene": 4
+    },
+    "fresh_pools": {
+      "state": "ADMITTED",
+      "owners": 8,
+      "control_limit": 0,
+      "candidate_limit": 8
+    },
+    "fresh_contexts": {
+      "state": "ADMITTED",
+      "targets": 4,
+      "corrective_limit_per_scene": 4
+    },
+    "natural_media": {
+      "state": "UNAVAILABLE",
+      "executed": false
+    }
+  }
+}
