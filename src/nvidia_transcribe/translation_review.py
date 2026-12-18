@@ -561,7 +561,9 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                     for t in targets if "supplementary_observation" in entries[t["utterance_id"]]]
     prior_context=state["snapshot"].get("literal_context")
     # An owner need not nominate its own acquisition to use newly acquired
-    # nearby writing. Bound new text-only refinements by the existing budget.
+    # nearby writing. Reserve additional text-only generation for non-caption writing;
+    # ordinary dialogue captions remain comparator context outside their own acquisition owner.
+    # Bound new text-only refinements by the existing budget.
     contexts={}
     if prior_context is not None:
         if source_rows is None:
@@ -581,7 +583,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
     for subset, by_id, ids, receipts, waiting in pending:
         observed=any(r["status"]=="observed" for r in receipts)
         local=contexts.get(ids[0],{}).get("observations",[])
-        contextual=bool(local and not observed and not waiting
+        contextual=bool(any(o["literal_observation"]["text_kind"]=="other_text" for o in local)
+                        and not observed and not waiting
                         and contextual_used<cfg.max_evidence_requests_per_batch)
         if contextual:
             contextual_used+=1
