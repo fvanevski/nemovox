@@ -55,10 +55,10 @@ class CorrectiveModel(Model):
                 raise ResourceLifecycleError("ninfer_native_attempt_unverified")
             if self.invalid_first and self.generations==1:
                 return reply({"result":{"status":"unresolved","allocation":{"r01":"Inconsistent text"}}})
-            owned=[t for b in owned_blocks(p) for t in b["constituents"]]
-            return reply({"result":{"status":"candidate",
+            assert [r["id"] for r in p["owned_source_binding"]]==list(p["allocation_keys"].values())
+            return reply({"result":{
                 "allocation":{k:"Faithful complete "+str(i) for i,k in enumerate(p["allocation_keys"])},
-                "support":[{"id":owned[0]["utterance_id"],"quote":owned[0]["source_text"]}]}})
+                **({"writing_refs":[]} if p["writing_references"] else {})}})
         if "assessment" in kwargs["response_format"]["schema"]["properties"]:
             assert p["assessment_pair"]["original"]["kind"]=="proposal"
             assert p["assessment_pair"]["proposal"]["kind"] in ("repair","earlier")
@@ -68,6 +68,9 @@ class CorrectiveModel(Model):
                        for b in owned_blocks(p) for t in b["constituents"])
             return reply({"assessment":positive()})
         assert p["corrective_context"]["challenger"]["kind"] in ("earlier","repair")
+        if p["corrective_context"]["challenger"]["kind"]=="repair":
+            assert p["repair_evidence_binding"]["authority"]=="input_binding_not_semantic_entailment"
+            assert p["repair_evidence_binding"]["owned_source"]
         return reply({"decisions":{"d01":positive()}})
     def complete(self,*,messages,**kwargs):
         p=json.loads(messages[-1]["content"])
@@ -163,36 +166,70 @@ def test_budget_and_unknown_attempt_no_replay_even_fresh(tmp_path):
         assert not fresh.calls
 
 
-@pytest.mark.parametrize("defect",["wrong_owner","missing_owner","duplicate_key","bad_quote","foreign_citation",
-                                  "duplicate_citation","unresolved_with_text","empty_text"])
+def repair_payload(*,writing=False):
+    base={"ordered_passage":[{"key":"d01","constituents":[
+        {"utterance_id":"a","source_text":"若失信则不得赏。"}]}]}
+    if writing:
+        base["prior_literal_observations"]=[{
+            "context_only":True,"authority":"observed_writing_not_speech",
+            "receipt_sha256":"a"*64,"observation_sha256":"b"*64,
+            "literal_observation":{"caption_id":"observed","literal_text":"令牌"}}]
+    messages,schema=cr._repair_projection(base,["a"])
+    return json.loads(messages[-1]["content"]),schema
+
+
+@pytest.mark.parametrize("defect",["wrong_owner","missing_owner","duplicate_key","old_status",
+                                  "old_quote","foreign_ref","alias_ref","unresolved_with_text","empty_text"])
 def test_repair_strict_discrimination_and_source_binding(defect):
-    t={"utterance_id":"a","source_text":"若失信则不得赏。"}
-    payload={"ordered_passage":[{"key":"d01","constituents":[t]}],
-             "allocation_keys":{"r01":"a"}}
-    item={"status":"candidate","allocation":{"r01":"No reward if faith is broken."},
-          "support":[{"id":"a","quote":"若失信"}]}
+    payload,schema=repair_payload(writing=defect in ("foreign_ref","alias_ref"))
+    item={"allocation":{"r01":"No reward if faith is broken."}}
     if defect=="wrong_owner":
         item["allocation"]={"r02":"Wrong"}
     elif defect=="missing_owner":
         item["allocation"]={}
     elif defect=="duplicate_key":
-        raw='{"result":{"status":"candidate","allocation":{"r01":"A","r01":"B"},"support":[{"id":"a","quote":"若失信"}]}}'
+        raw='{"result":{"allocation":{"r01":"A","r01":"B"}}}'
         with pytest.raises(ValueError):
             cr._parse_repair({"choices":[{"finish_reason":"stop","message":{"content":raw}}]},payload)
         return
-    elif defect=="bad_quote":
-        item["support"][0]["quote"]="not present"
-    elif defect=="foreign_citation":
-        item["support"][0]["id"]="foreign"
-    elif defect=="duplicate_citation":
-        item["support"]*=2
+    elif defect=="old_status":
+        item["status"]="candidate"
+    elif defect=="old_quote":
+        item["support"]=[{"id":"a","quote":"not present"}]
+    elif defect in ("foreign_ref","alias_ref"):
+        item["writing_refs"]=["foreign" if defect=="foreign_ref" else "r01"]
     elif defect=="unresolved_with_text":
         item["status"]="unresolved"
     else:
         item["allocation"]["r01"]=" "
     with pytest.raises(ValueError):
         cr._parse_repair(reply({"result":item}),payload)
-    assert cr._parse_repair(reply({"result":{"status":"unresolved"}}),payload) is None
+    assert cr._parse_repair(reply({"result":None}),payload) is None
+
+
+def test_source_bound_without_copied_quotes_and_exact_writing_aliases():
+    payload,schema=repair_payload()
+    assert schema["properties"]["result"]["anyOf"][1]=={"type":"null"}
+    assert set(schema["properties"]["result"]["anyOf"][0]["properties"])=={"allocation"}
+    texts,support=cr._parse_repair(reply({"result":{"allocation":{"r01":"No reward for breaking faith."}}}),payload)
+    assert texts==["No reward for breaking faith."]
+    assert support=={"owned_source":[{"id":"a","span":[0,len("若失信则不得赏。")],
+        "source_sha256":digest("若失信则不得赏。"),"authority":"native_source"}],
+        "writing":[],"authority":"input_binding_not_semantic_entailment"}
+    payload,schema=repair_payload(writing=True)
+    assert schema["properties"]["result"]["anyOf"][0]["properties"]["writing_refs"]["items"]["enum"]==["w01"]
+    texts,support=cr._parse_repair(reply({"result":{"allocation":{"r01":"English."},
+                                                    "writing_refs":["w01","w01"]}}),payload)
+    assert len(support["writing"])==1
+    assert support["writing"][0]["bindings"][0]["scope"]=="context_only"
+    assert support["writing"][0]["bindings"][0]["receipt_sha256"]=="a"*64
+    forged=deepcopy(payload)
+    forged["writing_references"]["w01"]["literal_text"]="Fabricated."
+    with pytest.raises(ValueError,match="Repair evidence binding mismatch"):
+        cr._parse_repair(reply({"result":{"allocation":{"r01":"English."},"writing_refs":["w01"]}}),forged)
+    with pytest.raises(ValueError,match="Repair source ownership mismatch"):
+        cr._repair_projection(payload,["foreign"])
+
 
 
 def test_adequate_incumbent_and_disabled_route_do_not_dispatch_correction(tmp_path):
@@ -314,16 +351,25 @@ def test_only_ambiguity_never_authorizes_repair(tmp_path):
 
 
 def test_unadmitted_raw_visual_literal_is_not_eligible_repair_support():
-    payload={"ordered_passage":[{"key":"d01","constituents":[{"utterance_id":"a","source_text":"原文"}]}],
-             "allocation_keys":{"r01":"a"},"supplementary_observations":[{
-                 "status":"observed","kind":"visual","visible_text":[{
-                     "caption_id":"raw","source_language_match":True,"literal_text":"未经准入"}]}]}
-    response=reply({"result":{"status":"candidate","allocation":{"r01":"English."},
-        "support":[{"id":"a","quote":"原文"},{"id":"raw","quote":"未经准入"}]}})
-    with pytest.raises(ValueError,match="Unbound repair support"):
-        cr._parse_repair(response,payload)
+    payload,_=repair_payload()
+    receipt={"status":"observed","kind":"visual","visible_text":[{
+        "caption_id":"raw","source_language_match":True,"literal_text":"未经准入"}]}
+    payload["supplementary_observations"]=[receipt]
+    messages,_=cr._repair_projection(payload,["a"])
+    data=json.loads(messages[-1]["content"])
+    assert not data["writing_references"]
+    with pytest.raises(ValueError,match="Invalid repair candidate"):
+        cr._parse_repair(reply({"result":{"allocation":{"r01":"English."},"writing_refs":["raw"]}}),data)
     payload["caption_alternatives"]=[{"id":"a","alternatives":[{"caption_id":"raw","literal_text":"未经准入"}]}]
-    assert cr._parse_repair(response,payload)[0]==["English."]
+    messages,_=cr._repair_projection(payload,["a"])
+    data=json.loads(messages[-1]["content"])
+    _,support=cr._parse_repair(reply({"result":{"allocation":{"r01":"English."},"writing_refs":["w01"]}}),data)
+    assert support["writing"][0]["bindings"]==[{"scope":"direct_admitted","owner":"a",
+                                                   "receipt_sha256s":[digest(receipt)]}]
+    payload["supplementary_observations"]=[]
+    with pytest.raises(ValueError,match="Missing admitted repair caption receipt"):
+        cr._repair_projection(payload,["a"])
+
 
 
 def test_post_response_checkpoint_failure_stops_remaining_batches(tmp_path,monkeypatch):
@@ -393,10 +439,8 @@ def test_candidate_semantic_axis_preserves_measured_physical_authority():
 
 
 def test_support_annotation_rejected_not_cleaned():
-    payload={"ordered_passage":[{"key":"d01","constituents":[{"utterance_id":"a","source_text":"凭券入城"}]}],
-             "allocation_keys":{"r01":"a"}}
-    value={"status":"candidate","allocation":{"r01":"Enter with the pass. [凭券]"},
-           "support":[{"id":"a","quote":"凭券"}]}
+    payload,_=repair_payload()
+    value={"allocation":{"r01":"Enter with the pass. [凭券]"}}
     with pytest.raises(ValueError,match="Source-script annotation"):
         cr._parse_repair(reply({"result":value}),payload)
     value["allocation"]["r01"]="Enter with the pass."
