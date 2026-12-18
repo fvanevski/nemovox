@@ -1401,6 +1401,8 @@ def review_translated_utterances(
                          context_mode=cfg.context_mode, context_max_bytes=cfg.context_max_bytes,
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
+    if semantic.corrective_realization_limit:
+        signature["corrective_realization_policy"]=corrective.POLICY
     if literal_provider is not None:
         signature["literal_context_policy"]=literal_context.POLICY
     if physical_context_sha256 is not None:
@@ -2192,7 +2194,9 @@ def review_translated_utterances(
                         entries, receipts, admitted=corrective.run_batch(
                             client,progress,state,targets,
                             limit=base_semantic.corrective_realization_limit,
-                            used=corrective_used,executed=executed)
+                            used=corrective_used,executed=executed,
+                            adequate_used=sum(x["admitted_owner"] and x["opportunity_class"]=="adequate_incumbent"
+                                              for x in corrective_receipts))
                         corrective_used+=admitted
                         corrective_receipts.extend(receipts)
                     except Exception as exc:
@@ -2583,6 +2587,8 @@ def review_translated_utterances(
         **({"corrective_realization":{"policy":corrective.POLICY,
                 "owner_limit":base_semantic.corrective_realization_limit,
                 "admitted_owners":corrective_used,"receipts":corrective_receipts,
+                "adequate_incumbents_examined":sum(x["admitted_owner"] and x["opportunity_class"]=="adequate_incumbent"
+                                                   for x in corrective_receipts),
                 "calls_this_invocation":corrective_calls,
                 **({"incomplete_batches":corrective_incomplete} if corrective_incomplete else {})}}
            if base_semantic.corrective_realization_limit else {}),

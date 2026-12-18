@@ -261,7 +261,8 @@ def _unique(pairs):
     return result
 
 
-def keyed_schema(ids, *, preferred=False, explicit_materiality=False, typed_adequacy=False):
+def keyed_schema(ids, *, preferred=False, explicit_materiality=False, typed_adequacy=False,
+                 candidate_admission=False):
     if len(ids) != len(set(ids)) or not ids:
         raise ValueError("Duplicate or empty comparison identities")
     aliases={f"d{i+1:02d}":uid for i,uid in enumerate(ids)}
@@ -285,8 +286,11 @@ def keyed_schema(ids, *, preferred=False, explicit_materiality=False, typed_adeq
         if preferred or not explicit_materiality:
             raise ValueError("Typed adequacy requires explicit ordinary findings")
         from nvidia_transcribe.physical_authority import adequacy_schema
-        value["properties"]["allocation_adequacy"]=adequacy_schema()
-        value["required"].append("allocation_adequacy")
+        field="material_meaning_adequacy" if candidate_admission else "allocation_adequacy"
+        value["properties"][field]=adequacy_schema()
+        value["required"].append(field)
+    elif candidate_admission:
+        raise ValueError("Candidate admission requires typed meaning adequacy")
     schema={"type":"object","properties":{"decisions":{"type":"object",
                 "properties":{k:value for k in aliases},"required":list(aliases),
                 "additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
@@ -328,6 +332,9 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
             block = next(b for b in payload["ordered_passage"] if b.get("key")==alias)
             if typed_adequacy_schema(schema):
                 from nvidia_transcribe.physical_authority import reduce_assessment
+                if candidate_adequacy_schema(schema):
+                    from nvidia_transcribe.corrective_realization import canonical_assessment
+                    item=canonical_assessment(item)
                 return reduce_assessment(item,block.get("physical_contrast"))
             from nvidia_transcribe.allocation_physics import apply_measured_finding
             item = apply_measured_finding(item, block.get("physical_contrast"))
@@ -361,7 +368,13 @@ def explicit_findings_schema(schema):
 
 def typed_adequacy_schema(schema):
     values=schema["properties"]["decisions"]["properties"].values()
-    return bool(values) and all("allocation_adequacy" in v["properties"] for v in values)
+    return bool(values) and all(("allocation_adequacy" in v["properties"] or
+                                 "material_meaning_adequacy" in v["properties"]) for v in values)
+
+
+def candidate_adequacy_schema(schema):
+    values=schema["properties"]["decisions"]["properties"].values()
+    return bool(values) and all("material_meaning_adequacy" in v["properties"] for v in values)
 
 
 CURRENT_FINDINGS_BINDING = FINDINGS_BINDING.replace(
@@ -453,7 +466,8 @@ def strengthen_comparison(messages, schema, *, measurements=None, binding_author
     if preferred_schema(schema) or explicit_findings_schema(schema):
         raise ValueError("Expected ordinary pre-strengthening comparison")
     typed=(bool(measurements) and binding_authority) or candidate_admission
-    _, current=keyed_schema(list(aliases.values()),explicit_materiality=True,typed_adequacy=typed)
+    _, current=keyed_schema(list(aliases.values()),explicit_materiality=True,typed_adequacy=typed,
+                            candidate_admission=candidate_admission)
     for block in data["ordered_passage"]:
         if block.get("atomic") is True:
             block["joined_english"]=joined_english(block["constituents"])
@@ -463,14 +477,12 @@ def strengthen_comparison(messages, schema, *, measurements=None, binding_author
     if system.count(FINDINGS_BINDING)!=1:
         raise ValueError("Comparison findings instruction identity")
     alternate[0]["content"]=system.replace(FINDINGS_BINDING,CURRENT_FINDINGS_BINDING,1)+ALLOCATION_GUIDANCE
-    if any("physical_contrast" in b for b in data["ordered_passage"]):
+    if any("physical_contrast" in b for b in data["ordered_passage"]) and not candidate_admission:
         alternate[0]["content"]+=TYPED_PHYSICAL_GUIDANCE if typed else MEASURED_GUIDANCE
     if candidate_admission:
         from nvidia_transcribe.corrective_realization import POLICY, ADMISSION_GUIDANCE
         data["candidate_admission_policy"]=POLICY
-        if not any("physical_contrast" in b for b in data["ordered_passage"]):
-            alternate[0]["content"]+=TYPED_PHYSICAL_GUIDANCE
-        alternate[0]["content"]+=ADMISSION_GUIDANCE
+        alternate[0]["content"]+=TYPED_PHYSICAL_GUIDANCE.replace("allocation_adequacy","material_meaning_adequacy")+ADMISSION_GUIDANCE
     alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
     comparison_ownership(data,current)
     return alternate, current
@@ -546,7 +558,8 @@ def comparison_ownership(payload, schema):
         raise ValueError("Comparison schema/ownership mismatch")
     expected_aliases, expected_schema = keyed_schema([aliases[key] for key in keys],
                                                      preferred=preferred_schema(schema),
-                                                     explicit_materiality=explicit,typed_adequacy=typed)
+                                                     explicit_materiality=explicit,typed_adequacy=typed,
+                                                     candidate_admission=candidate_adequacy_schema(schema))
     if aliases != expected_aliases or schema != expected_schema:
         raise ValueError("Invalid comparison schema or alias identity")
     return aliases, rows, members_by_owner

@@ -135,7 +135,7 @@ class SemanticProcessingConfig:
             _require(value is None or isinstance(value, StageInference),
                      f"{name} requires validated stage controls")
         _require(type(self.primary_pressure_conditioning) is bool, "primary_pressure_conditioning must be boolean")
-        _integer(self.corrective_realization_limit, 0, 8, "corrective_realization_limit")
+        _integer(self.corrective_realization_limit, 0, 32, "corrective_realization_limit")
         if self.corrective_realization_limit:
             _require(not self.staged_selection and not self.continuity_smoothing
                      and self.uncertainty_policy == "advisory"

@@ -25,7 +25,7 @@ def assessment(*, original="deficient", proposal="deficient", readability=True):
                          "original":"supported","proposal":"deficient"})
     # The defective proposal may preserve the meaning but lose readability.
     return {"findings":findings,"reason":"Compare actual relation and complete syntax.",
-            "allocation_adequacy":{"original":{"status":original,"basis":"Actual source relation"},
+            "material_meaning_adequacy":{"original":{"status":original,"basis":"Actual source relation"},
                                    "proposal":{"status":"supported","basis":"Actual source relation"}}}
 
 
@@ -60,7 +60,10 @@ class CorrectiveModel(Model):
                 "allocation":{k:"Faithful complete "+str(i) for i,k in enumerate(p["allocation_keys"])},
                 "support":[{"id":owned[0]["utterance_id"],"quote":owned[0]["source_text"]}]}})
         if "assessment" in kwargs["response_format"]["schema"]["properties"]:
-            assert p["corrective_context"]["incumbent"]["kind"]=="proposal"
+            assert p["assessment_pair"]["original"]["kind"]=="proposal"
+            assert p["assessment_pair"]["proposal"]["kind"] in ("repair","earlier")
+            assert "base_decision" not in p["corrective_context"]
+            assert all("proposed_translation" not in t for b in owned_blocks(p) for t in b["constituents"])
             assert all(t["machine_translation"]=="Original incomplete."
                        for b in owned_blocks(p) for t in b["constituents"])
             return reply({"assessment":positive()})
@@ -283,7 +286,7 @@ def test_separate_uncertain_specificity_does_not_erase_known_repair(tmp_path):
                 return super().complete(messages=messages,**kwargs)
             self.calls.append(p)
             value=positive()
-            value["allocation_adequacy"]["proposal"]["status"]="uncertain"
+            value["material_meaning_adequacy"]["proposal"]["status"]="uncertain"
             value["findings"].append({"dimension":"meaning","criterion":"Specific participant",
                 "source_basis":"Source does not determine the extra specificity.",
                 "materiality":"consequential","original":"supported","proposal":"uncertain"})
@@ -303,7 +306,7 @@ def test_only_ambiguity_never_authorizes_repair(tmp_path):
             self.calls.append(p)
             value=positive(original="uncertain")
             value["findings"][0]["proposal"]="uncertain"
-            value["allocation_adequacy"]["proposal"]["status"]="uncertain"
+            value["material_meaning_adequacy"]["proposal"]["status"]="uncertain"
             return reply({"decisions":{b["key"]:value for b in owned_blocks(p)}})
     model=Ambiguous()
     _,report=run(fixture_rows(1),model,cfg=cfg(),checkpoint_path=tmp_path/"review.json")
@@ -363,3 +366,71 @@ def test_studio_config_and_actual_dual_delivery(tmp_path):
     for path in result["outputs"].values():
         assert "Faithful complete 0" in Path(path).read_text()
         assert "Original incomplete." not in Path(path).read_text()
+
+
+def test_candidate_semantic_axis_preserves_measured_physical_authority():
+    from nvidia_transcribe.physical_authority import reduce_assessment
+    raw=positive(original="supported")
+    raw["findings"][0]["original"]="supported"
+    raw["findings"].append({"dimension":"readability","criterion":"Reading burden",
+          "source_basis":"Actual reading burden","materiality":"consequential",
+          "original":"deficient","proposal":"supported"})
+    m={"protected_gain":True,"formats":{"srt":{"before_peak":36.,"after_peak":17.},
+                                        "ass":{"before_peak":36.,"after_peak":17.}}}
+    decision=reduce_assessment(cr.canonical_assessment(raw),m)
+    assert decision["selection_authority"]=="measured_physical"
+    assert decision["choice"]=="proposal"
+    assert reduce_assessment(cr.canonical_assessment(raw),{**m,"protected_gain":False})["choice"]=="original"
+    bad=deepcopy(raw)
+    bad["findings"][0]["proposal"]="deficient"
+    assert reduce_assessment(cr.canonical_assessment(bad),m)["choice"]=="original"
+    bad=deepcopy(raw)
+    bad["material_meaning_adequacy"]["proposal"]["status"]="uncertain"
+    assert reduce_assessment(cr.canonical_assessment(bad),m)["choice"]=="original"
+    with pytest.raises(ValueError,match="Invalid material meaning assessment"):
+        cr.canonical_assessment({"allocation_adequacy":raw["material_meaning_adequacy"],
+                                 "findings":raw["findings"],"reason":raw["reason"]})
+
+
+def test_support_annotation_rejected_not_cleaned():
+    payload={"ordered_passage":[{"key":"d01","constituents":[{"utterance_id":"a","source_text":"凭券入城"}]}],
+             "allocation_keys":{"r01":"a"}}
+    value={"status":"candidate","allocation":{"r01":"Enter with the pass. [凭券]"},
+           "support":[{"id":"a","quote":"凭券"}]}
+    with pytest.raises(ValueError,match="Source-script annotation"):
+        cr._parse_repair(reply({"result":value}),payload)
+    value["allocation"]["r01"]="Enter with the pass."
+    assert cr._parse_repair(reply({"result":value}),payload)[0]==["Enter with the pass."]
+
+
+def test_quality_budget_reserves_material_lane_across_batches(tmp_path):
+    rows=fixture_rows(4)
+    early={rows[0]["id"],rows[1]["id"]}
+    def propose(t,p):
+        uid=t["utterance_id"]
+        if uid in early:
+            if "supplementary_observations" in p:
+                return {"corrected_text":"Later candidate."}
+            return {"corrected_text":"Earlier candidate.","evidence_request":evidence_request(uid)}
+        return {"corrected_text":"A malformed conditional"}
+    class Prioritize(CorrectiveModel):
+        def complete(self,*,messages,**kwargs):
+            p=json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages,**kwargs)
+            self.calls.append(p)
+            return reply({"decisions":{b["key"]:(positive() if b["constituents"][0]["utterance_id"] in early
+                else assessment()) for b in owned_blocks(p)}})
+    model=Prioritize(propose)
+    cp=tmp_path/"review.json"
+    out,report=run(rows,model,cfg=cfg(limit=2,batch_size=1),evidence_provider=Provider(),checkpoint_path=cp)
+    assert report["status"]=="completed"
+    assert report["corrective_realization"]["adequate_incumbents_examined"]==1
+    assert model.generations==1
+    assert out[1]["translation_review_corrective_realization"]["status"]=="earlier_assessment_budget_exhausted"
+    assert out[2]["translation_review_corrective_realization"]["status"]=="repair_admitted"
+    assert out[3]["translation_review_corrective_realization"]["status"]=="budget_exhausted"
+    replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))
+    assert SemanticProcessingConfig(corrective_realization_limit=32).corrective_realization_limit==32
+    with pytest.raises(ValueError):
+        SemanticProcessingConfig(corrective_realization_limit=33)
