@@ -1,0 +1,177 @@
+{
+  "schema": "nemovox-114-refinement-admission/v1",
+  "attempt": "refinement-v2",
+  "prior_attempt_exclusion": {
+    "classification": "NO_PRIOR_V2_ATTEMPT_ESTABLISHED",
+    "checked_surfaces": [
+      "workspace_scratch_roots_v2",
+      "git_worktrees",
+      "tmp_directories_v2",
+      "active_processes",
+      "selected_native_journal",
+      "remote_issue_114_tree_v2"
+    ],
+    "attempt1_preserved_untouched": true
+  },
+  "source": {
+    "staged_sha": "6cba5176934336be17bc21118cda016e1e8ab9d4",
+    "staged_tree": "b28a54f6a2b3c25dc28b29871af1336d00482a57",
+    "accepted_main_sha": "40b305b51c8b5fbac7102e677ebcb83995ee3bd1",
+    "exact_head_ci_run": "50368357521",
+    "exact_head_ci_result": "PASS",
+    "blob_shas": {
+      ".handoff/issue-114/refinement-acceptance.md": "3a274b3da20b9176be56c0c2b0c87a407850cfe9",
+      ".handoff/issue-114/refinement-acceptance.py": "7a604d1bc43ffdf14d0a263a9e88f197f6892b3d",
+      "tests/test_deferred_review.py": "81c9168c41ad4802b14ac8b0c5d634f47111982a",
+      "tests/test_recording_review.py": "ba966ac6c6c5951be2fbcdd1fdbc6a4ca01dacac",
+      "tests/test_issue114_integrated_acceptance.py": "91456441d9ce2d2577682e43373d0d5dd9e6f44d"
+    },
+    "candidate_import_isolation_verified": true
+  },
+  "host_environment": {
+    "service_unit": "nemovox-studio.service",
+    "service_scope": "user",
+    "service_active_before": "active",
+    "env_file_sourced": true,
+    "env_file_shell_compatible": true,
+    "model_resources_sha256": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "lifecycle_config_sha256": "801694bacc872457a91688e091a5c2dc001f5e2765a26f2d31d973c0d845392f",
+    "lifecycle_lock_env_set": false
+  },
+  "runtime_preflight": {
+    "adapter": "ninfer_qwen4",
+    "resource": "qwen4_local",
+    "fingerprint": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+    "installation_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "context_limit": 262144,
+    "selected_journal_absent_before": true,
+    "gpu_name": "NVIDIA GeForce RTX 5090",
+    "gpu_memory_total_mib": 32607,
+    "gpu_memory_used_mib_before": 1754,
+    "gpu_memory_free_mib_before": 30373,
+    "prep_resources": {
+      "asr": {
+        "name": "moss_local",
+        "adapter": "moss_events",
+        "fingerprint": "57826061bf43c59bcb2cbf024760a65a52c8117e9f3cabf703af6748b37dc50b"
+      },
+      "primary_translation": {
+        "name": "hy_mt3_local",
+        "adapter": "hy_mt3_worker",
+        "fingerprint": "1da458055c002a62cda334f79795516724d006c23ecdac1bd8de018a7de97e2c"
+      },
+      "fallback_translation": {
+        "name": "plamo_local",
+        "adapter": "plamo_worker",
+        "fingerprint": "a70126513419f14c7b2647800442ffa475b8c45b999ee0ec0640191c65770b50"
+      }
+    }
+  },
+  "focused_verification": {
+    "tests": [
+      "tests/test_deferred_review.py",
+      "tests/test_recording_review.py",
+      "tests/test_issue114_integrated_acceptance.py",
+      "tests/test_issue114_qualification.py",
+      "tests/test_issue114_requalification.py",
+      "tests/test_issue114_assessment_boundary.py",
+      "tests/test_issue114_corrective_realization.py",
+      "tests/test_issue114_literal_context.py",
+      "tests/test_issue114_repair_boundary.py",
+      "tests/test_adaptive_semantic_integration.py",
+      "tests/test_connected_units.py",
+      "tests/test_issue97_measured_allocation.py"
+    ],
+    "exit_code": 0,
+    "passed": 313,
+    "failed": 0
+  },
+  "prior_packet_admission": {
+    "previous_integrated": {
+      "state": "VERIFIED",
+      "bytes": 27866365,
+      "sha256": "a2bb0ab3012d61205b92ff4c067488e0fbf0decf40c8fc3af70061f4b714ed0f",
+      "manifest_sha256": "37c5ff608bd2f54d5b7b164dbf4f1a0730e2858dc41895e418786e89d2b6c570",
+      "members": 847,
+      "payloads": 846,
+      "retained_observation_union": 57
+    },
+    "slice6": {
+      "state": "VERIFIED",
+      "bytes": 663377,
+      "sha256": "d565e056b4cd938bf4c52948e3bda8ce4b3c0f091c670d5657f1d57d58c0d27b",
+      "manifest_sha256": "926ac497681198f1f589208f38bc1560d025562de671eb50319fa970397b91d2",
+      "members": 147,
+      "payloads": 146
+    }
+  },
+  "frozen_populations": {
+    "original": {
+      "findings": 19,
+      "occurrences": 238,
+      "cached_observations": 57,
+      "state": "COMPLETED"
+    },
+    "synthetic": {
+      "executed": false,
+      "calls": 0
+    },
+    "natural_media": {
+      "state": "ADMITTED",
+      "fresh_preparation_used": true,
+      "fresh_recordings_prepared": 2,
+      "distinct_families_selected": 2,
+      "owners_per_family": [
+        12,
+        12
+      ],
+      "target_rows_per_family": [
+        12,
+        19
+      ],
+      "total_natural_owners": 24,
+      "inventory_sha256": "f74f2106b0e1a1debb7fb19a73d3a1163cd46432b5beabd78db00b2f4b3ede80",
+      "specimens": [
+        {
+          "specimen_index": 1,
+          "media_sha256": "76641d8fb45947b2f0f0b99b829286a28250c68f479a2cbb7c751976b264fb4b",
+          "language": "ja",
+          "audio_stream": 0,
+          "duration_s": 1431.979,
+          "state": "PREPARED",
+          "asr_state": "SETTLED",
+          "asr_wall_s": 202.7727,
+          "mt_batches": 1,
+          "mt_adapter": "hy_mt3_worker",
+          "mt_request_count": 224,
+          "mt_wall_s": 96.1645,
+          "mt_input_tokens": 9529,
+          "mt_output_tokens": 3488,
+          "mt_gpu_restored": true,
+          "prep_elapsed_s": 332.64,
+          "review_calls_during_prep": 0
+        },
+        {
+          "specimen_index": 2,
+          "media_sha256": "bfca342918bbd1d587bdc3e74dd3bda4b2549ef29905eaeeb8ec04618b7cc03f",
+          "language": "zh",
+          "audio_stream": 0,
+          "duration_s": 1391.85,
+          "state": "PREPARED",
+          "asr_state": "SETTLED",
+          "asr_wall_s": 185.5221,
+          "mt_batches": 1,
+          "mt_adapter": "hy_mt3_worker",
+          "mt_request_count": 354,
+          "mt_wall_s": 94.8517,
+          "mt_input_tokens": 10280,
+          "mt_output_tokens": 3620,
+          "mt_gpu_restored": true,
+          "prep_elapsed_s": 337.4738,
+          "review_calls_during_prep": 0
+        }
+      ]
+    }
+  },
+  "execution_blocker": null
+}
