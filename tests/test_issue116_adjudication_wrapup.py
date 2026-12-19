@@ -189,6 +189,54 @@ class TestIssue116Wrapup(unittest.TestCase):
             self.assertEqual([c["case"] for c in extracted], list(w.RETAINED_CASES))
             self.assertTrue(extracted[-1]["protected"])
 
+    def test_case_runners_create_missing_parent_dirs(self):
+        from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes
+
+        e2e, s3 = w.load_synthetic_controls()
+        e2e_case = e2e[0]
+        s3_case = s3[0]
+
+        class _FakeClient:
+            def __init__(self, payload_obj):
+                self._payload_obj = payload_obj
+
+            def complete(self, **req):
+                wire, _ = wire_body(
+                    req["messages"],
+                    req["max_tokens"],
+                    req["thinking_budget"],
+                    req["reasoning_effort"],
+                    req["response_format"],
+                    req["temperature"],
+                )
+                return {
+                    "choices": [{
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps(self._payload_obj)},
+                    }],
+                    "usage": {},
+                    "_client_request_diagnostics": {
+                        "completion_attempts": [{
+                            "request_sha256": hashlib.sha256(wire_bytes(wire)).hexdigest(),
+                            "response_sha256": "0" * 64,
+                            "native_log_sha256": "0" * 64,
+                        }]
+                    },
+                }
+
+        import time
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            now = time.monotonic()
+            e2e_dest = root / "synthetic_e2e" / e2e_case["case"]
+            w.run_e2e_case(_FakeClient({}), e2e_dest, e2e_case, now, {"calls": 0})
+            self.assertTrue((e2e_dest / "terminal.json").is_file())
+
+            s3_dest = root / "synthetic_stage3" / s3_case["case"]
+            w.run_stage3_control(_FakeClient({}), s3_dest, s3_case, now, {"calls": 0})
+            self.assertTrue((s3_dest / "terminal.json").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

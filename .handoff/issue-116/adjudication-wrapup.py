@@ -383,7 +383,7 @@ def assessment_inner_schema(owner):
 
 
 def run_e2e_case(client, dest, case, started, counter):
-    dest.mkdir()
+    dest.mkdir(parents=True)
     payload, ev_ids = evidence_payload(case)
     raw_part = dispatch(client, dest / "stage1_partition", build_messages(SOURCE_PARTITION, payload),
                         partition_schema(case, ev_ids), started, counter, effort="high")
@@ -479,7 +479,7 @@ def run_e2e_case(client, dest, case, started, counter):
 
 
 def run_stage3_control(client, dest, case, started, counter):
-    dest.mkdir()
+    dest.mkdir(parents=True)
     payload, _ = evidence_payload(case)
     assess_payload = {
         **payload,
