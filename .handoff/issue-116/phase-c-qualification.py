@@ -198,6 +198,20 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     return 0
 
 
+def _clean_primary_rows(contract: dict[str, Any]) -> list[dict[str, Any]]:
+    """Strip any prior Studio review fields so selective review and replay_comparisons operate on clean primary MT."""
+    rows = deepcopy(contract["utterances"])
+    for row in rows:
+        for k in list(row):
+            if k.startswith(("translation_review", "translation_comparison", "translation_comparative_review")) or k == "translation_unit":
+                row.pop(k)
+        if "machine_translated_text" in row:
+            row["translated_text"] = row["machine_translated_text"]
+        row["translation_review_status"] = "off"
+    connected_units.bind_selected_units(rows, connected_units.groups(rows), {connected_units.uid(r) for r in rows})
+    return rows
+
+
 def _run_arm(
     *,
     win: dict[str, Any],
@@ -215,7 +229,7 @@ def _run_arm(
     if budget["calls"] >= CAPS["max_text_calls"]:
         raise RuntimeError("Phase C text call cap exceeded")
     contract = read_json(Path(win["translated_contract_path"]))
-    rows = deepcopy(contract["utterances"])
+    rows = _clean_primary_rows(contract)
     target_set = set(win["target_ids"])
     media_for_arm = Path(win["media_path"])
     temp_audio: Path | None = None
