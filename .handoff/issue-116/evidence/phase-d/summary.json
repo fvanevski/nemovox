@@ -1,0 +1,73 @@
+{
+  "schema": "issue116-phase-d-public-summary/v1",
+  "status": "BLOCKED",
+  "blocked_stage": "T2",
+  "actual_harness": "Antigravity",
+  "staged_sha": "7b501e2a2482fe51f7159573dd8f03d12ccea7b7",
+  "staged_tree": "5e3174a7c1f2bfdd079c6a6bd81e3ba69a733560",
+  "instruction_blob_sha": "874c00103fae77b5fbffa0689f2a6bbada434520",
+  "accepted_main_sha": "14874d49ebad450ca80dc19fd525bdbf4194bfed",
+  "tested_source_sha": "7b501e2a2482fe51f7159573dd8f03d12ccea7b7",
+  "mechanical_remediation": "none",
+  "criteria": {
+    "T1_authenticate_and_qualify_code": "PASS",
+    "T2_freeze_prospective_cases_and_source_assessment": "BLOCKED",
+    "T3_matched_production_qualification": "BLOCKED",
+    "T4_prospective_net_benefit_and_handback": "BLOCKED"
+  },
+  "t1_focused_tests": {
+    "test_exit": 0,
+    "passed": 249,
+    "failed": 0,
+    "elapsed_s": 5.64,
+    "compileall_exit": 0,
+    "git_diff_check_exit": 0
+  },
+  "t2_blocker_summary": {
+    "reason": "No genuine fresh niche inputs (natural audio-only or actual video with supported interval absence of source captions) are available in retained host jobs, and no production code path populates supported_interval_absence on retained video jobs.",
+    "retained_job_json_audited": 64,
+    "studio_jobs_with_translated_contract": 57,
+    "distinct_existing_real_media_recordings": 12,
+    "presentation_observations_audited": 49,
+    "presentation_observations_with_caption_observations": 0,
+    "fresh_natural_audio_only_admitted_recordings": 0,
+    "fresh_video_with_supported_interval_absence": 0,
+    "fresh_video_without_caption_candidates_but_unknown_caption_status": 2,
+    "fresh_ordinary_video_with_caption_candidates": 1,
+    "code_path_findings": {
+      "presentation_py_line_156": "observe_media initializes caption_observations=[] and no production path writes absent intervals",
+      "caption_context_py_lines_145_169": "supported_interval_absence requires doc['caption_observations'] status=='absent'; visual caption_absent_frame_ids yields absent_at_observed_frames only",
+      "review_evidence_py_lines_253_256": "use_challenger activates only for visual_resource is None, video_status=='no_video', or status=='supported_interval_absence'"
+    },
+    "prohibitions_honored": [
+      "SEMANTIC_REMEDIATION=forbidden",
+      "no_fabricated_absence",
+      "no_full_re_recognition",
+      "no_relabeling_or_exposed_replacement"
+    ]
+  },
+  "t3_execution": {
+    "producer_executed": false,
+    "total_text_calls": 0,
+    "total_acoustic_crops": 0,
+    "moss_reloads": 0
+  },
+  "host_preservation": {
+    "owner_checkout_mutated": false,
+    "resources_config_mutated": false,
+    "studio_jobs_mutated": false,
+    "exports_mutated": false,
+    "models_downloaded": false
+  },
+  "private_packet": {
+    "manifest_sha256": "ded6444f06e6e4291b3e4c09833c4fc98d5337669372c6f44d24c804754ec7eb",
+    "archive_sha256": "a3cecc4e2f950908f2ea576b0c7570926a4d446ddab1614cea830744cef16006",
+    "part_count": 1
+  },
+  "command_shape_friction": {
+    "encountered": "no",
+    "events": [],
+    "omitted_sensitive_values": "no",
+    "commands_match_handoff": "yes"
+  }
+}
