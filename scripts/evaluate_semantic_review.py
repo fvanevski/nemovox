@@ -560,7 +560,7 @@ def main(argv=None):
     for name in ("checkpoint", "checkpoint-sha256", "contract", "contract-sha256", "output"):
         q.add_argument("--"+name, required=True)
     foundation=sub.add_parser("export-foundation", help="Export frozen native evidence and separate assessment cases without inference")
-    for name in ("contract", "checkpoint", "mt-checkpoint", "metadata", "srt", "ass"):
+    for name in ("contract", "checkpoint", "mt-checkpoint", "metadata", "srt", "ass", "presentation"):
         foundation.add_argument("--"+name, required=name in ("contract", "checkpoint"))
         foundation.add_argument("--"+name+"-sha256", required=name in ("contract", "checkpoint"))
     for name in ("source-root", "expected-commit", "output"):

@@ -123,7 +123,8 @@ def test_foundation_export_from_real_native_contract_and_fake_transports(tmp_pat
     from scripts.evaluate_semantic_review import main
 
     source = build_native_recording(
-        {"path": "synthetic.wav", "content_sha256": "1"*64, "selected_audio_stream": 0, "duration_s": 10.0},
+        {"path": "synthetic.wav", "content_sha256": "1"*64, "fingerprint_sha256": "3"*64,
+         "selected_audio_stream": 0, "duration_s": 10.0},
         "fr", {"model": "fixture"},
         {"text": "[2][S0]Bonjour.[5]", "generated_tokens": 100,
          "max_new_tokens": 4096, "prompt_len": 200, "max_input_tokens": 131072},
@@ -174,7 +175,46 @@ def test_foundation_export_from_real_native_contract_and_fake_transports(tmp_pat
     assert report["occurrences"][0]["observed"]["machine_translated_text"] == rows[0]["machine_translated_text"]
     assert report["render"]["formats"]["srt"]["state"] == "physical_events_reconciled"
     assert report["mt"]["state"] == "validated_with_checkpoint"
+    ledger = report["source_evidence_opportunities"]
+    entry, = ledger["occurrences"]
+    assert entry["id"] == reviewed[0]["id"]
+    assert entry["native"]["source_text"] == source["utterances"][0]["source_text"]
+    assert entry["effective"]["source_text"] == reviewed[0]["source_text"]
+    assert entry["nomination"]["kind"] == "none"
+    assert entry["acquisition_status"] == "not_nominated"
+    assert entry["batch_key"] in json.loads(progress.read_text())["records"]
+    assert entry["delivery"]["ass"][0]["disposition"] == "displayed"
+    assert entry["delivery"]["srt"][0]["disposition"] == "displayed"
+    assert ledger["presentation_status"] == "unavailable"
+    assert ledger["semantic_truth_assessed"] is False
     assert semantic_evidence.verify_bundle(output)["verified_members"] == 8
+    from nvidia_transcribe.presentation import SCHEMA as PRESENTATION_SCHEMA
+    presentation_path = tmp_path / "presentation.json"
+    region = [0.2, 0.9, 0.8, 0.96]
+    presentation_path.write_text(json.dumps({
+        "schema": PRESENTATION_SCHEMA, "media_fingerprint_sha256": "3"*64,
+        "media_content_sha256": "1"*64, "duration_s": 10.0, "frame_size": [1920, 800],
+        "active_picture": [0, 0, 1, 1], "samples": [
+            {"time_s": 3, "caption_candidates": [region]},
+            {"time_s": 9, "caption_candidates": [region]}],
+        "status": "sampled"}))
+    with_presentation = argv + ["--presentation", str(presentation_path),
+        "--presentation-sha256", hashlib.sha256(presentation_path.read_bytes()).hexdigest()]
+    with_presentation[with_presentation.index("--output")+1] = str(tmp_path / "bound")
+    with pytest.raises(ValueError, match="Presentation bytes do not bind"):
+        main(with_presentation)
+    metadata = json.loads(metadata_path.read_text())
+    metadata["presentation"] = {"observations_sha256":
+                                hashlib.sha256(presentation_path.read_bytes()).hexdigest()}
+    metadata_path.write_text(json.dumps(metadata))
+    with_presentation[with_presentation.index("--metadata-sha256")+1] = hashlib.sha256(
+        metadata_path.read_bytes()).hexdigest()
+    assert main(with_presentation) == 0
+    bound = json.loads((tmp_path / "bound/decision-evidence.json").read_text())
+    opportunity, = bound["source_evidence_opportunities"]["occurrences"]
+    assert opportunity["local_candidate_samples"] == [{"time_s": 3, "caption_candidates": [region]}]
+    assert bound["source_evidence_opportunities"]["presentation_status"] == "sampled"
+    assert len(client.calls) == calls
     (output / "original.srt").write_bytes(b"tampered")
     with pytest.raises(ValueError, match="digest mismatch"):
         semantic_evidence.verify_bundle(output)

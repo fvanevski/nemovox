@@ -219,6 +219,134 @@ def occurrence_projection(contract, comparison):
     return result
 
 
+def source_opportunity_projection(contract, checkpoint, render, presentation=None):
+    """Join already validated final evidence, ownership and actual exposure.
+
+    This projection runs after the foundation's native, comparison and render
+    validators. Time overlap is an investigative association only; it cannot
+    establish missing speech, lexical correctness or evidence use.
+    """
+    from nvidia_transcribe import source_recovery, review_uncertainty
+    from nvidia_transcribe.caption_context import CAPTION_FOCUS
+
+    rows = contract["utterances"]
+    by_id = {connected_units.uid(row): row for row in rows}
+    interpretation = contract.get("source_interpretation") or {}
+    native = {connected_units.uid(row): row for row in
+              interpretation.get("native_utterances", rows)}
+    acquisition = interpretation.get("acquisition") or {}
+    windows = acquisition.get("windows", [])
+    deferred = acquisition.get("deferred", [])
+    review = contract.get("translation_review") or {}
+    captions_by_occurrence = {}
+    for receipt in review.get("supplementary_evidence", []):
+        if receipt.get("status") != "observed" or receipt.get("kind") != "visual":
+            continue
+        for caption in receipt.get("visible_text", []):
+            for uid in caption.get("related_occurrence_ids", []):
+                captions_by_occurrence.setdefault(uid, []).append({
+                    "caption_id": caption["caption_id"], "acquisition_target_id": receipt["target_id"],
+                    "receipt_sha256": digest(receipt), "text_kind": caption["text_kind"],
+                    "source_language_match": caption["source_language_match"]})
+    records = {}
+    for key, wrapped in checkpoint["records"].items():
+        record = wrapped["record"]
+        for uid, item in (record.get("entries") or {}).items():
+            row = by_id.get(uid)
+            if (row is None or not record.get("proposal_request_sha256") or
+                    row.get("translation_review_proposal_request_sha256") !=
+                    record.get("proposal_request_sha256") or
+                    row.get("translation_review_batch_sha256") not in
+                    (None, record["context_sha256"])):
+                continue
+            if uid in records:
+                raise ValueError("Ambiguous final source-evidence batch")
+            records[uid] = (key, record, item)
+
+    def caption_ids(items):
+        return sorted({x.get("literal_observation", x)["caption_id"] for x in items
+                       if "caption_id" in x.get("literal_observation", x)})
+
+    def exposure(record, refs, uid):
+        result = []
+        for stage, ref in refs:
+            if not ref:
+                continue
+            request = record["requests"].get(ref)
+            if not request:
+                raise ValueError("Final source-evidence request unavailable")
+            payload = json.loads(request["messages"][-1]["content"])
+            groups = payload.get("batch_literal_contexts", [])
+            local = [x for group in groups if uid in group["target_ids"]
+                     for x in group["observations"]]
+            result.append({
+                "stage": stage, "request_sha256": ref,
+                "prior_caption_ids": caption_ids(payload.get("prior_literal_observations", [])),
+                "batch_caption_ids": caption_ids(payload.get("batch_literal_observations", []) + local),
+                "direct_caption_ids": sorted(payload.get("admissible_caption_ids", {}).get(uid, [])
+                    if isinstance(payload.get("admissible_caption_ids"), dict) else
+                    [x["caption_id"] for group in payload.get("caption_alternatives", [])
+                     if group["id"] == uid for x in group["alternatives"]]),
+            })
+        return result
+
+    opportunities = []
+    for uid, row in by_id.items():
+        interval = connected_units.interval(row)
+        visual = row.get("translation_review_evidence") or {}
+        nomination = row.get("translation_review_evidence_assessment")
+        status = visual.get("status") or (
+            "not_nominated" if nomination and nomination.get("kind") == "none" else "unavailable")
+        reference = by_id.get(nomination.get("reference_id")) if nomination else None
+        reference_interval = connected_units.interval(reference) if reference else None
+        gap = (max(0., interval[0]-reference_interval[1], reference_interval[0]-interval[1])
+               if interval and reference_interval else None)
+        key, record, item = records.get(uid, (None, {}, {}))
+        used = row.get("translation_review_caption_interpretation") or {}
+        direct = [cap for cap in visual.get("visible_text", [])
+                  if uid in cap.get("related_occurrence_ids", [])]
+        physical = {fmt: [{"display_event_id": item["display_event_id"],
+                          "interval": item["display_interval"], "disposition": item["disposition"]}
+                         for item in inventory.get("lineage", []) if item["occurrence_id"] == uid]
+                    for fmt, inventory in render.get("formats", {}).items()}
+        opportunities.append({
+            "id": uid, "native": connected_units.observation(native[uid]) if uid in native else None,
+            "effective": connected_units.observation(row), "source_lineage": row.get("source_lineage"),
+            "owner": row.get("translation_unit", {}).get("unit_id"), "batch_key": key,
+            "uncertainty": review_uncertainty.current_uncertainty(row),
+            "overlapping_recovery_window_ids": [w["id"] for w in windows if source_recovery.overlap(
+                interval, [w["start_sample"]/source_recovery.RATE, w["end_sample"]/source_recovery.RATE])],
+            "overlapping_deferred_reasons": [d for d in deferred
+                                             if source_recovery.overlap(interval, d["interval"])],
+            "nomination": nomination, "reference_interval": reference_interval,
+            "reference_gap_s": gap, "acquisition_status": status,
+            "caption_focus": bool(nomination and nomination.get("focus") == CAPTION_FOCUS),
+            "visual_receipt_sha256": digest(visual) if visual else None,
+            "requested_frames": visual.get("frames", []),
+            "directly_associated_caption_ids": caption_ids(direct),
+            "observed_caption_associations": captions_by_occurrence.get(uid, []),
+            "local_candidate_samples": [s for s in (presentation or {}).get("samples", [])
+                if interval and interval[0] <= s["time_s"] <= interval[1] and s["caption_candidates"]],
+            "exposures": exposure(record, [
+                ("initial", row.get("translation_review_proposal_request_sha256")),
+                ("supplement", row.get("translation_review_supplement_request_sha256")),
+                ("comparison", row.get("translation_review_comparison_request_sha256"))], uid)
+                if key is not None else [],
+            "proposal_cited_caption_ids": item.get("caption_evidence_ids", []),
+            "caption_interpretation_status": used.get("status"),
+            "selection_status": row.get("translation_review_status"), "delivery": physical,
+        })
+    return {"schema": "nemovox-source-evidence-opportunities/v1",
+            "presentation_status": presentation.get("status") if presentation else "unavailable",
+            "recovery_acquisition": acquisition, "occurrences": opportunities,
+            "activity_nominations": (contract.get("source_quality") or {}).get("investigation_nominations", []),
+            "gap_advisories": review.get("advisory_gap_candidates"),
+            "nomination_counts": dict(Counter((x["nomination"] or {}).get("kind", "unavailable")
+                                              for x in opportunities)),
+            "acquisition_counts": dict(Counter(x["acquisition_status"] for x in opportunities)),
+            "semantic_truth_assessed": False}
+
+
 def make_cases(contract, comparison):
     """Separate alternatives/source from model findings and selection.
 
@@ -369,7 +497,7 @@ def export_foundation(args):
     from scripts.evaluate_semantic_review import admit_baseline_contract, replay_comparisons
     execution = admit_source(args.source_root, args.expected_commit)
     inputs = {name: optional_input(args, name) for name in
-              ("contract", "checkpoint", "mt_checkpoint", "metadata", "srt", "ass")}
+              ("contract", "checkpoint", "mt_checkpoint", "metadata", "srt", "ass", "presentation")}
     if inputs["contract"] is None or inputs["checkpoint"] is None:
         raise ValueError("Translated contract and native checkpoint required")
     contract = json.loads(inputs["contract"])
@@ -388,12 +516,22 @@ def export_foundation(args):
     render = render_inventory(contract, json.loads(inputs["metadata"]) if inputs["metadata"] is not None else None,
                               {k: inputs[k] for k in ("srt", "ass") if inputs[k] is not None},
                               contract_sha256=hashlib.sha256(inputs["contract"]).hexdigest())
+    presentation = None
+    if inputs["presentation"] is not None:
+        from nvidia_transcribe.presentation import admit_observations
+        metadata = json.loads(inputs["metadata"]) if inputs["metadata"] is not None else None
+        if (metadata is not None and (metadata.get("presentation") or {}).get("observations_sha256")
+                != hashlib.sha256(inputs["presentation"]).hexdigest()):
+            raise ValueError("Presentation bytes do not bind to render metadata")
+        presentation = admit_observations(json.loads(inputs["presentation"]), contract["source"])
+    opportunities = source_opportunity_projection(contract, checkpoint, render, presentation)
     cases, mapping = make_cases(contract, comparison)
     occurrences = occurrence_projection(contract, comparison)
     report = {"schema": SCHEMA, "execution": execution, "source_language": contract["source_language"],
               "source": contract["source"], "review_status": review["status"],
               "review_policy": review["review_policy"], "comparison": comparison,
               "occurrences": occurrences, "mt": mt_report, "render": render,
+              "source_evidence_opportunities": opportunities,
               "case_mapping": mapping,
               "input_sha256": {k: hashlib.sha256(v).hexdigest() for k, v in inputs.items() if v is not None},
               "absent_inputs": [k for k, v in inputs.items() if v is None],
@@ -402,7 +540,8 @@ def export_foundation(args):
     # no final decision exists. No filenames or paths from input are reused.
     names = {"contract": "original-contract.json", "checkpoint": "original-review-checkpoint.json",
              "mt_checkpoint": "original-mt-checkpoint.json", "metadata": "original-render-metadata.json",
-             "srt": "original.srt", "ass": "original.ass"}
+             "srt": "original.srt", "ass": "original.ass",
+             "presentation": "original-presentation.json"}
     private_bundle(args.output, {"decision-evidence.json": report, "assessment-cases.json": cases},
                    {names[k]: v for k, v in inputs.items() if v is not None})
     return 0
