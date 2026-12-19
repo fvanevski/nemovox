@@ -26,9 +26,10 @@ from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest, retryable_review_transport
 from nvidia_transcribe.caption_context import CAPTION_FOCUS, caption_question_mismatch, static_context, routing_context
 from nvidia_transcribe.presentation import admit_observations
+from nvidia_transcribe.review_literal_context import MAX_INTERVAL_GAP_S
 
 
-_POLICY = "adaptive-media-observations/v5"
+_POLICY = "adaptive-media-observations/v6"
 _SCENE_CATEGORIES = ("participants", "actions", "interactions", "temporal_progression",
                      "speech_activity", "affect", "environment", "other")
 _VISUAL_FOCI = ("scene", "speech_activity", "interaction", "text", CAPTION_FOCUS)
@@ -122,6 +123,58 @@ def visual_seeks(start, end, duration, max_frames, focus):
     return sorted(set(round(x,6) for x in seeks))
 
 
+def caption_target_context(rows, target_id, request, s, e, duration):
+    """A distant literal reference cannot by itself establish owned writing."""
+    if request.get("focus") != CAPTION_FOCUS or target_id == request["reference_id"]:
+        return None
+    target = rows[target_id]
+    a, b = target.get("source_start"), target.get("source_end")
+    if not (type(a) in (int, float) and type(b) in (int, float)
+            and 0 <= a < b <= duration and a < duration-.01
+            and s < duration-.01 and max(a-e, s-b) > MAX_INTERVAL_GAP_S):
+        return None
+    return {"occurrence_id": target_id, "interval": [a, b]}
+
+
+def caption_target_seeks(s, e, duration, max_frames, target):
+    """Keep chronological order and the unchanged total frame ceiling."""
+    reference_count = max_frames // 2
+    target_count = max_frames - reference_count
+    a, b = target["interval"]
+    return sorted({round(t, 3) for t in
+                   visual_seeks(s, e, duration, reference_count, CAPTION_FOCUS) +
+                   visual_seeks(a, b, duration, target_count, CAPTION_FOCUS)})
+
+
+def validate_caption_target(receipt, rows):
+    """Authenticate new caption geometry from immutable occurrence intervals."""
+    provider = receipt.get("provider") or {}
+    if receipt.get("kind") != "visual" or receipt.get("status") != "observed":
+        return
+    if provider.get("policy") != "adaptive-media-observations/v6":
+        if "caption_target" in receipt:
+            raise ValueError("Unexpected caption target on earlier provider")
+        return
+    request = receipt["request"]
+    ref = rows.get(request.get("reference_id"))
+    target_id = receipt.get("target_id")
+    if ref is None or target_id not in rows:
+        raise ValueError("Invalid retained caption target")
+    s, e = ref.get("source_start"), ref.get("source_end")
+    duration, maximum = provider.get("duration_s"), provider.get("max_frames")
+    if not (type(duration) in (int, float) and math.isfinite(duration)
+            and type(maximum) is int and 3 <= maximum <= 8
+            and type(s) in (int, float) and type(e) in (int, float)
+            and 0 <= s < e <= duration):
+        raise ValueError("Invalid retained caption target interval")
+    expected = caption_target_context(rows, target_id, request, s, e, duration)
+    if receipt.get("caption_target") != expected:
+        raise ValueError("Incompatible retained caption target")
+    if expected is not None and ([f["requested_seek_s"] for f in receipt["frames"]]
+            != caption_target_seeks(s, e, duration, maximum, expected)):
+        raise ValueError("Incompatible retained caption target frame geometry")
+
+
 class ReviewEvidenceProvider:
     def __init__(self, *, media_path, contract, lifecycle, review_resource,
                  visual_resource, acoustic_resource, review_client,
@@ -204,6 +257,40 @@ class ReviewEvidenceProvider:
             raise ResourceLifecycleError("review_resource_switch_unavailable", "managed review client required")
         close()
 
+    def _caption_target(self, target_id, request, s, e):
+        """Inspect the owned line as well as a distant nominated caption.
+
+        A reference outside the existing literal-context time horizon may
+        illuminate a recurring term but cannot establish the target's own
+        writing. Reserve part of the same frame allowance for the target.
+        """
+        return caption_target_context(self.rows, target_id, request, s, e, self.duration)
+
+    def _acquisition_key(self, request, s, e, caption_target):
+        binding = {"request": request, "provider": self.identity, "interval": [s, e]}
+        if caption_target is not None:
+            binding["caption_target"] = caption_target
+        return digest(binding)
+
+    def can_reuse(self, target_id, request):
+        """Check a positively retained exact request without spending a slot.
+
+        A hit is scoped by provider, reference interval and any target-specific
+        geometry. Failed, unavailable and unknown attempts are never cached.
+        """
+        if not self.available or target_id not in self.rows:
+            return False
+        reference = self.rows.get(request.get("reference_id"))
+        if reference is None:
+            return False
+        s, e = reference.get("source_start"), reference.get("source_end")
+        if not (type(s) in (int, float) and type(e) in (int, float)
+                and 0 <= s < e <= self.duration):
+            return False
+        target = self._caption_target(target_id, request, s, e)
+        key = self._acquisition_key(request, s, e, target)
+        return self.cache.get(key, {}).get("status") == "observed"
+
     def collect(self, target_id, request):
         base = {"target_id": target_id, "request": request, "provider": self.identity}
         if (target_id not in self.rows or not isinstance(request, dict)
@@ -225,7 +312,8 @@ class ReviewEvidenceProvider:
         if (not isinstance(s, (int, float)) or not isinstance(e, (int, float))
                 or not 0 <= s < e <= self.duration):
             return {**base, "status": "reference_untimed"}
-        key = digest({"request": request, "provider": self.identity, "interval": [s, e]})
+        caption_target = self._caption_target(target_id, request, s, e)
+        key = self._acquisition_key(request, s, e, caption_target)
         if key in self.cache:
             self.telemetry["in_memory_reuses"] += 1
             self.telemetry["caption_cache_reuses"]+=int(request.get("focus")==CAPTION_FOCUS)
@@ -236,7 +324,9 @@ class ReviewEvidenceProvider:
         started=time.perf_counter()
         try:
             if request["kind"] == "visual":
-                result = self._visual(s, e, request["question"], request["reference_id"], request.get("focus","scene"))
+                result = self._visual(s, e, request["question"], request["reference_id"],
+                                      request.get("focus","scene"),
+                                      **({"caption_target": caption_target} if caption_target is not None else {}))
             else:
                 result = self._acoustic(s, e)
         except ResourceLifecycleError:
@@ -290,6 +380,7 @@ class ReviewEvidenceProvider:
             compatible = current is not None and self._visual_index(legacy=True) == current
         if current is None or not compatible:
             raise ValueError("Incompatible retained visual evidence; use --fresh-translation")
+        validate_caption_target(receipt, self.rows)
 
     def validate_retained_progress(self, records):
         """Preflight matching observations before any batch/snapshot is used.
@@ -325,9 +416,10 @@ class ReviewEvidenceProvider:
         if row is None:
             raise ValueError("Unknown retained evidence reference")
         s,e=row.get("source_start"),row.get("source_end")
-        key=digest({"request":request,"provider":self.identity,"interval":[s,e]})
         if receipt.get("kind")=="visual" or request.get("kind")=="visual":
             self.validate_retained_visual(receipt)
+        caption_target = self._caption_target(receipt["target_id"], request, s, e)
+        key=self._acquisition_key(request,s,e,caption_target)
         result={k:v for k,v in receipt.items() if k not in ("target_id","request","provider")}
         if key in self.cache and self.cache[key]!=result:
             raise ValueError("Conflicting retained evidence for exact request")
@@ -336,7 +428,7 @@ class ReviewEvidenceProvider:
                 and receipt.get("visible_text")):
             self._retained_context[digest(receipt)]=deepcopy(receipt)
 
-    def _visual(self, s, e, question, reference_id, focus):
+    def _visual(self, s, e, question, reference_id, focus, *, caption_target=None):
         if self.visual_resource is None:
             return {"status": "visual_resource_unavailable"}
         stream_index = self._visual_index()
@@ -345,7 +437,8 @@ class ReviewEvidenceProvider:
         lo, hi = max(0.0, s-0.75), min(self.duration-0.01, e+0.75)
         if hi <= lo:
             return {"status": "reference_untimed"}
-        seeks = visual_seeks(s,e,self.duration,self.max_frames,focus)
+        seeks = (caption_target_seeks(s,e,self.duration,self.max_frames,caption_target) if caption_target is not None
+                 else visual_seeks(s,e,self.duration,self.max_frames,focus))
         frames, blocks = [], []
         for i,seek in enumerate(seeks):
             reply = subprocess.run(
@@ -383,12 +476,18 @@ class ReviewEvidenceProvider:
              "source-language dialogue text, not labels or a translation."},
             {"role": "user", "content": [{"type": "text", "text": json.dumps({
                 "question": question, "recording_source_language": self.contract.get("source_language"),
-                "reference_occurrence_id": reference_id, "reference_interval": [s,e], "inspection_focus":focus}, ensure_ascii=False)}, *blocks]}]
+                "reference_occurrence_id": reference_id, "reference_interval": [s,e], "inspection_focus":focus,
+                **({"caption_target": caption_target} if caption_target is not None else {})}, ensure_ascii=False)}, *blocks]}]
         if focus==CAPTION_FOCUS:
             messages[0]["content"]+=(
                 " This is a caption-only request. Prioritize exact source-language dialogue literals "
                 "and explicit inspected-frame absence, not a broad scene description. Return scene "
                 "observations only when materially useful for interpreting the visible writing.")
+        if caption_target is not None:
+            messages[0]["content"] += (
+                " The supplied frames cover two separate occurrences. Read visible dialogue captions "
+                "at both the nominated reference and the target. Keep their frame IDs separate unless "
+                "the writing is literally identical; never treat an earlier caption as the target's speech.")
         def inspect(client):
             return client.complete(messages=messages, max_tokens=self.visual_thinking_budget+2048,
                 temperature=0.0, thinking_budget=self.visual_thinking_budget, reasoning_effort="xhigh",
@@ -398,7 +497,11 @@ class ReviewEvidenceProvider:
             raise ResourceLifecycleError("visual_resource_binding_mismatch", "Vision must share the configured review resource")
         response = inspect(self.review_client)
         try:
-            return self._admit_visual_response(response, frames, reference_id, focus, stream_index)
+            observed = self._admit_visual_response(response, frames, reference_id, focus, stream_index)
+            if caption_target is not None:
+                observed["caption_target"] = caption_target
+                observed["observation_sha256"] = visual_digest(observed)
+            return observed
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             # The request has already returned. Preserve the physical terminal
             # even if the application rejects its content. Transport/ownership

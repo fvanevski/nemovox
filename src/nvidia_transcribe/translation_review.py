@@ -520,6 +520,13 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
     count=0
     responses=[]
     pending=[]
+    # The budget governs new acquisitions. An identical already-admitted
+    # observation can satisfy a second owner without a new physical request.
+    # Providers that cannot establish exact reuse retain the ordinary cost.
+    can_reuse = getattr(provider, "can_reuse", None)
+    def reusable(uid):
+        return callable(can_reuse) and can_reuse(uid, _evidence_request(entries[uid]))
+
     for group in _owned_groups(partitions,start,start+len(targets)):
         subset=[targets[i-start] for i in group]
         by_id={t["utterance_id"]:t for t in subset}
@@ -530,6 +537,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             entries[uid]["evidence_request"]["kind"]!="none"
             and not (isinstance(entries[uid].get("supplementary_observation"),dict)
                      and entries[uid]["supplementary_observation"].get("status") in _TERMINAL_EVIDENCE)
+            and not reusable(uid)
             for uid in ids)
         group_budget_exhausted=needed>max(0,cfg.max_evidence_requests_per_batch-count)
         receipts=[]
@@ -541,14 +549,15 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 continue
             request=_evidence_request(item)
             prior=item.get("supplementary_observation")
+            cached=reusable(uid)
             if isinstance(prior,dict) and prior.get("status") in _TERMINAL_EVIDENCE:
                 observation=prior
                 telemetry["checkpoint_acquisition_reuses"]+=int(observation["status"]=="observed")
-            elif group_budget_exhausted or count>=cfg.max_evidence_requests_per_batch:
+            elif group_budget_exhausted or (count>=cfg.max_evidence_requests_per_batch and not cached):
                 observation={"target_id":uid,"request":request,"provider":provider.identity,
                              "status":"batch_budget_exhausted"}
             else:
-                count+=1
+                count+=int(not cached)
                 observation=provider.collect(uid,request)
                 telemetry["provider_requests"]+=1
                 if observation.get("status") == "batch_budget_exhausted":

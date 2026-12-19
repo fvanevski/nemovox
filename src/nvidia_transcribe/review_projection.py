@@ -65,6 +65,13 @@ def replay_comparisons(contract, checkpoint):
     elif "physical_display_budgets" in report:
         raise ValueError("Unexpected disabled physical display budgets")
     from nvidia_transcribe.caption_gap_advisory import validate_report
+    from nvidia_transcribe.review_evidence import validate_caption_target
+    for uid, row in by_id.items():
+        receipt = row.get("translation_review_evidence")
+        if isinstance(receipt, dict):
+            if receipt.get("caption_target") is not None and receipt.get("target_id") != uid:
+                raise ValueError("Final caption target ownership mismatch")
+            validate_caption_target(receipt, by_id)
     gap_receipts = {obs["target_id"]: obs for obs in validate_report(rows, report)}
     gap_bound = set()
     records = checkpoint["records"]

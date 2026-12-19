@@ -1666,6 +1666,137 @@ def test_caption_focus_reuses_exact_observation_and_projects_frame_absence(tmp_p
     assert p.collect(a,{**req,"question":"Invent a different question"})["status"]=="invalid_nomination"
 
 
+def test_distant_caption_reference_inspects_own_occurrence_within_same_frame_budget(tmp_path, monkeypatch):
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    from nvidia_transcribe.review_execution import visual_digest
+    from nvidia_transcribe.translation_review import _available_captions
+
+    rows = [row(0, "旧地。", "Old place.", start=1, end=2),
+            row(1, "新地。", "New place.", start=40, end=41),
+            row(2, "别地。", "Another place.", start=49, end=50)]
+    ref, target, other = [r["id"] for r in rows]
+    body = {"observations": [], "visible_text": [
+        {"frame_ids": ["frame-2"], "literal_text": "旧地", "text_kind": "dialogue_caption",
+         "language": "zh", "uncertainty": ""},
+        {"frame_ids": ["frame-5"], "literal_text": "新地", "text_kind": "dialogue_caption",
+         "language": "zh", "uncertainty": ""}]}
+    vision = FixtureVision(body)
+    provider = visual_fixture(tmp_path, monkeypatch, rows, vision)
+    request = {"kind": "visual", "reference_id": ref, "question": CAPTION_QUESTION, "focus": "caption"}
+    receipt = provider.collect(target, request)
+    assert receipt["status"] == "observed"
+    assert receipt["caption_target"] == {"occurrence_id": target, "interval": [40, 41]}
+    assert len(receipt["frames"]) <= provider.max_frames
+    assert sum(1 <= f["requested_seek_s"] <= 2 for f in receipt["frames"]) == 3
+    assert sum(40 <= f["requested_seek_s"] <= 41 for f in receipt["frames"]) == 3
+    assert receipt["observation_sha256"] == visual_digest(receipt)
+    caps = _available_captions({"utterance_id": target, "start": 40, "end": 41}, [receipt])
+    assert [v["literal_text"] for v in caps.values()] == ["新地"]
+    assert receipt["visible_text"][0]["related_occurrence_ids"] == [ref]
+    assert receipt["visible_text"][1]["related_occurrence_ids"] == [target]
+    assert provider.collect(target, request) == receipt and len(vision.calls) == 1
+    second = provider.collect(other, request)
+    assert len(vision.calls) == 2
+    assert second["caption_target"]["occurrence_id"] == other
+    restored = visual_fixture(tmp_path, monkeypatch, rows, FixtureVision(error=AssertionError("reacquisition")))
+    restored.restore(receipt)
+    assert restored.collect(target, request) == receipt
+    forged = deepcopy(receipt)
+    forged["caption_target"]["occurrence_id"] = other
+    forged["observation_sha256"] = visual_digest(forged)
+    with pytest.raises(ValueError, match="caption target"):
+        restored.restore(forged)
+
+
+def test_distant_caption_target_alternative_reaches_complete_review_and_replay(tmp_path, monkeypatch):
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    from nvidia_transcribe.review_projection import replay_comparisons
+
+    rows = [row(0, "北门。", "North gate.", start=1, end=2),
+            row(1, "南冥。", "South darkness.", start=42, end=44)]
+    ref, target = [r["id"] for r in rows]
+    body = {"observations": [], "visible_text": [
+        {"frame_ids": ["frame-2"], "literal_text": "北门", "text_kind": "dialogue_caption",
+         "language": "zh", "uncertainty": ""},
+        {"frame_ids": ["frame-5"], "literal_text": "南门", "text_kind": "dialogue_caption",
+         "language": "zh", "uncertainty": ""}]}
+    vision = FixtureVision(body)
+    provider = visual_fixture(tmp_path, monkeypatch, rows, vision)
+
+    def propose(t, payload):
+        if t["utterance_id"] == ref:
+            return {"corrected_text": "North gate."}
+        if "supplementary_observations" in payload:
+            alternatives = payload["caption_literal_alternatives"][target]
+            found, = alternatives
+            assert found["literal_text"] == "南门"
+            return {"corrected_text": "South gate.", "caption_evidence_ids": [found["caption_id"]]}
+        return {"corrected_text": "South darkness.", "evidence_request": {
+            "kind": "visual", "reference_id": ref, "question": CAPTION_QUESTION,
+            "focus": "caption", "reason": "Uncertain place term."}}
+
+    cp = tmp_path / "distant-progress.json"
+    out, report = run(rows, Model(propose), evidence_provider=provider, checkpoint_path=cp)
+    assert report["status"] == "completed"
+    assert out[1]["translated_text"] == "South gate."
+    assert out[1]["source_text"] == rows[1]["source_text"]
+    assert out[1]["machine_translated_text"] == rows[1]["machine_translated_text"]
+    assert len(vision.calls) == 1
+    replay_comparisons({"utterances": out, "translation_review": report, "source_language": "zh"},
+                       json.loads(cp.read_text()))
+    from nvidia_transcribe.review_execution import visual_digest
+    forged = deepcopy(out)
+    observed = forged[1]["translation_review_evidence"]
+    observed["frames"][-1]["requested_seek_s"] = 43.9
+    observed["observation_sha256"] = visual_digest(observed)
+    with pytest.raises(ValueError, match="caption target frame geometry"):
+        replay_comparisons({"utterances": forged, "translation_review": report, "source_language": "zh"},
+                           json.loads(cp.read_text()))
+    forbidden = FixtureVision(error=AssertionError("unexpected reacquisition"))
+    again, resumed = run(rows, Model(lambda *_: pytest.fail("unexpected model call")),
+                         evidence_provider=visual_fixture(tmp_path, monkeypatch, rows, forbidden),
+                         checkpoint_path=cp)
+    assert again == out and resumed["api_calls"] == 0 and not forbidden.calls
+
+
+def test_exact_cached_caption_does_not_spend_another_acquisition_slot(tmp_path, monkeypatch):
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+
+    rows = [row(0, "杯子。", "Cup.", start=1, end=2),
+            row(1, "那个。", "That.", start=3, end=4),
+            row(2, "门。", "Door.", start=6, end=7)]
+    first, second, third = [r["id"] for r in rows]
+    vision = FixtureVision(caption_only_body())
+    provider = visual_fixture(tmp_path, monkeypatch, rows, vision)
+
+    def propose(t, payload):
+        uid = t["utterance_id"]
+        if "supplementary_observations" in payload:
+            return {"corrected_text": "The cup." if uid == first else "That one."}
+        return {"corrected_text": "A different phrase.", "evidence_request": {
+            "kind": "visual", "reference_id": first if uid != third else third,
+            "question": CAPTION_QUESTION, "focus": "caption", "reason": "Relevant writing available."}}
+
+    cp = tmp_path / "reuse-progress.json"
+    out, report = run(rows, Model(propose), cfg=config(max_evidence_requests_per_batch=1),
+                      evidence_provider=provider, checkpoint_path=cp)
+    assert report["status"] == "completed"
+    assert len(vision.calls) == 1
+    receipts = {r["id"]: r["translation_review_evidence"] for r in out}
+    assert receipts[first]["status"] == receipts[second]["status"] == "observed"
+    assert receipts[first]["observation_sha256"] == receipts[second]["observation_sha256"]
+    assert receipts[second]["target_id"] == second
+    assert receipts[third]["status"] == "batch_budget_exhausted"
+    assert report["review_execution"]["visual_attempts"] == 1
+    assert report["review_execution"]["in_memory_reuses"] == 1
+    forbidden = FixtureVision(error=AssertionError("unexpected reacquisition"))
+    again, resumed = run(rows, Model(lambda *_: pytest.fail("unexpected review call")),
+                         cfg=config(max_evidence_requests_per_batch=1),
+                         evidence_provider=visual_fixture(tmp_path, monkeypatch, rows, forbidden),
+                         checkpoint_path=cp)
+    assert again == out and resumed["api_calls"] == 0
+
+
 def test_caption_routing_intervals_and_sparse_candidates_are_not_equivalent():
     from nvidia_transcribe.caption_context import routing_context
     source={"content_sha256":"a"*64,"duration_s":30}
@@ -1915,12 +2046,12 @@ def test_caption_policy_transition_invalidates_review_progress_and_current_resum
         return {"corrected_text":"The object.","evidence_request":{
             **evidence_request(uid),"focus":"caption","question":CAPTION_QUESTION}}
     current_policy=review_evidence._POLICY
-    assert current_policy=="adaptive-media-observations/v5"
+    assert current_policy=="adaptive-media-observations/v6"
     # Simulate an older provider identity, without shipping a legacy
     # production sampling branch. The checkpoint is generated through the
     # actual review admission and provider transport.
     with monkeypatch.context() as old:
-        old.setattr(review_evidence,"_POLICY","adaptive-media-observations/v4")
+        old.setattr(review_evidence,"_POLICY","adaptive-media-observations/v5")
         old_vision=FixtureVision(caption_only_body())
         _,old_report=run(rows,Model(propose),cfg=config(batch_size=1),
             evidence_provider=visual_fixture(tmp_path,old,rows,old_vision),checkpoint_path=cp)

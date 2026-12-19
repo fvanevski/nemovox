@@ -255,6 +255,8 @@ def visual_digest(receipt):
         body["visual_stream"] = receipt["visual_stream"]
     if "caption_absent_frame_ids" in receipt:
         body["caption_absent_frame_ids"]=receipt["caption_absent_frame_ids"]
+    if "caption_target" in receipt:
+        body["caption_target"] = receipt["caption_target"]
     return digest(body)
 
 
