@@ -126,7 +126,7 @@ def _load_job_spec(job_dir: Path, label: str, *, mode: str, anchor_ids: list[str
 def diff_metrics(control_rows: list[dict[str, Any]], candidate_rows: list[dict[str, Any]]) -> dict[str, Any]:
     by_ctrl = {_uid(r): r for r in control_rows}
     changed_vs_ctrl = []
-    dual_observed = 0
+    independent_observed = 0
     single_observed = 0
     h2_admitted = 0
     h2_abstained = 0
@@ -139,7 +139,7 @@ def diff_metrics(control_rows: list[dict[str, Any]], candidate_rows: list[dict[s
         obs = row.get("translation_review_evidence") or {}
         if obs.get("kind") == "acoustic" and obs.get("status") == "observed":
             if obs.get("independent_observations"):
-                dual_observed += 1
+                independent_observed += 1
             else:
                 single_observed += 1
         corr = row.get("translation_review_corrective_realization") or {}
@@ -154,7 +154,7 @@ def diff_metrics(control_rows: list[dict[str, Any]], candidate_rows: list[dict[s
     return {
         "changed_vs_control_count": len(changed_vs_ctrl),
         "changed_vs_control_ids": changed_vs_ctrl,
-        "dual_acoustic_observed_count": dual_observed,
+        "independent_acoustic_observed_count": independent_observed,
         "single_acoustic_observed_count": single_observed,
         "h2_admitted_count": h2_admitted,
         "h2_abstained_count": h2_abstained,
@@ -403,7 +403,10 @@ def _resources(args):
 
 
 def cmd_baseline(args):
+    import nvidia_transcribe
     root = Path(args.root).resolve()
+    if not Path(nvidia_transcribe.__file__).resolve().is_relative_to(Path.cwd() / "src"):
+        raise ValueError("Baseline imported source outside the authenticated worktree")
     if _head(Path.cwd()) != BASE_HEAD:
         raise ValueError("Baseline source identity mismatch")
     freeze = read_json(root / "freeze.json")
@@ -424,7 +427,10 @@ def cmd_baseline(args):
 
 
 def cmd_execute(args):
+    import nvidia_transcribe
     root = Path(args.root).resolve()
+    if not Path(nvidia_transcribe.__file__).resolve().is_relative_to(Path.cwd() / "src"):
+        raise ValueError("Candidate imported source outside the authenticated worktree")
     freeze = read_json(root / "freeze.json")
     if freeze["head"] != args.head or _head(Path.cwd()) != args.head:
         raise ValueError("Freeze or candidate HEAD mismatch")
@@ -487,7 +493,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
             "freeze.json", "execution-intent.json", "private-summary.json", "baseline-budget.json", "source-assessment.json",
             "arm-summary.json", "review.checkpoint.json", "report.json", "decision-grades.json",
             "selected-targets.json", "replay-summary.json", "host-cost.json",
-            "host-preservation.json", "execution-receipt.txt", "test-receipt.txt",
+            "host-preservation.json", "execution-receipt.txt", "test-receipt.txt", "producer.log", "tests.log",
             "friction.yaml",
         )
     )

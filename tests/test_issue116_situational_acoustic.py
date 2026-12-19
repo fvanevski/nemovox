@@ -619,3 +619,22 @@ def test_phase_c_qualification_contract_helpers():
     assert summary["dual_acoustic_observed_count"] == 1
     assert summary["h2_admitted_count"] == 1
     assert summary["repair_admitted_count"] == 1
+
+
+def test_phase_d_metrics_distinguish_cpu_independent_from_legacy_acoustic():
+    script = Path(__file__).resolve().parents[1] / ".handoff/issue-116/phase-d-qualification.py"
+    spec = importlib.util.spec_from_file_location("phase_d_qual", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.BASE_HEAD == "14874d49ebad450ca80dc19fd525bdbf4194bfed"
+    baseline = [{"id": "u1", "translated_text": "Old."}, {"id": "u2", "translated_text": "Same."}]
+    candidate = [
+        {"id": "u1", "translated_text": "New.",
+         "translation_review_evidence": {"kind": "acoustic", "status": "observed", "independent_observations": [{"source": "x"}]}},
+        {"id": "u2", "translated_text": "Same.",
+         "translation_review_evidence": {"kind": "acoustic", "status": "observed", "observations": [{"source": "y"}]}},
+    ]
+    summary = mod.diff_metrics(baseline, candidate)
+    assert summary["changed_vs_control_count"] == 1
+    assert summary["independent_acoustic_observed_count"] == 1
+    assert summary["single_acoustic_observed_count"] == 1
