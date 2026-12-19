@@ -1,0 +1,183 @@
+{
+  "schema": "issue116-public-phase-a-summary/v1",
+  "issue": 116,
+  "slice": 1,
+  "phase": "A",
+  "terminal_status": "COMPLETE",
+  "scope": "diagnostic_only_not_production_qualification",
+  "source_identities": {
+    "accepted_baseline_sha": "14874d49ebad450ca80dc19fd525bdbf4194bfed",
+    "accepted_baseline_tree": "c6155023f7e07f47dac18a8cda7a76fe3645fb13",
+    "tested_source_sha": "253addfa8625a4e02f6b7c03366ff727eba06981",
+    "tested_source_tree": "84d475e2794c95ea0df8cc6a5dbf48a7d0a59512",
+    "instruction_blob_sha": "3e221d8c3e282a56c23247e98ba013aba246a272",
+    "mechanical_remediation_applied": false,
+    "source_commit_required": false
+  },
+  "runtime_digests": {
+    "freeze_sha256": "d75c6eb88aba086cbb7851257dc8a6e2f9e93b7a68595e8129decb243e69f125",
+    "source_first_sha256": "a5b80a16ce259e53ffb5348ef88c18f38b189f1421e6fb10f60aa32b5dbf6d76",
+    "baseline_delivery_sha256": "659cbb86569619bc771fc3b66d503f3c3e1d1f75b64aadd4c0c223df63e71169",
+    "extraction_receipts_sha256": "d279fc41ce1ee89a3f6b7bc6ea05b76ca3835b314ba8aeb09f54185617f509da",
+    "blind_grades_sha256": "7b402965dcdbb17736b4d8a971b14a1365b7d14f13719de6d265f31111cc451b",
+    "comparison_sha256": "e0e0dd8f626a23f02aff3b0fb0c11f794197a2e0f7cb2ae52f719340f91ea3ac",
+    "prior_packet_manifest_sha256": "4a5666944cd411233ac9e4ddabf367b5b41880bbba2cfa3e5075ae1580d11b22",
+    "review_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "role_fingerprints": {
+      "asr": "57826061bf43c59bcb2cbf024760a65a52c8117e9f3cabf703af6748b37dc50b",
+      "source_challenger": "2dcb8366038cef996ea3f8bc13ab768786172cf3d024ccc1e17457e1feb686f9",
+      "translation_review": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+      "visual_inspection": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828"
+    },
+    "private_central_readable_manifest_sha256": "dc51f12d048f62669946ca32824ed418d34301d42556b5c1561ea90164ad43c0"
+  },
+  "task_statuses": {
+    "T1": "PASS",
+    "T2": "PASS",
+    "T3": "PASS",
+    "T4": "PASS",
+    "T5": "PASS"
+  },
+  "checks": {
+    "py_compile_exit_code": 0,
+    "focused_pytest_exit_code": 0,
+    "focused_pytest_passed": 4,
+    "focused_pytest_subtests_passed": 6,
+    "phase_a_prepare_exit_code": 0,
+    "phase_a_execute_exit_code": 0,
+    "phase_a_review_blind_exit_code": 0,
+    "phase_a_review_summarize_exit_code": 0,
+    "phase_a_review_pack_exit_code": 0
+  },
+  "cohort_aggregates": {
+    "total_cases": 13,
+    "source_error_cases": 10,
+    "protected_control_cases": 3,
+    "visual_applicable_cases": 4,
+    "direct_audio_clips_inspected": 12,
+    "direct_visual_stills_inspected": 4
+  },
+  "arm_aggregates": {
+    "T": {
+      "attempted": 13,
+      "settled": 13,
+      "diagnostic_candidate": 0,
+      "settled_invalid": 13,
+      "unavailable": 0,
+      "unknown": 0
+    },
+    "A": {
+      "attempted": 13,
+      "settled": 13,
+      "diagnostic_candidate": 5,
+      "settled_invalid": 8,
+      "unavailable": 0,
+      "unknown": 0
+    },
+    "AV": {
+      "attempted": 4,
+      "settled": 4,
+      "diagnostic_candidate": 0,
+      "settled_invalid": 4,
+      "unavailable": 0,
+      "unknown": 0
+    }
+  },
+  "gate_disposition": {
+    "comparisons": {
+      "A:T": {
+        "gain": 0,
+        "tie": 0,
+        "loss": 0,
+        "unknown": 0,
+        "unavailable": 13
+      },
+      "AV:A": {
+        "gain": 0,
+        "tie": 0,
+        "loss": 0,
+        "unknown": 0,
+        "unavailable": 13
+      },
+      "T:B": {
+        "gain": 0,
+        "tie": 0,
+        "loss": 0,
+        "unknown": 0,
+        "unavailable": 13
+      },
+      "A:B": {
+        "gain": 0,
+        "tie": 4,
+        "loss": 1,
+        "unknown": 0,
+        "unavailable": 8
+      },
+      "AV:B": {
+        "gain": 0,
+        "tie": 0,
+        "loss": 0,
+        "unknown": 0,
+        "unavailable": 13
+      }
+    },
+    "harm_or_unknown_count": 1,
+    "protected_control_harm_count": 1,
+    "acoustic_threshold_numerically_met": false,
+    "visual_threshold_numerically_met": false,
+    "phase_a_outcome": "NEGATIVE_DIAGNOSTIC_STOP",
+    "earliest_engineering_boundary": "structural_validation_evidence_used_allowlist",
+    "earliest_semantic_boundary": "lexical_discrimination_and_realization",
+    "diagnostic_note": "All 30 text calls settled cleanly (finish_reason=stop, 1 attempt each, valid schema and owned_ids); 25/30 (13 T, 8 A, 4 AV) failed parse_answer strict evidence_used allowlist because model cited native_context event IDs or annotated visual:receipt strings. Among 5 admitted A candidates, A:B had 0 gains, 4 ties, 1 protected-control harm loss. Post-hoc inspection of the 25 rejected settled responses indicates even without structural validation rejection, acoustic/visual channels would not meet >=2 gains with 0 protected harm."
+  },
+  "cost_aggregates": {
+    "elapsed_wall_s": 293.563,
+    "wall_limit_s": 21600,
+    "crops_executed": {
+      "whisper_challenger_crops": 13,
+      "supplementary_moss_crops": 13,
+      "total_crop_seconds": 58.4
+    },
+    "text_totals": {
+      "calls_attempted": 30,
+      "calls_cap": 30,
+      "unknown_calls": 0,
+      "prompt_tokens": 41596,
+      "cached_tokens": 5684,
+      "completion_tokens": 36233,
+      "completion_tokens_cap": 122880,
+      "reasoning_tokens": 27913,
+      "answer_tokens": 8320
+    },
+    "visual_calls_cap": 4,
+    "visual_output_tokens_cap": 12288,
+    "gpu_peak_memory_used_mib": 28994,
+    "gpu_physical_memory_total_mib": 32607,
+    "gpu_peak_utilization_pct": 100,
+    "gpu_peak_power_draw_w": 434.55,
+    "gpu_post_run_memory_used_mib": 1451
+  },
+  "preservation": {
+    "owner_checkout_unchanged": true,
+    "job_inventory_unchanged": true,
+    "job_file_count": 101,
+    "export_inventory_unchanged": true,
+    "export_file_count": 11,
+    "source_media_unchanged": true,
+    "owned_inference_released": true,
+    "nemovox_studio_service_state": "active"
+  },
+  "friction_summary": {
+    "encountered": "no",
+    "event_count": 0,
+    "commands_match_handoff": "yes",
+    "omitted_sensitive_values": "no"
+  },
+  "evidence_omissions": {
+    "public_omissions": [
+      "All case/dialogue/subtitle text, private job/media paths, episode titles, blind keys/grades, raw model reasoning, audio/visual media, and native logs remain strictly host-private or in the operator-attached Central-readable private packet."
+    ],
+    "private_packet_missing_count": 182,
+    "private_packet_missing_reason": "1 failure.json (execution succeeded), 81 non-AV visual/AV files (9 non-AV cases), 100 allocation/preview files for 25 SETTLED_INVALID arms (1+81+100=182)."
+  }
+}
