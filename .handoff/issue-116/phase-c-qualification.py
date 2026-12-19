@@ -1,0 +1,454 @@
+"""Issue #116 Phase C: bounded live net-benefit qualification for situational two-recognizer acoustic adjudication.
+
+Runs the real production `review_translated_utterances` + `ReviewEvidenceProvider`
+with owned `ModelLifecycle` (Qwen4 + MOSS + CPU whisper_challenger), comparing
+matched Control (`challenger_resource=None`) vs Candidate (`challenger_resource=source_challenger`)
+on real retained recording windows. Never modifies owner checkout, configs, Studio jobs,
+or active services. Public summaries contain zero private dialogue or media identifiers.
+"""
+from __future__ import annotations
+
+import argparse
+from copy import deepcopy
+import hashlib
+import json
+import os
+from pathlib import Path
+import time
+from typing import Any
+
+from nvidia_transcribe import connected_units
+from nvidia_transcribe.model_resources import load_model_resources
+from nvidia_transcribe.presentation import admit_observations
+from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
+from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
+from nvidia_transcribe.review_projection import replay_comparisons
+from nvidia_transcribe.subtitle_pipeline import validate_deferred_review
+from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
+from nvidia_transcribe.ninfer_messages_client import QUALITY_COMPLETION_TOKENS, QUALITY_TIMEOUT_S
+
+SCHEMA_FREEZE = "issue116-phase-c-freeze/v1"
+SCHEMA_SUMMARY = "issue116-phase-c-summary/v1"
+SCHEMA_PACKET = "issue116-phase-c-packet/v1"
+MAX_PART_BYTES = 135000
+
+CAPS = {
+    "max_batches": 4,
+    "max_text_calls": 120,
+    "max_acoustic_crops": 6,
+    "wall_limit_s": 1800,
+    "max_evidence_requests_per_batch": 3,
+}
+
+
+def sha_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fp:
+        for chunk in iter(lambda: fp.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    os.chmod(path, 0o600)
+
+
+def read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _uid(row: dict[str, Any]) -> str:
+    return str(row.get("utterance_id") or row.get("id"))
+
+
+def _select_window_ids(rows: list[dict[str, Any]], anchor_ids: list[str], *, batch_size: int = 12) -> list[str]:
+    """Select one complete connected-unit batch around anchor IDs (or first 12 if none)."""
+    groups = connected_units.groups(rows)
+    id_to_group = {}
+    for g_idx, g in enumerate(groups):
+        for r_idx in g:
+            id_to_group[_uid(rows[r_idx])] = g_idx
+    anchor_groups = sorted({id_to_group[u] for u in anchor_ids if u in id_to_group})
+    start_g = anchor_groups[0] if anchor_groups else 0
+    lo = start_g
+    hi = start_g
+    selected_rows = list(groups[start_g])
+    while len(selected_rows) < batch_size:
+        grew = False
+        if hi + 1 < len(groups) and len(selected_rows) + len(groups[hi + 1]) <= batch_size:
+            hi += 1
+            selected_rows.extend(groups[hi])
+            grew = True
+        if lo - 1 >= 0 and len(selected_rows) + len(groups[lo - 1]) <= batch_size:
+            lo -= 1
+            selected_rows = list(groups[lo]) + selected_rows
+            grew = True
+        if not grew:
+            break
+    return [_uid(rows[i]) for i in sorted(selected_rows)]
+
+
+def _load_job_spec(job_dir: Path, label: str, *, mode: str, anchor_ids: list[str], batch_size: int) -> dict[str, Any]:
+    job_meta = read_json(job_dir / "job.json")
+    translated_path = job_dir / "output" / "translated.contract.json"
+    contract = read_json(translated_path)
+    media_path = Path(str(job_meta.get("source_path") or (contract.get("source") or {}).get("path") or ""))
+    if not media_path.is_file():
+        raise FileNotFoundError(f"Media file missing for job {label}: {media_path}")
+    media_sha = sha_file(media_path)
+    if media_sha != (contract.get("source") or {}).get("content_sha256"):
+        raise ValueError(f"Media SHA mismatch for job {label}")
+    rows = contract["utterances"]
+    target_ids = _select_window_ids(rows, anchor_ids, batch_size=batch_size)
+    pres_path = job_dir / "output" / "presentation.observations.json"
+    pres_sha = sha_file(pres_path) if pres_path.is_file() else None
+    return {
+        "label": label,
+        "mode": mode,  # "ordinary_video" or "audio_only_caption_absent"
+        "job_dir": str(job_dir),
+        "translated_contract_path": str(translated_path),
+        "translated_contract_sha256": sha_file(translated_path),
+        "media_path": str(media_path),
+        "media_sha256": media_sha,
+        "presentation_path": str(pres_path) if pres_path.is_file() else None,
+        "presentation_sha256": pres_sha,
+        "source_language": contract.get("source_language"),
+        "target_ids": target_ids,
+        "target_count": len(target_ids),
+    }
+
+
+def diff_metrics(control_rows: list[dict[str, Any]], candidate_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    by_ctrl = {_uid(r): r for r in control_rows}
+    changed_vs_ctrl = []
+    dual_observed = 0
+    single_observed = 0
+    h2_admitted = 0
+    h2_abstained = 0
+    repair_admitted = 0
+    for row in candidate_rows:
+        uid = _uid(row)
+        ctrl = by_ctrl[uid]
+        if row.get("translated_text") != ctrl.get("translated_text"):
+            changed_vs_ctrl.append(uid)
+        obs = row.get("translation_review_evidence") or {}
+        if obs.get("kind") == "acoustic" and obs.get("status") == "observed":
+            if obs.get("independent_observations"):
+                dual_observed += 1
+            else:
+                single_observed += 1
+        corr = row.get("translation_review_corrective_realization") or {}
+        part = corr.get("acoustic_partition") or {}
+        if part:
+            if part.get("h2_admitted") is True:
+                h2_admitted += 1
+            elif part.get("h2_admitted") is False:
+                h2_abstained += 1
+        if corr.get("status") == "repair_admitted":
+            repair_admitted += 1
+    return {
+        "changed_vs_control_count": len(changed_vs_ctrl),
+        "changed_vs_control_ids": changed_vs_ctrl,
+        "dual_acoustic_observed_count": dual_observed,
+        "single_acoustic_observed_count": single_observed,
+        "h2_admitted_count": h2_admitted,
+        "h2_abstained_count": h2_abstained,
+        "repair_admitted_count": repair_admitted,
+    }
+
+
+def cmd_prepare(args: argparse.Namespace) -> int:
+    root = Path(args.root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    os.chmod(root, 0o700)
+    resources = load_model_resources(args.resources)
+    review_res = resources.resolve("translation_review", require_local_paths=True)
+    asr_res = resources.resolve("asr", require_local_paths=True)
+    challenger_res = resources.resolve("source_challenger", require_local_paths=True)
+    specs_doc = read_json(Path(args.spec))
+    windows = []
+    for item in specs_doc["windows"]:
+        windows.append(_load_job_spec(
+            Path(item["job_dir"]),
+            item["label"],
+            mode=item["mode"],
+            anchor_ids=list(item.get("anchor_ids") or []),
+            batch_size=int(item.get("batch_size", 12)),
+        ))
+    if not 1 <= len(windows) <= CAPS["max_batches"]:
+        raise ValueError(f"Window count {len(windows)} outside 1..{CAPS['max_batches']}")
+    freeze = {
+        "schema": SCHEMA_FREEZE,
+        "head": args.head,
+        "resources_sha256": sha_file(Path(args.resources)),
+        "bindings": {
+            "translation_review": review_res.fingerprint(),
+            "asr": asr_res.fingerprint(),
+            "source_challenger": challenger_res.fingerprint(),
+        },
+        "caps": CAPS,
+        "windows": windows,
+    }
+    write_json(root / "freeze.json", freeze)
+    return 0
+
+
+def _run_arm(
+    *,
+    win: dict[str, Any],
+    arm: str,
+    dest: Path,
+    lifecycle: ModelLifecycle,
+    review_res: Any,
+    asr_res: Any,
+    challenger_res: Any,
+    budget: dict[str, int],
+    started: float,
+) -> dict[str, Any]:
+    if time.monotonic() - started > CAPS["wall_limit_s"]:
+        raise RuntimeError("Phase C wall budget exceeded")
+    if budget["calls"] >= CAPS["max_text_calls"]:
+        raise RuntimeError("Phase C text call cap exceeded")
+    contract = read_json(Path(win["translated_contract_path"]))
+    rows = deepcopy(contract["utterances"])
+    target_set = set(win["target_ids"])
+    presentation = None
+    if win["mode"] == "audio_only_caption_absent":
+        presentation = {"status": "no_video", "schema": "nemovox-presentation-observations/v1",
+                        "source": contract.get("source") or {}}
+    elif win["presentation_path"]:
+        presentation = admit_observations(read_json(Path(win["presentation_path"])), contract.get("source") or {})
+    visual_res = None if win["mode"] == "audio_only_caption_absent" else review_res
+    cfg = TranslationReviewConfig(
+        profile="balanced",
+        style="natural",
+        target_language="en",
+        base_url=review_res.endpoint,
+        model=review_res.model,
+        resource_fingerprint=review_res.fingerprint(),
+        wire_protocol="ninfer_messages",
+        thinking_budget=2048,
+        reasoning_effort="xhigh",
+        max_tokens=QUALITY_COMPLETION_TOKENS,
+        timeout_s=QUALITY_TIMEOUT_S,
+        max_evidence_requests_per_batch=CAPS["max_evidence_requests_per_batch"],
+    )
+    ckpt = dest / "review.checkpoint.json"
+    arm_t0 = time.perf_counter()
+    with managed_text_client(
+        lifecycle,
+        review_res,
+        timeout_s=cfg.timeout_s,
+        reasoning_effort=cfg.reasoning_effort,
+        wire_protocol=cfg.wire_protocol,
+        recover_verified_errors=True,
+    ) as client:
+        provider = ReviewEvidenceProvider(
+            media_path=Path(win["media_path"]),
+            contract=contract,
+            lifecycle=lifecycle,
+            review_resource=review_res,
+            visual_resource=visual_res,
+            acoustic_resource=asr_res,
+            challenger_resource=challenger_res if arm == "candidate" else None,
+            review_client=client,
+            presentation_observations=presentation,
+        )
+        selected, report = review_translated_utterances(
+            rows,
+            source_language=win["source_language"],
+            config=cfg,
+            text_client=client,
+            checkpoint_path=ckpt,
+            resume=False,
+            target_utterance_ids=target_set,
+            evidence_provider=provider,
+            adaptive_semantics=True,
+        )
+        # Verify zero-call resume on the exact checkpoint before releasing.
+        class _NoCallClient:
+            execution_receipt = getattr(client, "execution_receipt", None)
+            execution_fingerprint = getattr(client, "execution_fingerprint", None)
+            def complete(self, **kw):
+                raise AssertionError("Unexpected inference during zero-call resume check")
+            def complete_without_recovery(self, **kw):
+                raise AssertionError("Unexpected inference during zero-call resume check")
+        resumed, resume_report = review_translated_utterances(
+            rows,
+            source_language=win["source_language"],
+            config=cfg,
+            text_client=_NoCallClient(),
+            checkpoint_path=ckpt,
+            resume=True,
+            target_utterance_ids=target_set,
+            evidence_provider=provider,
+            adaptive_semantics=True,
+        )
+        if resumed != selected or resume_report.get("api_calls", 0) != 0:
+            raise RuntimeError(f"Zero-call resume verification failed on {win['label']}/{arm}")
+    elapsed_s = round(time.perf_counter() - arm_t0, 3)
+    full_contract = {**contract, "utterances": selected, "translation_review": report}
+    replay = replay_comparisons(full_contract, read_json(ckpt))
+    validate_deferred_review(selected, report, contract.get("translation") or {})
+    selected_targets = [r for r in selected if _uid(r) in target_set]
+    acoustic_attempts = int((report.get("review_execution") or {}).get("acoustic_attempts", 0))
+    budget["calls"] += int(report.get("api_calls", 0))
+    budget["acoustic_crops"] += acoustic_attempts
+    write_json(dest / "selected-targets.json", selected_targets)
+    write_json(dest / "report.json", report)
+    write_json(dest / "replay-summary.json", {
+        "decision_count": replay["decision_count"],
+        "elapsed_s": elapsed_s,
+        "api_calls": report.get("api_calls", 0),
+        "acoustic_attempts": acoustic_attempts,
+        "status": report.get("status"),
+    })
+    return {
+        "arm": arm,
+        "status": report.get("status"),
+        "elapsed_s": elapsed_s,
+        "api_calls": int(report.get("api_calls", 0)),
+        "acoustic_attempts": acoustic_attempts,
+        "changed": int(report.get("changed", 0)),
+        "decision_count": replay["decision_count"],
+        "selected_targets": selected_targets,
+        "evidence_assessments": [
+            {"target_id": e["target_id"], "kind": e["kind"], "focus": e["focus"]}
+            for e in (report.get("evidence_assessments") or [])
+        ],
+        "corrective_receipts": [
+            {k: r.get(k) for k in ("owner", "members", "status", "admitted_owner",
+                                   "continuity_fallback", "acoustic_partition")}
+            for r in ((report.get("corrective_realization") or {}).get("receipts") or [])
+        ],
+    }
+
+
+def cmd_execute(args: argparse.Namespace) -> int:
+    root = Path(args.root).resolve()
+    freeze = read_json(root / "freeze.json")
+    if freeze["head"] != args.head:
+        raise ValueError("Freeze head mismatch")
+    intent = root / "execution-intent.json"
+    if intent.exists():
+        raise RuntimeError("Execution intent already exists; no blind replay permitted")
+    write_json(intent, {"head": args.head, "freeze_sha256": sha_file(root / "freeze.json"), "state": "NO_REPLAY"})
+    resources = load_model_resources(args.resources)
+    review_res = resources.resolve("translation_review", require_local_paths=True)
+    asr_res = resources.resolve("asr", require_local_paths=True)
+    challenger_res = resources.resolve("source_challenger", require_local_paths=True)
+    lifecycle = ModelLifecycle()
+    started = time.monotonic()
+    budget = {"calls": 0, "acoustic_crops": 0}
+    results = []
+    for win in freeze["windows"]:
+        ctrl = _run_arm(
+            win=win, arm="control", dest=root / win["label"] / "control",
+            lifecycle=lifecycle, review_res=review_res, asr_res=asr_res,
+            challenger_res=challenger_res, budget=budget, started=started,
+        )
+        cand = _run_arm(
+            win=win, arm="candidate", dest=root / win["label"] / "candidate",
+            lifecycle=lifecycle, review_res=review_res, asr_res=asr_res,
+            challenger_res=challenger_res, budget=budget, started=started,
+        )
+        dm = diff_metrics(ctrl["selected_targets"], cand["selected_targets"])
+        results.append({
+            "label": win["label"],
+            "mode": win["mode"],
+            "target_count": win["target_count"],
+            "control": {k: v for k, v in ctrl.items() if k != "selected_targets"},
+            "candidate": {k: v for k, v in cand.items() if k != "selected_targets"},
+            "diff": dm,
+        })
+    public_summary = {
+        "schema": SCHEMA_SUMMARY,
+        "head": args.head,
+        "total_text_calls": budget["calls"],
+        "total_acoustic_crops": budget["acoustic_crops"],
+        "elapsed_s": round(time.monotonic() - started, 3),
+        "windows": results,
+    }
+    write_json(root / "public-summary-draft.json", public_summary)
+    return 0
+
+
+def cmd_pack(args: argparse.Namespace) -> int:
+    root = Path(args.root).resolve()
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    os.chmod(out, 0o700)
+    files = sorted(
+        p for p in root.rglob("*")
+        if p.is_file() and p.name in (
+            "freeze.json", "execution-intent.json", "public-summary-draft.json",
+            "selected-targets.json", "replay-summary.json", "host-cost.json",
+            "host-preservation.json", "execution-receipt.txt", "test-receipt.txt",
+            "friction.yaml",
+        )
+    )
+    entries = []
+    parts = []
+    current = []
+    current_bytes = 2
+    part_idx = 0
+
+    def flush():
+        nonlocal part_idx, current, current_bytes
+        if not current:
+            return
+        part_idx += 1
+        name = f"evidence.part-{part_idx:03d}.json"
+        p = out / name
+        write_json(p, current)
+        parts.append({"name": name, "bytes": p.stat().st_size, "sha256": sha_file(p)})
+        current = []
+        current_bytes = 2
+
+    for p in files:
+        rel = p.relative_to(root).as_posix()
+        text = p.read_text(encoding="utf-8")
+        orig_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        entries.append({"artifact": rel, "sha256": orig_sha, "bytes": len(text.encode("utf-8"))})
+        chunk_size = 14000
+        for offset in range(0, max(1, len(text)), chunk_size):
+            item = {"artifact": rel, "offset_chars": offset, "text": text[offset:offset + chunk_size]}
+            encoded = len(json.dumps(item, ensure_ascii=False).encode("utf-8")) + 4
+            if current and current_bytes + encoded > MAX_PART_BYTES:
+                flush()
+            current.append(item)
+            current_bytes += encoded
+    flush()
+    write_json(out / "manifest.json", {"schema": SCHEMA_PACKET, "artifacts": entries, "parts": parts})
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    p1 = sub.add_parser("prepare")
+    p1.add_argument("--head", required=True)
+    p1.add_argument("--resources", required=True)
+    p1.add_argument("--spec", required=True)
+    p1.add_argument("--root", required=True)
+    p2 = sub.add_parser("execute")
+    p2.add_argument("--head", required=True)
+    p2.add_argument("--resources", required=True)
+    p2.add_argument("--root", required=True)
+    p3 = sub.add_parser("pack")
+    p3.add_argument("--root", required=True)
+    p3.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    if args.cmd == "prepare":
+        return cmd_prepare(args)
+    if args.cmd == "execute":
+        return cmd_execute(args)
+    return cmd_pack(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
