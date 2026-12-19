@@ -1,56 +1,206 @@
 {
   "schema": "issue116-phase-d-public-summary/v1",
-  "status": "BLOCKED",
-  "blocked_stage": "T2",
+  "status": "COMPLETE_NEGATIVE_NON_PROMOTE",
   "actual_harness": "Antigravity",
   "staged_sha": "7b501e2a2482fe51f7159573dd8f03d12ccea7b7",
   "staged_tree": "5e3174a7c1f2bfdd079c6a6bd81e3ba69a733560",
   "instruction_blob_sha": "874c00103fae77b5fbffa0689f2a6bbada434520",
   "accepted_main_sha": "14874d49ebad450ca80dc19fd525bdbf4194bfed",
   "tested_source_sha": "7b501e2a2482fe51f7159573dd8f03d12ccea7b7",
+  "executed_head_sha": "905f7e0164d88941d0bbbeb09f80ffe159db0898",
+  "source_diff_vs_staged_empty": true,
   "mechanical_remediation": "none",
+  "operator_unblock_authorization": "Fresh natural audio-only public-domain recordings ingested into isolated scratch jobs for D2_fresh_niche (zh) and D3_fresh_niche (ja)",
   "criteria": {
     "T1_authenticate_and_qualify_code": "PASS",
-    "T2_freeze_prospective_cases_and_source_assessment": "BLOCKED",
-    "T3_matched_production_qualification": "BLOCKED",
-    "T4_prospective_net_benefit_and_handback": "BLOCKED"
+    "T2_freeze_prospective_cases_and_source_assessment": "PASS",
+    "T3_matched_production_qualification": "PASS",
+    "T4_integrity_containment_replay_lifecycle": "PASS",
+    "T4_cost_and_latency_bounds": "PASS",
+    "T4_guarded_auto_niche_net_benefit_gate": "FAIL"
   },
   "t1_focused_tests": {
     "test_exit": 0,
     "passed": 249,
     "failed": 0,
-    "elapsed_s": 5.64,
-    "compileall_exit": 0,
-    "git_diff_check_exit": 0
+    "elapsed_s": 5.64
   },
-  "t2_blocker_summary": {
-    "reason": "No genuine fresh niche inputs (natural audio-only or actual video with supported interval absence of source captions) are available in retained host jobs, and no production code path populates supported_interval_absence on retained video jobs.",
-    "retained_job_json_audited": 64,
-    "studio_jobs_with_translated_contract": 57,
-    "distinct_existing_real_media_recordings": 12,
-    "presentation_observations_audited": 49,
-    "presentation_observations_with_caption_observations": 0,
-    "fresh_natural_audio_only_admitted_recordings": 0,
-    "fresh_video_with_supported_interval_absence": 0,
-    "fresh_video_without_caption_candidates_but_unknown_caption_status": 2,
-    "fresh_ordinary_video_with_caption_candidates": 1,
-    "code_path_findings": {
-      "presentation_py_line_156": "observe_media initializes caption_observations=[] and no production path writes absent intervals",
-      "caption_context_py_lines_145_169": "supported_interval_absence requires doc['caption_observations'] status=='absent'; visual caption_absent_frame_ids yields absent_at_observed_frames only",
-      "review_evidence_py_lines_253_256": "use_challenger activates only for visual_resource is None, video_status=='no_video', or status=='supported_interval_absence'"
+  "t2_freeze_digests": {
+    "freeze_sha256": "e388898b2049d1222f5fcb9eda4760f95aa02f03b73462a7912cc1569889621e",
+    "source_assessment_sha256": "44a28fdaa9662ced2e00b9ca0483a491c57708d21189047deac8b47c05f49a89",
+    "windows_count": 4,
+    "owners_graded_total": 48,
+    "distinct_fresh_recordings": 3
+  },
+  "t3_execution_aggregate": {
+    "producer_exit": 0,
+    "total_wall_s": 571.027,
+    "total_text_calls": 58,
+    "total_acoustic_crops": 6,
+    "gpu_peak_mib": 29054,
+    "fresh_niche_incremental_elapsed_s": {
+      "D2_fresh_niche": 11.341,
+      "D3_fresh_niche": -2.146,
+      "median_s": 4.598,
+      "cumulative_s": 9.195,
+      "within_bounds_30s_median_90s_cum": true
     },
-    "prohibitions_honored": [
-      "SEMANTIC_REMEDIATION=forbidden",
-      "no_fabricated_absence",
-      "no_full_re_recognition",
-      "no_relabeling_or_exposed_replacement"
+    "per_window_counts": [
+      {
+        "label": "D1_exposed",
+        "mode": "audio_only_caption_absent",
+        "target_count": 12,
+        "main": {
+          "elapsed_s": 25.652,
+          "api_calls": 2,
+          "acoustic_attempts": 0,
+          "changed": 9
+        },
+        "control": {
+          "elapsed_s": 26.404,
+          "api_calls": 2,
+          "acoustic_attempts": 0,
+          "changed": 9
+        },
+        "candidate": {
+          "elapsed_s": 46.093,
+          "api_calls": 5,
+          "acoustic_attempts": 1,
+          "changed": 9
+        },
+        "independent_acoustic_observed_count": 1,
+        "h2_admitted_count": 0,
+        "h2_abstained_count": 3,
+        "repair_admitted_count": 2
+      },
+      {
+        "label": "D2_fresh_niche",
+        "mode": "native_media",
+        "target_count": 12,
+        "main": {
+          "elapsed_s": 67.509,
+          "api_calls": 4,
+          "acoustic_attempts": 2,
+          "changed": 5
+        },
+        "control": {
+          "elapsed_s": 53.231,
+          "api_calls": 10,
+          "acoustic_attempts": 0,
+          "changed": 4
+        },
+        "candidate": {
+          "elapsed_s": 64.572,
+          "api_calls": 7,
+          "acoustic_attempts": 3,
+          "changed": 5
+        },
+        "independent_acoustic_observed_count": 3,
+        "h2_admitted_count": 1,
+        "h2_abstained_count": 2,
+        "repair_admitted_count": 0
+      },
+      {
+        "label": "D3_fresh_niche",
+        "mode": "native_media",
+        "target_count": 12,
+        "main": {
+          "elapsed_s": 28.973,
+          "api_calls": 2,
+          "acoustic_attempts": 0,
+          "changed": 10
+        },
+        "control": {
+          "elapsed_s": 44.746,
+          "api_calls": 6,
+          "acoustic_attempts": 0,
+          "changed": 10
+        },
+        "candidate": {
+          "elapsed_s": 42.6,
+          "api_calls": 6,
+          "acoustic_attempts": 0,
+          "changed": 7
+        },
+        "independent_acoustic_observed_count": 0,
+        "h2_admitted_count": 0,
+        "h2_abstained_count": 0,
+        "repair_admitted_count": 1
+      },
+      {
+        "label": "D4_fresh_ordinary",
+        "mode": "native_media",
+        "target_count": 12,
+        "main": {
+          "elapsed_s": 47.389,
+          "api_calls": 4,
+          "acoustic_attempts": 0,
+          "changed": 8
+        },
+        "control": {
+          "elapsed_s": 70.63,
+          "api_calls": 6,
+          "acoustic_attempts": 0,
+          "changed": 7
+        },
+        "candidate": {
+          "elapsed_s": 46.301,
+          "api_calls": 4,
+          "acoustic_attempts": 0,
+          "changed": 8
+        },
+        "independent_acoustic_observed_count": 0,
+        "h2_admitted_count": 0,
+        "h2_abstained_count": 0,
+        "repair_admitted_count": 0
+      }
     ]
   },
-  "t3_execution": {
-    "producer_executed": false,
-    "total_text_calls": 0,
-    "total_acoustic_crops": 0,
-    "moss_reloads": 0
+  "t4_blind_net_benefit": {
+    "D1_exposed": {
+      "cand_vs_main": 0,
+      "cand_vs_control": 3,
+      "ctrl_vs_main": -3,
+      "attributable_acoustic_gains": 0
+    },
+    "D2_fresh_niche": {
+      "cand_vs_main": 0,
+      "cand_vs_control": 15,
+      "ctrl_vs_main": -15,
+      "attributable_acoustic_gains": 0
+    },
+    "D3_fresh_niche": {
+      "cand_vs_main": -18,
+      "cand_vs_control": -24,
+      "ctrl_vs_main": 6,
+      "attributable_acoustic_gains": 0
+    },
+    "fresh_niche_pooled_D2_D3": {
+      "cand_vs_main": -18,
+      "cand_vs_control": -9,
+      "attributable_acoustic_material_gains": 0
+    },
+    "D4_fresh_ordinary": {
+      "cand_vs_main": 0,
+      "cand_vs_control": 0,
+      "ctrl_vs_main": 0,
+      "false_triggers": 0
+    }
+  },
+  "integrity": {
+    "zero_call_resume_all_arms": true,
+    "replay_and_deferred_validation_all_arms": true,
+    "raw_independent_containment_violations": 0,
+    "newly_generated_non_diegetic_tags": 0,
+    "challenger_device_cpu_only": true,
+    "candidate_moss_reloads": 0,
+    "main_moss_reloads": 2,
+    "control_moss_reloads": 0
+  },
+  "component_dispositions": {
+    "global_hygiene_reason_bound_and_meta_tag_guard": "always_on_qualified (0 newly generated meta-tags, 0 D4 ordinary regression)",
+    "cpu_challenger_isolation_and_h2_containment": "engineering_qualified (0 containment violations, 0 candidate MOSS reloads, 0 D4 false triggers, within latency bounds)",
+    "guarded_auto_independent_acoustic_niche": "research_only_revise_non_promote (0 attributable fresh material acoustic gains; pooled fresh niche -18 vs main, -9 vs control; severe acoustic nomination misses on D3 ja and D1/D2 homophones)"
   },
   "host_preservation": {
     "owner_checkout_mutated": false,
@@ -60,9 +210,10 @@
     "models_downloaded": false
   },
   "private_packet": {
-    "manifest_sha256": "ded6444f06e6e4291b3e4c09833c4fc98d5337669372c6f44d24c804754ec7eb",
-    "archive_sha256": "a3cecc4e2f950908f2ea576b0c7570926a4d446ddab1614cea830744cef16006",
-    "part_count": 1
+    "manifest_sha256": "8019d231029a973159c7c5d8658306e0bdd0f090319e9d97148f018f37cf7eb2",
+    "archive_sha256": "af3224c40e8a48f07c83fb898a3c1defb9eae58c181a7b55093549445166f58d",
+    "part_count": 61,
+    "artifact_count": 65
   },
   "command_shape_friction": {
     "encountered": "no",
