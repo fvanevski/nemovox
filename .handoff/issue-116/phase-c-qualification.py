@@ -18,8 +18,9 @@ import time
 from typing import Any
 
 from nvidia_transcribe import connected_units
+from nvidia_transcribe.media import _bounded_file_fingerprint, extract_wav_segment
 from nvidia_transcribe.model_resources import load_model_resources
-from nvidia_transcribe.presentation import admit_observations
+from nvidia_transcribe.presentation import admit_observations, observe_media
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.review_projection import replay_comparisons
@@ -216,10 +217,38 @@ def _run_arm(
     contract = read_json(Path(win["translated_contract_path"]))
     rows = deepcopy(contract["utterances"])
     target_set = set(win["target_ids"])
+    media_for_arm = Path(win["media_path"])
+    temp_audio: Path | None = None
     presentation = None
     if win["mode"] == "audio_only_caption_absent":
-        presentation = {"status": "no_video", "schema": "nemovox-presentation-observations/v1",
-                        "source": contract.get("source") or {}}
+        # Derive a genuine audio-only WAV of the exact selected audio stream
+        # so observe_media() and ReviewEvidenceProvider naturally admit no_video
+        # without modifying the original retained media or contract on disk.
+        temp_audio = dest / "audio-only.wav"
+        decoded_dur = float((contract.get("native_dialogue") or {}).get("decoded_duration_s")
+                            or (contract.get("source") or {}).get("duration_s"))
+        wav_dur = extract_wav_segment(
+            media_for_arm,
+            start_s=0.0,
+            duration_s=decoded_dur,
+            out_wav=temp_audio,
+            audio_stream_index=int((contract.get("source") or {}).get("selected_audio_stream", 0)),
+        )
+        contract = deepcopy(contract)
+        contract["source"] = {
+            **(contract.get("source") or {}),
+            "path": str(temp_audio),
+            "content_sha256": sha_file(temp_audio),
+            "fingerprint_sha256": _bounded_file_fingerprint(temp_audio),
+            "selected_audio_stream": 0,
+            "duration_s": wav_dur,
+        }
+        contract["native_dialogue"] = {
+            **(contract.get("native_dialogue") or {}),
+            "decoded_duration_s": max(wav_dur, decoded_dur),
+        }
+        media_for_arm = temp_audio
+        presentation = observe_media(temp_audio, contract["source"])
     elif win["presentation_path"]:
         presentation = admit_observations(read_json(Path(win["presentation_path"])), contract.get("source") or {})
     visual_res = None if win["mode"] == "audio_only_caption_absent" else review_res
@@ -239,57 +268,61 @@ def _run_arm(
     )
     ckpt = dest / "review.checkpoint.json"
     arm_t0 = time.perf_counter()
-    with managed_text_client(
-        lifecycle,
-        review_res,
-        timeout_s=cfg.timeout_s,
-        reasoning_effort=cfg.reasoning_effort,
-        wire_protocol=cfg.wire_protocol,
-        recover_verified_errors=True,
-    ) as client:
-        provider = ReviewEvidenceProvider(
-            media_path=Path(win["media_path"]),
-            contract=contract,
-            lifecycle=lifecycle,
-            review_resource=review_res,
-            visual_resource=visual_res,
-            acoustic_resource=asr_res,
-            challenger_resource=challenger_res if arm == "candidate" else None,
-            review_client=client,
-            presentation_observations=presentation,
-        )
-        selected, report = review_translated_utterances(
-            rows,
-            source_language=win["source_language"],
-            config=cfg,
-            text_client=client,
-            checkpoint_path=ckpt,
-            resume=False,
-            target_utterance_ids=target_set,
-            evidence_provider=provider,
-            adaptive_semantics=True,
-        )
-        # Verify zero-call resume on the exact checkpoint before releasing.
-        class _NoCallClient:
-            execution_receipt = getattr(client, "execution_receipt", None)
-            execution_fingerprint = getattr(client, "execution_fingerprint", None)
-            def complete(self, **kw):
-                raise AssertionError("Unexpected inference during zero-call resume check")
-            def complete_without_recovery(self, **kw):
-                raise AssertionError("Unexpected inference during zero-call resume check")
-        resumed, resume_report = review_translated_utterances(
-            rows,
-            source_language=win["source_language"],
-            config=cfg,
-            text_client=_NoCallClient(),
-            checkpoint_path=ckpt,
-            resume=True,
-            target_utterance_ids=target_set,
-            evidence_provider=provider,
-            adaptive_semantics=True,
-        )
-        if resumed != selected or resume_report.get("api_calls", 0) != 0:
-            raise RuntimeError(f"Zero-call resume verification failed on {win['label']}/{arm}")
+    try:
+        with managed_text_client(
+            lifecycle,
+            review_res,
+            timeout_s=cfg.timeout_s,
+            reasoning_effort=cfg.reasoning_effort,
+            wire_protocol=cfg.wire_protocol,
+            recover_verified_errors=True,
+        ) as client:
+            provider = ReviewEvidenceProvider(
+                media_path=media_for_arm,
+                contract=contract,
+                lifecycle=lifecycle,
+                review_resource=review_res,
+                visual_resource=visual_res,
+                acoustic_resource=asr_res,
+                challenger_resource=challenger_res if arm == "candidate" else None,
+                review_client=client,
+                presentation_observations=presentation,
+            )
+            selected, report = review_translated_utterances(
+                rows,
+                source_language=win["source_language"],
+                config=cfg,
+                text_client=client,
+                checkpoint_path=ckpt,
+                resume=False,
+                target_utterance_ids=target_set,
+                evidence_provider=provider,
+                adaptive_semantics=True,
+            )
+            # Verify zero-call resume on the exact checkpoint before releasing.
+            class _NoCallClient:
+                execution_receipt = getattr(client, "execution_receipt", None)
+                execution_fingerprint = getattr(client, "execution_fingerprint", None)
+                def complete(self, **kw):
+                    raise AssertionError("Unexpected inference during zero-call resume check")
+                def complete_without_recovery(self, **kw):
+                    raise AssertionError("Unexpected inference during zero-call resume check")
+            resumed, resume_report = review_translated_utterances(
+                rows,
+                source_language=win["source_language"],
+                config=cfg,
+                text_client=_NoCallClient(),
+                checkpoint_path=ckpt,
+                resume=True,
+                target_utterance_ids=target_set,
+                evidence_provider=provider,
+                adaptive_semantics=True,
+            )
+            if resumed != selected or resume_report.get("api_calls", 0) != 0:
+                raise RuntimeError(f"Zero-call resume verification failed on {win['label']}/{arm}")
+    finally:
+        if temp_audio is not None:
+            temp_audio.unlink(missing_ok=True)
     elapsed_s = round(time.perf_counter() - arm_t0, 3)
     full_contract = {**contract, "utterances": selected, "translation_review": report}
     replay = replay_comparisons(full_contract, read_json(ckpt))
