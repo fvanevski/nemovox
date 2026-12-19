@@ -514,6 +514,12 @@ def _budget_limited_group(ids, entries, provider):
             "target_ids": list(ids), "exhausted_ids": exhausted}
 
 
+def _ordinary_receipt(receipt):
+    """Independent acoustic hypotheses are isolated until source adjudication."""
+    return not (receipt.get("kind") == "acoustic"
+                and "independent_observations" in receipt)
+
+
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
                             partitions, start, progress, state, telemetry, *, source_rows=None):
     """Persist all nominated acquisitions before refining existing atomic units."""
@@ -587,6 +593,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                     for i in group)
         for group in _owned_groups(partitions,start,start+len(targets)))
     for subset, by_id, ids, receipts, waiting in pending:
+        receipts=[r for r in receipts if _ordinary_receipt(r)]
         observed=any(r["status"]=="observed" for r in receipts)
         local=contexts.get(ids[0],{}).get("observations",[])
         contextual=bool(any(o["literal_observation"]["text_kind"]=="other_text" for o in local)
@@ -654,13 +661,6 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "use only literal text from an admissible caption actually cited for that row; otherwise empty. "
                 "Keep the canonical source immutable. Return discourse_terms and caption_evidence_ids "
                 "(empty if none); do NOT return an evidence_request. No further acquisition.")
-            if any(r.get("kind") == "acoustic" and r.get("independent_observations") for r in receipts):
-                alternate[0]["content"] += (
-                    " For acoustic observations with independent_observations, compare native ASR, "
-                    "same-model observations, and independent_observations separately. Only adopt "
-                    "a lexical change when independent_observations substantively corroborates a "
-                    "material native ASR error; never adopt single-source noise or uncorroborated "
-                    "specificity, and never emit bracketed meta-tags like [unintelligible].")
             if payload.get("batch_literal_observations") and literal_context.GUIDANCE not in alternate[0]["content"]:
                 alternate[0]["content"]+=literal_context.GUIDANCE
             if json.loads(alternate[-1]["content"]).get("physical_display_budget"):
@@ -813,6 +813,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             if not isinstance(request,dict) or digest(request)!=ref or request.get("stage") not in ("evidence_proposal","evidence_proposal_recovery"):
                 raise ValueError("Native progress supplementary request missing")
             payload=json.loads(request["messages"][-1]["content"])
+            if any(not _ordinary_receipt(o) for o in payload.get("supplementary_observations", [])):
+                raise ValueError("Independent acoustic observation in ordinary supplementary request")
             owned={x["utterance_id"] for x in payload["target_utterances"]}
             expected={mid:(physical_budgets or {})[mid] for mid in owned if mid in (physical_budgets or {})}
             if payload.get("physical_display_budget")!=(expected or None):
@@ -839,6 +841,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             if not isinstance(record,dict) or digest(record)!=ref or record.get("stage") not in ("comparison","comparison_recovery"):
                 raise ValueError("Native progress comparison request missing")
             payload=json.loads(record["messages"][-1]["content"])
+            if any(not _ordinary_receipt(o) for o in payload.get("supplementary_observations", [])):
+                raise ValueError("Independent acoustic observation in ordinary comparison request")
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             try:
                 by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
@@ -879,7 +883,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 # into an observation or silently omit the limitation.
                 expected = [{k:v for k,v in entries[mid]["supplementary_observation"].items()
                              if k not in ("model_receipt", "provider")}
-                            for mid in members if "supplementary_observation" in entries[mid]]
+                            for mid in members if "supplementary_observation" in entries[mid]
+                            and _ordinary_receipt(entries[mid]["supplementary_observation"])]
                 actual = [ob for ob in payload.get("supplementary_observations", [])
                           if ob.get("target_id") in members]
                 # The model may return proposal items in any order; compare
@@ -1099,6 +1104,8 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
         if (not isinstance(candidate,str) or not candidate.strip()
                 or not isinstance(item["reason"],str)):
             raise ProposalDecisionError(f"invalid_proposal_text:{index}")
+        if candidate.strip()!=originals[uid].strip() and corrective._NON_DIEGETIC_TAG.search(candidate):
+            raise ProposalDecisionError(f"non_diegetic_proposal_tag:{index}")
         if "discourse_terms" in item and (not isinstance(item["discourse_terms"],list) or len(item["discourse_terms"]) > 4):
             raise ProposalDecisionError(f"invalid_discourse_terms:{index}")
         if "evidence_request" in item and not isinstance(item["evidence_request"],dict):
@@ -1893,9 +1900,16 @@ def review_translated_utterances(
                            "or plausible availability and the literal could decide the issue. "
                            + ("When source captions are unavailable or observed absent for a suspicious "
                               "homophone, garbled phrase, or anomalous ASR wording, acoustic investigation "
-                              "runs an independent second recognizer alongside crop-local ASR to check for "
-                              "corroborated lexical errors. "
+                              "uses an independent second recognizer against native ASR to check for "
+                              "material lexical errors. A grammatical native phrase can still be wrong "
+                              "if recurring entities, relationships, or the broader context conflict. "
+                              "Request acoustic evidence when a concrete competing reading could change "
+                              "meaning; not merely for fluency or a synonym. "
                               if (evidence_provider.identity or {}).get("acoustic_challenger_resource")
+                              and ((evidence_provider.identity or {}).get("visual_resource") is None
+                                   or (caption_context or {}).get("video_status") == "no_video"
+                                   or any(x.get("status") == "supported_interval_absence"
+                                          for x in (caption_context or {}).get("occurrences", [])))
                               else "Repeated acoustic recognition may not distinguish homophones. ")
                            + "For speech presence, intelligibility or genuinely distinguishable sounds choose acoustic when useful. "
                            "For uncertain visible participants, roles or actions prefer scene, interaction or "
@@ -2138,7 +2152,8 @@ def review_translated_utterances(
                                      for uid,item in entries.items() if item.get("discourse_terms")
                                      and not item.get("budget_limited_review")],
                                  "supplementary_observations": [item["supplementary_observation"] for item in entries.values()
-                                     if "supplementary_observation" in item],
+                                     if "supplementary_observation" in item
+                                     and _ordinary_receipt(item["supplementary_observation"])],
                                  "caption_alternatives": _comparison_caption_alternatives(
                                      targets, entries, partitions, start),
                                  "caption_interpretations": [{"id":uid,"caption_ids":item["caption_evidence_ids"],

@@ -56,7 +56,7 @@ class DualAcousticProvider:
             "selected_audio_stream": 0,
             "source_language": "zh",
             "duration_s": 30.0,
-            "visual_resource": "visual-fp",
+            "visual_resource": None,
             "acoustic_resource": "moss-fp",
             "max_frames": 6,
             "visual_thinking_budget": 1024,
@@ -181,7 +181,7 @@ def test_acoustic_digest_backward_compatible_and_binds_independent_fields():
     assert acoustic_digest(tampered) != acoustic_digest(dual)
 
 
-def test_review_evidence_provider_acoustic_runs_cpu_challenger_and_quarantines_loops(tmp_path, monkeypatch):
+def test_review_evidence_provider_acoustic_runs_cpu_challenger_without_gpu_swap_and_quarantines_loops(tmp_path, monkeypatch):
     media = tmp_path / "clip.wav"
     media.write_bytes(b"RIFF-fake-media-bytes")
     media_sha = hashlib.sha256(media.read_bytes()).hexdigest()
@@ -224,7 +224,7 @@ def test_review_evidence_provider_acoustic_runs_cpu_challenger_and_quarantines_l
     )
     assert "acoustic_challenger_resource" not in legacy_provider.identity
 
-    # With challenger_resource, both MOSS and CPU whisper_challenger run on the same crop WAV.
+    # With challenger_resource, only the CPU recognizer runs; native MOSS is retained.
     client = FakeClient()
     provider = review_evidence.ReviewEvidenceProvider(
         media_path=media, contract=contract, lifecycle=object(),
@@ -256,13 +256,7 @@ def test_review_evidence_provider_acoustic_runs_cpu_challenger_and_quarantines_l
         }
 
     def fake_moss(wav, **kw):
-        return {
-            "contract": {
-                "utterances": [{"source_text": "再无山王之孙", "source_start": 1.0, "source_end": 3.0}],
-                "model_provenance": {"adapter": "moss_events"},
-                "native_dialogue": {"decoded_duration_s": 6.0},
-            }
-        }
+        pytest.fail("CPU-only challenger must not invoke MOSS")
 
     monkeypatch.setattr(review_evidence, "extract_wav_segment", fake_extract)
     monkeypatch.setattr(review_evidence, "process_moss_media", fake_moss)
@@ -273,7 +267,9 @@ def test_review_evidence_provider_acoustic_runs_cpu_challenger_and_quarantines_l
     req = {k: v for k, v in _acoustic_request("u1").items() if k != "reason"}
     obs = provider.collect("u1", req)
     assert obs["status"] == "observed" and obs["kind"] == "acoustic"
-    assert client.closed is True
+    assert client.closed is False
+    assert obs["observations"] == []
+    assert obs["model_receipt"] is None
     assert worker_calls == [("whisper_local", "zh", 1)]
     assert len(obs["independent_observations"]) == 1
     assert obs["independent_observations"][0]["source"] == "再无山王之孙"
@@ -298,23 +294,43 @@ def test_h2_gate_and_non_diegetic_tag_rejection():
             }
         },
     }
-    assert cr._h2_gate(valid) == (True, "admitted_corroborated_resolution")
+    source = {
+        "native_context": [{"id": "u1", "source_text": "他绝不会违背那道食盐。", "interval": [1, 2]}],
+        "acoustic": [{"evidence_id": "independent:i1", "kind": "independent",
+                      "text": "他绝不会违背那道誓言。", "interval": [1, 2], "target_id": "u1"}],
+    }
+    assert cr._h2_gate(valid, source) == (True, "admitted_corroborated_resolution")
 
     # MOSS-only citation must be blocked deterministically by H2.
     moss_only = deepcopy(valid)
     moss_only["owned"]["u1"]["evidence_used"] = ["native:u1", "moss:m1"]
-    assert cr._h2_gate(moss_only) == (False, "abstained_no_independent_citation")
+    assert cr._h2_gate(moss_only, source) == (False, "abstained_no_independent_citation")
 
     # Empty resolved_meaning must abstain even if discrepancy_status says corroborated_resolution.
     empty_span = deepcopy(valid)
     empty_span["owned"]["u1"]["disputed_span"]["resolved_meaning"] = ""
-    assert cr._h2_gate(empty_span) == (False, "abstained_no_resolved_span")
+    assert cr._h2_gate(empty_span, source) == (False, "abstained_no_resolved_span")
 
     # Non-corroborated statuses must abstain.
     for status in ("no_discrepancy", "unresolved_conflict"):
         other = deepcopy(valid)
         other["discrepancy_status"] = status
-        assert cr._h2_gate(other) == (False, "abstained_" + status)
+        assert cr._h2_gate(other, source) == (False, "abstained_" + status)
+
+    # A citation on a different owner cannot authorize this resolved span.
+    split = deepcopy(moss_only)
+    split["owned"]["u2"] = deepcopy(valid["owned"]["u1"])
+    split["owned"]["u2"]["disputed_span"] = {k: "" for k in split["owned"]["u2"]["disputed_span"]}
+    assert cr._h2_gate(split, source) == (False, "abstained_no_independent_citation")
+    wrong_time = deepcopy(source)
+    wrong_time["acoustic"][0]["interval"] = [3, 4]
+    assert cr._h2_gate(valid, wrong_time) == (False, "abstained_unbound_independent_reading")
+    wrong_owner = deepcopy(source)
+    wrong_owner["acoustic"][0]["target_id"] = "u2"
+    assert cr._h2_gate(valid, wrong_owner) == (False, "abstained_unbound_independent_reading")
+    wrong_text = deepcopy(source)
+    wrong_text["acoustic"][0]["text"] = "别的文字"
+    assert cr._h2_gate(valid, wrong_text) == (False, "abstained_unbound_independent_reading")
 
     # Empty uncertainty (SYN-PROT-03 class) and long uncertainty <=2000 (SYN-PROT-02 / P03 class) both validate.
     for unc in ("", "u" * 1500):
@@ -345,9 +361,7 @@ def test_end_to_end_corroborated_displacement_breaks_circular_veto_and_replays(t
 
     def propose(target, payload):
         if "supplementary_observations" in payload:
-            # Verify independent_model_receipt is stripped from model wire payload.
-            assert "independent_model_receipt" not in json.dumps(payload["supplementary_observations"])
-            return {"corrected_text": repaired_text}
+            pytest.fail("Independent acoustic evidence must not initiate ordinary supplement generation")
         return {
             "corrected_text": "No more grandchildren will suffer casualties.",
             "evidence_request": _acoustic_request(uid),
@@ -370,11 +384,11 @@ def test_end_to_end_corroborated_displacement_breaks_circular_veto_and_replays(t
             # Base comparison circularly vetoes proposal against erroneous native ASR
             # and marks garbled primary as supported (exact S01/NS03 failure mode).
             self.calls.append(p)
-            assert "independent_model_receipt" not in json.dumps(p["supplementary_observations"])
+            assert p["supplementary_observations"] == []
             return reply({"decisions": {b["key"]: {
                 "owned_meaning": {
                     "original": {"status": "supported", "basis": "Matches literal native ASR 伤亡."},
-                    "proposal": {"status": "deficient", "basis": "Drops casualties from native ASR."},
+                    "proposal": {"status": "deficient", "basis": "Does not preserve the primary phrasing."},
                 },
                 "findings": [{
                     "dimension": "meaning",
@@ -508,7 +522,7 @@ def test_end_to_end_h2_abstention_protects_p03_with_zero_stage2_or_stage3_calls(
 
     def propose(target, payload):
         if "supplementary_observations" in payload:
-            return {"corrected_text": "Save the villagers first; discuss the rest once the plague ends."}
+            pytest.fail("Abstaining evidence must never reach the ordinary supplement")
         return {
             "corrected_text": "Save the villagers first; discuss the rest after the rain.",
             "evidence_request": _acoustic_request(uid),
@@ -527,6 +541,7 @@ def test_end_to_end_h2_abstention_protects_p03_with_zero_stage2_or_stage3_calls(
             if "target_utterances" in p:
                 return super().complete(messages=messages, **kwargs)
             self.calls.append(p)
+            assert p["supplementary_observations"] == []
             return reply({"decisions": {b["key"]: {
                 "owned_meaning": {
                     "original": {"status": "supported", "basis": "Matches rain reading."},

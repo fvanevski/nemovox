@@ -292,6 +292,22 @@ otherwise imply automatic mechanism rejection.
   the deployed control until representative semantic/cost qualification and
   separate activation authorization support change; do not revoke a selected
   target allocation solely because subsequent optional treatments fail.
+- For mixed/negative empirical results, Central must explicitly disposition
+  supported constituent changes, integration defects and candidate activation
+  classes, not merely the original experimental package. Prefer realization of
+  defensible utility through the smallest engineering-qualified production
+  composition: always-on where supported globally, guarded-auto where an
+  observable pre-decision context supports benefit, and baseline behavior
+  elsewhere. Prospectively assess material gains and losses (severity and
+  attribution), protected outcomes, false activation/misses/abstentions,
+  coverage, latency, resource and maintenance costs, and uncertainty against
+  the accepted baseline and relevant controls. Model-mediated regressions are
+  not categorical promotion vetoes; consequential harms are severity-weighted
+  and bounded by prospectively declared risk limits. Hard integrity, privacy,
+  provenance, source/delivery and lifecycle gates remain mandatory. Preserve
+  prior failed results; don't retroactively pass them. Report what can be
+  incorporated, under what conditions, and what warrants revision or deferral.
+  Operator clarification 2026-12-19, applied prospectively to issue #116.
 - Promoted mechanisms require documented applicability and dependencies,
   reasonable stage-local automatic admission, bounded resources, independently
   assessed semantic risks and ordinary operational/integrity qualification.
