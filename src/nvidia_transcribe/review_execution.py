@@ -75,6 +75,7 @@ def _finding_text(value):
 
 
 def _reason_text(value):
+    # Diagnostic prose is not a logical finding or selection authority.
     return isinstance(value, str) and bool(value.strip()) and len(value) <= MAX_REASON_TEXT
 
 
@@ -254,18 +255,6 @@ def visual_digest(receipt):
         body["visual_stream"] = receipt["visual_stream"]
     if "caption_absent_frame_ids" in receipt:
         body["caption_absent_frame_ids"]=receipt["caption_absent_frame_ids"]
-    return digest(body)
-
-
-def acoustic_digest(receipt):
-    body = {k: receipt.get(k) for k in (
-        "crop_offset_s", "requested_crop_end_s", "crop_sha256",
-        "observations", "native_dialogue", "model_receipt",
-    )}
-    if "independent_observations" in receipt:
-        body["independent_observations"] = receipt["independent_observations"]
-    if "independent_model_receipt" in receipt:
-        body["independent_model_receipt"] = receipt["independent_model_receipt"]
     return digest(body)
 
 
@@ -697,7 +686,7 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
     # Strip transport/usage metadata, retain exact observation content and
     # identities. Full receipts remain in progress and output.
     data["supplementary_observations"]=[{k:v for k,v in x.items() if k not in
-        ("model_receipt","independent_model_receipt","provider")} for x in data["supplementary_observations"]]
+        ("model_receipt","provider")} for x in data["supplementary_observations"]]
     rows = data.pop("complete_target_passage")
     row_ids = [row["utterance_id"] for row in rows]
     if len(row_ids) != len(set(row_ids)):

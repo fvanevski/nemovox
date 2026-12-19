@@ -35,14 +35,14 @@ from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressur
 from nvidia_transcribe import review_literal_context as literal_context
 from nvidia_transcribe import corrective_realization as corrective
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
-    visual_digest, acoustic_digest, comparison_messages as keyed_messages, keyed_decisions,
+    visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
     validate_physical_binding, BUDGET_LIMIT_GUIDANCE)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
-_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v8"
-_MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v2"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v9"
+_MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v3"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
     " Establish the propositions and relations before choosing English: predicates, "
@@ -514,12 +514,6 @@ def _budget_limited_group(ids, entries, provider):
             "target_ids": list(ids), "exhausted_ids": exhausted}
 
 
-def _ordinary_receipt(receipt):
-    """Independent acoustic hypotheses are isolated until source adjudication."""
-    return not (receipt.get("kind") == "acoustic"
-                and "independent_observations" in receipt)
-
-
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
                             partitions, start, progress, state, telemetry, *, source_rows=None):
     """Persist all nominated acquisitions before refining existing atomic units."""
@@ -593,7 +587,6 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                     for i in group)
         for group in _owned_groups(partitions,start,start+len(targets)))
     for subset, by_id, ids, receipts, waiting in pending:
-        receipts=[r for r in receipts if _ordinary_receipt(r)]
         observed=any(r["status"]=="observed" for r in receipts)
         local=contexts.get(ids[0],{}).get("observations",[])
         contextual=bool(any(o["literal_observation"]["text_kind"]=="other_text" for o in local)
@@ -618,7 +611,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             if "physical_display_budget" in payload:
                 kept={uid:b for uid,b in payload.pop("physical_display_budget").items() if uid in ids}
                 if kept: payload["physical_display_budget"]=kept
-            payload["supplementary_observations"]=[{k:v for k,v in r.items() if k not in ("model_receipt","independent_model_receipt","provider")}
+            payload["supplementary_observations"]=[{k:v for k,v in r.items() if k not in ("model_receipt","provider")}
                                                    for r in receipts]
             available={uid:_available_captions(by_id[uid],receipts) for uid in ids}
             choices={uid:sorted(captions) for uid,captions in available.items()}
@@ -787,7 +780,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                     or (obs.get("kind")=="visual" and obs.get("status")=="observed"
                         and obs.get("observation_sha256")!=visual_digest(obs))
                     or (obs.get("kind")=="acoustic" and obs.get("status")=="observed"
-                        and obs.get("observation_sha256")!=acoustic_digest(obs))):
+                        and obs.get("observation_sha256")!=digest({k:obs.get(k) for k in ("crop_offset_s","requested_crop_end_s","crop_sha256","observations","native_dialogue","model_receipt")}))):
                 raise ValueError("Native progress evidence mismatch")
             _check_acquisition_outcome(obs)
         if "caption_evidence_ids" in item and _caption_references(item,t,receipts)!=item.get("caption_observations_used"):
@@ -813,8 +806,6 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             if not isinstance(request,dict) or digest(request)!=ref or request.get("stage") not in ("evidence_proposal","evidence_proposal_recovery"):
                 raise ValueError("Native progress supplementary request missing")
             payload=json.loads(request["messages"][-1]["content"])
-            if any(not _ordinary_receipt(o) for o in payload.get("supplementary_observations", [])):
-                raise ValueError("Independent acoustic observation in ordinary supplementary request")
             owned={x["utterance_id"] for x in payload["target_utterances"]}
             expected={mid:(physical_budgets or {})[mid] for mid in owned if mid in (physical_budgets or {})}
             if payload.get("physical_display_budget")!=(expected or None):
@@ -841,8 +832,6 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             if not isinstance(record,dict) or digest(record)!=ref or record.get("stage") not in ("comparison","comparison_recovery"):
                 raise ValueError("Native progress comparison request missing")
             payload=json.loads(record["messages"][-1]["content"])
-            if any(not _ordinary_receipt(o) for o in payload.get("supplementary_observations", [])):
-                raise ValueError("Independent acoustic observation in ordinary comparison request")
             # Resolve aliases from the exact request's owned rows, not a new ledger.
             try:
                 by_id, stored_rows, members_by_owner = comparison_ownership(payload, record["schema"])
@@ -883,8 +872,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 # into an observation or silently omit the limitation.
                 expected = [{k:v for k,v in entries[mid]["supplementary_observation"].items()
                              if k not in ("model_receipt", "provider")}
-                            for mid in members if "supplementary_observation" in entries[mid]
-                            and _ordinary_receipt(entries[mid]["supplementary_observation"])]
+                            for mid in members if "supplementary_observation" in entries[mid]]
                 actual = [ob for ob in payload.get("supplementary_observations", [])
                           if ob.get("target_id") in members]
                 # The model may return proposal items in any order; compare
@@ -1897,21 +1885,9 @@ def review_translated_utterances(
                            "distinguish alternatives, not simply the default modality. For uncertain lexical "
                            "meaning, suspicious homophones, classifiers, names/titles or anomalous wording "
                            "in video, prefer source-caption retrieval when caption_context gives positive "
-                           "or plausible availability and the literal could decide the issue. "
-                           + ("When source captions are unavailable or observed absent for a suspicious "
-                              "homophone, garbled phrase, or anomalous ASR wording, acoustic investigation "
-                              "uses an independent second recognizer against native ASR to check for "
-                              "material lexical errors. A grammatical native phrase can still be wrong "
-                              "if recurring entities, relationships, or the broader context conflict. "
-                              "Request acoustic evidence when a concrete competing reading could change "
-                              "meaning; not merely for fluency or a synonym. "
-                              if (evidence_provider.identity or {}).get("acoustic_challenger_resource")
-                              and ((evidence_provider.identity or {}).get("visual_resource") is None
-                                   or (caption_context or {}).get("video_status") == "no_video"
-                                   or any(x.get("status") == "supported_interval_absence"
-                                          for x in (caption_context or {}).get("occurrences", [])))
-                              else "Repeated acoustic recognition may not distinguish homophones. ")
-                           + "For speech presence, intelligibility or genuinely distinguishable sounds choose acoustic when useful. "
+                           "or plausible availability and the literal could decide the issue. Repeated "
+                           "acoustic recognition may not distinguish homophones. For speech presence, "
+                           "intelligibility or genuinely distinguishable sounds choose acoustic when useful. "
                            "For uncertain visible participants, roles or actions prefer scene, interaction or "
                            "speech_activity evidence over repeating clear words. Visual focus is scene, "
                            "speech_activity (mouth/beak activity), interaction, text (labels/signs or genuinely "
@@ -2152,8 +2128,7 @@ def review_translated_utterances(
                                      for uid,item in entries.items() if item.get("discourse_terms")
                                      and not item.get("budget_limited_review")],
                                  "supplementary_observations": [item["supplementary_observation"] for item in entries.values()
-                                     if "supplementary_observation" in item
-                                     and _ordinary_receipt(item["supplementary_observation"])],
+                                     if "supplementary_observation" in item],
                                  "caption_alternatives": _comparison_caption_alternatives(
                                      targets, entries, partitions, start),
                                  "caption_interpretations": [{"id":uid,"caption_ids":item["caption_evidence_ids"],
@@ -2384,7 +2359,7 @@ def review_translated_utterances(
                             native_attempts.extend({"stage":stage,**a} for a in attempts)
                             calls+=max(1,len(attempts))
                             corrective_calls+=max(1,len(attempts))
-                            comparative_calls+=int(stage=="corrective_assessment")
+                            comparative_calls+=int(stage!="corrective_generation")
             except Exception as exc:
                 # The final exhausted or invalid proposal may have no admitted
                 # entries and no later batch to flush its actual request.

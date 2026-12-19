@@ -14,7 +14,7 @@ Local recording-level multilingual dialogue recognition and English subtitle gen
 | Source quality | Geometry assessment; conditional CPU/acoustic source recovery with complete configured roles and original media; immutable native ledger and separately admitted interpreted source |
 | Translation | fr/ja/zh to English via Hy-MT3, one bounded PLaMo recovery batch for objectively failed required generation; English-to-English bypass |
 | Review | Balanced contextual English review by default for specialist MT; source-first proposals, exact shared-fidelity comparator, deterministic selection and ownership guards |
-| Evidence | Bounded visual scenes/captions and targeted acoustic observations (legacy same-MOSS or guarded CPU independent source adjudication), source-cited advisory context |
+| Evidence | Bounded visual scenes/captions and targeted same-MOSS acoustic observations, source-cited advisory context |
 | Connected units | Bounded adjacent-event translation alternatives, whole ordered allocation and preserved source ownership |
 | Delivery | Phrase-aware SRT/ASS, measured auto ASS positioning, separate source/display timing and per-format lineage |
 | Studio | Local media browsing/upload/public URL, contract import, transcription/translation/subtitle tasks, preview, history, logs and selective host exports |
@@ -130,7 +130,7 @@ Ordinary managed proposal xhigh/2048 thinking/8192 output, bounded length retry 
 
 [Semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md): `--semantic-config PATH` or Studio advanced semantic JSON. Version 1 supports optional source interpretation, one/two hypotheses, source-supported adjudication, separate proposal/comparison conditioning, primary preservation on unresolved adjudication, provisional English masking, meaning contrast, global/progressive narrative catalog and reconciliation, staged preferred selection, source/local/practical comparison exposure, bounded continuity smoothing, context/batch overrides, per-stage envelopes, and the #114 candidate `corrective_realization_limit` override. Default/empty config introduces no optional advanced stage. See [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md) for exact fields and [full control inventory](docs/ARCHITECTURE.md#9-complete-public-control-inventory) for dependencies, public versus internal options, engine settings and research-only mechanisms.
 
-The reviewer assesses explicit occurrence-owned evidence need and source-cited discourse terms. Visual literal captions and scene observations are distinct; same-MOSS acoustic crops are alternative observations. When the optional CPU source challenger is admitted and no usable visual lane exists or source-caption interval absence is supported, an independent crop is acquired without releasing Qwen4 for MOSS re-recognition. Only an occurrence-bound source authority partition can expose its evidence to corrective realization and assessment; ordinary generation/comparison cannot use raw independent hypotheses. This guarded path is under Phase D qualification, not a claim of net benefit. None rewrites canonical source. Exact shared-fidelity findings compare the primary and proposed English; application-derived selection is guarded. A changed complete group with all nominations skipped solely by batch budget can complete limited comparison with explicit missing-evidence receipt. Mixed/failed evidence follows existing deferred policy. No repeated budget resets on continuation.
+The reviewer assesses explicit occurrence-owned evidence need and source-cited discourse terms. Visual literal captions and scene observations are distinct; same-MOSS acoustic crops are alternative observations. None rewrites canonical source. Exact shared-fidelity findings compare the primary and proposed English; application-derived selection is guarded. A changed complete group with all nominations skipped solely by batch budget can complete limited comparison with explicit missing-evidence receipt. Mixed/failed evidence follows existing deferred policy. No repeated budget resets on continuation.
 
 ## Outputs and provenance
 
@@ -248,11 +248,15 @@ schedule-aware dwell admitted; final reconciliation preserves independent
 semantic repairs and withdraws unprotected physical-only preferences, while
 offline changed-context rendering keeps selected English without renewing
 physical qualification. See [the integration ledger](docs/ISSUE_97_INTEGRATION.md).
-Active Issue #114 candidate (PR #115) extends the same automatic route with
+Accepted Issue #114 (PR #115) extends the same automatic route with
 receipt-bound visible literal context carryover (`native-visible-literal-context/v3`)
-and automatic bounded corrective realization (`bounded-corrective-realization/v6`,
+and automatic bounded corrective realization (`bounded-corrective-realization/v8`,
 up to 32 nominated owners, with `corrective_realization_limit` as a
-resource/diagnostic override rather than an activation switch).
+resource/diagnostic override rather than an activation switch). Issue #116 adds only bounded review-validation
+hygiene: a separate diagnostic-reason bound and rejection of newly generated
+non-diegetic uncertainty tags. It does not enable independent acoustic review
+or change the existing visual/acoustic nomination instructions. See [the #116
+qualification record](docs/ISSUE_116_QUALIFICATION.md).
 
 ### Execution attribution
 
