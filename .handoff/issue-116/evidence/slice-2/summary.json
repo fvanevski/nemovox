@@ -1,0 +1,185 @@
+{
+  "schema": "issue116-public-slice2-summary/v1",
+  "issue": 116,
+  "slice": 2,
+  "phase": "A-refinement",
+  "terminal_status": "COMPLETE",
+  "scope": "diagnostic_only_single_source_first_refinement_no_production_qualification",
+  "source_identities": {
+    "accepted_baseline_sha": "14874d49ebad450ca80dc19fd525bdbf4194bfed",
+    "accepted_baseline_tree": "c6155023f7e07f47dac18a8cda7a76fe3645fb13",
+    "prior_tested_source_sha": "253addfa8625a4e02f6b7c03366ff727eba06981",
+    "prior_evidence_carrier_sha": "a2a0b12c97ae121d8c8c1a4baf3f7a52fae86993",
+    "tested_source_sha": "ce23dc782928bc8c8ac49e60bf7336ffebef1249",
+    "tested_source_tree": "d5224d3c15cb279364e118447cecbfcf94be2463",
+    "instruction_blob_sha": "40e7d9c1f997d9c869688f9bce07a143fb5eeda9",
+    "mechanical_remediation_applied": false,
+    "source_commit_required": false
+  },
+  "runtime_digests": {
+    "prior_packet_manifest_sha256": "dc51f12d048f62669946ca32824ed418d34301d42556b5c1561ea90164ad43c0",
+    "freeze_sha256": "d75c6eb88aba086cbb7851257dc8a6e2f9e93b7a68595e8129decb243e69f125",
+    "source_first_sha256": "a5b80a16ce259e53ffb5348ef88c18f38b189f1421e6fb10f60aa32b5dbf6d76",
+    "baseline_delivery_sha256": "659cbb86569619bc771fc3b66d503f3c3e1d1f75b64aadd4c0c223df63e71169",
+    "novel_source_observations_sha256": "300beeff86b5afe9eba9d98b772e7f153194c2c4e85c66834319b7edd70860ad",
+    "novel_source_first_sha256": "9a51fd7dd274dc4ef3ca29fb7533cdf0044d790324aeaa08bcea283f8c195792",
+    "novel_baseline_delivery_sha256": "480b72e30c555ee0272d72a6c895caa65b66d01f60aaaab182f2a764d39e2251",
+    "novel_plan_sha256": "2c2f23c2b4161c7837f7f0a2d12d94c83828a0bc23bb171c12f1348bf7a0ac1e",
+    "reading_grades_sha256": "1d47b5eb457e571211ada0662381359973fa523aebb46dadae5f1d8cb69f5281",
+    "blind_grades_sha256": "9a5710c8b403dbebed981d22f773ae681b2397a82f8648c23a027bfa720f95ce",
+    "comparison_refinement_sha256": "ebfabe196cc5826d9838c12e68bea92dfd9c11d24cf1e4540d64bd3e994ec3cf",
+    "review_identity": "ed4d17684e349b43c4499c5df6d7f32e62b31907a55c8b5566c9bc07bd291e23",
+    "role_fingerprints": {
+      "asr": "57826061bf43c59bcb2cbf024760a65a52c8117e9f3cabf703af6748b37dc50b",
+      "source_challenger": "2dcb8366038cef996ea3f8bc13ab768786172cf3d024ccc1e17457e1feb686f9",
+      "translation_review": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828",
+      "visual_inspection": "ceada64a7c79a953dce32eb44866e36cff16ff97fba583137ebc0199f9d49828"
+    },
+    "private_central_readable_manifest_sha256": "3b1693e63f234ea992d4dada4a7d846ec728a610ca540b20ffbb0f7962bd083d"
+  },
+  "task_statuses": {
+    "T1": "PASS",
+    "T2": "PASS",
+    "T3": "PASS",
+    "T4": "PASS",
+    "T5": "PASS"
+  },
+  "checks": {
+    "py_compile_exit_code": 0,
+    "focused_pytest_exit_code": 0,
+    "focused_pytest_passed": 9,
+    "focused_pytest_subtests_passed": 10,
+    "prepare_exit_code": 0,
+    "survey_exit_code": 0,
+    "execute_exit_code": 0,
+    "blind_exit_code": 0,
+    "summarize_exit_code": 0,
+    "pack_exit_code": 0
+  },
+  "cohort_aggregates": {
+    "exposed_total_cases": 13,
+    "exposed_suspect_cases": 10,
+    "exposed_protected_cases": 3,
+    "novel_total_cases": 6,
+    "novel_suspect_cases": 3,
+    "novel_protected_cases": 3,
+    "novel_surveyed_rows": 24,
+    "novel_direct_audio_clips_inspected": 24,
+    "novel_selective_stills_inspected": 7
+  },
+  "arm_aggregates": {
+    "T": {
+      "total": 19,
+      "reading_valid": 19,
+      "realize_valid": 19,
+      "assess_dispatched": 17,
+      "exact_noop": 2,
+      "settled": 14,
+      "invalid_assessment": 5
+    },
+    "A": {
+      "total": 19,
+      "reading_valid": 19,
+      "realize_valid": 19,
+      "assess_dispatched": 16,
+      "exact_noop": 3,
+      "settled": 11,
+      "invalid_assessment": 8
+    }
+  },
+  "gate_disposition": {
+    "cohorts": {
+      "exposed": {
+        "pairs": 6,
+        "selected_gain": 0,
+        "selected_loss": 0,
+        "selected_tie": 6,
+        "selected_unknown": 7,
+        "selected_vs_B_gain": 0,
+        "selected_vs_B_loss": 1,
+        "selected_vs_B_unknown": 5,
+        "raw_gain": 2,
+        "raw_loss": 0,
+        "reading_gain": 2,
+        "reading_loss": 0,
+        "selected_harm_or_unknown": 10,
+        "raw_harm_or_unknown": 4,
+        "numerical_direction_gate": false
+      },
+      "novel": {
+        "pairs": 2,
+        "selected_gain": 0,
+        "selected_loss": 0,
+        "selected_tie": 2,
+        "selected_unknown": 4,
+        "selected_vs_B_gain": 0,
+        "selected_vs_B_loss": 0,
+        "selected_vs_B_unknown": 3,
+        "raw_gain": 2,
+        "raw_loss": 1,
+        "reading_gain": 2,
+        "reading_loss": 0,
+        "selected_harm_or_unknown": 4,
+        "raw_harm_or_unknown": 0,
+        "numerical_direction_gate": false
+      }
+    },
+    "refinement_outcome": "NEGATIVE_DIAGNOSTIC_STOP",
+    "prior_phase_a_gate_status": "REMAINS_FAILED",
+    "earliest_engineering_boundary": "stage3_reducer_reason_length_limit_1000_chars",
+    "earliest_semantic_boundary": "stage3_selection_rejects_raw_gain_and_accepts_protected_control_regression",
+    "diagnostic_note": "Stage 1 source reading (38/38 valid, 0 citation rejections) and Stage 2 realization (38/38 valid) eliminated Phase A citation failures and produced raw A-over-T gains in both cohorts (exposed: 2 reading gains, 2 raw gains, 0 raw losses; novel: 2 reading gains, 2 raw gains, 1 raw loss). However, Stage 3 assessment failed with INVALID_ASSESSMENT on 13/33 dispatched calls (5 T, 8 A) solely because reason exceeded the 1000-char _finding_text cap in reduce_candidate_assessment (1054-1512 chars), leaving 6/13 exposed and 2/6 novel matched pairs. Among settled Stage 3 calls, selector rejected an exposed raw gain and admitted a protected-control regression (1 selected_vs_B_loss). Both cohorts fail frozen numerical direction and safety gates."
+  },
+  "cost_aggregates": {
+    "elapsed_wall_s": 458.519,
+    "wall_limit_s": 21600,
+    "novel_crops_executed": {
+      "crops": 6,
+      "independent_batches": 1,
+      "moss_calls": 6,
+      "visual_calls": 0
+    },
+    "exposed_acoustic_reused_without_new_calls": true,
+    "text_totals": {
+      "calls_attempted": 109,
+      "calls_cap": 114,
+      "unknown_calls": 0,
+      "prompt_tokens": 119865,
+      "cached_tokens": 14842,
+      "completion_tokens": 157666,
+      "reasoning_tokens": 98607
+    },
+    "gpu_1s_sampling": {
+      "sample_count": 461,
+      "peak_memory_used_mib": 28994,
+      "memory_total_mib": 32607,
+      "peak_utilization_pct": 98,
+      "peak_power_draw_w": 456.4,
+      "post_release_memory_used_mib": 1452
+    }
+  },
+  "preservation": {
+    "prior_packet_unchanged": true,
+    "owner_checkout_unchanged": true,
+    "exposed_job_unchanged": true,
+    "exposed_export_unchanged": true,
+    "exposed_media_unchanged": true,
+    "novel_job_unchanged": true,
+    "novel_export_unchanged": true,
+    "novel_media_unchanged": true,
+    "owned_inference_released": true,
+    "nemovox_studio_service_state": "active"
+  },
+  "friction_summary": {
+    "encountered": "no",
+    "event_count": 0,
+    "commands_match_handoff": "yes",
+    "omitted_sensitive_values": "no"
+  },
+  "missing_artifact_classes": [
+    "failure.json (not produced; execution exited 0)",
+    "assess/* for 5 exact-noop arms (2 T, 3 A; stage 3 skipped by specification)",
+    "decision.json and selected.json for 13 INVALID_ASSESSMENT arms (5 T, 8 A)",
+    "private media paths, episode titles, job IDs, dialogue text, source-first keys, blind keys/grades, raw reasoning, audio/visual media, and native logs remain host-private or in the operator-attached Central-readable private packet"
+  ]
+}

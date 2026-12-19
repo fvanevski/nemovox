@@ -23,7 +23,7 @@ from nvidia_transcribe.moss_recording import process_moss_media
 from nvidia_transcribe.ninfer_messages_client import image_content_block
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.review_execution import visual_digest, retryable_review_transport
+from nvidia_transcribe.review_execution import visual_digest, acoustic_digest, retryable_review_transport
 from nvidia_transcribe.caption_context import CAPTION_FOCUS, caption_question_mismatch, static_context, routing_context
 from nvidia_transcribe.presentation import admit_observations
 
@@ -126,12 +126,16 @@ class ReviewEvidenceProvider:
     def __init__(self, *, media_path, contract, lifecycle, review_resource,
                  visual_resource, acoustic_resource, review_client,
                  max_frames=6, visual_thinking_budget=1024, enabled=True,
-                 presentation_observations=None):
+                 presentation_observations=None, challenger_resource=None):
         if type(max_frames) is not int or not 3 <= max_frames <= 8:
             raise ValueError("Visual inspection frame limit must be 3..8")
         if (type(visual_thinking_budget) is not int
                 or not 1024 <= visual_thinking_budget <= 4096):
             raise ValueError("Invalid visual inspection thinking budget")
+        if challenger_resource is not None and (
+                getattr(challenger_resource, "adapter", None) != "whisper_challenger"
+                or getattr(challenger_resource, "device", None) != "cpu"):
+            raise ValueError("Acoustic challenger requires an admitted CPU whisper_challenger resource")
         self.path = Path(media_path) if media_path is not None else None
         self.contract = contract
         self.lifecycle = lifecycle
@@ -142,6 +146,8 @@ class ReviewEvidenceProvider:
         self.review_resource = review_resource
         self.visual_resource = visual_resource
         self.acoustic_resource = acoustic_resource
+        self.challenger_resource = challenger_resource
+        self._challenger_identity = None
         self.review_client = review_client
         self.max_frames = max_frames
         self.visual_thinking_budget = visual_thinking_budget
@@ -186,6 +192,9 @@ class ReviewEvidenceProvider:
                         raise ValueError("Presentation observation visual stream mismatch")
             if self.presentation is not None:
                 self.identity["presentation_context_sha256"]=digest(self.presentation)
+        if self.challenger_resource is not None:
+            self.identity["acoustic_challenger_resource"] = self.challenger_resource.fingerprint()
+            self.identity["acoustic_authority_policy"] = "independent-source-first/v1"
         self.cache = {}
         self._retained_context = {}
         self._retained_context_sealed = False
@@ -238,7 +247,14 @@ class ReviewEvidenceProvider:
             if request["kind"] == "visual":
                 result = self._visual(s, e, request["question"], request["reference_id"], request.get("focus","scene"))
             else:
-                result = self._acoustic(s, e)
+                context = (self.caption_context([{"utterance_id": request["reference_id"],
+                                                "start": s, "end": e}], [])
+                           if self.challenger_resource is not None else None)
+                use_challenger = (self.challenger_resource is not None and
+                    (self.visual_resource is None or (context or {}).get("video_status") == "no_video"
+                     or any(x["status"] == "supported_interval_absence"
+                            for x in (context or {}).get("occurrences", []))))
+                result = self._acoustic(s, e, use_challenger=use_challenger)
         except ResourceLifecycleError:
             # Ownership/lease restoration failures are not ordinary missing
             # semantic evidence. Let the normal pipeline fail visibly.
@@ -492,20 +508,72 @@ class ReviewEvidenceProvider:
                 "model_receipt": response.get("_client_request_diagnostics", {}),
                 "observation_sha256": digest(body), "independently_confirmed": False}
 
-    def _acoustic(self, s, e):
+    def _acoustic(self, s, e, *, use_challenger=False):
         if self.acoustic_resource is None:
             return {"status": "acoustic_resource_unavailable"}
-        # This is an alternative same-model observation of an actual short
-        # crop, not independent recognizer confirmation or source correction.
+        # The lexical challenger is CPU-only: the native ASR already exists.
+        # Do not evict the review model to repeat the same recognizer. The
+        # independent result is retained, not admitted as semantic authority.
         lo, hi = max(0.0, s-2), min(self.duration, e+2)
         if hi-lo > 30:
             return {"status": "reference_exceeds_acoustic_budget"}
         with tempfile.TemporaryDirectory(prefix="nemovox-review-audio-") as scratch:
             root = Path(scratch)
             wav = root / "excerpt.wav"
-            extract_wav_segment(str(self.path), start_s=lo, duration_s=hi-lo,
+            extracted_duration = extract_wav_segment(str(self.path), start_s=lo, duration_s=hi-lo,
                 out_wav=wav, audio_stream_index=self.contract["source"]["selected_audio_stream"])
+            actual_duration = (float(extracted_duration)
+                               if isinstance(extracted_duration, (int, float)) and extracted_duration > 0
+                               else hi - lo)
             crop_sha = compute_file_sha256(wav)
+            independent_observations = None
+            independent_receipt = None
+            if use_challenger:
+                from nvidia_transcribe.source_recovery_runtime import project, worker, worker_identity
+                from nvidia_transcribe.source_recovery import RATE
+                if self._challenger_identity is None:
+                    self._challenger_identity = worker_identity(self.challenger_resource)
+                crop_id = "acoustic-" + crop_sha[:16]
+                raw_map = worker(
+                    self.challenger_resource,
+                    self._challenger_identity,
+                    {"items": [{"id": crop_id, "path": str(wav)}],
+                     "language": self.contract["source_language"]},
+                    root / "independent.json",
+                    resume=False,
+                )
+                raw_item = raw_map.get(crop_id) if isinstance(raw_map, dict) else None
+                if (not isinstance(raw_item, dict)
+                        or raw_item.get("language") != self.contract["source_language"]
+                        or not isinstance(raw_item.get("segments"), list)):
+                    raise ValueError("Independent acoustic challenger response mismatch")
+                window = {"start_sample": round(lo * RATE),
+                          "end_sample": round((lo + actual_duration) * RATE)}
+                accepted, rejected = project(raw_item["segments"], window, independent=True)
+                independent_observations = [
+                    {"id": str(row["id"]),
+                     "source": row["source_text"],
+                     "crop_interval": row["crop_interval"],
+                     "absolute_interval": [row["source_start"], row["source_end"]],
+                     "avg_logprob": row["avg_logprob"],
+                     "no_speech_prob": row["no_speech_prob"]}
+                    for row in accepted
+                ]
+                independent_receipt = {
+                    "resource_identity": self._challenger_identity,
+                    "duration_s": raw_item.get("duration_s"),
+                    "language": raw_item.get("language"),
+                    "rejected_count": len(rejected),
+                }
+            if independent_observations is not None:
+                body = {"crop_offset_s": lo, "requested_crop_end_s": hi,
+                        "crop_sha256": crop_sha, "observations": [],
+                        "model_receipt": None, "native_dialogue": None,
+                        "independent_observations": independent_observations,
+                        "independent_model_receipt": independent_receipt}
+                return {"status": "observed", "kind": "acoustic", **body,
+                        "observation_sha256": acoustic_digest(body),
+                        "independently_confirmed": False}
             self._release_review()
             result = process_moss_media(wav, output_dir=root/"recognition",
                 resource=self.acoustic_resource, lifecycle=self.lifecycle,
@@ -520,4 +588,4 @@ class ReviewEvidenceProvider:
                   "observations":observations,"model_receipt":crop["model_provenance"],
                   "native_dialogue":crop["native_dialogue"]}
             return {"status":"observed","kind":"acoustic",**body,
-                    "observation_sha256":digest(body),"independently_confirmed":False}
+                    "observation_sha256":acoustic_digest(body),"independently_confirmed":False}

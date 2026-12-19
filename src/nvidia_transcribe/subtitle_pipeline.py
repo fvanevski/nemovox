@@ -636,7 +636,9 @@ def generate_subtitles(
                     evidence_provider = ReviewEvidenceProvider(media_path=media_path, contract=contract,
                         lifecycle=lifecycle, review_resource=review_resource,
                         visual_resource=lifecycle_resources.get("visual_inspection", review_resource),
-                        acoustic_resource=asr_resource, review_client=stage_client,
+                        acoustic_resource=asr_resource,
+                        challenger_resource=lifecycle_resources.get("source_challenger"),
+                        review_client=stage_client,
                         max_frames=cfg.visual_max_frames, visual_thinking_budget=cfg.visual_thinking_budget,
                         presentation_observations=load_presentation(contract.get("source") or {},acquire=True))
                 from nvidia_transcribe.review_execution import ReviewProgress

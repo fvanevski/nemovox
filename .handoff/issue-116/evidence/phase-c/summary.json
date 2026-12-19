@@ -1,0 +1,668 @@
+{
+  "schema": "issue116-phase-c-summary/v1",
+  "head": "7c269bc1332feafb5093c13d504f4b7d2fe098d0",
+  "total_text_calls": 33,
+  "total_acoustic_crops": 2,
+  "elapsed_s": 361.252,
+  "windows": [
+    {
+      "label": "W1_audio_homophone",
+      "mode": "audio_only_caption_absent",
+      "target_count": 12,
+      "control": {
+        "arm": "control",
+        "status": "completed",
+        "elapsed_s": 34.552,
+        "api_calls": 4,
+        "acoustic_attempts": 0,
+        "changed": 3,
+        "decision_count": 6,
+        "evidence_assessments": [
+          {
+            "target_id": "event-00025",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00026",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00027",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00028",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00029",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00030",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00031",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00032",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00033",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00034",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00035",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00036",
+            "kind": "none",
+            "focus": "none"
+          }
+        ],
+        "corrective_receipts": [
+          {
+            "owner": "passage:fcf41fa2ea7603b8716b5a3d03d56703e1c6349e42a5ff9db73de9a22c3fecfe",
+            "members": [
+              "event-00032",
+              "event-00033"
+            ],
+            "status": "repair_admitted",
+            "admitted_owner": true,
+            "continuity_fallback": false,
+            "acoustic_partition": null
+          }
+        ]
+      },
+      "candidate": {
+        "arm": "candidate",
+        "status": "completed",
+        "elapsed_s": 25.803,
+        "api_calls": 2,
+        "acoustic_attempts": 0,
+        "changed": 10,
+        "decision_count": 6,
+        "evidence_assessments": [
+          {
+            "target_id": "event-00025",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00026",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00027",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00028",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00029",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00030",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00031",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00032",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00033",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00034",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00035",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00036",
+            "kind": "none",
+            "focus": "none"
+          }
+        ],
+        "corrective_receipts": []
+      },
+      "diff": {
+        "changed_vs_control_count": 9,
+        "changed_vs_control_ids": [
+          "event-00025",
+          "event-00026",
+          "event-00027",
+          "event-00028",
+          "event-00029",
+          "event-00030",
+          "event-00031",
+          "event-00033",
+          "event-00035"
+        ],
+        "dual_acoustic_observed_count": 0,
+        "single_acoustic_observed_count": 0,
+        "h2_admitted_count": 0,
+        "h2_abstained_count": 0,
+        "repair_admitted_count": 0
+      }
+    },
+    {
+      "label": "W2_audio_protected",
+      "mode": "audio_only_caption_absent",
+      "target_count": 12,
+      "control": {
+        "arm": "control",
+        "status": "completed",
+        "elapsed_s": 27.261,
+        "api_calls": 2,
+        "acoustic_attempts": 0,
+        "changed": 8,
+        "decision_count": 8,
+        "evidence_assessments": [
+          {
+            "target_id": "event-00249",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00250",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00251",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00252",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00253",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00254",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00255",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00256",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00257",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00258",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00259",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00260",
+            "kind": "none",
+            "focus": "none"
+          }
+        ],
+        "corrective_receipts": []
+      },
+      "candidate": {
+        "arm": "candidate",
+        "status": "completed",
+        "elapsed_s": 113.299,
+        "api_calls": 12,
+        "acoustic_attempts": 2,
+        "changed": 9,
+        "decision_count": 7,
+        "evidence_assessments": [
+          {
+            "target_id": "event-00249",
+            "kind": "acoustic",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00250",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00251",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00252",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00253",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00254",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00255",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00256",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00257",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00258",
+            "kind": "acoustic",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00259",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00260",
+            "kind": "none",
+            "focus": "none"
+          }
+        ],
+        "corrective_receipts": [
+          {
+            "owner": "event-00249",
+            "members": [
+              "event-00249"
+            ],
+            "status": "incumbent_retained_adequate",
+            "admitted_owner": true,
+            "continuity_fallback": false,
+            "acoustic_partition": {
+              "status": "partitioned",
+              "request_sha256": "fa6ebde306bd0484e074588593b081d4770bd0fcb26c47af73c31695cfb9524e",
+              "discrepancy_status": "unresolved_conflict",
+              "h2_admitted": false,
+              "h2_reason": "abstained_unresolved_conflict"
+            }
+          },
+          {
+            "owner": "passage:676ef10eee9d9dfcdff1d93c38bd9272b2e0a69647a888482c09006b9022d59f",
+            "members": [
+              "event-00253",
+              "event-00254",
+              "event-00255"
+            ],
+            "status": "repair_admitted",
+            "admitted_owner": true,
+            "continuity_fallback": false,
+            "acoustic_partition": null
+          },
+          {
+            "owner": "event-00258",
+            "members": [
+              "event-00258"
+            ],
+            "status": "repair_admitted",
+            "admitted_owner": true,
+            "continuity_fallback": false,
+            "acoustic_partition": {
+              "status": "partitioned",
+              "request_sha256": "270227599f901cc36c6f0b73a52cb4e17d008664a2481307bf0fec0679e97f4e",
+              "discrepancy_status": "no_discrepancy",
+              "h2_admitted": false,
+              "h2_reason": "abstained_no_discrepancy"
+            }
+          }
+        ]
+      },
+      "diff": {
+        "changed_vs_control_count": 6,
+        "changed_vs_control_ids": [
+          "event-00249",
+          "event-00251",
+          "event-00252",
+          "event-00255",
+          "event-00257",
+          "event-00258"
+        ],
+        "dual_acoustic_observed_count": 2,
+        "single_acoustic_observed_count": 0,
+        "h2_admitted_count": 0,
+        "h2_abstained_count": 2,
+        "repair_admitted_count": 4
+      }
+    },
+    {
+      "label": "W3_ordinary_video",
+      "mode": "ordinary_video",
+      "target_count": 12,
+      "control": {
+        "arm": "control",
+        "status": "completed",
+        "elapsed_s": 87.064,
+        "api_calls": 8,
+        "acoustic_attempts": 0,
+        "changed": 5,
+        "decision_count": 12,
+        "evidence_assessments": [
+          {
+            "target_id": "event-00099",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00100",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00101",
+            "kind": "visual",
+            "focus": "caption"
+          },
+          {
+            "target_id": "event-00102",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00103",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00104",
+            "kind": "visual",
+            "focus": "caption"
+          },
+          {
+            "target_id": "event-00105",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00106",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00107",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00108",
+            "kind": "visual",
+            "focus": "caption"
+          },
+          {
+            "target_id": "event-00109",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00110",
+            "kind": "none",
+            "focus": "none"
+          }
+        ],
+        "corrective_receipts": [
+          {
+            "owner": "event-00104",
+            "members": [
+              "event-00104"
+            ],
+            "status": "incumbent_retained_adequate",
+            "admitted_owner": true,
+            "continuity_fallback": false,
+            "acoustic_partition": null
+          },
+          {
+            "owner": "event-00108",
+            "members": [
+              "event-00108"
+            ],
+            "status": "incumbent_retained_adequate",
+            "admitted_owner": true,
+            "continuity_fallback": false,
+            "acoustic_partition": null
+          }
+        ]
+      },
+      "candidate": {
+        "arm": "candidate",
+        "status": "completed",
+        "elapsed_s": 68.872,
+        "api_calls": 5,
+        "acoustic_attempts": 0,
+        "changed": 3,
+        "decision_count": 12,
+        "evidence_assessments": [
+          {
+            "target_id": "event-00099",
+            "kind": "visual",
+            "focus": "text"
+          },
+          {
+            "target_id": "event-00100",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00101",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00102",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00103",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00104",
+            "kind": "visual",
+            "focus": "text"
+          },
+          {
+            "target_id": "event-00105",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00106",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00107",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00108",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00109",
+            "kind": "none",
+            "focus": "none"
+          },
+          {
+            "target_id": "event-00110",
+            "kind": "none",
+            "focus": "none"
+          }
+        ],
+        "corrective_receipts": [
+          {
+            "owner": "event-00104",
+            "members": [
+              "event-00104"
+            ],
+            "status": "incumbent_retained_adequate",
+            "admitted_owner": true,
+            "continuity_fallback": false,
+            "acoustic_partition": null
+          }
+        ]
+      },
+      "diff": {
+        "changed_vs_control_count": 5,
+        "changed_vs_control_ids": [
+          "event-00099",
+          "event-00104",
+          "event-00106",
+          "event-00108",
+          "event-00110"
+        ],
+        "dual_acoustic_observed_count": 0,
+        "single_acoustic_observed_count": 0,
+        "h2_admitted_count": 0,
+        "h2_abstained_count": 0,
+        "repair_admitted_count": 0
+      }
+    }
+  ],
+  "actual_harness": "antigravity",
+  "staged_sha": "44e3d1eb00ba1f47e5510120218211d046ffd5b3",
+  "tested_source_sha": "7c269bc1332feafb5093c13d504f4b7d2fe098d0",
+  "mechanical_remediation": {
+    "applied": true,
+    "commit": "7c269bc1332feafb5093c13d504f4b7d2fe098d0",
+    "path": ".handoff/issue-116/phase-c-qualification.py",
+    "src_tree_unchanged": true,
+    "tests_tree_unchanged": true,
+    "reason": "Strip prior Studio review metadata from translated.contract.json utterances before selective review and replay_comparisons."
+  },
+  "test_exit": 0,
+  "producer_exit": 0,
+  "zero_call_resume_verified": true,
+  "replay_comparisons_verified": true,
+  "validate_deferred_review_verified": true,
+  "private_packet": {
+    "schema": "issue116-phase-c-packet/v1",
+    "manifest_sha256": "8d19fc5f950625571ecba9abe882293bff5e547ce13d5f9cad819ff373f1a9a7",
+    "part_count": 10,
+    "artifact_count": 20
+  },
+  "host_cost": {
+    "start_utc": "2026-12-19T17:50:48Z",
+    "end_utc": "2026-12-19T17:56:50Z",
+    "wall_elapsed_s": 362,
+    "producer_elapsed_s": 361.252,
+    "gpu_samples": 362,
+    "gpu_pre_run_mib": 1450,
+    "gpu_peak_mib": 29085,
+    "gpu_post_release_mib": 1452,
+    "gpu_peak_util_pct": 100,
+    "gpu_peak_power_w": 585.09,
+    "total_text_calls": 33,
+    "total_acoustic_crops": 2,
+    "prior_aborted_attempt": {
+      "campaign_dir": "campaign",
+      "producer_exit": 1,
+      "wall_elapsed_s": 29,
+      "text_calls_before_replay_error": 2,
+      "acoustic_crops": 0,
+      "cause": "Pre-reviewed Studio translated.contract.json non-target rows retained prior physical_reconciliation fields, triggering replay_comparisons ValueError before mechanical strip fix 7c269bc1332feafb5093c13d504f4b7d2fe098d0."
+    }
+  },
+  "host_preservation": {
+    "owner_head_before": "14874d49ebad450ca80dc19fd525bdbf4194bfed",
+    "owner_head_after": "14874d49ebad450ca80dc19fd525bdbf4194bfed",
+    "owner_head_unchanged": true,
+    "owner_tree_before": "c6155023f7e07f47dac18a8cda7a76fe3645fb13",
+    "owner_tree_after": "c6155023f7e07f47dac18a8cda7a76fe3645fb13",
+    "owner_tree_unchanged": true,
+    "owner_tracked_clean": true,
+    "model_resources_sha256_before": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "model_resources_sha256_after": "16ed15f793c44070459ba8bd9afa07fd5ca0cfba49115585d8e268b7642eff30",
+    "model_resources_unchanged": true,
+    "nemovox_studio_service_before": "active",
+    "nemovox_studio_service_after": "active",
+    "nemovox_studio_service_unchanged": true,
+    "owned_qwen4_and_moss_released": true,
+    "port_18082_absent": true,
+    "selected_studio_contracts_unchanged": true,
+    "selected_studio_contracts_by_window": {
+      "W1_audio_homophone": true,
+      "W2_audio_protected": true,
+      "W3_ordinary_video": true
+    }
+  },
+  "command_shape_friction": {
+    "encountered": "no",
+    "events": [],
+    "omitted_sensitive_values": "no",
+    "commands_match_handoff": "yes"
+  }
+}
