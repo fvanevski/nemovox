@@ -35,7 +35,7 @@ from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressur
 from nvidia_transcribe import review_literal_context as literal_context
 from nvidia_transcribe import corrective_realization as corrective
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
-    visual_digest, comparison_messages as keyed_messages, keyed_decisions,
+    visual_digest, acoustic_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
     validate_physical_binding, BUDGET_LIMIT_GUIDANCE)
 
@@ -611,7 +611,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             if "physical_display_budget" in payload:
                 kept={uid:b for uid,b in payload.pop("physical_display_budget").items() if uid in ids}
                 if kept: payload["physical_display_budget"]=kept
-            payload["supplementary_observations"]=[{k:v for k,v in r.items() if k not in ("model_receipt","provider")}
+            payload["supplementary_observations"]=[{k:v for k,v in r.items() if k not in ("model_receipt","independent_model_receipt","provider")}
                                                    for r in receipts]
             available={uid:_available_captions(by_id[uid],receipts) for uid in ids}
             choices={uid:sorted(captions) for uid,captions in available.items()}
@@ -654,6 +654,13 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "use only literal text from an admissible caption actually cited for that row; otherwise empty. "
                 "Keep the canonical source immutable. Return discourse_terms and caption_evidence_ids "
                 "(empty if none); do NOT return an evidence_request. No further acquisition.")
+            if any(r.get("kind") == "acoustic" and r.get("independent_observations") for r in receipts):
+                alternate[0]["content"] += (
+                    " For acoustic observations with independent_observations, compare native ASR, "
+                    "same-model observations, and independent_observations separately. Only adopt "
+                    "a lexical change when independent_observations substantively corroborates a "
+                    "material native ASR error; never adopt single-source noise or uncorroborated "
+                    "specificity, and never emit bracketed meta-tags like [unintelligible].")
             if payload.get("batch_literal_observations") and literal_context.GUIDANCE not in alternate[0]["content"]:
                 alternate[0]["content"]+=literal_context.GUIDANCE
             if json.loads(alternate[-1]["content"]).get("physical_display_budget"):
@@ -780,7 +787,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                     or (obs.get("kind")=="visual" and obs.get("status")=="observed"
                         and obs.get("observation_sha256")!=visual_digest(obs))
                     or (obs.get("kind")=="acoustic" and obs.get("status")=="observed"
-                        and obs.get("observation_sha256")!=digest({k:obs.get(k) for k in ("crop_offset_s","requested_crop_end_s","crop_sha256","observations","native_dialogue","model_receipt")}))):
+                        and obs.get("observation_sha256")!=acoustic_digest(obs))):
                 raise ValueError("Native progress evidence mismatch")
             _check_acquisition_outcome(obs)
         if "caption_evidence_ids" in item and _caption_references(item,t,receipts)!=item.get("caption_observations_used"):
@@ -1883,9 +1890,14 @@ def review_translated_utterances(
                            "distinguish alternatives, not simply the default modality. For uncertain lexical "
                            "meaning, suspicious homophones, classifiers, names/titles or anomalous wording "
                            "in video, prefer source-caption retrieval when caption_context gives positive "
-                           "or plausible availability and the literal could decide the issue. Repeated "
-                           "acoustic recognition may not distinguish homophones. For speech presence, "
-                           "intelligibility or genuinely distinguishable sounds choose acoustic when useful. "
+                           "or plausible availability and the literal could decide the issue. "
+                           + ("When source captions are unavailable or observed absent for a suspicious "
+                              "homophone, garbled phrase, or anomalous ASR wording, acoustic investigation "
+                              "runs an independent second recognizer alongside crop-local ASR to check for "
+                              "corroborated lexical errors. "
+                              if (evidence_provider.identity or {}).get("acoustic_challenger_resource")
+                              else "Repeated acoustic recognition may not distinguish homophones. ")
+                           + "For speech presence, intelligibility or genuinely distinguishable sounds choose acoustic when useful. "
                            "For uncertain visible participants, roles or actions prefer scene, interaction or "
                            "speech_activity evidence over repeating clear words. Visual focus is scene, "
                            "speech_activity (mouth/beak activity), interaction, text (labels/signs or genuinely "
@@ -2357,7 +2369,7 @@ def review_translated_utterances(
                             native_attempts.extend({"stage":stage,**a} for a in attempts)
                             calls+=max(1,len(attempts))
                             corrective_calls+=max(1,len(attempts))
-                            comparative_calls+=int(stage!="corrective_generation")
+                            comparative_calls+=int(stage=="corrective_assessment")
             except Exception as exc:
                 # The final exhausted or invalid proposal may have no admitted
                 # entries and no later batch to flush its actual request.

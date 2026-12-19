@@ -837,10 +837,10 @@ def test_automatic_budget_limited_connected_owner_passes_pipeline_and_studio_val
     assert again == out and summary["api_calls"] == 0
 
 
-def test_v6_comparator_rubric_policy_rejects_stale_v5_payload(tmp_path):
+def test_v7_comparator_rubric_policy_rejects_stale_v6_payload(tmp_path):
     from nvidia_transcribe.review_execution import comparison_ownership
 
-    assert cr.POLICY == "bounded-corrective-realization/v6"
+    assert cr.POLICY == "bounded-corrective-realization/v7"
     assert "title-case heading/label fragments" in cr.ADMISSION_GUIDANCE
     assert "broken correlative" in cr.ADMISSION_GUIDANCE
     cp = tmp_path / "review.json"
@@ -849,9 +849,9 @@ def test_v6_comparator_rubric_policy_rejects_stale_v5_payload(tmp_path):
     record = next(iter(json.loads(cp.read_text())["records"].values()))["record"]
     request = next(r for r in record["requests"].values() if r["stage"] == "comparison")
     payload = json.loads(request["messages"][-1]["content"])
-    assert payload["candidate_admission_policy"] == "bounded-corrective-realization/v6"
+    assert payload["candidate_admission_policy"] == "bounded-corrective-realization/v7"
     stale = deepcopy(payload)
-    stale["candidate_admission_policy"] = "bounded-corrective-realization/v5"
+    stale["candidate_admission_policy"] = "bounded-corrective-realization/v6"
     with pytest.raises(ValueError, match="Candidate admission policy/schema mismatch"):
         comparison_ownership(stale, request["schema"])
 
