@@ -67,10 +67,16 @@ FINDING_DIMENSIONS = ("meaning", "readability")
 FINDING_MATERIALITY = ("consequential", "minor")
 MAX_FINDINGS = 12
 MAX_FINDING_TEXT = 1000
+MAX_REASON_TEXT = 4000
 
 
 def _finding_text(value):
     return isinstance(value, str) and bool(value.strip()) and len(value) <= MAX_FINDING_TEXT
+
+
+def _reason_text(value):
+    # Diagnostic prose is not a logical finding or selection authority.
+    return isinstance(value, str) and bool(value.strip()) and len(value) <= MAX_REASON_TEXT
 
 
 def evaluate_findings(item, *, allow_empty=False):
@@ -81,7 +87,7 @@ def evaluate_findings(item, *, allow_empty=False):
     Equal deficiencies or uncertainty do not veto an independent repair.
     This is decision consistency, not a deterministic semantic oracle.
     """
-    if not isinstance(item, dict) or set(item) != {"findings", "reason"} or not _finding_text(item["reason"]):
+    if not isinstance(item, dict) or set(item) != {"findings", "reason"} or not _reason_text(item["reason"]):
         raise ValueError("invalid_keyed_comparison_value")
     findings = item["findings"]
     if not isinstance(findings, list) or not (0 if allow_empty else 1) <= len(findings) <= MAX_FINDINGS:

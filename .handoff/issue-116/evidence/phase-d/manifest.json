@@ -1,0 +1,13 @@
+{
+  "schema": "issue116-phase-d-public-manifest/v1",
+  "tested_source_sha": "7b501e2a2482fe51f7159573dd8f03d12ccea7b7",
+  "staged_sha": "7b501e2a2482fe51f7159573dd8f03d12ccea7b7",
+  "private_packet_manifest_sha256": "8019d231029a973159c7c5d8658306e0bdd0f090319e9d97148f018f37cf7eb2",
+  "artifacts": [
+    {
+      "path": ".handoff/issue-116/evidence/phase-d/summary.json",
+      "bytes": 7046,
+      "sha256": "717c36c7907b0ed5f7adeb69702668cab09f7282068be6d48c67ee181bd294d7"
+    }
+  ]
+}

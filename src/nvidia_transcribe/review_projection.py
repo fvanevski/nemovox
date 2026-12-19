@@ -22,7 +22,8 @@ def replay_comparisons(contract, checkpoint):
         raise ValueError("Invalid contract occurrence identity")
     report = contract.get("translation_review") or {}
     reconciliation=report.get("physical_reconciliation")
-    if report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8"):
+    if report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8",
+                        "mt_postedit_native_material_narrative_review_v9"):
         from nvidia_transcribe.physical_authority import validate_final_record, WITHDRAWN
         physical_rows=[r for r in rows if (r.get("translation_comparative_review") or {}).get("selection_authority")=="measured_physical"
                        and r.get("translation_review_status") in ("corrected",WITHDRAWN)]
@@ -172,13 +173,15 @@ def replay_comparisons(contract, checkpoint):
         if (preferred_schema(request["schema"]) != semantic.get("staged_selection",False)
                 or (report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v6",
                         "mt_postedit_native_material_narrative_review_v7",
-                        "mt_postedit_native_material_narrative_review_v8")
+                        "mt_postedit_native_material_narrative_review_v8",
+                        "mt_postedit_native_material_narrative_review_v9")
                     and not semantic.get("staged_selection",False)
                     and not explicit_findings_schema(request["schema"]))):
             raise ValueError("Final comparison policy mismatch")
         aliases, passage_rows, members_by_owner = comparison_ownership(payload, request["schema"])
         validate_physical_binding(payload,report.get("physical_context_sha256"),schema=request["schema"],
-            require_typed=report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8"))
+            require_typed=report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8",
+                        "mt_postedit_native_material_narrative_review_v9"))
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
         if payload.get("pressure_equivalence_targets") != (expected_pressure or None if trial else None):
             raise ValueError("Comparison pressure qualification binding mismatch")

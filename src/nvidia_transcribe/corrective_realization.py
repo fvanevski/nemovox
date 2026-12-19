@@ -13,10 +13,13 @@ from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.semantic_processing import unique_object
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 
-POLICY = "bounded-corrective-realization/v6"
+POLICY = "bounded-corrective-realization/v8"
 MAX_OWNERS = 32
 MAX_INPUT_BYTES = 196608
 STAGES = ("earlier", "generation", "repair")
+_NON_DIEGETIC_TAG = re.compile(
+    r"(?i)\[\s*(?:unintelligible|inaudible|unclear|indistinct|garbled|\?+)\s*\]"
+)
 # A structured whole-meaning judgment needs no redundant local finding.
 ADMISSION_GUIDANCE = (
     " For each decision key independently evaluate its exact complete owned allocations. "
@@ -570,6 +573,8 @@ def _parse_repair(response,payload):
                      for text in allocation.values()),"Invalid complete repair allocation")
     _require(not any(re.search(r"[\[(][^\]\)]*[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff][^\]\)]*[\])]",text)
                      for text in allocation.values()),"Source-script annotation in repair English")
+    _require(not any(_NON_DIEGETIC_TAG.search(text) for text in allocation.values()),
+             "Non-diegetic tag in repair English")
     refs=item.get("writing_refs",[])
     _require(isinstance(refs,list) and len(refs)<=8 and
              all(isinstance(ref,str) and ref in writing for ref in refs),

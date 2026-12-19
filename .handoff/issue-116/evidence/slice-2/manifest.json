@@ -1,0 +1,25 @@
+{
+  "schema": "issue116-public-evidence-manifest/v1",
+  "issue": 116,
+  "slice": 2,
+  "evidence_root": ".handoff/issue-116/evidence/slice-2/",
+  "tested_source_sha": "ce23dc782928bc8c8ac49e60bf7336ffebef1249",
+  "private_packet": {
+    "required": true,
+    "uploaded_to_git": false,
+    "attachment_count": 19,
+    "part_count": 18,
+    "artifact_count": 549,
+    "manifest_sha256": "3b1693e63f234ea992d4dada4a7d846ec728a610ca540b20ffbb0f7962bd083d"
+  },
+  "files": [
+    {
+      "name": "summary.json",
+      "bytes": 7640,
+      "sha256": "e0794598a8b362bb53228e5860e461b75aea5c22f522d113460bff14b8224f59",
+      "privacy": "public_safe_aggregates_and_digests_only"
+    }
+  ],
+  "privacy_check": "PASS",
+  "integrity_check": "PASS"
+}

@@ -248,11 +248,15 @@ schedule-aware dwell admitted; final reconciliation preserves independent
 semantic repairs and withdraws unprotected physical-only preferences, while
 offline changed-context rendering keeps selected English without renewing
 physical qualification. See [the integration ledger](docs/ISSUE_97_INTEGRATION.md).
-Active Issue #114 candidate (PR #115) extends the same automatic route with
+Accepted Issue #114 (PR #115) extends the same automatic route with
 receipt-bound visible literal context carryover (`native-visible-literal-context/v3`)
-and automatic bounded corrective realization (`bounded-corrective-realization/v6`,
+and automatic bounded corrective realization (`bounded-corrective-realization/v8`,
 up to 32 nominated owners, with `corrective_realization_limit` as a
-resource/diagnostic override rather than an activation switch).
+resource/diagnostic override rather than an activation switch). Issue #116 adds only bounded review-validation
+hygiene: a separate diagnostic-reason bound and rejection of newly generated
+non-diegetic uncertainty tags. It does not enable independent acoustic review
+or change the existing visual/acoustic nomination instructions. See [the #116
+qualification record](docs/ISSUE_116_QUALIFICATION.md).
 
 ### Execution attribution
 
