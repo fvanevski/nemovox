@@ -43,6 +43,7 @@ def test_direct_exact_order_and_context():
     assert blocks[3]["joined_english"] == {"original":"MT c MT d","proposal":"P c MT d"}
     assert blocks[0]["constituents"] == rows[:1]
     assert blocks[2]["constituents"] == rows[2:3]
+    assert data.pop("selection_policy") == execution.SELECTION_POLICY
     assert data == {k: v for k, v in raw.items()
                     if k not in ("comparisons", "passage_checks", "complete_target_passage")}
     assert "decision records in ordered_passage" in projected[0]["content"]

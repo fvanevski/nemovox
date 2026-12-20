@@ -1501,6 +1501,9 @@ def review_translated_utterances(
                          context_mode=cfg.context_mode, context_max_bytes=cfg.context_max_bytes,
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
+    if native_review:
+        from nvidia_transcribe.review_execution import SELECTION_POLICY
+        signature["comparison_selection_policy"]=SELECTION_POLICY
     if semantic.corrective_realization_limit:
         signature["corrective_realization_policy"]=corrective.POLICY
         signature["corrective_realization_routing"]=corrective_routing

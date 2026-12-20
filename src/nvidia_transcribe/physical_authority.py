@@ -48,8 +48,8 @@ def validate_contrast(value,rows):
     return physics.validate_measurement(value,rows)
 
 
-def reduce_assessment(item,measurement, *, allow_empty=False):
-    from nvidia_transcribe.review_execution import evaluate_findings, MAX_FINDINGS
+def reduce_assessment(item,measurement, *, allow_empty=False, prefer_adequate_proposal=False):
+    from nvidia_transcribe.review_execution import evaluate_findings, MAX_FINDINGS, adequate_tie
     if not isinstance(item,dict) or set(item)!={"allocation_adequacy","findings","reason"}:
         raise ValueError("Missing typed allocation adequacy")
     adequacy=validate_adequacy(item["allocation_adequacy"])
@@ -61,9 +61,13 @@ def reduce_assessment(item,measurement, *, allow_empty=False):
     if any(" ".join(f["criterion"].casefold().split())==physics.MEASURED_CRITERION for f in findings):
         raise ValueError("reserved_application_physical_criterion")
     if measurement is None:
-        return {**ordinary,"allocation_adequacy":deepcopy(adequacy),
-                "selection_authority":"ordinary" if ordinary["choice"]=="proposal" else "primary",
-                "physical_assessment":None}
+        authority="ordinary" if ordinary["choice"]=="proposal" else "primary"
+        if (authority=="primary" and prefer_adequate_proposal
+                and adequate_tie(findings,adequacy["original"]["status"],adequacy["proposal"]["status"])):
+            authority="adequate_proposal"
+        return {**ordinary,"choice":"original" if authority=="primary" else "proposal",
+                "allocation_adequacy":deepcopy(adequacy),
+                "selection_authority":authority,"physical_assessment":None}
     # Do not rewrite raw findings or downgrade a material regression. Only
     # remove positive model-origin readability authority in this evaluation view.
     effective=deepcopy(findings)

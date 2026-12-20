@@ -55,6 +55,8 @@ ADMISSION_GUIDANCE = (
     "Use exact source and evidence, not prior verdicts. Return only supplied decision keys, "
     "owned_meaning, findings and concise diagnostic reason. "
 )
+from nvidia_transcribe.review_execution import CONTRAST_GUIDANCE as _CONTRAST  # noqa: E402
+ADMISSION_GUIDANCE += _CONTRAST
 PAIR_GUIDANCE = (
     " This is an alternate assessment of the actual incumbent and challenger. The assessment_pair "
     "is the sole role mapping; machine_translation is immutable reference English, not the original "
@@ -195,7 +197,7 @@ def _meaning_gain(decision):
                 for f in decision["findings"]))
 
 
-def reduce_candidate_assessment(item, measurement):
+def reduce_candidate_assessment(item, measurement, *, prefer_adequate_proposal=False):
     """Coherent relative authority, not a requirement for perfect adequacy.
 
     A coherent positive whole judgment needs no duplicate finding. An
@@ -205,6 +207,7 @@ def reduce_candidate_assessment(item, measurement):
     authority and its protected gain through the existing #97 reducer.
     """
     from nvidia_transcribe.physical_authority import reduce_assessment
+    from nvidia_transcribe.review_execution import adequate_tie
     canonical=canonical_assessment(item)
     base=reduce_assessment(canonical,measurement,allow_empty=True)
     decision={**base,"findings":deepcopy(canonical["findings"])}
@@ -224,6 +227,9 @@ def reduce_candidate_assessment(item, measurement):
         authority="independent_meaning"
     elif safe and measurement is None and readability_gain:
         authority="ordinary"
+    elif (safe and measurement is None and prefer_adequate_proposal
+          and adequate_tie(decision["findings"],states["original"],states["proposal"])):
+        authority="adequate_proposal"
     elif safe and base["selection_authority"]=="measured_physical":
         authority="measured_physical"
         decision["findings"]=base["findings"]
