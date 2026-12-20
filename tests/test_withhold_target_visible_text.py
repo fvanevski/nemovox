@@ -1,7 +1,7 @@
 """Burned-in target-language subtitles never reach model-facing review payloads."""
 import json
 
-from test_recording_review import row, Model, run, visual_fixture, FixtureVision
+from test_recording_review import row, Model, run, visual_fixture, FixtureVision, config
 
 from nvidia_transcribe.caption_context import CAPTION_QUESTION, withhold_target_text
 
@@ -46,3 +46,44 @@ def test_burned_in_english_is_withheld_from_proposal_and_comparison(tmp_path, mo
                          evidence_provider=visual_fixture(tmp_path, monkeypatch, rows, FixtureVision(error=AssertionError("reacquired"))),
                          checkpoint_path=cp)
     assert again == out and resumed["api_calls"] == 0
+
+
+def test_mixed_and_mislabelled_readings_keep_only_source_lines_and_quotes_are_redacted():
+    obs = {"observations": [{"description": "Two-line block: 'Now that I've finally escaped fate's game' above Chinese.",
+                             "interpretation": "", "uncertainty": "the second clause, fate's game, is small"}],
+           "visible_text": [
+               {"language": "en+zh", "literal_text": "And now,\n再到今天", "text_kind": "dialogue_caption"},
+               {"language": "en", "literal_text": "Sutra of\n轮回", "text_kind": "dialogue_caption"},
+               {"language": "en, zh", "literal_text": "Now that I've finally escaped fate's game\n当我终于冲破宿命的棋局",
+                "text_kind": "dialogue_caption"},
+               {"language": "zh", "literal_text": "通天", "text_kind": "other_text"}]}
+    out = withhold_target_text(obs, "en")
+    assert [(v["language"], v["literal_text"]) for v in out["visible_text"]] == [
+        ("zh", "再到今天"), ("unknown", "轮回"), ("zh", "当我终于冲破宿命的棋局"), ("zh", "通天")]
+    text = json.dumps(out, ensure_ascii=False)
+    for english in ("And now", "Sutra of", "escaped fate", "fate's game"):
+        assert english.lower() not in text.lower()
+    assert out["redacted_target_language_quotes"] >= 2
+    assert obs["visible_text"][0]["literal_text"] == "And now,\n再到今天"  # receipt untouched
+
+
+def test_no_model_request_carries_burned_in_english_across_batches(tmp_path, monkeypatch):
+    rows = [row(i, f"第{i}句。", f"Line {i}.", start=1 + 3*i, end=2 + 3*i) for i in range(2)]
+    vision = FixtureVision({"observations": [{"category": "participants", "frame_ids": ["frame-1"],
+            "description": "Caption block reads 'Now that I've finally escaped fate's game'.",
+            "interpretation": "", "uncertainty": ""}],
+        "visible_text": [{"frame_ids": ["frame-1"], "literal_text": "Now that I've finally escaped fate's game\n当我终于冲破宿命的棋局",
+                          "text_kind": "dialogue_caption", "language": "en+zh", "uncertainty": ""}]})
+    def propose(t, p):
+        if "supplementary_observations" in p:
+            return {"corrected_text": "Revised."}
+        return {"corrected_text": "Draft.", "evidence_request": {"kind": "visual", "reference_id": t["utterance_id"],
+                "question": "What is visible?", "focus": "scene", "reason": "Check scene."}}
+    model = Model(propose)
+    out, report = run(rows, model, cfg=config(batch_size=1),
+                      evidence_provider=visual_fixture(tmp_path, monkeypatch, rows, vision))
+    assert report["status"] == "completed" and len(model.calls) >= 5
+    for payload in model.calls:
+        assert "escaped fate" not in json.dumps(payload, ensure_ascii=False)
+    assert any(p.get("advisory_scene_observations") for p in model.calls)  # second batch sees the scene ledger
+    assert "escaped fate" in json.dumps(out[0]["translation_review_evidence"], ensure_ascii=False)

@@ -2471,7 +2471,7 @@ def review_translated_utterances(
                 observation = item["supplementary_observation"]
                 out[i]["translation_review_evidence"] = observation
                 evidence_receipts.append(observation)
-                for scene in observed_scenes(observation):
+                for scene in observed_scenes(withhold_target_text(observation, cfg.target_language)):
                     if scene not in scene_ledger:
                         scene_ledger.append(scene)
                 if observation.get("status") not in _TERMINAL_EVIDENCE:
