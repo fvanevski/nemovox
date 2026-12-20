@@ -186,3 +186,25 @@ def merge_frame_observations(doc, receipts, source):
     if facts:
         result["caption_frame_observations"]=facts
     return result
+
+
+def _language_base(value):
+    return str(value or "").casefold().replace("_", "-").split("-")[0]
+
+
+def withhold_target_text(observation, target_language):
+    """Model-facing projection: drop visible text in the translation target language.
+
+    Burned-in target-language subtitles are an editorial translation, not source
+    evidence; exposing them would let a reference translation steer generation.
+    The private receipt keeps every reading; only the model-facing copy is
+    filtered, and the number withheld is stated.
+    """
+    texts = observation.get("visible_text")
+    target = _language_base(target_language)
+    if not isinstance(texts, list) or not texts or not target:
+        return observation
+    kept = [v for v in texts if _language_base(v.get("language")) != target]
+    if len(kept) == len(texts):
+        return observation
+    return {**observation, "visible_text": kept, "withheld_target_language_text": len(texts) - len(kept)}

@@ -30,7 +30,7 @@ from nvidia_transcribe.source_interpretation import (
     source_view, source_projection, interpret_batch, condition_messages,
     restrict_advisory, preserve_group, validate_advisory_payload, RejectedInterpretationResponse,
 )
-from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch
+from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch, withhold_target_text
 from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
 from nvidia_transcribe import review_literal_context as literal_context
 from nvidia_transcribe import corrective_realization as corrective
@@ -669,8 +669,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             if "physical_display_budget" in payload:
                 kept={uid:b for uid,b in payload.pop("physical_display_budget").items() if uid in ids}
                 if kept: payload["physical_display_budget"]=kept
-            payload["supplementary_observations"]=[{k:v for k,v in r.items() if k not in ("model_receipt","provider")}
-                                                   for r in receipts]
+            payload["supplementary_observations"]=[withhold_target_text({k:v for k,v in r.items() if k not in ("model_receipt","provider")},
+                                                   cfg.target_language) for r in receipts]
             available={uid:_available_captions(by_id[uid],receipts) for uid in ids}
             choices={uid:sorted(captions) for uid,captions in available.items()}
             payload["admissible_caption_ids"]=choices
@@ -800,7 +800,7 @@ def _completed_unit(ids, entries, state):
 def _validate_progress_entries(entries, targets, state, provider, *, reference_ids,
                                advisories, semantic, groups, narrative=None, narrative_receipt=None,
                                practical=None, physical_budgets=None, qualify_pressure=False,
-                               physical_context_sha256=None):
+                               physical_context_sha256=None, target_language="en"):
     """Reject corrupted or mismatched stage records; never manufacture decisions."""
     if practical is not None:
         practical_context.validate_record(state,practical)
@@ -928,8 +928,8 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
                 # Authenticate the exact owner-scoped missing-observation
                 # projection. A rehashed altered payload cannot turn a skip
                 # into an observation or silently omit the limitation.
-                expected = [{k:v for k,v in entries[mid]["supplementary_observation"].items()
-                             if k not in ("model_receipt", "provider")}
+                expected = [withhold_target_text({k:v for k,v in entries[mid]["supplementary_observation"].items()
+                             if k not in ("model_receipt", "provider")}, target_language)
                             for mid in members if "supplementary_observation" in entries[mid]]
                 actual = [ob for ob in payload.get("supplementary_observations", [])
                           if ob.get("target_id") in members]
@@ -2019,6 +2019,7 @@ def review_translated_utterances(
                                                narrative=narrative, narrative_receipt=narrative_receipt,
                                                practical=practical,physical_budgets=budgets,qualify_pressure=qualify_pressure,
                                                physical_context_sha256=physical_context_sha256,
+                                               target_language=cfg.target_language,
                                                groups=[[all_ids[i] for i in group]
                                                        for group in _owned_groups(partitions,start,end)])
                     literal_context.validate_batch(state,evidence_receipts,list(source_entries.values()),targets,retained=retained_literals)
@@ -2185,8 +2186,8 @@ def review_translated_utterances(
                                      for term in supported_terms(item,source_entries[uid],source_entries)]}
                                      for uid,item in entries.items() if item.get("discourse_terms")
                                      and not item.get("budget_limited_review")],
-                                 "supplementary_observations": [item["supplementary_observation"] for item in entries.values()
-                                     if "supplementary_observation" in item],
+                                 "supplementary_observations": [withhold_target_text(item["supplementary_observation"], cfg.target_language)
+                                     for item in entries.values() if "supplementary_observation" in item],
                                  "caption_alternatives": _comparison_caption_alternatives(
                                      targets, entries, partitions, start),
                                  "caption_interpretations": [{"id":uid,"caption_ids":item["caption_evidence_ids"],

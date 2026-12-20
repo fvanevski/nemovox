@@ -598,6 +598,7 @@ class ReviewEvidenceProvider:
              "and report uncertainty; do not infer hidden motives or identities. Choose only materially relevant categories. "
              "Also inspect visible writing, especially source-language dialogue subtitles. "
              "Return exact literal characters in visible_text separately from scene descriptions; "
+             "Never quote or paraphrase subtitle text in descriptions or interpretations; report writing only in visible_text. "
              "do not translate, complete obscured words, merge different frames or infer spoken words. "
              "Use dialogue_caption only for apparent dialogue subtitles, other_text for logos, labels and signs. "
              "Group frames only when the literal is identical. Record language and uncertainty (empty if legible); "
