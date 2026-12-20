@@ -514,12 +514,59 @@ def _budget_limited_group(ids, entries, provider):
             "target_ids": list(ids), "exhausted_ids": exhausted}
 
 
+def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):
+    """Pack self-referencing caption reads only when they alone exceed the budget.
+
+    Returns None (unchanged v6 allocation) unless the deterministic trigger
+    fires. Connected groups stay atomic; earlier groups are admitted first; a
+    pack never exceeds the frame ceiling or spans review batches.
+    """
+    if not hasattr(provider,"collect_caption_pack") or not getattr(provider,"available",False):
+        return None
+    from nvidia_transcribe.review_evidence import caption_pack_chunks, caption_pack_context
+    slots=cfg.max_evidence_requests_per_batch
+    groups=[]
+    for group in _owned_groups(partitions,start,start+len(targets)):
+        ids=[targets[i-start]["utterance_id"] for i in group]
+        if all(entries[uid].get("supplement_done") for uid in ids):
+            continue
+        captions,other=[],0
+        for uid in ids:
+            decision=entries[uid]["evidence_request"]
+            prior=entries[uid].get("supplementary_observation")
+            if decision["kind"]=="none" or (isinstance(prior,dict) and prior.get("status") in _TERMINAL_EVIDENCE):
+                continue
+            if (decision["kind"]=="visual" and decision.get("focus")=="caption"
+                    and decision["reference_id"]==uid and uid in provider.rows):
+                captions.append(uid)
+            else:
+                other+=1
+        groups.append((ids,captions,other))
+    if sum(len(c) for _,c,_ in groups)<=slots:
+        return None
+    def cost(caps,others):
+        return others+len(caption_pack_chunks(caps,provider.max_frames))
+    admitted,caps,others=[],[],0
+    for ids,captions,other in groups:
+        if not captions and not other:
+            admitted.append(ids[0])
+        elif cost(caps+captions,others+other)<=slots:
+            admitted.append(ids[0]); caps+=captions; others+=other
+    packs=caption_pack_chunks(caps,provider.max_frames)
+    if any(len(p)>1 and caption_pack_context(provider.rows,p,provider.duration) is None for p in packs):
+        return None
+    return {"admitted_groups":set(admitted),"packs":[p for p in packs if len(p)>1]}
+
+
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
                             partitions, start, progress, state, telemetry, *, source_rows=None):
     """Persist all nominated acquisitions before refining existing atomic units."""
     count=0
     responses=[]
     pending=[]
+    packs=_caption_pack_plan(provider,cfg,targets,entries,partitions,start)
+    packed={uid:pack for pack in (packs or {}).get("packs",[]) for uid in pack}
+    collected={}
     for group in _owned_groups(partitions,start,start+len(targets)):
         subset=[targets[i-start] for i in group]
         by_id={t["utterance_id"]:t for t in subset}
@@ -531,7 +578,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             and not (isinstance(entries[uid].get("supplementary_observation"),dict)
                      and entries[uid]["supplementary_observation"].get("status") in _TERMINAL_EVIDENCE)
             for uid in ids)
-        group_budget_exhausted=needed>max(0,cfg.max_evidence_requests_per_batch-count)
+        group_budget_exhausted=(ids[0] not in packs["admitted_groups"] if packs is not None
+                                else needed>max(0,cfg.max_evidence_requests_per_batch-count))
         receipts=[]
         waiting=False
         for uid in ids:
@@ -544,9 +592,17 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             if isinstance(prior,dict) and prior.get("status") in _TERMINAL_EVIDENCE:
                 observation=prior
                 telemetry["checkpoint_acquisition_reuses"]+=int(observation["status"]=="observed")
-            elif group_budget_exhausted or count>=cfg.max_evidence_requests_per_batch:
+            elif group_budget_exhausted or (count>=cfg.max_evidence_requests_per_batch and uid not in collected):
                 observation={"target_id":uid,"request":request,"provider":provider.identity,
                              "status":"batch_budget_exhausted"}
+            elif uid in packed:
+                if uid not in collected:
+                    pack=packed[uid]
+                    count+=1
+                    results=provider.collect_caption_pack(pack,[_evidence_request(entries[x]) for x in pack])
+                    telemetry["provider_requests"]+=1
+                    collected.update(zip(pack,results))
+                observation=collected[uid]
             else:
                 count+=1
                 observation=provider.collect(uid,request)
