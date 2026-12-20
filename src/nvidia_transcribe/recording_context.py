@@ -233,9 +233,11 @@ def relevant_terms(ledger, targets, limit=32, max_bytes=16000):
                tuple(info[k].strip().casefold() for k in
                      ("kind","sense","referent","source_alternative")) if info else None)
         prior = grouped.get(key)
-        ids = [*(prior["accepted_target_ids"] if prior else []), term["accepted_target_id"]]
+        ids = [*(prior["accepted_target_ids"] if prior else []),
+               *([term["accepted_target_id"]] if term["accepted_target_id"] is not None else [])]
         record={**term,"accepted_target_ids":list(dict.fromkeys(ids))[-8:]}
-        if info:
+        # A prior-episode series rendering has no occurrence in this recording.
+        if info and term["accepted_target_id"] is not None:
             context={"accepted_target_id":term["accepted_target_id"],"reference_ids":term["reference_ids"],
                      "interpretation":info,"caption_evidence_ids":term["caption_evidence_ids"]}
             contexts=[*(prior.get("supporting_contexts",[]) if prior else [])]

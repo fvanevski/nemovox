@@ -1,0 +1,229 @@
+"""Application-managed series glossaries.
+
+Two sources, both selected automatically from the media path:
+
+* Operator glossaries in ``configs/glossaries`` that declare ``series`` and
+  ``source_language``. They keep their existing operator authority.
+* A series ledger the application accumulates from completed reviews: terms
+  the review itself admitted (cross-referenced, ``supported``) and actually
+  delivered. Entries are advisory interpretations from earlier episodes,
+  never source evidence or operator authority. They only reach the review
+  stage as advisory discourse terms, and an episode never receives its own
+  prior contribution.
+
+Each job freezes the advisory projection it used, so resume and replay bind
+the exact terms, and harvesting a rerun replaces that episode's contribution.
+"""
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import unicodedata
+from collections import Counter
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from nvidia_transcribe.recording_context import digest
+
+SCHEMA = "nemovox-series-glossary/v1"
+SNAPSHOT_SCHEMA = "nemovox-series-glossary-snapshot/v1"
+STATUS = "advisory_prior_series_rendering"
+SNAPSHOT_NAME = "series-glossary.snapshot.json"
+HARVEST_NAME = "series-glossary.harvest.json"
+KINDS = ("entity", "title", "term")
+MAX_TERMS = 64
+MIN_OCCURRENCES = 2
+
+PROJECT = Path(__file__).resolve().parents[2]
+_EPISODE = re.compile(r"^(?P<series>.+?)\s+-\s+S\d{1,3}E\d{1,4}\b", re.I)
+_SEASON_DIR = re.compile(r"^(season|series)\s*\d+$|^specials?$", re.I)
+
+
+def store_root() -> Path:
+    configured = os.environ.get("NEMOVOX_SERIES_GLOSSARY_DIR")
+    return Path(configured) if configured else PROJECT / "outputs" / "series-glossaries"
+
+
+def operator_root() -> Path:
+    return PROJECT / "configs" / "glossaries"
+
+
+def _key(title: str) -> str:
+    text = unicodedata.normalize("NFKC", title).casefold()
+    text = re.sub(r"\(\d{4}\)", " ", text)
+    return re.sub(r"[^\w]+", "-", text).strip("-")
+
+
+def identify(media_path: str | Path | None, source_language: str | None) -> dict[str, Any] | None:
+    """Series identity from Plex-style naming; ``None`` when not recognisable."""
+    if not media_path or not source_language or source_language == "auto":
+        return None
+    path = Path(str(media_path))
+    match = _EPISODE.match(path.stem)
+    if match:
+        title, method = match.group("series").strip(), "episode_filename"
+    elif _SEASON_DIR.match(path.parent.name) and path.parent.parent.name:
+        title, method = path.parent.parent.name.strip(), "season_folder"
+    else:
+        return None
+    key = _key(title)
+    if not key:
+        return None
+    return {"series": title, "key": key, "source_language": source_language, "method": method}
+
+
+def select_operator_glossary(identity: dict[str, Any] | None, root: Path | None = None) -> Path | None:
+    """An operator glossary whose declared series/language matches, if exactly one does."""
+    if identity is None:
+        return None
+    import yaml
+    found = []
+    for path in sorted((root or operator_root()).glob("*")):
+        if path.suffix.lower() not in (".yaml", ".yml", ".json") or not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+            data = yaml.safe_load(text) if path.suffix.lower() != ".json" else json.loads(text)
+        except (OSError, ValueError, yaml.YAMLError):
+            continue
+        if (isinstance(data, dict) and isinstance(data.get("series"), str)
+                and _key(data["series"]) == identity["key"]
+                and data.get("source_language") == identity["source_language"]):
+            found.append(path)
+    return found[0] if len(found) == 1 else None
+
+
+def _path(identity: dict[str, Any], root: Path | None = None) -> Path:
+    return (root or store_root()) / f"{identity['key']}.{identity['source_language']}.json"
+
+
+@contextmanager
+def _locked(path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_suffix(".lock"), "a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _load(path: Path, identity: dict[str, Any]) -> dict[str, Any]:
+    if not path.exists():
+        return {"schema": SCHEMA, "series": identity["series"], "key": identity["key"],
+                "source_language": identity["source_language"], "episodes": {}}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if (data.get("schema") != SCHEMA or data.get("key") != identity["key"]
+            or data.get("source_language") != identity["source_language"]
+            or not isinstance(data.get("episodes"), dict)):
+        raise ValueError("Incompatible series glossary store")
+    return data
+
+
+def harvestable(contract: dict[str, Any]) -> list[dict[str, Any]]:
+    """Admitted, supported, delivered review terms of one completed episode."""
+    review = contract.get("translation_review") or {}
+    if review.get("status") not in ("completed", "completed_with_deferred_evidence"):
+        return []
+    rows = {row.get("id"): row for row in contract.get("utterances", [])}
+    counts: Counter = Counter()
+    meta: dict[tuple[str, str], dict[str, str]] = {}
+    for term in review.get("discourse_terms") or []:
+        info = term.get("interpretation") or {}
+        source, english = term.get("source", ""), term.get("english", "")
+        row = rows.get(term.get("accepted_target_id"))
+        if (term.get("status") != "advisory_translation_interpretation" or info.get("kind") not in KINDS
+                or info.get("confidence") != "supported" or len(source.strip()) < 2 or not english.strip()
+                or row is None or source not in (row.get("source_text") or "")
+                or not re.search(r"(?<!\w)" + re.escape(english.casefold()) + r"(?!\w)",
+                                 (row.get("translated_text") or "").casefold())):
+            continue
+        counts[(source, english)] += 1
+        meta[(source, english)] = {"kind": info["kind"], "sense": info.get("sense", "")}
+    return [{"source": s, "english": e, "occurrences": n, **meta[(s, e)]}
+            for (s, e), n in sorted(counts.items())]
+
+
+def harvest(identity: dict[str, Any], episode: dict[str, str], contract: dict[str, Any],
+            root: Path | None = None) -> dict[str, Any]:
+    """Replace this episode's contribution with its delivered admitted terms."""
+    path = _path(identity, root)
+    terms = harvestable(contract)
+    with _locked(path):
+        data = _load(path, identity)
+        previous = data["episodes"].get(episode["id"])
+        data["episodes"][episode["id"]] = {"name": episode["name"], "terms": terms,
+                                           "order": previous["order"] if previous else len(data["episodes"])}
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, path)
+    return {"schema": SCHEMA, "series_key": identity["key"], "episode": episode["id"],
+            "terms": len(terms), "store": str(path)}
+
+
+def select(identity: dict[str, Any], episode_id: str, root: Path | None = None) -> list[dict[str, Any]]:
+    """Established renderings from other episodes as advisory ledger records."""
+    path = _path(identity, root)
+    if not path.exists():
+        return []
+    with _locked(path):
+        data = _load(path, identity)
+    tally: dict[str, dict[str, dict[str, Any]]] = {}
+    for eid, item in data["episodes"].items():
+        if eid == episode_id:
+            continue
+        for term in item["terms"]:
+            slot = tally.setdefault(term["source"], {}).setdefault(term["english"], {
+                "episodes": 0, "occurrences": 0, "first": item["order"], "kind": term["kind"], "sense": term["sense"]})
+            slot["episodes"] += 1
+            slot["occurrences"] += term["occurrences"]
+            slot["first"] = min(slot["first"], item["order"])
+    records = []
+    for source, renderings in tally.items():
+        ranked = sorted(renderings.items(), key=lambda kv: (-kv[1]["episodes"], -kv[1]["occurrences"], kv[1]["first"], kv[0]))
+        english, best = ranked[0]
+        if best["occurrences"] < MIN_OCCURRENCES:
+            continue
+        records.append({
+            "source": source, "english": english, "reference_ids": [], "accepted_target_id": None,
+            "accepted_target_ids": [], "caption_evidence_ids": [], "status": STATUS,
+            "evidence_status": "advisory_prior_episode_interpretation_not_source_evidence",
+            "interpretation": {"kind": best["kind"], "sense": best["sense"], "referent": "",
+                               "basis": f"Delivered in {best['episodes']} earlier episode(s) of this series",
+                               "confidence": "supported", "source_alternative": "", "mentions": []},
+            "series_support": {"episodes": best["episodes"], "occurrences": best["occurrences"],
+                               "alternatives": [{"english": e, "episodes": v["episodes"]} for e, v in ranked[1:4]]}})
+    records.sort(key=lambda r: (-r["series_support"]["episodes"], -r["series_support"]["occurrences"], r["source"]))
+    return records[:MAX_TERMS]
+
+
+def freeze(out_dir: Path, identity: dict[str, Any] | None, episode: dict[str, str] | None,
+           *, enabled: bool, root: Path | None = None) -> dict[str, Any] | None:
+    """Freeze, or reuse on resume, the advisory projection one job consumes."""
+    path = Path(out_dir) / SNAPSHOT_NAME
+    if path.exists():
+        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        if (snapshot.get("schema") != SNAPSHOT_SCHEMA or snapshot.get("sha256") != digest(snapshot["terms"])
+                or snapshot.get("identity") != identity or snapshot.get("episode") != episode
+                or snapshot.get("enabled") != enabled):
+            raise ValueError("Series glossary snapshot does not match this job; use a fresh output directory")
+        return snapshot
+    if identity is None or episode is None:
+        return None
+    terms = select(identity, episode["id"], root) if enabled else []
+    snapshot = {"schema": SNAPSHOT_SCHEMA, "identity": identity, "episode": episode,
+                "enabled": enabled, "terms": terms, "sha256": digest(terms)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), encoding="utf-8")
+    return snapshot
+
+
+def episode_of(source: dict[str, Any] | None) -> dict[str, str] | None:
+    source = source or {}
+    sha, path = source.get("content_sha256"), source.get("path")
+    if not isinstance(sha, str) or not sha or not path:
+        return None
+    return {"id": sha, "name": Path(str(path)).name}

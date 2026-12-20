@@ -62,6 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Complete recording English or bilingual dialogue; detailed target source in both modes.")
     gs.add_argument("--review-context-bytes", type=int, default=160000,
                     help="Conservative UTF-8 recording-context admission budget, not a token count.")
+    gs.add_argument("--series-glossary", choices=["auto","off"], default="auto",
+                    help="Automatically select a matching series glossary and accumulate delivered review "
+                         "terminology across episodes (default auto); off is a diagnostic override.")
     gs.add_argument("--adaptive-semantics", choices=["auto","off"], default="auto",
                     help="Application-managed semantic opportunities or ordinary baseline; explicit advanced policies take precedence.")
     gs.add_argument("--review-evidence", choices=["auto", "off"], default="auto",
@@ -285,6 +288,7 @@ def _run(args) -> int:
             validation_overlay_path=args.validation_overlay,
             source_quality=args.source_quality, review_evidence=args.review_evidence,
             adaptive_semantics=args.adaptive_semantics,
+            series_glossary=args.series_glossary,
             visual_max_frames=args.visual_max_frames, visual_thinking_budget=args.visual_thinking_budget,
         )
         try:

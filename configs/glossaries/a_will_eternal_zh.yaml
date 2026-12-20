@@ -1,5 +1,8 @@
-# Optional character and terminology context for this Mandarin series, not a default.
+# Operator character and terminology context for this Mandarin series. Selected automatically
+# for media whose Plex-style name or season folder identifies the declared series and language.
 title: A Will Eternal (Mandarin example)
+series: A Will Eternal
+source_language: zh
 characters:
   - Bai Xiaochun (白小纯; ASR variants: 白小春, 白晓晨, 白粟城, 拍下纯, 白乔纯)
   - Bai Hao (白浩; ASR variants: 百好, 白好)

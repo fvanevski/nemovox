@@ -422,7 +422,7 @@ All three subcommands have required --output-dir and optional --model-resources.
 | Primary | --translator | specialist/none (CLI bypass, review off) |
 | Style | --style | natural/literal/expressive |
 | Review | --translation-review | balanced for specialist, off otherwise; conservative/expressive/off |
-| Hints | --glossary | none; YAML/JSON path or comma-separated terms |
+| Hints | --glossary, --series-glossary | automatic series selection (matching declared operator glossary plus accumulated advisory series terms); explicit YAML/JSON path or comma-separated terms; `--series-glossary off` diagnostic override |
 | Semantic | --semantic-config | unset; versioned JSON |
 | Adaptive | --adaptive-semantics | auto/off (#93 deployed application-managed opportunities vs ordinary baseline) |
 | Context | --review-context, --review-context-bytes | bilingual / 160000, english alternative |
