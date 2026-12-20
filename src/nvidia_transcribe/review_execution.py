@@ -25,15 +25,6 @@ SCHEMA = "native-review-progress/v6"
 
 # Shared criterion assessments are the only native selection authority.
 # Natural-language explanations are diagnostic, not a second verdict.
-CONTRAST_GUIDANCE = (
-    "Judge each alternative against the source and against the other alternative. Where they differ, "
-    "an alternative that adds a participant, addressee, agent or claim the source does not support, "
-    "drops a stated relation, condition, contrast or question, or replaces an established in-world "
-    "term (rank, realm, technique, power, title or name) with a generic, weaker or different word is "
-    "deficient on that point and the contrast is consequential, even if it reads acceptably alone. "
-    "Mark both supported on a point only when their difference is wording a viewer would understand "
-    "the same way. "
-)
 SELECTION_POLICY = "adequate-proposal/v1"
 _STATUS_RANK = {"supported": 2, "uncertain": 1, "deficient": 0}
 
@@ -68,7 +59,6 @@ FINDINGS_BINDING = (
     "The application selects proposal for a consequential supported improvement and no consequential "
     "worsening or newly unresolved consequential criterion. Explicitly minor differences are diagnostic "
     "and do not veto a useful repair. "
-    + CONTRAST_GUIDANCE +
     "Do not return a choice, preference, score, or a third rendering. "
     "Provide a concise reason describing the decisive contrast; the reason is not selection authority. "
 )

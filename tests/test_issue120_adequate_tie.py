@@ -1,4 +1,4 @@
-"""#120 B2/B3: comparative contrast guidance and receipt-bound adequate-proposal preference."""
+"""#120 B3: receipt-bound adequate-proposal preference over primary MT on a full-adequacy tie."""
 import json
 
 import pytest
@@ -59,13 +59,6 @@ def test_ordinary_reducer_shares_the_rule():
     assert (tied["choice"], tied["selection_authority"]) == ("proposal", "adequate_proposal")
     worse = {**item, "findings": [finding("supported", "deficient", "minor", "readability", "flow")]}
     assert reduce_assessment(worse, None, prefer_adequate_proposal=True)["choice"] == "original"
-
-
-def test_contrast_guidance_reaches_both_comparison_prompts():
-    assert execution.CONTRAST_GUIDANCE in ADMISSION_GUIDANCE
-    assert execution.CONTRAST_GUIDANCE in execution.CURRENT_FINDINGS_BINDING
-    for term in ("addressee", "in-world", "rank", "technique", "wording a viewer would understand"):
-        assert term in execution.CONTRAST_GUIDANCE
 
 
 def test_preference_is_bound_to_the_request_receipt():

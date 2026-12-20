@@ -55,8 +55,7 @@ ADMISSION_GUIDANCE = (
     "Use exact source and evidence, not prior verdicts. Return only supplied decision keys, "
     "owned_meaning, findings and concise diagnostic reason. "
 )
-from nvidia_transcribe.review_execution import CONTRAST_GUIDANCE as _CONTRAST  # noqa: E402
-ADMISSION_GUIDANCE += _CONTRAST
+
 PAIR_GUIDANCE = (
     " This is an alternate assessment of the actual incumbent and challenger. The assessment_pair "
     "is the sole role mapping; machine_translation is immutable reference English, not the original "
