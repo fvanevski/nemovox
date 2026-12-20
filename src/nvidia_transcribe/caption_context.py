@@ -191,7 +191,9 @@ def merge_frame_observations(doc, receipts, source):
 
 
 _LATIN_TARGETS = frozenset({"en", "fr", "de", "es", "it", "pt", "nl"})
-_REDACTED = "[target-language text withheld]"
+_REDACTED = "[…]"
+_LANGUAGE_NAMES = {"en": "english", "fr": "french", "de": "german", "es": "spanish",
+                   "it": "italian", "pt": "portuguese", "nl": "dutch"}
 
 
 def _language_bases(value):
@@ -248,13 +250,23 @@ def _fragments(lines):
     return sorted(out, key=len, reverse=True)
 
 
-def _redact(value, fragments):
-    if not isinstance(value, str) or not fragments:
+def _redact(value, fragments, target):
+    """Remove quotes of withheld text and sentences that describe target-language writing."""
+    if not isinstance(value, str) or not value:
         return value, 0
     flat, count = " ".join(value.split()), 0
     for frag in fragments:
         flat, n = re.subn(re.escape(frag), _REDACTED, flat, flags=re.IGNORECASE)
         count += n
+    name = _LANGUAGE_NAMES.get(target)
+    if name:
+        marker = re.compile(r"\b(" + name + r"|latin[- ](?:script|letters|alphabet|characters)"
+                            r"|bilingual|dual[- ]language|parallel translation)\b", re.IGNORECASE)
+        sentences = re.split(r"(?<=[.!?;])\s+", flat)
+        kept = [x for x in sentences if not marker.search(x)]
+        if len(kept) != len(sentences):
+            count += len(sentences) - len(kept)
+            flat = " ".join(kept)
     return (flat if count else value), count
 
 
@@ -265,15 +277,17 @@ def withhold_target_text(observation, target_language):
     evidence; exposing them would let a reference translation steer generation.
     Pure target-language readings are dropped; mixed readings (for example one
     bilingual subtitle block labelled 'en+zh') keep only the non-target lines; and
-    verbatim quotes of withheld text in free-text descriptions are redacted. The
-    private receipt keeps every reading; only the model-facing copy changes, and
-    the number of withheld readings and redactions is stated. A paraphrase in a
-    description is not detectable and is not claimed to be withheld.
+    in free-text descriptions, quotes of withheld text and sentences describing
+    target-language writing are removed. The model-facing copy carries no count
+    or marker of what was withheld; the private receipt keeps every reading. A
+    paraphrase that names no language is not detectable and is not claimed.
     """
     target = next(iter(_language_bases(target_language)), "")
     texts = observation.get("visible_text")
-    if not target or not isinstance(texts, list):
+    if not target:
         return observation
+    if not isinstance(texts, list):
+        texts = []
     kept, withheld, dropped = [], [], 0
     for item in texts:
         bases = _language_bases(item.get("language"))
@@ -288,25 +302,26 @@ def withhold_target_text(observation, target_language):
             dropped += 1
         else:
             kept.append({**item, "literal_text": text,
-                         "language": ",".join(sorted(bases - {target})) or "unknown",
-                         "target_language_lines_withheld": len(lines)})
-    if not withheld:
-        return observation
+                         "language": ",".join(sorted(bases - {target})) or "unknown"})
     fragments = _fragments(withheld)
-    redactions = 0
+    for i, item in enumerate(kept):
+        note, n = _redact(item.get("uncertainty"), fragments, target)
+        if n:
+            kept[i] = {**item, "uncertainty": note}
+            withheld = withheld or [""]
     observations = []
     for obs in observation.get("observations", []) or []:
         new = dict(obs)
         for key in ("description", "interpretation", "uncertainty"):
-            new[key], n = _redact(obs.get(key), fragments)
-            redactions += n
+            new[key], _ = _redact(obs.get(key), fragments, target)
             if key not in obs:
                 new.pop(key, None)
         observations.append(new)
-    out = {**observation, "visible_text": kept,
-           "withheld_target_language_text": dropped + sum(v.get("target_language_lines_withheld", 0) > 0 for v in kept)}
+    # No counts or markers: the model-facing copy does not reveal that
+    # target-language text existed. The private receipt keeps every reading.
+    if not withheld and observations == list(observation.get("observations", []) or []):
+        return observation
+    out = {**observation, "visible_text": kept} if "visible_text" in observation else dict(observation)
     if "observations" in observation:
         out["observations"] = observations
-    if redactions:
-        out["redacted_target_language_quotes"] = redactions
     return out
