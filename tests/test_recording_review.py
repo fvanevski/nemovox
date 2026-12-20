@@ -1759,44 +1759,6 @@ def test_distant_caption_target_alternative_reaches_complete_review_and_replay(t
     assert again == out and resumed["api_calls"] == 0 and not forbidden.calls
 
 
-def test_exact_cached_caption_does_not_spend_another_acquisition_slot(tmp_path, monkeypatch):
-    from nvidia_transcribe.caption_context import CAPTION_QUESTION
-
-    rows = [row(0, "杯子。", "Cup.", start=1, end=2),
-            row(1, "那个。", "That.", start=3, end=4),
-            row(2, "门。", "Door.", start=6, end=7)]
-    first, second, third = [r["id"] for r in rows]
-    vision = FixtureVision(caption_only_body())
-    provider = visual_fixture(tmp_path, monkeypatch, rows, vision)
-
-    def propose(t, payload):
-        uid = t["utterance_id"]
-        if "supplementary_observations" in payload:
-            return {"corrected_text": "The cup." if uid == first else "That one."}
-        return {"corrected_text": "A different phrase.", "evidence_request": {
-            "kind": "visual", "reference_id": first if uid != third else third,
-            "question": CAPTION_QUESTION, "focus": "caption", "reason": "Relevant writing available."}}
-
-    cp = tmp_path / "reuse-progress.json"
-    out, report = run(rows, Model(propose), cfg=config(max_evidence_requests_per_batch=1),
-                      evidence_provider=provider, checkpoint_path=cp)
-    assert report["status"] == "completed"
-    assert len(vision.calls) == 1
-    receipts = {r["id"]: r["translation_review_evidence"] for r in out}
-    assert receipts[first]["status"] == receipts[second]["status"] == "observed"
-    assert receipts[first]["observation_sha256"] == receipts[second]["observation_sha256"]
-    assert receipts[second]["target_id"] == second
-    assert receipts[third]["status"] == "batch_budget_exhausted"
-    assert report["review_execution"]["visual_attempts"] == 1
-    assert report["review_execution"]["in_memory_reuses"] == 1
-    forbidden = FixtureVision(error=AssertionError("unexpected reacquisition"))
-    again, resumed = run(rows, Model(lambda *_: pytest.fail("unexpected review call")),
-                         cfg=config(max_evidence_requests_per_batch=1),
-                         evidence_provider=visual_fixture(tmp_path, monkeypatch, rows, forbidden),
-                         checkpoint_path=cp)
-    assert again == out and resumed["api_calls"] == 0
-
-
 def test_caption_routing_intervals_and_sparse_candidates_are_not_equivalent():
     from nvidia_transcribe.caption_context import routing_context
     source={"content_sha256":"a"*64,"duration_s":30}

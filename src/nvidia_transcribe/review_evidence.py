@@ -272,25 +272,6 @@ class ReviewEvidenceProvider:
             binding["caption_target"] = caption_target
         return digest(binding)
 
-    def can_reuse(self, target_id, request):
-        """Check a positively retained exact request without spending a slot.
-
-        A hit is scoped by provider, reference interval and any target-specific
-        geometry. Failed, unavailable and unknown attempts are never cached.
-        """
-        if not self.available or target_id not in self.rows:
-            return False
-        reference = self.rows.get(request.get("reference_id"))
-        if reference is None:
-            return False
-        s, e = reference.get("source_start"), reference.get("source_end")
-        if not (type(s) in (int, float) and type(e) in (int, float)
-                and 0 <= s < e <= self.duration):
-            return False
-        target = self._caption_target(target_id, request, s, e)
-        key = self._acquisition_key(request, s, e, target)
-        return self.cache.get(key, {}).get("status") == "observed"
-
     def collect(self, target_id, request):
         base = {"target_id": target_id, "request": request, "provider": self.identity}
         if (target_id not in self.rows or not isinstance(request, dict)
