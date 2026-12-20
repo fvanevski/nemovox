@@ -26,9 +26,10 @@ from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest, retryable_review_transport
 from nvidia_transcribe.caption_context import CAPTION_FOCUS, caption_question_mismatch, static_context, routing_context
 from nvidia_transcribe.presentation import admit_observations
+from nvidia_transcribe.review_literal_context import MAX_INTERVAL_GAP_S
 
 
-_POLICY = "adaptive-media-observations/v5"
+_POLICY = "adaptive-media-observations/v6"
 _SCENE_CATEGORIES = ("participants", "actions", "interactions", "temporal_progression",
                      "speech_activity", "affect", "environment", "other")
 _VISUAL_FOCI = ("scene", "speech_activity", "interaction", "text", CAPTION_FOCUS)
@@ -122,6 +123,130 @@ def visual_seeks(start, end, duration, max_frames, focus):
     return sorted(set(round(x,6) for x in seeks))
 
 
+def caption_target_context(rows, target_id, request, s, e, duration):
+    """A distant literal reference cannot by itself establish owned writing."""
+    if request.get("focus") != CAPTION_FOCUS or target_id == request["reference_id"]:
+        return None
+    target = rows[target_id]
+    a, b = target.get("source_start"), target.get("source_end")
+    if not (type(a) in (int, float) and type(b) in (int, float)
+            and 0 <= a < b <= duration and a < duration-.01
+            and s < duration-.01 and max(a-e, s-b) > MAX_INTERVAL_GAP_S):
+        return None
+    return {"occurrence_id": target_id, "interval": [a, b]}
+
+
+def caption_target_seeks(s, e, duration, max_frames, target):
+    """Keep chronological order and the unchanged total frame ceiling."""
+    reference_count = max_frames // 2
+    target_count = max_frames - reference_count
+    a, b = target["interval"]
+    return sorted({round(t, 3) for t in
+                   visual_seeks(s, e, duration, reference_count, CAPTION_FOCUS) +
+                   visual_seeks(a, b, duration, target_count, CAPTION_FOCUS)})
+
+
+def caption_pack_size(max_frames):
+    """At least two requested seeks per occurrence inside one frame ceiling."""
+    return max(1, max_frames // 2)
+
+
+def caption_pack_chunks(ids, max_frames):
+    """Chronological near-equal packs; no single-line pack when avoidable."""
+    ids = list(ids)
+    if not ids:
+        return []
+    k = math.ceil(len(ids) / caption_pack_size(max_frames))
+    base, extra = divmod(len(ids), k)
+    out, i = [], 0
+    for n in range(k):
+        size = base + (n < extra)
+        out.append(ids[i:i+size])
+        i += size
+    return out
+
+
+def caption_pack_context(rows, ids, duration):
+    """Immutable occurrence intervals for each packed self-referencing read."""
+    if len(ids) < 2 or len(set(ids)) != len(ids):
+        return None
+    intervals = []
+    for uid in ids:
+        row = rows.get(uid) or {}
+        a, b = row.get("source_start"), row.get("source_end")
+        if not (type(a) in (int, float) and type(b) in (int, float)
+                and 0 <= a < b <= duration and a < duration-.01):
+            return None
+        intervals.append([a, b])
+    if any(intervals[i][0] < intervals[i-1][0] for i in range(1, len(intervals))):
+        return None
+    return {"occurrence_ids": list(ids), "intervals": intervals}
+
+
+def caption_pack_seeks(duration, max_frames, pack):
+    """Per-occurrence caption seeks; the frame ceiling is shared, never raised."""
+    k = len(pack["occurrence_ids"])
+    base, extra = divmod(max_frames, k)
+    return [[round(t, 3) for t in visual_seeks(a, b, duration, base + (i < extra), CAPTION_FOCUS)]
+            for i, (a, b) in enumerate(pack["intervals"])]
+
+
+def validate_caption_pack(receipt, rows):
+    """Recompute a packed line's geometry from immutable occurrence intervals."""
+    pack = receipt.get("caption_pack")
+    if pack is None:
+        return
+    provider = receipt.get("provider") or {}
+    request = receipt.get("request") or {}
+    target_id = receipt.get("target_id")
+    duration, maximum = provider.get("duration_s"), provider.get("max_frames")
+    if (not isinstance(pack, dict) or set(pack) != {"occurrence_ids", "intervals", "position", "physical_receipt_sha256", "unattributed_count"}
+            or "caption_target" in receipt or request.get("focus") != CAPTION_FOCUS
+            or request.get("reference_id") != target_id
+            or not (type(duration) in (int, float) and type(maximum) is int and 3 <= maximum <= 8)):
+        raise ValueError("Invalid retained caption pack")
+    expected = caption_pack_context(rows, pack["occurrence_ids"], duration)
+    if (expected is None or {k: pack[k] for k in expected} != expected
+            or len(pack["occurrence_ids"]) > caption_pack_size(maximum)
+            or type(pack["position"]) is not int
+            or not 0 <= pack["position"] < len(pack["occurrence_ids"])
+            or pack["occurrence_ids"][pack["position"]] != target_id
+            or not isinstance(pack["physical_receipt_sha256"], str)
+            or type(pack["unattributed_count"]) is not int or pack["unattributed_count"] < 0):
+        raise ValueError("Incompatible retained caption pack")
+    if [f["requested_seek_s"] for f in receipt.get("frames", [])] != caption_pack_seeks(duration, maximum, expected)[pack["position"]]:
+        raise ValueError("Incompatible retained caption pack frame geometry")
+
+
+def validate_caption_target(receipt, rows):
+    """Authenticate new caption geometry from immutable occurrence intervals."""
+    provider = receipt.get("provider") or {}
+    if receipt.get("kind") != "visual" or receipt.get("status") != "observed":
+        return
+    if provider.get("policy") != "adaptive-media-observations/v6":
+        if "caption_target" in receipt:
+            raise ValueError("Unexpected caption target on earlier provider")
+        return
+    request = receipt["request"]
+    ref = rows.get(request.get("reference_id"))
+    target_id = receipt.get("target_id")
+    if ref is None or target_id not in rows:
+        raise ValueError("Invalid retained caption target")
+    s, e = ref.get("source_start"), ref.get("source_end")
+    duration, maximum = provider.get("duration_s"), provider.get("max_frames")
+    if not (type(duration) in (int, float) and math.isfinite(duration)
+            and type(maximum) is int and 3 <= maximum <= 8
+            and type(s) in (int, float) and type(e) in (int, float)
+            and 0 <= s < e <= duration):
+        raise ValueError("Invalid retained caption target interval")
+    expected = caption_target_context(rows, target_id, request, s, e, duration)
+    if receipt.get("caption_target") != expected:
+        raise ValueError("Incompatible retained caption target")
+    if expected is not None and ([f["requested_seek_s"] for f in receipt["frames"]]
+            != caption_target_seeks(s, e, duration, maximum, expected)):
+        raise ValueError("Incompatible retained caption target frame geometry")
+
+
 class ReviewEvidenceProvider:
     def __init__(self, *, media_path, contract, lifecycle, review_resource,
                  visual_resource, acoustic_resource, review_client,
@@ -204,6 +329,21 @@ class ReviewEvidenceProvider:
             raise ResourceLifecycleError("review_resource_switch_unavailable", "managed review client required")
         close()
 
+    def _caption_target(self, target_id, request, s, e):
+        """Inspect the owned line as well as a distant nominated caption.
+
+        A reference outside the existing literal-context time horizon may
+        illuminate a recurring term but cannot establish the target's own
+        writing. Reserve part of the same frame allowance for the target.
+        """
+        return caption_target_context(self.rows, target_id, request, s, e, self.duration)
+
+    def _acquisition_key(self, request, s, e, caption_target):
+        binding = {"request": request, "provider": self.identity, "interval": [s, e]}
+        if caption_target is not None:
+            binding["caption_target"] = caption_target
+        return digest(binding)
+
     def collect(self, target_id, request):
         base = {"target_id": target_id, "request": request, "provider": self.identity}
         if (target_id not in self.rows or not isinstance(request, dict)
@@ -225,7 +365,8 @@ class ReviewEvidenceProvider:
         if (not isinstance(s, (int, float)) or not isinstance(e, (int, float))
                 or not 0 <= s < e <= self.duration):
             return {**base, "status": "reference_untimed"}
-        key = digest({"request": request, "provider": self.identity, "interval": [s, e]})
+        caption_target = self._caption_target(target_id, request, s, e)
+        key = self._acquisition_key(request, s, e, caption_target)
         if key in self.cache:
             self.telemetry["in_memory_reuses"] += 1
             self.telemetry["caption_cache_reuses"]+=int(request.get("focus")==CAPTION_FOCUS)
@@ -236,7 +377,9 @@ class ReviewEvidenceProvider:
         started=time.perf_counter()
         try:
             if request["kind"] == "visual":
-                result = self._visual(s, e, request["question"], request["reference_id"], request.get("focus","scene"))
+                result = self._visual(s, e, request["question"], request["reference_id"],
+                                      request.get("focus","scene"),
+                                      **({"caption_target": caption_target} if caption_target is not None else {}))
             else:
                 result = self._acoustic(s, e)
         except ResourceLifecycleError:
@@ -260,6 +403,81 @@ class ReviewEvidenceProvider:
                 raise ValueError("Adaptive evidence media changed during acquisition")
             self.cache[key] = result
         return {**base, **result}
+
+    def collect_caption_pack(self, target_ids, requests):
+        """One physical caption read for several self-referencing occurrences.
+
+        Each line receives only readings bound entirely to its own requested
+        seeks; a reading spanning occurrences is withheld from every line.
+        """
+        ids = list(target_ids)
+        pack = caption_pack_context(self.rows, ids, self.duration) if self.available else None
+        if (pack is None or len(ids) > caption_pack_size(self.max_frames) or len(requests) != len(ids)
+                or any(r != {"kind": "visual", "reference_id": uid, "question": r.get("question"), "focus": CAPTION_FOCUS}
+                       or not isinstance(r.get("question"), str) or not 1 <= len(r["question"].strip()) <= 500
+                       or caption_question_mismatch("visual", CAPTION_FOCUS, r["question"])
+                       for uid, r in zip(ids, requests))):
+            raise ValueError("Invalid caption pack")
+        bases = [{"target_id": uid, "request": r, "provider": self.identity} for uid, r in zip(ids, requests)]
+        self.telemetry["visual_attempts"] += 1
+        self.telemetry["caption_attempts"] += 1
+        self.telemetry["caption_pack_requests"] = self.telemetry.get("caption_pack_requests", 0) + 1
+        self.telemetry["caption_pack_lines"] = self.telemetry.get("caption_pack_lines", 0) + len(ids)
+        started = time.perf_counter()
+        s, e = pack["intervals"][0]
+        try:
+            result = self._visual(s, e, requests[0]["question"], ids[0], CAPTION_FOCUS, caption_pack=pack)
+        except ResourceLifecycleError:
+            raise
+        except httpx.HTTPError as exc:
+            if not retryable_review_transport(exc):
+                raise
+            result = {"status": "acquisition_failed", "error_type": type(exc).__name__}
+            if isinstance(exc, httpx.HTTPStatusError):
+                result["http_status"] = exc.response.status_code
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError, IndexError, TypeError) as exc:
+            result = {"status": "acquisition_failed", "error_type": type(exc).__name__}
+        finally:
+            self.telemetry["visual_elapsed_s"] += time.perf_counter()-started
+        if result["status"] != "observed":
+            return [{**base, **deepcopy(result)} for base in bases]
+        if compute_file_sha256(self.path) != self.media_sha:
+            raise ValueError("Adaptive evidence media changed during acquisition")
+        return [{**base, **self._project_pack(result, pack, i)} for i, base in enumerate(bases)]
+
+    def _project_pack(self, result, pack, position):
+        uid = pack["occurrence_ids"][position]
+        counts = [len(x) for x in caption_pack_seeks(self.duration, self.max_frames, pack)]
+        start = sum(counts[:position])
+        frames = result["frames"][start:start+counts[position]]
+        own = {f["id"] for f in frames}
+        groups = [{f["id"] for f in result["frames"][sum(counts[:i]):sum(counts[:i+1])]} for i in range(len(counts))]
+        def single(fids):
+            return sum(set(fids) <= g for g in groups) == 1 and set(fids) <= own
+        def rebind(record, prefix, field):
+            item = {k: v for k, v in record.items() if k != field}
+            item["reference_occurrence_id"] = uid
+            item[field] = prefix + digest({"media": self.media_sha, "record": item})
+            return item
+        observations = [rebind(o, "scene-", "observation_id") for o in result["observations"] if single(o["frame_ids"])]
+        visible = [rebind(v, "visible-", "caption_id") for v in result["visible_text"] if single(v["frame_ids"])]
+        unattributed = sum(not any(set(x["frame_ids"]) <= g for g in groups)
+                           for x in result["observations"] + result["visible_text"])
+        absent = [fid for fid in result.get("caption_absent_frame_ids", []) if fid in own]
+        binding = {**pack, "position": position,
+                   "physical_receipt_sha256": digest(result.get("model_receipt", {})),
+                   "unattributed_count": unattributed}
+        if not observations and not visible and not absent:
+            # The physical read succeeded and inspected this line's frames, but
+            # nothing is attributable to it. Repeating the identical pack cannot
+            # be expected to change that: a terminal limitation, not a failure.
+            return {"status": "caption_pack_unattributed", "caption_pack": binding,
+                    "model_receipt": result.get("model_receipt", {})}
+        body = {"frames": frames, "observations": observations, "visible_text": visible, "focus": CAPTION_FOCUS,
+                "visual_stream": result["visual_stream"], **({"caption_absent_frame_ids": absent} if absent else {}),
+                "caption_pack": binding}
+        return {"status": "observed", "kind": "visual", **body, "model_receipt": result.get("model_receipt", {}),
+                "observation_sha256": visual_digest(body), "independently_confirmed": False}
 
     def _visual_index(self, *, legacy=False):
         if legacy not in self._visual_streams:
@@ -290,6 +508,8 @@ class ReviewEvidenceProvider:
             compatible = current is not None and self._visual_index(legacy=True) == current
         if current is None or not compatible:
             raise ValueError("Incompatible retained visual evidence; use --fresh-translation")
+        validate_caption_target(receipt, self.rows)
+        validate_caption_pack(receipt, self.rows)
 
     def validate_retained_progress(self, records):
         """Preflight matching observations before any batch/snapshot is used.
@@ -325,9 +545,13 @@ class ReviewEvidenceProvider:
         if row is None:
             raise ValueError("Unknown retained evidence reference")
         s,e=row.get("source_start"),row.get("source_end")
-        key=digest({"request":request,"provider":self.identity,"interval":[s,e]})
         if receipt.get("kind")=="visual" or request.get("kind")=="visual":
             self.validate_retained_visual(receipt)
+        caption_target = self._caption_target(receipt["target_id"], request, s, e)
+        key=self._acquisition_key(request,s,e,caption_target)
+        if "caption_pack" in receipt:
+            # A packed projection is not a single-occurrence read.
+            key=digest({"pack":receipt["caption_pack"],"single":key})
         result={k:v for k,v in receipt.items() if k not in ("target_id","request","provider")}
         if key in self.cache and self.cache[key]!=result:
             raise ValueError("Conflicting retained evidence for exact request")
@@ -336,7 +560,7 @@ class ReviewEvidenceProvider:
                 and receipt.get("visible_text")):
             self._retained_context[digest(receipt)]=deepcopy(receipt)
 
-    def _visual(self, s, e, question, reference_id, focus):
+    def _visual(self, s, e, question, reference_id, focus, *, caption_target=None, caption_pack=None):
         if self.visual_resource is None:
             return {"status": "visual_resource_unavailable"}
         stream_index = self._visual_index()
@@ -345,7 +569,10 @@ class ReviewEvidenceProvider:
         lo, hi = max(0.0, s-0.75), min(self.duration-0.01, e+0.75)
         if hi <= lo:
             return {"status": "reference_untimed"}
-        seeks = visual_seeks(s,e,self.duration,self.max_frames,focus)
+        seeks = ([t for line in caption_pack_seeks(self.duration,self.max_frames,caption_pack) for t in line]
+                 if caption_pack is not None else
+                 caption_target_seeks(s,e,self.duration,self.max_frames,caption_target) if caption_target is not None
+                 else visual_seeks(s,e,self.duration,self.max_frames,focus))
         frames, blocks = [], []
         for i,seek in enumerate(seeks):
             reply = subprocess.run(
@@ -383,12 +610,27 @@ class ReviewEvidenceProvider:
              "source-language dialogue text, not labels or a translation."},
             {"role": "user", "content": [{"type": "text", "text": json.dumps({
                 "question": question, "recording_source_language": self.contract.get("source_language"),
-                "reference_occurrence_id": reference_id, "reference_interval": [s,e], "inspection_focus":focus}, ensure_ascii=False)}, *blocks]}]
+                "reference_occurrence_id": reference_id, "reference_interval": [s,e], "inspection_focus":focus,
+                **({"caption_target": caption_target} if caption_target is not None else {}),
+                **({"caption_targets": [{"occurrence_id": uid, "interval": interval} for uid, interval in
+                    zip(caption_pack["occurrence_ids"][1:], caption_pack["intervals"][1:])]}
+                   if caption_pack is not None else {})}, ensure_ascii=False)}, *blocks]}]
         if focus==CAPTION_FOCUS:
             messages[0]["content"]+=(
                 " This is a caption-only request. Prioritize exact source-language dialogue literals "
                 "and explicit inspected-frame absence, not a broad scene description. Return scene "
                 "observations only when materially useful for interpreting the visible writing.")
+        if caption_target is not None:
+            messages[0]["content"] += (
+                " The supplied frames cover two separate occurrences. Read visible dialogue captions "
+                "at both the nominated reference and the target. Keep their frame IDs separate unless "
+                "the writing is literally identical; never treat an earlier caption as the target's speech.")
+        if caption_pack is not None:
+            messages[0]["content"] += (
+                f" The supplied frames cover {len(caption_pack['occurrence_ids'])} separate occurrences in "
+                "chronological order: the nominated reference and each listed caption target. Read visible "
+                "dialogue captions at every occurrence. Keep their frame IDs separate unless the writing is "
+                "literally identical; never transfer one occurrence's caption to another occurrence.")
         def inspect(client):
             return client.complete(messages=messages, max_tokens=self.visual_thinking_budget+2048,
                 temperature=0.0, thinking_budget=self.visual_thinking_budget, reasoning_effort="xhigh",
@@ -398,7 +640,11 @@ class ReviewEvidenceProvider:
             raise ResourceLifecycleError("visual_resource_binding_mismatch", "Vision must share the configured review resource")
         response = inspect(self.review_client)
         try:
-            return self._admit_visual_response(response, frames, reference_id, focus, stream_index)
+            observed = self._admit_visual_response(response, frames, reference_id, focus, stream_index)
+            if caption_target is not None:
+                observed["caption_target"] = caption_target
+                observed["observation_sha256"] = visual_digest(observed)
+            return observed
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             # The request has already returned. Preserve the physical terminal
             # even if the application rejects its content. Transport/ownership
