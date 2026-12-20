@@ -468,8 +468,11 @@ class ReviewEvidenceProvider:
                    "physical_receipt_sha256": digest(result.get("model_receipt", {})),
                    "unattributed_count": unattributed}
         if not observations and not visible and not absent:
-            return {"status": "acquisition_failed", "error_type": "caption_pack_line_unobserved",
-                    "caption_pack": binding, "model_receipt": result.get("model_receipt", {})}
+            # The physical read succeeded and inspected this line's frames, but
+            # nothing is attributable to it. Repeating the identical pack cannot
+            # be expected to change that: a terminal limitation, not a failure.
+            return {"status": "caption_pack_unattributed", "caption_pack": binding,
+                    "model_receipt": result.get("model_receipt", {})}
         body = {"frames": frames, "observations": observations, "visible_text": visible, "focus": CAPTION_FOCUS,
                 "visual_stream": result["visual_stream"], **({"caption_absent_frame_ids": absent} if absent else {}),
                 "caption_pack": binding}

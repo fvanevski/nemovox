@@ -104,7 +104,7 @@ def test_fired_trigger_packs_reads_with_per_line_attribution_and_replay(tmp_path
     assert again == out and resumed["api_calls"] == 0 and not forbidden.calls
 
 
-def test_pack_line_without_own_evidence_is_not_observed(tmp_path, monkeypatch):
+def test_pack_line_without_own_evidence_is_a_terminal_limitation(tmp_path, monkeypatch):
     rows = rows_for(4)
     body = {"observations": [], "visible_text": [
         {"frame_ids": ["frame-1"], "literal_text": "甲", "text_kind": "dialogue_caption", "language": "zh", "uncertainty": ""}]}
@@ -112,10 +112,41 @@ def test_pack_line_without_own_evidence_is_not_observed(tmp_path, monkeypatch):
     ids = [r["id"] for r in rows][:2]
     first, second = provider.collect_caption_pack(ids, [{k: v for k, v in caption_request(u).items() if k != "reason"} for u in ids])
     assert first["status"] == "observed" and [v["literal_text"] for v in first["visible_text"]] == ["甲"]
-    assert second["status"] == "acquisition_failed" and second["error_type"] == "caption_pack_line_unobserved"
+    # Inspected but unattributable: never relabelled observed, never retried.
+    assert second["status"] == "caption_pack_unattributed" and second["target_id"] == ids[1]
+    assert "visible_text" not in second and "frames" not in second
+    assert second["caption_pack"]["position"] == 1
+    assert second["caption_pack"]["physical_receipt_sha256"] == first["caption_pack"]["physical_receipt_sha256"]
     with pytest.raises(ValueError, match="Invalid caption pack"):
         provider.collect_caption_pack(ids, [{"kind": "visual", "reference_id": ids[1], "question": CAPTION_QUESTION,
                                              "focus": "caption"}] * 2)
+
+
+def test_unattributed_pack_line_is_still_reviewed_not_deferred(tmp_path, monkeypatch):
+    rows = rows_for(4)
+    ids = [r["id"] for r in rows]
+    # Two packs of two lines; only each pack's first line has readable writing.
+    vision = FixtureVision({"observations": [], "visible_text": [
+        {"frame_ids": ["frame-1"], "literal_text": "甲", "text_kind": "dialogue_caption", "language": "zh", "uncertainty": ""}]})
+    cited = {}
+    cp = tmp_path/"unattributed.json"
+    out, report = run(rows, Model(nominate_all(cited)), evidence_provider=visual_fixture(tmp_path, monkeypatch, rows, vision),
+                      checkpoint_path=cp)
+    assert report["status"] == "completed" and len(vision.calls) == 2
+    statuses = [r["translation_review_evidence"]["status"] for r in out]
+    assert statuses == ["observed", "caption_pack_unattributed", "observed", "caption_pack_unattributed"]
+    assert report["supplementary_proposal_errors"] == []
+    assert all("translation_review_evidence_error" not in r for r in out)
+    assert all(r["translation_review_status"] != "review_deferred_evidence_preserved_machine_translation" for r in out)
+    # The unattributed lines keep their ordinary (initial) proposal through review.
+    assert [(out[i]["translated_text"], out[i]["translation_review_status"]) for i in (1, 3)] == [
+        (f"Draft {ids[1]}.", "corrected"), (f"Draft {ids[3]}.", "corrected")]
+    assert all(out[i]["translation_comparative_review"]["choice"] == "proposal" for i in (1, 3))
+    assert cited == {ids[0]: ["甲"], ids[2]: ["甲"]}
+    forbidden = FixtureVision(error=AssertionError("unexpected reacquisition"))
+    again, resumed = run(rows, Model(lambda *_: pytest.fail("unexpected model call")),
+                         evidence_provider=visual_fixture(tmp_path, monkeypatch, rows, forbidden), checkpoint_path=cp)
+    assert again == out and resumed["api_calls"] == 0 and not forbidden.calls
 
 
 def test_other_nominations_share_the_budget_with_packs(tmp_path, monkeypatch):

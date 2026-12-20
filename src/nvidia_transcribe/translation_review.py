@@ -462,6 +462,8 @@ _TERMINAL_EVIDENCE = frozenset({
     "visual_resource_unavailable", "acoustic_resource_unavailable",
     "visual_media_unavailable",
     "reference_exceeds_acoustic_budget",
+    # A successful packed read with nothing attributable to this line.
+    "caption_pack_unattributed",
 })
 _RETRYABLE_EVIDENCE = frozenset({"acquisition_failed", "batch_budget_exhausted"})
 
