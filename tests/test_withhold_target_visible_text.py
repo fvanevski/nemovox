@@ -11,7 +11,7 @@ def test_projection_drops_only_target_language_text():
                             {"language": "ja", "literal_text": "看板"}]}
     out = withhold_target_text(obs, "en")
     assert [v["literal_text"] for v in out["visible_text"]] == ["甲", "看板"]
-    assert out["withheld_target_language_text"] == 1
+    assert "withheld" not in json.dumps(out)  # no count or marker reaches the model
     assert len(obs["visible_text"]) == 3  # private receipt untouched
     assert withhold_target_text({"visible_text": [{"language": "zh", "literal_text": "甲"}]}, "en") == \
         {"visible_text": [{"language": "zh", "literal_text": "甲"}]}
@@ -38,8 +38,7 @@ def test_burned_in_english_is_withheld_from_proposal_and_comparison(tmp_path, mo
     for payload in model_facing:
         text = json.dumps(payload, ensure_ascii=False)
         assert "escaped fate" not in text and "当我终于冲破宿命的棋局" in text
-        assert all(ob.get("withheld_target_language_text") == 1 for ob in payload["supplementary_observations"]
-                   if ob.get("status") == "observed")
+        assert "withheld" not in text
     # The private receipt keeps every reading.
     assert {v["language"] for v in out[0]["translation_review_evidence"]["visible_text"]} == {"zh", "en"}
     again, resumed = run(rows, Model(lambda *_: __import__("pytest").fail("unexpected model call")),
@@ -63,7 +62,7 @@ def test_mixed_and_mislabelled_readings_keep_only_source_lines_and_quotes_are_re
     text = json.dumps(out, ensure_ascii=False)
     for english in ("And now", "Sutra of", "escaped fate", "fate's game"):
         assert english.lower() not in text.lower()
-    assert out["redacted_target_language_quotes"] >= 2
+    assert "withheld" not in text and "English" not in text
     assert obs["visible_text"][0]["literal_text"] == "And now,\n再到今天"  # receipt untouched
 
 
@@ -87,3 +86,15 @@ def test_no_model_request_carries_burned_in_english_across_batches(tmp_path, mon
         assert "escaped fate" not in json.dumps(payload, ensure_ascii=False)
     assert any(p.get("advisory_scene_observations") for p in model.calls)  # second batch sees the scene ledger
     assert "escaped fate" in json.dumps(out[0]["translation_review_evidence"], ensure_ascii=False)
+
+
+def test_sentences_describing_target_language_writing_are_removed():
+    obs = {"observations": [{"description": "Two figures stand on a cliff. An upper line in English sits above a "
+                             "Chinese line. Lightning flashes behind them.", "interpretation": "",
+                             "uncertainty": "Upper line in Latin script is small."}], "visible_text": []}
+    out = withhold_target_text(obs, "en")
+    assert out["observations"][0]["description"] == "Two figures stand on a cliff. Lightning flashes behind them."
+    assert out["observations"][0]["uncertainty"] == ""
+    untouched = {"observations": [{"description": "Two figures stand on a cliff.", "interpretation": "",
+                                   "uncertainty": ""}], "visible_text": []}
+    assert withhold_target_text(untouched, "en") is untouched
