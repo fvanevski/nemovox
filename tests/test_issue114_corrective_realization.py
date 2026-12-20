@@ -293,7 +293,23 @@ def test_connected_allocation_is_atomic(tmp_path):
     replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))
 
 
-def test_supported_supplemental_incumbent_does_not_discard_earlier_candidate(tmp_path):
+@pytest.fixture
+def unmarked_selection_policy(monkeypatch):
+    """Produce receipts without the current selection-policy marker, as jobs
+    reviewed before #120 B3/B4 did, so their adequate-incumbent lane still
+    executes and replays under the rule it was produced with."""
+    from nvidia_transcribe import review_execution
+    original=review_execution.strengthen_comparison
+    def unmarked(*args,**kwargs):
+        messages,schema=original(*args,**kwargs)
+        data=json.loads(messages[-1]["content"])
+        data.pop("selection_policy",None)
+        messages[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
+        return messages,schema
+    monkeypatch.setattr(review_execution,"strengthen_comparison",unmarked)
+
+
+def test_supported_supplemental_incumbent_does_not_discard_earlier_candidate(tmp_path, unmarked_selection_policy):
     rows=fixture_rows(1)
     uid=rows[0]["id"]
     def propose(t,p):
@@ -451,7 +467,7 @@ def test_support_annotation_rejected_not_cleaned():
     assert cr._parse_repair(reply({"result":value}),payload)[0]==["Enter with the pass."]
 
 
-def test_quality_budget_reserves_material_lane_across_batches(tmp_path):
+def test_quality_budget_reserves_material_lane_across_batches(tmp_path, unmarked_selection_policy):
     rows=fixture_rows(4)
     early={rows[0]["id"],rows[1]["id"]}
     def propose(t,p):
@@ -923,7 +939,7 @@ def test_resume_reserves_later_batch_corrective_admissions_and_preserves_ordinal
     assert out3 == out2 and not third.calls and rep3["api_calls"] == 0 and cp.read_bytes() == before
 
 
-def test_resume_reserves_later_batch_adequate_lane_budget(tmp_path):
+def test_resume_reserves_later_batch_adequate_lane_budget(tmp_path, unmarked_selection_policy):
     rows = fixture_rows(2)
     u0, u1 = [r["id"] for r in rows]
     cp = tmp_path / "review.json"
@@ -1160,3 +1176,71 @@ def test_resume_lookahead_propagates_effective_corrective_discourse_terms_for_ad
         evidence_provider=Provider(), checkpoint_path=cp, adaptive_semantics=True,
     )
     assert out3 == out2 and not third.calls and rep3["api_calls"] == 0 and cp.read_bytes() == before
+
+
+def test_base_adequate_incumbent_is_final_without_challenger_calls(tmp_path):
+    """#120 B4: under the current selection policy a later assessment could only
+    displace a base-adequate incumbent by contradicting that disposition, so the
+    earlier/repair challenge is not dispatched at all."""
+    rows=fixture_rows(1)
+    uid=rows[0]["id"]
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            return {"corrected_text":"Later candidate."}
+        return {"corrected_text":"Earlier candidate.","evidence_request":evidence_request(uid)}
+    class Earlier(CorrectiveModel):
+        def complete(self,*,messages,**kwargs):
+            p=json.loads(messages[-1]["content"])
+            if "target_utterances" in p:
+                return super().complete(messages=messages,**kwargs)
+            self.calls.append(p)
+            return reply({"decisions":{b["key"]:positive() for b in owned_blocks(p)}})
+    model=Earlier(propose)
+    cp=tmp_path/"review.json"
+    out,report=run(rows,model,cfg=cfg(),evidence_provider=Provider(),checkpoint_path=cp)
+    assert report["status"]=="completed" and model.generations==0
+    assert not any("assessment_pair" in p for p in model.calls)
+    assert out[0]["translated_text"]=="Later candidate."
+    assert "translation_review_corrective_realization" not in out[0]
+    assert report["corrective_realization"]["adequate_incumbents_examined"]==0
+    replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))
+
+
+def test_measured_repair_is_blocked_when_assessment_contradicts_adequate_incumbent(tmp_path):
+    """Only the measured physical repair still challenges an adequate incumbent;
+    its admission is withheld if the model's own assessment of the incumbent
+    contradicts the base disposition."""
+    from nvidia_transcribe.allocation_physics import PhysicalContrast
+    from nvidia_transcribe.subtitles import SubtitleConfig
+
+    primary="If you fail to keep your promise, you will not receive any reward whatsoever."
+    short="Break your promise, lose your reward."
+    rows=[row(0,"若失信则不得赏。",primary,start=1.,end=2.8)]
+    contract={"source":{"path":"authored.wav","duration_s":2.8},"source_language":"zh","utterances":rows}
+    context=PhysicalContrast(contract,rows,SubtitleConfig(ass_layout="standard"),None)
+
+    class Contradicting(Model):
+        def __init__(self):
+            super().__init__(lambda t,p:{"corrected_text":primary+"!"},
+                             lambda p,k:reply({"decisions":{b["key"]:positive(original="supported")
+                                                          for b in owned_blocks(p)}}))
+        def bind_native_attempt_journal(self,path):
+            pass
+        def complete_without_recovery(self,**wire):
+            p=json.loads(wire["messages"][-1]["content"])
+            self.calls.append(p)
+            if "allocation_keys" in p:
+                return reply({"result":{"allocation":{"r01":short}}})
+            return reply({"decisions":{"d01":positive(original="deficient")}})
+
+    cp=tmp_path/"review.json"
+    selected,report=run(rows,Contradicting(),physical_context=context,cfg=cfg(),checkpoint_path=cp,
+                        adaptive_semantics=True)
+    assert report["status"]=="completed",report["errors"]
+    assert selected[0]["translated_text"]!=short
+    receipt=report["corrective_realization"]["receipts"][0]
+    assert receipt["status"]!="repair_admitted"
+    assert receipt["status"]=="incumbent_retained_adequate"
+    assert cp.read_text().count('"blocked": "contradicts_base_incumbent_disposition"')+cp.read_text().count(
+        '"blocked":"contradicts_base_incumbent_disposition"')>=1
+    replay_comparisons({**contract,"utterances":selected,"translation_review":report},json.loads(cp.read_text()))

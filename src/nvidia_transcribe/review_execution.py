@@ -25,6 +25,24 @@ SCHEMA = "native-review-progress/v6"
 
 # Shared criterion assessments are the only native selection authority.
 # Natural-language explanations are diagnostic, not a second verdict.
+# Bound in each base comparison payload. Under it: B3 (an adequate reviewed
+# proposal wins a full-adequacy tie over primary MT) and B4 (a base-adequate
+# incumbent is final: no earlier/repair challenge, and a later assessment that
+# contradicts the base incumbent disposition never authorizes promotion).
+SELECTION_POLICY = "adequate-proposal-consistent-incumbent/v1"
+_STATUS_RANK = {"supported": 2, "uncertain": 1, "deficient": 0}
+
+
+def adequate_tie(findings, original, proposal):
+    """B3: both complete alternatives adequate and nothing in the proposal worse.
+
+    A reviewed proposal that is positively adequate, with no finding of any
+    materiality where it is worse than primary MT, is preferred over primary.
+    """
+    return (original == proposal == "supported" and not any(
+        _STATUS_RANK.get(f.get("proposal"), 0) < _STATUS_RANK.get(f.get("original"), 0) for f in findings))
+
+
 FINDINGS_BINDING = (
     "For every decision assess both exact alternatives against the same source-supported "
     "criteria, using original for machine_translation and proposal for proposed_translation. "
@@ -44,7 +62,7 @@ FINDINGS_BINDING = (
     "A changed form, omitted immaterial detail or context-supported explicit referent is not itself a defect. "
     "The application selects proposal for a consequential supported improvement and no consequential "
     "worsening or newly unresolved consequential criterion. Explicitly minor differences are diagnostic "
-    "and do not veto a useful repair; otherwise preserve original. "
+    "and do not veto a useful repair. "
     "Do not return a choice, preference, score, or a third rendering. "
     "Provide a concise reason describing the decisive contrast; the reason is not selection authority. "
 )
@@ -336,6 +354,10 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
         actual, _, _ = comparison_ownership(payload, schema)
         if actual != aliases:
             raise ValueError("Comparison response owner mismatch")
+    # B3 is bound to the request that declared it, only for base comparison
+    # (primary MT vs proposal), never for an alternate assessment pair.
+    prefer=bool(payload is not None and payload.get("selection_policy")==SELECTION_POLICY
+                and "assessment_pair" not in payload)
     def decode(alias,item):
         if explicit:
             if not isinstance(item,dict) or not isinstance(item.get("findings"),list) or any(
@@ -346,11 +368,12 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
                 from nvidia_transcribe.physical_authority import reduce_assessment
                 if candidate_adequacy_schema(schema):
                     from nvidia_transcribe.corrective_realization import reduce_candidate_assessment
-                    decision=reduce_candidate_assessment(item,block.get("physical_contrast"))
+                    decision=reduce_candidate_assessment(item,block.get("physical_contrast"),
+                                                         prefer_adequate_proposal=prefer)
                     if "assessment_pair" in payload:
                         decision["assessment_pair"]=deepcopy(payload["assessment_pair"])
                     return decision
-                return reduce_assessment(item,block.get("physical_contrast"))
+                return reduce_assessment(item,block.get("physical_contrast"),prefer_adequate_proposal=prefer)
             from nvidia_transcribe.allocation_physics import apply_measured_finding
             item = apply_measured_finding(item, block.get("physical_contrast"))
         return evaluate_findings(item)
@@ -494,6 +517,7 @@ def strengthen_comparison(messages, schema, *, measurements=None, binding_author
     alternate[0]["content"]=system.replace(FINDINGS_BINDING,CURRENT_FINDINGS_BINDING,1)+ALLOCATION_GUIDANCE
     if any("physical_contrast" in b for b in data["ordered_passage"]) and not candidate_admission:
         alternate[0]["content"]+=TYPED_PHYSICAL_GUIDANCE if typed else MEASURED_GUIDANCE
+    data["selection_policy"]=SELECTION_POLICY
     if candidate_admission:
         from nvidia_transcribe.corrective_realization import POLICY, ADMISSION_GUIDANCE
         data["candidate_admission_policy"]=POLICY
