@@ -337,6 +337,8 @@ def plans(record, targets):
         # beats primary). A bounded direct comparison can establish whether
         # its meaning was legitimately superseded.
         incumbent_adequate=states[decision["choice"]]=="supported"
+        from nvidia_transcribe.review_execution import SELECTION_POLICY
+        consistent=payload.get("selection_policy")==SELECTION_POLICY
         supplemental_changed=decision["choice"]=="proposal" and all(
             entries[uid].get("supplement_request_sha256") for uid in members)
         # A concrete material defect anywhere in the assessed pair, without
@@ -354,6 +356,10 @@ def plans(record, targets):
                          and not contrast["protected_gain"]
                          and any(v["before_peak"]>25 for v in contrast["formats"].values()))
         repairable=repairable or physical_repair
+        if consistent and incumbent_adequate and not physical_repair:
+            # B4: a later assessment can displace an adequate incumbent only by
+            # contradicting its base disposition, which must not authorize promotion.
+            continue
         if not repairable and not supplemental_changed:
             continue
         if initial is None:
@@ -382,14 +388,15 @@ def plans(record, targets):
         if earlier and earlier["allocation"] in (primary["allocation"],proposal["allocation"]):
             earlier=None
         earlier_allowed=earlier is not None and (
-            repairable or supplemental_changed)
+            repairable or supplemental_changed) and not (consistent and incumbent_adequate)
         if not repairable and not earlier_allowed:
             continue
         result.append({"policy":POLICY,"owner":owner,"members":members,"base_ref":ref,
                        "primary":primary,"proposal":proposal,"incumbent":incumbent,
                        "earlier":earlier if earlier_allowed else None,
                        "base_decision":decision,"dispositions":states,"repairable":repairable,
-                       "incumbent_adequate":incumbent_adequate,"physical_repair":physical_repair})
+                       "incumbent_adequate":incumbent_adequate,"physical_repair":physical_repair,
+                       **({"consistent_incumbent":True} if consistent else {})})
     return result
 
 
@@ -624,7 +631,15 @@ def _parse_assessment(response,messages,schema,plan):
     aliases,_,_=comparison_ownership(payload,schema)
     decision=keyed_decisions(response,aliases,schema=schema,payload=payload).get(plan["owner"])
     _require(decision is not None,"Invalid corrective candidate assessment")
-    return decision,decision["choice"]=="proposal"
+    # B4: contradictory dispositions of the same incumbent never authorize promotion.
+    # Application-measured reading burden is a measurement, not a model
+    # disposition; only the model's own assessment can contradict the base.
+    from nvidia_transcribe.allocation_physics import MEASURED_CRITERION
+    model_view={**decision,"findings":[f for f in decision["findings"]
+        if " ".join(f["criterion"].casefold().split())!=MEASURED_CRITERION]}
+    contradiction=bool(plan.get("consistent_incumbent") and plan["incumbent_adequate"]
+                       and disposition(model_view,"original")!="supported")
+    return decision,decision["choice"]=="proposal" and not contradiction,contradiction
 
 
 def _controls(name):
@@ -706,11 +721,12 @@ def _trial(client,progress,record,plan,attempts,name,candidate,executed,visited,
     if response is None:
         return {"status":"context_unavailable"},None
     try:
-        decision,positive=_parse_assessment(response,messages,schema,plan)
+        decision,positive,contradiction=_parse_assessment(response,messages,schema,plan)
     except (ValueError,TypeError,KeyError,IndexError):
         return {"status":"settled_invalid","request_sha256":ref},None
     result={"status":"assessed","request_sha256":ref,"decision":decision,
-            "disposition":disposition(decision,"proposal"),"admitted":positive}
+            "disposition":disposition(decision,"proposal"),"admitted":positive,
+            **({"blocked":"contradicts_base_incumbent_disposition"} if contradiction else {})}
     return result,decision if result["admitted"] else None
 
 

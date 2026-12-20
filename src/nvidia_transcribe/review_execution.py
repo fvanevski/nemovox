@@ -25,7 +25,11 @@ SCHEMA = "native-review-progress/v6"
 
 # Shared criterion assessments are the only native selection authority.
 # Natural-language explanations are diagnostic, not a second verdict.
-SELECTION_POLICY = "adequate-proposal/v1"
+# Bound in each base comparison payload. Under it: B3 (an adequate reviewed
+# proposal wins a full-adequacy tie over primary MT) and B4 (a base-adequate
+# incumbent is final: no earlier/repair challenge, and a later assessment that
+# contradicts the base incumbent disposition never authorizes promotion).
+SELECTION_POLICY = "adequate-proposal-consistent-incumbent/v1"
 _STATUS_RANK = {"supported": 2, "uncertain": 1, "deficient": 0}
 
 
