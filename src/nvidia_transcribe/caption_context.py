@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import re
+import unicodedata
 import math
 
 from nvidia_transcribe.review_execution import visual_digest
@@ -186,3 +188,125 @@ def merge_frame_observations(doc, receipts, source):
     if facts:
         result["caption_frame_observations"]=facts
     return result
+
+
+_LATIN_TARGETS = frozenset({"en", "fr", "de", "es", "it", "pt", "nl"})
+_REDACTED = "[target-language text withheld]"
+
+
+def _language_bases(value):
+    """Base codes of a possibly compound label such as 'en+zh' or 'en, zh'."""
+    parts = re.split(r"[+,/;&|\s]+|\band\b", str(value or "").casefold().replace("_", "-"))
+    return {p.split("-")[0] for p in parts if p.split("-")[0]}
+
+
+def _latin_only(line):
+    letters = [c for c in line if c.isalpha()]
+    return bool(letters) and all("LATIN" in unicodedata.name(c, "") for c in letters)
+
+
+def _strip_target(literal, target):
+    """Split a mixed-language reading: keep lines not written in the target script.
+
+    Returns (kept_text, withheld_lines); kept_text is None when the target
+    script cannot be separated deterministically (the whole item is withheld).
+    """
+    if target not in _LATIN_TARGETS:
+        return None, [literal]
+    kept, withheld = [], []
+    for line in str(literal).splitlines():
+        if not line.strip():
+            continue
+        if _latin_only(line):
+            withheld.append(line.strip())
+            continue
+        latin = re.findall(r"[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f'\u2019\-]*(?:[ ,.!?]+[A-Za-z\u00c0-\u024f'\u2019\-]+)*[.!?,]*", line)
+        rest = line
+        for run in latin:
+            rest = rest.replace(run, " ")
+        withheld.extend(r.strip() for r in latin if r.strip())
+        if any(c.isalpha() for c in rest):
+            kept.append(" ".join(rest.split()))
+    return ("\n".join(kept) or None), withheld
+
+
+def _fragments(lines):
+    out = set()
+    for line in lines:
+        norm = " ".join(line.split())
+        if len(norm) >= 4:
+            out.add(norm)
+        # Partial quotes: every contiguous run of at least two words (8+ chars)
+        # inside a clause. Over-redaction only affects advisory descriptions.
+        for piece in re.split(r"[,.!?;:\u2014\u2026]+", norm):
+            words = piece.strip(" '\"\u2018\u2019\u201c\u201d").split()
+            for i in range(len(words)):
+                for j in range(i + 2, len(words) + 1):
+                    window = " ".join(words[i:j])
+                    if len(window) >= 8:
+                        out.add(window)
+    return sorted(out, key=len, reverse=True)
+
+
+def _redact(value, fragments):
+    if not isinstance(value, str) or not fragments:
+        return value, 0
+    flat, count = " ".join(value.split()), 0
+    for frag in fragments:
+        flat, n = re.subn(re.escape(frag), _REDACTED, flat, flags=re.IGNORECASE)
+        count += n
+    return (flat if count else value), count
+
+
+def withhold_target_text(observation, target_language):
+    """Model-facing projection: withhold visible text in the translation target language.
+
+    Burned-in target-language subtitles are an editorial translation, not source
+    evidence; exposing them would let a reference translation steer generation.
+    Pure target-language readings are dropped; mixed readings (for example one
+    bilingual subtitle block labelled 'en+zh') keep only the non-target lines; and
+    verbatim quotes of withheld text in free-text descriptions are redacted. The
+    private receipt keeps every reading; only the model-facing copy changes, and
+    the number of withheld readings and redactions is stated. A paraphrase in a
+    description is not detectable and is not claimed to be withheld.
+    """
+    target = next(iter(_language_bases(target_language)), "")
+    texts = observation.get("visible_text")
+    if not target or not isinstance(texts, list):
+        return observation
+    kept, withheld, dropped = [], [], 0
+    for item in texts:
+        bases = _language_bases(item.get("language"))
+        if target not in bases:
+            kept.append(item)
+            continue
+        # Labels are model-reported; a reading labelled only with the target
+        # language may still contain a source line, so split every such reading.
+        text, lines = _strip_target(item.get("literal_text", ""), target)
+        withheld.extend(lines)
+        if text is None:
+            dropped += 1
+        else:
+            kept.append({**item, "literal_text": text,
+                         "language": ",".join(sorted(bases - {target})) or "unknown",
+                         "target_language_lines_withheld": len(lines)})
+    if not withheld:
+        return observation
+    fragments = _fragments(withheld)
+    redactions = 0
+    observations = []
+    for obs in observation.get("observations", []) or []:
+        new = dict(obs)
+        for key in ("description", "interpretation", "uncertainty"):
+            new[key], n = _redact(obs.get(key), fragments)
+            redactions += n
+            if key not in obs:
+                new.pop(key, None)
+        observations.append(new)
+    out = {**observation, "visible_text": kept,
+           "withheld_target_language_text": dropped + sum(v.get("target_language_lines_withheld", 0) > 0 for v in kept)}
+    if "observations" in observation:
+        out["observations"] = observations
+    if redactions:
+        out["redacted_target_language_quotes"] = redactions
+    return out
