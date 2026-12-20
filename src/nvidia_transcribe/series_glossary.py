@@ -164,6 +164,16 @@ def harvest(identity: dict[str, Any], episode: dict[str, str], contract: dict[st
             "terms": len(terms), "store": str(path)}
 
 
+_ARTICLE = re.compile(r"^(the|a|an)\s+", re.I)
+_EDGE = ".,!?;:…—–-'\"“”‘’ "
+
+
+def surface(english: str) -> str:
+    """Presentation form shared by trivially different renderings of one term."""
+    text = english.strip().strip(_EDGE)
+    return _ARTICLE.sub("", text).strip(_EDGE)
+
+
 def select(identity: dict[str, Any], episode_id: str, root: Path | None = None) -> list[dict[str, Any]]:
     """Established renderings from other episodes as advisory ledger records."""
     path = _path(identity, root)
@@ -176,15 +186,23 @@ def select(identity: dict[str, Any], episode_id: str, root: Path | None = None) 
         if eid == episode_id:
             continue
         for term in item["terms"]:
-            slot = tally.setdefault(term["source"], {}).setdefault(term["english"], {
+            english = surface(term["english"])
+            if not english:
+                continue
+            # Count an episode once per rendering even if it used trivial variants.
+            slot = tally.setdefault(term["source"], {}).setdefault(english.casefold(), {
+                "english": english, "seen": set(),
                 "episodes": 0, "occurrences": 0, "first": item["order"], "kind": term["kind"], "sense": term["sense"]})
-            slot["episodes"] += 1
+            if eid not in slot["seen"]:
+                slot["seen"].add(eid)
+                slot["episodes"] += 1
             slot["occurrences"] += term["occurrences"]
             slot["first"] = min(slot["first"], item["order"])
     records = []
     for source, renderings in tally.items():
         ranked = sorted(renderings.items(), key=lambda kv: (-kv[1]["episodes"], -kv[1]["occurrences"], kv[1]["first"], kv[0]))
-        english, best = ranked[0]
+        best = ranked[0][1]
+        english = best["english"]
         if best["occurrences"] < MIN_OCCURRENCES:
             continue
         records.append({
@@ -195,7 +213,7 @@ def select(identity: dict[str, Any], episode_id: str, root: Path | None = None) 
                                "basis": f"Delivered in {best['episodes']} earlier episode(s) of this series",
                                "confidence": "supported", "source_alternative": "", "mentions": []},
             "series_support": {"episodes": best["episodes"], "occurrences": best["occurrences"],
-                               "alternatives": [{"english": e, "episodes": v["episodes"]} for e, v in ranked[1:4]]}})
+                               "alternatives": [{"english": v["english"], "episodes": v["episodes"]} for _, v in ranked[1:4]]}})
     records.sort(key=lambda r: (-r["series_support"]["episodes"], -r["series_support"]["occurrences"], r["source"]))
     return records[:MAX_TERMS]
 

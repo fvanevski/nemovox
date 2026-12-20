@@ -198,3 +198,12 @@ def test_pipeline_selects_freezes_records_and_accumulates(tmp_path, monkeypatch,
     else:
         assert meta["operator_glossary"] is None and meta["advisory_terms"] == 0 and meta["harvest"] is None
         assert advisory == [] and set(stored) == {"episode-one"}
+
+
+def test_trivial_variants_share_one_rendering(tmp_path):
+    for i, english in enumerate(["the Finite Sea", "Finite Sea", "Finite Sea…"]):
+        sg.harvest(ID, {"id": f"e{i}", "name": "x"}, episode_contract(english), tmp_path)
+    sg.harvest(ID, {"id": "y", "name": "y"}, episode_contract("Sea of Youqiong"), tmp_path)
+    got = sg.select(ID, "self", tmp_path)[0]
+    assert got["english"] == "Finite Sea" and got["series_support"]["episodes"] == 3
+    assert got["series_support"]["alternatives"] == [{"english": "Sea of Youqiong", "episodes": 1}]
