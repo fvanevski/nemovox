@@ -234,3 +234,81 @@ def test_pipeline_delivers_the_adopted_hinted_pass(tmp_path, monkeypatch, with_t
     off = pipeline.generate_subtitles(media, output_dir=tmp_path / "off", config=replace(cfg, recognition_hints="off"),
         lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
     assert "recognition_hints" not in off and calls[-1] == ()
+
+
+VOCATIVE = ["林夕", "林夕哥哥小心", "我们走吧", "林夕", "明天见", "林夕哥哥", "他来了", "好的"]
+
+
+class Client:
+    def __init__(self, entries, finish="stop"):
+        self.entries, self.finish, self.calls, self.bound = entries, finish, [], None
+
+    def bind_native_attempt_journal(self, checkpoint):
+        self.bound = checkpoint
+
+    def complete(self, **kw):
+        self.calls.append(kw)
+        content = json.dumps({"proposals": self.entries}, ensure_ascii=False)
+        return {"choices": [{"finish_reason": self.finish, "message": {"content": content}}]}
+
+
+def test_name_candidates_from_address_positions():
+    got = rh.name_candidates([utt(i, t) for i, t in enumerate(VOCATIVE)], "zh")
+    assert [c["text"] for c in got] == ["林夕"]
+    assert got[0]["events"] == 4 and got[0]["reading"] == "lin xi"
+    assert rh.name_candidates([utt(i, t) for i, t in enumerate(ASR)], "zh") == []
+
+
+def test_proposals_admitted_only_with_identical_reading(tmp_path):
+    rows = [utt(i, t) for i, t in enumerate(VOCATIVE)]
+    client = Client([{"id": "c0", "decision": "replace", "characters": "林汐"}])
+    words, info = rh.propose(rows, "zh", client, tmp_path / "p.json")
+    assert [w["text"] for w in words] == ["林汐"] and words[0]["tier"] == "reasoning_proposal"
+    assert client.bound == tmp_path / "p.json" and len(client.calls) == 1
+    assert client.calls[0]["thinking_budget"] == 2048 and client.calls[0]["temperature"] == 0.0
+    # Resume reuses the received response without a new request.
+    again = Client([])
+    assert rh.propose(rows, "zh", again, tmp_path / "p.json")[0] == words and again.calls == []
+    wrong = Client([{"id": "c0", "decision": "replace", "characters": "李明"},
+                    {"id": "zz", "decision": "replace", "characters": "林汐"}])
+    words, info = rh.propose(rows, "zh", wrong, tmp_path / "q.json")
+    assert words == [] and {r["reason"] for r in info["rejected"]} == {"not_same_reading", "unknown_or_duplicate_id"}
+    words, info = rh.propose(rows, "zh", Client([], finish="length"), tmp_path / "r.json")
+    assert words == [] and info["status"] == "rejected_response"
+
+
+def test_pending_proposal_is_never_replayed(tmp_path):
+    rows = [utt(i, t) for i, t in enumerate(VOCATIVE)]
+    class Broken(Client):
+        def complete(self, **kw):
+            raise TimeoutError("unknown outcome")
+    with pytest.raises(TimeoutError):
+        rh.propose(rows, "zh", Broken([]), tmp_path / "p.json")
+    client = Client([{"id": "c0", "decision": "replace", "characters": "林汐"}])
+    with pytest.raises(ValueError, match="Unresolved"):
+        rh.propose(rows, "zh", client, tmp_path / "p.json")
+    assert client.calls == []
+
+
+def test_reasoning_tier_only_when_track_and_series_yield_nothing(tmp_path, monkeypatch, with_track):
+    from contextlib import contextmanager
+    opened = []
+    @contextmanager
+    def factory():
+        opened.append(1)
+        yield Client([{"id": "c0", "decision": "replace", "characters": "林汐"}])
+    _, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path / "a", policy="auto", language="zh",
+                                 run_pass=Passes(HINTED), resume=True, root=tmp_path / "s", text_client=factory)
+    assert receipt["tier"] == "source_track" and opened == []
+    monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [])
+    first = {**FIRST, "utterances": [utt(i, t) for i, t in enumerate(VOCATIVE)]}
+    class P(Passes):
+        def __call__(self, *, output_dir, hotwords):
+            self.calls.append((output_dir.name, hotwords))
+            return {"contract": first if not hotwords else {**first, "utterances": [
+                utt(i, t.replace("夕", "汐")) for i, t in enumerate(VOCATIVE)]}}
+    passes = P()
+    _, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path / "b", policy="auto", language="zh",
+                                 run_pass=passes, resume=True, root=tmp_path / "empty", text_client=factory)
+    assert receipt["tier"] == "reasoning_proposal" and receipt["status"] == "hinted_adopted"
+    assert opened == [1] and passes.calls[-1] == ("asr-hinted", ("林汐",))

@@ -495,9 +495,20 @@ def generate_subtitles(
                     resource=asr_resource, lifecycle=lifecycle, source_language=cfg.source_language,
                     audio_stream_index=cfg.audio_stream_index, resume=cfg.resume, hotwords=hotwords)
 
+            hint_resource = (lifecycle_resources or {}).get("translation_review")
+            hint_client = None
+            if (lifecycle is not None and hint_resource is not None and text_client is None
+                    and cfg.translation_review.profile != "off"):
+                def hint_client():
+                    # Same owned reasoning resource and lifecycle as review; acquired
+                    # only when the source-track and series tiers yield nothing.
+                    return managed_text_client(lifecycle, hint_resource,
+                        timeout_s=cfg.translation_review.timeout_s,
+                        wire_protocol=cfg.translation_review.wire_protocol)
             contract, recognition_receipt, recording_dirs = recognition_hints.recognize(
                 m_path, output_dir=out_dir, policy=cfg.recognition_hints,
-                language=normalize_language_code(cfg.source_language), run_pass=run_pass, resume=cfg.resume)
+                language=normalize_language_code(cfg.source_language), run_pass=run_pass, resume=cfg.resume,
+                text_client=hint_client)
             hint_note = ""
             if recognition_receipt is not None and recognition_receipt["hotwords"]:
                 hint_note = (f"{len(recognition_receipt['hotwords'])} recognition hotwords "

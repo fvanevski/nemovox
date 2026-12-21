@@ -13,6 +13,13 @@ when to send one, using the highest available evidence tier:
     Hotwords adopted by the recognizer in other episodes of the series,
     offered only when their sound recurs in the first pass with different
     characters.
+``reasoning_proposal``
+    When neither applies, recurring name-like first-pass spans (whole-line
+    address, or before an address/kinship suffix) go to one bounded request
+    to the owned reasoning resource, which may propose same-sounding
+    characters for a name or coined term. A proposal is a hypothesis: it is
+    admitted only with an identical reading, and only the recognizer's own
+    hinted pass can put it in the transcript.
 
 A second whole-recording request runs only when a tier yields a hotword. The
 recognizer still decides every event from audio; a hint is context, never an
@@ -311,10 +318,163 @@ def harvest(identity, episode: dict[str, str], hinted_utterances, hotwords, root
     return {"episode": episode["id"], "adopted": len(adopted), "store": str(path)}
 
 
+# --- reasoning proposals --------------------------------------------------------
+
+SUFFIXES = {
+    "zh": ("哥哥", "大哥", "姐姐", "师兄", "师姐", "师弟", "师妹", "师父", "师傅", "前辈", "少侠",
+           "公子", "姑娘", "大人", "殿下", "将军", "先生", "小姐", "兄", "哥", "姐", "叔", "伯", "爷", "君"),
+    "ja": ("さん", "くん", "ちゃん", "様", "さま", "殿", "先輩", "先生", "君", "氏"),
+}
+SPAN = {"zh": (2, 4), "ja": (2, 6)}
+MIN_CANDIDATE_EVENTS = 3
+MAX_CANDIDATES = 12
+CONTEXT_CHARS = 12000
+PROPOSAL_NAME = "recognition-hints.proposal.json"
+PROPOSAL_CONTROLS = {"max_tokens": 8192, "temperature": 0.0, "reasoning_effort": "low",
+                     "thinking_budget": 2048, "strict_reasoning_effort": True, "stop_on_whitespace_loop": True}
+PROPOSE = (
+    "You check a speech-recognition transcript for personal names, place names or coined terms "
+    "that the recognizer wrote with ordinary characters which only sound the same. Each candidate "
+    "recurs in a name-like position: a whole line of direct address, or before an address or kinship "
+    "word. Using the whole transcript, decide for each candidate whether it is most plausibly such a "
+    "name or term written with the wrong characters. If so, give the characters you believe are "
+    "intended; they must have exactly the same pronunciation as the candidate (tones may differ). "
+    "Otherwise answer keep. Ordinary words, catchphrases and correctly written names are keep. "
+    "Prefer keep when unsure. Give one entry per candidate id."
+)
+
+
+def _reading(text: str, language: str) -> str:
+    if language == "zh":
+        from pypinyin import lazy_pinyin
+        return " ".join(lazy_pinyin(text))
+    return _hira(text)
+
+
+def name_candidates(utterances, language: str) -> list[dict[str, Any]]:
+    """Recurring spans in name-like positions of the first pass."""
+    lo, hi = SPAN[language]
+    events: dict[str, set] = defaultdict(set)
+    examples: dict[str, list[str]] = defaultdict(list)
+    for row in utterances:
+        raw = row.get("source_text") or row.get("text") or ""
+        text = _normal(raw)
+        found = set()
+        if lo <= len(text) <= hi:
+            found.add(text)
+        for suffix in SUFFIXES[language]:
+            start = text.find(suffix)
+            while start >= lo:
+                found.update(text[start - n:start] for n in range(lo, min(hi, start) + 1))
+                start = text.find(suffix, start + 1)
+        for span in found:
+            if _distinctive(span, language) and not any(span.endswith(x) for x in SUFFIXES[language]):
+                events[span].add(row.get("id"))
+                if len(examples[span]) < 3 and raw not in examples[span]:
+                    examples[span].append(raw)
+    kept = {s: len(e) for s, e in events.items() if len(e) >= MIN_CANDIDATE_EVENTS}
+    # A shorter span mostly occurring inside a kept longer one is the same name.
+    for span in sorted(kept, key=len):
+        if any(span in other and kept[other] * 4 >= kept[span] * 3 for other in kept if other != span):
+            kept.pop(span)
+    ranked = sorted(kept, key=lambda s: (-kept[s], -len(s), s))[:MAX_CANDIDATES]
+    return [{"id": f"c{i}", "text": s, "reading": _reading(s, language), "events": kept[s],
+             "examples": examples[s]} for i, s in enumerate(ranked)]
+
+
+def proposal_request(candidates, utterances, language: str) -> dict[str, Any]:
+    transcript, size = [], 0
+    for row in utterances:
+        line = (row.get("source_text") or "").strip()
+        if not line or size + len(line) > CONTEXT_CHARS:
+            continue
+        transcript.append(line)
+        size += len(line) + 1
+    payload = {"language": language, "candidates": [{k: c[k] for k in ("id", "text", "reading", "examples")}
+                                                     for c in candidates],
+               "transcript": transcript}
+    schema = {"type": "object", "additionalProperties": False, "required": ["proposals"], "properties": {
+        "proposals": {"type": "array", "maxItems": len(candidates), "items": {
+            "type": "object", "additionalProperties": False, "required": ["id", "decision", "characters"],
+            "properties": {"id": {"type": "string", "enum": [c["id"] for c in candidates]},
+                           "decision": {"type": "string", "enum": ["keep", "replace"]},
+                           "characters": {"type": "string", "maxLength": 16}}}}}}
+    messages = [{"role": "system", "content": PROPOSE},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
+    return {"messages": messages, "schema": schema}
+
+
+def admit_proposals(response: dict[str, Any], candidates, language: str):
+    """Independently valid entries only; a malformed entry rejects itself, not the rest."""
+    choices = response.get("choices")
+    if not (isinstance(choices, list) and len(choices) == 1 and choices[0].get("finish_reason") == "stop"):
+        raise ValueError("Incomplete recognition-name proposal response")
+    parsed = json.loads(choices[0]["message"]["content"])
+    by_id = {c["id"]: c for c in candidates}
+    admitted, rejected, seen = [], [], set()
+    for item in parsed.get("proposals") if isinstance(parsed, dict) else []:
+        cid = item.get("id") if isinstance(item, dict) else None
+        if cid not in by_id or cid in seen:
+            rejected.append({"id": cid, "reason": "unknown_or_duplicate_id"})
+            continue
+        seen.add(cid)
+        if item.get("decision") != "replace":
+            continue
+        word, cand = item.get("characters"), by_id[cid]
+        if (not isinstance(word, str) or not _distinctive(word, language)
+                or not same_sound(cand["text"], word, language)):
+            rejected.append({"id": cid, "reason": "not_same_reading"})
+            continue
+        admitted.append({"text": word, "tier": "reasoning_proposal", "candidate": cand["text"],
+                         "substituted_events": cand["events"]})
+    return admitted, rejected
+
+
+def propose(utterances, language: str, client, checkpoint: Path) -> tuple[list, dict[str, Any]]:
+    """One bounded proposal request; a pending attempt is never replayed."""
+    candidates = name_candidates(utterances, language)
+    if not candidates:
+        return [], {"status": "no_candidates"}
+    request = proposal_request(candidates, utterances, language)
+    binding = digest({**request, "controls": PROPOSAL_CONTROLS})
+    state = json.loads(checkpoint.read_text(encoding="utf-8")) if checkpoint.exists() else {}
+    if state:
+        if state.get("binding") != binding:
+            raise ValueError("Recognition-name proposal checkpoint does not match; use --fresh")
+        if state.get("status") != "received":
+            raise ValueError("Unresolved recognition-name proposal attempt; fresh run required")
+        response = state["response"]
+    else:
+        bind = getattr(client, "bind_native_attempt_journal", None)
+        if callable(bind):
+            bind(checkpoint)
+        state = {"schema": SCHEMA, "binding": binding, "status": "pending", "request": request}
+        _write(checkpoint, state)
+        try:
+            response = client.complete(messages=request["messages"],
+                                       response_format={"type": "json_schema", "schema": request["schema"]},
+                                       **PROPOSAL_CONTROLS)
+        except Exception as exc:
+            _write(checkpoint, {**state, "status": "failed", "error": type(exc).__name__})
+            raise
+        if response.get("transport_error") is not None:
+            _write(checkpoint, {**state, "status": "failed", "response": response})
+            raise ValueError("Unresolved recognition-name proposal transport outcome; no replay")
+        state = {**state, "status": "received", "response": response}
+        _write(checkpoint, state)
+    try:
+        admitted, rejected = admit_proposals(response, candidates, language)
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        return [], {"status": "rejected_response", "error": f"{type(exc).__name__}: {exc}",
+                    "candidates": len(candidates)}
+    return admitted[:MAX_HOTWORDS], {"status": "selected" if admitted else "none", "candidates": len(candidates),
+                                     "rejected": rejected, "request_binding": binding}
+
+
 # --- planning and the hinted recognition pass ----------------------------------
 
 def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identity, episode,
-         root: Path | None = None) -> dict[str, Any]:
+         root: Path | None = None, proposer: Callable[[list], tuple[list, dict]] | None = None) -> dict[str, Any]:
     """Hotwords from the highest available tier, with the evidence used."""
     rows = first_pass.get("utterances") or []
     result: dict[str, Any] = {"schema": SCHEMA, "language": language,
@@ -341,6 +501,13 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
         result["tiers"]["series_names"] = {"status": "selected" if found else "none"}
         if found:
             return {**result, "tier": "series_names", "hotwords": found}
+    if proposer is not None:
+        found, info = proposer(rows)
+        result["tiers"]["reasoning_proposal"] = info
+        if found:
+            return {**result, "tier": "reasoning_proposal", "hotwords": found}
+    else:
+        result["tiers"]["reasoning_proposal"] = {"status": "unavailable"}
     return {**result, "tier": None, "hotwords": []}
 
 
@@ -351,8 +518,9 @@ def structurally_consistent(first: dict[str, Any], hinted: dict[str, Any]) -> bo
 
 
 def recognize(media_path, *, output_dir: Path, policy: str, language: str | None,
-              run_pass: Callable[..., dict[str, Any]], resume: bool,
-              root: Path | None = None) -> tuple[dict[str, Any], dict[str, Any] | None, list[Path]]:
+              run_pass: Callable[..., dict[str, Any]], resume: bool, root: Path | None = None,
+              text_client: Callable[[], Any] | None = None
+              ) -> tuple[dict[str, Any], dict[str, Any] | None, list[Path]]:
     """First pass, then a hinted pass only when a tier yields hotwords.
 
     Returns the admitted recording contract, the hint receipt (None when the
@@ -372,7 +540,14 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
         if receipt.get("schema") != SCHEMA or receipt.get("first_pass_sha256") != digest(first):
             raise ValueError("Recognition hint receipt does not match this recording; use --fresh")
     if receipt is None:
-        receipt = plan(first, media_path, language=language, series_identity=identity, episode=episode, root=root)
+        proposer = None
+        if text_client is not None:
+            def proposer(rows):
+                # The reasoning resource is acquired only when tiers a and b yield nothing.
+                with text_client() as client:
+                    return propose(rows, language, client, output_dir / PROPOSAL_NAME)
+        receipt = plan(first, media_path, language=language, series_identity=identity, episode=episode,
+                       root=root, proposer=proposer)
         receipt["status"] = "no_hint" if not receipt["hotwords"] else "planned"
         _write(receipt_path, receipt)
     if not receipt["hotwords"]:
