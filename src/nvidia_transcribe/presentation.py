@@ -62,6 +62,15 @@ def admit_observations(doc, source):
                 or not isinstance(sample.get("caption_candidates"), list)
                 or not all(_region(b) for b in sample["caption_candidates"])):
             raise ValueError("Invalid presentation sample")
+    for sample in targeted:
+        span, cuts = sample.get("window_s"), sample.get("cuts_s")
+        if (not isinstance(span, list) or len(span) != 2 or not all(_number(v) for v in span)
+                or not 0 <= span[0] < span[1] <= doc["duration_s"] or span[0] > sample["time_s"]
+                or not _number(sample.get("onset_s")) or not span[0] - 1 <= sample["onset_s"] <= span[1]
+                or not _number(sample.get("frame_interval_s")) or not 0 < sample["frame_interval_s"] <= 1
+                or not isinstance(cuts, list) or cuts != sorted(cuts)
+                or any(not _number(t) or not span[0] < t <= span[1] for t in cuts)):
+            raise ValueError("Invalid presentation onset window")
     # Optional independently acquired interval-bound region evidence is shared
     # with subsequent semantic inspection. A sampled empty candidate list is
     # NOT such evidence, and no literal target-language text is admitted here.
@@ -151,25 +160,54 @@ TARGETED_SAMPLE_LIMIT = 240
 _SAMPLE_WORKERS = 16
 
 
-def _occurrence_midpoints(intervals, duration, limit=TARGETED_SAMPLE_LIMIT):
-    """Distinct (>= 1 s apart) midpoints of source occurrence intervals, evenly capped."""
+# Each targeted occurrence gets one seek that starts just before its onset:
+# frames before the onset show whether a shot change falls where a bounded
+# lead-in would place the cue, and the frame at the occurrence midpoint is the
+# targeted caption sample. Frames in between are decoded but not processed.
+WINDOW_BEFORE_S = .35
+WINDOW_AFTER_S = .05
+CUT_SCORE = .3
+
+
+def _occurrence_targets(intervals, duration, limit=TARGETED_SAMPLE_LIMIT):
+    """(onset, midpoint) of distinct source occurrences, evenly capped. An
+    occurrence starting within 0.25 s of the previous kept one shares it."""
     points = []
     for start, end in sorted(intervals or ()):
         if _number(start) and _number(end) and 0 <= start < end <= duration:
-            t = round((start+end)/2, 3)
-            if not points or t - points[-1] >= 1.:
-                points.append(t)
+            t = round(start, 3)
+            if not points or t - points[-1][0] > .25:
+                points.append((t, round((start+end)/2, 3)))
     if len(points) > limit:
         points = [points[round(i*(len(points)-1)/(limit-1))] for i in range(limit)]
     return points
+
+
+def scene_cuts(metadata: str, start: float):
+    """(frame times, cut times) from ffmpeg per-frame scene metadata.
+
+    ffmpeg's scene score is min(mafd, |mafd - previous mafd|) / 100 between
+    consecutive decoded frames; a score above CUT_SCORE begins a new shot.
+    Times are the actual decoded presentation times after the seek start.
+    """
+    times, cuts, pending = [], [], None
+    for line in metadata.splitlines():
+        if line.startswith("frame:") and "pts_time:" in line:
+            pending = round(start + float(line.split("pts_time:")[1].split()[0]), 3)
+        elif line.startswith("lavfi.scene_score=") and pending is not None:
+            if times and float(line.split("=", 1)[1]) > CUT_SCORE:
+                cuts.append(pending)
+            times.append(pending)
+            pending = None
+    return times, cuts
 
 
 def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, intervals=()) -> dict:
     """Bounded, explicit video-only acquisition from an admitted media path.
 
     Uniform samples cover the whole recording. When source occurrence
-    intervals are known, one targeted sample per occurrence midpoint (bounded)
-    observes what is on screen while that dialogue is shown.
+    intervals are known, one seek per occurrence (bounded) observes any shot
+    change just before its onset and what is on screen at its midpoint.
     """
     path = Path(path)
     fingerprint = source.get("fingerprint_sha256")
@@ -210,21 +248,56 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, inte
         sw,sh = 480, max(32, round(480*h/w))
         n = min(24,max(1,int(max_samples)),max(1,math.ceil(duration/2)))
         uniform = [round(duration*(i+.5)/n, 3) for i in range(n)]
-        targeted = _occurrence_midpoints(intervals, duration)
+        targeted = _occurrence_targets(intervals, duration)
+        def grab(t, length=None, keep=""):
+            # Input-side duration: decoding stops there whatever the filters drop.
+            cmd = ["ffmpeg","-v","error","-threads","1","-ss",str(t)]
+            cmd += ["-t",f"{length:.3f}"] if length else []
+            cmd += ["-i",str(path),"-map",f"0:{stream}","-an","-sn","-dn"]
+            scene = ""
+            if length:
+                cmd += ["-fps_mode","passthrough"]
+                scene = (",select=gte(scene\\,0),metadata=mode=print"
+                         ":key=lavfi.scene_score:file=/dev/stderr")
+            else:
+                cmd += ["-frames:v","1"]
+            done = subprocess.run(cmd + ["-vf",f"{keep}scale={sw}:{sh},setsar=1,format=gray{scene}",
+                   "-f","rawvideo","-pix_fmt","gray","-"], capture_output=True, timeout=30, check=True)
+            return done.stdout, done.stderr.decode("utf-8", "replace")
         def sample(t):
             try:
-                raw = subprocess.check_output(
-                    ["ffmpeg","-v","error","-threads","1","-ss",str(t),"-i",str(path),
-                     "-map",f"0:{stream}","-an","-sn","-dn","-frames:v","1",
-                     "-vf",f"scale={sw}:{sh},setsar=1,format=gray",
-                     "-f","rawvideo","-pix_fmt","gray","-"], timeout=20)
+                raw = grab(t)[0][:sw*sh]
                 return {"time_s":t, "grayscale_frame_sha256":hashlib.sha256(raw).hexdigest(),
                         **observe_frame(raw,sw,sh)}
             except (OSError,subprocess.SubprocessError,ValueError):
                 return None
+        def window(target):
+            onset, middle = target
+            try:
+                a = max(0., round(onset - WINDOW_BEFORE_S, 3))
+                cut_end = onset + WINDOW_AFTER_S
+                keep = f"select=lte(t\\,{cut_end - a:.3f})+gte(t\\,{middle - a:.3f}),"
+                raw, meta = grab(a, min(duration, max(middle, cut_end) + .05) - a, keep)
+                times, cuts = scene_cuts(meta, a)
+                frames = [raw[i:i+sw*sh] for i in range(0, len(raw) - sw*sh + 1, sw*sh)]
+                # The filter can see one frame past the -t output limit.
+                if len(frames) < 2 or len(times) < len(frames):
+                    return None
+                times = times[:len(frames)]
+                near = [t for t in times if t <= cut_end]
+                caption = min(range(len(times)), key=lambda i: abs(times[i] - middle))
+                if len(near) < 2 or not near[0] < near[-1]:
+                    return None
+                return {"time_s":times[caption], "onset_s":onset, "window_s":[near[0], near[-1]],
+                        "frame_interval_s":round((near[-1] - near[0]) / (len(near) - 1), 4),
+                        "cuts_s":[t for t in cuts if t <= near[-1]],
+                        "grayscale_frame_sha256":hashlib.sha256(frames[caption]).hexdigest(),
+                        **observe_frame(frames[caption],sw,sh)}
+            except (OSError,subprocess.SubprocessError,ValueError,IndexError):
+                return None
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(_SAMPLE_WORKERS) as pool:
-            results = list(pool.map(sample, uniform + targeted))
+            results = list(pool.map(sample, uniform)) + list(pool.map(window, targeted))
         doc["samples"] = [r for r in results[:n] if r is not None]
         doc["targeted_samples"] = [r for r in results[n:] if r is not None]
         doc["requested_targeted_sample_count"] = len(targeted)

@@ -10,7 +10,7 @@ import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from nvidia_transcribe.schedule_dwell import PRESSURE_DERIVED
+from nvidia_transcribe.schedule_dwell import PRESSURE_DERIVED, lead_in_seconds
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.adaptive_admission import requested
 from nvidia_transcribe.recording_context import digest
@@ -71,9 +71,13 @@ def from_render(rows, render, cfg, *, permit_next_clamp=False):
                       for c in x.get("conflicts",[]))
                for x in own):
             continue
-        interval=own[0]["display_interval"]
-        if own[1]["display_interval"]!=interval:
+        # Formats may differ only by their own bounded lead-in: same anchored
+        # onset and end. The need is measured on the shorter (higher-pressure) one.
+        anchors={(round(x["display_interval"][0]+float(lead_in_seconds(x.get("conflicts",[]))),2),
+                  x["display_interval"][1]) for x in own}
+        if len(anchors)!=1:
             continue
+        interval=max((x["display_interval"] for x in own),key=lambda v:v[0])
         start,end=interval
         if not 0<=start<end:
             continue

@@ -213,6 +213,11 @@ def test_studio_render_options_and_actual_offline_job(tmp_path,monkeypatch):
         runner.executor.shutdown()
 
 
+def _window(onset, cuts=()):
+    return {"onset_s": onset, "window_s": [round(onset - .35, 3), round(onset + .25, 3)],
+            "frame_interval_s": .04, "cuts_s": list(cuts)}
+
+
 def _cue(uid, start, end, text, order):
     return SubtitleCue(utterance_id=uid, start=start, end=end, text=text, speaker="SPK_A",
                        raw_start=start, raw_end=end, display_order=order)
@@ -224,7 +229,7 @@ def test_lead_in_moves_only_pressured_cue_into_free_time_and_only_as_needed():
     prev = _cue("p", 0.0, 9.0, "Earlier line.", 0)
     hot = _cue("h", 10.0, 11.0, "x" * 24, 1)                  # 24 CPS, needs 1.10 s
     calm = _cue("c", 11.0, 13.0, "Fine.", 2)
-    assert apply_lead_in([prev, hot, calm], SubtitleConfig()) == 1
+    assert apply_lead_in([prev, hot, calm], SubtitleConfig(), windows=[_window(10.0), _window(11.0)]) == 1
     assert (hot.start, hot.end, hot.raw_start) == (9.9, 11.0, 10.0)
     assert hot.conflicts == ["display_lead_in:0.10s"]          # pressure resolved
     assert (calm.start, prev.end) == (11.0, 9.0) and calm.conflicts == []
@@ -233,12 +238,13 @@ def test_lead_in_moves_only_pressured_cue_into_free_time_and_only_as_needed():
 def test_lead_in_is_bounded_and_keeps_residual_pressure_explicit():
     from nvidia_transcribe.schedule_dwell import apply_lead_in
     hot = _cue("h", 10.0, 10.5, "x" * 20, 0)                  # 40 CPS
-    assert apply_lead_in([hot], SubtitleConfig()) == 1
+    assert apply_lead_in([hot], SubtitleConfig(), windows=[_window(10.0)]) == 1
     assert hot.start == 9.7
     assert hot.conflicts == ["display_lead_in:0.30s", "high_reading_speed:25.0cps"]
 
 
-@pytest.mark.parametrize("case", ["abutting", "concurrent", "scene", "region", "calm"])
+@pytest.mark.parametrize("case", ["abutting", "concurrent", "scene", "region", "calm",
+                                  "no_window", "cut_at_onset", "cut_just_after_onset"])
 def test_lead_in_negative_boundaries(case):
     from nvidia_transcribe.schedule_dwell import apply_lead_in
     hot = _cue("h", 10.0, 10.5, "x" * 20, 1)
@@ -247,6 +253,8 @@ def test_lead_in_negative_boundaries(case):
     if case == "calm":
         hot.text = "Ok."
     kw = {"scene_boundaries": [10.0]} if case == "scene" else {}
+    kw["windows"] = {"no_window": [_window(20.0)], "cut_at_onset": [_window(10.0, [10.0])],
+                     "cut_just_after_onset": [_window(10.0, [10.04])]}.get(case, [_window(10.0)])
     if case == "region":
         kw["region_key"] = lambda start, end: start >= 10.0
     assert apply_lead_in([*others, hot], SubtitleConfig(), **kw) == 0
@@ -256,8 +264,17 @@ def test_lead_in_negative_boundaries(case):
 def test_scene_boundary_inside_lead_window_limits_lead():
     from nvidia_transcribe.schedule_dwell import apply_lead_in
     hot = _cue("h", 10.0, 10.5, "x" * 20, 0)
-    assert apply_lead_in([hot], SubtitleConfig(), scene_boundaries=[9.85]) == 1
+    assert apply_lead_in([hot], SubtitleConfig(), windows=[_window(10.0)], scene_boundaries=[9.85]) == 1
     assert hot.start == 9.85 and hot.conflicts[0] == "display_lead_in:0.15s"
+
+
+def test_observed_cut_in_lead_window_starts_cue_at_the_cut():
+    from nvidia_transcribe.schedule_dwell import apply_lead_in
+    hot = _cue("h", 10.0, 10.5, "x" * 20, 0)
+    assert apply_lead_in([hot], SubtitleConfig(), windows=[_window(10.0, [9.6, 9.88])]) == 1
+    assert hot.start == 9.88 and hot.conflicts[0] == "display_lead_in:0.12s"
+    late = _cue("l", 10.3, 10.8, "x" * 20, 0)                 # window ends at 10.25
+    assert apply_lead_in([late], SubtitleConfig(), windows=[_window(10.0)]) == 0
 
 
 def test_physical_gain_compares_anchored_onsets_across_lead_in():

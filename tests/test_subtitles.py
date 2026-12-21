@@ -184,11 +184,10 @@ def test_media_end_bounds_both_formats_and_keeps_unrenderable_visible(tmp_path, 
     ]
     res = render_subtitles({"source": {"duration_s": duration}, "utterances": rows},
                            output_dir=tmp_path, episode_stem="end")
-    # "Yes." over 0.1 s is pressured: bounded lead-in into free time before it
-    # reaches 22 CPS (0.19 s display); the media-end bound is unchanged.
-    assert "00:01:11,810 --> 00:01:12,000" in Path(res["outputs"]["srt"]).read_text()
-    assert "0:01:11.81,0:01:12.00" in Path(res["outputs"]["ass"]).read_text()
-    assert res["stats"]["lead_in_cues"] == {"ass": 1, "srt": 1}
+    # Pressured, but no observed onset window: no lead-in.
+    assert "00:01:11,900 --> 00:01:12,000" in Path(res["outputs"]["srt"]).read_text()
+    assert "0:01:11.90,0:01:12.00" in Path(res["outputs"]["ass"]).read_text()
+    assert res["stats"]["lead_in_cues"] == {"ass": 0, "srt": 0}
     assert res["stats"]["unrenderable_cues"] == 1
     assert "Outside." not in Path(res["outputs"]["srt"]).read_text()
     assert any("unrenderable_outside_media_duration" in c["conflicts"] for c in res["conflicts"])

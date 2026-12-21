@@ -56,8 +56,12 @@ as much as it needs, into display time that no other cue in that format
 occupies. It never crosses a known scene boundary. Positioned ASS keeps its
 solved caption region and position. Source and raw timing are unchanged; each
 moved cue carries `display_lead_in:<s>` and `stats.lead_in_cues` counts them.
-Automatic acquisition currently records no scene boundaries, so a lead-in can
-occasionally start just before a shot change.
+A lead-in needs the measured onset window from automatic presentation
+acquisition. For each sampled occurrence that one seek also decodes the 0.35 s
+before the onset and reads ffmpeg's scene-change score. The cue never starts
+before a shot change observed up to one frame after its onset, nor before the
+window. A cue with no covering window, including every cue under an explicit
+ASS layout or without media, gets no lead-in.
 
 ### Automatic protected English SRT line constituents
 

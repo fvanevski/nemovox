@@ -1152,14 +1152,15 @@ def _render_subtitles(
     # schedule; positioned ASS keeps its solved caption region.
     from nvidia_transcribe.schedule_dwell import apply_lead_in
     boundaries = (observation or {}).get("known_scene_boundaries_s", [])
+    windows = [w for w in (observation or {}).get("targeted_samples", []) if "window_s" in w]
     positioned = cfg.ass_layout == "auto" and presentation.get("status") == "measured"
     if positioned:
         from nvidia_transcribe.presentation import _regions
     lead_in = {
-        "ass": apply_lead_in(displayed, cfg, scene_boundaries=boundaries,
+        "ass": apply_lead_in(displayed, cfg, windows=windows, scene_boundaries=boundaries,
                              region_key=(lambda start, end: _regions(cfg, observation, start, end))
                              if positioned else None),
-        "srt": apply_lead_in(srt_displayed, cfg, scene_boundaries=boundaries),
+        "srt": apply_lead_in(srt_displayed, cfg, windows=windows, scene_boundaries=boundaries),
     }
     all_renderable = list(srt_displayed) + list(srt_overflow)
     lang_tag = (target_language or "en").strip().lower()

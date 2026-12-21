@@ -27,14 +27,17 @@ def lead_in_seconds(conflicts):
                Decimal(0))
 
 
-def apply_lead_in(cues, cfg, *, scene_boundaries=(), region_key=None):
+def apply_lead_in(cues, cfg, *, windows=(), scene_boundaries=(), region_key=None):
     """Start a pressured cue earlier into free display time before it.
 
     One format's final displayed cues, after lanes, placement and dwell. Only
     a cue above target+4 CPS moves, by at most LEAD_IN_LIMIT_TICKS and only as
     far as needed to reach target+4 CPS. It never overlaps an earlier displayed
     cue, crosses a known scene boundary, starts before 0 or exceeds the maximum
-    display. Raw and source bounds are untouched. With region_key (positioned
+    display. The lead interval must be covered by an observed onset window
+    (no window, no lead-in), and a cue never starts before a shot change that
+    window observed up to one frame after its onset. Raw and source bounds are
+    untouched. With region_key (positioned
     ASS), the move is kept only when its occupancy group's caption region is
     unchanged, so the solved position remains valid. Returns moved count.
     """
@@ -59,6 +62,14 @@ def apply_lead_in(cues, cfg, *, scene_boundaries=(), region_key=None):
         for b in scene_boundaries:
             if new < b * 100 <= start:
                 new = max(new, math.ceil(Fraction(str(b)) * 100))
+        covering = [w for w in windows if w["window_s"][0] * 100 <= start <= w["window_s"][1] * 100]
+        if not covering:
+            continue
+        w = min(covering, key=lambda w: w["window_s"][0])
+        new = max(new, math.ceil(Fraction(str(w["window_s"][0])) * 100))
+        for t in w["cuts_s"]:
+            if t <= start / 100 + w["frame_interval_s"]:
+                new = max(new, math.ceil(Fraction(str(t)) * 100))
         if new >= start:
             continue
         if region_key is not None and (region_key(new / 100, group_end[id(cue)])

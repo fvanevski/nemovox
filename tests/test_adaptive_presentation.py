@@ -216,14 +216,26 @@ def test_lyric_in_letterbox_bar_only_blocks_the_bar_near_it():
     assert all(hi <= 944 or lo >= 1016 for lo, hi in near)  # the sampled lyric band stays reserved
 
 
-def test_occurrence_midpoints_are_distinct_bounded_and_evenly_capped():
-    assert p._occurrence_midpoints([(0, 2), (0.5, 2.5), (10, 12), (11, 13.2), (-1, 3), (5, 4)], 100) == [1.0, 11.0, 12.1]
-    many = p._occurrence_midpoints([(i, i + 1) for i in range(1000)], 2000, limit=10)
-    assert len(many) == 10 and many[0] == 0.5 and many[-1] == 999.5
+def test_occurrence_targets_pair_onset_and_midpoint_and_are_evenly_capped():
+    # 0.2 s after a kept onset shares it; 0.5 s later is its own occurrence.
+    assert p._occurrence_targets([(0, 2), (0.2, 2.5), (0.5, 3), (10, 12), (-1, 3), (5, 4)], 100) == [
+        (0, 1.0), (0.5, 1.75), (10, 11.0)]
+    many = p._occurrence_targets([(i, i + 1) for i in range(1000)], 2000, limit=10)
+    assert len(many) == 10 and many[0] == (0, 0.5) and many[-1] == (999, 999.5)
+
+
+def test_scene_cuts_reads_ffmpeg_scene_metadata():
+    meta = ("frame:0 pts:0 pts_time:0\nlavfi.scene_score=0.000000\n"
+            "frame:1 pts:40 pts_time:0.04\nlavfi.scene_score=0.010000\n"
+            "frame:2 pts:80 pts_time:0.08\nlavfi.scene_score=0.420000\n"
+            "frame:3 pts:120 pts_time:0.12\nlavfi.scene_score=0.300000\n")
+    assert p.scene_cuts(meta, 10.0) == ([10.0, 10.04, 10.08, 10.12], [10.08])
 
 
 def with_targeted(doc, targeted):
-    return {**doc, "targeted_samples": [{"time_s": t, "caption_candidates": [list(b) for b in bands]}
+    return {**doc, "targeted_samples": [{"time_s": t, "onset_s": t - .5, "window_s": [t - .85, t - .45],
+                                         "frame_interval_s": .04, "cuts_s": [],
+                                         "caption_candidates": [list(b) for b in bands]}
                                         for t, bands in targeted]}
 
 
@@ -245,11 +257,18 @@ def test_persistence_is_judged_on_uniform_samples_only():
     assert p._regions(CFG, doc, 650, 652)[0][0] == (13, 907)
 
 
-def test_targeted_samples_are_admitted_and_validated():
-    doc = {**observations(), "targeted_samples": [{"time_s": 5., "caption_candidates": [[.3, .9, .7, .95]]}]}
+def window(**kw):
+    return {"time_s": 6.0, "onset_s": 5.0, "window_s": [4.65, 5.05], "frame_interval_s": .04,
+            "cuts_s": [4.9], "caption_candidates": [[.3, .9, .7, .95]], **kw}
+
+
+def test_targeted_onset_windows_are_admitted_and_validated():
+    doc = {**observations(), "targeted_samples": [window()]}
     assert p.admit_observations(doc, SOURCE) is doc
-    with pytest.raises(ValueError):
-        p.admit_observations({**doc, "targeted_samples": [{"time_s": 99., "caption_candidates": []}]}, SOURCE)
+    for bad in ({"time_s": 99.}, {"cuts_s": [5.5]}, {"cuts_s": [5.0, 4.9]}, {"window_s": [5.05, 4.65]},
+                {"frame_interval_s": 0}, {"onset_s": None}, {"time_s": 4.6}):
+        with pytest.raises(ValueError):
+            p.admit_observations({**doc, "targeted_samples": [window(**bad)]}, SOURCE)
 
 
 def test_detector_accepts_a_short_caption():
