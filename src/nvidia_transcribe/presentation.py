@@ -63,13 +63,7 @@ def admit_observations(doc, source):
                 or not all(_region(b) for b in sample["caption_candidates"])):
             raise ValueError("Invalid presentation sample")
     for sample in targeted:
-        span, cuts = sample.get("window_s"), sample.get("cuts_s")
-        if (not isinstance(span, list) or len(span) != 2 or not all(_number(v) for v in span)
-                or not 0 <= span[0] < span[1] <= doc["duration_s"] or span[0] > sample["time_s"]
-                or not _number(sample.get("onset_s")) or not span[0] - 1 <= sample["onset_s"] <= span[1]
-                or not _number(sample.get("frame_interval_s")) or not 0 < sample["frame_interval_s"] <= 1
-                or not isinstance(cuts, list) or cuts != sorted(cuts)
-                or any(not _number(t) or not span[0] < t <= span[1] for t in cuts)):
+        if not _valid_window(sample, doc["duration_s"]):
             raise ValueError("Invalid presentation onset window")
     # Optional independently acquired interval-bound region evidence is shared
     # with subsequent semantic inspection. A sampled empty candidate list is
@@ -183,6 +177,18 @@ def _occurrence_targets(intervals, duration, limit=TARGETED_SAMPLE_LIMIT):
     return points
 
 
+def _valid_window(sample, duration):
+    """The onset-window rules admission enforces, shared with acquisition."""
+    span, cuts = sample.get("window_s"), sample.get("cuts_s")
+    return not (not isinstance(span, list) or len(span) != 2 or not all(_number(v) for v in span)
+                or not _number(sample.get("time_s")) or not 0 <= sample["time_s"] <= duration
+                or not 0 <= span[0] < span[1] <= duration or span[0] > sample["time_s"]
+                or not _number(sample.get("onset_s")) or not span[0] - 1 <= sample["onset_s"] <= span[1]
+                or not _number(sample.get("frame_interval_s")) or not 0 < sample["frame_interval_s"] <= 1
+                or not isinstance(cuts, list) or cuts != sorted(cuts)
+                or any(not _number(t) or not span[0] < t <= span[1] for t in cuts))
+
+
 def scene_cuts(metadata: str, start: float):
     """(frame times, cut times) from ffmpeg per-frame scene metadata.
 
@@ -288,10 +294,15 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, inte
                 caption = min(range(len(times)), key=lambda i: abs(times[i] - middle))
                 if len(near) < 2 or not near[0] < near[-1]:
                     return None
-                return {"time_s":times[caption], "onset_s":onset, "window_s":[near[0], near[-1]],
-                        "frame_interval_s":round((near[-1] - near[0]) / (len(near) - 1), 4),
-                        "cuts_s":[t for t in cuts if t <= near[-1]],
-                        "grayscale_frame_sha256":hashlib.sha256(frames[caption]).hexdigest(),
+                found = {"time_s":times[caption], "onset_s":onset, "window_s":[near[0], near[-1]],
+                         "frame_interval_s":round((near[-1] - near[0]) / (len(near) - 1), 4),
+                         "cuts_s":[t for t in cuts if near[0] < t <= near[-1]]}
+                # A window the admission rules would reject (e.g. no frame
+                # reaching the onset in a low-rate source) is not evidence;
+                # drop it rather than fail the whole document.
+                if not _valid_window(found, duration):
+                    return None
+                return {**found, "grayscale_frame_sha256":hashlib.sha256(frames[caption]).hexdigest(),
                         **observe_frame(frames[caption],sw,sh)}
             except (OSError,subprocess.SubprocessError,ValueError,IndexError):
                 return None
@@ -445,8 +456,10 @@ def _sampled_reservations(doc, start, end):
     Local evidence: when a targeted sample was taken within the interval
     (+/- 1 s), the samples in that window describe what is on screen; otherwise
     samples within one uniform sampling spacing do. A band also counts when it
-    recurs across uniform samples spread over more than two spacings, i.e. a
-    persistent caption band rather than one transient title, credit or lyric.
+    recurs in at least three uniform samples spread over more than two
+    spacings, i.e. a persistent caption band rather than transient titles,
+    credits or lyrics (two distant matches, such as an opening title and an
+    end credit, are not persistence).
     An isolated candidate sampled elsewhere no longer reserves space for the
     whole recording. Sampled emptiness is still never absence.
     """
@@ -462,8 +475,8 @@ def _sampled_reservations(doc, start, end):
             for b in s["caption_candidates"]]
     tagged = [(s["time_s"], b) for s in uniform for b in s["caption_candidates"]]
     for t, band in tagged:
-        times = [u for u, other in tagged if _vertical_match(band, other)]
-        if max(times) - min(times) > 2 * spacing and band not in kept:
+        times = sorted({u for u, other in tagged if _vertical_match(band, other)})
+        if len(times) >= 3 and times[-1] - times[0] > 2 * spacing and band not in kept:
             kept.append(band)
     return kept
 

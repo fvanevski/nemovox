@@ -285,3 +285,17 @@ def test_detector_accepts_a_short_caption():
         for x in list(range(230, 238)) + list(range(242, 250)):
             frame[y * w + x] = 230 if (x + y) % 3 else 60
     assert p.observe_frame(bytes(frame), w, h)["caption_candidates"]
+
+
+def test_two_distant_matches_are_not_a_persistent_band():
+    # An opening title and an end credit in a similar band: not persistence.
+    distant = sampled([(30.0, CREDIT), (1170.0, CREDIT)])
+    assert p._regions(CFG, distant, 650, 652)[0][0] == (13, 907)
+
+
+def test_acquisition_drops_a_window_that_admission_would_reject():
+    assert p._valid_window(window(), 30.)
+    # No frame reaching the onset (low-rate source): the window ends before it.
+    assert not p._valid_window(window(window_s=[3.0, 3.9]), 30.)
+    assert not p._valid_window(window(window_s=[-.02, 5.05]), 30.)
+    assert not p._valid_window(window(time_s=31.), 30.)

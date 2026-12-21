@@ -123,7 +123,7 @@ def preview(contract, rows, cfg, presentation=None, *, permit_next_clamp=False):
     with TemporaryDirectory(prefix="nemovox-primary-pressure-") as directory:
         actual=render_subtitles(c,output_dir=Path(directory),episode_stem="preview",
             config=replace(cfg,constituent_srt_lines=False),formats=("srt","ass"),
-            presentation_observations=presentation,reading_hold=False)
+            presentation_observations=presentation,delivery_relief=False)
         if actual["presentation"].get("status")=="measurement_unavailable":
             return {}
         return from_render(primary,actual,cfg,permit_next_clamp=True) if permit_next_clamp else from_render(primary,actual,cfg)

@@ -157,6 +157,19 @@ def validate_physical_delivery(root, raw, contract):
             if geometry is not None and verified:
                 if geometry != check.get("delivered_geometry_sha256", record["final_geometry_sha256"]):
                     raise ValueError("Retained physical delivery differs from reconciled geometry")
+                if geometry != record["final_geometry_sha256"]:
+                    # Relief changed the emitted geometry. Do not trust the
+                    # metadata digest alone: re-derive both renders from the
+                    # contract-bound inputs. The relief-free render must equal
+                    # the receipt and the relieved render the stored files.
+                    from nvidia_transcribe.subtitles import rendered_geometry
+                    config = SubtitleConfig(**{k: tuple(v) if isinstance(v, list) else v
+                                               for k, v in metadata["render_config"].items()})
+                    kw = {"config": config, "presentation_observations": observations,
+                          "target_language": contract.get("target_language") or "en"}
+                    if (rendered_geometry(contract, delivery_relief=False, **kw) != record["final_geometry_sha256"]
+                            or rendered_geometry(contract, **kw) != geometry):
+                        raise ValueError("Retained physical delivery differs from reconciled geometry")
             else:
                 # Only explicitly bound offline rendering may preserve the
                 # selected English without requalifying its physical geometry:

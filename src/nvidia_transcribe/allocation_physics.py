@@ -257,7 +257,7 @@ class PhysicalContrast:
         with TemporaryDirectory(prefix="nemovox-physical-contrast-") as d:
             rendered=_render_subtitles(c,output_dir=Path(d),episode_stem="preview",
                 config=self.config,presentation_observations=self.presentation if presentation is None else presentation,
-                hypothetical_members=members,reading_hold=False)
+                hypothetical_members=members,delivery_relief=False)
             if (rendered["no_renderable_dialogue"]
                     or rendered["presentation"].get("status")=="measurement_unavailable"):
                 return None

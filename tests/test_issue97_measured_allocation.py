@@ -259,6 +259,31 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
             validate_physical_delivery(job,raw_contract,contract)
         meta.write_text(json.dumps({**changed,"offline_render_receipt":receipt}))
         assert validate_physical_delivery(job,raw_contract,contract)["state"]=="ordinary_render"
+    # Relief changed the emitted geometry: Studio re-derives both renders from
+    # the contract-bound inputs instead of trusting the metadata digest.
+    from nvidia_transcribe import subtitles as subtitle_module
+    from nvidia_transcribe.physical_authority import geometry_identity
+    files={fmt:(output/Path(f).name).read_bytes() for fmt,f in delivery["outputs"].items()}
+    relieved=geometry_identity(changed_layout(contract,metadata,files))
+    final=report["physical_reconciliation"]["final_geometry_sha256"]
+    held={**metadata,"physical_reconciliation_check":{**metadata["physical_reconciliation_check"],
+                                                      "delivered_geometry_sha256":relieved}}
+    with monkeypatch.context() as local:
+        local.setattr(pressure_delivery,"physical_snapshot",changed_layout)
+        meta.write_text(json.dumps(held))
+        local.setattr(subtitle_module,"rendered_geometry",
+                      lambda c,delivery_relief=True,**kw: relieved if delivery_relief else final)
+        assert validate_physical_delivery(job,raw_contract,contract)["state"]=="ordinary_render"
+        # Metadata and files agree, but the files are not what the inputs render.
+        local.setattr(subtitle_module,"rendered_geometry",
+                      lambda c,delivery_relief=True,**kw: "c"*64 if delivery_relief else final)
+        with pytest.raises(ValueError,match="reconciled geometry"):
+            validate_physical_delivery(job,raw_contract,contract)
+        # Or the relief-free render no longer matches the receipt.
+        local.setattr(subtitle_module,"rendered_geometry",
+                      lambda c,delivery_relief=True,**kw: relieved if delivery_relief else "d"*64)
+        with pytest.raises(ValueError,match="reconciled geometry"):
+            validate_physical_delivery(job,raw_contract,contract)
     # A verified claim must match the bound delivered geometry.
     wrong={**metadata,"physical_reconciliation_check":{**metadata["physical_reconciliation_check"],
                                                        "delivered_geometry_sha256":"b"*64}}

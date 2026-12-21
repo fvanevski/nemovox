@@ -74,8 +74,10 @@ held one. Holds chain until a pause absorbs them and may continue through a
 scene change, since reading time outranks shot alignment. SRT carries the same
 overlapping timing; the player stacks it. Explicit ASS layouts make no holds.
 Held lines carry `display_reading_hold:<s>`, and `stats.reading_hold_cues`
-counts them. Text selection (#97 contrast and primary display budgets)
-measures hold-free geometry, so holds relieve only what selection leaves.
+counts them. Holds and lead-in are delivery relief: text selection (#97
+contrast and primary display budgets) measures relief-free geometry, so relief
+never hides the need it measures and one owner's trial cannot move a
+neighbour. A recurring caption band needs at least three uniform samples.
 
 ### Automatic protected English SRT line constituents
 

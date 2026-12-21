@@ -112,11 +112,17 @@ receipt; Studio/export accept that status only with the bound receipt and
 never over geometry that still matches. Ordinary delivery remains
 fail-closed on any geometry mismatch.
 
-### Reading holds after selection
+### Delivery relief after selection
 
-Reading holds (#121) are delivery relief applied after text selection. The
-physical contrast and primary display budgets render hold-free geometry, so a
-hold never hides the measured need. Ordinary delivery renders the hold-free
-geometry, verifies it against the reconciliation receipt, then emits the held
-output and binds its geometry as `delivered_geometry_sha256` in the verified
-check. Studio/export compare stored files with that bound geometry.
+Reading holds and lead-in (#121) are delivery relief applied after text
+selection. The physical contrast and primary display budgets render
+relief-free geometry, so relief never hides the measured need and one owner's
+trial cannot shift a neighbour's relief. Ordinary delivery renders the
+relief-free geometry, verifies it against the reconciliation receipt, then
+emits the relieved output and binds its geometry as
+`delivered_geometry_sha256` in the verified check. Studio/export accept stored
+files that equal the receipt geometry as before. When relief changed them,
+Studio re-derives both renders from the contract-bound inputs: the relief-free
+render must equal the receipt and the relieved render the stored files. After
+a later layout change such a delivery needs an explicit offline re-render
+before it validates again.
