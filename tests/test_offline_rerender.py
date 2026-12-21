@@ -115,9 +115,10 @@ def test_presentation_observations_persist_and_replay_without_media(tmp_path, mo
            "samples":[], "status":"sampled", "caption_status":"unknown",
            "known_scene_boundaries_s":[]}
     calls = []
-    def observe(media, actual_source):
+    def observe(media, actual_source, *, intervals):
         calls.append(media)
         assert actual_source == source
+        assert intervals and all(a < b for a, b in intervals)
         return doc
     monkeypatch.setattr(presentation,"observe_media",observe)
     cfg = pipeline.SubtitlePipelineConfig(re_render_only=True, episode_stem="admitted-video")

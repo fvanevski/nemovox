@@ -52,9 +52,10 @@ def admit_observations(doc, source):
     if picture is not None and not _region(picture):
         raise ValueError("Invalid active-picture region")
     samples = doc.get("samples")
-    if not isinstance(samples, list):
+    targeted = doc.get("targeted_samples", [])
+    if not isinstance(samples, list) or not isinstance(targeted, list):
         raise ValueError("Invalid presentation samples")
-    for sample in samples:
+    for sample in [*samples, *targeted]:
         if (not isinstance(sample, dict) or not _number(sample.get("time_s"))
                 or not 0 <= sample["time_s"] <= doc["duration_s"]
                 or (sample.get("active_picture") is not None and not _region(sample["active_picture"]))
@@ -121,7 +122,9 @@ def observe_frame(raw: bytes, width: int, height: int) -> dict:
         row = rows[y]
         xs = [x for x in range(width//10, width-width//10)
               if row[x] >= 190 and min(row[x-1], row[x+1], rows[y-1][x], rows[y+1][x]) <= 85]
-        if len(xs) >= max(4, width//55) and max(xs)-min(xs) >= width*.09:
+        # Short (one to three character) captions are accepted: their stroke
+        # span is a few percent of the frame width.
+        if len(xs) >= max(4, width//160) and max(xs)-min(xs) >= width*.035:
             eligible.append((y, min(xs), max(xs)))
     bands = []
     for y, x0, x1 in eligible:
@@ -144,8 +147,30 @@ def verify_media_source(path, source):
         raise ValueError("Media does not match presentation observation source")
 
 
-def observe_media(path: str | Path, source: dict, *, max_samples: int = 24) -> dict:
-    """Bounded, explicit video-only acquisition from an admitted media path."""
+TARGETED_SAMPLE_LIMIT = 240
+_SAMPLE_WORKERS = 16
+
+
+def _occurrence_midpoints(intervals, duration, limit=TARGETED_SAMPLE_LIMIT):
+    """Distinct (>= 1 s apart) midpoints of source occurrence intervals, evenly capped."""
+    points = []
+    for start, end in sorted(intervals or ()):
+        if _number(start) and _number(end) and 0 <= start < end <= duration:
+            t = round((start+end)/2, 3)
+            if not points or t - points[-1] >= 1.:
+                points.append(t)
+    if len(points) > limit:
+        points = [points[round(i*(len(points)-1)/(limit-1))] for i in range(limit)]
+    return points
+
+
+def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, intervals=()) -> dict:
+    """Bounded, explicit video-only acquisition from an admitted media path.
+
+    Uniform samples cover the whole recording. When source occurrence
+    intervals are known, one targeted sample per occurrence midpoint (bounded)
+    observes what is on screen while that dialogue is shown.
+    """
     path = Path(path)
     fingerprint = source.get("fingerprint_sha256")
     duration = source.get("duration_s")
@@ -184,18 +209,25 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24) -> d
         doc["frame_size"], doc["video_stream_index"] = [w,h], stream
         sw,sh = 480, max(32, round(480*h/w))
         n = min(24,max(1,int(max_samples)),max(1,math.ceil(duration/2)))
-        for i in range(n):
-            t = round(duration*(i+.5)/n, 3)
+        uniform = [round(duration*(i+.5)/n, 3) for i in range(n)]
+        targeted = _occurrence_midpoints(intervals, duration)
+        def sample(t):
             try:
                 raw = subprocess.check_output(
-                    ["ffmpeg","-v","error","-ss",str(t),"-i",str(path),
+                    ["ffmpeg","-v","error","-threads","1","-ss",str(t),"-i",str(path),
                      "-map",f"0:{stream}","-an","-sn","-dn","-frames:v","1",
                      "-vf",f"scale={sw}:{sh},setsar=1,format=gray",
                      "-f","rawvideo","-pix_fmt","gray","-"], timeout=20)
-                observation = observe_frame(raw,sw,sh)
-                doc["samples"].append({"time_s":t, "grayscale_frame_sha256":hashlib.sha256(raw).hexdigest(), **observation})
+                return {"time_s":t, "grayscale_frame_sha256":hashlib.sha256(raw).hexdigest(),
+                        **observe_frame(raw,sw,sh)}
             except (OSError,subprocess.SubprocessError,ValueError):
-                continue
+                return None
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(_SAMPLE_WORKERS) as pool:
+            results = list(pool.map(sample, uniform + targeted))
+        doc["samples"] = [r for r in results[:n] if r is not None]
+        doc["targeted_samples"] = [r for r in results[n:] if r is not None]
+        doc["requested_targeted_sample_count"] = len(targeted)
         pictures = [s["active_picture"] for s in doc["samples"] if s["active_picture"] is not None]
         if pictures:
             # Ignore isolated dark scenes, not a competing framing regime.
@@ -337,23 +369,28 @@ def _vertical_match(a, b):
 def _sampled_reservations(doc, start, end):
     """Sampled caption candidates that bear on one occupancy interval.
 
-    A candidate counts when it was sampled near the interval (within one
-    sampling spacing of it) or when its vertical extent recurs across samples
-    spread over more than two spacings, i.e. a persistent caption band rather
-    than one transient title, credit or lyric. An isolated candidate sampled
-    far away says nothing about this interval and no longer reserves space
-    for the whole recording. Sampled emptiness is still never absence.
+    Local evidence: when a targeted sample was taken within the interval
+    (+/- 1 s), the samples in that window describe what is on screen; otherwise
+    samples within one uniform sampling spacing do. A band also counts when it
+    recurs across uniform samples spread over more than two spacings, i.e. a
+    persistent caption band rather than one transient title, credit or lyric.
+    An isolated candidate sampled elsewhere no longer reserves space for the
+    whole recording. Sampled emptiness is still never absence.
     """
-    samples = (doc or {}).get("samples", [])
-    tagged = [(s["time_s"], b) for s in samples for b in s["caption_candidates"]]
-    if not tagged:
+    uniform = (doc or {}).get("samples", [])
+    targeted = (doc or {}).get("targeted_samples", [])
+    if not uniform and not targeted:
         return []
-    count = max(len(samples), int((doc or {}).get("requested_sample_count") or 0))
+    count = max(len(uniform), int((doc or {}).get("requested_sample_count") or 0), 1)
     spacing = doc["duration_s"] / count
-    kept = []
+    direct = any(start - 1 <= s["time_s"] <= end + 1 for s in targeted)
+    window = 1. if direct else spacing
+    kept = [b for s in [*uniform, *targeted] if start - window <= s["time_s"] <= end + window
+            for b in s["caption_candidates"]]
+    tagged = [(s["time_s"], b) for s in uniform for b in s["caption_candidates"]]
     for t, band in tagged:
         times = [u for u, other in tagged if _vertical_match(band, other)]
-        if start - spacing <= t <= end + spacing or max(times) - min(times) > 2 * spacing:
+        if max(times) - min(times) > 2 * spacing and band not in kept:
             kept.append(band)
     return kept
 

@@ -214,3 +214,49 @@ def test_lyric_in_letterbox_bar_only_blocks_the_bar_near_it():
     assert far[0][0] >= 944  # bottom letterbox bar is available again
     near = p._regions(CFG, doc, 150, 152)[0]
     assert all(hi <= 944 or lo >= 1016 for lo, hi in near)  # the sampled lyric band stays reserved
+
+
+def test_occurrence_midpoints_are_distinct_bounded_and_evenly_capped():
+    assert p._occurrence_midpoints([(0, 2), (0.5, 2.5), (10, 12), (11, 13.2), (-1, 3), (5, 4)], 100) == [1.0, 11.0, 12.1]
+    many = p._occurrence_midpoints([(i, i + 1) for i in range(1000)], 2000, limit=10)
+    assert len(many) == 10 and many[0] == 0.5 and many[-1] == 999.5
+
+
+def with_targeted(doc, targeted):
+    return {**doc, "targeted_samples": [{"time_s": t, "caption_candidates": [list(b) for b in bands]}
+                                        for t, bands in targeted]}
+
+
+def test_targeted_sample_is_direct_evidence_for_its_interval():
+    # A uniform sample 20 s away saw a credit; the targeted sample during the
+    # cue saw nothing there: direct evidence governs, so the floor is free.
+    doc = with_targeted(sampled([(30.0, CREDIT)]), [(11.0, [])])
+    assert p._regions(CFG, doc, 10, 12)[0][0] == (13, 907)
+    # A targeted sample that sees a credit during the cue reserves it.
+    seen = with_targeted(sampled([]), [(11.0, [CREDIT])])
+    assert max(hi for lo, hi in p._regions(CFG, seen, 10, 12)[0] if hi - lo >= 52) < 907
+    # Without a targeted sample the uniform spacing rule still applies.
+    assert max(hi for lo, hi in p._regions(CFG, sampled([(30.0, CREDIT)]), 10, 12)[0] if hi - lo >= 52) < 907
+
+
+def test_persistence_is_judged_on_uniform_samples_only():
+    # Dense targeted samples through a long lyric sequence are not a persistent band.
+    doc = with_targeted(sampled([]), [(t, [CREDIT]) for t in range(100, 400, 10)])
+    assert p._regions(CFG, doc, 650, 652)[0][0] == (13, 907)
+
+
+def test_targeted_samples_are_admitted_and_validated():
+    doc = {**observations(), "targeted_samples": [{"time_s": 5., "caption_candidates": [[.3, .9, .7, .95]]}]}
+    assert p.admit_observations(doc, SOURCE) is doc
+    with pytest.raises(ValueError):
+        p.admit_observations({**doc, "targeted_samples": [{"time_s": 99., "caption_candidates": []}]}, SOURCE)
+
+
+def test_detector_accepts_a_short_caption():
+    w, h = 480, 200
+    frame = bytearray([40] * (w * h))
+    # Two glyph-like bright blocks with dark outlines, ~20 px wide in total.
+    for y in range(170, 182):
+        for x in list(range(230, 238)) + list(range(242, 250)):
+            frame[y * w + x] = 230 if (x + y) % 3 else 60
+    assert p.observe_frame(bytes(frame), w, h)["caption_candidates"]

@@ -3063,8 +3063,9 @@ def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
          "frame_size":[1920,1080],"active_picture":None,"samples":[],
          "status":"sampled","caption_status":"unknown","known_scene_boundaries_s":[]}
     acquired=[]
-    def observe(path,actual_source):
+    def observe(path,actual_source,*,intervals):
         assert Path(path)==media and actual_source==source
+        assert intervals and all(a<b for a,b in intervals)
         acquired.append(path)
         return deepcopy(doc)
     from pathlib import Path
