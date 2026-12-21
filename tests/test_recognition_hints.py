@@ -1,0 +1,236 @@
+"""Recognition hotwords: same-sound detection, tier selection, hinted pass admission."""
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from nvidia_transcribe import moss_recording
+from nvidia_transcribe import recognition_hints as rh
+
+ID = {"series": "Synthetic Series", "key": "synthetic-series", "source_language": "zh",
+      "method": "episode_filename"}
+
+
+def utt(i, text, start=None):
+    start = float(i * 3) if start is None else start
+    return {"id": f"event-{i:05d}", "source_text": text, "source_start": start, "source_end": start + 2.5}
+
+
+def cue(i, text, start=None):
+    start = float(i * 3) if start is None else start
+    return {"start": start, "end": start + 2.5, "text": text}
+
+
+# A recurring name the recognizer writes with ordinary same-sound characters,
+# an ordinary pronoun homophone, and otherwise agreeing dialogue.
+ASR = ["林夕你回来了", "我们走吧", "林夕小心", "他已经走了", "今天天气很好", "他说得对",
+       "林夕快跑", "明天见", "大家准备好", "他来了", "我知道", "林夕"]
+TRACK = ["林汐你回来了", "我们走吧", "林汐小心", "她已经走了", "今天天气很好", "她说得对",
+         "林汐快跑", "明天见", "大家准备好", "她来了", "我知道", "林汐"]
+
+
+def test_same_sound_by_reading_not_characters():
+    assert rh.same_sound("林夕", "林汐", "zh")
+    assert not rh.same_sound("林夕", "林夕", "zh")
+    assert not rh.same_sound("林夕", "刘汐", "zh")
+    assert not rh.same_sound("林夕", "林汐儿", "zh")
+    assert rh.same_sound("ハルト", "晴人", "ja")
+    assert not rh.same_sound("ハルト", "加倉", "ja")
+    assert not rh.same_sound("林夕", "林汐", "fr")
+
+
+def test_track_hotwords_keep_recurring_names_and_drop_ordinary_homophones():
+    found = rh.track_hotwords([utt(i, t) for i, t in enumerate(ASR)],
+                              [cue(i, t) for i, t in enumerate(TRACK)], "zh")
+    assert found["admitted"] and found["aligned_events"] == len(ASR)
+    assert [h["text"] for h in found["hotwords"]] == ["林汐"]
+    assert found["hotwords"][0]["substituted_events"] == 4
+    assert found["hotwords"][0]["written_forms"] == {"夕": 4}
+
+
+def test_one_off_substitution_is_not_a_hotword():
+    asr = list(ASR)
+    track = [t.replace("林汐", "林夕") for t in TRACK]
+    track[0] = "林汐你回来了"
+    found = rh.track_hotwords([utt(i, t) for i, t in enumerate(asr)],
+                              [cue(i, t) for i, t in enumerate(track)], "zh")
+    assert found["admitted"] and found["hotwords"] == []
+
+
+def test_track_that_does_not_transcribe_the_speech_is_not_admitted():
+    other = ["完全不同的句子内容", "另一段无关的话", "这是翻译过的台词", "并不对应原话"] * 3
+    found = rh.track_hotwords([utt(i, t) for i, t in enumerate(ASR)],
+                              [cue(i, t) for i, t in enumerate(other)], "zh")
+    assert not found["admitted"] and found["hotwords"] == []
+    few = rh.track_hotwords([utt(i, t) for i, t in enumerate(ASR[:5])],
+                            [cue(i, t) for i, t in enumerate(TRACK[:5])], "zh")
+    assert not few["admitted"]
+
+
+def test_japanese_kana_written_name_against_kanji_track():
+    asr = ["ハルトが来た", "おはよう", "ハルト待って", "行こう", "ありがとう", "ハルトは強い",
+           "大丈夫", "そうだね", "また明日", "静かに", "ハルト", "分かった"]
+    track = [t.replace("ハルト", "晴人") for t in asr]
+    found = rh.track_hotwords([utt(i, t) for i, t in enumerate(asr)],
+                              [cue(i, t) for i, t in enumerate(track)], "ja")
+    assert found["admitted"]
+    assert [h["text"] for h in found["hotwords"]] == ["晴人"]
+
+
+def test_source_track_preference_and_language_filter(monkeypatch):
+    streams = {"streams": [
+        {"index": 2, "codec_name": "ass", "tags": {"language": "chi", "title": "Traditional Chinese"}},
+        {"index": 3, "codec_name": "ass", "tags": {"language": "chi", "title": "Simplified Chinese"}},
+        {"index": 4, "codec_name": "hdmv_pgs_subtitle", "tags": {"language": "chi"}},
+        {"index": 5, "codec_name": "subrip", "tags": {"language": "eng"}}]}
+    monkeypatch.setattr(rh.subprocess, "check_output", lambda *a, **k: json.dumps(streams))
+    zh = rh.source_tracks("x.mkv", "zh")
+    assert [t["stream_index"] for t in zh] == [3, 2]
+    assert rh.source_tracks("x.mkv", "ja") == []
+    streams["streams"] = [
+        {"index": 2, "codec_name": "subrip", "tags": {"language": "jpn", "title": "Japanese [SDH]"}},
+        {"index": 3, "codec_name": "subrip", "tags": {"language": "jpn", "title": "Japanese [Full]"}}]
+    assert [t["stream_index"] for t in rh.source_tracks("x.mkv", "ja")] == [3, 2]
+
+
+def test_series_names_exclude_own_episode_and_need_recurring_sound(tmp_path):
+    rows = [utt(i, t) for i, t in enumerate(ASR)]
+    hinted = [utt(i, t) for i, t in enumerate(TRACK)]
+    rh.harvest(ID, {"id": "ep1", "name": "e1"}, hinted, [{"text": "林汐", "tier": "source_track"},
+                                                        {"text": "未出现", "tier": "source_track"}], tmp_path)
+    store = json.loads((tmp_path / "synthetic-series.zh.recognition.json").read_text())
+    assert store["episodes"]["ep1"]["names"] == [{"text": "林汐", "tier": "source_track", "events": 4}]
+    assert rh.series_hotwords(rows, ID, "ep1", "zh", tmp_path) == []
+    got = rh.series_hotwords(rows, ID, "ep2", "zh", tmp_path)
+    assert [h["text"] for h in got] == ["林汐"] and got[0]["observed_in_source_track"]
+    assert rh.series_hotwords([utt(0, "林夕"), utt(1, "你好")], ID, "ep2", "zh", tmp_path) == []
+
+
+class Passes:
+    def __init__(self, hinted=None, fail=False):
+        self.calls, self.hinted, self.fail = [], hinted, fail
+
+    def __call__(self, *, output_dir, hotwords):
+        self.calls.append((output_dir.name, hotwords))
+        if hotwords:
+            if self.fail:
+                raise RuntimeError("MOSS worker failed or timed out; no fallback selected")
+            return {"contract": self.hinted}
+        return {"contract": FIRST}
+
+
+FIRST = {"source": {"path": "/lib/Synthetic Series/Season 1/Synthetic Series - S01E02.mkv",
+                    "content_sha256": "ep2"}, "utterances": [utt(i, t) for i, t in enumerate(ASR)]}
+HINTED = {**FIRST, "utterances": [utt(i, t.replace("夕", "汐")) for i, t in enumerate(ASR)]}
+
+
+@pytest.fixture
+def with_track(monkeypatch):
+    monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [{"stream_index": 3, "title": "s"}])
+    monkeypatch.setattr(rh, "read_track", lambda media, track: [cue(i, t) for i, t in enumerate(TRACK)])
+
+
+def test_hinted_pass_adopted_and_series_harvested(tmp_path, with_track):
+    passes = Passes(HINTED)
+    contract, receipt, dirs = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
+                                           run_pass=passes, resume=True, root=tmp_path / "store")
+    assert contract is HINTED and receipt["status"] == "hinted_adopted" and receipt["tier"] == "source_track"
+    assert passes.calls == [("asr", ()), ("asr-hinted", ("林汐",))]
+    assert [d.name for d in dirs] == ["asr", "asr-hinted"]
+    assert receipt["series_harvest"]["adopted"] == 1
+    saved = json.loads((tmp_path / rh.PLAN_NAME).read_text())
+    assert saved["status"] == "hinted_adopted"
+    # Resume reuses the frozen plan.
+    again = Passes(HINTED)
+    contract, receipt2, _ = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
+                                         run_pass=again, resume=True, root=tmp_path / "store")
+    assert receipt2["hotwords"] == receipt["hotwords"] and contract is HINTED
+
+
+def test_no_hotword_means_single_pass(tmp_path, monkeypatch):
+    monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [])
+    passes = Passes()
+    contract, receipt, dirs = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
+                                           run_pass=passes, resume=True, root=tmp_path / "store")
+    assert contract is FIRST and receipt["status"] == "no_hint" and receipt["tier"] is None
+    assert passes.calls == [("asr", ())] and [d.name for d in dirs] == ["asr"]
+
+
+@pytest.mark.parametrize("policy,language", [("off", "zh"), ("auto", "fr"), ("auto", None)])
+def test_disabled_or_unsupported_language_is_baseline(tmp_path, policy, language):
+    passes = Passes()
+    contract, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path, policy=policy, language=language,
+                                        run_pass=passes, resume=True)
+    assert contract is FIRST and receipt is None and passes.calls == [("asr", ())]
+    assert not (tmp_path / rh.PLAN_NAME).exists()
+
+
+def test_failed_or_divergent_hinted_pass_falls_back(tmp_path, with_track):
+    contract, receipt, dirs = rh.recognize("m.mkv", output_dir=tmp_path / "a", policy="auto", language="zh",
+                                           run_pass=Passes(fail=True), resume=True, root=tmp_path / "s")
+    assert contract is FIRST and receipt["status"] == "fallback_first_pass" and "failed" in receipt["reason"]
+    assert [d.name for d in dirs] == ["asr"]
+    split = {**HINTED, "utterances": HINTED["utterances"] * 2}
+    contract, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path / "b", policy="auto", language="zh",
+                                        run_pass=Passes(split), resume=True, root=tmp_path / "s")
+    assert contract is FIRST and receipt["reason"] == "hinted pass changed event structure"
+    assert not (tmp_path / "s" / "synthetic-series.zh.recognition.json").exists()
+
+
+def test_receipt_bound_to_first_pass(tmp_path, with_track):
+    rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
+                 run_pass=Passes(HINTED), resume=True, root=tmp_path / "s")
+    receipt = json.loads((tmp_path / rh.PLAN_NAME).read_text())
+    receipt["first_pass_sha256"] = "0" * 64
+    (tmp_path / rh.PLAN_NAME).write_text(json.dumps(receipt))
+    with pytest.raises(ValueError, match="does not match"):
+        rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
+                     run_pass=Passes(HINTED), resume=True, root=tmp_path / "s")
+
+
+def test_recognizer_hotword_admission():
+    assert moss_recording._admit_hotwords(("林汐", "晴人")) == ["林汐", "晴人"]
+    for bad in (("林汐", "林汐"), ("a b",), ("x,y",), ("",), tuple(f"词{i}" for i in range(21))):
+        with pytest.raises(ValueError):
+            moss_recording._admit_hotwords(bad)
+
+
+def test_recurring_pronoun_homophone_is_not_bound_to_a_word():
+    asr = ["他说好", "他说不", "他说走", "他来了", "他累了", "他笑了", "林夕你好", "林夕走",
+           "我们走吧", "明天见", "大家好", "知道了"]
+    track = [t.replace("他", "她").replace("林夕", "林汐") for t in asr]
+    found = rh.track_hotwords([utt(i, t) for i, t in enumerate(asr)],
+                              [cue(i, t) for i, t in enumerate(track)], "zh")
+    assert [h["text"] for h in found["hotwords"]] == ["林汐"]
+
+
+def test_pipeline_delivers_the_adopted_hinted_pass(tmp_path, monkeypatch, with_track):
+    from types import SimpleNamespace
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    from test_moss_recording import build
+    media = tmp_path / "episode.wav"
+    media.write_bytes(b"media")
+    first = build("".join(f"[{i*3+1}][S01]{t}[{i*3+3}]" for i, t in enumerate(ASR)))
+    hinted = build("".join(f"[{i*3+1}][S01]{t.replace('夕', '汐')}[{i*3+3}]" for i, t in enumerate(ASR)))
+    monkeypatch.setattr(rh, "read_track", lambda media, track: [cue(i, t, i*3+1) for i, t in enumerate(TRACK)])
+    monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
+    calls = []
+    def native(path, **kw):
+        calls.append(tuple(kw.get("hotwords") or ()))
+        return {"contract": hinted if kw.get("hotwords") else first, "resume": "reused"}
+    monkeypatch.setattr(pipeline, "process_moss_media", native)
+    cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
+        translation_review=TranslationReviewConfig(profile="off"), episode_stem="clip", source_quality="off")
+    meta = pipeline.generate_subtitles(media, output_dir=tmp_path / "out", config=cfg,
+        lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
+    assert calls == [(), ("林汐",)]
+    assert meta["recognition_hints"]["status"] == "hinted_adopted"
+    assert meta["recognition_hints"]["hotwords"] == ["林汐"]
+    rows = json.loads(Path(meta["files"]["translated_contract"]).read_text())["utterances"]
+    assert sum("林汐" in r["source_text"] for r in rows) == 4
+    off = pipeline.generate_subtitles(media, output_dir=tmp_path / "off", config=replace(cfg, recognition_hints="off"),
+        lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
+    assert "recognition_hints" not in off and calls[-1] == ()

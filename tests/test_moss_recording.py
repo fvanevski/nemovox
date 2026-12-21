@@ -329,3 +329,41 @@ def test_supplementary_worker_checkpoint_replays_disposition_without_inference(t
         moss.process_moss_media(media_path,**options)
     assert calls==["lease","inference"]
 
+
+
+def test_hotword_request_is_keyed_and_receipt_bound(tmp_path, monkeypatch):
+    media_path = tmp_path / "input.wav"
+    media_path.write_bytes(b"input")
+    media = SimpleNamespace(path=str(media_path), duration_s=30.0, to_dict=lambda: {"path": str(media_path), "duration_s": 30})
+    monkeypatch.setattr(moss, "probe_media", lambda *a, **k: media)
+    monkeypatch.setattr(moss, "_resource_identity", lambda r: {"model": "test"})
+    def extract(*a, **kw):
+        kw["out_wav"].write_bytes(b"wav")
+        return 30.0
+    monkeypatch.setattr(moss, "extract_wav_segment", extract)
+    monkeypatch.setattr(moss, "validate_wav_file", lambda *a, **k: (30.0, "pcm"))
+    sent, echo = [], {"value": None}
+    @contextmanager
+    def worker(**kwargs):
+        yield
+    def run(args, **kwargs):
+        words = json.loads(args[args.index("--hotwords") + 1])
+        sent.append(words)
+        Path(args[args.index("--output")+1]).write_text(json.dumps(
+            {**generation("[1][S01]林汐[2]"), "hotwords": words if echo["value"] is None else echo["value"]}))
+    monkeypatch.setattr(moss.subprocess, "run", run)
+    options = dict(resource=SimpleNamespace(adapter="moss_events", name="moss", checkpoint_path=str(tmp_path),
+        worker_python="python"), lifecycle=SimpleNamespace(worker=worker), source_language="zh")
+    plain = moss.process_moss_media(media_path, output_dir=tmp_path / "plain", **options)
+    hinted = moss.process_moss_media(media_path, output_dir=tmp_path / "hinted", hotwords=("林汐",), **options)
+    assert sent == [[], ["林汐"]]
+    assert "recognition_hotwords" not in plain["contract"]["native_dialogue"]
+    assert hinted["contract"]["native_dialogue"]["recognition_hotwords"] == ["林汐"]
+    assert json.loads((tmp_path / "hinted" / "manifest.json").read_text())["key"]["hotwords"] == ["林汐"]
+    assert "hotwords" not in json.loads((tmp_path / "plain" / "manifest.json").read_text())["key"]
+    # The same directory under a different hint is a different request.
+    with pytest.raises(ValueError, match="identity mismatch"):
+        moss.process_moss_media(media_path, output_dir=tmp_path / "hinted", hotwords=("林夕",), **options)
+    echo["value"] = []
+    with pytest.raises(ValueError, match="hotword receipt"):
+        moss.process_moss_media(media_path, output_dir=tmp_path / "fresh", hotwords=("林汐",), **options)

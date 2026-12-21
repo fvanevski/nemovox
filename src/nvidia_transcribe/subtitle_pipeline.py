@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from nvidia_transcribe.adaptive_admission import requested
-from nvidia_transcribe import series_glossary, adaptive_semantics as adaptive
+from nvidia_transcribe import series_glossary, recognition_hints, adaptive_semantics as adaptive
+from nvidia_transcribe.contract import normalize_language_code
 from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe.model_resources import ModelResource
 from nvidia_transcribe.moss_recording import is_moss_contract, process_moss_media, validate_moss_contract
@@ -61,8 +62,13 @@ class SubtitlePipelineConfig:
     # Automatic series glossary selection and accumulation; "off" is a
     # diagnostic override, not a user activation requirement.
     series_glossary: str = "auto"
+    # Automatic recognition hotwords for recurring homophone substitutions
+    # (Mandarin, Japanese); "off" is a diagnostic override.
+    recognition_hints: str = "auto"
 
     def __post_init__(self):
+        if self.recognition_hints not in ("auto","off"):
+            raise ValueError("Unsupported recognition hint policy")
         if self.series_glossary not in ("auto","off"):
             raise ValueError("Unsupported series glossary policy")
         if self.adaptive_semantics not in ("auto","off"):
@@ -361,6 +367,8 @@ def generate_subtitles(
         if progress_callback is not None:
             progress_callback(msg)
 
+    recognition_receipt = None
+
     def _event(stage: str, status: str, detail: str = "") -> None:
         if progress_callback is not None:
             progress_callback("NEMOVOX_EVENT " + json.dumps({
@@ -481,12 +489,26 @@ def generate_subtitles(
             if not m_path.is_file():
                 raise FileNotFoundError(f"Media file not found: {m_path}")
             _event("asr", "running", "Recognizing recording-level dialogue events")
-            asr_res = provenance.recording_call(process_moss_media, m_path, output_dir=out_dir / "asr", resource=asr_resource,
-                lifecycle=lifecycle, source_language=cfg.source_language,
-                audio_stream_index=cfg.audio_stream_index, resume=cfg.resume)
-            _event("asr", "complete")
-            contract = asr_res["contract"]
-            source_refs = [provenance.input_reference(out_dir / "asr" / "recording.contract.json", "recording")]
+
+            def run_pass(*, output_dir, hotwords):
+                return provenance.recording_call(process_moss_media, m_path, output_dir=output_dir,
+                    resource=asr_resource, lifecycle=lifecycle, source_language=cfg.source_language,
+                    audio_stream_index=cfg.audio_stream_index, resume=cfg.resume, hotwords=hotwords)
+
+            contract, recognition_receipt, recording_dirs = recognition_hints.recognize(
+                m_path, output_dir=out_dir, policy=cfg.recognition_hints,
+                language=normalize_language_code(cfg.source_language), run_pass=run_pass, resume=cfg.resume)
+            hint_note = ""
+            if recognition_receipt is not None and recognition_receipt["hotwords"]:
+                hint_note = (f"{len(recognition_receipt['hotwords'])} recognition hotwords "
+                             f"({recognition_receipt['tier']}): {recognition_receipt['status']}")
+                _log(f"Recognition hints: {hint_note}")
+            _event("asr", "complete", hint_note)
+            source_refs = [provenance.input_reference(d / "recording.contract.json", "recording")
+                           for d in recording_dirs]
+            if recognition_receipt is not None:
+                source_refs.append(provenance.input_reference(out_dir / recognition_hints.PLAN_NAME,
+                                                              "recognition_hints"))
             default_stem = m_path.stem
 
         if native_source and cfg.source_quality != "off":
@@ -899,6 +921,13 @@ def generate_subtitles(
             **({"snapshot_sha256": series_snapshot["sha256"], "advisory_terms": len(series_snapshot["terms"])}
                if series_snapshot is not None else {}),
             "harvest": harvest,
+        }
+    if recognition_receipt is not None:
+        metadata["recognition_hints"] = {
+            "policy": cfg.recognition_hints, "status": recognition_receipt.get("status"),
+            "tier": recognition_receipt.get("tier"),
+            "hotwords": [h["text"] for h in recognition_receipt["hotwords"]],
+            "receipt": str(out_dir / recognition_hints.PLAN_NAME),
         }
     if cfg.re_render_only:
         metadata["offline_render_receipt"] = {

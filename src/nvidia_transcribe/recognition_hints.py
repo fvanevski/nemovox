@@ -1,0 +1,407 @@
+"""Recognition hotwords for recurring homophone substitutions (Mandarin, Japanese).
+
+The recording recognizer can write a name or coined term with ordinary
+characters that sound the same, and every later stage then translates a
+plausible phrase. The recognizer documents a hotword hint; this module decides
+when to send one, using the highest available evidence tier:
+
+``source_track``
+    The recording's own embedded source-language text subtitle track. A
+    hotword is a track-side span that the first recognition pass repeatedly
+    wrote with different, same-sounding characters.
+``series_names``
+    Hotwords adopted by the recognizer in other episodes of the series,
+    offered only when their sound recurs in the first pass with different
+    characters.
+
+A second whole-recording request runs only when a tier yields a hotword. The
+recognizer still decides every event from audio; a hint is context, never an
+observation. The first pass is retained, and a failed or structurally
+divergent hinted pass falls back to it with an explicit receipt.
+"""
+from __future__ import annotations
+
+import difflib
+import functools
+import json
+import math
+import os
+import re
+import subprocess
+import unicodedata
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any, Callable
+
+from nvidia_transcribe import series_glossary
+from nvidia_transcribe.recording_context import digest
+
+SCHEMA = "nemovox-recognition-hints/v1"
+STORE_SCHEMA = "nemovox-series-recognition-names/v1"
+PLAN_NAME = "recognition-hints.json"
+LANGUAGES = ("zh", "ja")
+MAX_HOTWORDS = 20
+MIN_SUBSTITUTIONS = 2          # distinct first-pass events with the same substitution
+MIN_TRACK_AGREEMENT = 0.6      # admitted track must transcribe the same speech
+MIN_ALIGNED_EVENTS = 10
+BOUND_SHARE = 2 / 3            # replaced characters must mostly occur inside the hotword
+MAX_WINDOW = {"zh": 6, "ja": 8}
+ALIGN_PAD_S = 0.3
+TEXT_CODECS = ("ass", "ssa", "subrip", "srt", "mov_text", "webvtt", "text")
+TRACK_LANGUAGE_TAGS = {"zh": ("chi", "zho", "cmn", "zh", "chs", "cht", "yue"), "ja": ("jpn", "ja")}
+_SIMPLIFIED = re.compile(r"simplified|简|chs|zh-hans|zh_hans|\bsc\b", re.I)
+_TRADITIONAL = re.compile(r"traditional|繁|cht|zh-hant|zh_hant|\btc\b", re.I)
+# Captions with sound/speaker annotations, or partial tracks, transcribe speech less directly.
+_SECONDARY = re.compile(r"sdh|\bcc\b|hearing|forced|signs?\b|songs?\b|karaoke|字幕组|特效", re.I)
+_TAG = re.compile(r"\{[^}]*\}|<[^>]+>")
+_SRT_TIME = re.compile(r"(\d+):(\d\d):(\d\d)[,.](\d{3})\s*-->\s*(\d+):(\d\d):(\d\d)[,.](\d{3})")
+_HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+_KATAKANA = re.compile(r"[\u30a1-\u30fa]")
+
+
+def supported(language: str | None) -> bool:
+    return language in LANGUAGES
+
+
+def _normal(text: str) -> str:
+    """Comparable characters only: letters, digits and CJK; no punctuation or spacing."""
+    text = unicodedata.normalize("NFKC", text or "")
+    return "".join(ch for ch in text if ch.isalnum())
+
+
+@functools.lru_cache(maxsize=8192)
+def _pinyin(ch: str) -> frozenset[str]:
+    from pypinyin import Style, pinyin
+    return frozenset(pinyin(ch, style=Style.NORMAL, heteronym=True, errors=lambda x: [[x]])[0])
+
+
+@functools.lru_cache(maxsize=1)
+def _kakasi():
+    import pykakasi
+    return pykakasi.kakasi()
+
+
+@functools.lru_cache(maxsize=8192)
+def _hira(text: str) -> str:
+    return "".join(item["hira"] for item in _kakasi().convert(text))
+
+
+def _distinctive(text: str, language: str) -> bool:
+    """A hotword must carry characters the recognizer can choose differently."""
+    return bool(_HAN.search(text) or (language == "ja" and _KATAKANA.search(text)))
+
+
+def same_sound(written: str, other: str, language: str) -> bool:
+    """Different characters with the same toneless reading (zh) or kana reading (ja)."""
+    if not written or not other or written == other:
+        return False
+    if language == "zh":
+        return (len(written) == len(other)
+                and all(a == b or (_pinyin(a) & _pinyin(b)) for a, b in zip(written, other)))
+    if language == "ja":
+        return _hira(written) == _hira(other) != ""
+    return False
+
+
+# --- source-language text track -------------------------------------------------
+
+def source_tracks(media_path: str | Path, language: str) -> list[dict[str, Any]]:
+    """Embedded text subtitle streams tagged with the source language, best first."""
+    try:
+        raw = subprocess.check_output(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams",
+                                       "-select_streams", "s", str(media_path)], text=True,
+                                      stderr=subprocess.PIPE, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    found = []
+    for position, stream in enumerate(json.loads(raw).get("streams") or []):
+        tags = {str(k).lower(): str(v) for k, v in (stream.get("tags") or {}).items()}
+        tag = tags.get("language", "").lower()
+        if stream.get("codec_name") not in TEXT_CODECS or tag not in TRACK_LANGUAGE_TAGS.get(language, ()):
+            continue
+        title = tags.get("title", "")
+        # The recognizer writes simplified Mandarin; prefer a matching script.
+        rank = (0 if _SIMPLIFIED.search(title) else 2 if _TRADITIONAL.search(title) else 1) if language == "zh" else 0
+        rank += 10 if _SECONDARY.search(title) else 0
+        found.append({"stream_index": stream.get("index"), "subtitle_position": position,
+                      "codec": stream.get("codec_name"), "language_tag": tag, "title": title, "_rank": rank})
+    found.sort(key=lambda s: (s["_rank"], s["subtitle_position"]))
+    return [{k: v for k, v in s.items() if k != "_rank"} for s in found]
+
+
+def read_track(media_path: str | Path, track: dict[str, Any]) -> list[dict[str, Any]]:
+    """Timed cue text of one embedded track (presentation markup removed)."""
+    raw = subprocess.check_output(["ffmpeg", "-v", "error", "-nostdin", "-i", str(media_path),
+                                   "-map", f"0:{int(track['stream_index'])}", "-f", "srt", "-"],
+                                  stderr=subprocess.PIPE, timeout=600)
+    cues = []
+    for block in re.split(r"\r?\n\s*\r?\n", raw.decode("utf-8", errors="replace")):
+        lines = block.strip().splitlines()
+        for i, line in enumerate(lines):
+            m = _SRT_TIME.search(line)
+            if m:
+                g = [int(x) for x in m.groups()]
+                start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
+                end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
+                text = _TAG.sub("", " ".join(lines[i + 1:])).replace("\\N", " ").strip()
+                if text and end > start:
+                    cues.append({"start": start, "end": end, "text": text})
+                break
+    return cues
+
+
+def _aligned_pairs(utterances, cues):
+    """First-pass event text and overlapping track text, both normalized."""
+    cues = sorted(cues, key=lambda c: c["start"])
+    pairs = []
+    for row in utterances:
+        s, e = row.get("source_start"), row.get("source_end")
+        text = _normal(row.get("source_text") or row.get("text") or "")
+        if s is None or e is None or not text:
+            continue
+        joined = "".join(_normal(c["text"]) for c in cues
+                         if c["start"] < e + ALIGN_PAD_S and c["end"] > s - ALIGN_PAD_S)
+        if joined:
+            pairs.append((row.get("id"), text, joined))
+    return pairs
+
+
+def _windows(track_text: str, j1: int, j2: int, language: str):
+    limit = MAX_WINDOW[language]
+    for length in range(max(2, j2 - j1), limit + 1):
+        for start in range(max(0, j2 - length), min(j1, len(track_text) - length) + 1):
+            yield track_text[start:start + length]
+
+
+def track_hotwords(utterances, cues, language: str) -> dict[str, Any]:
+    """Recurring same-sound substitutions between the first pass and the track."""
+    pairs = _aligned_pairs(utterances, cues)
+    matched = total = 0
+    substitutions: dict[str, dict[str, Any]] = {}
+    cue_texts = [_normal(c["text"]) for c in cues]
+    corpus = "\n".join(cue_texts)
+
+    @functools.lru_cache(maxsize=None)
+    def lines_with(text: str) -> int:
+        return sum(text in line for line in cue_texts)
+
+    for uid, asr, track in pairs:
+        sm = difflib.SequenceMatcher(None, asr, track, autojunk=False)
+        matched += sum(block.size for block in sm.get_matching_blocks())
+        total += (len(asr) + len(track)) / 2
+        for op, i1, i2, j1, j2 in sm.get_opcodes():
+            written, heard = asr[i1:i2], track[j1:j2]
+            if op != "replace" or not _distinctive(heard, language) or not same_sound(written, heard, language):
+                continue
+            windows = [w for w in _windows(track, j1, j2, language) if _distinctive(w, language)]
+            counts = {w: lines_with(w) for w in windows}
+            if not counts:
+                continue
+            base = max(counts[w] for w in counts if len(w) == min(map(len, counts)))
+            keep = [w for w in counts if counts[w] >= max(MIN_SUBSTITUTIONS, math.ceil(base / 2))]
+            if not keep:
+                continue
+            word = max(keep, key=lambda w: (len(w), counts[w]))
+            # A replaced character that mostly occurs outside this word is an
+            # ordinary homophone (pronouns, particles), not a name or term.
+            if corpus.count(heard) * BOUND_SHARE > corpus.count(word) * word.count(heard):
+                continue
+            slot = substitutions.setdefault(word, {"text": word, "events": set(), "written": Counter()})
+            slot["events"].add(uid)
+            slot["written"][written] += 1
+    agreement = matched / total if total else 0.0
+    admitted = len(pairs) >= MIN_ALIGNED_EVENTS and agreement >= MIN_TRACK_AGREEMENT
+    words = sorted((s for s in substitutions.values() if len(s["events"]) >= MIN_SUBSTITUTIONS),
+                   key=lambda s: (-len(s["events"]), -len(s["text"]), s["text"]))
+    chosen: list[dict[str, Any]] = []
+    for s in words:
+        if any(s["text"] in c["text"] for c in chosen):
+            continue
+        chosen.append({"text": s["text"], "tier": "source_track", "substituted_events": len(s["events"]),
+                       "written_forms": dict(s["written"].most_common(3))})
+    return {"aligned_events": len(pairs), "agreement": round(agreement, 4), "admitted": admitted,
+            "hotwords": chosen[:MAX_HOTWORDS] if admitted else []}
+
+
+# --- series ledger of adopted recognition names ----------------------------------
+
+def _store(identity: dict[str, Any], root: Path | None = None) -> Path:
+    return (root or series_glossary.store_root()) / f"{identity['key']}.{identity['source_language']}.recognition.json"
+
+
+def _load(path: Path, identity: dict[str, Any]) -> dict[str, Any]:
+    if not path.exists():
+        return {"schema": STORE_SCHEMA, "key": identity["key"],
+                "source_language": identity["source_language"], "episodes": {}}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if (data.get("schema") != STORE_SCHEMA or data.get("key") != identity["key"]
+            or data.get("source_language") != identity["source_language"]):
+        raise ValueError("Incompatible series recognition-name store")
+    return data
+
+
+def _occurrences(utterances, word: str, language: str) -> tuple[int, Counter]:
+    """First-pass events writing ``word``'s sound with different characters."""
+    events, forms = 0, Counter()
+    for row in utterances:
+        text = _normal(row.get("source_text") or row.get("text") or "")
+        hit = None
+        if language == "zh":
+            n = len(word)
+            hit = next((text[i:i + n] for i in range(len(text) - n + 1)
+                        if same_sound(text[i:i + n], word, language)), None)
+        else:
+            target = _hira(word)
+            for i in range(len(text)):
+                for n in range(1, len(word) + 4):
+                    piece = text[i:i + n]
+                    if len(piece) == n and _hira(piece) == target and piece != word:
+                        hit = piece
+                        break
+                if hit:
+                    break
+        if hit:
+            events += 1
+            forms[hit] += 1
+    return events, forms
+
+
+def series_hotwords(utterances, identity, episode_id: str, language: str,
+                    root: Path | None = None) -> list[dict[str, Any]]:
+    path = _store(identity, root)
+    if not path.exists():
+        return []
+    with series_glossary._locked(path):
+        data = _load(path, identity)
+    support: dict[str, dict[str, Any]] = {}
+    for eid, item in data["episodes"].items():
+        if eid == episode_id:
+            continue  # an episode never receives its own contribution
+        for name in item["names"]:
+            slot = support.setdefault(name["text"], {"episodes": 0, "observed": False})
+            slot["episodes"] += 1
+            slot["observed"] |= name["tier"] == "source_track"
+    found = []
+    for word, slot in support.items():
+        events, forms = _occurrences(utterances, word, language)
+        if events >= MIN_SUBSTITUTIONS:
+            found.append({"text": word, "tier": "series_names", "substituted_events": events,
+                          "written_forms": dict(forms.most_common(3)), "episodes": slot["episodes"],
+                          "observed_in_source_track": slot["observed"]})
+    found.sort(key=lambda h: (not h["observed_in_source_track"], -h["episodes"], -h["substituted_events"], h["text"]))
+    return found[:MAX_HOTWORDS]
+
+
+def harvest(identity, episode: dict[str, str], hinted_utterances, hotwords, root: Path | None = None):
+    """Record the hotwords this episode's recognizer actually adopted."""
+    adopted = []
+    for h in hotwords:
+        count = sum(h["text"] in _normal(r.get("source_text") or r.get("text") or "") for r in hinted_utterances)
+        if count:
+            adopted.append({"text": h["text"], "tier": h["tier"], "events": count})
+    path = _store(identity, root)
+    with series_glossary._locked(path):
+        data = _load(path, identity)
+        previous = data["episodes"].get(episode["id"])
+        data["episodes"][episode["id"]] = {"name": episode["name"], "names": adopted,
+                                           "order": previous["order"] if previous else len(data["episodes"])}
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, path)
+    return {"episode": episode["id"], "adopted": len(adopted), "store": str(path)}
+
+
+# --- planning and the hinted recognition pass ----------------------------------
+
+def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identity, episode,
+         root: Path | None = None) -> dict[str, Any]:
+    """Hotwords from the highest available tier, with the evidence used."""
+    rows = first_pass.get("utterances") or []
+    result: dict[str, Any] = {"schema": SCHEMA, "language": language,
+                              "first_pass_sha256": digest(first_pass), "tiers": {}}
+    track_info: dict[str, Any] = {"status": "absent"}
+    for track in source_tracks(media_path, language):
+        try:
+            cues = read_track(media_path, track)
+        except (OSError, subprocess.SubprocessError) as exc:
+            track_info = {**track, "status": "unreadable", "error": type(exc).__name__}
+            continue
+        found = track_hotwords(rows, cues, language)
+        track_info = {**track, "status": "admitted" if found["admitted"] else "not_admitted",
+                      "cues": len(cues), "aligned_events": found["aligned_events"],
+                      "agreement": found["agreement"]}
+        if found["admitted"]:
+            result["tiers"]["source_track"] = track_info
+            if found["hotwords"]:
+                return {**result, "tier": "source_track", "hotwords": found["hotwords"]}
+            break
+    result["tiers"].setdefault("source_track", track_info)
+    if series_identity is not None and episode is not None:
+        found = series_hotwords(rows, series_identity, episode["id"], language, root)
+        result["tiers"]["series_names"] = {"status": "selected" if found else "none"}
+        if found:
+            return {**result, "tier": "series_names", "hotwords": found}
+    return {**result, "tier": None, "hotwords": []}
+
+
+def structurally_consistent(first: dict[str, Any], hinted: dict[str, Any]) -> bool:
+    """A hint should change characters, not re-segment the recording."""
+    n1, n2 = len(first.get("utterances") or []), len(hinted.get("utterances") or [])
+    return abs(n2 - n1) <= max(3, math.ceil(0.1 * n1))
+
+
+def recognize(media_path, *, output_dir: Path, policy: str, language: str | None,
+              run_pass: Callable[..., dict[str, Any]], resume: bool,
+              root: Path | None = None) -> tuple[dict[str, Any], dict[str, Any] | None, list[Path]]:
+    """First pass, then a hinted pass only when a tier yields hotwords.
+
+    Returns the admitted recording contract, the hint receipt (None when the
+    mechanism does not apply) and the recording directories it depends on.
+    """
+    output_dir = Path(output_dir)
+    first = run_pass(output_dir=output_dir / "asr", hotwords=())["contract"]
+    if policy == "off" or not supported(language):
+        return first, None, [output_dir / "asr"]
+    receipt_path = output_dir / PLAN_NAME
+    source = first.get("source") or {}
+    identity = series_glossary.identify(source.get("path") or media_path, language)
+    episode = series_glossary.episode_of(source)
+    receipt = None
+    if resume and receipt_path.exists():
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        if receipt.get("schema") != SCHEMA or receipt.get("first_pass_sha256") != digest(first):
+            raise ValueError("Recognition hint receipt does not match this recording; use --fresh")
+    if receipt is None:
+        receipt = plan(first, media_path, language=language, series_identity=identity, episode=episode, root=root)
+        receipt["status"] = "no_hint" if not receipt["hotwords"] else "planned"
+        _write(receipt_path, receipt)
+    if not receipt["hotwords"]:
+        return first, receipt, [output_dir / "asr"]
+    words = [h["text"] for h in receipt["hotwords"]]
+    try:
+        hinted = run_pass(output_dir=output_dir / "asr-hinted", hotwords=tuple(words))["contract"]
+    except (RuntimeError, ValueError) as exc:
+        receipt.update(status="fallback_first_pass", reason=f"hinted pass failed: {type(exc).__name__}: {exc}")
+        _write(receipt_path, receipt)
+        return first, receipt, [output_dir / "asr"]
+    if not structurally_consistent(first, hinted):
+        receipt.update(status="fallback_first_pass", reason="hinted pass changed event structure",
+                       event_counts=[len(first["utterances"]), len(hinted["utterances"])])
+        _write(receipt_path, receipt)
+        return first, receipt, [output_dir / "asr"]
+    receipt.update(status="hinted_adopted", hinted_sha256=digest(hinted),
+                   event_counts=[len(first["utterances"]), len(hinted["utterances"])])
+    if identity is not None and episode is not None:
+        try:
+            receipt["series_harvest"] = harvest(identity, episode, hinted["utterances"], receipt["hotwords"], root)
+        except (OSError, ValueError) as exc:
+            receipt["series_harvest"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
+    _write(receipt_path, receipt)
+    return hinted, receipt, [output_dir / "asr", output_dir / "asr-hinted"]
+
+
+def _write(path: Path, value: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, path)

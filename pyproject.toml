@@ -12,6 +12,8 @@ dependencies = [
     "openai>=1.0.0",
     "httpx>=0.27.0",
     "PyYAML>=6.0",  # YAML glossary loading is supported by both CLI and Studio
+    "pypinyin>=0.56",  # Mandarin readings for recognition hotword detection
+    "pykakasi>=2.3",  # Japanese readings for recognition hotword detection
 ]
 
 [project.optional-dependencies]
