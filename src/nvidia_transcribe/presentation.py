@@ -516,9 +516,10 @@ def _regions(cfg, doc, start, end):
 
 
 def place_ass(cues,cfg,doc):
-    """Place connected occupancy groups in fixed positions and chronological order.
+    """Place connected occupancy groups in fixed lane slots.
 
-    Overlapping events impose vertical precedence constraints. If the group
+    Overlapping events impose vertical precedence constraints: a line that is
+    already up keeps its slot and the next sits just above it. If the group
     cannot fit, trim only discretionary padding and solve again; never shift
     acoustic onsets or discard text silently. Unfit measured blocks are
     explicitly overflowed (SRT is independent). No mid-event motion.
@@ -556,9 +557,11 @@ def place_ass(cues,cfg,doc):
             usable.append(c)
     def solve(group, floor):
         positions = {}
-        # Newer overlapping events below older ones. Disjoint events can
-        # reuse position. Reverse chronological order gives latest the floor.
-        for c in reversed(group):
+        # Lane slots: lane 0 takes the floor and a higher lane sits just above
+        # every overlapping event already placed (lower lane, or earlier in
+        # the same lane). A held cue keeps its slot while the next cue
+        # appears above it; no mid-event motion.
+        for c in sorted(group, key=lambda c: (c.lane, c.start, c.display_order)):
             b = boxes[c.display_order]
             next_top = min((positions[n.display_order]+boxes[n.display_order][1]-gap
                             for n in group if n.display_order in positions

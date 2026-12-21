@@ -192,6 +192,20 @@ before a shot change observed up to one frame after its onset, nor before the
 window. A cue with no covering window, including every cue under an explicit
 ASS layout or without media, gets no lead-in.
 
+Lines are also held for reading, at lane assignment before dwell and lead-in.
+A serial reader at 22 CPS (target + 4) reads
+lines in the order they appear. Every line keeps its dialogue onset, but stays
+displayed until that reader would have finished it, at most 6.5 s from its own
+onset. The next line takes the free lane: automatic ASS places it just above
+the held line, which keeps its position, and lines in a chain alternate between
+two fixed slots. At most two lines share the screen; a third arrival ends the
+held one. Holds chain until a pause absorbs them and may continue through a
+scene change, since reading time outranks shot alignment. SRT carries the same
+overlapping timing; the player stacks it. Explicit ASS layouts make no holds.
+Held lines carry `display_reading_hold:<s>`, and `stats.reading_hold_cues`
+counts them. Text selection (#97 contrast and primary display budgets)
+measures hold-free geometry, so holds relieve only what selection leaves.
+
 ### Automatic protected English SRT line constituents
 
 The English SRT formatter automatically avoids selected title/name,

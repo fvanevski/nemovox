@@ -64,13 +64,19 @@ def test_usable_bottom_bar_not_invalidated_by_candidate_inside_picture(monkeypat
     assert displayed[0].ass_bounds[3] < 1080
 
 
-def test_overlapping_dialogue_has_fixed_noncolliding_chronological_positions(monkeypatch):
+def test_overlapping_dialogue_keeps_the_earlier_line_in_place_and_stacks_the_next_above(monkeypatch):
     fixed_measurement(monkeypatch)
     doc=observations([0,.12,1,.87])
     a,b=cue(0,1,4,raw_end=2),cue(1,2.5,5)
+    b.lane=1
     displayed,overflow,_=p.place_ass([a,b],SubtitleConfig(),doc)
     assert not overflow and len(displayed)==2
-    assert a.ass_bounds[3] < b.ass_bounds[1]
+    assert b.ass_bounds[3] < a.ass_bounds[1]
+    # A chain alternates two slots: the third line returns to the floor.
+    a,b,c=cue(0,1,4,raw_end=2),cue(1,2.5,6),cue(2,4.5,7)
+    b.lane=1
+    displayed,overflow,_=p.place_ass([a,b,c],SubtitleConfig(),doc)
+    assert not overflow and c.ass_bounds == a.ass_bounds and b.ass_bounds[3] < c.ass_bounds[1]
     assert a.start==1 and b.start==2.5
     assert r"\an5\pos(" in format_ass(displayed)
 

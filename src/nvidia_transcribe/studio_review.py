@@ -147,14 +147,22 @@ def validate_physical_delivery(root, raw, contract):
             if same_context:
                 from nvidia_transcribe.pressure_delivery import physical_snapshot
                 geometry = geometry_identity(physical_snapshot(contract, metadata, files))
-            if geometry is not None and geometry == record["final_geometry_sha256"]:
-                if check != {"status": "verified", "receipt_sha256": digest(record), "geometry_sha256": geometry}:
+            # Delivery verified the hold-free selection geometry against the
+            # receipt and bound the emitted geometry, which carries reading
+            # holds (equal to the selection geometry when none apply).
+            verified = (isinstance(check, dict) and check.get("status") == "verified"
+                        and set(check) <= {"status", "receipt_sha256", "geometry_sha256", "delivered_geometry_sha256"}
+                        and check.get("receipt_sha256") == digest(record)
+                        and check.get("geometry_sha256") == record["final_geometry_sha256"])
+            if geometry is not None and verified:
+                if geometry != check.get("delivered_geometry_sha256", record["final_geometry_sha256"]):
                     raise ValueError("Retained physical delivery differs from reconciled geometry")
             else:
                 # Only explicitly bound offline rendering may preserve the
                 # selected English without requalifying its physical geometry:
                 # a different render context, or the same inputs rendered by
-                # changed layout code.
+                # changed layout code (the renderer sets that status only after
+                # its hold-free geometry differs from the receipt).
                 status = ("not_requalified_changed_renderer" if same_context
                           else "not_requalified_different_render_context")
                 offline = metadata.get("offline_render_receipt") or {}

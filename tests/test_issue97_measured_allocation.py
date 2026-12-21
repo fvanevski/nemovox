@@ -236,7 +236,7 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
     with pytest.raises(ValueError,match="reconciled geometry"):
         validate_physical_delivery(job,raw_contract,contract)
     # Same inputs rendered offline by changed layout code: accepted only with
-    # the bound offline receipt, and never as a claim over matching geometry.
+    # the bound offline receipt.
     import hashlib
     from nvidia_transcribe import pressure_delivery
     real_snapshot=pressure_delivery.physical_snapshot
@@ -259,6 +259,10 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
             validate_physical_delivery(job,raw_contract,contract)
         meta.write_text(json.dumps({**changed,"offline_render_receipt":receipt}))
         assert validate_physical_delivery(job,raw_contract,contract)["state"]=="ordinary_render"
+    # A verified claim must match the bound delivered geometry.
+    wrong={**metadata,"physical_reconciliation_check":{**metadata["physical_reconciliation_check"],
+                                                       "delivered_geometry_sha256":"b"*64}}
+    meta.write_text(json.dumps(wrong))
     with pytest.raises(ValueError,match="reconciled geometry"):
         validate_physical_delivery(job,raw_contract,contract)
     meta.write_text(json.dumps(tampered))

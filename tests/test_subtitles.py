@@ -160,7 +160,7 @@ def test_short_distinct_voice_overlap_preserves_main_readability(tmp_path):
     assert [(e[0], e[4]) for e in events] == [("0", "SPK_A"), ("1", "SPK_B")]
     if result["presentation"]["status"] == "measured":
         assert a["ass_position"] is not None and b["ass_position"] is not None
-        assert a["ass_bounds"][3] < b["ass_bounds"][1]
+        assert b["ass_bounds"][3] < a["ass_bounds"][1]
         assert [e[3] for e in events] == ["Main", "Main"]
         for event, row in zip(events, (a, b)):
             x, y = row["ass_position"]

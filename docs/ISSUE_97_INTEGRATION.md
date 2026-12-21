@@ -111,3 +111,12 @@ records `not_requalified_changed_renderer` and binds the offline render
 receipt; Studio/export accept that status only with the bound receipt and
 never over geometry that still matches. Ordinary delivery remains
 fail-closed on any geometry mismatch.
+
+### Reading holds after selection
+
+Reading holds (#121) are delivery relief applied after text selection. The
+physical contrast and primary display budgets render hold-free geometry, so a
+hold never hides the measured need. Ordinary delivery renders the hold-free
+geometry, verifies it against the reconciliation receipt, then emits the held
+output and binds its geometry as `delivered_geometry_sha256` in the verified
+check. Studio/export compare stored files with that bound geometry.

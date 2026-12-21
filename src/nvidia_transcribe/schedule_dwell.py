@@ -18,7 +18,8 @@ MAX_EXAMINED_GROUPS = 256
 LEAD_IN_LIMIT_TICKS = 30
 LEAD_IN = "display_lead_in:"
 # Derived from emitted duration and text; recomputed whenever timing changes.
-PRESSURE_DERIVED = ("high_reading_speed:", LEAD_IN)
+READING_HOLD = "display_reading_hold:"
+PRESSURE_DERIVED = ("high_reading_speed:", LEAD_IN, READING_HOLD)
 
 
 def lead_in_seconds(conflicts):

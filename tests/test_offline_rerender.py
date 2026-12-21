@@ -165,9 +165,14 @@ def test_retained_scene_constraints_are_independent_of_layout_and_format(
         if fmt in formats:
             assert result["subtitles"][count] == 1
             # Pressured, but the retained observations hold no onset window.
-            assert result[key][0]["display_interval"] == [1.0,2.2]
-            assert not any(c.startswith("display_lead_in:") for c in result[key][0]["conflicts"])
-            assert "display_clamped_at_known_scene_boundary" in result[key][0]["conflicts"]
+            # Padding stops at the boundary; a reading hold (SRT, automatic
+            # ASS) continues through it until the line can be read at 22 CPS.
+            conflicts = result[key][0]["conflicts"]
+            held = fmt == "srt" or layout == "auto"
+            assert result[key][0]["display_interval"] == ([1.0,3.28] if held else [1.0,2.2])
+            assert ("display_reading_hold:1.08s" in conflicts) == held
+            assert not any(c.startswith("display_lead_in:") for c in conflicts)
+            assert "display_clamped_at_known_scene_boundary" in conflicts
             assert fmt in result["files"]
         else:
             assert result["subtitles"][count] == 0
