@@ -621,11 +621,11 @@ def test_checkpoint_never_opened_during_snapshot_or_managed_cache_only_exit(tmp_
     monkeypatch.setattr(Path, "open", guarded_open)
     monkeypatch.setattr(qwen4_runtime, "file_sha", guarded_hash)
     snapshot = Qwen4Snapshot.observe(resource)
-    snapshot.check(source=True)
+    snapshot.check(content=True)
     with managed_text_client(object(), resource) as client:
         assert client.execution_fingerprint == snapshot.identity
         receipt = client.execution_receipt
-        assert receipt["policy"] == "ninfer_qwen4_installation/v4"
+        assert receipt["policy"] == "ninfer_qwen4_installation/v5"
         assert receipt["files"]["checkpoint"]["content_verification"] == "not_performed"
         assert "sha256" not in receipt["files"]["checkpoint"]
         assert str(checkpoint) not in repr(receipt)
@@ -659,9 +659,28 @@ def test_checkpoint_installation_change_invalidates_continuity(tmp_path, change)
         alias.unlink()
         alias.symlink_to(other)
     with pytest.raises(ValueError, match="changed_during_execution"):
-        old.check(source=True)
+        old.check(content=True)
     fresh = Qwen4Snapshot.observe(resource)
     assert fresh.binding == old.binding
     assert fresh.identity != old.identity
     assert fresh.receipt()["files"]["checkpoint"]["installation_identity"] != old.receipt()["files"]["checkpoint"]["installation_identity"]
     assert fresh.identity == Qwen4Snapshot.observe(resource).identity
+
+
+def test_checkout_change_without_rebuild_does_not_stop_or_reidentify(tmp_path, monkeypatch):
+    # The source checkout is a diagnostic: a pull that leaves the built engine
+    # and config unchanged changes nothing that runs.
+    from nvidia_transcribe import qwen4_runtime
+    resource, binary, _, _ = installation(tmp_path)
+    head = {"commit": "a" * 40}
+    monkeypatch.setattr(qwen4_runtime, "source_observation", lambda cwd: dict(head))
+    old = Qwen4Snapshot.observe(resource)
+    head["commit"] = "b" * 40
+    old.check(content=True)
+    fresh = Qwen4Snapshot.observe(resource)
+    assert fresh.identity == old.identity
+    assert old.receipt()["observed_source"]["commit"] == "a" * 40
+    # A rebuilt engine is still caught by content.
+    binary.write_bytes(b"engine-b")
+    with pytest.raises(ValueError, match="changed_during_execution"):
+        old.check(content=True)

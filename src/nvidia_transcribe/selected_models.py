@@ -82,7 +82,7 @@ _SPEC = json.loads(r'''{
   },
   "qwen4": {
     "model": "neroued/Qwen4-35B-A3B-NInfer",
-    "identity_policy": "ninfer_qwen4_installation/v4",
+    "identity_policy": "ninfer_qwen4_installation/v5",
     "cwd": "/workspace/ninfer-qwen4",
     "engine_path": "/workspace/ninfer-qwen4/build/rtx5090-release/apps/ninfer-serve",
     "runtime_config_path": "/workspace/ninfer-qwen4/qwen4-d7-vl.toml",

@@ -148,10 +148,10 @@ def runtime_projection(snapshot):
 def observe_runtime(resource, evidence_path):
     """Admit the current valid installation; historical identity is diagnostic."""
     first=Qwen4Snapshot.observe(resource)
-    first.check(source=True)
+    first.check(content=True)
     a=runtime_projection(first)
     second=Qwen4Snapshot.observe(resource)
-    second.check(source=True)
+    second.check(content=True)
     b=runtime_projection(second)
     changed = [k for k in a if a[k] != b[k]]
     write_new(evidence_path,{"historical_identity":HISTORICAL_RUNTIME,
