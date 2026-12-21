@@ -384,7 +384,7 @@ def admission(args,plan):
     require(sha_file(args.diagnostics)==args.diagnostics_sha256 and sha_file(args.registry)==integrity["registry_sha256"],
             "Admitted host evidence changed")
     resource=load_model_resources(args.registry).resolve("translation_review",require_local_paths=True)
-    observed=Qwen4Snapshot.observe(resource);observed.check(source=True)
+    observed=Qwen4Snapshot.observe(resource);observed.check(content=True)
     actual=runtime_projection(observed)
     require(actual==integrity["runtime"],"Runtime changed after integrity adjudication")
     return resource,actual

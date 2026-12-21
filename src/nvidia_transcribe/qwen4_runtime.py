@@ -236,7 +236,7 @@ class Qwen4Snapshot:
         result.check()
         return result
 
-    def check(self, *, source=False):
+    def check(self, *, content=False):
         require(str(Path(self.cwd_locator).resolve(strict=True)) == self.cwd,
                 "qwen4_installation_changed_during_execution")
         for file in (self.engine, self.config, self.checkpoint):
@@ -244,9 +244,10 @@ class Qwen4Snapshot:
         require(str(Path(self.model_locator).resolve(strict=True)) == self.checkpoint.path,
                 "qwen4_installation_changed_during_execution")
 
-        if source:
-            require(source_observation(self.cwd)==self.observed_source,
-                    "qwen4_installation_changed_during_execution")
+        # The checkout's commit/tree is a diagnostic, not a gate: nothing binds
+        # the built binary to it, so a pull without a rebuild changes nothing
+        # that runs. The engine and config are bound by content instead.
+        if content:
             require(file_sha(self.config.path)==self.config.sha256 and file_sha(self.engine.path)==self.engine.sha256,
                     "qwen4_installation_changed_during_execution")
 
@@ -255,7 +256,7 @@ class Qwen4Snapshot:
         return digest({"policy": QWEN4["identity_policy"], "binding": self.binding,
                        "cwd": self.cwd, "engine": self.engine.public_identity(),
                        "config": self.config.public_identity(),
-                       "checkpoint": self.checkpoint.public_identity(), "observed_source": self.observed_source})
+                       "checkpoint": self.checkpoint.public_identity()})
 
     @property
     def context_limit(self):

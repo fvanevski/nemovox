@@ -233,7 +233,7 @@ class _DeferredTextClient:
     def check_execution_identity(self):
         if self.qwen_snapshot is not None:
             try:
-                self.qwen_snapshot.check(source=True)
+                self.qwen_snapshot.check(content=True)
             except (OSError,ValueError,subprocess.SubprocessError) as exc:
                 raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
 

@@ -763,8 +763,13 @@ def assign_subtitle_lanes(
             return not concurrent(prev) and prev.start < cue.start
 
         def clip(prev):
+            # Cutting back only a reading-hold extension restores the cue; it
+            # is not a clamp of its own display time.
+            restored = (prev.reading_hold_from is not None
+                        and cue.start >= prev.reading_hold_from - 1e-9)
             prev.end = cue.start
-            prev.conflicts.append("display_clamped_before_next_cue")
+            if not restored:
+                prev.conflicts.append("display_clamped_before_next_cue")
 
         # The held cue (if any): the reader is still on it, it is the only
         # active cue, and a lane is free for the arrival.
@@ -774,9 +779,15 @@ def assign_subtitle_lanes(
             if (trim_safe(prev) and not same_occurrence(prev)
                     and finish.get(prev.display_order, prev.end) > cue.start + 1e-9):
                 hold = prev
-                # It would otherwise be cut at this onset.
-                if hold.reading_hold_from is None or hold.reading_hold_from > cue.start:
-                    hold.reading_hold_from = cue.start
+        comfort_kept = False
+
+        def keep_for_reading(prev):
+            # Held only for reading: keep it until the reader finishes it, not
+            # its whole padded end. It would otherwise be cut at this onset.
+            until = max(cue.start, math.ceil(finish[prev.display_order] * 100 - 1e-6) / 100)
+            prev.end = min(prev.end, until)
+            if prev.reading_hold_from is None or prev.reading_hold_from > cue.start:
+                prev.reading_hold_from = cue.start
 
         def burden_ok(others):
             pool = [cue, *others]
@@ -804,7 +815,7 @@ def assign_subtitle_lanes(
         # A short dwell by itself is not evidence that short text needs a tail.
         if allow_sequential_stacking and cue.speaker != "SPK_UNK":
             for lane, prev in list(active.items()):
-                if prev.speaker != cue.speaker or not trim_safe(prev) or prev is hold:
+                if prev.speaker != cue.speaker or not trim_safe(prev):
                     continue
                 dwell = cue.start - prev.start
                 required = len(prev.text) / max(10., target_cps)
@@ -814,7 +825,9 @@ def assign_subtitle_lanes(
                           and useful_tail >= min_display_s / 4
                           and len(active) < num_lanes
                           and burden_ok(list(active.values())))
-                if not retain:
+                if retain and prev is hold:
+                    comfort_kept = True
+                if not retain and prev is not hold:
                     clip(prev)
                     del active[lane]
 
@@ -828,8 +841,10 @@ def assign_subtitle_lanes(
             pressure = (clipped_dwell < min_display_s
                         or len(preferred.text) / clipped_dwell > target_cps)
             if (allow_sequential_stacking and free and pressure
-                    and not concurrent(preferred) and burden_ok(list(active.values()))
-                    or preferred is hold and free):
+                    and not concurrent(preferred) and burden_ok(list(active.values()))):
+                chosen = free[0]
+                comfort_kept = comfort_kept or preferred is hold
+            elif preferred is hold and free:
                 chosen = free[0]
             else:
                 clip(preferred)
@@ -844,6 +859,9 @@ def assign_subtitle_lanes(
                     del active[lane]
                     chosen = lane
                     break
+
+        if hold is not None and not comfort_kept and any(p is hold for p in active.values()):
+            keep_for_reading(hold)
 
         if chosen is None:
             cue.overflow = True
@@ -1055,17 +1073,18 @@ def render_subtitles(
     overwrite_sidecar: bool = False,
     presentation_observations: dict[str, Any] | None = None,
     require_reconciled_delivery: bool = False,
-    reading_hold: bool = True,
+    delivery_relief: bool = True,
 ) -> dict[str, Any]:
     """Render admitted selections; verify actual geometry before sidecar publication.
 
     Explicit offline rerender with a different render context does not rewrite
     English or claim fresh physical qualification.
 
-    Text selection measures hold-free geometry (reading_hold=False): holds are
-    delivery relief applied after selection, so they must not hide the need
-    that selection measures. Delivery verifies the hold-free geometry against
-    the reconciliation receipt, then binds the emitted (held) geometry.
+    Delivery relief (reading holds and lead-in) is applied after text
+    selection. Selection measures relief-free geometry (delivery_relief=False)
+    so relief never hides the need it measures, and one owner's trial cannot
+    shift a neighbour's relief. Delivery verifies the relief-free geometry
+    against the reconciliation receipt, then binds the emitted geometry.
     """
     from nvidia_transcribe.physical_authority import (
         validate_contract_reconciliation,render_context_identity,geometry_identity)
@@ -1083,19 +1102,13 @@ def render_subtitles(
         verify=bool(retained and same_context)
     selection_geometry=None
     if verify:
-        from tempfile import TemporaryDirectory
-        from nvidia_transcribe.pressure_delivery import physical_snapshot
-        with TemporaryDirectory(prefix="nemovox-selection-geometry-") as d:
-            free=_render_subtitles(contract,output_dir=Path(d),episode_stem=episode_stem,
-                target_language=target_language,formats=formats,config=config,
-                presentation_observations=presentation_observations,reading_hold=False)
-            selection_geometry=geometry_identity(physical_snapshot(contract,
-                {**free,"files":free["outputs"],"subtitles":free["stats"]},
-                {fmt:Path(path).read_bytes() for fmt,path in free["outputs"].items()}))
+        selection_geometry=rendered_geometry(contract,config=config,formats=formats,
+            presentation_observations=presentation_observations,target_language=target_language,
+            delivery_relief=False)
     result=_render_subtitles(contract,output_dir=output_dir,episode_stem=episode_stem,
         target_language=target_language,formats=formats,config=config,sidecar_dir=None if verify else sidecar_dir,
         overwrite_sidecar=overwrite_sidecar,presentation_observations=presentation_observations,
-        reading_hold=reading_hold)
+        delivery_relief=delivery_relief)
     if record is not None:
         result["physical_reconciliation_check"]={"status":
             "not_requalified_viewing_overlay" if overlay else
@@ -1133,10 +1146,25 @@ def render_subtitles(
     return result
 
 
+def rendered_geometry(contract, *, config=None, formats=("srt", "ass"),
+                      presentation_observations=None, target_language="en", delivery_relief=True):
+    """Physical geometry identity of a private render, with or without relief."""
+    from tempfile import TemporaryDirectory
+    from nvidia_transcribe.physical_authority import geometry_identity
+    from nvidia_transcribe.pressure_delivery import physical_snapshot
+    with TemporaryDirectory(prefix="nemovox-geometry-") as d:
+        out=_render_subtitles(contract,output_dir=Path(d),episode_stem="geometry",
+            target_language=target_language,formats=formats,config=config,
+            presentation_observations=presentation_observations,delivery_relief=delivery_relief)
+        return geometry_identity(physical_snapshot(contract,
+            {**out,"files":out["outputs"],"subtitles":out["stats"]},
+            {fmt:Path(path).read_bytes() for fmt,path in out["outputs"].items()}))
+
+
 def _render_subtitles(
     contract, *, output_dir, episode_stem, target_language="en", formats=("srt","ass"),
     config=None, sidecar_dir=None, overwrite_sidecar=False, presentation_observations=None,
-    hypothetical_members=(), reading_hold=True,
+    hypothetical_members=(), delivery_relief=True,
 ):
     """Shared renderer; hypothetical members are confined to private previews."""
     if hypothetical_members and sidecar_dir is not None:
@@ -1174,13 +1202,13 @@ def _render_subtitles(
         min_display_s=cfg.min_display_s,
         # Held cues stack only where the follower is positioned just above
         # them; explicit layouts would send it to the top of the frame.
-        reading_hold=reading_hold and cfg.ass_layout == "auto",
+        reading_hold=delivery_relief and cfg.ass_layout == "auto",
     )
     srt_displayed, srt_overflow, srt_unrenderable = assign_subtitle_lanes(
         cues, utterances=utterances, overlap_threshold_s=cfg.overlap_threshold_s,
         max_lanes=cfg.ass_max_lanes, target_cps=cfg.target_cps,
         max_display_s=cfg.max_display_s, min_display_s=cfg.min_display_s,
-        allow_sequential_stacking=False, reading_hold=reading_hold,
+        allow_sequential_stacking=False, reading_hold=delivery_relief,
     )
 
     # Limit final display times after all extension/scheduling. Floor the
@@ -1243,7 +1271,7 @@ def _render_subtitles(
                              region_key=(lambda start, end: _regions(cfg, observation, start, end))
                              if positioned else None),
         "srt": apply_lead_in(srt_displayed, cfg, windows=windows, scene_boundaries=boundaries),
-    }
+    } if delivery_relief else {"ass": 0, "srt": 0}
     reading_holds = {"ass": _label_reading_holds(displayed), "srt": _label_reading_holds(srt_displayed)}
     all_renderable = list(srt_displayed) + list(srt_overflow)
     lang_tag = (target_language or "en").strip().lower()

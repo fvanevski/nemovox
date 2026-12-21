@@ -233,7 +233,7 @@ def qwen4_session(resource,lifecycle,snapshot):
             and resource.endpoint==QWEN4_ENDPOINT,"selected_qwen4_resource")
     require(snapshot.binding==resource.fingerprint(),"selected_qwen4_snapshot_binding")
     from nvidia_transcribe.selected_models import stat_identity
-    snapshot.check(source=True)
+    snapshot.check(content=True)
     require(not listeners(QWEN4_PORT),"selected_qwen4_port_already_bound")
     api_key=secrets.token_hex(32)
     root=scratch("q4");cfg=private_qwen_config(root,snapshot,api_key=api_key)
@@ -247,7 +247,7 @@ def qwen4_session(resource,lifecycle,snapshot):
     ok=False;requests_started=False;release_verified=False;auth_checks=None
     try:
         try:
-            snapshot.check(source=True);unit.start();sampler.start(unit)
+            snapshot.check(content=True);unit.start();sampler.start(unit)
             deadline=time.monotonic()+300
             while time.monotonic()<deadline:
                 u=unit.state();sampler.check()
@@ -279,7 +279,7 @@ def qwen4_session(resource,lifecycle,snapshot):
         finally:
             receipt=_cleanup(unit,sampler,root,port=QWEN4_PORT)
             try:
-                snapshot.check(source=True)
+                snapshot.check(content=True)
                 require(stat_identity(cfg)==cfg_stat and file_sha(cfg)==cfg_sha,
                         "selected_ninfer_private_config_drift")
             except (OSError,ValueError,subprocess.SubprocessError) as exc:

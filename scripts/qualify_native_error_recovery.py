@@ -261,7 +261,7 @@ def main(argv=None):
             if (stop!="complete" or record["pending"] or not record["idle_after"]
                 or len(record["lifecycle"])!=1 or not record["lifecycle"][0].get("gpu_restored")):
                 stop="blocked_or_unknown";break
-            baseline.check(source=True)
+            baseline.check(content=True)
             require(sha(private_read(args.incident_request))==INCIDENT_SHA
                     and sha(private_read(args.registry))==REGISTRY_SHA,"input_changed")
     finally:

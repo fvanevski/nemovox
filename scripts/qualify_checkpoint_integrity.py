@@ -74,7 +74,7 @@ def run(registry,out):
     # a good result. Runtime snapshot only after stable read test.
     snapshot=None
     if good:
-        snap=Qwen4Snapshot.observe(resource);snap.check(source=True)
+        snap=Qwen4Snapshot.observe(resource);snap.check(content=True)
         snapshot=runtime_projection(snap)
         # The explicit diagnostic above measured content; the ordinary
         # snapshot only binds the same observed installation.

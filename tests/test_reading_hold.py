@@ -67,3 +67,38 @@ def test_fragments_of_one_occurrence_are_never_co_displayed():
     b.display_occurrence_ids = a.display_occurrence_ids = ["same"]
     out, _ = run([a, b])
     assert out["u0"].end <= 1. + 1e-9
+
+
+def test_a_held_line_stays_only_until_it_is_read_not_its_whole_padding():
+    # A reaches the reader's finish at 2.0 s but is padded to 5.0 s.
+    a = cue(0, 0., 5., 44)
+    a.raw_end = 1.  # 1 s of speech; the rest is display padding
+    out, _ = run([a, cue(1, 1., 4., 20)])
+    assert out["u0"].end == pytest.approx(2.)
+    assert "display_reading_hold:1.00s" in out["u0"].conflicts
+
+
+def test_cutting_back_only_a_hold_extension_is_not_a_clamp():
+    # Fragments of one occurrence: F1 is extended for reading, then the next
+    # fragment cuts it back to its own end. Nothing of F1's own time is lost.
+    f1, f2 = cue(0, 0., 1., 44), cue(1, 1., 3., 20)
+    f1.display_occurrence_ids = f2.display_occurrence_ids = ["same"]
+    out, _ = run([f1, f2])
+    assert out["u0"].end == 1. and "display_clamped_before_next_cue" not in out["u0"].conflicts
+    # A real clamp (cut before the cue's own end) is still labelled.
+    g1, g2 = cue(0, 0., 2., 10), cue(1, 1., 3., 10)
+    g1.display_occurrence_ids = g2.display_occurrence_ids = ["same"]
+    out, _ = run([g1, g2])
+    assert "display_clamped_before_next_cue" in out["u0"].conflicts
+
+
+def test_selection_renders_without_delivery_relief(tmp_path):
+    from nvidia_transcribe.subtitles import _render_subtitles
+    rows = [{"id": f"r{i}", "speaker_id": f"S{i}", "source_start": float(i), "source_end": i + 1.,
+             "translated_text": "A fairly long spoken line that runs quickly."} for i in range(3)]
+    held = _render_subtitles({"utterances": rows}, output_dir=tmp_path / "a", episode_stem="a", formats=("srt",))
+    free = _render_subtitles({"utterances": rows}, output_dir=tmp_path / "b", episode_stem="b", formats=("srt",),
+                             delivery_relief=False)
+    tag = lambda r: [c for x in r["srt_cue_lineage"] for c in x["conflicts"] if c.startswith("display_reading_hold:")]
+    assert tag(held) and not tag(free)
+    assert held["stats"]["reading_hold_cues"]["srt"] > 0 and free["stats"]["reading_hold_cues"]["srt"] == 0
