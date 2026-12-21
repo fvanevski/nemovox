@@ -196,7 +196,8 @@ def _meaning_gain(decision):
                 for f in decision["findings"]))
 
 
-def reduce_candidate_assessment(item, measurement, *, prefer_adequate_proposal=False):
+def reduce_candidate_assessment(item, measurement, *, prefer_adequate_proposal=False,
+                                less_deficient_proposal=False):
     """Coherent relative authority, not a requirement for perfect adequacy.
 
     A coherent positive whole judgment needs no duplicate finding. An
@@ -206,7 +207,7 @@ def reduce_candidate_assessment(item, measurement, *, prefer_adequate_proposal=F
     authority and its protected gain through the existing #97 reducer.
     """
     from nvidia_transcribe.physical_authority import reduce_assessment
-    from nvidia_transcribe.review_execution import adequate_tie
+    from nvidia_transcribe.review_execution import adequate_tie, less_deficient
     canonical=canonical_assessment(item)
     base=reduce_assessment(canonical,measurement,allow_empty=True)
     decision={**base,"findings":deepcopy(canonical["findings"])}
@@ -229,6 +230,9 @@ def reduce_candidate_assessment(item, measurement, *, prefer_adequate_proposal=F
     elif (safe and measurement is None and prefer_adequate_proposal
           and adequate_tie(decision["findings"],states["original"],states["proposal"])):
         authority="adequate_proposal"
+    elif (less_deficient_proposal and measurement is None
+          and less_deficient(decision["findings"],states["original"],states["proposal"])):
+        authority="less_deficient_proposal"
     elif safe and base["selection_authority"]=="measured_physical":
         authority="measured_physical"
         decision["findings"]=base["findings"]
@@ -337,8 +341,8 @@ def plans(record, targets):
         # beats primary). A bounded direct comparison can establish whether
         # its meaning was legitimately superseded.
         incumbent_adequate=states[decision["choice"]]=="supported"
-        from nvidia_transcribe.review_execution import SELECTION_POLICY
-        consistent=payload.get("selection_policy")==SELECTION_POLICY
+        from nvidia_transcribe.review_execution import policy_features
+        consistent="consistent_incumbent" in policy_features(payload)
         supplemental_changed=decision["choice"]=="proposal" and all(
             entries[uid].get("supplement_request_sha256") for uid in members)
         # A concrete material defect anywhere in the assessed pair, without

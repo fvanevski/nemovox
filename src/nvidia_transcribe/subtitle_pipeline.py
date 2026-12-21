@@ -207,6 +207,7 @@ def validate_deferred_review(rows, review, translation, *, allow_viewing_overlay
                              "reason": comparison["reason"]},
                             None,
                             prefer_adequate_proposal=comparison.get("selection_authority") == "adequate_proposal",
+                            less_deficient_proposal=comparison.get("selection_authority") == "less_deficient_proposal",
                         )
                         if (set(comparison) - {"utterance_id", "atomic_verdict_id"} != set(derived)
                                 or any(comparison[k] != v for k, v in derived.items())):
