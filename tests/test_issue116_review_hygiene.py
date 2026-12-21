@@ -147,3 +147,46 @@ def test_new_native_policy_still_requires_measured_reconciliation():
         "native_semantic_policy": tr._NATIVE_PROMPT_VERSION}}
     with pytest.raises(ValueError, match="Missing or unexpected final physical reconciliation"):
         replay_comparisons(contract, {"schema": "native-review-progress/v6", "records": {}})
+
+
+NOTES = ["[non-dialogue: fan-subbers' resource-group watermark]", "[number string, likely watermark]",
+         " 【background chatter】 ", "[Music]"]
+
+
+@pytest.mark.parametrize("mode", ["direct", "keyed", "supplemented"])
+@pytest.mark.parametrize("note", NOTES)
+def test_changed_proposals_withdraw_whole_bracketed_notes(mode, note):
+    withdrawn = proposal(note, mode, original="CH Resource Group")["u"]
+    assert withdrawn["changed"] is False and withdrawn["corrected_text"] == "CH Resource Group"
+    assert withdrawn["withdrawn_annotation"] == note
+    # An unchanged primary note stays primary-owned; bracketed words inside speech stay legal.
+    assert proposal(note, mode, original=note)["u"]["changed"] is False
+    for speech in ("[Sighs] Fine, go.", "Go [west] now.", "The [old] gate opens [again]."):
+        assert proposal(speech, mode, original="CH Resource Group")["u"]["changed"] is True
+
+
+@pytest.mark.parametrize("note", NOTES)
+def test_complete_repair_rejects_whole_bracketed_notes(note):
+    base = {"ordered_passage": [{"key": "d01", "constituents": [
+        {"utterance_id": "a", "source_text": "走吧。"}]}]}
+    msgs, _ = cr._repair_projection(base, ["a"])
+    payload = json.loads(msgs[-1]["content"])
+    with pytest.raises(ValueError, match="Non-diegetic tag"):
+        cr._parse_repair(reply({"result": {"allocation": {"r01": note}}}), payload)
+
+
+def test_bracketed_note_is_withdrawn_without_losing_the_batch(tmp_path):
+    from test_recording_review import Model, config, row
+    rows = [row(0, "CH资源群", "CH Resource Group"), row(1, "明皇来了。", "Emperor comes.")]
+    def propose(t, p):
+        return {"corrected_text": "[non-dialogue: watermark]" if t["utterance_id"] == rows[0]["id"]
+                else "The Ming Emperor is here."}
+    cp = tmp_path / "review.json"
+    model = Model(propose)
+    out, report = run(rows, model, cfg=config(), checkpoint_path=cp)
+    assert report["status"] == "completed" and not report.get("errors")
+    assert out[0]["translated_text"] == "CH Resource Group"
+    assert out[1]["translated_text"] == "The Ming Emperor is here."
+    again = Model(propose)
+    resumed, summary = run(rows, again, cfg=config(), checkpoint_path=cp)
+    assert resumed == out and summary["api_calls"] == 0 and not again.calls

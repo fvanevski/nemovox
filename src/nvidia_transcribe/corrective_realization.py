@@ -20,6 +20,14 @@ STAGES = ("earlier", "generation", "repair")
 _NON_DIEGETIC_TAG = re.compile(
     r"(?i)\[\s*(?:unintelligible|inaudible|unclear|indistinct|garbled|\?+)\s*\]"
 )
+# A changed allocation that is only a bracketed note (for example a model's
+# description of non-dialogue audio) is commentary, never subtitle speech.
+_ANNOTATION_ONLY = re.compile(r"^\s*[\[【][^\]】]*[\]】]\s*$")
+
+
+def non_diegetic(text):
+    """Bracketed uncertainty tag or a whole-text bracketed note."""
+    return bool(_NON_DIEGETIC_TAG.search(text) or _ANNOTATION_ONLY.match(text))
 # A structured whole-meaning judgment needs no redundant local finding.
 ADMISSION_GUIDANCE = (
     " For each decision key independently evaluate its exact complete owned allocations. "
@@ -589,7 +597,7 @@ def _parse_repair(response,payload):
                      for text in allocation.values()),"Invalid complete repair allocation")
     _require(not any(re.search(r"[\[(][^\]\)]*[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff][^\]\)]*[\])]",text)
                      for text in allocation.values()),"Source-script annotation in repair English")
-    _require(not any(_NON_DIEGETIC_TAG.search(text) for text in allocation.values()),
+    _require(not any(non_diegetic(text) for text in allocation.values()),
              "Non-diegetic tag in repair English")
     refs=item.get("writing_refs",[])
     _require(isinstance(refs,list) and len(refs)<=8 and

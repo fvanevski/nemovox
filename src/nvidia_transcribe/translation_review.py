@@ -41,8 +41,8 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
-_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v9"
-_MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v3"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v10"
+_MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v4"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
     " Establish the propositions and relations before choosing English: predicates, "
@@ -1152,6 +1152,12 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
             raise ProposalDecisionError(f"invalid_proposal_text:{index}")
         if candidate.strip()!=originals[uid].strip() and corrective._NON_DIEGETIC_TAG.search(candidate):
             raise ProposalDecisionError(f"non_diegetic_proposal_tag:{index}")
+        if candidate.strip()!=originals[uid].strip() and corrective._ANNOTATION_ONLY.match(candidate):
+            # A note about the audio is not a subtitle. Withdraw only this
+            # proposal: the row keeps primary MT, and the batch's other
+            # proposals stay admissible.
+            item={**item,"corrected_text":originals[uid],"withdrawn_annotation":candidate}
+            candidate=originals[uid]
         if "discourse_terms" in item and (not isinstance(item["discourse_terms"],list) or len(item["discourse_terms"]) > 4):
             raise ProposalDecisionError(f"invalid_discourse_terms:{index}")
         if "evidence_request" in item and not isinstance(item["evidence_request"],dict):
