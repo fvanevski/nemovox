@@ -62,6 +62,9 @@ def test_harvest_keeps_only_supported_delivered_named_terms():
     assert sg.harvestable(contract(terms, rows)) == [
         {"source": "有穷之海", "english": "Finite Sea", "occurrences": 1, "kind": "entity", "sense": "treasure"}]
     assert sg.harvestable(contract(terms, rows, status="failed")) == []
+    assert sg.harvestable(contract(terms, rows, status="completed_with_errors")) == []
+    for status in ("completed_with_deferred_comparisons", "completed_with_deferred_evidence"):
+        assert sg.harvestable(contract(terms, rows, status=status)) == sg.harvestable(contract(terms, rows))
 
 
 def episode_contract(english, n=2):

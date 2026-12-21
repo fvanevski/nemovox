@@ -36,6 +36,7 @@ HARVEST_NAME = "series-glossary.harvest.json"
 KINDS = ("entity", "title", "term")
 MAX_TERMS = 64
 MIN_OCCURRENCES = 2
+HARVEST_STATUSES = ("completed", "completed_with_deferred_comparisons", "completed_with_deferred_evidence")
 
 PROJECT = Path(__file__).resolve().parents[2]
 _EPISODE = re.compile(r"^(?P<series>.+?)\s+-\s+S\d{1,3}E\d{1,4}\b", re.I)
@@ -126,7 +127,10 @@ def _load(path: Path, identity: dict[str, Any]) -> dict[str, Any]:
 def harvestable(contract: dict[str, Any]) -> list[dict[str, Any]]:
     """Admitted, supported, delivered review terms of one completed episode."""
     review = contract.get("translation_review") or {}
-    if review.get("status") not in ("completed", "completed_with_deferred_evidence"):
+    # A deferred comparison or supplementary evidence leaves the affected rows
+    # on their earlier allocation; every term is still checked against the
+    # delivered row. A review with errors contributes nothing.
+    if review.get("status") not in HARVEST_STATUSES:
         return []
     rows = {row.get("id"): row for row in contract.get("utterances", [])}
     counts: Counter = Counter()
