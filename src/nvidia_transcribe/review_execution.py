@@ -29,8 +29,36 @@ SCHEMA = "native-review-progress/v6"
 # proposal wins a full-adequacy tie over primary MT) and B4 (a base-adequate
 # incumbent is final: no earlier/repair challenge, and a later assessment that
 # contradicts the base incumbent disposition never authorizes promotion).
-SELECTION_POLICY = "adequate-proposal-consistent-incumbent/v1"
+# v2 adds R: when the review judges primary MT deficient and its own proposal
+# only uncertain, with a consequential defect of primary and no finding where
+# the proposal is worse, the less deficient proposal is selected and its
+# residual uncertainty stays explicit. Each policy replays under its own rules.
+SELECTION_POLICY = "adequate-proposal-consistent-incumbent-less-deficient/v2"
+POLICY_FEATURES = {
+    "adequate-proposal-consistent-incumbent/v1": frozenset({"adequate_tie", "consistent_incumbent"}),
+    SELECTION_POLICY: frozenset({"adequate_tie", "consistent_incumbent", "less_deficient"}),
+}
+
+
+def policy_features(payload):
+    """Selection rules declared by the request that produced a decision."""
+    if not isinstance(payload, dict):
+        return frozenset()
+    return POLICY_FEATURES.get(payload.get("selection_policy"), frozenset())
 _STATUS_RANK = {"supported": 2, "uncertain": 1, "deficient": 0}
+
+
+def less_deficient(findings, original, proposal):
+    """R: primary MT deficient, proposal only uncertain, never worse.
+
+    Requires a consequential finding that rates primary deficient and no
+    finding of any materiality that rates the proposal below primary.
+    """
+    return (original == "deficient" and proposal == "uncertain"
+            and any(f.get("materiality") == "consequential" and f.get("original") == "deficient"
+                    for f in findings)
+            and not any(_STATUS_RANK.get(f.get("proposal"), 0) < _STATUS_RANK.get(f.get("original"), 0)
+                        for f in findings))
 
 
 def adequate_tie(findings, original, proposal):
@@ -356,8 +384,10 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
             raise ValueError("Comparison response owner mismatch")
     # B3 is bound to the request that declared it, only for base comparison
     # (primary MT vs proposal), never for an alternate assessment pair.
-    prefer=bool(payload is not None and payload.get("selection_policy")==SELECTION_POLICY
-                and "assessment_pair" not in payload)
+    base=payload is not None and "assessment_pair" not in payload
+    features=policy_features(payload) if base else frozenset()
+    prefer="adequate_tie" in features
+    lesser="less_deficient" in features
     def decode(alias,item):
         if explicit:
             if not isinstance(item,dict) or not isinstance(item.get("findings"),list) or any(
@@ -369,7 +399,8 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
                 if candidate_adequacy_schema(schema):
                     from nvidia_transcribe.corrective_realization import reduce_candidate_assessment
                     decision=reduce_candidate_assessment(item,block.get("physical_contrast"),
-                                                         prefer_adequate_proposal=prefer)
+                                                         prefer_adequate_proposal=prefer,
+                                                         less_deficient_proposal=lesser)
                     if "assessment_pair" in payload:
                         decision["assessment_pair"]=deepcopy(payload["assessment_pair"])
                     return decision
