@@ -1148,6 +1148,19 @@ def _render_subtitles(
             schedule_report = {"schema": "nemovox-schedule-aware-dwell/v1",
                                "state": "requires_both_formats", "decisions": [],
                                "examined": 0, "allocated_ticks": 0, "budget_skipped": 0}
+    # Bounded lead-in into free display time, per format after its final
+    # schedule; positioned ASS keeps its solved caption region.
+    from nvidia_transcribe.schedule_dwell import apply_lead_in
+    boundaries = (observation or {}).get("known_scene_boundaries_s", [])
+    positioned = cfg.ass_layout == "auto" and presentation.get("status") == "measured"
+    if positioned:
+        from nvidia_transcribe.presentation import _regions
+    lead_in = {
+        "ass": apply_lead_in(displayed, cfg, scene_boundaries=boundaries,
+                             region_key=(lambda start, end: _regions(cfg, observation, start, end))
+                             if positioned else None),
+        "srt": apply_lead_in(srt_displayed, cfg, scene_boundaries=boundaries),
+    }
     all_renderable = list(srt_displayed) + list(srt_overflow)
     lang_tag = (target_language or "en").strip().lower()
     outputs: dict[str, str] = {}
@@ -1284,6 +1297,7 @@ def _render_subtitles(
             "srt_unrenderable_cues": len(srt_unrenderable),
             "ass_sequential_overlap_cues": sum("sequential_display_overlap" in c.conflicts for c in displayed),
             "ass_displayed_cues": len(displayed),
+            "lead_in_cues": {f: lead_in[f] for f in ("ass", "srt") if f in fmts},
             "ass_lane_1_top_cues": sum(1 for c in displayed if c.lane == 1),
             "ass_overflow_cues": len(overflow),
             "unrenderable_cues": len(unrenderable) if "ass" in fmts else len(srt_unrenderable),

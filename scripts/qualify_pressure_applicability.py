@@ -11,6 +11,7 @@ from pathlib import Path
 import tarfile
 from unittest.mock import patch
 
+from nvidia_transcribe.schedule_dwell import PRESSURE_DERIVED
 from nvidia_transcribe import connected_units, pressure_conditioning as pc
 from nvidia_transcribe.adaptive_admission import requested
 from nvidia_transcribe.delivery_validation import render_inventory
@@ -70,7 +71,7 @@ def pressure_reason(row, groups, rows, cfg, *, permit_clamp=False):
            or x.get("translation_unit_id")!=(row.get("translation_unit") or {}).get("unit_id")
            or x.get("display_interval") is None for x in own):
         return "nonisolated_or_unbound_ownership"
-    conflicts={v for x in own for v in x.get("conflicts",[]) if not v.startswith("high_reading_speed:")}
+    conflicts={v for x in own for v in x.get("conflicts",[]) if not v.startswith(PRESSURE_DERIVED)}
     # This is only a diagnostic alternative eligibility hypothesis; never permit
     # active-picture placement or unrelated conflict annotations here.
     allowed={"display_clamped_before_next_cue"} if permit_clamp else set()

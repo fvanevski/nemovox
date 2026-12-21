@@ -164,7 +164,9 @@ def test_retained_scene_constraints_are_independent_of_layout_and_format(
                           ("srt","srt_cue_lineage","srt_displayed_cues")):
         if fmt in formats:
             assert result["subtitles"][count] == 1
-            assert result[key][0]["display_interval"] == [1.0,2.2]
+            # Pressured: starts the bounded 0.3 s early into free time.
+            assert result[key][0]["display_interval"] == [0.7,2.2]
+            assert "display_lead_in:0.30s" in result[key][0]["conflicts"]
             assert "display_clamped_at_known_scene_boundary" in result[key][0]["conflicts"]
             assert fmt in result["files"]
         else:

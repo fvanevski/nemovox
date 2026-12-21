@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from nvidia_transcribe.schedule_dwell import PRESSURE_DERIVED
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.adaptive_admission import requested
 from nvidia_transcribe.recording_context import digest
@@ -65,7 +66,7 @@ def from_render(rows, render, cfg, *, permit_next_clamp=False):
                or x.get("unit_occurrence_ids")!=[uid]
                or x.get("translation_unit_id")!=(row.get("translation_unit") or {}).get("unit_id")
                or x.get("display_interval") is None
-               or any(not c.startswith("high_reading_speed:")
+               or any(not c.startswith(PRESSURE_DERIVED)
                       and not (permit_next_clamp and c=="display_clamped_before_next_cue")
                       for c in x.get("conflicts",[]))
                for x in own):

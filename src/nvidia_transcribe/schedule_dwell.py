@@ -1,5 +1,7 @@
-"""Guarded minimax dwell on already scheduled, isolated coarse partitions."""
+"""Guarded minimax dwell on already scheduled, isolated coarse partitions,
+and bounded lead-in for pressured cues."""
 from collections import defaultdict
+from decimal import Decimal
 from fractions import Fraction
 import heapq
 import math
@@ -10,6 +12,66 @@ MAX_OWNER_TICKS = 12_000
 MAX_JOB_TICKS = 250_000
 MAX_OWNER_FRAGMENTS = 32
 MAX_EXAMINED_GROUPS = 256
+
+# A pressured cue may appear at most this long before its own onset, a fixed
+# perceptual tolerance rather than a tuned value.
+LEAD_IN_LIMIT_TICKS = 30
+LEAD_IN = "display_lead_in:"
+# Derived from emitted duration and text; recomputed whenever timing changes.
+PRESSURE_DERIVED = ("high_reading_speed:", LEAD_IN)
+
+
+def lead_in_seconds(conflicts):
+    """Lead-in recorded on an emitted cue, as exact decimal seconds."""
+    return sum((Decimal(v[len(LEAD_IN):-1]) for v in conflicts if v.startswith(LEAD_IN)),
+               Decimal(0))
+
+
+def apply_lead_in(cues, cfg, *, scene_boundaries=(), region_key=None):
+    """Start a pressured cue earlier into free display time before it.
+
+    One format's final displayed cues, after lanes, placement and dwell. Only
+    a cue above target+4 CPS moves, by at most LEAD_IN_LIMIT_TICKS and only as
+    far as needed to reach target+4 CPS. It never overlaps an earlier displayed
+    cue, crosses a known scene boundary, starts before 0 or exceeds the maximum
+    display. Raw and source bounds are untouched. With region_key (positioned
+    ASS), the move is kept only when its occupancy group's caption region is
+    unchanged, so the solved position remains valid. Returns moved count.
+    """
+    from nvidia_transcribe.presentation import _components
+    warning = Fraction(str(cfg.target_cps)) + 4
+    cap = math.floor(Fraction(str(cfg.max_display_s)) * 100)
+    group_end = {}
+    for group in _components(cues):
+        end = max(c.end for c in group)
+        for c in group:
+            group_end[id(c)] = end
+    moved = 0
+    for cue in cues:
+        start, end = round(cue.start * 100), round(cue.end * 100)
+        if not cue.text or end <= start or Fraction(100 * len(cue.text), end - start) <= warning:
+            continue
+        free = max((round(o.end * 100) for o in cues if o is not cue and round(o.start * 100) < start),
+                   default=0)
+        need = math.ceil(Fraction(100 * len(cue.text)) / warning) - (end - start)
+        lead = min(LEAD_IN_LIMIT_TICKS, need, start - free, start, cap - (end - start))
+        new = start - lead
+        for b in scene_boundaries:
+            if new < b * 100 <= start:
+                new = max(new, math.ceil(Fraction(str(b)) * 100))
+        if new >= start:
+            continue
+        if region_key is not None and (region_key(new / 100, group_end[id(cue)])
+                                       != region_key(start / 100, group_end[id(cue)])):
+            continue
+        cue.start = new / 100
+        cue.conflicts = [v for v in cue.conflicts if not v.startswith(PRESSURE_DERIVED)]
+        cue.conflicts.append(f"{LEAD_IN}{(start - new) / 100:.2f}s")
+        cps = Fraction(100 * len(cue.text), end - new)
+        if cps > warning:
+            cue.conflicts.append(f"high_reading_speed:{float(cps):.1f}cps")
+        moved += 1
+    return moved
 
 
 def optimal_ticks(weights, total, floors, caps):

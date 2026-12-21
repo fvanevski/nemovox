@@ -10,6 +10,7 @@ import hashlib
 import math
 from collections import defaultdict
 
+from nvidia_transcribe.schedule_dwell import PRESSURE_DERIVED, lead_in_seconds
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.delivery_validation import physical_events, render_inventory
 from nvidia_transcribe.recording_context import digest
@@ -29,6 +30,11 @@ def require(ok,message):
 def _seconds(stamp):
     h,m,s=stamp.replace(",",".").split(":")
     return Decimal(h)*3600+Decimal(m)*60+Decimal(s)
+
+
+def _onset(event):
+    """Emitted onset before any bounded lead-in: the cue's scheduled anchor."""
+    return _seconds(event["event"][0])+lead_in_seconds(event["conflicts"])
 
 
 def physical_snapshot(contract,metadata,files):
@@ -119,7 +125,7 @@ def semantic_tie(row, decision, budget):
 
 
 def nonpressure_conflicts(event):
-    return {x for x in event["conflicts"] if not x.startswith("high_reading_speed:")}
+    return {x for x in event["conflicts"] if not x.startswith(PRESSURE_DERIVED)}
 
 
 def physical_gain(before,after,uid,target_cps):
@@ -144,7 +150,7 @@ def physical_gain(before,after,uid,target_cps):
             return None
         if [z for z in a["events"] if uid not in z["ids"]]!=[z for z in b["events"] if uid not in z["ids"]]:
             return None
-        if (x["event"][0]!=y["event"][0] or _seconds(y["event"][1])>_seconds(x["event"][1])
+        if (_onset(x)!=_onset(y) or _seconds(y["event"][1])>_seconds(x["event"][1])
             or x["event"][2:5]!=y["event"][2:5] or nonpressure_conflicts(y)-nonpressure_conflicts(x)
             or x["cps"]<=target_cps+4 or y["characters"]>=x["characters"]
             or x["cps"]-y["cps"]<MIN_CPS_GAIN

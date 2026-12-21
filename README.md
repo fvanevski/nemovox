@@ -179,6 +179,15 @@ Joint, overlapping, ambiguous, infeasible, capped or unmeasured automatic
 placement cases keep the ordinary schedule. No extra model calls are made.
 The schedule_aware_dwell metadata records examined owners, work bounds and decisions; adaptive_admission summarizes actual applications and bypasses.
 
+Afterwards, each format independently gives a cue still above 22 CPS
+(target + 4) a bounded lead-in. The cue starts up to 0.3 s earlier, and only
+as much as it needs, into display time that no other cue in that format
+occupies. It never crosses a known scene boundary. Positioned ASS keeps its
+solved caption region and position. Source and raw timing are unchanged; each
+moved cue carries `display_lead_in:<s>` and `stats.lead_in_cues` counts them.
+Automatic acquisition currently records no scene boundaries, so a lead-in can
+occasionally start just before a shot change.
+
 ### Automatic protected English SRT line constituents
 
 The English SRT formatter automatically avoids selected title/name,
