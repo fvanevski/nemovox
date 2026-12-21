@@ -23,8 +23,10 @@ when to send one, using the highest available evidence tier:
 
 A second whole-recording request runs only when a tier yields a hotword. The
 recognizer still decides every event from audio; a hint is context, never an
-observation. The first pass is retained, and a failed or structurally
-divergent hinted pass falls back to it with an explicit receipt.
+observation. The first pass is retained, and a failed hinted pass falls back
+to it with an explicit receipt. A completed hinted pass is adopted whole: event
+count is not a quality signal (a hint can change how non-dialogue audio such as
+song lyrics is segmented), and any corrected name is a useful result.
 """
 from __future__ import annotations
 
@@ -533,12 +535,6 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
     return {**result, "tier": None, "hotwords": []}
 
 
-def structurally_consistent(first: dict[str, Any], hinted: dict[str, Any]) -> bool:
-    """A hint should change characters, not re-segment the recording."""
-    n1, n2 = len(first.get("utterances") or []), len(hinted.get("utterances") or [])
-    return abs(n2 - n1) <= max(3, math.ceil(0.1 * n1))
-
-
 def recognize(media_path, *, output_dir: Path, policy: str, language: str | None,
               run_pass: Callable[..., dict[str, Any]], resume: bool, root: Path | None = None,
               text_client: Callable[[], Any] | None = None
@@ -579,11 +575,6 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
         hinted = run_pass(output_dir=output_dir / "asr-hinted", hotwords=tuple(words))["contract"]
     except (RuntimeError, ValueError) as exc:
         receipt.update(status="fallback_first_pass", reason=f"hinted pass failed: {type(exc).__name__}: {exc}")
-        _write(receipt_path, receipt)
-        return first, receipt, [output_dir / "asr"]
-    if not structurally_consistent(first, hinted):
-        receipt.update(status="fallback_first_pass", reason="hinted pass changed event structure",
-                       event_counts=[len(first["utterances"]), len(hinted["utterances"])])
         _write(receipt_path, receipt)
         return first, receipt, [output_dir / "asr"]
     receipt.update(status="hinted_adopted", hinted_sha256=digest(hinted),

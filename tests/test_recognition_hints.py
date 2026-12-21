@@ -166,16 +166,17 @@ def test_disabled_or_unsupported_language_is_baseline(tmp_path, policy, language
     assert not (tmp_path / rh.PLAN_NAME).exists()
 
 
-def test_failed_or_divergent_hinted_pass_falls_back(tmp_path, with_track):
+def test_failed_hinted_pass_falls_back_and_completed_pass_is_adopted(tmp_path, with_track):
     contract, receipt, dirs = rh.recognize("m.mkv", output_dir=tmp_path / "a", policy="auto", language="zh",
                                            run_pass=Passes(fail=True), resume=True, root=tmp_path / "s")
     assert contract is FIRST and receipt["status"] == "fallback_first_pass" and "failed" in receipt["reason"]
     assert [d.name for d in dirs] == ["asr"]
+    assert not (tmp_path / "s" / "synthetic-series.zh.recognition.json").exists()  # a fallback harvests nothing
     split = {**HINTED, "utterances": HINTED["utterances"] * 2}
     contract, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path / "b", policy="auto", language="zh",
                                         run_pass=Passes(split), resume=True, root=tmp_path / "s")
-    assert contract is FIRST and receipt["reason"] == "hinted pass changed event structure"
-    assert not (tmp_path / "s" / "synthetic-series.zh.recognition.json").exists()
+    # A re-segmented hinted pass is adopted: event count is not a quality signal.
+    assert contract is split and receipt["status"] == "hinted_adopted"
 
 
 def test_receipt_bound_to_first_pass(tmp_path, with_track):
