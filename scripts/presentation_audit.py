@@ -7,7 +7,8 @@ the admitted source media. Nothing is re-rendered into the job.
 For every displayed ASS cue it reports the emitted position and libass-measured
 bounds, the occupancy group, the vertical region the canonical placement solver
 used, and how much of that region was lost to caption candidates sampled far
-from the cue in time ("nonlocal reservation"). With ``--media`` it extracts the
+from the cue in time ("nonlocal reservation": local-only region floor minus
+the actual emitted bottom edge). With ``--media`` it extracts the
 source frame at selected cue midpoints, measures lower-frame caption candidates
 with the same detector placement uses (a *detector measurement*, not caption
 truth), and reports clearance/collision in source pixels; ``--frames-dir``
@@ -93,6 +94,9 @@ def _local_doc(doc, start, end, window_s):
     """Observation view retaining only samples taken near the group."""
     if not doc:
         return doc
+    if window_s is None:
+        count = max(len(doc.get("samples", [])), int(doc.get("requested_sample_count") or 0), 1)
+        window_s = doc["duration_s"] / count
     samples = [s for s in doc.get("samples", [])
                if start - window_s <= s["time_s"] <= end + window_s]
     return {**doc, "samples": samples}
@@ -116,10 +120,10 @@ def placement(metadata, doc, *, window_s):
         def fitting(view):
             regions, _ = _regions(cfg, view, start, end)
             return next((hi for lo, hi in regions if hi - lo >= need), None)
-        top_used = fitting(doc)
         top_local = fitting(_local_doc(doc, start, end, window_s))
-        # Pixels the group sits above where local-only evidence would allow.
-        nonlocal_px = max(0, (top_local or used_floor) - used_floor) if top_local != top_used else 0
+        top_used = used_floor  # actual emitted bottom edge of the group
+        # Pixels the group sits above where only nearby evidence would place it.
+        nonlocal_px = max(0, (top_local or used_floor) - used_floor)
         for c in group:
             lost.append(nonlocal_px)
             x0, y0, x1, y1 = c["ass_bounds"]
@@ -202,7 +206,7 @@ def measure_frames(rows, doc, play_res, media, *, count, frames_dir=None, ass_pa
             "max_clearance_px": max(clear) if clear else None}, out
 
 
-def audit(output_dir, *, media=None, frames=0, frames_dir=None, window_s=10.0):
+def audit(output_dir, *, media=None, frames=0, frames_dir=None, window_s=None):
     output_dir = Path(output_dir)
     metadata = json.loads((output_dir / "subtitles.metadata.json").read_text())
     obs_path = output_dir / "presentation.observations.json"
@@ -238,8 +242,8 @@ def main(argv=None):
     parser.add_argument("--media", help="admitted source media for frame measurement")
     parser.add_argument("--frames", type=int, default=0, help="cue midpoints to measure (evenly spaced)")
     parser.add_argument("--frames-dir", help="write paired source/burned PNGs here (private)")
-    parser.add_argument("--window-s", type=float, default=10.0,
-                        help="time window treated as local for caption-candidate reservation")
+    parser.add_argument("--window-s", type=float, default=None,
+                        help="time window treated as local (default: one sampling spacing)")
     parser.add_argument("--out", help="write the full private audit JSON here")
     args = parser.parse_args(argv)
     result = audit(args.output_dir, media=args.media, frames=args.frames,

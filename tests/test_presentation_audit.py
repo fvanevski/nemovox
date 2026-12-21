@@ -14,7 +14,8 @@ def write(tmp_path, cues, samples, srt=None):
             "presentation": {"play_res": [1920, 1080], "status": "measured"},
             "cue_lineage": cues, "srt_cue_lineage": srt if srt is not None else cues,
             "subtitle_conflicts": [], "schedule_aware_dwell": None}
-    doc = {"frame_size": [1920, 1080], "active_picture": [0., 0., 1., 1.], "samples": samples}
+    doc = {"frame_size": [1920, 1080], "active_picture": [0., 0., 1., 1.], "samples": samples,
+           "duration_s": 1200.0, "requested_sample_count": 24}
     (tmp_path / "subtitles.metadata.json").write_text(json.dumps(meta))
     (tmp_path / "presentation.observations.json").write_text(json.dumps(doc))
     return tmp_path
@@ -31,12 +32,12 @@ def test_far_sampled_band_is_reported_as_nonlocal_reservation(tmp_path):
     assert placement["reserved_candidate_bands"] == 1
     assert placement["cues_with_nonlocal_reservation"] == 2
     assert placement["median_nonlocal_reservation_px"] == 907 - 786
-    assert all(r["local_region_floor_px"] > r["region_floor_px"] for r in result["cues"])
+    assert all(r["local_region_floor_px"] == 907 and r["region_floor_px"] == 786 for r in result["cues"])
 
 
 def test_local_band_is_not_nonlocal(tmp_path):
-    band = [0.3, 0.70, 0.7, 0.75]
-    cues = [cue(0, 10, 12, "Hello there.", [800, 690, 1120, 742])]
+    band = [0.3, 0.74, 0.7, 0.80]
+    cues = [cue(0, 10, 12, "Hello there.", [800, 734, 1120, 786])]
     samples = [{"time_s": 11.0, "caption_candidates": [band]}]
     placement = audit(write(tmp_path, cues, samples))["summary"]["placement"]
     assert placement["cues_with_nonlocal_reservation"] == 0

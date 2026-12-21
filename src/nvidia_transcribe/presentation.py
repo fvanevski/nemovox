@@ -19,6 +19,8 @@ from nvidia_transcribe.media import _bounded_file_fingerprint, compute_file_sha2
 from nvidia_transcribe.caption_context import admit_frame_observations
 
 SCHEMA = "nemovox-presentation-observations/v1"
+# Which sampled caption candidates reserve vertical space for a cue group.
+REGION_POLICY = "local-or-persistent-sampled-candidates/v2"
 
 
 def _number(x):
@@ -327,11 +329,41 @@ def _components(cues):
         yield group
 
 
+def _vertical_match(a, b):
+    overlap = min(a[3], b[3]) - max(a[1], b[1])
+    return overlap > 0 and overlap >= .5 * min(a[3]-a[1], b[3]-b[1])
+
+
+def _sampled_reservations(doc, start, end):
+    """Sampled caption candidates that bear on one occupancy interval.
+
+    A candidate counts when it was sampled near the interval (within one
+    sampling spacing of it) or when its vertical extent recurs across samples
+    spread over more than two spacings, i.e. a persistent caption band rather
+    than one transient title, credit or lyric. An isolated candidate sampled
+    far away says nothing about this interval and no longer reserves space
+    for the whole recording. Sampled emptiness is still never absence.
+    """
+    samples = (doc or {}).get("samples", [])
+    tagged = [(s["time_s"], b) for s in samples for b in s["caption_candidates"]]
+    if not tagged:
+        return []
+    count = max(len(samples), int((doc or {}).get("requested_sample_count") or 0))
+    spacing = doc["duration_s"] / count
+    kept = []
+    for t, band in tagged:
+        times = [u for u, other in tagged if _vertical_match(band, other)]
+        if start - spacing <= t <= end + spacing or max(times) - min(times) > 2 * spacing:
+            kept.append(band)
+    return kept
+
+
 def _regions(cfg, doc, start, end):
     """Return vertical regions, preferring bottom and top letterbox space.
 
-    The union of sampled bright-stroke candidates is reserved conservatively.
-    Unobserved source captions are not asserted absent. Stable letterbox bars
+    Sampled bright-stroke candidates near the interval, and persistent ones,
+    are reserved conservatively. Unobserved source captions are not asserted
+    absent. Stable letterbox bars
     permit a distinct policy from full-frame or unknown geometry.
     """
     _,h = cfg.play_res
@@ -351,8 +383,7 @@ def _regions(cfg, doc, start, end):
                           (f["status"]=="present" or f["contradictory"])
                           for f in (doc or {}).get("caption_frame_observations",[])))
     floor = h-gap if bottom_bar or absent else int(h*.84)
-    candidates = [] if absent else [b for sample in (doc or {}).get("samples",[])
-                                     for b in sample["caption_candidates"]]
+    candidates = [] if absent else _sampled_reservations(doc, start, end)
     candidates.extend(b for o in applicable for b in o["regions"])
     bands = [(max(gap,math.floor(b[1]*h)-gap),
               min(h-gap,math.ceil(b[3]*h)+gap)) for b in candidates]
@@ -386,7 +417,7 @@ def place_ass(cues,cfg,doc):
     report = {"layout":"auto","status":"measured","observation_status":(doc or {}).get("status","unknown"),
               "caption_status":(doc or {}).get("caption_status","unknown"),
               "active_picture":(doc or {}).get("active_picture"),"play_res":list(cfg.play_res),
-              "region_policy":"stable_sampled_union_or_conservative_lower_reserve",
+              "region_policy":REGION_POLICY,
               "confirmed_caption_observation_count":len((doc or {}).get("caption_observations",[])),
               "scene_boundary_count":len((doc or {}).get("known_scene_boundaries_s",[]))}
     if not cues:

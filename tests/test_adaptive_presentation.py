@@ -179,3 +179,38 @@ def test_measured_style_matches_probe_not_incidental_lane():
     assert positioned[1].startswith("Dialogue: 1,")
     b.ass_position = None
     assert ",Top," in format_ass([b])
+
+
+def sampled(samples, duration=1200.0, picture=(0., 0., 1., 1.)):
+    return {"duration_s": duration, "active_picture": list(picture), "requested_sample_count": 24,
+            "samples": [{"time_s": t, "caption_candidates": [list(b)]} for t, b in samples],
+            "caption_observations": []}
+
+
+CFG = SubtitleConfig(play_res=(1920, 1080))
+CREDIT = (.3, .74, .7, .80)   # leaves too little room below it at the .84 reserve
+LOWER = (.3, .89, .7, .97)    # a dialogue caption band below the reserve
+LYRIC_IN_BAR = (.3, .885, .7, .94)
+
+
+def test_isolated_far_candidate_no_longer_reserves_for_unrelated_cues():
+    doc = sampled([(1150.0, CREDIT)])  # sampling spacing 50 s
+    regions = p._regions(CFG, doc, 10, 12)[0]
+    assert regions[0] == (13, 907)  # unconstrained conservative lower reserve
+    near = p._regions(CFG, doc, 1110, 1112)[0]
+    assert max(hi for lo, hi in near if hi - lo >= 52) < 907  # still reserved nearby
+
+
+def test_persistent_band_reserves_everywhere_but_a_short_burst_does_not():
+    persistent = sampled([(100.0, CREDIT), (400.0, CREDIT), (900.0, CREDIT)])
+    assert max(hi for lo, hi in p._regions(CFG, persistent, 650, 652)[0] if hi - lo >= 52) < 907
+    burst = sampled([(100.0, CREDIT), (150.0, CREDIT)])  # within two spacings: one transient regime
+    assert p._regions(CFG, burst, 650, 652)[0][0] == (13, 907)
+
+
+def test_lyric_in_letterbox_bar_only_blocks_the_bar_near_it():
+    doc = sampled([(160.0, LYRIC_IN_BAR)], picture=(0., .126, 1., .874))
+    far = p._regions(CFG, doc, 600, 602)[0]
+    assert far[0][0] >= 944  # bottom letterbox bar is available again
+    near = p._regions(CFG, doc, 150, 152)[0]
+    assert all(hi <= 944 or lo >= 1016 for lo, hi in near)  # the sampled lyric band stays reserved
