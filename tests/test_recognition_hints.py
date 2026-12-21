@@ -312,3 +312,18 @@ def test_reasoning_tier_only_when_track_and_series_yield_nothing(tmp_path, monke
                                  run_pass=passes, resume=True, root=tmp_path / "empty", text_client=factory)
     assert receipt["tier"] == "reasoning_proposal" and receipt["status"] == "hinted_adopted"
     assert opened == [1] and passes.calls[-1] == ("asr-hinted", ("林汐",))
+
+
+def test_japanese_script_variants_are_not_hotwords():
+    asr = ["おっさんが来た", "おはよう", "なあおっさん", "行こう", "ありがとう", "おっさんは強い",
+           "大丈夫", "そうだね", "また明日", "静かに", "わかった", "ハルト待って"]
+    track = [t.replace("おっさん", "オッサン").replace("わかった", "分かった") for t in asr]
+    found = rh.track_hotwords([utt(i, t) for i, t in enumerate(asr)],
+                              [cue(i, t) for i, t in enumerate(track)], "ja")
+    assert found["admitted"] and found["agreement"] == 1.0 and found["hotwords"] == []
+
+
+def test_caption_annotations_are_not_speech(monkeypatch):
+    srt = "1\n00:00:01,000 --> 00:00:02,000\n（マリー）すみません\n\n2\n00:00:03,000 --> 00:00:04,500\n[笑] {\\i1}晴人{\\i0}\n"
+    monkeypatch.setattr(rh.subprocess, "check_output", lambda *a, **k: srt.encode())
+    assert [c["text"] for c in rh.read_track("x.mkv", {"stream_index": 2})] == ["すみません", "晴人"]

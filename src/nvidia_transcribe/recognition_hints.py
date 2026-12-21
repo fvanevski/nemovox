@@ -61,9 +61,11 @@ _TRADITIONAL = re.compile(r"traditional|繁|cht|zh-hant|zh_hant|\btc\b", re.I)
 # Captions with sound/speaker annotations, or partial tracks, transcribe speech less directly.
 _SECONDARY = re.compile(r"sdh|\bcc\b|hearing|forced|signs?\b|songs?\b|karaoke|字幕组|特效", re.I)
 _TAG = re.compile(r"\{[^}]*\}|<[^>]+>")
+# Caption annotations (speaker names, sound cues) are not speech.
+_ANNOTATION = re.compile(r"[（(\[【〔][^）)\]】〕]{0,16}[）)\]】〕]")
 _SRT_TIME = re.compile(r"(\d+):(\d\d):(\d\d)[,.](\d{3})\s*-->\s*(\d+):(\d\d):(\d\d)[,.](\d{3})")
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
-_KATAKANA = re.compile(r"[\u30a1-\u30fa]")
+_HIRAGANA = re.compile(r"[\u3041-\u3096]")
 
 
 def supported(language: str | None) -> bool:
@@ -94,8 +96,19 @@ def _hira(text: str) -> str:
 
 
 def _distinctive(text: str, language: str) -> bool:
-    """A hotword must carry characters the recognizer can choose differently."""
-    return bool(_HAN.search(text) or (language == "ja" and _KATAKANA.search(text)))
+    """A hotword must carry characters the recognizer can choose differently.
+
+    Japanese kana spelling is a free script choice, not a homophone error, so a
+    Japanese hotword needs kanji, and its window holds no hiragana particles.
+    """
+    if language == "ja":
+        return bool(_HAN.search(text)) and not _HIRAGANA.search(text)
+    return bool(_HAN.search(text))
+
+
+def _comparable(text: str, language: str) -> str:
+    """Track agreement is measured on readings where spelling is a free choice."""
+    return _hira(text) if language == "ja" else text
 
 
 def same_sound(written: str, other: str, language: str) -> bool:
@@ -150,7 +163,7 @@ def read_track(media_path: str | Path, track: dict[str, Any]) -> list[dict[str, 
                 g = [int(x) for x in m.groups()]
                 start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
                 end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
-                text = _TAG.sub("", " ".join(lines[i + 1:])).replace("\\N", " ").strip()
+                text = _ANNOTATION.sub("", _TAG.sub("", " ".join(lines[i + 1:])).replace("\\N", " ")).strip()
                 if text and end > start:
                     cues.append({"start": start, "end": end, "text": text})
                 break
@@ -173,6 +186,18 @@ def _aligned_pairs(utterances, cues):
     return pairs
 
 
+def _agreement(utterances, cues, language: str) -> float:
+    """Recording-level agreement, independent of how either side segments speech."""
+    asr = "".join(_normal(r.get("source_text") or "") for r in sorted(
+        (r for r in utterances if r.get("source_start") is not None), key=lambda r: r["source_start"]))
+    track = "".join(_normal(c["text"]) for c in sorted(cues, key=lambda c: c["start"]))
+    a, t = _comparable(asr, language), _comparable(track, language)
+    if not a or not t:
+        return 0.0
+    matched = sum(b.size for b in difflib.SequenceMatcher(None, a, t, autojunk=False).get_matching_blocks())
+    return matched / ((len(a) + len(t)) / 2)
+
+
 def _windows(track_text: str, j1: int, j2: int, language: str):
     limit = MAX_WINDOW[language]
     for length in range(max(2, j2 - j1), limit + 1):
@@ -183,7 +208,6 @@ def _windows(track_text: str, j1: int, j2: int, language: str):
 def track_hotwords(utterances, cues, language: str) -> dict[str, Any]:
     """Recurring same-sound substitutions between the first pass and the track."""
     pairs = _aligned_pairs(utterances, cues)
-    matched = total = 0
     substitutions: dict[str, dict[str, Any]] = {}
     cue_texts = [_normal(c["text"]) for c in cues]
     corpus = "\n".join(cue_texts)
@@ -194,8 +218,6 @@ def track_hotwords(utterances, cues, language: str) -> dict[str, Any]:
 
     for uid, asr, track in pairs:
         sm = difflib.SequenceMatcher(None, asr, track, autojunk=False)
-        matched += sum(block.size for block in sm.get_matching_blocks())
-        total += (len(asr) + len(track)) / 2
         for op, i1, i2, j1, j2 in sm.get_opcodes():
             written, heard = asr[i1:i2], track[j1:j2]
             if op != "replace" or not _distinctive(heard, language) or not same_sound(written, heard, language):
@@ -216,7 +238,7 @@ def track_hotwords(utterances, cues, language: str) -> dict[str, Any]:
             slot = substitutions.setdefault(word, {"text": word, "events": set(), "written": Counter()})
             slot["events"].add(uid)
             slot["written"][written] += 1
-    agreement = matched / total if total else 0.0
+    agreement = _agreement(utterances, cues, language)
     admitted = len(pairs) >= MIN_ALIGNED_EVENTS and agreement >= MIN_TRACK_AGREEMENT
     words = sorted((s for s in substitutions.values() if len(s["events"]) >= MIN_SUBSTITUTIONS),
                    key=lambda s: (-len(s["events"]), -len(s["text"]), s["text"]))
