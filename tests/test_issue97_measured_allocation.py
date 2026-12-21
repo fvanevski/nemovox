@@ -235,6 +235,33 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
     meta.write_text(json.dumps(tampered))
     with pytest.raises(ValueError,match="reconciled geometry"):
         validate_physical_delivery(job,raw_contract,contract)
+    # Same inputs rendered offline by changed layout code: accepted only with
+    # the bound offline receipt, and never as a claim over matching geometry.
+    import hashlib
+    from nvidia_transcribe import pressure_delivery
+    real_snapshot=pressure_delivery.physical_snapshot
+    def changed_layout(*args,**kwargs):
+        result=real_snapshot(*args,**kwargs)
+        result["ass"]["events"][0]["event"][5]="changed-layout"
+        return result
+    sha=lambda b:hashlib.sha256(b).hexdigest()
+    obs=output/"presentation.observations.json"
+    changed={**metadata,"physical_reconciliation_check":{"status":"not_requalified_changed_renderer","receipt_sha256":None}}
+    receipt={"schema":"nemovox-offline-render/v1","input_contract_sha256":sha(raw_contract),
+             "output_contract_sha256":sha(raw_contract),
+             "observations_sha256":sha(obs.read_bytes()) if obs.exists() else None,
+             "outputs":{fmt:{"name":Path(f).name,"sha256":sha((output/Path(f).name).read_bytes())}
+                        for fmt,f in delivery["outputs"].items()}}
+    with monkeypatch.context() as local:
+        local.setattr(pressure_delivery,"physical_snapshot",changed_layout)
+        meta.write_text(json.dumps(changed))
+        with pytest.raises(ValueError,match="reconciled geometry"):
+            validate_physical_delivery(job,raw_contract,contract)
+        meta.write_text(json.dumps({**changed,"offline_render_receipt":receipt}))
+        assert validate_physical_delivery(job,raw_contract,contract)["state"]=="ordinary_render"
+    with pytest.raises(ValueError,match="reconciled geometry"):
+        validate_physical_delivery(job,raw_contract,contract)
+    meta.write_text(json.dumps(tampered))
     destination=tmp_path/"export-root"
     export_plan={"destination":str(destination),"artifacts":["ass","srt"]}
     blocked=export_selected(job,"physical-test",export_plan,(destination,))
@@ -261,6 +288,17 @@ def test_canonical_measured_selection_and_zero_call_resume(tmp_path,monkeypatch)
                 presentation_observations=cohort["observations"],sidecar_dir=export,
                 require_reconciled_delivery=True)
     assert not list(export.iterdir())
+    # An explicit offline render of the same inputs by changed layout code
+    # keeps the selection but makes no physical claim for the new geometry.
+    with monkeypatch.context() as local:
+        local.setattr(pressure_delivery,"physical_snapshot",drift)
+        changed=render_subtitles({**cohort["contract"],"utterances":selected,"translation_review":report},
+            output_dir=tmp_path/"changed",episode_stem="changed",config=SubtitleConfig(**cohort["render_config"]),
+            presentation_observations=cohort["observations"],sidecar_dir=export)
+    assert changed["physical_reconciliation_check"]=={"status":"not_requalified_changed_renderer","receipt_sha256":None}
+    assert sorted(p.name for p in export.iterdir())==sorted(Path(f).name for f in changed["outputs"].values())
+    for f in export.iterdir():
+        f.unlink()
     # An explicit different-context offline render preserves the selection
     # but cannot claim the historical physical qualification.
     from dataclasses import replace

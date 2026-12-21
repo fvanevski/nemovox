@@ -1036,13 +1036,21 @@ def render_subtitles(
         from nvidia_transcribe.recording_context import digest
         files={fmt:Path(path).read_bytes() for fmt,path in result["outputs"].items()}
         snapshot=physical_snapshot(contract,{**result,"files":result["outputs"],"subtitles":result["stats"]},files)
-        if geometry_identity(snapshot)!=record["final_geometry_sha256"]:
+        if geometry_identity(snapshot)==record["final_geometry_sha256"]:
+            result["physical_reconciliation_check"]={"status":"verified",
+                "receipt_sha256":digest(record),"geometry_sha256":record["final_geometry_sha256"]}
+        elif require_reconciled_delivery:
             raise ValueError("Actual emitted geometry differs from reconciled delivery")
-        result["physical_reconciliation_check"]={"status":"verified",
-            "receipt_sha256":digest(record),"geometry_sha256":record["final_geometry_sha256"]}
+        else:
+            # Same inputs, but a changed renderer emits different geometry
+            # (an older job rendered by current layout code). Explicit offline
+            # rendering keeps the selected English without claiming the old
+            # physical qualification for the new geometry.
+            result["physical_reconciliation_check"]={"status":"not_requalified_changed_renderer",
+                                                     "receipt_sha256":None}
         if sidecar_dir is not None:
             # Same names, overwrite policy and canonical bytes as ordinary
-            # renderer; never publish an unverified measured sidecar.
+            # renderer; publish only after the geometry check has a status.
             for fmt,filename in result["outputs"].items():
                 destination=Path(sidecar_dir)/Path(filename).name
                 if destination.exists() and not overwrite_sidecar:

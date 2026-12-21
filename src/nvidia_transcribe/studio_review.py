@@ -143,18 +143,22 @@ def validate_physical_delivery(root, raw, contract):
             same_context = (expected == {"ass", "srt"} and
                 render_context_identity(contract, SubtitleConfig(**metadata["render_config"]), observations)
                 == record["render_context_sha256"])
+            geometry = None
             if same_context:
                 from nvidia_transcribe.pressure_delivery import physical_snapshot
                 geometry = geometry_identity(physical_snapshot(contract, metadata, files))
-                if (geometry != record["final_geometry_sha256"] or check != {
-                        "status": "verified", "receipt_sha256": digest(record),
-                        "geometry_sha256": geometry}):
+            if geometry is not None and geometry == record["final_geometry_sha256"]:
+                if check != {"status": "verified", "receipt_sha256": digest(record), "geometry_sha256": geometry}:
                     raise ValueError("Retained physical delivery differs from reconciled geometry")
             else:
                 # Only explicitly bound offline rendering may preserve the
-                # selected English without requalifying its physical geometry.
+                # selected English without requalifying its physical geometry:
+                # a different render context, or the same inputs rendered by
+                # changed layout code.
+                status = ("not_requalified_changed_renderer" if same_context
+                          else "not_requalified_different_render_context")
                 offline = metadata.get("offline_render_receipt") or {}
-                if (check != {"status": "not_requalified_different_render_context", "receipt_sha256": None}
+                if (check != {"status": status, "receipt_sha256": None}
                         or offline.get("schema") != "nemovox-offline-render/v1"
                         or offline.get("input_contract_sha256") != sha(raw)
                         or offline.get("output_contract_sha256") != sha(raw)
@@ -162,6 +166,8 @@ def validate_physical_delivery(root, raw, contract):
                         or set(offline.get("outputs", {})) != expected
                         or any(offline["outputs"][fmt] != {
                             "name": paths[fmt].name, "sha256": sha(files[fmt])} for fmt in expected)):
+                    if same_context:
+                        raise ValueError("Retained physical delivery differs from reconciled geometry")
                     raise ValueError("Physical delivery context changed without bound offline render")
     return result
 

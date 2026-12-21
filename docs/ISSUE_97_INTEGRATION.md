@@ -101,3 +101,13 @@ consumers report `not_requalified_viewing_overlay` rather than treating the
 effective overlay as a new measured selection. Actual emitted effective
 owner/text/timing lineage remains checked. No inference or historical receipt
 rewrite; the original source/MT and ordinary same-context protections remain.
+
+### Changed layout code: explicit offline re-render
+
+The render context binds inputs (source, configuration, observations), not
+renderer code. When a later layout change makes the same inputs emit
+different geometry, explicit offline re-rendering keeps the selected English,
+records `not_requalified_changed_renderer` and binds the offline render
+receipt; Studio/export accept that status only with the bound receipt and
+never over geometry that still matches. Ordinary delivery remains
+fail-closed on any geometry mismatch.
