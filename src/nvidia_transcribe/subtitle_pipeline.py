@@ -392,8 +392,9 @@ def generate_subtitles(
                                  merge_frame_observations)
         scope.bind(observations_path, "presentation", operation, inputs=prior)
 
-    def load_presentation(source, *, acquire):
+    def load_presentation(contract_doc, *, acquire):
         nonlocal presentation_observations, presentation_loaded
+        source = contract_doc.get("source") or {}
         if presentation_loaded:
             return presentation_observations
         presentation_loaded=True
@@ -409,7 +410,10 @@ def generate_subtitles(
                 verify_media_source(media_path,source)
         if (acquire and presentation_observations is None and media_path is not None
                 and source.get("fingerprint_sha256")):
-            presentation_observations=observe_media(media_path,source)
+            from nvidia_transcribe.subtitles import _resolve_utterance_timing
+            intervals=[t[:2] for t in map(_resolve_utterance_timing,contract_doc.get("utterances") or [])
+                       if t[0] is not None]
+            presentation_observations=observe_media(media_path,source,intervals=intervals)
             _atomic_write(observations_path,json.dumps(presentation_observations,ensure_ascii=False,indent=2))
             bind_presentation("generated")
         return presentation_observations
@@ -634,11 +638,11 @@ def generate_subtitles(
                 # The preview must not latch an empty presentation document
                 # ahead of a consumer that would ordinarily acquire it.
                 pressure_budgets=preview(refined_contract,translated_utts,cfg.subtitles,
-                    load_presentation(contract.get("source") or {},
+                    load_presentation(contract,
                         acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence))
             elif auto_semantics and adaptive.pressure_allowed(
                     cfg.translation_review,cfg.subtitles,cfg.formats):
-                presentation=load_presentation(contract.get("source") or {},
+                presentation=load_presentation(contract,
                         acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence)
                 pressure_budgets=adaptive.pressure_budgets(refined_contract,translated_utts,cfg.subtitles,
                     presentation) or None
@@ -658,7 +662,7 @@ def generate_subtitles(
                         visual_resource=lifecycle_resources.get("visual_inspection", review_resource),
                         acoustic_resource=asr_resource, review_client=stage_client,
                         max_frames=cfg.visual_max_frames, visual_thinking_budget=cfg.visual_thinking_budget,
-                        presentation_observations=load_presentation(contract.get("source") or {},acquire=True))
+                        presentation_observations=load_presentation(contract,acquire=True))
                 from nvidia_transcribe.review_execution import ReviewProgress
                 review_observer = (provenance.observe_checkpoint(out_dir / "translation-review.checkpoint.json",
                     "review", "review_checkpoint", review_translated_utterances, ReviewProgress.save,
@@ -786,10 +790,9 @@ def generate_subtitles(
     # rendering (including salvage) must not rewrite selected English.
     # Review and renderer share the same admitted document, sampled at most
     # once. Offline rendering without media remains inference/acquisition-free.
-    observation_source = translated_contract.get("source") or {}
     inspect_for_ass = (cfg.subtitles.ass_layout == "auto"
                        and "ass" in {f.strip().lower() for f in cfg.formats})
-    load_presentation(observation_source,acquire=inspect_for_ass)
+    load_presentation(translated_contract,acquire=inspect_for_ass)
 
     validate_interpretation(translated_contract)
     # Stage 4: Render English SRT & ASS subtitles

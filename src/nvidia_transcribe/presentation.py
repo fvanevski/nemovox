@@ -19,6 +19,8 @@ from nvidia_transcribe.media import _bounded_file_fingerprint, compute_file_sha2
 from nvidia_transcribe.caption_context import admit_frame_observations
 
 SCHEMA = "nemovox-presentation-observations/v1"
+# Which sampled caption candidates reserve vertical space for a cue group.
+REGION_POLICY = "local-or-persistent-sampled-candidates/v2"
 
 
 def _number(x):
@@ -50,15 +52,25 @@ def admit_observations(doc, source):
     if picture is not None and not _region(picture):
         raise ValueError("Invalid active-picture region")
     samples = doc.get("samples")
-    if not isinstance(samples, list):
+    targeted = doc.get("targeted_samples", [])
+    if not isinstance(samples, list) or not isinstance(targeted, list):
         raise ValueError("Invalid presentation samples")
-    for sample in samples:
+    for sample in [*samples, *targeted]:
         if (not isinstance(sample, dict) or not _number(sample.get("time_s"))
                 or not 0 <= sample["time_s"] <= doc["duration_s"]
                 or (sample.get("active_picture") is not None and not _region(sample["active_picture"]))
                 or not isinstance(sample.get("caption_candidates"), list)
                 or not all(_region(b) for b in sample["caption_candidates"])):
             raise ValueError("Invalid presentation sample")
+    for sample in targeted:
+        span, cuts = sample.get("window_s"), sample.get("cuts_s")
+        if (not isinstance(span, list) or len(span) != 2 or not all(_number(v) for v in span)
+                or not 0 <= span[0] < span[1] <= doc["duration_s"] or span[0] > sample["time_s"]
+                or not _number(sample.get("onset_s")) or not span[0] - 1 <= sample["onset_s"] <= span[1]
+                or not _number(sample.get("frame_interval_s")) or not 0 < sample["frame_interval_s"] <= 1
+                or not isinstance(cuts, list) or cuts != sorted(cuts)
+                or any(not _number(t) or not span[0] < t <= span[1] for t in cuts)):
+            raise ValueError("Invalid presentation onset window")
     # Optional independently acquired interval-bound region evidence is shared
     # with subsequent semantic inspection. A sampled empty candidate list is
     # NOT such evidence, and no literal target-language text is admitted here.
@@ -119,7 +131,9 @@ def observe_frame(raw: bytes, width: int, height: int) -> dict:
         row = rows[y]
         xs = [x for x in range(width//10, width-width//10)
               if row[x] >= 190 and min(row[x-1], row[x+1], rows[y-1][x], rows[y+1][x]) <= 85]
-        if len(xs) >= max(4, width//55) and max(xs)-min(xs) >= width*.09:
+        # Short (one to three character) captions are accepted: their stroke
+        # span is a few percent of the frame width.
+        if len(xs) >= max(4, width//160) and max(xs)-min(xs) >= width*.035:
             eligible.append((y, min(xs), max(xs)))
     bands = []
     for y, x0, x1 in eligible:
@@ -142,8 +156,59 @@ def verify_media_source(path, source):
         raise ValueError("Media does not match presentation observation source")
 
 
-def observe_media(path: str | Path, source: dict, *, max_samples: int = 24) -> dict:
-    """Bounded, explicit video-only acquisition from an admitted media path."""
+TARGETED_SAMPLE_LIMIT = 240
+_SAMPLE_WORKERS = 16
+
+
+# Each targeted occurrence gets one seek that starts just before its onset:
+# frames before the onset show whether a shot change falls where a bounded
+# lead-in would place the cue, and the frame at the occurrence midpoint is the
+# targeted caption sample. Frames in between are decoded but not processed.
+WINDOW_BEFORE_S = .35
+WINDOW_AFTER_S = .05
+CUT_SCORE = .3
+
+
+def _occurrence_targets(intervals, duration, limit=TARGETED_SAMPLE_LIMIT):
+    """(onset, midpoint) of distinct source occurrences, evenly capped. An
+    occurrence starting within 0.25 s of the previous kept one shares it."""
+    points = []
+    for start, end in sorted(intervals or ()):
+        if _number(start) and _number(end) and 0 <= start < end <= duration:
+            t = round(start, 3)
+            if not points or t - points[-1][0] > .25:
+                points.append((t, round((start+end)/2, 3)))
+    if len(points) > limit:
+        points = [points[round(i*(len(points)-1)/(limit-1))] for i in range(limit)]
+    return points
+
+
+def scene_cuts(metadata: str, start: float):
+    """(frame times, cut times) from ffmpeg per-frame scene metadata.
+
+    ffmpeg's scene score is min(mafd, |mafd - previous mafd|) / 100 between
+    consecutive decoded frames; a score above CUT_SCORE begins a new shot.
+    Times are the actual decoded presentation times after the seek start.
+    """
+    times, cuts, pending = [], [], None
+    for line in metadata.splitlines():
+        if line.startswith("frame:") and "pts_time:" in line:
+            pending = round(start + float(line.split("pts_time:")[1].split()[0]), 3)
+        elif line.startswith("lavfi.scene_score=") and pending is not None:
+            if times and float(line.split("=", 1)[1]) > CUT_SCORE:
+                cuts.append(pending)
+            times.append(pending)
+            pending = None
+    return times, cuts
+
+
+def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, intervals=()) -> dict:
+    """Bounded, explicit video-only acquisition from an admitted media path.
+
+    Uniform samples cover the whole recording. When source occurrence
+    intervals are known, one seek per occurrence (bounded) observes any shot
+    change just before its onset and what is on screen at its midpoint.
+    """
     path = Path(path)
     fingerprint = source.get("fingerprint_sha256")
     duration = source.get("duration_s")
@@ -182,18 +247,60 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24) -> d
         doc["frame_size"], doc["video_stream_index"] = [w,h], stream
         sw,sh = 480, max(32, round(480*h/w))
         n = min(24,max(1,int(max_samples)),max(1,math.ceil(duration/2)))
-        for i in range(n):
-            t = round(duration*(i+.5)/n, 3)
+        uniform = [round(duration*(i+.5)/n, 3) for i in range(n)]
+        targeted = _occurrence_targets(intervals, duration)
+        def grab(t, length=None, keep=""):
+            # Input-side duration: decoding stops there whatever the filters drop.
+            cmd = ["ffmpeg","-v","error","-threads","1","-ss",str(t)]
+            cmd += ["-t",f"{length:.3f}"] if length else []
+            cmd += ["-i",str(path),"-map",f"0:{stream}","-an","-sn","-dn"]
+            scene = ""
+            if length:
+                cmd += ["-fps_mode","passthrough"]
+                scene = (",select=gte(scene\\,0),metadata=mode=print"
+                         ":key=lavfi.scene_score:file=/dev/stderr")
+            else:
+                cmd += ["-frames:v","1"]
+            done = subprocess.run(cmd + ["-vf",f"{keep}scale={sw}:{sh},setsar=1,format=gray{scene}",
+                   "-f","rawvideo","-pix_fmt","gray","-"], capture_output=True, timeout=30, check=True)
+            return done.stdout, done.stderr.decode("utf-8", "replace")
+        def sample(t):
             try:
-                raw = subprocess.check_output(
-                    ["ffmpeg","-v","error","-ss",str(t),"-i",str(path),
-                     "-map",f"0:{stream}","-an","-sn","-dn","-frames:v","1",
-                     "-vf",f"scale={sw}:{sh},setsar=1,format=gray",
-                     "-f","rawvideo","-pix_fmt","gray","-"], timeout=20)
-                observation = observe_frame(raw,sw,sh)
-                doc["samples"].append({"time_s":t, "grayscale_frame_sha256":hashlib.sha256(raw).hexdigest(), **observation})
+                raw = grab(t)[0][:sw*sh]
+                return {"time_s":t, "grayscale_frame_sha256":hashlib.sha256(raw).hexdigest(),
+                        **observe_frame(raw,sw,sh)}
             except (OSError,subprocess.SubprocessError,ValueError):
-                continue
+                return None
+        def window(target):
+            onset, middle = target
+            try:
+                a = max(0., round(onset - WINDOW_BEFORE_S, 3))
+                cut_end = onset + WINDOW_AFTER_S
+                keep = f"select=lte(t\\,{cut_end - a:.3f})+gte(t\\,{middle - a:.3f}),"
+                raw, meta = grab(a, min(duration, max(middle, cut_end) + .05) - a, keep)
+                times, cuts = scene_cuts(meta, a)
+                frames = [raw[i:i+sw*sh] for i in range(0, len(raw) - sw*sh + 1, sw*sh)]
+                # The filter can see one frame past the -t output limit.
+                if len(frames) < 2 or len(times) < len(frames):
+                    return None
+                times = times[:len(frames)]
+                near = [t for t in times if t <= cut_end]
+                caption = min(range(len(times)), key=lambda i: abs(times[i] - middle))
+                if len(near) < 2 or not near[0] < near[-1]:
+                    return None
+                return {"time_s":times[caption], "onset_s":onset, "window_s":[near[0], near[-1]],
+                        "frame_interval_s":round((near[-1] - near[0]) / (len(near) - 1), 4),
+                        "cuts_s":[t for t in cuts if t <= near[-1]],
+                        "grayscale_frame_sha256":hashlib.sha256(frames[caption]).hexdigest(),
+                        **observe_frame(frames[caption],sw,sh)}
+            except (OSError,subprocess.SubprocessError,ValueError,IndexError):
+                return None
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(_SAMPLE_WORKERS) as pool:
+            results = list(pool.map(sample, uniform)) + list(pool.map(window, targeted))
+        doc["samples"] = [r for r in results[:n] if r is not None]
+        doc["targeted_samples"] = [r for r in results[n:] if r is not None]
+        doc["requested_targeted_sample_count"] = len(targeted)
         pictures = [s["active_picture"] for s in doc["samples"] if s["active_picture"] is not None]
         if pictures:
             # Ignore isolated dark scenes, not a competing framing regime.
@@ -327,11 +434,46 @@ def _components(cues):
         yield group
 
 
+def _vertical_match(a, b):
+    overlap = min(a[3], b[3]) - max(a[1], b[1])
+    return overlap > 0 and overlap >= .5 * min(a[3]-a[1], b[3]-b[1])
+
+
+def _sampled_reservations(doc, start, end):
+    """Sampled caption candidates that bear on one occupancy interval.
+
+    Local evidence: when a targeted sample was taken within the interval
+    (+/- 1 s), the samples in that window describe what is on screen; otherwise
+    samples within one uniform sampling spacing do. A band also counts when it
+    recurs across uniform samples spread over more than two spacings, i.e. a
+    persistent caption band rather than one transient title, credit or lyric.
+    An isolated candidate sampled elsewhere no longer reserves space for the
+    whole recording. Sampled emptiness is still never absence.
+    """
+    uniform = (doc or {}).get("samples", [])
+    targeted = (doc or {}).get("targeted_samples", [])
+    if not uniform and not targeted:
+        return []
+    count = max(len(uniform), int((doc or {}).get("requested_sample_count") or 0), 1)
+    spacing = doc["duration_s"] / count
+    direct = any(start - 1 <= s["time_s"] <= end + 1 for s in targeted)
+    window = 1. if direct else spacing
+    kept = [b for s in [*uniform, *targeted] if start - window <= s["time_s"] <= end + window
+            for b in s["caption_candidates"]]
+    tagged = [(s["time_s"], b) for s in uniform for b in s["caption_candidates"]]
+    for t, band in tagged:
+        times = [u for u, other in tagged if _vertical_match(band, other)]
+        if max(times) - min(times) > 2 * spacing and band not in kept:
+            kept.append(band)
+    return kept
+
+
 def _regions(cfg, doc, start, end):
     """Return vertical regions, preferring bottom and top letterbox space.
 
-    The union of sampled bright-stroke candidates is reserved conservatively.
-    Unobserved source captions are not asserted absent. Stable letterbox bars
+    Sampled bright-stroke candidates near the interval, and persistent ones,
+    are reserved conservatively. Unobserved source captions are not asserted
+    absent. Stable letterbox bars
     permit a distinct policy from full-frame or unknown geometry.
     """
     _,h = cfg.play_res
@@ -351,8 +493,7 @@ def _regions(cfg, doc, start, end):
                           (f["status"]=="present" or f["contradictory"])
                           for f in (doc or {}).get("caption_frame_observations",[])))
     floor = h-gap if bottom_bar or absent else int(h*.84)
-    candidates = [] if absent else [b for sample in (doc or {}).get("samples",[])
-                                     for b in sample["caption_candidates"]]
+    candidates = [] if absent else _sampled_reservations(doc, start, end)
     candidates.extend(b for o in applicable for b in o["regions"])
     bands = [(max(gap,math.floor(b[1]*h)-gap),
               min(h-gap,math.ceil(b[3]*h)+gap)) for b in candidates]
@@ -375,9 +516,10 @@ def _regions(cfg, doc, start, end):
 
 
 def place_ass(cues,cfg,doc):
-    """Place connected occupancy groups in fixed positions and chronological order.
+    """Place connected occupancy groups in fixed lane slots.
 
-    Overlapping events impose vertical precedence constraints. If the group
+    Overlapping events impose vertical precedence constraints: a line that is
+    already up keeps its slot and the next sits just above it. If the group
     cannot fit, trim only discretionary padding and solve again; never shift
     acoustic onsets or discard text silently. Unfit measured blocks are
     explicitly overflowed (SRT is independent). No mid-event motion.
@@ -386,7 +528,7 @@ def place_ass(cues,cfg,doc):
     report = {"layout":"auto","status":"measured","observation_status":(doc or {}).get("status","unknown"),
               "caption_status":(doc or {}).get("caption_status","unknown"),
               "active_picture":(doc or {}).get("active_picture"),"play_res":list(cfg.play_res),
-              "region_policy":"stable_sampled_union_or_conservative_lower_reserve",
+              "region_policy":REGION_POLICY,
               "confirmed_caption_observation_count":len((doc or {}).get("caption_observations",[])),
               "scene_boundary_count":len((doc or {}).get("known_scene_boundaries_s",[]))}
     if not cues:
@@ -415,9 +557,11 @@ def place_ass(cues,cfg,doc):
             usable.append(c)
     def solve(group, floor):
         positions = {}
-        # Newer overlapping events below older ones. Disjoint events can
-        # reuse position. Reverse chronological order gives latest the floor.
-        for c in reversed(group):
+        # Lane slots: lane 0 takes the floor and a higher lane sits just above
+        # every overlapping event already placed (lower lane, or earlier in
+        # the same lane). A held cue keeps its slot while the next cue
+        # appears above it; no mid-event motion.
+        for c in sorted(group, key=lambda c: (c.lane, c.start, c.display_order)):
             b = boxes[c.display_order]
             next_top = min((positions[n.display_order]+boxes[n.display_order][1]-gap
                             for n in group if n.display_order in positions

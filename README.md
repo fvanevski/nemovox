@@ -138,7 +138,7 @@ Series glossaries are application-managed. A media path with Plex-style naming (
 
 Native recording contract, raw generation and source transcript remain separate from interpreted source and English. Full jobs may retain source-quality.json, canonical-source.contract.json, refined.contract.json, translation.checkpoint.json, translation-review.checkpoint.json, translated.contract.json, presentation.observations.json, requested SRT/ASS and subtitles.metadata.json. Artifact existence is not job success.
 
-Primary MT and selected English are distinct from source text. Native/effective source geometry, connected allocation and display intervals retain separate lineage. Auto ASS measures actual blocks through libass and uses bounded picture/caption candidates; unknown geometry/captions, overflow and timing uncertainty are diagnosed. SRT is independently scheduled. Explicit operator viewing overlay is separate display authority, cannot rewrite evidence-bound interpreted source. Current render manifest governs requested emitted basenames; old files cannot silently substitute for missing current formats.
+Primary MT and selected English are distinct from source text. Native/effective source geometry, connected allocation and display intervals retain separate lineage. Auto ASS measures actual blocks through libass and uses bounded picture/caption candidates from uniform samples plus frames at subtitle occurrence midpoints (a candidate reserves space only where a sample near the cue observes it, or when the same band recurs across the uniform samples, so an isolated title, credit or lyric no longer displaces unrelated dialogue); unknown geometry/captions, overflow and timing uncertainty are diagnosed. SRT is independently scheduled. Explicit operator viewing overlay is separate display authority, cannot rewrite evidence-bound interpreted source. Current render manifest governs requested emitted basenames; old files cannot silently substitute for missing current formats.
 
 Studio retains internal artifacts and optional exports with separate copy receipts. Preserve raw private evidence and never commit natural dialogue, reasoning, private media, weights or secrets.
 
@@ -178,6 +178,33 @@ estimated allocation bounds remain provenance, not revised acoustic timing.
 Joint, overlapping, ambiguous, infeasible, capped or unmeasured automatic
 placement cases keep the ordinary schedule. No extra model calls are made.
 The schedule_aware_dwell metadata records examined owners, work bounds and decisions; adaptive_admission summarizes actual applications and bypasses.
+
+Afterwards, each format independently gives a cue still above 22 CPS
+(target + 4) a bounded lead-in. The cue starts up to 0.3 s earlier, and only
+as much as it needs, into display time that no other cue in that format
+occupies. It never crosses a known scene boundary. Positioned ASS keeps its
+solved caption region and position. Source and raw timing are unchanged; each
+moved cue carries `display_lead_in:<s>` and `stats.lead_in_cues` counts them.
+A lead-in needs the measured onset window from automatic presentation
+acquisition. For each sampled occurrence that one seek also decodes the 0.35 s
+before the onset and reads ffmpeg's scene-change score. The cue never starts
+before a shot change observed up to one frame after its onset, nor before the
+window. A cue with no covering window, including every cue under an explicit
+ASS layout or without media, gets no lead-in.
+
+Lines are also held for reading, at lane assignment before dwell and lead-in.
+A serial reader at 22 CPS (target + 4) reads
+lines in the order they appear. Every line keeps its dialogue onset, but stays
+displayed until that reader would have finished it, at most 6.5 s from its own
+onset. The next line takes the free lane: automatic ASS places it just above
+the held line, which keeps its position, and lines in a chain alternate between
+two fixed slots. At most two lines share the screen; a third arrival ends the
+held one. Holds chain until a pause absorbs them and may continue through a
+scene change, since reading time outranks shot alignment. SRT carries the same
+overlapping timing; the player stacks it. Explicit ASS layouts make no holds.
+Held lines carry `display_reading_hold:<s>`, and `stats.reading_hold_cues`
+counts them. Text selection (#97 contrast and primary display budgets)
+measures hold-free geometry, so holds relieve only what selection leaves.
 
 ### Automatic protected English SRT line constituents
 

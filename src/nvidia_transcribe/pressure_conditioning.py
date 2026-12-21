@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from nvidia_transcribe.schedule_dwell import PRESSURE_DERIVED, lead_in_seconds
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.adaptive_admission import requested
 from nvidia_transcribe.recording_context import digest
@@ -65,14 +66,18 @@ def from_render(rows, render, cfg, *, permit_next_clamp=False):
                or x.get("unit_occurrence_ids")!=[uid]
                or x.get("translation_unit_id")!=(row.get("translation_unit") or {}).get("unit_id")
                or x.get("display_interval") is None
-               or any(not c.startswith("high_reading_speed:")
+               or any(not c.startswith(PRESSURE_DERIVED)
                       and not (permit_next_clamp and c=="display_clamped_before_next_cue")
                       for c in x.get("conflicts",[]))
                for x in own):
             continue
-        interval=own[0]["display_interval"]
-        if own[1]["display_interval"]!=interval:
+        # Formats may differ only by their own bounded lead-in: same anchored
+        # onset and end. The need is measured on the shorter (higher-pressure) one.
+        anchors={(round(x["display_interval"][0]+float(lead_in_seconds(x.get("conflicts",[]))),2),
+                  x["display_interval"][1]) for x in own}
+        if len(anchors)!=1:
             continue
+        interval=max((x["display_interval"] for x in own),key=lambda v:v[0])
         start,end=interval
         if not 0<=start<end:
             continue
@@ -118,7 +123,7 @@ def preview(contract, rows, cfg, presentation=None, *, permit_next_clamp=False):
     with TemporaryDirectory(prefix="nemovox-primary-pressure-") as directory:
         actual=render_subtitles(c,output_dir=Path(directory),episode_stem="preview",
             config=replace(cfg,constituent_srt_lines=False),formats=("srt","ass"),
-            presentation_observations=presentation)
+            presentation_observations=presentation,reading_hold=False)
         if actual["presentation"].get("status")=="measurement_unavailable":
             return {}
         return from_render(primary,actual,cfg,permit_next_clamp=True) if permit_next_clamp else from_render(primary,actual,cfg)

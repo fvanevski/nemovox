@@ -160,7 +160,7 @@ def test_short_distinct_voice_overlap_preserves_main_readability(tmp_path):
     assert [(e[0], e[4]) for e in events] == [("0", "SPK_A"), ("1", "SPK_B")]
     if result["presentation"]["status"] == "measured":
         assert a["ass_position"] is not None and b["ass_position"] is not None
-        assert a["ass_bounds"][3] < b["ass_bounds"][1]
+        assert b["ass_bounds"][3] < a["ass_bounds"][1]
         assert [e[3] for e in events] == ["Main", "Main"]
         for event, row in zip(events, (a, b)):
             x, y = row["ass_position"]
@@ -184,8 +184,10 @@ def test_media_end_bounds_both_formats_and_keeps_unrenderable_visible(tmp_path, 
     ]
     res = render_subtitles({"source": {"duration_s": duration}, "utterances": rows},
                            output_dir=tmp_path, episode_stem="end")
+    # Pressured, but no observed onset window: no lead-in.
     assert "00:01:11,900 --> 00:01:12,000" in Path(res["outputs"]["srt"]).read_text()
     assert "0:01:11.90,0:01:12.00" in Path(res["outputs"]["ass"]).read_text()
+    assert res["stats"]["lead_in_cues"] == {"ass": 0, "srt": 0}
     assert res["stats"]["unrenderable_cues"] == 1
     assert "Outside." not in Path(res["outputs"]["srt"]).read_text()
     assert any("unrenderable_outside_media_duration" in c["conflicts"] for c in res["conflicts"])

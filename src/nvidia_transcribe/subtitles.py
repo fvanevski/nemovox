@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from nvidia_transcribe import connected_units
+from nvidia_transcribe.schedule_dwell import READING_HOLD
 from nvidia_transcribe.adaptive_admission import decision, requested
 
 _SENTENCE_END_CHARS = frozenset(".?!。？！")
@@ -74,6 +75,8 @@ class SubtitleCue:
     display_text_segments: tuple[tuple[str, int, int, str], ...] = ()
     # Allocated fragment intervals are display estimates, not word timing.
     display_allocation_basis: str | None = None
+    # End before a reading hold extended this cue; None when not held.
+    reading_hold_from: float | None = None
 
 
 def _finite_nonneg(value: Any) -> float | None:
@@ -670,6 +673,17 @@ def _acoustically_concurrent(a: SubtitleCue, b: SubtitleCue, overlap_threshold_s
     return False
 
 
+def _label_reading_holds(cues) -> int:
+    """Label each cue still held past its pre-hold end, after all retiming."""
+    held = 0
+    for c in cues:
+        c.conflicts = [v for v in c.conflicts if not v.startswith(READING_HOLD)]
+        if c.reading_hold_from is not None and c.end > c.reading_hold_from + .005:
+            c.conflicts.append(f"{READING_HOLD}{c.end - c.reading_hold_from:.2f}s")
+            held += 1
+    return held
+
+
 def assign_subtitle_lanes(
     cues: Sequence[SubtitleCue],
     *,
@@ -680,6 +694,7 @@ def assign_subtitle_lanes(
     max_display_s: float = 6.5,
     min_display_s: float = 1.2,
     allow_sequential_stacking: bool = True,
+    reading_hold: bool = False,
 ) -> tuple[list[SubtitleCue], list[SubtitleCue], list[SubtitleCue]]:
     """Schedule actual display occupancy at emitted centisecond precision.
 
@@ -691,11 +706,22 @@ def assign_subtitle_lanes(
     can preserve it; the label does not override acoustic concurrency. Never move an onset
     later to clear a lane. Saturation is explicit, not a hidden collision.
     SRT uses the same policy without discretionary sequential stacking.
+
+    Reading hold: a serial reader at target + 4 CPS reads cues in onset
+    order. A cue stays displayed until that reader would finish it (bounded
+    by max_display_s from its own onset); the next cue keeps its onset and
+    takes a free lane above it. At most two cues share the screen; a third
+    arrival clips the held one. Holds chain until a pause absorbs them.
+    Reading time outranks shot boundaries: a hold may continue through a
+    scene change (discretionary padding still stops at known boundaries).
     """
     num_lanes = max(1, min(3, int(max_lanes)))
     displayed, overflow, unrenderable = [], [], []
     active = {}
     seen = set()
+    reading_rate = target_cps + 4
+    finish: dict[int, float] = {}
+    last = None
     # Preserve input order on equal onset; no retroactive lane swaps.
     ordered = sorted(enumerate(cues), key=lambda item: (_acoustic_bounds(item[1])[0], item[0]))
     for order, (_, source) in enumerate(ordered):
@@ -740,6 +766,18 @@ def assign_subtitle_lanes(
             prev.end = cue.start
             prev.conflicts.append("display_clamped_before_next_cue")
 
+        # The held cue (if any): the reader is still on it, it is the only
+        # active cue, and a lane is free for the arrival.
+        hold = None
+        if reading_hold and len(active) == 1 and len(active) < num_lanes:
+            prev = next(iter(active.values()))
+            if (trim_safe(prev) and not same_occurrence(prev)
+                    and finish.get(prev.display_order, prev.end) > cue.start + 1e-9):
+                hold = prev
+                # It would otherwise be cut at this onset.
+                if hold.reading_hold_from is None or hold.reading_hold_from > cue.start:
+                    hold.reading_hold_from = cue.start
+
         def burden_ok(others):
             pool = [cue, *others]
             return (len(pool) <= 2 and sum(len(c.text) for c in pool) <= 100
@@ -766,7 +804,7 @@ def assign_subtitle_lanes(
         # A short dwell by itself is not evidence that short text needs a tail.
         if allow_sequential_stacking and cue.speaker != "SPK_UNK":
             for lane, prev in list(active.items()):
-                if prev.speaker != cue.speaker or not trim_safe(prev):
+                if prev.speaker != cue.speaker or not trim_safe(prev) or prev is hold:
                     continue
                 dwell = cue.start - prev.start
                 required = len(prev.text) / max(10., target_cps)
@@ -790,7 +828,8 @@ def assign_subtitle_lanes(
             pressure = (clipped_dwell < min_display_s
                         or len(preferred.text) / clipped_dwell > target_cps)
             if (allow_sequential_stacking and free and pressure
-                    and not concurrent(preferred) and burden_ok(list(active.values()))):
+                    and not concurrent(preferred) and burden_ok(list(active.values()))
+                    or preferred is hold and free):
                 chosen = free[0]
             else:
                 clip(preferred)
@@ -816,7 +855,7 @@ def assign_subtitle_lanes(
         # Actual simultaneous speech is retained even when reading load is
         # high; discretionary overlap is the first thing to sacrifice.
         for lane, prev in list(active.items()):
-            if (trim_safe(prev)
+            if (prev is not hold and trim_safe(prev)
                     and (not allow_sequential_stacking or not burden_ok(list(active.values())))):
                 clip(prev)
                 del active[lane]
@@ -827,6 +866,19 @@ def assign_subtitle_lanes(
         cue.lane = chosen
         active[chosen] = cue
         displayed.append(cue)
+        if reading_hold:
+            # The reader starts this cue once the previous one is finished or
+            # gone (a clipped cue is abandoned at its new end).
+            begin = cue.start
+            if last is not None:
+                begin = max(begin, min(finish[last.display_order], last.end))
+            done = begin + len(cue.text) / reading_rate
+            held = min(cue.start + max_display_s, math.ceil(done * 100 - 1e-6) / 100)
+            if held > cue.end:
+                cue.reading_hold_from = cue.end
+                cue.end = held
+            finish[cue.display_order] = done
+            last = cue
 
     for cue in displayed + overflow:
         cps = len(cue.text) / max(0.01, cue.end - cue.start)
@@ -1003,11 +1055,17 @@ def render_subtitles(
     overwrite_sidecar: bool = False,
     presentation_observations: dict[str, Any] | None = None,
     require_reconciled_delivery: bool = False,
+    reading_hold: bool = True,
 ) -> dict[str, Any]:
     """Render admitted selections; verify actual geometry before sidecar publication.
 
     Explicit offline rerender with a different render context does not rewrite
     English or claim fresh physical qualification.
+
+    Text selection measures hold-free geometry (reading_hold=False): holds are
+    delivery relief applied after selection, so they must not hide the need
+    that selection measures. Delivery verifies the hold-free geometry against
+    the reconciliation receipt, then binds the emitted (held) geometry.
     """
     from nvidia_transcribe.physical_authority import (
         validate_contract_reconciliation,render_context_identity,geometry_identity)
@@ -1023,9 +1081,21 @@ def render_subtitles(
         if require_reconciled_delivery and retained and not same_context:
             raise ValueError("Ordinary physical delivery context changed")
         verify=bool(retained and same_context)
+    selection_geometry=None
+    if verify:
+        from tempfile import TemporaryDirectory
+        from nvidia_transcribe.pressure_delivery import physical_snapshot
+        with TemporaryDirectory(prefix="nemovox-selection-geometry-") as d:
+            free=_render_subtitles(contract,output_dir=Path(d),episode_stem=episode_stem,
+                target_language=target_language,formats=formats,config=config,
+                presentation_observations=presentation_observations,reading_hold=False)
+            selection_geometry=geometry_identity(physical_snapshot(contract,
+                {**free,"files":free["outputs"],"subtitles":free["stats"]},
+                {fmt:Path(path).read_bytes() for fmt,path in free["outputs"].items()}))
     result=_render_subtitles(contract,output_dir=output_dir,episode_stem=episode_stem,
         target_language=target_language,formats=formats,config=config,sidecar_dir=None if verify else sidecar_dir,
-        overwrite_sidecar=overwrite_sidecar,presentation_observations=presentation_observations)
+        overwrite_sidecar=overwrite_sidecar,presentation_observations=presentation_observations,
+        reading_hold=reading_hold)
     if record is not None:
         result["physical_reconciliation_check"]={"status":
             "not_requalified_viewing_overlay" if overlay else
@@ -1036,13 +1106,22 @@ def render_subtitles(
         from nvidia_transcribe.recording_context import digest
         files={fmt:Path(path).read_bytes() for fmt,path in result["outputs"].items()}
         snapshot=physical_snapshot(contract,{**result,"files":result["outputs"],"subtitles":result["stats"]},files)
-        if geometry_identity(snapshot)!=record["final_geometry_sha256"]:
+        if selection_geometry==record["final_geometry_sha256"]:
+            result["physical_reconciliation_check"]={"status":"verified",
+                "receipt_sha256":digest(record),"geometry_sha256":record["final_geometry_sha256"],
+                "delivered_geometry_sha256":geometry_identity(snapshot)}
+        elif require_reconciled_delivery:
             raise ValueError("Actual emitted geometry differs from reconciled delivery")
-        result["physical_reconciliation_check"]={"status":"verified",
-            "receipt_sha256":digest(record),"geometry_sha256":record["final_geometry_sha256"]}
+        else:
+            # Same inputs, but a changed renderer emits different geometry
+            # (an older job rendered by current layout code). Explicit offline
+            # rendering keeps the selected English without claiming the old
+            # physical qualification for the new geometry.
+            result["physical_reconciliation_check"]={"status":"not_requalified_changed_renderer",
+                                                     "receipt_sha256":None}
         if sidecar_dir is not None:
             # Same names, overwrite policy and canonical bytes as ordinary
-            # renderer; never publish an unverified measured sidecar.
+            # renderer; publish only after the geometry check has a status.
             for fmt,filename in result["outputs"].items():
                 destination=Path(sidecar_dir)/Path(filename).name
                 if destination.exists() and not overwrite_sidecar:
@@ -1057,7 +1136,7 @@ def render_subtitles(
 def _render_subtitles(
     contract, *, output_dir, episode_stem, target_language="en", formats=("srt","ass"),
     config=None, sidecar_dir=None, overwrite_sidecar=False, presentation_observations=None,
-    hypothetical_members=(),
+    hypothetical_members=(), reading_hold=True,
 ):
     """Shared renderer; hypothetical members are confined to private previews."""
     if hypothetical_members and sidecar_dir is not None:
@@ -1093,12 +1172,15 @@ def _render_subtitles(
         target_cps=cfg.target_cps,
         max_display_s=cfg.max_display_s,
         min_display_s=cfg.min_display_s,
+        # Held cues stack only where the follower is positioned just above
+        # them; explicit layouts would send it to the top of the frame.
+        reading_hold=reading_hold and cfg.ass_layout == "auto",
     )
     srt_displayed, srt_overflow, srt_unrenderable = assign_subtitle_lanes(
         cues, utterances=utterances, overlap_threshold_s=cfg.overlap_threshold_s,
         max_lanes=cfg.ass_max_lanes, target_cps=cfg.target_cps,
         max_display_s=cfg.max_display_s, min_display_s=cfg.min_display_s,
-        allow_sequential_stacking=False,
+        allow_sequential_stacking=False, reading_hold=reading_hold,
     )
 
     # Limit final display times after all extension/scheduling. Floor the
@@ -1148,6 +1230,21 @@ def _render_subtitles(
             schedule_report = {"schema": "nemovox-schedule-aware-dwell/v1",
                                "state": "requires_both_formats", "decisions": [],
                                "examined": 0, "allocated_ticks": 0, "budget_skipped": 0}
+    # Bounded lead-in into free display time, per format after its final
+    # schedule; positioned ASS keeps its solved caption region.
+    from nvidia_transcribe.schedule_dwell import apply_lead_in
+    boundaries = (observation or {}).get("known_scene_boundaries_s", [])
+    windows = [w for w in (observation or {}).get("targeted_samples", []) if "window_s" in w]
+    positioned = cfg.ass_layout == "auto" and presentation.get("status") == "measured"
+    if positioned:
+        from nvidia_transcribe.presentation import _regions
+    lead_in = {
+        "ass": apply_lead_in(displayed, cfg, windows=windows, scene_boundaries=boundaries,
+                             region_key=(lambda start, end: _regions(cfg, observation, start, end))
+                             if positioned else None),
+        "srt": apply_lead_in(srt_displayed, cfg, windows=windows, scene_boundaries=boundaries),
+    }
+    reading_holds = {"ass": _label_reading_holds(displayed), "srt": _label_reading_holds(srt_displayed)}
     all_renderable = list(srt_displayed) + list(srt_overflow)
     lang_tag = (target_language or "en").strip().lower()
     outputs: dict[str, str] = {}
@@ -1284,6 +1381,8 @@ def _render_subtitles(
             "srt_unrenderable_cues": len(srt_unrenderable),
             "ass_sequential_overlap_cues": sum("sequential_display_overlap" in c.conflicts for c in displayed),
             "ass_displayed_cues": len(displayed),
+            "lead_in_cues": {f: lead_in[f] for f in ("ass", "srt") if f in fmts},
+            "reading_hold_cues": {f: reading_holds[f] for f in ("ass", "srt") if f in fmts},
             "ass_lane_1_top_cues": sum(1 for c in displayed if c.lane == 1),
             "ass_overflow_cues": len(overflow),
             "unrenderable_cues": len(unrenderable) if "ass" in fmts else len(srt_unrenderable),

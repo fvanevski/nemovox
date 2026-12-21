@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from nvidia_transcribe.schedule_dwell import PRESSURE_DERIVED
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty
@@ -37,7 +38,7 @@ def merged_intervals(events):
 
 
 def conflicts(events):
-    return {c for e in events for c in e["conflicts"] if not c.startswith("high_reading_speed:")}
+    return {c for e in events for c in e["conflicts"] if not c.startswith(PRESSURE_DERIVED)}
 
 
 def allocation_gain(before, after, members):
@@ -256,7 +257,7 @@ class PhysicalContrast:
         with TemporaryDirectory(prefix="nemovox-physical-contrast-") as d:
             rendered=_render_subtitles(c,output_dir=Path(d),episode_stem="preview",
                 config=self.config,presentation_observations=self.presentation if presentation is None else presentation,
-                hypothetical_members=members)
+                hypothetical_members=members,reading_hold=False)
             if (rendered["no_renderable_dialogue"]
                     or rendered["presentation"].get("status")=="measurement_unavailable"):
                 return None

@@ -115,9 +115,10 @@ def test_presentation_observations_persist_and_replay_without_media(tmp_path, mo
            "samples":[], "status":"sampled", "caption_status":"unknown",
            "known_scene_boundaries_s":[]}
     calls = []
-    def observe(media, actual_source):
+    def observe(media, actual_source, *, intervals):
         calls.append(media)
         assert actual_source == source
+        assert intervals and all(a < b for a, b in intervals)
         return doc
     monkeypatch.setattr(presentation,"observe_media",observe)
     cfg = pipeline.SubtitlePipelineConfig(re_render_only=True, episode_stem="admitted-video")
@@ -163,8 +164,15 @@ def test_retained_scene_constraints_are_independent_of_layout_and_format(
                           ("srt","srt_cue_lineage","srt_displayed_cues")):
         if fmt in formats:
             assert result["subtitles"][count] == 1
-            assert result[key][0]["display_interval"] == [1.0,2.2]
-            assert "display_clamped_at_known_scene_boundary" in result[key][0]["conflicts"]
+            # Pressured, but the retained observations hold no onset window.
+            # Padding stops at the boundary; a reading hold (SRT, automatic
+            # ASS) continues through it until the line can be read at 22 CPS.
+            conflicts = result[key][0]["conflicts"]
+            held = fmt == "srt" or layout == "auto"
+            assert result[key][0]["display_interval"] == ([1.0,3.28] if held else [1.0,2.2])
+            assert ("display_reading_hold:1.08s" in conflicts) == held
+            assert not any(c.startswith("display_lead_in:") for c in conflicts)
+            assert "display_clamped_at_known_scene_boundary" in conflicts
             assert fmt in result["files"]
         else:
             assert result["subtitles"][count] == 0

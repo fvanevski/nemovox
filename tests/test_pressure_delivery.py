@@ -107,3 +107,17 @@ def test_c2r_side_trial_preserves_ordinary_authority_and_requires_positive_compa
     assert side_trial(row,decision,budget,bad,"compact") is None
     bad=deepcopy(side);bad["assessment"]["target"]["source_text"]="unbound"
     assert side_trial(row,decision,budget,bad,"compact") is None
+
+
+def test_format_lead_in_divergence_keeps_owner_and_measures_shorter_interval():
+    row,render,b,d=inputs()
+    srt=render["srt_cue_lineage"][0]
+    srt["display_interval"]=[.8,2.]
+    srt["conflicts"]=["display_lead_in:0.20s","display_clamped_before_next_cue","high_reading_speed:28.3cps"]
+    got=pc.from_render([row],render,SubtitleConfig(),permit_next_clamp=True)["u"]
+    assert got["interval_s"]==[1.,2.] and got==b          # ASS (no lead-in) is the shorter one
+    srt["display_interval"]=[.8,1.9]                       # different anchored end: not the same owner schedule
+    assert not pc.from_render([row],render,SubtitleConfig(),permit_next_clamp=True)
+    srt["display_interval"]=[.8,2.]
+    srt["conflicts"]=["display_lead_in:0.10s"]             # anchors disagree
+    assert not pc.from_render([row],render,SubtitleConfig(),permit_next_clamp=True)

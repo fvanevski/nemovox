@@ -64,13 +64,19 @@ def test_usable_bottom_bar_not_invalidated_by_candidate_inside_picture(monkeypat
     assert displayed[0].ass_bounds[3] < 1080
 
 
-def test_overlapping_dialogue_has_fixed_noncolliding_chronological_positions(monkeypatch):
+def test_overlapping_dialogue_keeps_the_earlier_line_in_place_and_stacks_the_next_above(monkeypatch):
     fixed_measurement(monkeypatch)
     doc=observations([0,.12,1,.87])
     a,b=cue(0,1,4,raw_end=2),cue(1,2.5,5)
+    b.lane=1
     displayed,overflow,_=p.place_ass([a,b],SubtitleConfig(),doc)
     assert not overflow and len(displayed)==2
-    assert a.ass_bounds[3] < b.ass_bounds[1]
+    assert b.ass_bounds[3] < a.ass_bounds[1]
+    # A chain alternates two slots: the third line returns to the floor.
+    a,b,c=cue(0,1,4,raw_end=2),cue(1,2.5,6),cue(2,4.5,7)
+    b.lane=1
+    displayed,overflow,_=p.place_ass([a,b,c],SubtitleConfig(),doc)
+    assert not overflow and c.ass_bounds == a.ass_bounds and b.ass_bounds[3] < c.ass_bounds[1]
     assert a.start==1 and b.start==2.5
     assert r"\an5\pos(" in format_ass(displayed)
 
@@ -179,3 +185,103 @@ def test_measured_style_matches_probe_not_incidental_lane():
     assert positioned[1].startswith("Dialogue: 1,")
     b.ass_position = None
     assert ",Top," in format_ass([b])
+
+
+def sampled(samples, duration=1200.0, picture=(0., 0., 1., 1.)):
+    return {"duration_s": duration, "active_picture": list(picture), "requested_sample_count": 24,
+            "samples": [{"time_s": t, "caption_candidates": [list(b)]} for t, b in samples],
+            "caption_observations": []}
+
+
+CFG = SubtitleConfig(play_res=(1920, 1080))
+CREDIT = (.3, .74, .7, .80)   # leaves too little room below it at the .84 reserve
+LOWER = (.3, .89, .7, .97)    # a dialogue caption band below the reserve
+LYRIC_IN_BAR = (.3, .885, .7, .94)
+
+
+def test_isolated_far_candidate_no_longer_reserves_for_unrelated_cues():
+    doc = sampled([(1150.0, CREDIT)])  # sampling spacing 50 s
+    regions = p._regions(CFG, doc, 10, 12)[0]
+    assert regions[0] == (13, 907)  # unconstrained conservative lower reserve
+    near = p._regions(CFG, doc, 1110, 1112)[0]
+    assert max(hi for lo, hi in near if hi - lo >= 52) < 907  # still reserved nearby
+
+
+def test_persistent_band_reserves_everywhere_but_a_short_burst_does_not():
+    persistent = sampled([(100.0, CREDIT), (400.0, CREDIT), (900.0, CREDIT)])
+    assert max(hi for lo, hi in p._regions(CFG, persistent, 650, 652)[0] if hi - lo >= 52) < 907
+    burst = sampled([(100.0, CREDIT), (150.0, CREDIT)])  # within two spacings: one transient regime
+    assert p._regions(CFG, burst, 650, 652)[0][0] == (13, 907)
+
+
+def test_lyric_in_letterbox_bar_only_blocks_the_bar_near_it():
+    doc = sampled([(160.0, LYRIC_IN_BAR)], picture=(0., .126, 1., .874))
+    far = p._regions(CFG, doc, 600, 602)[0]
+    assert far[0][0] >= 944  # bottom letterbox bar is available again
+    near = p._regions(CFG, doc, 150, 152)[0]
+    assert all(hi <= 944 or lo >= 1016 for lo, hi in near)  # the sampled lyric band stays reserved
+
+
+def test_occurrence_targets_pair_onset_and_midpoint_and_are_evenly_capped():
+    # 0.2 s after a kept onset shares it; 0.5 s later is its own occurrence.
+    assert p._occurrence_targets([(0, 2), (0.2, 2.5), (0.5, 3), (10, 12), (-1, 3), (5, 4)], 100) == [
+        (0, 1.0), (0.5, 1.75), (10, 11.0)]
+    many = p._occurrence_targets([(i, i + 1) for i in range(1000)], 2000, limit=10)
+    assert len(many) == 10 and many[0] == (0, 0.5) and many[-1] == (999, 999.5)
+
+
+def test_scene_cuts_reads_ffmpeg_scene_metadata():
+    meta = ("frame:0 pts:0 pts_time:0\nlavfi.scene_score=0.000000\n"
+            "frame:1 pts:40 pts_time:0.04\nlavfi.scene_score=0.010000\n"
+            "frame:2 pts:80 pts_time:0.08\nlavfi.scene_score=0.420000\n"
+            "frame:3 pts:120 pts_time:0.12\nlavfi.scene_score=0.300000\n")
+    assert p.scene_cuts(meta, 10.0) == ([10.0, 10.04, 10.08, 10.12], [10.08])
+
+
+def with_targeted(doc, targeted):
+    return {**doc, "targeted_samples": [{"time_s": t, "onset_s": t - .5, "window_s": [t - .85, t - .45],
+                                         "frame_interval_s": .04, "cuts_s": [],
+                                         "caption_candidates": [list(b) for b in bands]}
+                                        for t, bands in targeted]}
+
+
+def test_targeted_sample_is_direct_evidence_for_its_interval():
+    # A uniform sample 20 s away saw a credit; the targeted sample during the
+    # cue saw nothing there: direct evidence governs, so the floor is free.
+    doc = with_targeted(sampled([(30.0, CREDIT)]), [(11.0, [])])
+    assert p._regions(CFG, doc, 10, 12)[0][0] == (13, 907)
+    # A targeted sample that sees a credit during the cue reserves it.
+    seen = with_targeted(sampled([]), [(11.0, [CREDIT])])
+    assert max(hi for lo, hi in p._regions(CFG, seen, 10, 12)[0] if hi - lo >= 52) < 907
+    # Without a targeted sample the uniform spacing rule still applies.
+    assert max(hi for lo, hi in p._regions(CFG, sampled([(30.0, CREDIT)]), 10, 12)[0] if hi - lo >= 52) < 907
+
+
+def test_persistence_is_judged_on_uniform_samples_only():
+    # Dense targeted samples through a long lyric sequence are not a persistent band.
+    doc = with_targeted(sampled([]), [(t, [CREDIT]) for t in range(100, 400, 10)])
+    assert p._regions(CFG, doc, 650, 652)[0][0] == (13, 907)
+
+
+def window(**kw):
+    return {"time_s": 6.0, "onset_s": 5.0, "window_s": [4.65, 5.05], "frame_interval_s": .04,
+            "cuts_s": [4.9], "caption_candidates": [[.3, .9, .7, .95]], **kw}
+
+
+def test_targeted_onset_windows_are_admitted_and_validated():
+    doc = {**observations(), "targeted_samples": [window()]}
+    assert p.admit_observations(doc, SOURCE) is doc
+    for bad in ({"time_s": 99.}, {"cuts_s": [5.5]}, {"cuts_s": [5.0, 4.9]}, {"window_s": [5.05, 4.65]},
+                {"frame_interval_s": 0}, {"onset_s": None}, {"time_s": 4.6}):
+        with pytest.raises(ValueError):
+            p.admit_observations({**doc, "targeted_samples": [window(**bad)]}, SOURCE)
+
+
+def test_detector_accepts_a_short_caption():
+    w, h = 480, 200
+    frame = bytearray([40] * (w * h))
+    # Two glyph-like bright blocks with dark outlines, ~20 px wide in total.
+    for y in range(170, 182):
+        for x in list(range(230, 238)) + list(range(242, 250)):
+            frame[y * w + x] = 230 if (x + y) % 3 else 60
+    assert p.observe_frame(bytes(frame), w, h)["caption_candidates"]
