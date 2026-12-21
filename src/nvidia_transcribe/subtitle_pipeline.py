@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from nvidia_transcribe.adaptive_admission import requested
-from nvidia_transcribe import adaptive_semantics as adaptive
+from nvidia_transcribe import series_glossary, adaptive_semantics as adaptive
 from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe.model_resources import ModelResource
 from nvidia_transcribe.moss_recording import is_moss_contract, process_moss_media, validate_moss_contract
@@ -58,8 +58,13 @@ class SubtitlePipelineConfig:
     visual_max_frames: int = 6
     visual_thinking_budget: int = 1024
     adaptive_semantics: str = "auto"
+    # Automatic series glossary selection and accumulation; "off" is a
+    # diagnostic override, not a user activation requirement.
+    series_glossary: str = "auto"
 
     def __post_init__(self):
+        if self.series_glossary not in ("auto","off"):
+            raise ValueError("Unsupported series glossary policy")
         if self.adaptive_semantics not in ("auto","off"):
             raise ValueError("Unsupported adaptive semantic mode")
         if self.translation_review is None:
@@ -350,6 +355,7 @@ def generate_subtitles(
         (out_dir/"subtitles.metadata.json").unlink(missing_ok=True)
         _atomic_write(pending_path,json.dumps({"schema":"translation-incomplete/v1","backend":"specialist"}))
     gl = glossary if isinstance(glossary, GlossaryConfig) else load_glossary(glossary)
+    series_identity = series_episode = series_snapshot = operator_glossary = None
 
     def _log(msg: str) -> None:
         if progress_callback is not None:
@@ -509,6 +515,17 @@ def generate_subtitles(
         else:
             _event("source_quality", "skipped", "Explicit skip or imported recording evidence")
         src_lang = contract.get("source_language") if native_source else cfg.source_language or contract.get("source_language")
+        series_identity = series_glossary.identify(
+            (contract.get("source") or {}).get("path") or media_path, src_lang)
+        series_episode = series_glossary.episode_of(contract.get("source"))
+        if glossary is None and cfg.series_glossary == "auto":
+            selected_glossary = series_glossary.select_operator_glossary(series_identity)
+            if selected_glossary is not None:
+                gl = load_glossary(selected_glossary)
+                operator_glossary = selected_glossary.name
+        if cfg.translation_review.profile != "off":
+            series_snapshot = series_glossary.freeze(out_dir, series_identity, series_episode,
+                                                     enabled=cfg.series_glossary == "auto")
         cfg.translation_review.semantic_processing.validate_route(
             translator=cfg.translation.backend, review_profile=cfg.translation_review.profile,
             context_mode=cfg.translation_review.context_mode,
@@ -660,6 +677,8 @@ def generate_subtitles(
                         **({"recording_media_sha256": contract["source"]["content_sha256"]}
                            if cfg.translation_review.semantic_processing.narrative_context != "off" else {}),
                         **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
+                        **({"series_terms": series_snapshot["terms"]}
+                           if series_snapshot is not None and series_snapshot["terms"] else {}),
                     )
             if cfg.translation_review.profile != "off":
                 selection_refs.append(provenance.input_reference(
@@ -860,6 +879,23 @@ def generate_subtitles(
             "schema": "nemovox-failed-review-render/v1",
             "translated_contract_sha256": hashlib.sha256(retained_contract_bytes).hexdigest(),
             "outputs": outputs,
+        }
+    if not cfg.re_render_only and (series_identity is not None or operator_glossary is not None):
+        harvest = None
+        if (cfg.series_glossary == "auto" and not salvage_review_error and series_identity is not None
+                and series_episode is not None and cfg.translation_review.profile != "off"):
+            try:
+                harvest = series_glossary.harvest(series_identity, series_episode, translated_contract)
+            except (OSError, ValueError) as exc:
+                # Accumulation is post-delivery bookkeeping; the delivered job stands.
+                harvest = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
+                _log(f"Series glossary not updated: {exc}")
+        metadata["series_glossary"] = {
+            "policy": cfg.series_glossary, "identity": series_identity,
+            "operator_glossary": operator_glossary,
+            **({"snapshot_sha256": series_snapshot["sha256"], "advisory_terms": len(series_snapshot["terms"])}
+               if series_snapshot is not None else {}),
+            "harvest": harvest,
         }
     if cfg.re_render_only:
         metadata["offline_render_receipt"] = {

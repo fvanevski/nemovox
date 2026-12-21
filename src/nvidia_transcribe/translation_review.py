@@ -21,7 +21,7 @@ from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaw
 from nvidia_transcribe.refinement import GlossaryConfig
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
+from nvidia_transcribe import series_glossary, connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
@@ -1331,6 +1331,7 @@ def review_translated_utterances(
     recording_media_sha256: str | None = None,
     physical_display_budgets: dict | None = None,
     physical_context: Any = None,
+    series_terms: list[dict[str, Any]] | None = None,
     qualify_pressure: bool = False,
     adaptive_semantics: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -1447,7 +1448,10 @@ def review_translated_utterances(
     # Do not create deferred work which can never fit the configured budget.
     if cfg.max_evidence_requests_per_batch == 0:
         evidence_provider = None
-    discourse_ledger = []
+    # Advisory renderings established by earlier episodes of the same series.
+    # They seed the ledger ahead of this recording's own admitted terms.
+    series_seed = [dict(t) for t in (series_terms or [])] if native_review else []
+    discourse_ledger = list(series_seed)
     scene_ledger = []
     execution_telemetry={"checkpoint_acquisition_reuses":0,"provider_requests":0,"proposal_reuses":0,
                          "initial_comparison_requests":0,"recovery_comparison_requests":0,"evidence_refinement_requests":0,
@@ -1501,6 +1505,8 @@ def review_translated_utterances(
                          context_mode=cfg.context_mode, context_max_bytes=cfg.context_max_bytes,
                          evidence_provider=evidence_provider.identity if evidence_provider else None,
                          evidence_budget=cfg.max_evidence_requests_per_batch)
+    if series_seed:
+        signature["series_glossary_sha256"]=digest(series_seed)
     if native_review:
         from nvidia_transcribe.review_execution import SELECTION_POLICY
         signature["comparison_selection_policy"]=SELECTION_POLICY
@@ -2726,7 +2732,8 @@ def review_translated_utterances(
                 if row.get("translation_review_status") in ("corrected","unchanged"):
                     row["translation_review_caption_interpretation"]["status"] = "selected_interpretation"
         # Final accepted ledger only; never expose rolled-back observations as accepted.
-        valid_terms = [term for term in discourse_ledger if out[all_ids.index(term["accepted_target_id"])].get("translation_review_status") in ("corrected","unchanged")]
+        valid_terms = [term for term in discourse_ledger if term.get("status")!=series_glossary.STATUS
+                       and out[all_ids.index(term["accepted_target_id"])].get("translation_review_status") in ("corrected","unchanged")]
         discourse_ledger = valid_terms
         for i,row in enumerate(out):
             if all_ids[i] in selected and row.get("translation_review_status") not in ("corrected","unchanged"):
@@ -2762,6 +2769,7 @@ def review_translated_utterances(
            if native_review else {}),
         **({"recording_context_sha256": recording_context.identity,
             "recording_context_receipts": context_receipts, "discourse_terms": discourse_ledger,
+            **({"series_glossary": {"sha256": digest(series_seed), "terms": len(series_seed)}} if series_seed else {}),
             "evidence_assessments": evidence_assessments,
             **({"literal_context_policy":literal_context.POLICY,
                 "retained_literal_receipts":retained_literals} if literal_provider is not None else {}),
