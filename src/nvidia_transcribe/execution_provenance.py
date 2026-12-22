@@ -782,7 +782,9 @@ def recording_call(fn, *args, **kwargs):
     root = Path(kwargs["output_dir"])
     scope = Scope(root, "recording", fn, effective_config_sha256=effective_digest(
         {"source_language": kwargs.get("source_language"), "audio_stream": kwargs.get("audio_stream_index", 0),
-         "supplementary": kwargs.get("supplementary", False)}, {"asr": kwargs.get("resource")}))
+         "supplementary": kwargs.get("supplementary", False),
+         **({"hotwords": list(kwargs["hotwords"])} if kwargs.get("hotwords") else {})},
+        {"asr": kwargs.get("resource")}))
     raw_path = root / "native-dialogue.raw.json"
     prior_raw = scope.retain(raw_path, "native_observation")
     try:

@@ -127,7 +127,7 @@ def _token_budget(duration):
 
 
 def build_native_recording(source, language, resource_identity, generation, duration, audio_sha,
-                           *, supplementary=False):
+                           *, supplementary=False, hotwords=()):
     generated = generation.get("generated_tokens")
     limit = generation.get("max_new_tokens")
     prompt = generation.get("prompt_len")
@@ -194,6 +194,10 @@ def build_native_recording(source, language, resource_identity, generation, dura
         "untimed_event_ids": invalid, "clamped_event_ids": clipped,
         "coverage_verified": False, "speaker_scope": "recording_request",
     }
+    if hotwords:
+        # A prompt hint is context for the recognizer, not an observation: the
+        # admitted events remain the recognizer's own acoustic decisions.
+        result["native_dialogue"]["recognition_hotwords"] = list(hotwords)
     if supplementary:
         result["native_dialogue"]["supplementary_observation"] = {
             "schema":"nemovox-supplementary-moss/v1",
@@ -300,10 +304,26 @@ def _resource_identity(resource):
             "adapter_sha256": compute_file_sha256(Path(__file__))}
 
 
+MAX_HOTWORDS = 20
+
+
+def _admit_hotwords(hotwords):
+    words = list(hotwords or ())
+    if (len(words) > MAX_HOTWORDS or len(set(words)) != len(words)
+            or not all(isinstance(w, str) and w.strip() == w and w and len(w) <= 16
+                       and not re.search(r"[\s,，:：\[\]]", w) for w in words)):
+        raise ValueError("Recognition hotwords must be at most 20 distinct short single tokens")
+    return words
+
+
 def process_moss_media(media_path, *, output_dir, resource, lifecycle,
-                       source_language, audio_stream_index=0, resume=True, supplementary=False):
+                       source_language, audio_stream_index=0, resume=True, supplementary=False,
+                       hotwords=()):
     """One native recording request, managed worker, content-bound same-job resume."""
     start = time.perf_counter()
+    hotwords = _admit_hotwords(hotwords)
+    if hotwords and supplementary:
+        raise ValueError("Recognition hotwords apply to the ordinary recording request only")
     language = normalize_language_code(source_language)
     if not language:
         raise ValueError("Select the actual source language for MOSS recording recognition")
@@ -323,6 +343,8 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
            "geometry": "whole_recording"}
     if supplementary:
         key["observation_policy"]="nemovox-supplementary-moss/v1"
+    if hotwords:
+        key["hotwords"] = hotwords
     reused = False
     if resume and any(p.exists() for p in (cp, manifest, raw_path)):
         if not all(p.is_file() for p in (cp, manifest, raw_path)):
@@ -337,7 +359,7 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
         native = contract["native_dialogue"]
         expected = build_native_recording(source, language, identity, generation,
                                           m["decoded_duration_s"], m["audio_sha256"],
-                                          supplementary=supplementary)
+                                          supplementary=supplementary, hotwords=hotwords)
         if contract != expected or native["generation_sha256"] != _digest(generation):
             raise ValueError("Native recording checkpoint does not reproduce the admitted events")
         reused = True
@@ -364,7 +386,8 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                     subprocess.run([resource.worker_python, str(_WORKER),
                         "--checkpoint", str(Path(resource.checkpoint_path).resolve()),
                         "--audio", str(wav), "--output", str(tmp),
-                        "--max-new-tokens", str(_token_budget(duration))], check=True, timeout=3600)
+                        "--max-new-tokens", str(_token_budget(duration)),
+                        "--hotwords", json.dumps(hotwords, ensure_ascii=False)], check=True, timeout=3600)
                 except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
                     raise RuntimeError("MOSS worker failed or timed out; no fallback selected") from exc
             if compute_file_sha256(wav) != audio_sha or compute_file_sha256(Path(media.path)) != source["content_sha256"]:
@@ -377,8 +400,10 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                 raise ValueError("MOSS runtime or checkpoint changed during inference")
             if generation.get("max_new_tokens") != _token_budget(duration):
                 raise ValueError("MOSS generation budget mismatch")
+            if generation.get("hotwords", []) != hotwords:
+                raise ValueError("MOSS hotword receipt mismatch")
             contract = build_native_recording(source, language, identity, generation, duration, audio_sha,
-                                              supplementary=supplementary)
+                                              supplementary=supplementary, hotwords=hotwords)
             validate_moss_contract(contract, source_language=language,supplementary=supplementary)
             _atomic(cp, _encode(contract))
             _atomic(manifest, _encode({"key": key, "recording_sha256": compute_file_sha256(cp),

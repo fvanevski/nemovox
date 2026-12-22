@@ -34,6 +34,7 @@ def main():
     p.add_argument("--audio")
     p.add_argument("--output")
     p.add_argument("--max-new-tokens", type=int)
+    p.add_argument("--hotwords", default="[]", help="JSON list appended as the documented hotword hint")
     a = p.parse_args()
     if a.identity:
         print(json.dumps(identity(), sort_keys=True))
@@ -64,15 +65,20 @@ def main():
         raise RuntimeError("MOSS model did not load on the admitted CUDA BF16 device")
     load_s = time.perf_counter() - start
     start = time.perf_counter()
+    hotwords = json.loads(a.hotwords)
+    if not isinstance(hotwords, list) or not all(isinstance(w, str) and w.strip() for w in hotwords):
+        raise ValueError("hotwords must be a JSON list of non-empty strings")
+    # The model card's hotword recipe: append a short hint to the default prompt.
+    prompt = DEFAULT_PROMPT + ("热词提示：" + ", ".join(hotwords) if hotwords else "")
     result = generate_transcription(
-        model, processor, build_transcription_messages(a.audio, prompt=DEFAULT_PROMPT),
+        model, processor, build_transcription_messages(a.audio, prompt=prompt),
         max_length=131072, max_new_tokens=a.max_new_tokens, do_sample=False,
         device=device, dtype=dtype,
     )
     payload = {
         "text": result["text"], "prompt_len": result["prompt_len"],
         "generated_tokens": result["generated_tokens"], "max_new_tokens": a.max_new_tokens,
-        "max_input_tokens": 131072, "prompt": DEFAULT_PROMPT,
+        "max_input_tokens": 131072, "prompt": prompt, "hotwords": hotwords,
         "device": str(actual.device), "dtype": str(actual.dtype), "load_s": load_s,
         "inference_s": time.perf_counter() - start,
         "peak_allocated_bytes": torch.cuda.max_memory_allocated(device),
