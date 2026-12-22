@@ -612,8 +612,10 @@ class ReviewEvidenceProvider:
         for record in records.values():
             for item in (record.get("entries") or {}).values():
                 receipt = item.get("supplementary_observation")
+                # A source-track answer to a visual question is checked exactly
+                # against the current track by restore(); it is not a visual read.
                 if (isinstance(receipt, dict) and receipt.get("provider") == self.identity
-                        and receipt.get("status") == "observed"
+                        and receipt.get("status") == "observed" and receipt.get("kind") != "source_track"
                         and (receipt.get("kind") == "visual"
                              or (receipt.get("request") or {}).get("kind") == "visual")):
                     self.validate_retained_visual(receipt)
