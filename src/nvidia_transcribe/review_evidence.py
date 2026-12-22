@@ -251,7 +251,7 @@ class ReviewEvidenceProvider:
     def __init__(self, *, media_path, contract, lifecycle, review_resource,
                  visual_resource, acoustic_resource, review_client,
                  max_frames=6, visual_thinking_budget=1024, enabled=True,
-                 presentation_observations=None):
+                 presentation_observations=None, source_track=None):
         if type(max_frames) is not int or not 3 <= max_frames <= 8:
             raise ValueError("Visual inspection frame limit must be 3..8")
         if (type(visual_thinking_budget) is not int
@@ -291,6 +291,14 @@ class ReviewEvidenceProvider:
                          "visual_resource": visual_identity,
                          "acoustic_resource": acoustic_resource.fingerprint() if acoustic_resource else None,
                          "max_frames": max_frames, "visual_thinking_budget": visual_thinking_budget}
+        # An admitted source-language track, aligned per native event at
+        # recognition, answers caption reads for the events it covers.
+        self.track = {}
+        if source_track is not None:
+            from nvidia_transcribe import source_track as track_policy
+            self.identity["source_track_alignment_sha256"] = track_policy.digest(source_track)
+            self.track = {r["event_id"]: r for r in source_track["events"]
+                          if r["class"] != "no_track_text" and r["track_text"] and r["event_id"] in self.rows}
         interpretation = contract.get("source_interpretation") or {}
         if interpretation.get("decisions"):
             self.identity["selected_source_sha256"] = interpretation["selected_source_sha256"]
@@ -316,7 +324,33 @@ class ReviewEvidenceProvider:
         self._retained_context_sealed = False
         self.telemetry = {"visual_attempts":0,"acoustic_attempts":0,"in_memory_reuses":0,
                           "visual_elapsed_s":0.0,"acoustic_elapsed_s":0.0,
-                          "caption_attempts":0,"caption_cache_reuses":0}
+                          "caption_attempts":0,"caption_cache_reuses":0,"track_literal_answers":0}
+
+    def track_literal(self, target_id, request):
+        """A caption read answered from the aligned source track, or None.
+
+        The literal is the track text projected onto the reference event at
+        recognition: bound to that event and its cues, editorial writing rather
+        than speech, and never a new occurrence association.
+        """
+        if (not self.track or not isinstance(request, dict) or request.get("kind") != "visual"
+                or request.get("focus") != CAPTION_FOCUS or target_id not in self.rows):
+            return None
+        record = self.track.get(request.get("reference_id"))
+        if record is None:
+            return None
+        literal = {"literal_text": record["track_text"], "text_kind": "dialogue_caption",
+                   "language": self.contract.get("source_language"), "source_language_match": True,
+                   "related_occurrence_ids": [record["event_id"]],
+                   "reference_occurrence_id": record["event_id"], "cue_ids": list(record["cue_ids"]),
+                   "frame_ids": [], "uncertainty": "", "association_basis": "source_track_alignment",
+                   "authority": "editorial_source_track_not_speech", "independently_confirmed": False}
+        alignment = self.identity["source_track_alignment_sha256"]
+        literal["caption_id"] = "track-" + digest({"alignment": alignment, "record": literal})
+        body = {"visible_text": [literal], "focus": CAPTION_FOCUS, "source_track_alignment_sha256": alignment}
+        return {"target_id": target_id, "request": request, "provider": self.identity,
+                "status": "observed", "kind": "source_track", **body,
+                "observation_sha256": digest(body), "independently_confirmed": False}
 
     def caption_context(self, targets, receipts):
         return routing_context(self.presentation,receipts,self.contract.get("source") or {},targets)
@@ -358,6 +392,10 @@ class ReviewEvidenceProvider:
                 or not isinstance(request["question"], str)
                 or not 1 <= len(request["question"].strip()) <= 500):
             return {**base, "status": "invalid_nomination"}
+        answered = self.track_literal(target_id, request)
+        if answered is not None:
+            self.telemetry["track_literal_answers"] += 1
+            return answered
         row = self.rows[request["reference_id"]]
         s, e = row.get("source_start"), row.get("source_end")
         if not self.available:
@@ -541,6 +579,11 @@ class ReviewEvidenceProvider:
         if receipt.get("status")!="observed" or receipt.get("provider")!=self.identity:
             return
         request=receipt["request"]
+        if receipt.get("kind")=="source_track":
+            # Deterministic: it must equal the current track's answer.
+            if receipt!=self.track_literal(receipt.get("target_id"),request):
+                raise ValueError("Incompatible retained source-track literal; use --fresh-translation")
+            return
         row=self.rows.get(request["reference_id"])
         if row is None:
             raise ValueError("Unknown retained evidence reference")

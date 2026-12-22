@@ -308,6 +308,18 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
     return contract, receipt, refs, note
 
 
+def _unresolved_track_literals(contract):
+    """Track readings of nominated events that no admission rule settled, by event."""
+    block = (contract.get("source_quality") or {}).get("source_track") or {}
+    settled = {d["event_id"] for d in block.get("dispositions") or [] if d.get("status") == "admitted"}
+    rows = {r.get("id") for r in contract.get("utterances") or []}
+    return {n["event_id"]: {"track_text": n["track_text"], "cue_ids": list(n["cue_ids"]),
+                            "status": "unresolved_source_track_difference",
+                            "authority": "editorial_source_track_not_speech"}
+            for n in block.get("nominations") or []
+            if n["event_id"] not in settled and n["event_id"] in rows}
+
+
 def _track_alignment(receipt, out_dir):
     """The recognition-bound source-track alignment record, when a track was aligned."""
     summary = (receipt or {}).get("source_track_alignment") or {}
@@ -758,6 +770,7 @@ def generate_subtitles(
                         {**refined_contract,"target_language":cfg.target_language,"translation":trans_summary},
                         translated_utts,cfg.subtitles,presentation)
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
+            track_literals=_unresolved_track_literals(contract)
             with _review_stage() as stage_client:
                 evidence_provider = None
                 if use_review_evidence:
@@ -768,7 +781,8 @@ def generate_subtitles(
                         visual_resource=lifecycle_resources.get("visual_inspection", review_resource),
                         acoustic_resource=asr_resource, review_client=stage_client,
                         max_frames=cfg.visual_max_frames, visual_thinking_budget=cfg.visual_thinking_budget,
-                        presentation_observations=load_presentation(contract,acquire=True))
+                        presentation_observations=load_presentation(contract,acquire=True),
+                        source_track=_track_alignment(recognition_receipt, out_dir))
                 from nvidia_transcribe.review_execution import ReviewProgress
                 review_observer = (provenance.observe_checkpoint(out_dir / "translation-review.checkpoint.json",
                     "review", "review_checkpoint", review_translated_utterances, ReviewProgress.save,
@@ -789,6 +803,7 @@ def generate_subtitles(
                         **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
                         **({"series_terms": series_snapshot["terms"]}
                            if series_snapshot is not None and series_snapshot["terms"] else {}),
+                        **({"source_track_literals": track_literals} if track_literals else {}),
                     )
             if cfg.translation_review.profile != "off":
                 selection_refs.append(provenance.input_reference(

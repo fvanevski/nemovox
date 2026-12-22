@@ -395,3 +395,130 @@ def test_recovery_branch_receives_the_alignment(tmp_path, monkeypatch):
         lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
     assert seen["track_alignment"]["schema"] == st.SCHEMA
     assert json.loads((tmp_path / "out" / "source-quality.json").read_text())["source_track"]["nominations"] == []
+
+
+# --- F4: review literal evidence ----------------------------------------------------
+
+def _provider(contract, alignment):
+    from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
+    return ReviewEvidenceProvider(media_path=None, contract=contract, lifecycle=None, review_resource=None,
+        visual_resource=None, acoustic_resource=None, review_client=None, source_track=alignment)
+
+
+def _caption(uid):
+    from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION
+    return {"kind": "visual", "reference_id": uid, "question": CAPTION_QUESTION, "focus": CAPTION_FOCUS}
+
+
+def test_caption_reads_are_answered_from_the_aligned_track():
+    rows = ROWS + [ev(9, "没有字幕的话", 40, 42)]
+    contract = native(rows)
+    alignment = aligned(contract, CUES)
+    p = _provider(contract, alignment)
+    receipt = p.collect("event-00002", _caption("event-00002"))
+    assert receipt["status"] == "observed" and receipt["kind"] == "source_track"
+    [literal] = receipt["visible_text"]
+    assert literal["literal_text"] == "怎么开门" and literal["related_occurrence_ids"] == ["event-00002"]
+    assert literal["cue_ids"] and literal["authority"] == "editorial_source_track_not_speech"
+    assert literal["caption_id"].startswith("track-") and receipt["provider"] == p.identity
+    assert p.telemetry["track_literal_answers"] == 1 and p.telemetry["visual_attempts"] == 0
+    # Another occurrence may read this line's caption; it is still bound to this line.
+    other = p.collect("event-00001", _caption("event-00002"))
+    assert other["visible_text"][0]["related_occurrence_ids"] == ["event-00002"]
+    # Without track text, or for a scene read, the ordinary path applies.
+    assert p.collect("event-00009", _caption("event-00009"))["status"] == "media_unavailable"
+    scene = {"kind": "visual", "reference_id": "event-00002", "question": "Who speaks?", "focus": "scene"}
+    assert p.collect("event-00002", scene)["status"] == "media_unavailable"
+    # A retained answer must match the current track.
+    p.restore(receipt)
+    with pytest.raises(ValueError, match="source-track literal"):
+        p.restore({**receipt, "visible_text": [{**literal, "literal_text": "别的"}]})
+
+
+def test_no_track_leaves_the_provider_unchanged():
+    contract = native(ROWS)
+    p = _provider(contract, None)
+    assert "source_track_alignment_sha256" not in p.identity
+    assert p.track_literal("event-00002", _caption("event-00002")) is None
+    assert p.collect("event-00002", _caption("event-00002"))["status"] == "media_unavailable"
+
+
+def test_review_cites_track_literal_without_a_physical_read(tmp_path):
+    from test_recording_review import row, config, Model, run
+    rows = [row(0, "怎么回家", "How do I get home?"), row(1, "别急", "Easy.")]
+    contract = native([{**r} for r in rows])
+    alignment = aligned(contract, [cue("怎么开门", 0, 1), cue("别急", 10, 11)])
+    real = _provider(contract, alignment)
+
+    class Provider:
+        identity = real.identity
+        rows = real.rows
+        def __init__(self):
+            self.physical = []
+        def track_literal(self, uid, request):
+            return real.track_literal(uid, request)
+        def collect(self, uid, request):
+            answered = real.track_literal(uid, request)
+            if answered is None:
+                self.physical.append(uid)
+                return {"target_id": uid, "request": request, "provider": self.identity, "status": "media_unavailable"}
+            return answered
+
+    english = {"event-00000": "How do I get home?", "event-00001": "Easy."}
+
+    def propose(t, p):
+        uid = t["utterance_id"]
+        if "supplementary_observations" in p:
+            cap = p["admissible_caption_ids"][uid]
+            return {"corrected_text": "How do I open the door?" if uid == "event-00000" else english[uid],
+                    "caption_evidence_ids": cap}
+        # Two caption reads under a one-read budget: track answers use no slot.
+        return {"corrected_text": english[uid],
+                "evidence_request": {**_caption(uid), "reason": "Unclear wording."}}
+    provider, client = Provider(), Model(propose)
+    out, report = run(rows, client, evidence_provider=provider, checkpoint_path=tmp_path / "r.json",
+                      cfg=config(max_evidence_requests_per_batch=1))
+    assert provider.physical == [], report
+    assert not report["errors"], report["errors"]
+    supplemented = [c for c in client.calls if "supplementary_observations" in c]
+    assert supplemented and all(o["kind"] == "source_track" and o["status"] == "observed"
+                                for c in supplemented for o in c["supplementary_observations"])
+    assert {o["target_id"] for c in supplemented for o in c["supplementary_observations"]} == {
+        "event-00000", "event-00001"}
+    assert supplemented[0]["caption_literal_alternatives"]["event-00000"][0]["literal_text"] == "怎么开门"
+    assert out[0]["translated_text"] == "How do I open the door?"
+
+
+def test_unresolved_track_difference_is_shown_beside_the_native_source(tmp_path):
+    from test_recording_review import row, Model, run
+    rows = [row(0, "怎么回家", "How do I get home?"), row(1, "别急", "Easy.")]
+    literal = {"track_text": "怎么开门", "cue_ids": ["cue-00000"], "status": "unresolved_source_track_difference",
+               "authority": "editorial_source_track_not_speech"}
+    systems = []
+
+    class Capture(Model):
+        def complete(self, *, messages, **kwargs):
+            systems.append(messages[0]["content"])
+            return super().complete(messages=messages, **kwargs)
+    client = Capture(lambda t, p: {"corrected_text": "Line."})
+    run(rows, client, checkpoint_path=tmp_path / "r.json", source_track_literals={"event-00000": literal})
+    first = client.calls[0]["target_utterances"]
+    assert first[0]["source_track_literal"] == literal and "source_track_literal" not in first[1]
+    assert first[0]["source_text"] == "怎么回家"
+    assert "source_track_literal is the recording's own" in systems[0]
+    plain = Capture(lambda t, p: {"corrected_text": "Line."})
+    systems.clear()
+    run(rows, plain, checkpoint_path=tmp_path / "s.json")
+    assert "source_track_literal" not in systems[0]
+
+
+def test_pipeline_lists_only_unresolved_nominations():
+    from nvidia_transcribe.subtitle_pipeline import _unresolved_track_literals
+    contract, block = nominations(ROWS, CUES)
+    _, _, dispositions = st.admit(contract["utterances"], block, language="zh", independent=None,
+                                  lineage_policy="source-recovery/v1")
+    literals = _unresolved_track_literals({**contract, "source_quality": {"source_track":
+                                           {**block, "dispositions": dispositions}}})
+    assert set(literals) == {"event-00002", "event-00005"}
+    assert literals["event-00002"]["track_text"] == "怎么开门"
+    assert _unresolved_track_literals(contract) == {}

@@ -371,7 +371,7 @@ def _caption_supported_for_target(caption, observation, target):
 
 def _available_captions(target, receipts):
     return {v["caption_id"]:v for obs in receipts if obs.get("status") == "observed"
-            and obs.get("kind") == "visual" for v in obs.get("visible_text", [])
+            and obs.get("kind") in ("visual", "source_track") for v in obs.get("visible_text", [])
             if v.get("text_kind") == "dialogue_caption" and v.get("source_language_match") is True
             and _caption_supported_for_target(v,obs,target)}
 
@@ -516,6 +516,22 @@ def _budget_limited_group(ids, entries, provider):
             "target_ids": list(ids), "exhausted_ids": exhausted}
 
 
+_TRACK_GUIDANCE = (
+    " A source_track_literal is the recording's own source-language subtitle track where it "
+    "materially disagrees with the native transcript and no rule could settle which is right. "
+    "It is editorial writing, usually the intended wording, not proof of the spoken words; the "
+    "native transcript may be a misrecognition (often a same-sound word) or the track may differ. "
+    "Weigh both against the dialogue and render the better-supported meaning; the source text "
+    "itself stays unchanged.")
+
+
+def _track_answerable(provider, uid, item):
+    """A caption nomination the aligned source track answers without a physical read."""
+    answer=getattr(provider,"track_literal",None)
+    return (callable(answer) and item["evidence_request"]["kind"]!="none"
+            and answer(uid,_evidence_request(item)) is not None)
+
+
 def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):
     """Pack self-referencing caption reads only when they alone exceed the budget.
 
@@ -537,6 +553,8 @@ def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):
             decision=entries[uid]["evidence_request"]
             prior=entries[uid].get("supplementary_observation")
             if decision["kind"]=="none" or (isinstance(prior,dict) and prior.get("status") in _TERMINAL_EVIDENCE):
+                continue
+            if _track_answerable(provider,uid,entries[uid]):
                 continue
             if (decision["kind"]=="visual" and decision.get("focus")=="caption"
                     and decision["reference_id"]==uid and uid in provider.rows):
@@ -579,6 +597,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             entries[uid]["evidence_request"]["kind"]!="none"
             and not (isinstance(entries[uid].get("supplementary_observation"),dict)
                      and entries[uid]["supplementary_observation"].get("status") in _TERMINAL_EVIDENCE)
+            and not _track_answerable(provider,uid,entries[uid])
             for uid in ids)
         group_budget_exhausted=(ids[0] not in packs["admitted_groups"] if packs is not None
                                 else needed>max(0,cfg.max_evidence_requests_per_batch-count))
@@ -594,6 +613,9 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             if isinstance(prior,dict) and prior.get("status") in _TERMINAL_EVIDENCE:
                 observation=prior
                 telemetry["checkpoint_acquisition_reuses"]+=int(observation["status"]=="observed")
+            elif _track_answerable(provider,uid,item):
+                # No physical acquisition and no budget slot.
+                observation=provider.collect(uid,request)
             elif group_budget_exhausted or (count>=cfg.max_evidence_requests_per_batch and uid not in collected):
                 observation={"target_id":uid,"request":request,"provider":provider.identity,
                              "status":"batch_budget_exhausted"}
@@ -696,7 +718,9 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "disambiguate participants, actions, addressees, objects, affect and chronology, not prove "
                 "speaker identity, hidden motives, exact speech boundaries or phonemes. "
                 "Compare literal dialogue captions with original ASR; captions may be paraphrased, offset "
-                "or incorrect. Cite exact associated caption IDs only if used to support the interpretation. "
+                "or incorrect. A source_track observation is the recording's own source-language subtitle "
+                "track aligned to that occurrence: editorial writing, usually the intended wording, not "
+                "proof of the spoken words. Cite exact associated caption IDs only if used to support the interpretation. "
                 "Read caption_literal_alternatives beside each canonical source string. When a legible, "
                 "associated caption differs from anomalous or ambiguous ASR, explicitly compare the competing "
                 "source meanings against dialogue context; do not prefer literal ASR by default. "
@@ -1349,9 +1373,18 @@ def review_translated_utterances(
     series_terms: list[dict[str, Any]] | None = None,
     qualify_pressure: bool = False,
     adaptive_semantics: bool = False,
+    source_track_literals: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
+    track_literals = dict(source_track_literals or {})
+
+    def _with_track(u, i):
+        # An unresolved source-track difference is shown beside the native
+        # source it disagrees with; the source itself is unchanged.
+        item = _entry(u, i)
+        literal = track_literals.get(item["utterance_id"])
+        return {**item, "source_track_literal": literal} if literal is not None else item
     semantic = cfg.semantic_processing
     if not isinstance(semantic, SemanticProcessingConfig):
         raise ValueError("Review requires validated semantic processing configuration")
@@ -1661,9 +1694,9 @@ def review_translated_utterances(
                    and automatic_interpretation[:2]==(s,e) else None)
             if b_nom is not None:
                 b_semantic=adaptive.interpretation_config(base_semantic)
-            b_before=[_entry(out[i],i) for i in range(max(0,s-cfg.context_utterances_before),s)]
-            b_targets=[_entry(out[i],i) for i in range(s,e)]
-            b_after=[_entry(out[i],i) for i in range(e,min(n,e+cfg.context_utterances_after))]
+            b_before=[_with_track(out[i],i) for i in range(max(0,s-cfg.context_utterances_before),s)]
+            b_targets=[_with_track(out[i],i) for i in range(s,e)]
+            b_after=[_with_track(out[i],i) for i in range(e,min(n,e+cfg.context_utterances_after))]
             b_global=recording_context.for_targets(s,e)
             b_practical=(practical_context.plan(recording_context,s,e,
                          cfg.context_utterances_before,cfg.context_utterances_after)
@@ -1742,9 +1775,9 @@ def review_translated_utterances(
             for i in range(start, end):
                 out[i]["translation_review_status"] = "review_error_preserved_machine_translation"
             continue
-        before = [_entry(out[i], i) for i in range(max(0, start - cfg.context_utterances_before), start)]
-        targets = [_entry(out[i], i) for i in range(start, end)]
-        after = [_entry(out[i], i) for i in range(end, min(n, end + cfg.context_utterances_after))]
+        before = [_with_track(out[i], i) for i in range(max(0, start - cfg.context_utterances_before), start)]
+        targets = [_with_track(out[i], i) for i in range(start, end)]
+        after = [_with_track(out[i], i) for i in range(end, min(n, end + cfg.context_utterances_after))]
         global_context = recording_context.for_targets(start, end) if native_review else None
         practical = (practical_context.plan(recording_context,start,end,
                      cfg.context_utterances_before,cfg.context_utterances_after)
@@ -1992,6 +2025,8 @@ def review_translated_utterances(
                     )
                 if native_review and prior_literals:
                     messages[0]["content"]+=literal_context.GUIDANCE
+                if any("source_track_literal" in t for t in targets):
+                    messages[0]["content"]+=_TRACK_GUIDANCE
                 if batch_budgets:
                     messages[0]["content"]+=pressure_conditioning.GUIDANCE
                 if automatic_plan:
