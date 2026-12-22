@@ -35,7 +35,16 @@ SNAPSHOT_NAME = "series-glossary.snapshot.json"
 HARVEST_NAME = "series-glossary.harvest.json"
 KINDS = ("entity", "title", "term")
 MAX_TERMS = 64
-MIN_OCCURRENCES = 2
+# Declared before qualification (#137 G7). Names and titles (entity, title)
+# are world-level by kind. A common or scenario term (term) is offered to
+# other episodes only when it recurs: delivered in at least two episodes, or
+# its source recurring within one episode on at least MIN_SOURCE_LINES lines
+# that span at least MIN_SPREAD_S seconds (beyond one scene). Episode-local
+# terms are still stored, so cross-episode recurrence can accumulate.
+WORLD_KINDS = ("entity", "title")
+MIN_SOURCE_LINES = 2
+MIN_SPREAD_S = 120.0
+_SPEAKER_LABEL = re.compile(r"\bS\d{1,3}\b(['’]s\b)?")
 HARVEST_STATUSES = ("completed", "completed_with_deferred_comparisons", "completed_with_deferred_evidence")
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -124,8 +133,22 @@ def _load(path: Path, identity: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def clean_sense(sense: str) -> str:
+    """Episode-local speaker labels mean nothing in another episode."""
+    return " ".join(_SPEAKER_LABEL.sub(lambda m: "a speaker's" if m.group(1) else "a speaker", sense or "").split())
+
+
+def recurrence(rows: list[dict[str, Any]], source: str) -> dict[str, Any]:
+    starts = [r["source_start"] for r in rows if source in (r.get("source_text") or "")
+              and isinstance(r.get("source_start"), (int, float))]
+    lines = sum(source in (r.get("source_text") or "") for r in rows)
+    spread = round(max(starts) - min(starts), 3) if starts else 0.0
+    return {"source_lines": lines, "spread_s": spread,
+            "recurring": lines >= MIN_SOURCE_LINES and spread >= MIN_SPREAD_S}
+
+
 def harvestable(contract: dict[str, Any]) -> list[dict[str, Any]]:
-    """Admitted, supported, delivered review terms of one completed episode."""
+    """Admitted, supported, delivered review and harmonized terms of one completed episode."""
     review = contract.get("translation_review") or {}
     # A deferred comparison or supplementary evidence leaves the affected rows
     # on their earlier allocation; every term is still checked against the
@@ -146,8 +169,22 @@ def harvestable(contract: dict[str, Any]) -> list[dict[str, Any]]:
                                  (row.get("translated_text") or "").casefold())):
             continue
         counts[(source, english)] += 1
-        meta[(source, english)] = {"kind": info["kind"], "sense": info.get("sense", "")}
-    return [{"source": s, "english": e, "occurrences": n, **meta[(s, e)]}
+        meta[(source, english)] = {"kind": info["kind"], "sense": clean_sense(info.get("sense", ""))}
+    # Terms the within-episode consistency pass harmonized recur by
+    # construction: the rendering is delivered on the anchor and edited lines.
+    delivered = list(rows.values())
+    for group in (review.get("term_consistency") or {}).get("harmonized") or []:
+        source, english = group.get("source_term", ""), group.get("preferred", "")
+        if len(source.strip()) < 2 or not english.strip():
+            continue
+        hits = sum(source in (r.get("source_text") or "") and re.search(
+            r"(?<!\w)" + re.escape(english.casefold()) + r"(?!\w)", (r.get("translated_text") or "").casefold()) is not None
+            for r in delivered)
+        if not hits:
+            continue
+        counts[(source, english)] = max(counts[(source, english)], hits)
+        meta.setdefault((source, english), {"kind": "term", "sense": clean_sense(group.get("sense", ""))})
+    return [{"source": s, "english": e, "occurrences": n, **meta[(s, e)], **recurrence(delivered, s)}
             for (s, e), n in sorted(counts.items())]
 
 
@@ -195,8 +232,10 @@ def select(identity: dict[str, Any], episode_id: str, root: Path | None = None) 
                 continue
             # Count an episode once per rendering even if it used trivial variants.
             slot = tally.setdefault(term["source"], {}).setdefault(english.casefold(), {
-                "english": english, "seen": set(),
-                "episodes": 0, "occurrences": 0, "first": item["order"], "kind": term["kind"], "sense": term["sense"]})
+                "english": english, "seen": set(), "recurring": False,
+                "episodes": 0, "occurrences": 0, "first": item["order"], "kind": term["kind"],
+                "sense": clean_sense(term["sense"])})
+            slot["recurring"] = slot["recurring"] or bool(term.get("recurring"))
             if eid not in slot["seen"]:
                 slot["seen"].add(eid)
                 slot["episodes"] += 1
@@ -205,10 +244,13 @@ def select(identity: dict[str, Any], episode_id: str, root: Path | None = None) 
     records = []
     for source, renderings in tally.items():
         ranked = sorted(renderings.items(), key=lambda kv: (-kv[1]["episodes"], -kv[1]["occurrences"], kv[1]["first"], kv[0]))
-        best = ranked[0][1]
-        english = best["english"]
-        if best["occurrences"] < MIN_OCCURRENCES:
+        qualified = [kv for kv in ranked if kv[1]["episodes"] >= 2 or kv[1]["recurring"]
+                     or kv[1]["kind"] in WORLD_KINDS]
+        if not qualified:
             continue
+        best = qualified[0][1]
+        english = best["english"]
+        ranked = [qualified[0], *[kv for kv in ranked if kv is not qualified[0]]]
         records.append({
             "source": source, "english": english, "reference_ids": [], "accepted_target_id": None,
             "accepted_target_ids": [], "caption_evidence_ids": [], "status": STATUS,

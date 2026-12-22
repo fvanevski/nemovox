@@ -191,7 +191,8 @@ def admit(window, groups):
             continue
         term, preferred = group["source_term"].strip(), group["preferred"].strip()
         phrase = _content(_tokens(preferred))
-        record.update(source_term=term, preferred=preferred)
+        record.update(source_term=term, preferred=preferred,
+                      sense=group.get("sense") if isinstance(group.get("sense"), str) else "")
         if not term or len(term) > MAX_TERM_CHARS or not phrase:
             record["status"] = "invalid_group"
             continue
@@ -288,6 +289,8 @@ def summary(record, edits, dispositions):
             "windows": [{"status": d["status"], "groups": len(d["groups"]),
                          "admitted": sum(len(g["admitted"]) for g in d["groups"]),
                          "rejected": sum(len(g["rejected"]) for g in d["groups"])} for d in dispositions],
+            "harmonized": [{"source_term": g["source_term"], "preferred": g["preferred"], "sense": g["sense"]}
+                           for d in dispositions for g in d["groups"] if g["admitted"]],
             "term_edits": sum(e["rule"] == "term" for e in edits),
             "fraction_edits": sum(e["rule"] == "fraction_words" for e in edits)}
 

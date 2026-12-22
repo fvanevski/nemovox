@@ -47,7 +47,7 @@ def contract(terms, rows, status="completed"):
 
 
 def delivered(i, source, english):
-    return {"id": f"e{i}", "source_text": source, "translated_text": english}
+    return {"id": f"e{i}", "source_text": source, "translated_text": english, "source_start": 200.0 * i}
 
 
 def test_harvest_keeps_only_supported_delivered_named_terms():
@@ -60,7 +60,8 @@ def test_harvest_keeps_only_supported_delivered_named_terms():
              term("他", "he", "e3", kind="referent"),
              term("城主", "City Lord", "e4", confidence="tentative")]
     assert sg.harvestable(contract(terms, rows)) == [
-        {"source": "有穷之海", "english": "Finite Sea", "occurrences": 1, "kind": "entity", "sense": "treasure"}]
+        {"source": "有穷之海", "english": "Finite Sea", "occurrences": 1, "kind": "entity", "sense": "treasure",
+         "source_lines": 2, "spread_s": 200.0, "recurring": True}]
     assert sg.harvestable(contract(terms, rows, status="failed")) == []
     assert sg.harvestable(contract(terms, rows, status="completed_with_errors")) == []
     for status in ("completed_with_deferred_comparisons", "completed_with_deferred_evidence"):
@@ -92,9 +93,13 @@ def test_accumulation_majority_excludes_own_episode_and_rerun_replaces(tmp_path)
     assert sorted(data["episodes"]) == ["sha1", "sha2", "sha3"] and data["episodes"]["sha3"]["order"] == 2
 
 
-def test_single_occurrence_is_not_established(tmp_path):
-    sg.harvest(ID, {"id": "a", "name": "a"}, episode_contract("Finite Sea", n=1), tmp_path)
+def test_single_occurrence_term_is_not_established_but_a_name_is(tmp_path):
+    single = episode_contract("Finite Sea", n=1)
+    single["translation_review"]["discourse_terms"][0]["interpretation"]["kind"] = "term"
+    sg.harvest(ID, {"id": "a", "name": "a"}, single, tmp_path)
     assert sg.select(ID, "b", tmp_path) == []
+    sg.harvest(ID, {"id": "a", "name": "a"}, episode_contract("Finite Sea", n=1), tmp_path)
+    assert [t["english"] for t in sg.select(ID, "b", tmp_path)] == ["Finite Sea"]
 
 
 def test_snapshot_is_frozen_for_resume_and_bound_to_identity(tmp_path):
@@ -210,3 +215,49 @@ def test_trivial_variants_share_one_rendering(tmp_path):
     got = sg.select(ID, "self", tmp_path)[0]
     assert got["english"] == "Finite Sea" and got["series_support"]["episodes"] == 3
     assert got["series_support"]["alternatives"] == [{"english": "Sea of Youqiong", "episodes": 1}]
+
+
+# --- #137 G7: harvest hygiene --------------------------------------------------------
+
+def scene_contract(terms, rows, harmonized=()):
+    return {"utterances": rows, "translation_review": {"status": "completed", "discourse_terms": terms,
+            "term_consistency": {"harmonized": list(harmonized)}}}
+
+
+def timed(i, source, english, start):
+    return {"id": f"e{i}", "source_text": source, "translated_text": english, "source_start": start}
+
+
+def test_scene_local_terms_are_stored_but_not_offered_until_they_recur(tmp_path):
+    rows = [timed(1, "白马跑了", "The white horse ran.", 900.0), timed(2, "白马回来", "The white horse is back.", 940.0),
+            timed(3, "书院里", "In the Academy.", 30.0), timed(4, "回书院", "Back to the Academy.", 1100.0)]
+    terms = [term("白马", "white horse", "e1", kind="term"), term("书院", "Academy", "e3", kind="term")]
+    harvested = {t["source"]: t for t in sg.harvestable(scene_contract(terms, rows))}
+    assert harvested["白马"]["recurring"] is False and harvested["白马"]["spread_s"] == 40.0
+    assert harvested["书院"]["recurring"] is True
+    sg.harvest(ID, {"id": "a", "name": "a"}, scene_contract(terms, rows), tmp_path)
+    assert [t["source"] for t in sg.select(ID, "z", tmp_path)] == ["书院"]
+    # A second episode using the same scene term establishes it across episodes.
+    sg.harvest(ID, {"id": "b", "name": "b"}, scene_contract(terms, rows), tmp_path)
+    assert {t["source"] for t in sg.select(ID, "z", tmp_path)} == {"书院", "白马"}
+
+
+def test_speaker_labels_are_stripped_from_senses(tmp_path):
+    rows = [timed(1, "本大侠来了", "This hero is here.", 0.0), timed(2, "本大侠走了", "This hero left.", 600.0)]
+    t = term("本大侠", "This hero", "e1", kind="term")
+    t["interpretation"]["sense"] = "S06's boastful self-reference, mocked by S12"
+    got = sg.harvestable(scene_contract([t], rows))[0]
+    assert got["sense"] == "a speaker's boastful self-reference, mocked by a speaker"
+    sg.harvest(ID, {"id": "a", "name": "a"}, scene_contract([t], rows), tmp_path)
+    assert "S06" not in sg.select(ID, "z", tmp_path)[0]["interpretation"]["sense"]
+
+
+def test_harmonized_terms_are_harvested_from_their_delivered_lines():
+    rows = [timed(1, "回书院", "Back to the Academy.", 10.0), timed(2, "书院见", "See you at the Academy.", 700.0),
+            timed(3, "书院", "the school", 800.0)]
+    harvested = sg.harvestable(scene_contract([], rows, harmonized=[
+        {"source_term": "书院", "preferred": "Academy", "sense": "the institution S02 attends"},
+        {"source_term": "书院", "preferred": "College", "sense": "never delivered"}]))
+    assert harvested == [{"source": "书院", "english": "Academy", "occurrences": 2, "kind": "term",
+                          "sense": "the institution a speaker attends", "source_lines": 3,
+                          "spread_s": 790.0, "recurring": True}]
