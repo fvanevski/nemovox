@@ -1,5 +1,6 @@
 """Adaptive placement invariants, independent of original episode content."""
 from pathlib import Path
+import subprocess
 import ctypes.util
 import json
 
@@ -200,12 +201,11 @@ LYRIC_IN_BAR = (.3, .885, .7, .94)
 
 
 def test_isolated_far_candidate_no_longer_reserves_for_unrelated_cues():
-    doc = sampled([(1150.0, CREDIT)])  # sampling spacing 50 s
+    doc = sampled([(1150.0, CREDIT), (1158.0, CREDIT)])  # sampling spacing 50 s
     regions = p._regions(CFG, doc, 10, 12)[0]
     assert regions[0] == (13, 907)  # unconstrained conservative lower reserve
     near = p._regions(CFG, doc, 1110, 1112)[0]
     assert max(hi for lo, hi in near if hi - lo >= 52) < 907  # still reserved nearby
-
 
 def test_persistent_band_reserves_everywhere_but_a_short_burst_does_not():
     persistent = sampled([(100.0, CREDIT), (400.0, CREDIT), (900.0, CREDIT)])
@@ -215,12 +215,11 @@ def test_persistent_band_reserves_everywhere_but_a_short_burst_does_not():
 
 
 def test_lyric_in_letterbox_bar_only_blocks_the_bar_near_it():
-    doc = sampled([(160.0, LYRIC_IN_BAR)], picture=(0., .126, 1., .874))
+    doc = sampled([(160.0, LYRIC_IN_BAR), (166.0, LYRIC_IN_BAR)], picture=(0., .126, 1., .874))
     far = p._regions(CFG, doc, 600, 602)[0]
     assert far[0][0] >= 944  # bottom letterbox bar is available again
     near = p._regions(CFG, doc, 150, 152)[0]
     assert all(hi <= 944 or lo >= 1016 for lo, hi in near)  # the sampled lyric band stays reserved
-
 
 def test_occurrence_targets_pair_onset_and_midpoint_and_are_evenly_capped():
     # 0.2 s after a kept onset shares it; 0.5 s later is its own occurrence.
@@ -238,24 +237,44 @@ def test_scene_cuts_reads_ffmpeg_scene_metadata():
     assert p.scene_cuts(meta, 10.0) == ([10.0, 10.04, 10.08, 10.12], [10.08])
 
 
-def with_targeted(doc, targeted):
+def with_targeted(doc, targeted, onset=(), held=()):
     return {**doc, "targeted_samples": [{"time_s": t, "onset_s": t - .5, "window_s": [t - .85, t - .45],
                                          "frame_interval_s": .04, "cuts_s": [],
-                                         "caption_candidates": [list(b) for b in bands]}
+                                         "caption_candidates": [list(b) for b in bands],
+                                         "onset_frame": {"time_s": t - .45,
+                                                         "caption_candidates": [list(b) for b in (*onset, *held)],
+                                                         "held_candidates": [list(b) for b in held]}}
                                         for t, bands in targeted]}
 
 
 def test_targeted_sample_is_direct_evidence_for_its_interval():
-    # A uniform sample 20 s away saw a credit; the targeted sample during the
+    # Uniform samples 20 s away saw a credit; the targeted sample during the
     # cue saw nothing there: direct evidence governs, so the floor is free.
-    doc = with_targeted(sampled([(30.0, CREDIT)]), [(11.0, [])])
+    credit = sampled([(30.0, CREDIT), (36.0, CREDIT)])
+    doc = with_targeted(credit, [(11.0, [])])
     assert p._regions(CFG, doc, 10, 12)[0][0] == (13, 907)
-    # A targeted sample that sees a credit during the cue reserves it.
-    seen = with_targeted(sampled([]), [(11.0, [CREDIT])])
+    # Targeted samples that see a recurring credit during the cue reserve it.
+    seen = with_targeted(sampled([]), [(11.0, [CREDIT]), (17.0, [CREDIT])])
     assert max(hi for lo, hi in p._regions(CFG, seen, 10, 12)[0] if hi - lo >= 52) < 907
     # Without a targeted sample the uniform spacing rule still applies.
-    assert max(hi for lo, hi in p._regions(CFG, sampled([(30.0, CREDIT)]), 10, 12)[0] if hi - lo >= 52) < 907
+    assert max(hi for lo, hi in p._regions(CFG, credit, 10, 12)[0] if hi - lo >= 52) < 907
 
+
+def test_an_unconfirmed_band_seen_once_does_not_displace_cues():
+    # Drawn graphics: one sample, no recurrence, no caption read.
+    once = with_targeted(sampled([]), [(11.0, [CREDIT])])
+    assert p._regions(CFG, once, 10, 12)[0][0] == (13, 907)
+    # Recurrence too far away is not persistence.
+    distant = with_targeted(sampled([]), [(11.0, [CREDIT]), (11.0 + p.NEIGHBOUR_S + 1, [CREDIT])])
+    assert p._regions(CFG, distant, 10, 12)[0][0] == (13, 907)
+    # A different height elsewhere does not confirm it.
+    other = with_targeted(sampled([]), [(11.0, [CREDIT]), (15.0, [LOWER])])
+    assert p._regions(CFG, other, 10, 12)[0][0] == (13, 907)
+    # A caption read that saw a caption at the sample confirms it.
+    read = {**once, "caption_frame_observations": [{"time_s": 11.4, "status": "present"}]}
+    assert max(hi for lo, hi in p._regions(CFG, read, 10, 12)[0] if hi - lo >= 52) < 907
+    absent = {**once, "caption_frame_observations": [{"time_s": 11.4, "status": "absent"}]}
+    assert p._regions(CFG, absent, 10, 12)[0][0] == (13, 907)
 
 def test_persistence_is_judged_on_uniform_samples_only():
     # Dense targeted samples through a long lyric sequence are not a persistent band.
@@ -265,16 +284,28 @@ def test_persistence_is_judged_on_uniform_samples_only():
 
 def window(**kw):
     return {"time_s": 6.0, "onset_s": 5.0, "window_s": [4.65, 5.05], "frame_interval_s": .04,
-            "cuts_s": [4.9], "caption_candidates": [[.3, .9, .7, .95]], **kw}
+            "cuts_s": [4.9], "caption_candidates": [[.3, .9, .7, .95]],
+            "onset_frame": {"time_s": 5.05, "caption_candidates": [[.3, .6, .7, .7]],
+                            "held_candidates": [[.3, .6, .7, .7]]}, **kw}
 
 
 def test_targeted_onset_windows_are_admitted_and_validated():
-    doc = {**observations(), "targeted_samples": [window()]}
+    doc = {**observations(cuts=[4.9]), "targeted_samples": [window()]}
     assert p.admit_observations(doc, SOURCE) is doc
+    # Known scene boundaries are exactly the cuts the windows observed.
+    for cuts in ([], [4.9, 7.0], [7.0]):
+        with pytest.raises(ValueError, match="scene boundaries"):
+            p.admit_observations({**doc, "known_scene_boundaries_s": cuts}, SOURCE)
     for bad in ({"time_s": 99.}, {"cuts_s": [5.5]}, {"cuts_s": [5.0, 4.9]}, {"window_s": [5.05, 4.65]},
-                {"frame_interval_s": 0}, {"onset_s": None}, {"time_s": 4.6}):
+                {"frame_interval_s": 0}, {"onset_s": None}, {"time_s": 4.6},
+                {"onset_frame": None}, {"onset_frame": {"time_s": 5.5, "caption_candidates": [], "held_candidates": []}},
+                {"onset_frame": {"time_s": 5.0, "caption_candidates": [], "held_candidates": [[.3, .6, .7, .7]]}},
+                {"onset_frame": {"time_s": 5.0, "caption_candidates": [[.3, .6, .7, 1.2]], "held_candidates": []}}):
         with pytest.raises(ValueError):
-            p.admit_observations({**doc, "targeted_samples": [window(**bad)]}, SOURCE)
+            sample = window(**bad)
+            cuts = sorted(set(sample.get("cuts_s") or [])) if isinstance(sample.get("cuts_s"), list) else []
+            p.admit_observations({**doc, "targeted_samples": [sample],
+                                  "known_scene_boundaries_s": [t for t in cuts if 0 < t < 10]}, SOURCE)
 
 
 def test_detector_accepts_a_short_caption():
@@ -299,3 +330,107 @@ def test_acquisition_drops_a_window_that_admission_would_reject():
     assert not p._valid_window(window(window_s=[3.0, 3.9]), 30.)
     assert not p._valid_window(window(window_s=[-.02, 5.05]), 30.)
     assert not p._valid_window(window(time_s=31.), 30.)
+
+
+def _frame(draw, width=480, height=270):
+    px = bytearray([60]) * (width * height)
+    def put(x, y, v):
+        px[y * width + x] = v
+    draw(put, width, height)
+    return bytes(px), width, height
+
+
+def _glyphs(put, width, height, y0=225, h=14, x0=180, count=12):
+    # Short vertical strokes with dark outlines: what burned-in text looks like.
+    for i in range(count):
+        x = x0 + i * 10
+        for y in range(y0, y0 + h):
+            put(x - 1, y, 20); put(x + 2, y, 20)
+            put(x, y, 235); put(x + 1, y, 235)
+        for dx in range(-1, 5):
+            put(x + dx, y0 + h // 2, 235)
+
+
+def test_text_like_strokes_remain_caption_candidates():
+    assert p.observe_frame(*_frame(_glyphs))["caption_candidates"]
+
+
+def test_drawn_shapes_and_long_edges_are_not_caption_candidates():
+    def shape(put, width, height):        # shaded drawn body: bright bands between dark hatching
+        for y in range(215, 245):
+            for x in range(150, 330):
+                put(x, y, 230 if y % 2 else 15)
+    def diagram(put, width, height):      # a double rule, as in a boxed diagram
+        for y in range(218, 228):
+            for x in range(120, 360):
+                put(x, y, 240 if y in (220, 223) else 10)
+    def edge(put, width, height):         # a long highlighted edge, e.g. a scroll's rim
+        for y in range(226, 236):
+            for x in range(60, 420):
+                put(x, y, 235 if y in (229, 232) else 10)
+    for draw in (shape, diagram, edge):
+        assert p.observe_frame(*_frame(draw))["caption_candidates"] == [], draw.__name__
+    # Text next to a long edge is still found.
+    def both(put, width, height):
+        edge(put, width, height)
+        _glyphs(put, width, height, y0=245)
+    assert p.observe_frame(*_frame(both))["caption_candidates"]
+
+
+def test_a_band_held_on_screen_as_the_cue_appears_reserves_it():
+    # An end card seen in the onset frame and in the window's earliest frame,
+    # though the cue's midpoint frame has already faded to black.
+    held = with_targeted(sampled([]), [(11.0, [])], held=[CREDIT])
+    assert max(hi for lo, hi in p._regions(CFG, held, 10, 12)[0] if hi - lo >= 52) < 907
+    # Seen at onset only (not held) and nowhere else: unconfirmed.
+    once = with_targeted(sampled([]), [(11.0, [])], onset=[CREDIT])
+    assert p._regions(CFG, once, 10, 12)[0][0] == (13, 907)
+    # An unheld onset band does not pair with a neighbouring sample.
+    pair = with_targeted(sampled([]), [(11.0, []), (16.0, [CREDIT])], onset=[CREDIT])
+    assert p._regions(CFG, pair, 10, 12)[0][0] == (13, 907)
+    # A held band far from the cue does not reserve for it.
+    assert p._regions(CFG, held, 600, 602)[0][0] == (13, 907)
+
+
+def _dim_glyphs(put, width, height, background):
+    for y in range(height):
+        for x in range(width):
+            put(x, y, background)
+    for i in range(12):
+        x = 180 + i * 10
+        for y in range(225, 239):
+            put(x - 1, y, 8); put(x + 2, y, 8)
+            put(x, y, 140); put(x + 1, y, 140)
+        for dx in range(-1, 5):
+            put(x + dx, 232, 140)
+
+
+def test_dim_text_is_found_only_on_a_dark_frame():
+    dark = p.observe_frame(*_frame(lambda put, w, h: _dim_glyphs(put, w, h, 10)))
+    assert dark["caption_candidates"]
+    # The same grey strokes over a mid-tone picture are texture, not a card.
+    mid = p.observe_frame(*_frame(lambda put, w, h: _dim_glyphs(put, w, h, 70)))
+    assert mid["caption_candidates"] == []
+
+
+def test_observed_shot_changes_become_the_known_scene_boundaries(tmp_path):
+    from nvidia_transcribe.media import _bounded_file_fingerprint
+    video = tmp_path / "cut.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=0x202020:s=160x90:r=25:d=2",
+                    "-f", "lavfi", "-i", "color=c=white:s=160x90:r=25:d=2",
+                    "-filter_complex", "[0][1]concat=n=2:v=1", "-pix_fmt", "yuv420p", str(video)],
+                   check=True, timeout=60)
+    source = {"fingerprint_sha256": _bounded_file_fingerprint(video), "duration_s": 4.0}
+    # One occurrence whose onset window (onset - 0.35 s) spans the cut at 2.0 s.
+    doc = p.observe_media(video, source, intervals=[(2.1, 3.5)])
+    assert doc["status"] == "sampled" and len(doc["targeted_samples"]) == 1
+    cuts = doc["targeted_samples"][0]["cuts_s"]
+    assert len(cuts) == 1 and abs(cuts[0] - 2.0) <= .05
+    assert doc["known_scene_boundaries_s"] == cuts
+    assert p.admit_observations(doc, source) is doc
+
+
+def test_earlier_observation_schema_is_named_not_reported_as_a_source_mismatch():
+    old = {**observations(), "schema": "nemovox-presentation-observations/v1"}
+    with pytest.raises(ValueError, match="earlier schema"):
+        p.admit_observations(old, SOURCE)

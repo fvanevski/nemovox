@@ -18,9 +18,26 @@ from pathlib import Path
 from nvidia_transcribe.media import _bounded_file_fingerprint, compute_file_sha256, visual_stream_index
 from nvidia_transcribe.caption_context import admit_frame_observations
 
-SCHEMA = "nemovox-presentation-observations/v1"
+SCHEMA = "nemovox-presentation-observations/v2"
 # Which sampled caption candidates reserve vertical space for a cue group.
-REGION_POLICY = "local-or-persistent-sampled-candidates/v2"
+REGION_POLICY = "confirmed-or-persistent-text-candidates/v3"
+# A band is text-like when at most this share of its bright pixels lies in
+# horizontal runs longer than LONG_RUN_FRACTION of the frame width: glyph
+# strokes are short, drawn shapes, highlights and long edges are not.
+LONG_RUN_FRACTION = 1 / 60
+MAX_LONG_RUN_SHARE = .5
+# Dim text on a dark frame (end cards, quotes): when the lower frame is
+# near-black overall (median <= NEAR_BLACK), a stroke at least DIM_STROKE
+# bright beside a near-black neighbour also counts.
+DIM_STROKE = 96
+NEAR_BLACK = 24
+# A band seen at a cue's onset is held when the window's earliest frame, at
+# least this much earlier, shows a matching band.
+HELD_S = .25
+# A sampled band displaces cues only when a caption read saw a caption at
+# that sample, or a matching band recurs in another sample this close.
+NEIGHBOUR_S = 12.
+CONFIRMED_S = 1.
 
 
 def _number(x):
@@ -37,6 +54,10 @@ def admit_observations(doc, source):
     """Fail closed on wrong source or malformed observations, not on absence."""
     if doc is None:
         return None
+    if isinstance(doc, dict) and isinstance(doc.get("schema"), str) and doc["schema"] != SCHEMA \
+            and doc["schema"].startswith("nemovox-presentation-observations/"):
+        raise ValueError("Presentation observations use an earlier schema; resume the job with its "
+                         "media to observe them again")
     if (not isinstance(doc, dict) or doc.get("schema") != SCHEMA
             or not source.get("fingerprint_sha256")
             or doc.get("media_fingerprint_sha256") != source["fingerprint_sha256"]
@@ -65,6 +86,14 @@ def admit_observations(doc, source):
     for sample in targeted:
         if not _valid_window(sample, doc["duration_s"]):
             raise ValueError("Invalid presentation onset window")
+        onset = sample.get("onset_frame")
+        if (not isinstance(onset, dict) or not _number(onset.get("time_s"))
+                or not sample["window_s"][0] <= onset["time_s"] <= sample["window_s"][1]
+                or not isinstance(onset.get("caption_candidates"), list)
+                or not all(_region(b) for b in onset["caption_candidates"])
+                or not isinstance(onset.get("held_candidates"), list)
+                or any(b not in onset["caption_candidates"] for b in onset["held_candidates"])):
+            raise ValueError("Invalid presentation onset frame")
     # Optional independently acquired interval-bound region evidence is shared
     # with subsequent semantic inspection. A sampled empty candidate list is
     # NOT such evidence, and no literal target-language text is admitted here.
@@ -86,15 +115,22 @@ def admit_observations(doc, source):
                 or not isinstance(item.get("method"),str) or not item["method"].strip()):
             raise ValueError("Invalid caption observation")
     admit_frame_observations(doc)
+    # Known scene boundaries are exactly the shot changes the onset windows
+    # observed: one set, each with its window as provenance.
     cuts = doc.get("known_scene_boundaries_s", [])
-    if (not isinstance(cuts, list) or any(not _number(t) or not 0 < t < doc["duration_s"] for t in cuts)
-            or cuts != sorted(set(cuts))):
+    observed = sorted({t for s in targeted for t in s["cuts_s"] if 0 < t < doc["duration_s"]})
+    if (not isinstance(cuts, list) or any(not _number(t) for t in cuts) or cuts != observed):
         raise ValueError("Invalid known scene boundaries")
     return doc
 
 
+def _stroke(value, darkest_neighbour, dark_frame):
+    return ((value >= 190 and darkest_neighbour <= 85)
+            or (dark_frame and value >= DIM_STROKE and darkest_neighbour <= NEAR_BLACK))
+
+
 def observe_frame(raw: bytes, width: int, height: int) -> dict:
-    """Near-black border consensus candidate and lower-frame bright stroke evidence.
+    """Near-black border consensus candidate and lower-frame text-like stroke evidence.
 
     This intentionally does NOT label bright graphics as confirmed subtitles.
     Black frames are indeterminate. Captions can interrupt the dark border;
@@ -120,11 +156,13 @@ def observe_frame(raw: bytes, width: int, height: int) -> dict:
         picture = [0., top/height, 1., bottom/height]
     # Bright, high-contrast adjacent horizontal strokes, away from outer
     # edges. Candidate only; false positives reserve space, not change text.
+    lower = sorted(raw[int(height * .68) * width:])
+    dark_frame = lower[len(lower) // 2] <= NEAR_BLACK
     eligible = []
     for y in range(int(height * .68), height - 1):
         row = rows[y]
         xs = [x for x in range(width//10, width-width//10)
-              if row[x] >= 190 and min(row[x-1], row[x+1], rows[y-1][x], rows[y+1][x]) <= 85]
+              if _stroke(row[x], min(row[x-1], row[x+1], rows[y-1][x], rows[y+1][x]), dark_frame)]
         # Short (one to three character) captions are accepted: their stroke
         # span is a few percent of the frame width.
         if len(xs) >= max(4, width//160) and max(xs)-min(xs) >= width*.035:
@@ -136,9 +174,25 @@ def observe_frame(raw: bytes, width: int, height: int) -> dict:
             b[0], b[2], b[3] = min(x0,b[0]), max(x1,b[2]), y
         else:
             bands.append([x0,y,x1,y])
+    long_run = max(2, round(width * LONG_RUN_FRACTION))
+    def text_like(x0, y0, x1, y1):
+        # Lit pixels at the band's own contrast level: bright text, or dim
+        # text on a near-black background.
+        lit = 190 if not dark_frame or max(max(rows[y][x0:x1 + 1]) for y in range(y0, y1 + 1)) >= 190 else DIM_STROKE
+        bright = long = 0
+        for y in range(y0, y1 + 1):
+            run = 0
+            for v in (*rows[y][x0:x1 + 1], 0):
+                if v >= lit:
+                    run += 1
+                    continue
+                bright += run
+                long += run if run > long_run else 0
+                run = 0
+        return bright > 0 and long <= MAX_LONG_RUN_SHARE * bright
     candidates = [[max(0,(x0-3)/width), max(0,(y0-3)/height),
                    min(1,(x1+4)/width), min(1,(y1+4)/height)]
-                  for x0,y0,x1,y1 in bands if 2 <= y1-y0 <= height*.12]
+                  for x0,y0,x1,y1 in bands if 2 <= y1-y0 <= height*.12 and text_like(x0,y0,x1,y1)]
     return {"active_picture": picture, "caption_candidates": candidates}
 
 
@@ -226,7 +280,7 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, inte
            "duration_s": duration, "frame_size": None, "active_picture": None,
            "samples": [], "caption_observations": [], "known_scene_boundaries_s": [],
            "sample_time_basis": "requested_seek_not_exact_pts",
-           "method": "bounded-grayscale-edge-and-bright-strokes/v1",
+           "method": "bounded-grayscale-edge-and-text-like-strokes/v2",
            "status": "unknown", "caption_status": "unknown"}
     try:
         stream = visual_stream_index(path)
@@ -302,8 +356,17 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, inte
                 # drop it rather than fail the whole document.
                 if not _valid_window(found, duration):
                     return None
+                # What is on screen as the cue appears: the last frame at or
+                # before the onset, and whether the earliest frame shows it too.
+                last = len(near) - 1
+                at_onset = observe_frame(frames[last],sw,sh)["caption_candidates"]
+                earliest = (observe_frame(frames[0],sw,sh)["caption_candidates"]
+                            if at_onset and near[-1] - near[0] >= HELD_S else [])
+                onset = {"time_s":near[-1], "caption_candidates":at_onset,
+                         "held_candidates":[b for b in at_onset
+                                            if any(_vertical_match(b, e) for e in earliest)]}
                 return {**found, "grayscale_frame_sha256":hashlib.sha256(frames[caption]).hexdigest(),
-                        **observe_frame(frames[caption],sw,sh)}
+                        **observe_frame(frames[caption],sw,sh), "onset_frame":onset}
             except (OSError,subprocess.SubprocessError,ValueError,IndexError):
                 return None
         from concurrent.futures import ThreadPoolExecutor
@@ -312,6 +375,8 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, inte
         doc["samples"] = [r for r in results[:n] if r is not None]
         doc["targeted_samples"] = [r for r in results[n:] if r is not None]
         doc["requested_targeted_sample_count"] = len(targeted)
+        doc["known_scene_boundaries_s"] = sorted({t for s in doc["targeted_samples"] for t in s["cuts_s"]
+                                                  if 0 < t < duration})
         pictures = [s["active_picture"] for s in doc["samples"] if s["active_picture"] is not None]
         if pictures:
             # Ignore isolated dark scenes, not a competing framing regime.
@@ -453,15 +518,16 @@ def _vertical_match(a, b):
 def _sampled_reservations(doc, start, end):
     """Sampled caption candidates that bear on one occupancy interval.
 
-    Local evidence: when a targeted sample was taken within the interval
-    (+/- 1 s), the samples in that window describe what is on screen; otherwise
-    samples within one uniform sampling spacing do. A band also counts when it
-    recurs in at least three uniform samples spread over more than two
-    spacings, i.e. a persistent caption band rather than transient titles,
-    credits or lyrics (two distant matches, such as an opening title and an
-    end credit, are not persistence).
-    An isolated candidate sampled elsewhere no longer reserves space for the
-    whole recording. Sampled emptiness is still never absence.
+    A detector band is a candidate, not a caption. It reserves space only when
+    it is confirmed (a caption read within CONFIRMED_S of the sample saw a
+    caption), held (seen in a cue's onset frame and in its window's earliest
+    frame at least HELD_S before) or persistent (a vertically matching band in another sample
+    within NEIGHBOUR_S, or in at least three uniform samples spread over more
+    than two uniform spacings). Drawn graphics seen in one sample therefore never move
+    cues. Locality is unchanged: when a targeted sample was taken within the
+    interval (+/- 1 s), the samples in that window describe what is on screen;
+    otherwise samples within one uniform spacing do. Persistent bands across
+    the recording also reserve. Sampled emptiness is still never absence.
     """
     uniform = (doc or {}).get("samples", [])
     targeted = (doc or {}).get("targeted_samples", [])
@@ -469,14 +535,29 @@ def _sampled_reservations(doc, start, end):
         return []
     count = max(len(uniform), int((doc or {}).get("requested_sample_count") or 0), 1)
     spacing = doc["duration_s"] / count
+    present = [f["time_s"] for f in (doc or {}).get("caption_frame_observations", [])
+               if f["status"] == "present"]
+    tagged = [(s["time_s"], b) for s in [*uniform, *targeted] for b in s["caption_candidates"]]
+    # Onset frames admit only what their own window held on screen; they do
+    # not join neighbour matching, where extra frames raise chance matches.
+    held = [(s["onset_frame"]["time_s"], b) for s in targeted for b in s["onset_frame"]["held_candidates"]]
+    def admitted(t, band):
+        if any(abs(f - t) <= CONFIRMED_S for f in present):
+            return True
+        return any(u != t and abs(u - t) <= NEIGHBOUR_S and _vertical_match(band, other)
+                   for u, other in tagged)
+    across = [(s["time_s"], b) for s in uniform for b in s["caption_candidates"]]
+    def persistent(band):
+        # Recording-wide persistence is judged on uniform samples only: dense
+        # targeted samples through one long sequence are not a caption band.
+        times = sorted({u for u, other in across if _vertical_match(band, other)})
+        return len(times) >= 3 and times[-1] - times[0] > 2 * spacing
     direct = any(start - 1 <= s["time_s"] <= end + 1 for s in targeted)
     window = 1. if direct else spacing
-    kept = [b for s in [*uniform, *targeted] if start - window <= s["time_s"] <= end + window
-            for b in s["caption_candidates"]]
-    tagged = [(s["time_s"], b) for s in uniform for b in s["caption_candidates"]]
+    kept = [b for t, b in held if start - window <= t <= end + window]
     for t, band in tagged:
-        times = sorted({u for u, other in tagged if _vertical_match(band, other)})
-        if len(times) >= 3 and times[-1] - times[0] > 2 * spacing and band not in kept:
+        if band not in kept and ((start - window <= t <= end + window and admitted(t, band))
+                                 or ((t, band) in across and persistent(band))):
             kept.append(band)
     return kept
 

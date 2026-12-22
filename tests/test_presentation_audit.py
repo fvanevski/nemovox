@@ -38,9 +38,12 @@ def test_far_sampled_band_is_reported_as_nonlocal_reservation(tmp_path):
 def test_local_band_is_not_nonlocal(tmp_path):
     band = [0.3, 0.74, 0.7, 0.80]
     cues = [cue(0, 10, 12, "Hello there.", [800, 734, 1120, 786])]
-    samples = [{"time_s": 11.0, "caption_candidates": [band]}]
+    samples = [{"time_s": 11.0, "caption_candidates": [band]}, {"time_s": 16.0, "caption_candidates": [band]}]
     placement = audit(write(tmp_path, cues, samples))["summary"]["placement"]
     assert placement["cues_with_nonlocal_reservation"] == 0
+    # A band seen once is unconfirmed: it is not a local reason to sit above it.
+    single = audit(write(tmp_path, cues, samples[:1]))["summary"]["placement"]
+    assert single["cues_with_nonlocal_reservation"] == 1
 
 
 def test_pressure_and_overlap_counts_use_actual_display_intervals():

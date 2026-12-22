@@ -77,7 +77,7 @@ When managed review has admitted original media, it shares one bounded CPU prese
 inspection with rendering (or reuses the retained source-bound document). Caption-only
 acquisition uses the dedicated caption focus and fixed literal-retrieval question so matching
 requests can reuse exact observations; general text and scene focus remain available. Sampled
-bright-stroke regions are unconfirmed candidates, never proof of absence. With at least three
+text-like bright-stroke regions are unconfirmed candidates, never proof of absence. With at least three
 observed absent frames, no conflicting or present evidence and no sampled candidate regions,
 low-observed-yield guidance discourages routine caption-only requests without disabling them.
 Explicit visually
