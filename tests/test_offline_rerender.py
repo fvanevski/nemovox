@@ -149,7 +149,12 @@ def test_retained_scene_constraints_are_independent_of_layout_and_format(
     original = path.read_bytes()
     doc = {"schema":presentation.SCHEMA,"media_fingerprint_sha256":source["fingerprint_sha256"],
            "duration_s":10.0,"frame_size":[1920,1080],"active_picture":None,
-           "samples":[],"known_scene_boundaries_s":[2.2],"status":"sampled","caption_status":"unknown"}
+           "samples":[],"known_scene_boundaries_s":[2.2],"status":"sampled","caption_status":"unknown",
+           # The boundary is a shot change an onset window observed; the
+           # window does not cover the cue's onset, so it allows no lead-in.
+           "targeted_samples":[{"time_s":2.6,"onset_s":2.5,"window_s":[2.15,2.55],"frame_interval_s":.04,
+                                "cuts_s":[2.2],"caption_candidates":[],
+                                "onset_frame":{"time_s":2.55,"caption_candidates":[],"held_candidates":[]}}]}
     obs = tmp_path/"presentation.observations.json"
     obs.write_text(json.dumps(doc))
     def forbidden(*args, **kwargs):

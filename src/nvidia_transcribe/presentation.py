@@ -111,9 +111,11 @@ def admit_observations(doc, source):
                 or not isinstance(item.get("method"),str) or not item["method"].strip()):
             raise ValueError("Invalid caption observation")
     admit_frame_observations(doc)
+    # Known scene boundaries are exactly the shot changes the onset windows
+    # observed: one set, each with its window as provenance.
     cuts = doc.get("known_scene_boundaries_s", [])
-    if (not isinstance(cuts, list) or any(not _number(t) or not 0 < t < doc["duration_s"] for t in cuts)
-            or cuts != sorted(set(cuts))):
+    observed = sorted({t for s in targeted for t in s["cuts_s"] if 0 < t < doc["duration_s"]})
+    if (not isinstance(cuts, list) or any(not _number(t) for t in cuts) or cuts != observed):
         raise ValueError("Invalid known scene boundaries")
     return doc
 
@@ -369,6 +371,8 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, inte
         doc["samples"] = [r for r in results[:n] if r is not None]
         doc["targeted_samples"] = [r for r in results[n:] if r is not None]
         doc["requested_targeted_sample_count"] = len(targeted)
+        doc["known_scene_boundaries_s"] = sorted({t for s in doc["targeted_samples"] for t in s["cuts_s"]
+                                                  if 0 < t < duration})
         pictures = [s["active_picture"] for s in doc["samples"] if s["active_picture"] is not None]
         if pictures:
             # Ignore isolated dark scenes, not a competing framing regime.

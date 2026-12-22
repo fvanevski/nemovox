@@ -1,5 +1,6 @@
 """Adaptive placement invariants, independent of original episode content."""
 from pathlib import Path
+import subprocess
 import ctypes.util
 import json
 
@@ -289,15 +290,22 @@ def window(**kw):
 
 
 def test_targeted_onset_windows_are_admitted_and_validated():
-    doc = {**observations(), "targeted_samples": [window()]}
+    doc = {**observations(cuts=[4.9]), "targeted_samples": [window()]}
     assert p.admit_observations(doc, SOURCE) is doc
+    # Known scene boundaries are exactly the cuts the windows observed.
+    for cuts in ([], [4.9, 7.0], [7.0]):
+        with pytest.raises(ValueError, match="scene boundaries"):
+            p.admit_observations({**doc, "known_scene_boundaries_s": cuts}, SOURCE)
     for bad in ({"time_s": 99.}, {"cuts_s": [5.5]}, {"cuts_s": [5.0, 4.9]}, {"window_s": [5.05, 4.65]},
                 {"frame_interval_s": 0}, {"onset_s": None}, {"time_s": 4.6},
                 {"onset_frame": None}, {"onset_frame": {"time_s": 5.5, "caption_candidates": [], "held_candidates": []}},
                 {"onset_frame": {"time_s": 5.0, "caption_candidates": [], "held_candidates": [[.3, .6, .7, .7]]}},
                 {"onset_frame": {"time_s": 5.0, "caption_candidates": [[.3, .6, .7, 1.2]], "held_candidates": []}}):
         with pytest.raises(ValueError):
-            p.admit_observations({**doc, "targeted_samples": [window(**bad)]}, SOURCE)
+            sample = window(**bad)
+            cuts = sorted(set(sample.get("cuts_s") or [])) if isinstance(sample.get("cuts_s"), list) else []
+            p.admit_observations({**doc, "targeted_samples": [sample],
+                                  "known_scene_boundaries_s": [t for t in cuts if 0 < t < 10]}, SOURCE)
 
 
 def test_detector_accepts_a_short_caption():
@@ -403,3 +411,20 @@ def test_dim_text_is_found_only_on_a_dark_frame():
     # The same grey strokes over a mid-tone picture are texture, not a card.
     mid = p.observe_frame(*_frame(lambda put, w, h: _dim_glyphs(put, w, h, 70)))
     assert mid["caption_candidates"] == []
+
+
+def test_observed_shot_changes_become_the_known_scene_boundaries(tmp_path):
+    from nvidia_transcribe.media import _bounded_file_fingerprint
+    video = tmp_path / "cut.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=0x202020:s=160x90:r=25:d=2",
+                    "-f", "lavfi", "-i", "color=c=white:s=160x90:r=25:d=2",
+                    "-filter_complex", "[0][1]concat=n=2:v=1", "-pix_fmt", "yuv420p", str(video)],
+                   check=True, timeout=60)
+    source = {"fingerprint_sha256": _bounded_file_fingerprint(video), "duration_s": 4.0}
+    # One occurrence whose onset window (onset - 0.35 s) spans the cut at 2.0 s.
+    doc = p.observe_media(video, source, intervals=[(2.1, 3.5)])
+    assert doc["status"] == "sampled" and len(doc["targeted_samples"]) == 1
+    cuts = doc["targeted_samples"][0]["cuts_s"]
+    assert len(cuts) == 1 and abs(cuts[0] - 2.0) <= .05
+    assert doc["known_scene_boundaries_s"] == cuts
+    assert p.admit_observations(doc, source) is doc
