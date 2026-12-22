@@ -1,3 +1,4 @@
+import math
 import json
 from pathlib import Path
 
@@ -525,23 +526,36 @@ def test_pipeline_lists_only_unresolved_nominations():
     assert _unresolved_track_literals(contract) == {}
 
 
-def test_track_windows_have_their_own_budget_and_leave_the_shared_budget_intact():
+def test_every_track_nomination_is_windowed_without_reducing_the_shared_budget():
     from nvidia_transcribe import source_recovery as policy
-    n = policy.MAX_TRACK_WINDOWS + 4
-    rows = [ev(i, f"第{i}句话", i * 10, i * 10 + 3) for i in range(n + 10)]
-    contract = native(rows)
+    rows = [ev(i, f"第{i}句话", i * 10, i * 10 + 3) for i in range(60)]
+    contract = native(rows, duration=600.0)
     block = {"nominations": [{"event_id": r["id"], "class": "lexical_difference", "differing_characters": 2}
-                             for r in rows[:n]]}
+                             for r in rows[:50]]}
     gaps = [{"kind": "speech_activity_outside_native_events", "start_s": i * 10 + 4, "end_s": i * 10 + 8}
-            for i in range(n + 10)]
+            for i in range(60)]
     base = {"investigation_nominations": gaps}
     shared, _ = policy.windows(contract, base, [], [])
     both, deferred = policy.windows(contract, {**base, "source_track": block}, [], [])
     track = [w for w in both if any(r["kind"] == "track" for r in w["reasons"])]
-    assert len(track) == policy.MAX_TRACK_WINDOWS
+    assert len(track) == 50 and not [r for r in deferred if r["kind"] == "track"]
     assert [w for w in both if w not in track] == shared            # shared selection unchanged
     assert len(shared) == policy.MAX_WINDOWS
-    assert sum(r["kind"] == "track" for r in deferred) == 4
+
+
+def test_track_windows_stop_at_the_length_scaled_ceiling():
+    from nvidia_transcribe import source_recovery as policy
+    rows = [ev(i, f"第{i}句话", i * 2, i * 2 + 1) for i in range(60)]
+    contract = native(rows, duration=120.0)
+    block = {"nominations": [{"event_id": r["id"], "class": "lexical_difference", "differing_characters": 2}
+                             for r in rows]}
+    both, deferred = policy.windows(contract, {"source_track": block}, [], [])
+    duration = contract["native_dialogue"]["decoded_duration_s"]
+    ceiling = math.ceil(duration / 60 * policy.TRACK_WINDOWS_PER_MINUTE)
+    track = [w for w in both if any(r["kind"] == "track" for r in w["reasons"])]
+    assert len(track) <= ceiling
+    windowed = {i for w in track for r in w["reasons"] for i in r["native_ids"]}
+    assert windowed | {i for r in deferred for i in r["native_ids"]} == {r["id"] for r in rows}
 
 
 def test_each_difference_unit_is_decided_on_its_own():

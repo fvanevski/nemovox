@@ -20,10 +20,10 @@ MAX_WINDOWS = 12
 MAX_SECONDS = 180
 # Source-track lexical nominations have their own budget, selected first, so
 # they neither compete with nor reduce the shared coverage budget above.
-# Declared before qualification (#136 option 2); raised from 16 / 120 s after
-# the cap was reached in one validation episode (operator decision).
-MAX_TRACK_WINDOWS = 32
-MAX_TRACK_SECONDS = 240
+# The budget scales with the number of nominations (operator decision, #136):
+# every nomination is windowed, bounded only by a resource ceiling that
+# scales with recording length (each window is itself length-bounded).
+TRACK_WINDOWS_PER_MINUTE = 6
 MAX_WINDOW_S = 24
 
 
@@ -140,7 +140,7 @@ def windows(recording, report, overlaps, speech):
     for items in buckets.values():
         items.sort(key=lambda x: (-x[4], x[1], x[2], x[3]))
     selected = []
-    budgets = {"track": [0, 0, MAX_TRACK_WINDOWS, MAX_TRACK_SECONDS*RATE],
+    budgets = {"track": [0, 0, math.ceil(duration / 60 * TRACK_WINDOWS_PER_MINUTE), math.inf],
                "shared": [0, 0, MAX_WINDOWS, MAX_SECONDS*RATE]}
 
     def place(kind, s, e, ids, budget):
