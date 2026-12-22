@@ -168,18 +168,24 @@ def current_row_context(row):
 def literal_examples(row, glossary, context_rows=()):
     """Select explicit operator bilingual pairs for a literal target or a
     neighboring independently supported source row. Never synthesize the
-    target spelling from a source-only observation.
+    target spelling from a source-only observation. Name romanizations derived
+    from the recognizer's heard reading follow, tagged with their origin; an
+    operator pair for the same source wins.
     """
     import json
     text = row.get("source_text", "")
     related = [r["source_text"] for r in context_rows
                if (current_row_context(r) or {}).get("acoustic_support")]
     result = []
-    for source, target in glossary.translation_examples:
+    operator = {source for source, _ in glossary.translation_examples}
+    pairs = [(source, target, None) for source, target in glossary.translation_examples]
+    pairs += [(source, target, "recognized_reading") for source, target in
+              getattr(glossary, "reading_examples", ()) if source not in operator]
+    for source, target, origin in pairs:
         if not source or not target:
             continue
         if any(literal_match(passage,source) for passage in [text,*related]):
-            item = {"source":source,"target":target}
+            item = {"source":source,"target":target,**({"origin":origin} if origin else {})}
             item["id"] = text_digest(json.dumps(item,ensure_ascii=False,sort_keys=True))
             result.append(item)
     return result[:4]

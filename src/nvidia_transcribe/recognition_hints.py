@@ -27,6 +27,11 @@ observation. The first pass is retained, and a failed hinted pass falls back
 to it with an explicit receipt. A completed hinted pass is adopted whole: event
 count is not a quality signal (a hint can change how non-dialogue audio such as
 song lyrics is segmented), and any corrected name is a useful result.
+
+An adopted name whose characters admit more than one reading also gets a
+romanization built from the reading the first pass heard. It reaches
+translation and review as a tagged example, so a correct name is not
+romanized with the wrong reading.
 """
 from __future__ import annotations
 
@@ -406,6 +411,81 @@ def name_candidates(utterances, language: str) -> list[dict[str, Any]]:
              "examples": examples[s]} for i, s in enumerate(ranked)]
 
 
+# --- heard-reading romanization ------------------------------------------------
+
+_GROUPS = {2: (1, 1), 3: (1, 2), 4: (2, 2)}
+
+
+def _heard_forms(utterances, word: str, language: str) -> Counter:
+    """First-pass spellings with the same reading as an adopted word."""
+    forms: Counter = Counter()
+    n = len(word)
+    for row in utterances:
+        text = _normal(row.get("source_text") or "")
+        if language == "zh":
+            forms.update(text[i:i + n] for i in range(len(text) - n + 1)
+                         if same_sound(text[i:i + n], word, language))
+    return forms
+
+
+def _romanize_zh(word: str, utterances) -> str | None:
+    from pypinyin import lazy_pinyin
+    if all(len(_pinyin(ch)) == 1 for ch in word):
+        return None  # one reading per character: nothing for a translator to misread
+    syllables = lazy_pinyin(word)
+    forms = _heard_forms(utterances, word, "zh")
+    if forms:
+        heard = forms.most_common(1)[0][0]
+        heard_default = lazy_pinyin(heard)
+        for i, (ch, other) in enumerate(zip(word, heard)):
+            if ch == other:
+                continue
+            common = _pinyin(ch) & _pinyin(other)
+            if len(common) == 1:
+                syllables[i] = next(iter(common))
+            elif heard_default[i] in common:
+                syllables[i] = heard_default[i]
+    if not all(x.isascii() and x.isalpha() for x in syllables):
+        return None
+    sizes = _GROUPS.get(len(syllables), (len(syllables),))
+    words, i = [], 0
+    for size in sizes:
+        group = syllables[i:i + size]
+        i += size
+        joined = group[0] + "".join(("'" if x[0] in "aoe" else "") + x for x in group[1:])
+        words.append(joined.capitalize())
+    return " ".join(words)
+
+
+def _romanize_ja(word: str) -> str | None:
+    if not _HAN.search(word):
+        return None
+    parts = [item["hepburn"] for item in _kakasi().convert(word) if item["hepburn"]]
+    if not parts or not all(x.isascii() and x.isalpha() for x in parts):
+        return None
+    return " ".join(x.capitalize() for x in parts)
+
+
+def name_readings(first_utterances, hotwords, language: str) -> list[dict[str, str]]:
+    """Romanizations, from the reading the first pass heard, for adopted names.
+
+    Only a word the first pass already used in a name-like position (whole-line
+    address, or before an address suffix) gets one, so a coined term is never
+    pushed toward transliteration; and only where a character admits more than
+    one reading, so a translator could pick the wrong one.
+    """
+    names = name_candidates(first_utterances, language)
+    out = []
+    for hotword in hotwords:
+        word = hotword["text"]
+        if not any(c["text"] == word or same_sound(c["text"], word, language) for c in names):
+            continue
+        target = _romanize_zh(word, first_utterances) if language == "zh" else _romanize_ja(word)
+        if target:
+            out.append({"source": word, "target": target})
+    return out
+
+
 def proposal_request(candidates, utterances, language: str) -> dict[str, Any]:
     transcript, size = [], 0
     for row in utterances:
@@ -578,7 +658,8 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
         _write(receipt_path, receipt)
         return first, receipt, [output_dir / "asr"]
     receipt.update(status="hinted_adopted", hinted_sha256=digest(hinted),
-                   event_counts=[len(first["utterances"]), len(hinted["utterances"])])
+                   event_counts=[len(first["utterances"]), len(hinted["utterances"])],
+                   name_readings=name_readings(first["utterances"], receipt["hotwords"], language))
     if identity is not None and episode is not None:
         try:
             receipt["series_harvest"] = harvest(identity, episode, hinted["utterances"], receipt["hotwords"], root)

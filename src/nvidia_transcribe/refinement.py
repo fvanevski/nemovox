@@ -282,6 +282,9 @@ class GlossaryConfig:
     terms: tuple[str, ...] = ()
     notes: str | None = None
     translation_examples: tuple[tuple[str, str], ...] = ()
+    # Application-derived name romanizations from the spoken reading the
+    # recognizer heard (recognition hints). Not operator authority.
+    reading_examples: tuple[tuple[str, str], ...] = ()
 
     def all_terms(self) -> list[str]:
         seen: set[str] = set()
@@ -298,7 +301,8 @@ class GlossaryConfig:
 
         payload = json.dumps(
             {"characters": list(self.characters), "terms": list(self.terms), "notes": self.notes or "",
-             "translation_examples": list(self.translation_examples)},
+             "translation_examples": list(self.translation_examples),
+             **({"reading_examples": list(self.reading_examples)} if self.reading_examples else {})},
             ensure_ascii=False,
             sort_keys=True,
         )

@@ -560,6 +560,10 @@ def generate_subtitles(
             if selected_glossary is not None:
                 gl = load_glossary(selected_glossary)
                 operator_glossary = selected_glossary.name
+        readings = [(r["source"], r["target"]) for r in (recognition_receipt or {}).get("name_readings") or []
+                    if (recognition_receipt or {}).get("status") == "hinted_adopted"]
+        if readings:
+            gl = replace(gl, reading_examples=tuple(readings))
         if cfg.translation_review.profile != "off":
             series_snapshot = series_glossary.freeze(out_dir, series_identity, series_episode,
                                                      enabled=cfg.series_glossary == "auto")
@@ -939,6 +943,7 @@ def generate_subtitles(
             "tier": recognition_receipt.get("tier"),
             "hotwords": [h["text"] for h in recognition_receipt["hotwords"]],
             "receipt": str(out_dir / recognition_hints.PLAN_NAME),
+            "name_readings": recognition_receipt.get("name_readings") or [],
         }
     if cfg.re_render_only:
         metadata["offline_render_receipt"] = {

@@ -1324,6 +1324,15 @@ def _parse_compact_comparison(reply, tokens, ids):
     return decisions
 
 
+def _split_examples(examples):
+    """Operator pairs keep their key; recognized name readings travel separately."""
+    examples = list(examples)
+    recognized = [{k: ex[k] for k in ("id", "source", "target")} for ex in examples
+                  if ex.get("origin") == "recognized_reading"]
+    return {"operator_translation_examples": [ex for ex in examples if ex.get("origin") is None],
+            **({"recognized_name_romanizations": recognized} if recognized else {})}
+
+
 def review_translated_utterances(
     utterances: list[dict[str, Any]], *,
     source_language: str | None,
@@ -1838,7 +1847,7 @@ def review_translated_utterances(
                     "advisory_scene_observations":scenes,"caption_context":caption_context} if native_review else {}),
                 "glossary_characters": list(gl.characters), "glossary_terms": list(gl.terms),
                 "series_notes": gl.notes,
-                "operator_translation_examples":list({ex["id"]:ex for i in range(start,end)
+                **_split_examples({ex["id"]:ex for i in range(start,end)
                     for ex in literal_examples(out[i],gl,out[max(0,i-2):i]+out[i+1:i+3])}.values()),
                 "context_before": before,
                 "target_utterances": targets, "context_after": after,
@@ -2213,6 +2222,8 @@ def review_translated_utterances(
                                      if item.get("caption_evidence_ids")]} if native_review else {}),
                              "source_language": source_language, "context_before": before,
                             "operator_translation_examples":payload["operator_translation_examples"],
+                            **({"recognized_name_romanizations":payload["recognized_name_romanizations"]}
+                               if "recognized_name_romanizations" in payload else {}),
                             **({k: payload[k] for k in ("glossary_characters", "glossary_terms", "series_notes")}
                                 if native_review else {}),
                             "comparisons": comparisons, "context_after": after,

@@ -328,3 +328,65 @@ def test_caption_annotations_are_not_speech(monkeypatch):
     srt = "1\n00:00:01,000 --> 00:00:02,000\n（マリー）すみません\n\n2\n00:00:03,000 --> 00:00:04,500\n[笑] {\\i1}晴人{\\i0}\n"
     monkeypatch.setattr(rh.subprocess, "check_output", lambda *a, **k: srt.encode())
     assert [c["text"] for c in rh.read_track("x.mkv", {"stream_index": 2})] == ["すみません", "晴人"]
+
+
+# A name whose surname character has several readings (dan/shan/chan); the
+# first pass heard it as an unambiguous same-sound character (shan).
+NAME_ASR = ["善小雨", "我们走吧", "善小雨小心", "他已经走了", "今天天气很好", "善小雨师姐",
+            "明天见", "大家准备好", "善小雨", "我知道", "这是月章的力量", "月章太强了"]
+NAME_TRACK = [t.replace("善小雨", "单小雨").replace("月章", "乐章") for t in NAME_ASR]
+
+
+def test_name_reading_follows_the_heard_reading_not_the_default():
+    rows = [utt(i, t) for i, t in enumerate(NAME_ASR)]
+    found = rh.track_hotwords(rows, [cue(i, t) for i, t in enumerate(NAME_TRACK)], "zh")
+    assert [h["text"] for h in found["hotwords"]] == ["单小雨", "乐章"]
+    # Only the addressed name gets a romanization; the coined term is left to translation.
+    assert rh.name_readings(rows, found["hotwords"], "zh") == [{"source": "单小雨", "target": "Shan Xiaoyu"}]
+    # One reading per character: nothing to misread, no example.
+    assert rh.name_readings([utt(i, t) for i, t in enumerate(ASR)], [{"text": "林汐"}], "zh") == []
+    assert rh._romanize_ja("晴人") == "Haruto" and rh._romanize_ja("ハルト") is None
+
+
+def test_recognized_readings_are_tagged_examples_below_operator_pairs():
+    from nvidia_transcribe.refinement import GlossaryConfig
+    from nvidia_transcribe.semantic_context import literal_examples
+    from nvidia_transcribe.translation_review import _split_examples
+    row = {"source_text": "单小雨师姐"}
+    gl = GlossaryConfig(reading_examples=(("单小雨", "Shan Xiaoyu"),))
+    [ex] = literal_examples(row, gl)
+    assert (ex["target"], ex["origin"]) == ("Shan Xiaoyu", "recognized_reading")
+    split = _split_examples([ex])
+    assert split["operator_translation_examples"] == []
+    assert split["recognized_name_romanizations"] == [{"id": ex["id"], "source": "单小雨", "target": "Shan Xiaoyu"}]
+    operator = GlossaryConfig(translation_examples=(("单小雨", "Dan Xiaoyu"),), reading_examples=gl.reading_examples)
+    assert [(e["target"], e.get("origin")) for e in literal_examples(row, operator)] == [("Dan Xiaoyu", None)]
+    assert "recognized_name_romanizations" not in _split_examples(literal_examples(row, operator))
+    # Without readings, glossary identity (and every checkpoint keyed by it) is unchanged.
+    assert GlossaryConfig().digest() == GlossaryConfig(reading_examples=()).digest() != gl.digest()
+
+
+def test_pipeline_passes_heard_readings_to_translation(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    from test_moss_recording import build
+    media = tmp_path / "episode.wav"
+    media.write_bytes(b"media")
+    first = build("".join(f"[{i*3+1}][S01]{t}[{i*3+3}]" for i, t in enumerate(NAME_ASR)))
+    hinted = build("".join(f"[{i*3+1}][S01]{t}[{i*3+3}]" for i, t in enumerate(NAME_TRACK)))
+    monkeypatch.setattr(rh, "source_tracks", lambda media, language: [{"stream_index": 2, "codec": "subrip"}])
+    monkeypatch.setattr(rh, "read_track", lambda media, track: [cue(i, t, i*3+1) for i, t in enumerate(NAME_TRACK)])
+    monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
+    monkeypatch.setattr(pipeline, "process_moss_media",
+                        lambda path, **kw: {"contract": hinted if kw.get("hotwords") else first, "resume": "reused"})
+    seen = []
+    real = pipeline.translate_utterances
+    monkeypatch.setattr(pipeline, "translate_utterances", lambda rows, **kw: (seen.append(kw["glossary"]), real(rows, **kw))[1])
+    cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
+        translation_review=TranslationReviewConfig(profile="off"), episode_stem="clip", source_quality="off")
+    meta = pipeline.generate_subtitles(media, output_dir=tmp_path / "out", config=cfg,
+        lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
+    assert meta["recognition_hints"]["name_readings"] == [{"source": "单小雨", "target": "Shan Xiaoyu"}]
+    assert seen[-1].reading_examples == (("单小雨", "Shan Xiaoyu"),)
