@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from nvidia_transcribe.adaptive_admission import requested
-from nvidia_transcribe import series_glossary, recognition_hints, source_track, adaptive_semantics as adaptive
+from nvidia_transcribe import series_glossary, recognition_hints, sign_translation, source_track, adaptive_semantics as adaptive
 from nvidia_transcribe.contract import normalize_language_code
 from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe.model_resources import ModelResource
@@ -322,15 +322,19 @@ def _unresolved_track_literals(contract):
             if n["event_id"] not in settled and n["event_id"] in rows}
 
 
-def _track_alignment(receipt, out_dir):
-    """The recognition-bound source-track alignment record, when a track was aligned."""
-    summary = (receipt or {}).get("source_track_alignment") or {}
+def _track_record(receipt, out_dir, key, name):
+    """A recognition-bound record of the admitted source track, when one was written."""
+    summary = (receipt or {}).get(key) or {}
     if summary.get("status") != "recorded":
         return None
-    alignment = json.loads((Path(out_dir) / source_track.NAME).read_text(encoding="utf-8"))
-    if source_track.digest(alignment) != summary.get("sha256"):
-        raise ValueError("Source-track alignment changed after recognition")
-    return alignment
+    record = json.loads((Path(out_dir) / name).read_text(encoding="utf-8"))
+    if source_track.digest(record) != summary.get("sha256"):
+        raise ValueError(f"{name} changed after recognition")
+    return record
+
+
+def _track_alignment(receipt, out_dir):
+    return _track_record(receipt, out_dir, "source_track_alignment", source_track.NAME)
 
 
 def generate_subtitles(
@@ -438,6 +442,10 @@ def generate_subtitles(
             progress_callback(msg)
 
     recognition_receipt = None
+    translated_signs = None
+    if not cfg.re_render_only:
+        # A record of an earlier run never outlives the track that produced it.
+        (out_dir / sign_translation.NAME).unlink(missing_ok=True)
 
     def _event(stage: str, status: str, detail: str = "") -> None:
         if progress_callback is not None:
@@ -695,6 +703,10 @@ def generate_subtitles(
             native_source and cfg.translation.backend in DEDICATED_TRANSLATION_BACKENDS
             and cfg.translation_review.profile != "off"
             and cfg.translation_review.wire_protocol == "ninfer_messages"))
+        signs = None
+        if (primary_config.backend == "specialist"
+                and not is_english_source_to_english(src_lang, cfg.target_language)):
+            signs = _track_record(recognition_receipt, out_dir, "source_track_signs", source_track.SIGNS_NAME)
         from nvidia_transcribe.specialist_translation import translate_specialist
         mt_observer = (provenance.observe_checkpoint(out_dir / "translation.checkpoint.json",
             "translation", "mt_checkpoint", translate_utterances, translate_specialist,
@@ -711,7 +723,9 @@ def generate_subtitles(
                 **({"specialist_resources":lifecycle_resources} if cfg.translation.backend=="specialist" else {}),
                 checkpoint_path=out_dir / "translation.checkpoint.json",
                 resume=cfg.resume_translation,
+                **({"signs": sign_translation.mt_rows(signs)} if signs is not None else {}),
             )
+        sign_drafts = trans_summary.pop("sign_translations", {})
         # Report the actual specialist or source-preserving result.
         translation_errors = trans_summary.get("errors") or []
         translation_skipped = (
@@ -808,6 +822,18 @@ def generate_subtitles(
                            if series_snapshot is not None and series_snapshot["terms"] else {}),
                         **({"source_track_literals": track_literals} if track_literals else {}),
                     )
+                if signs is not None:
+                    # Same session, after every dialogue decision; reads the selected dialogue only.
+                    reviewable = review_summary.get("status") not in ("disabled", "completed_with_errors")
+                    translated_signs = sign_translation.finish(signs, sign_drafts,
+                        contract={"utterances": translated_utts, "translation_review": review_summary},
+                        glossary=gl, client=stage_client if reviewable else None,
+                        checkpoint=out_dir / sign_translation.CHECKPOINT_NAME,
+                        resume=cfg.resume_translation_review,
+                        series_terms=series_snapshot["terms"] if series_snapshot is not None else ())
+                    _atomic_write(out_dir / sign_translation.NAME,
+                                  json.dumps(translated_signs, ensure_ascii=False, indent=2))
+                    _log(f"On-screen signs: {translated_signs['counts']}")
             if cfg.translation_review.profile != "off":
                 selection_refs.append(provenance.input_reference(
                     out_dir / "translation-review.checkpoint.json", "review_checkpoint"))
@@ -1034,6 +1060,8 @@ def generate_subtitles(
             **{k: recognition_receipt[k] for k in ("source_track_alignment", "source_track_signs")
                if k in recognition_receipt},
         }
+    if translated_signs is not None:
+        metadata["signs"] = sign_translation.summary(translated_signs)
     if cfg.re_render_only:
         metadata["offline_render_receipt"] = {
             "schema": "nemovox-offline-render/v1",

@@ -47,8 +47,13 @@ def translate_utterances(
     specialist_resources: Any = None,
     checkpoint_path: str | Path | None = None,
     resume: bool = True,
+    signs: Any = (),
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Translate utterances into target English subtitles while preserving source IDs and timing."""
+    """Translate utterances into target English subtitles while preserving source IDs and timing.
+
+    ``signs`` are optional on-screen text rows that share the specialist batch;
+    their results are returned under ``sign_translations`` in the summary.
+    """
     cfg = config or TranslationConfig()
     if cfg.backend not in VALID_TRANSLATION_BACKENDS:
         raise ValueError(f"Unsupported translator backend {cfg.backend!r}")
@@ -74,4 +79,4 @@ def translate_utterances(
         from nvidia_transcribe.specialist_translation import translate_specialist
         return translate_specialist(out_utts, source_language=source_language, config=cfg,
             glossary=gl, resources=specialist_resources, lifecycle=lifecycle,
-            checkpoint_path=checkpoint_path, resume=resume)
+            checkpoint_path=checkpoint_path, resume=resume, signs=signs)

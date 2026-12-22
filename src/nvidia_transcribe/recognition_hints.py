@@ -910,7 +910,11 @@ def _align_admitted_track(contract, media_path, receipt, receipt_path, output_di
     ends = [r["source_end"] for r in contract.get("utterances") or [] if r.get("source_end") is not None]
     duration = (contract.get("native_dialogue") or {}).get("decoded_duration_s") or max(
         [*ends, *(c["end"] for c in cues)], default=0.0)
+    silent = {r["event_id"] for r in record["events"] if r["class"] == "no_track_text"}
     signs = source_track.signs(cues, language, duration_s=duration,
+                               unaligned_speech=[{"start": r["source_start"], "end": r["source_end"],
+                                                  "text": r["source_text"]} for r in contract["utterances"]
+                                                 if r.get("id") in silent],
                                alignment_sha256=receipt["source_track_alignment"]["sha256"])
     if signs["signs"]:
         _write(signs_path, signs)

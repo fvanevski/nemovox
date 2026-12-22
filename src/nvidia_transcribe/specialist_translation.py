@@ -124,7 +124,7 @@ def _code_signature():
         "specialist_rope.py","specialist_cache.py","specialist_profiles.py","_specialist_mt_worker.py","owned_model_unit.py","selected_gpu.py",
         "specialist_runtime.py","specialist_translation.py")}
 
-def translate_specialist(rows,*,source_language,config,glossary,resources,lifecycle,checkpoint_path,resume):
+def translate_specialist(rows,*,source_language,config,glossary,resources,lifecycle,checkpoint_path,resume,signs=()):
     from nvidia_transcribe.translation import is_english_source_to_english
     out=[dict(u) for u in rows]
     if is_english_source_to_english(source_language,config.target_language):
@@ -172,6 +172,12 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
             cid=record["candidate_id"]
             add(cid,make_request(cid,record["joint_input"],lang,record["context_examples"]),record,False)
             joints[cid]=(group,record)
+    # On-screen signs follow every dialogue request of the batch. Optional: a
+    # failed sign neither fails the job nor starts the fallback model.
+    sign_ids=[]
+    for row in signs:
+        uid=connected_units.uid(row);sign_ids.append(uid)
+        add(uid,make_request(uid,native_source(row),lang,literal_examples(row,glossary)),source_binding(row),False)
     entries={}
     for item in items.values():
         if item["key"] in cache:
@@ -184,7 +190,7 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
                         and batch_records[key]["row_sha256_by_id"].get(attempt["native"]["id"])==digest(attempt["native"]),
                         "specialist_cached_batch_row_binding")
             entries[item["id"]]=entry
-    cache_hits=len(entries);batches=[];started=time.monotonic()
+    cache_hits=len(entries.keys()-set(sign_ids));batches=[];started=time.monotonic()
 
     def save():
         # Save after each complete owned batch. Failed/length receipts remain
@@ -250,6 +256,10 @@ def translate_specialist(rows,*,source_language,config,glossary,resources,lifecy
         "batches":batches,"retained_batch_receipts":{key:batch_records[key] for key in sorted({
             a["runtime"]["batch_sha256"] for entry in entries.values() for a in entry["attempts"]})},
         "elapsed_s":time.monotonic()-started}
+    if sign_ids:
+        result["sign_translations"]={uid:None if results[uid] is None else {
+            "text":results[uid]["native"]["text"],"adapter":results[uid]["adapter"],
+            "mt_receipt_sha256":digest(entries[uid])} for uid in sign_ids}
     validate_translated_rows(out,result)
     return out,result
 

@@ -272,6 +272,8 @@ LONG_CHARS = 24
 # A track that annotates sounds and speakers beside its dialogue brackets sounds
 # on their own cues too; its short bracketed cues are not on-screen text.
 MIN_ANNOTATED_CUES = 3
+# Share of a bracketed cue's reading that unaligned speech in its span covers.
+SPOKEN_SHARE = 0.6
 
 
 def _sign_class(sign, following, after_profile: bool) -> str:
@@ -292,12 +294,25 @@ def _sign_class(sign, following, after_profile: bool) -> str:
     return "name_caption"
 
 
+def _spoken(cue, lines, speech, language: str) -> bool:
+    """Whether the recording speaks the card and no dialogue cue carries that speech."""
+    card = _tokens(_comparable("".join(lines), language), language)
+    heard = [t for s in speech if _overlap(cue, s) > 0
+             for t in _tokens(_comparable(s["text"], language), language)]
+    return bool(heard) and _lcs(card, heard) >= SPOKEN_SHARE * len(card)
+
+
 def signs(cues: Iterable[dict[str, Any]], language: str, *, duration_s: float,
-          alignment_sha256: str) -> dict[str, Any]:
+          alignment_sha256: str, unaligned_speech: Iterable[dict[str, Any]] = ()) -> dict[str, Any]:
     """Record of the track's card cues, bound to the alignment of the same cues.
 
     Signs are editorial on-screen text, not native speech events.
+    ``unaligned_speech`` is the timed text of events without any track text: a
+    bracketed cue that matches it is the track's cue for that speech (an inner
+    voice or narration), already delivered as dialogue. A card that a character
+    reads aloud has its own dialogue cue and stays a sign.
     """
+    speech = list(unaligned_speech)
     cue_list = [{**c, "id": c.get("id", f"cue-{n:05d}")} for n, c in enumerate(cues)]
     dialogue = [c for c in cue_list if not (c.get("card") or is_card(c["text"]))]
     annotated = sum(bool(c.get("annotated")) for c in dialogue) >= MIN_ANNOTATED_CUES
@@ -312,6 +327,9 @@ def signs(cues: Iterable[dict[str, Any]], language: str, *, duration_s: float,
             continue
         if annotated and len(lines) == 1 and len(lines[0]) <= ANNOTATION_CHARS:
             excluded.append({"cue_id": c["id"], "reason": "sound_or_speaker_annotation"})
+            continue
+        if speech and _spoken(c, lines, speech, language):
+            excluded.append({"cue_id": c["id"], "reason": "spoken_text"})
             continue
         gap = min((max(0.0, d["start"] - c["end"], c["start"] - d["end"]) for d in dialogue), default=None)
         found.append({"cue_id": c["id"], "start": float(c["start"]), "end": float(c["end"]),
