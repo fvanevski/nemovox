@@ -200,12 +200,11 @@ LYRIC_IN_BAR = (.3, .885, .7, .94)
 
 
 def test_isolated_far_candidate_no_longer_reserves_for_unrelated_cues():
-    doc = sampled([(1150.0, CREDIT)])  # sampling spacing 50 s
+    doc = sampled([(1150.0, CREDIT), (1158.0, CREDIT)])  # sampling spacing 50 s
     regions = p._regions(CFG, doc, 10, 12)[0]
     assert regions[0] == (13, 907)  # unconstrained conservative lower reserve
     near = p._regions(CFG, doc, 1110, 1112)[0]
     assert max(hi for lo, hi in near if hi - lo >= 52) < 907  # still reserved nearby
-
 
 def test_persistent_band_reserves_everywhere_but_a_short_burst_does_not():
     persistent = sampled([(100.0, CREDIT), (400.0, CREDIT), (900.0, CREDIT)])
@@ -215,12 +214,11 @@ def test_persistent_band_reserves_everywhere_but_a_short_burst_does_not():
 
 
 def test_lyric_in_letterbox_bar_only_blocks_the_bar_near_it():
-    doc = sampled([(160.0, LYRIC_IN_BAR)], picture=(0., .126, 1., .874))
+    doc = sampled([(160.0, LYRIC_IN_BAR), (166.0, LYRIC_IN_BAR)], picture=(0., .126, 1., .874))
     far = p._regions(CFG, doc, 600, 602)[0]
     assert far[0][0] >= 944  # bottom letterbox bar is available again
     near = p._regions(CFG, doc, 150, 152)[0]
     assert all(hi <= 944 or lo >= 1016 for lo, hi in near)  # the sampled lyric band stays reserved
-
 
 def test_occurrence_targets_pair_onset_and_midpoint_and_are_evenly_capped():
     # 0.2 s after a kept onset shares it; 0.5 s later is its own occurrence.
@@ -246,16 +244,33 @@ def with_targeted(doc, targeted):
 
 
 def test_targeted_sample_is_direct_evidence_for_its_interval():
-    # A uniform sample 20 s away saw a credit; the targeted sample during the
+    # Uniform samples 20 s away saw a credit; the targeted sample during the
     # cue saw nothing there: direct evidence governs, so the floor is free.
-    doc = with_targeted(sampled([(30.0, CREDIT)]), [(11.0, [])])
+    credit = sampled([(30.0, CREDIT), (36.0, CREDIT)])
+    doc = with_targeted(credit, [(11.0, [])])
     assert p._regions(CFG, doc, 10, 12)[0][0] == (13, 907)
-    # A targeted sample that sees a credit during the cue reserves it.
-    seen = with_targeted(sampled([]), [(11.0, [CREDIT])])
+    # Targeted samples that see a recurring credit during the cue reserve it.
+    seen = with_targeted(sampled([]), [(11.0, [CREDIT]), (17.0, [CREDIT])])
     assert max(hi for lo, hi in p._regions(CFG, seen, 10, 12)[0] if hi - lo >= 52) < 907
     # Without a targeted sample the uniform spacing rule still applies.
-    assert max(hi for lo, hi in p._regions(CFG, sampled([(30.0, CREDIT)]), 10, 12)[0] if hi - lo >= 52) < 907
+    assert max(hi for lo, hi in p._regions(CFG, credit, 10, 12)[0] if hi - lo >= 52) < 907
 
+
+def test_an_unconfirmed_band_seen_once_does_not_displace_cues():
+    # Drawn graphics: one sample, no recurrence, no caption read.
+    once = with_targeted(sampled([]), [(11.0, [CREDIT])])
+    assert p._regions(CFG, once, 10, 12)[0][0] == (13, 907)
+    # Recurrence too far away is not persistence.
+    distant = with_targeted(sampled([]), [(11.0, [CREDIT]), (11.0 + p.NEIGHBOUR_S + 1, [CREDIT])])
+    assert p._regions(CFG, distant, 10, 12)[0][0] == (13, 907)
+    # A different height elsewhere does not confirm it.
+    other = with_targeted(sampled([]), [(11.0, [CREDIT]), (15.0, [LOWER])])
+    assert p._regions(CFG, other, 10, 12)[0][0] == (13, 907)
+    # A caption read that saw a caption at the sample confirms it.
+    read = {**once, "caption_frame_observations": [{"time_s": 11.4, "status": "present"}]}
+    assert max(hi for lo, hi in p._regions(CFG, read, 10, 12)[0] if hi - lo >= 52) < 907
+    absent = {**once, "caption_frame_observations": [{"time_s": 11.4, "status": "absent"}]}
+    assert p._regions(CFG, absent, 10, 12)[0][0] == (13, 907)
 
 def test_persistence_is_judged_on_uniform_samples_only():
     # Dense targeted samples through a long lyric sequence are not a persistent band.
@@ -299,3 +314,48 @@ def test_acquisition_drops_a_window_that_admission_would_reject():
     assert not p._valid_window(window(window_s=[3.0, 3.9]), 30.)
     assert not p._valid_window(window(window_s=[-.02, 5.05]), 30.)
     assert not p._valid_window(window(time_s=31.), 30.)
+
+
+def _frame(draw, width=480, height=270):
+    px = bytearray([60]) * (width * height)
+    def put(x, y, v):
+        px[y * width + x] = v
+    draw(put, width, height)
+    return bytes(px), width, height
+
+
+def _glyphs(put, width, height, y0=225, h=14, x0=180, count=12):
+    # Short vertical strokes with dark outlines: what burned-in text looks like.
+    for i in range(count):
+        x = x0 + i * 10
+        for y in range(y0, y0 + h):
+            put(x - 1, y, 20); put(x + 2, y, 20)
+            put(x, y, 235); put(x + 1, y, 235)
+        for dx in range(-1, 5):
+            put(x + dx, y0 + h // 2, 235)
+
+
+def test_text_like_strokes_remain_caption_candidates():
+    assert p.observe_frame(*_frame(_glyphs))["caption_candidates"]
+
+
+def test_drawn_shapes_and_long_edges_are_not_caption_candidates():
+    def shape(put, width, height):        # shaded drawn body: bright bands between dark hatching
+        for y in range(215, 245):
+            for x in range(150, 330):
+                put(x, y, 230 if y % 2 else 15)
+    def diagram(put, width, height):      # a double rule, as in a boxed diagram
+        for y in range(218, 228):
+            for x in range(120, 360):
+                put(x, y, 240 if y in (220, 223) else 10)
+    def edge(put, width, height):         # a long highlighted edge, e.g. a scroll's rim
+        for y in range(226, 236):
+            for x in range(60, 420):
+                put(x, y, 235 if y in (229, 232) else 10)
+    for draw in (shape, diagram, edge):
+        assert p.observe_frame(*_frame(draw))["caption_candidates"] == [], draw.__name__
+    # Text next to a long edge is still found.
+    def both(put, width, height):
+        edge(put, width, height)
+        _glyphs(put, width, height, y0=245)
+    assert p.observe_frame(*_frame(both))["caption_candidates"]

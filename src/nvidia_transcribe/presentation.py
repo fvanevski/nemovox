@@ -18,9 +18,18 @@ from pathlib import Path
 from nvidia_transcribe.media import _bounded_file_fingerprint, compute_file_sha256, visual_stream_index
 from nvidia_transcribe.caption_context import admit_frame_observations
 
-SCHEMA = "nemovox-presentation-observations/v1"
+SCHEMA = "nemovox-presentation-observations/v2"
 # Which sampled caption candidates reserve vertical space for a cue group.
-REGION_POLICY = "local-or-persistent-sampled-candidates/v2"
+REGION_POLICY = "confirmed-or-persistent-text-candidates/v3"
+# A band is text-like when at most this share of its bright pixels lies in
+# horizontal runs longer than LONG_RUN_FRACTION of the frame width: glyph
+# strokes are short, drawn shapes, highlights and long edges are not.
+LONG_RUN_FRACTION = 1 / 60
+MAX_LONG_RUN_SHARE = .5
+# A sampled band displaces cues only when a caption read saw a caption at
+# that sample, or a matching band recurs in another sample this close.
+NEIGHBOUR_S = 12.
+CONFIRMED_S = 1.
 
 
 def _number(x):
@@ -94,7 +103,7 @@ def admit_observations(doc, source):
 
 
 def observe_frame(raw: bytes, width: int, height: int) -> dict:
-    """Near-black border consensus candidate and lower-frame bright stroke evidence.
+    """Near-black border consensus candidate and lower-frame text-like stroke evidence.
 
     This intentionally does NOT label bright graphics as confirmed subtitles.
     Black frames are indeterminate. Captions can interrupt the dark border;
@@ -136,9 +145,22 @@ def observe_frame(raw: bytes, width: int, height: int) -> dict:
             b[0], b[2], b[3] = min(x0,b[0]), max(x1,b[2]), y
         else:
             bands.append([x0,y,x1,y])
+    long_run = max(2, round(width * LONG_RUN_FRACTION))
+    def text_like(x0, y0, x1, y1):
+        bright = long = 0
+        for y in range(y0, y1 + 1):
+            run = 0
+            for v in (*rows[y][x0:x1 + 1], 0):
+                if v >= 190:
+                    run += 1
+                    continue
+                bright += run
+                long += run if run > long_run else 0
+                run = 0
+        return bright > 0 and long <= MAX_LONG_RUN_SHARE * bright
     candidates = [[max(0,(x0-3)/width), max(0,(y0-3)/height),
                    min(1,(x1+4)/width), min(1,(y1+4)/height)]
-                  for x0,y0,x1,y1 in bands if 2 <= y1-y0 <= height*.12]
+                  for x0,y0,x1,y1 in bands if 2 <= y1-y0 <= height*.12 and text_like(x0,y0,x1,y1)]
     return {"active_picture": picture, "caption_candidates": candidates}
 
 
@@ -226,7 +248,7 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, inte
            "duration_s": duration, "frame_size": None, "active_picture": None,
            "samples": [], "caption_observations": [], "known_scene_boundaries_s": [],
            "sample_time_basis": "requested_seek_not_exact_pts",
-           "method": "bounded-grayscale-edge-and-bright-strokes/v1",
+           "method": "bounded-grayscale-edge-and-text-like-strokes/v2",
            "status": "unknown", "caption_status": "unknown"}
     try:
         stream = visual_stream_index(path)
@@ -453,15 +475,15 @@ def _vertical_match(a, b):
 def _sampled_reservations(doc, start, end):
     """Sampled caption candidates that bear on one occupancy interval.
 
-    Local evidence: when a targeted sample was taken within the interval
-    (+/- 1 s), the samples in that window describe what is on screen; otherwise
-    samples within one uniform sampling spacing do. A band also counts when it
-    recurs in at least three uniform samples spread over more than two
-    spacings, i.e. a persistent caption band rather than transient titles,
-    credits or lyrics (two distant matches, such as an opening title and an
-    end credit, are not persistence).
-    An isolated candidate sampled elsewhere no longer reserves space for the
-    whole recording. Sampled emptiness is still never absence.
+    A detector band is a candidate, not a caption. It reserves space only when
+    it is confirmed (a caption read within CONFIRMED_S of the sample saw a
+    caption) or persistent (a vertically matching band in another sample
+    within NEIGHBOUR_S, or in at least three uniform samples spread over more
+    than two uniform spacings). Drawn graphics seen in one sample therefore never move
+    cues. Locality is unchanged: when a targeted sample was taken within the
+    interval (+/- 1 s), the samples in that window describe what is on screen;
+    otherwise samples within one uniform spacing do. Persistent bands across
+    the recording also reserve. Sampled emptiness is still never absence.
     """
     uniform = (doc or {}).get("samples", [])
     targeted = (doc or {}).get("targeted_samples", [])
@@ -469,14 +491,26 @@ def _sampled_reservations(doc, start, end):
         return []
     count = max(len(uniform), int((doc or {}).get("requested_sample_count") or 0), 1)
     spacing = doc["duration_s"] / count
+    present = [f["time_s"] for f in (doc or {}).get("caption_frame_observations", [])
+               if f["status"] == "present"]
+    tagged = [(s["time_s"], b) for s in [*uniform, *targeted] for b in s["caption_candidates"]]
+    def admitted(t, band):
+        if any(abs(f - t) <= CONFIRMED_S for f in present):
+            return True
+        return any(u != t and abs(u - t) <= NEIGHBOUR_S and _vertical_match(band, other)
+                   for u, other in tagged)
+    across = [(s["time_s"], b) for s in uniform for b in s["caption_candidates"]]
+    def persistent(band):
+        # Recording-wide persistence is judged on uniform samples only: dense
+        # targeted samples through one long sequence are not a caption band.
+        times = sorted({u for u, other in across if _vertical_match(band, other)})
+        return len(times) >= 3 and times[-1] - times[0] > 2 * spacing
     direct = any(start - 1 <= s["time_s"] <= end + 1 for s in targeted)
     window = 1. if direct else spacing
-    kept = [b for s in [*uniform, *targeted] if start - window <= s["time_s"] <= end + window
-            for b in s["caption_candidates"]]
-    tagged = [(s["time_s"], b) for s in uniform for b in s["caption_candidates"]]
+    kept = []
     for t, band in tagged:
-        times = sorted({u for u, other in tagged if _vertical_match(band, other)})
-        if len(times) >= 3 and times[-1] - times[0] > 2 * spacing and band not in kept:
+        if band not in kept and ((start - window <= t <= end + window and admitted(t, band))
+                                 or ((t, band) in across and persistent(band))):
             kept.append(band)
     return kept
 
