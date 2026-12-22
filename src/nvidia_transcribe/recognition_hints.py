@@ -47,7 +47,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Callable
 
-from nvidia_transcribe import series_glossary
+from nvidia_transcribe import series_glossary, source_track
 from nvidia_transcribe.recording_context import digest
 
 SCHEMA = "nemovox-recognition-hints/v1"
@@ -181,9 +181,13 @@ def read_track(media_path: str | Path, track: dict[str, Any]) -> list[dict[str, 
                 g = [int(x) for x in m.groups()]
                 start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
                 end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
-                text = _ANNOTATION.sub("", _TAG.sub("", " ".join(lines[i + 1:])).replace("\\N", " ")).strip()
+                marked = _TAG.sub("", " ".join(lines[i + 1:])).replace("\\N", " ").strip()
+                # A wholly bracketed cue is a card (notice, credit, quotation), not dialogue.
+                card = source_track.is_card(marked)
+                text = marked if card else _ANNOTATION.sub("", marked).strip()
                 if text and end > start:
-                    cues.append({"start": start, "end": end, "text": text})
+                    cues.append({"id": f"cue-{len(cues):05d}", "start": start, "end": end,
+                                 "text": text, "card": card})
                 break
     return cues
 
@@ -616,9 +620,10 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
         except (OSError, subprocess.SubprocessError) as exc:
             track_info = {**track, "status": "unreadable", "error": type(exc).__name__}
             continue
-        found = track_hotwords(rows, cues, language)
+        found = track_hotwords(rows, [c for c in cues if not c.get("card")], language)
         track_info = {**track, "status": "admitted" if found["admitted"] else "not_admitted",
-                      "cues": len(cues), "aligned_events": found["aligned_events"],
+                      "cues": len(cues), "card_cues": sum(bool(c.get("card")) for c in cues),
+                      "aligned_events": found["aligned_events"],
                       "agreement": found["agreement"]}
         if found["admitted"]:
             result["tiers"]["source_track"] = track_info
@@ -682,13 +687,14 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
         receipt["status"] = "no_hint" if not receipt["hotwords"] else "planned"
         _write(receipt_path, receipt)
     if not receipt["hotwords"]:
+        _align_admitted_track(first, media_path, receipt, receipt_path, output_dir, language)
         return first, receipt, [first_dir]
     words = list(dict.fromkeys(h["text"] for h in receipt["hotwords"]))
     try:
         hinted = run_pass(output_dir=output_dir / "asr-hinted", hotwords=tuple(words))["contract"]
     except (RuntimeError, ValueError) as exc:
         receipt.update(status="fallback_first_pass", reason=f"hinted pass failed: {type(exc).__name__}: {exc}")
-        _write(receipt_path, receipt)
+        _align_admitted_track(first, media_path, receipt, receipt_path, output_dir, language)
         return first, receipt, [first_dir]
     receipt.update(status="hinted_adopted", hinted_sha256=digest(hinted),
                    event_counts=[len(first["utterances"]), len(hinted["utterances"])],
@@ -698,8 +704,40 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
             receipt["series_harvest"] = harvest(identity, episode, hinted["utterances"], receipt["hotwords"], root)
         except (OSError, ValueError) as exc:
             receipt["series_harvest"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
-    _write(receipt_path, receipt)
+    _align_admitted_track(hinted, media_path, receipt, receipt_path, output_dir, language)
     return hinted, receipt, [first_dir, output_dir / "asr-hinted"]
+
+
+def _align_admitted_track(contract, media_path, receipt, receipt_path, output_dir, language) -> None:
+    """Event-level record of the admitted source track against the adopted recording.
+
+    Deterministic and recomputed on resume; records nothing when no track is
+    admitted. Failure to re-read the track is recorded, never fatal.
+    """
+    track = (receipt.get("tiers") or {}).get("source_track") or {}
+    path = Path(output_dir) / source_track.NAME
+    if track.get("status") != "admitted":
+        path.unlink(missing_ok=True)
+        receipt.pop("source_track_alignment", None)
+        _write(receipt_path, receipt)
+        return
+    try:
+        cues = read_track(media_path, track)
+    except (OSError, subprocess.SubprocessError) as exc:
+        path.unlink(missing_ok=True)
+        receipt["source_track_alignment"] = {"status": "unreadable", "error": type(exc).__name__}
+        _write(receipt_path, receipt)
+        return
+    if language == "zh":
+        cues = [{**c, "text": _simplified(c["text"])} for c in cues]
+    record = source_track.align(contract.get("utterances") or [], cues, language)
+    record.update(recording_sha256=digest(contract),
+                  track={k: track.get(k) for k in ("stream_index", "subtitle_position", "codec",
+                                                    "language_tag", "title")})
+    _write(path, record)
+    receipt["source_track_alignment"] = {"status": "recorded", "path": source_track.NAME,
+                                         "sha256": source_track.digest(record), "counts": record["counts"]}
+    _write(receipt_path, receipt)
 
 
 def _write(path: Path, value: dict[str, Any]) -> None:

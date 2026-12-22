@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from nvidia_transcribe.adaptive_admission import requested
-from nvidia_transcribe import series_glossary, recognition_hints, adaptive_semantics as adaptive
+from nvidia_transcribe import series_glossary, recognition_hints, source_track, adaptive_semantics as adaptive
 from nvidia_transcribe.contract import normalize_language_code
 from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe.model_resources import ModelResource
@@ -302,6 +302,8 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
     refs = [provenance.input_reference(d / "recording.contract.json", "recording") for d in recording_dirs]
     if receipt is not None:
         refs.append(provenance.input_reference(out_dir / recognition_hints.PLAN_NAME, "recognition_hints"))
+        if (receipt.get("source_track_alignment") or {}).get("status") == "recorded":
+            refs.append(provenance.input_reference(out_dir / source_track.NAME, "source_track_alignment"))
     return contract, receipt, refs, note
 
 
@@ -973,6 +975,8 @@ def generate_subtitles(
             "hotwords": [h["text"] for h in recognition_receipt["hotwords"]],
             "receipt": str(out_dir / recognition_hints.PLAN_NAME),
             "name_readings": recognition_receipt.get("name_readings") or [],
+            **({"source_track_alignment": recognition_receipt["source_track_alignment"]}
+               if "source_track_alignment" in recognition_receipt else {}),
         }
     if cfg.re_render_only:
         metadata["offline_render_receipt"] = {
