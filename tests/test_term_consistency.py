@@ -272,3 +272,29 @@ def test_a_member_of_an_atomic_joint_allocation_is_edited_against_its_reviewed_t
         forged[28]["translation_term_consistency"].update(damage)
         with pytest.raises(ValueError):
             connected_units.validate_selected_units(forged)
+
+
+def test_listed_alternatives_and_an_explanatory_aside_are_normalized():
+    rows = track([("打开灵窍", "Open the spirit gates.", {}), ("灵窍闭塞", "The spirit gates are sealed.", {}),
+                  ("一窍不通", "Not one of my vents is open.", {}), ("灵窍全开", "All the vents opened.", {})])
+    groups = [{"source_term": "窍 / 灵窍", "sense": "body gates", "revisions": [
+        {"id": "u102", "english": "Not one of my spirit gates is open."},
+        {"id": "u103", "english": "All the spirit gates opened."}],
+        "preferred": "spirit gates (already used in u100 and u101)"}]
+    edits, records = tc.admit(window(rows), groups)
+    assert [(e["id"], e["source_term"]) for e in edits] == [("u102", "窍"), ("u103", "灵窍")]
+    assert records[0]["preferred"] == "spirit gates" and records[0]["anchors"] == ["u100", "u101"]
+    summary = tc.summary({"stages": []}, edits, [{"status": "received", "groups": records}])
+    assert [h["source_term"] for h in summary["harmonized"]] == ["窍", "灵窍"]
+
+
+def test_a_romanization_matching_the_source_is_not_harmonized_away():
+    rows = track([("白岩来了", "Baiyan is here.", {}), ("白岩走了", "Baiyan left.", {}),
+                  ("白云回来了", "Baiyan is back.", {}), ("白云去追了", "Baiyun went after him.", {})])
+    groups = [{"source_term": "白云", "sense": "a name", "preferred": "Baiyan", "revisions": [
+        {"id": "u103", "english": "Baiyan went after him."}]}]
+    edits, records = tc.admit(window(rows), groups)
+    assert edits == [] and records[0]["rejected"] == [{"id": "u103", "reason": "romanization_contradicts_source"}]
+    fix = [{"source_term": "白云", "sense": "a name", "preferred": "Baiyun", "revisions": [
+        {"id": "u102", "english": "Baiyun is back."}]}]
+    assert [e["to"] for e in tc.admit(window(rows), fix)[0]] == ["Baiyun is back."]

@@ -91,6 +91,18 @@ def _pinyin(ch: str) -> frozenset[str]:
     return frozenset(pinyin(ch, style=Style.NORMAL, heteronym=True, errors=lambda x: [[x]])[0])
 
 
+def han_readings(word: str, limit: int = 64) -> frozenset[str] | None:
+    """Toneless pinyin spellings of a wholly Han word (heteronyms combined); None otherwise."""
+    if not word or not all(_HAN.match(ch) for ch in word):
+        return None
+    readings = [""]
+    for ch in word:
+        readings = [r + p for r in readings for p in sorted(_pinyin(ch))]
+        if len(readings) > limit:
+            return None
+    return frozenset(r for r in readings if r.isascii() and r.isalpha())
+
+
 @functools.lru_cache(maxsize=1)
 def _t2s():
     from opencc import OpenCC
