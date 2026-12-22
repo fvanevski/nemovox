@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context, review_literal_context, corrective_realization
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, term_consistency, preferred_selection, practical_context, review_literal_context, corrective_realization
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
@@ -44,6 +44,10 @@ def replay_comparisons(contract, checkpoint):
         if active_catalog else (None, None))
     if active_catalog and (catalog is None or (report.get("narrative_catalog") or {}).get("receipt_sha256") != catalog_receipt):
         raise ValueError("Missing or mismatched final narrative catalog")
+    # The term consistency layer was applied last before reconciliation; the
+    # comparator bindings below are checked against the track beneath it.
+    rows = term_consistency.peel(checkpoint, rows, report.get("term_consistency") or {})
+    by_id = {connected_units.uid(row): row for row in rows}
     if semantic.get("continuity_smoothing",False):
         continuity_smoothing.validate_retained(checkpoint,rows,report.get("continuity_smoothing") or {})
     elif any("translation_review_smoothing" in r for r in rows):

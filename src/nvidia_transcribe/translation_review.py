@@ -21,7 +21,7 @@ from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaw
 from nvidia_transcribe.refinement import GlossaryConfig
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
-from nvidia_transcribe import series_glossary, connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
+from nvidia_transcribe import series_glossary, connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context, term_consistency
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
@@ -2779,6 +2779,17 @@ def review_translated_utterances(
             changed_count-=rolled_back
             native_attempts.extend({"stage":"continuity_smoothing",**a} for a in smoothing_attempts)
             calls+=smoothing_calls
+    # Within-episode term consistency, before physical reconciliation so the
+    # final geometry is measured over the delivered text.
+    consistency_report=None
+    if native_review and cfg.target_language=="en":
+        if errors or deferred_comparison_ids or supplementary_proposal_errors or blocked_reason:
+            consistency_report={"policy":term_consistency.SCHEMA,"status":"blocked_incomplete_review"}
+        else:
+            consistency_report,_,consistency_attempts,consistency_calls=term_consistency.acquire(
+                client,progress,out,selected,signature)
+            native_attempts.extend({"stage":"term_consistency",**a} for a in consistency_attempts)
+            calls+=consistency_calls
     physical_reconciliation=None
     reconciliation_attempts=0
     if native_review and physical_context is not None:
@@ -2890,6 +2901,7 @@ def review_translated_utterances(
         **({"pressure_qualification":"ordinary-pressure/v1"} if qualify_pressure else {}),
         **({"practical_context_max_bytes":cfg.context_max_bytes} if semantic.comparison_context=="practical" else {}),
         **({"continuity_smoothing":smoothing_report} if smoothing_report is not None else {}),
+        **({"term_consistency":consistency_report} if consistency_report is not None else {}),
         "interpretation_receipts": interpretation_receipts,
         "interpretation_policy_rejections": interpretation_rejections,
         **({"effective_proposal": _proposal_controls(cfg).wire() | {"max_tokens": _proposal_controls(cfg).max_tokens},

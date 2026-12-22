@@ -224,6 +224,7 @@ class ReviewProgress:
         self.records = {}
         self.narrative_catalog = None
         self.continuity_smoothing = None
+        self.term_consistency = None
         self.physical_reconciliation = None
         if resume and self.path and self.path.is_file():
             document = json.loads(self.path.read_text(encoding="utf-8"))
@@ -241,6 +242,12 @@ class ReviewProgress:
                             or digest(wrapped_smoothing["record"])!=wrapped_smoothing["sha256"]):
                         raise ValueError("Native smoothing digest mismatch")
                     self.continuity_smoothing=wrapped_smoothing["record"]
+                wrapped_terms=document.get("term_consistency")
+                if wrapped_terms is not None:
+                    if (not isinstance(wrapped_terms,dict) or set(wrapped_terms)!={"record","sha256"}
+                            or digest(wrapped_terms["record"])!=wrapped_terms["sha256"]):
+                        raise ValueError("Native term consistency digest mismatch")
+                    self.term_consistency=wrapped_terms["record"]
                 wrapped_physical=document.get("physical_reconciliation")
                 if wrapped_physical is not None:
                     if (not isinstance(wrapped_physical,dict) or set(wrapped_physical)!={"record","sha256"}
@@ -284,6 +291,9 @@ class ReviewProgress:
         if self.continuity_smoothing is not None:
             document["continuity_smoothing"]={"record":self.continuity_smoothing,
                                              "sha256":digest(self.continuity_smoothing)}
+        if self.term_consistency is not None:
+            document["term_consistency"]={"record":self.term_consistency,
+                                          "sha256":digest(self.term_consistency)}
         if self.physical_reconciliation is not None:
             document["physical_reconciliation"]={"record":self.physical_reconciliation,
                                                   "sha256":digest(self.physical_reconciliation)}
