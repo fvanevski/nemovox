@@ -265,6 +265,46 @@ def validate_deferred_review(rows, review, translation, *, allow_viewing_overlay
         raise RuntimeError("Deferred comparative review lacks complete preserved primary MT")
 
 
+def _review_binding_admitted(cfg, lifecycle_resources) -> bool:
+    """The exact owned Qwen4 binding the review gate requires, checked before any hint request."""
+    review = (lifecycle_resources or {}).get("translation_review")
+    visual = (lifecycle_resources or {}).get("visual_inspection", review)
+    return (review is not None and review.adapter == "ninfer_qwen4" and visual is not None
+            and visual.fingerprint() == review.fingerprint()
+            and cfg.translation_review.resource_fingerprint in ("", None, review.fingerprint()))
+
+
+def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifecycle_resources,
+                          text_client, first=None, first_dir=None):
+    """Recognition with the tiered hints; returns contract, receipt, input refs and a note."""
+    def run_pass(*, output_dir, hotwords):
+        return provenance.recording_call(process_moss_media, media, output_dir=output_dir,
+            resource=asr_resource, lifecycle=lifecycle, source_language=cfg.source_language,
+            audio_stream_index=cfg.audio_stream_index, resume=cfg.resume, hotwords=hotwords)
+
+    hint_resource = (lifecycle_resources or {}).get("translation_review")
+    hint_client = None
+    if (lifecycle is not None and text_client is None and cfg.translation_review.profile != "off"
+            and _review_binding_admitted(cfg, lifecycle_resources)):
+        def hint_client():
+            # Same owned reasoning resource and lifecycle as review; acquired
+            # only when the source-track and series tiers yield nothing.
+            return managed_text_client(lifecycle, hint_resource,
+                timeout_s=cfg.translation_review.timeout_s,
+                wire_protocol=cfg.translation_review.wire_protocol)
+    contract, receipt, recording_dirs = recognition_hints.recognize(
+        media, output_dir=out_dir, policy=cfg.recognition_hints,
+        language=normalize_language_code(cfg.source_language), run_pass=run_pass, resume=cfg.resume,
+        text_client=hint_client, first=first, first_dir=first_dir)
+    note = ""
+    if receipt is not None and receipt["hotwords"]:
+        note = f"{len(receipt['hotwords'])} recognition hotwords ({receipt['tier']}): {receipt['status']}"
+    refs = [provenance.input_reference(d / "recording.contract.json", "recording") for d in recording_dirs]
+    if receipt is not None:
+        refs.append(provenance.input_reference(out_dir / recognition_hints.PLAN_NAME, "recognition_hints"))
+    return contract, receipt, refs, note
+
+
 def generate_subtitles(
     media_path: str | Path | None = None,
     *,
@@ -480,6 +520,19 @@ def generate_subtitles(
             contract = retained_contract
             source_refs = provenance.recording_input_references(out_dir, rc_path,
                 hashlib.sha256(retained_input_bytes).hexdigest())
+            if (native_source and media_path is not None and cfg.recognition_hints != "off"
+                    and recognition_hints.supported(normalize_language_code(cfg.source_language))):
+                # Studio recognizes in its own step; the hint tiers and the hinted
+                # pass are the same as for a media-only run.
+                _event("asr", "running", "Recognition hints for the retained recording")
+                contract, recognition_receipt, hint_refs, hint_note = _recognize_with_hints(
+                    Path(media_path), out_dir=out_dir, cfg=cfg, asr_resource=asr_resource,
+                    lifecycle=lifecycle, lifecycle_resources=lifecycle_resources, text_client=text_client,
+                    first=retained_contract, first_dir=rc_path.parent)
+                source_refs += hint_refs[1:]
+                if hint_note:
+                    _log(f"Recognition hints: {hint_note}")
+                _event("asr", "complete", hint_note)
             # Retained recordings preserve their actual dialogue IDs.
             default_stem = Path(str((contract.get("source") or {}).get("path") or rc_path)).stem
         else:
@@ -490,36 +543,12 @@ def generate_subtitles(
                 raise FileNotFoundError(f"Media file not found: {m_path}")
             _event("asr", "running", "Recognizing recording-level dialogue events")
 
-            def run_pass(*, output_dir, hotwords):
-                return provenance.recording_call(process_moss_media, m_path, output_dir=output_dir,
-                    resource=asr_resource, lifecycle=lifecycle, source_language=cfg.source_language,
-                    audio_stream_index=cfg.audio_stream_index, resume=cfg.resume, hotwords=hotwords)
-
-            hint_resource = (lifecycle_resources or {}).get("translation_review")
-            hint_client = None
-            if (lifecycle is not None and hint_resource is not None and text_client is None
-                    and cfg.translation_review.profile != "off"):
-                def hint_client():
-                    # Same owned reasoning resource and lifecycle as review; acquired
-                    # only when the source-track and series tiers yield nothing.
-                    return managed_text_client(lifecycle, hint_resource,
-                        timeout_s=cfg.translation_review.timeout_s,
-                        wire_protocol=cfg.translation_review.wire_protocol)
-            contract, recognition_receipt, recording_dirs = recognition_hints.recognize(
-                m_path, output_dir=out_dir, policy=cfg.recognition_hints,
-                language=normalize_language_code(cfg.source_language), run_pass=run_pass, resume=cfg.resume,
-                text_client=hint_client)
-            hint_note = ""
-            if recognition_receipt is not None and recognition_receipt["hotwords"]:
-                hint_note = (f"{len(recognition_receipt['hotwords'])} recognition hotwords "
-                             f"({recognition_receipt['tier']}): {recognition_receipt['status']}")
+            contract, recognition_receipt, source_refs, hint_note = _recognize_with_hints(
+                m_path, out_dir=out_dir, cfg=cfg, asr_resource=asr_resource, lifecycle=lifecycle,
+                lifecycle_resources=lifecycle_resources, text_client=text_client)
+            if hint_note:
                 _log(f"Recognition hints: {hint_note}")
             _event("asr", "complete", hint_note)
-            source_refs = [provenance.input_reference(d / "recording.contract.json", "recording")
-                           for d in recording_dirs]
-            if recognition_receipt is not None:
-                source_refs.append(provenance.input_reference(out_dir / recognition_hints.PLAN_NAME,
-                                                              "recognition_hints"))
             default_stem = m_path.stem
 
         if native_source and cfg.source_quality != "off":

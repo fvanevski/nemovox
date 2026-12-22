@@ -756,7 +756,9 @@ class ReviewEvidenceProvider:
             self._release_review()
             result = process_moss_media(wav, output_dir=root/"recognition",
                 resource=self.acoustic_resource, lifecycle=self.lifecycle,
-                source_language=self.contract["source_language"], audio_stream_index=0, resume=False)
+                source_language=self.contract["source_language"], audio_stream_index=0, resume=False,
+                # A crop of a hinted recording carries the same hint context.
+                hotwords=tuple((self.contract.get("native_dialogue") or {}).get("recognition_hotwords") or ()))
             crop = result["contract"]
             observations = [{"source": row["source_text"],
                              "crop_interval": [row["source_start"], row["source_end"]],
