@@ -30,7 +30,7 @@ from nvidia_transcribe.corrective_realization import non_diegetic
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.semantic_processing import StageInference, unique_object
 
-SCHEMA = "episode-term-consistency/v1"
+SCHEMA = connected_units.TERM_LAYER
 CONTROLS = StageInference("high", 4096, 16384)
 WINDOW = 600
 MAX_GROUPS = 16
@@ -110,14 +110,12 @@ def recurring_terms(lines):
 
 def plan(rows, selected):
     """Freeze the windows of the reviewed track; None when the pass is not admitted."""
-    # A corrected multi-line group is one atomic joint allocation whose review
-    # receipt binds every member's text: the pass never edits part of it.
-    atomic = {i for group in connected_units.groups(rows) if len(group) > 1
-              and any(rows[i].get("translation_review_status") == "corrected" for i in group) for i in group}
+    # Members of an atomic joint allocation are editable: the review receipt
+    # keeps binding the reviewed text, which each edit records as "from"
+    # (connected_units.reviewed_english).
     lines = [{"id": connected_units.uid(r), "source": r.get("source_text") or "",
               "speaker": r.get("speaker_id") or r.get("global_speaker_id"),
-              "english": r.get("translated_text") or "",
-              "editable": i not in atomic and editable(r, selected)} for i, r in enumerate(rows)]
+              "english": r.get("translated_text") or "", "editable": editable(r, selected)} for r in rows]
     if sum(line["editable"] for line in lines) < MIN_EDITABLE or not recurring_terms(lines):
         return None
     return {"schema": SCHEMA, "track_sha256": digest(lines),

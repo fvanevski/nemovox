@@ -231,7 +231,7 @@ def test_a_deferred_comparison_does_not_block_the_pass(tmp_path):
     assert out[27]["translated_text"] == "The City Lord is a traitor." and out[3]["translated_text"] == "Line 3."
 
 
-def test_members_of_an_atomic_joint_allocation_are_not_edited(tmp_path):
+def test_a_member_of_an_atomic_joint_allocation_is_edited_against_its_reviewed_text(tmp_path):
     from copy import deepcopy
     from test_recording_review import Model, row as review_row, run
     from nvidia_transcribe import connected_units
@@ -250,16 +250,25 @@ def test_members_of_an_atomic_joint_allocation_are_not_edited(tmp_path):
         def complete(self, *, messages, **kwargs):
             payload = json.loads(messages[-1]["content"])
             if "lines" in payload:
-                return reply([group([("event-00028", "that castle City Lord thing."),
+                return reply([group([("event-00028", "that City Lord thing."),
                                      ("event-00029", "The City Lord is a traitor.")])])
             return super().complete(messages=messages, **kwargs)
 
     joint = {"event-00027": "Grab", "event-00028": "that castle lord thing."}
     model = Consistency(lambda t, p: {"corrected_text": joint.get(t["utterance_id"]) or
                                       next(r["translated_text"] for r in rows if r["id"] == t["utterance_id"])})
-    out, report = run(rows, model, checkpoint_path=tmp_path / "review.json")
+    checkpoint = tmp_path / "review.json"
+    out, report = run(rows, model, checkpoint_path=checkpoint)
     assert out[27]["translation_unit"]["selection"] == "jointly_adjudicated"
-    assert report["term_consistency"]["term_edits"] == 1
-    assert out[28]["translated_text"] == "that castle lord thing."
-    assert out[29]["translated_text"] == "The City Lord is a traitor."
+    assert report["term_consistency"]["term_edits"] == 2
+    assert out[28]["translated_text"] == "that City Lord thing."
+    assert out[27]["translation_review_passage"]["proposal_allocation"][1]["english"] == "that castle lord thing."
     connected_units.validate_selected_units(out)
+    from nvidia_transcribe.review_projection import replay_comparisons
+    replay_comparisons({"utterances": out, "source_language": "zh", "translation_review": report},
+                       json.loads(checkpoint.read_text()))
+    for damage in ({"to": "that castle lord thing."}, {"policy": "other"}, {"from": "that lord thing."}):
+        forged = deepcopy(out)
+        forged[28]["translation_term_consistency"].update(damage)
+        with pytest.raises(ValueError):
+            connected_units.validate_selected_units(forged)
