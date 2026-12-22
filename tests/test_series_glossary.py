@@ -51,16 +51,16 @@ def delivered(i, source, english):
 
 
 def test_harvest_keeps_only_supported_delivered_named_terms():
-    rows = [delivered(1, "有穷之海在此", "The Finite Sea is here."),
-            delivered(2, "交出有穷之海", "Hand over the treasure."),
+    rows = [delivered(1, "青石之门在此", "The Stone Gate is here."),
+            delivered(2, "交出青石之门", "Hand over the treasure."),
             delivered(3, "他来了", "He came."),
             delivered(4, "城主", "City Lord")]
-    terms = [term("有穷之海", "Finite Sea", "e1"),
-             term("有穷之海", "Finite Sea", "e2"),          # not actually delivered there
+    terms = [term("青石之门", "Stone Gate", "e1"),
+             term("青石之门", "Stone Gate", "e2"),          # not actually delivered there
              term("他", "he", "e3", kind="referent"),
              term("城主", "City Lord", "e4", confidence="tentative")]
     assert sg.harvestable(contract(terms, rows)) == [
-        {"source": "有穷之海", "english": "Finite Sea", "occurrences": 1, "kind": "entity", "sense": "treasure",
+        {"source": "青石之门", "english": "Stone Gate", "occurrences": 1, "kind": "entity", "sense": "treasure",
          "source_lines": 2, "spread_s": 200.0, "recurring": True}]
     assert sg.harvestable(contract(terms, rows, status="failed")) == []
     assert sg.harvestable(contract(terms, rows, status="completed_with_errors")) == []
@@ -69,17 +69,17 @@ def test_harvest_keeps_only_supported_delivered_named_terms():
 
 
 def episode_contract(english, n=2):
-    rows = [delivered(i, "有穷之海", english) for i in range(n)]
-    return contract([term("有穷之海", english, f"e{i}") for i in range(n)], rows)
+    rows = [delivered(i, "青石之门", english) for i in range(n)]
+    return contract([term("青石之门", english, f"e{i}") for i in range(n)], rows)
 
 
 def test_accumulation_majority_excludes_own_episode_and_rerun_replaces(tmp_path):
     ep = lambda i: {"id": f"sha{i}", "name": f"ep{i}.mkv"}
-    sg.harvest(ID, ep(1), episode_contract("Finite Sea"), tmp_path)
+    sg.harvest(ID, ep(1), episode_contract("Stone Gate"), tmp_path)
     sg.harvest(ID, ep(2), episode_contract("Sea of Youqiong"), tmp_path)
-    sg.harvest(ID, ep(3), episode_contract("Finite Sea"), tmp_path)
+    sg.harvest(ID, ep(3), episode_contract("Stone Gate"), tmp_path)
     chosen = sg.select(ID, "sha9", tmp_path)
-    assert [(t["source"], t["english"]) for t in chosen] == [("有穷之海", "Finite Sea")]
+    assert [(t["source"], t["english"]) for t in chosen] == [("青石之门", "Stone Gate")]
     record = chosen[0]
     assert record["status"] == sg.STATUS and record["accepted_target_id"] is None
     assert record["series_support"] == {"episodes": 2, "occurrences": 4,
@@ -94,20 +94,20 @@ def test_accumulation_majority_excludes_own_episode_and_rerun_replaces(tmp_path)
 
 
 def test_single_occurrence_term_is_not_established_but_a_name_is(tmp_path):
-    single = episode_contract("Finite Sea", n=1)
+    single = episode_contract("Stone Gate", n=1)
     single["translation_review"]["discourse_terms"][0]["interpretation"]["kind"] = "term"
     sg.harvest(ID, {"id": "a", "name": "a"}, single, tmp_path)
     assert sg.select(ID, "b", tmp_path) == []
-    sg.harvest(ID, {"id": "a", "name": "a"}, episode_contract("Finite Sea", n=1), tmp_path)
-    assert [t["english"] for t in sg.select(ID, "b", tmp_path)] == ["Finite Sea"]
+    sg.harvest(ID, {"id": "a", "name": "a"}, episode_contract("Stone Gate", n=1), tmp_path)
+    assert [t["english"] for t in sg.select(ID, "b", tmp_path)] == ["Stone Gate"]
 
 
 def test_snapshot_is_frozen_for_resume_and_bound_to_identity(tmp_path):
     store, out = tmp_path / "store", tmp_path / "job"
-    sg.harvest(ID, {"id": "a", "name": "a"}, episode_contract("Finite Sea"), store)
+    sg.harvest(ID, {"id": "a", "name": "a"}, episode_contract("Stone Gate"), store)
     episode = {"id": "b", "name": "b.mkv"}
     first = sg.freeze(out, ID, episode, enabled=True, root=store)
-    assert [t["english"] for t in first["terms"]] == ["Finite Sea"]
+    assert [t["english"] for t in first["terms"]] == ["Stone Gate"]
     sg.harvest(ID, {"id": "c", "name": "c"}, episode_contract("Sea of Youqiong", n=5), store)
     assert sg.freeze(out, ID, episode, enabled=True, root=store) == first  # resume reuses
     with pytest.raises(ValueError):
@@ -118,23 +118,23 @@ def test_snapshot_is_frozen_for_resume_and_bound_to_identity(tmp_path):
 
 
 def test_series_record_projects_by_literal_without_occurrence():
-    rec = {"source": "有穷之海", "english": "Finite Sea", "reference_ids": [], "accepted_target_id": None,
+    rec = {"source": "青石之门", "english": "Stone Gate", "reference_ids": [], "accepted_target_id": None,
            "accepted_target_ids": [], "caption_evidence_ids": [], "status": sg.STATUS,
            "interpretation": {"kind": "entity", "sense": "s", "referent": "", "basis": "b",
                               "confidence": "supported", "source_alternative": "", "mentions": []}}
-    got = relevant_terms([rec], [{"utterance_id": "event-00001", "source_text": "交出有穷之海"}])
+    got = relevant_terms([rec], [{"utterance_id": "event-00001", "source_text": "交出青石之门"}])
     assert len(got) == 1 and got[0]["accepted_target_ids"] == [] and "supporting_contexts" not in got[0]
     assert relevant_terms([rec], [{"utterance_id": "event-00001", "source_text": "无关"}]) == []
 
 
 def proposal_model():
-    return Model(lambda t, p: {"corrected_text": "Hand over the Finite Sea."})
+    return Model(lambda t, p: {"corrected_text": "Hand over the Stone Gate."})
 
 
 def test_review_receives_advisory_series_terms_and_no_op_is_unchanged(tmp_path):
-    rows = [row(0, "交出有穷之海", "Hand over the Infinite Sea."), row(1, "好", "Fine.")]
+    rows = [row(0, "交出青石之门", "Hand over the Endless Gate."), row(1, "好", "Fine.")]
     store = tmp_path / "store"
-    sg.harvest(ID, {"id": "a", "name": "a"}, episode_contract("Finite Sea"), store)
+    sg.harvest(ID, {"id": "a", "name": "a"}, episode_contract("Stone Gate"), store)
     terms = sg.select(ID, "self", store)
 
     base_model = proposal_model()
@@ -146,7 +146,7 @@ def test_review_receives_advisory_series_terms_and_no_op_is_unchanged(tmp_path):
 
     proposals = [p for p in seeded_model.calls if "target_utterances" in p]
     seen = proposals[0]["advisory_discourse_terms"]
-    assert [(t["source"], t["english"], t["status"]) for t in seen] == [("有穷之海", "Finite Sea", sg.STATUS)]
+    assert [(t["source"], t["english"], t["status"]) for t in seen] == [("青石之门", "Stone Gate", sg.STATUS)]
     assert all(not p.get("advisory_discourse_terms") for p in base_model.calls if "target_utterances" in p)
     # The advisory input is part of request identity, and never reported as this episode's accepted term.
     assert rep1["series_glossary"] == {"sha256": sg.digest(terms), "terms": 1}
@@ -176,17 +176,17 @@ def test_pipeline_selects_freezes_records_and_accumulates(tmp_path, monkeypatch,
     monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(store))
     monkeypatch.setattr(sg, "operator_root", lambda: operator)
     ident = sg.identify("/lib/Show/Season 1/Show - S01E02 - B.wav", "zh")
-    sg.harvest(ident, {"id": "episode-one", "name": "one"}, episode_contract("Finite Sea"), store)
+    sg.harvest(ident, {"id": "episode-one", "name": "one"}, episode_contract("Stone Gate"), store)
 
     media = "/lib/Show/Season 1/Show - S01E02 - B.wav"
     recording = build_native_recording({"path": media, "content_sha256": "episode-two"}, "zh", {"model": "local"},
-        {"text": "[1][S01]交出有穷之海[2][3][S01]好了。[4]", "generated_tokens": 20, "max_new_tokens": 4096,
+        {"text": "[1][S01]交出青石之门[2][3][S01]好了。[4]", "generated_tokens": 20, "max_new_tokens": 4096,
          "prompt_len": 20, "max_input_tokens": 131072}, 10.0, "audio")
     raw = tmp_path / "recording.contract.json"
     raw.write_text(json.dumps(recording), encoding="utf-8")
     ids = [r["id"] for r in recording["utterances"]]
-    install_mt(monkeypatch, dict(zip(ids, ["Hand over the Infinite Sea.", "Fine."])))
-    client = Model(lambda t, p: {"corrected_text": "Hand over the Finite Sea." if "有穷" in t["source_text"]
+    install_mt(monkeypatch, dict(zip(ids, ["Hand over the Endless Gate.", "Fine."])))
+    client = Model(lambda t, p: {"corrected_text": "Hand over the Stone Gate." if "青石" in t["source_text"]
                                  else "Fine."})
     cfg = pipeline.SubtitlePipelineConfig(source_quality="off", review_evidence="off",
                                           translation_review=config(), series_glossary=policy)
@@ -199,7 +199,7 @@ def test_pipeline_selects_freezes_records_and_accumulates(tmp_path, monkeypatch,
     if policy == "auto":
         assert meta["operator_glossary"] == "show.yaml" and meta["advisory_terms"] == 1
         assert meta["harvest"]["episode"] == "episode-two" and "episode-two" in stored
-        assert [(t["english"], t["status"]) for t in advisory] == [("Finite Sea", sg.STATUS)]
+        assert [(t["english"], t["status"]) for t in advisory] == [("Stone Gate", sg.STATUS)]
         assert any(p.get("glossary_characters") == ["Lin (林)"] for p in client.calls if "target_utterances" in p)
         snapshot = json.loads((out / sg.SNAPSHOT_NAME).read_text())
         assert snapshot["sha256"] == meta["snapshot_sha256"]
@@ -209,11 +209,11 @@ def test_pipeline_selects_freezes_records_and_accumulates(tmp_path, monkeypatch,
 
 
 def test_trivial_variants_share_one_rendering(tmp_path):
-    for i, english in enumerate(["the Finite Sea", "Finite Sea", "Finite Sea…"]):
+    for i, english in enumerate(["the Stone Gate", "Stone Gate", "Stone Gate…"]):
         sg.harvest(ID, {"id": f"e{i}", "name": "x"}, episode_contract(english), tmp_path)
     sg.harvest(ID, {"id": "y", "name": "y"}, episode_contract("Sea of Youqiong"), tmp_path)
     got = sg.select(ID, "self", tmp_path)[0]
-    assert got["english"] == "Finite Sea" and got["series_support"]["episodes"] == 3
+    assert got["english"] == "Stone Gate" and got["series_support"]["episodes"] == 3
     assert got["series_support"]["alternatives"] == [{"english": "Sea of Youqiong", "episodes": 1}]
 
 
