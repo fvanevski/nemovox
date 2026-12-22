@@ -102,3 +102,35 @@ def test_selection_renders_without_delivery_relief(tmp_path):
     tag = lambda r: [c for x in r["srt_cue_lineage"] for c in x["conflicts"] if c.startswith("display_reading_hold:")]
     assert tag(held) and not tag(free)
     assert held["stats"]["reading_hold_cues"]["srt"] > 0 and free["stats"]["reading_hold_cues"]["srt"] == 0
+
+
+def test_a_trivial_overlap_trims_the_held_tail_instead_of_raising_the_next_cue():
+    # The reader finishes the held line at 2.0 s; the next line starts at 1.85.
+    out, _ = run([cue(0, 0., 1., 44), cue(1, 1.85, 4., 20)])
+    a, b = out["u0"], out["u1"]
+    assert b.lane == 0 and b.start == 1.85 and a.end == pytest.approx(1.85)
+    assert "lane_stability_trim:0.15s" in a.conflicts
+    assert "display_clamped_before_next_cue" not in a.conflicts  # only the hold was cut
+
+
+def test_a_longer_overlap_still_raises_the_next_cue():
+    out, _ = run([cue(0, 0., 1., 44), cue(1, 1.7, 4., 20)])
+    assert out["u1"].lane == 1 and out["u0"].end == pytest.approx(2.)
+    assert not any(c.startswith("lane_stability_trim:") for c in out["u0"].conflicts)
+
+
+def test_lane_stability_never_cuts_the_earlier_cues_speech():
+    # The earlier line is still spoken until 1.9 s: its display is not trimmed.
+    out, _ = run([cue(0, 0., 1.9, 44), cue(1, 1.85, 4., 20)])
+    assert out["u1"].lane == 1 and out["u0"].end >= 1.9
+
+
+def test_a_trivial_padded_overlap_does_not_stack_a_pressured_turn():
+    # Sequential stacking (ASS) would keep a pressured line's padding above
+    # the next turn; for a few hundredths of a second it is trimmed instead.
+    a = SubtitleCue("u0", 0., 1.1, "x" * 20, "S0", raw_start=0., raw_end=1., display_occurrence_ids=["u0"])
+    b = SubtitleCue("u1", 1.0, 3., "x" * 20, "S1", raw_start=1.0, raw_end=3., display_occurrence_ids=["u1"])
+    shown, _, _ = assign_subtitle_lanes([a, b])
+    out = {c.utterance_id: c for c in shown}
+    assert out["u1"].lane == 0 and out["u0"].end == pytest.approx(1.0)
+    assert "lane_stability_trim:0.10s" in out["u0"].conflicts

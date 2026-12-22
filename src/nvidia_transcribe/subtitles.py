@@ -13,6 +13,11 @@ from typing import Any, Iterable, Sequence
 
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.schedule_dwell import READING_HOLD
+
+# A display overlap at most this long is resolved by trimming the earlier
+# cue's discretionary tail rather than raising the next cue (#138 H3).
+TRIVIAL_OVERLAP_S = .25
+LANE_STABILITY_TRIM = "lane_stability_trim:"
 from nvidia_transcribe.adaptive_admission import decision, requested
 
 _SENTENCE_END_CHARS = frozenset(".?!。？！")
@@ -860,6 +865,25 @@ def assign_subtitle_lanes(
                     chosen = lane
                     break
 
+        # Lane stability: a raised lane chosen for a trivial display overlap
+        # moves the reader's eye for a few frames of discretionary tail. Trim
+        # that tail instead, where the earlier cue's speech has ended. A held
+        # cue may then read a little above the reader model's rate.
+        lower = active.get(0)
+        if chosen and lower is not None and trim_safe(lower):
+            # A held cue would stay only until the reader finishes it.
+            shown = (min(lower.end, max(cue.start, math.ceil(finish[lower.display_order] * 100 - 1e-6) / 100))
+                     if lower is hold and not comfort_kept else lower.end)
+            if (shown - cue.start <= TRIVIAL_OVERLAP_S + 1e-9
+                    and (lower.raw_end is None or lower.raw_end <= cue.start + 1e-9)
+                    and cue.start > lower.start):
+                lower.conflicts.append(f"{LANE_STABILITY_TRIM}{shown - cue.start:.2f}s")
+                clip(lower)
+                del active[0]
+                if lower is hold:
+                    hold = None
+                chosen = 0
+
         if hold is not None and not comfort_kept and any(p is hold for p in active.values()):
             keep_for_reading(hold)
 
@@ -1411,6 +1435,9 @@ def _render_subtitles(
             "ass_displayed_cues": len(displayed),
             "lead_in_cues": {f: lead_in[f] for f in ("ass", "srt") if f in fmts},
             "reading_hold_cues": {f: reading_holds[f] for f in ("ass", "srt") if f in fmts},
+            "lane_stability_trims": {f: sum(any(x.startswith(LANE_STABILITY_TRIM) for x in c.conflicts)
+                                            for c in cues_)
+                                     for f, cues_ in (("ass", displayed), ("srt", srt_displayed)) if f in fmts},
             "ass_lane_1_top_cues": sum(1 for c in displayed if c.lane == 1),
             "ass_overflow_cues": len(overflow),
             "unrenderable_cues": len(unrenderable) if "ass" in fmts else len(srt_unrenderable),
