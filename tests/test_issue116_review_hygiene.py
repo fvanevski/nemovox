@@ -82,9 +82,10 @@ def proposal(text, mode, original="Go now."):
 
 @pytest.mark.parametrize("mode", ["direct", "keyed", "supplemented"])
 @pytest.mark.parametrize("tag", BAD_TAGS)
-def test_changed_proposals_reject_narrow_tags(mode, tag):
-    with pytest.raises(tr.ProposalDecisionError, match="non_diegetic_proposal_tag"):
-        proposal("Go " + tag, mode)
+def test_changed_proposals_withdraw_narrow_tags(mode, tag):
+    withdrawn = proposal("Go " + tag, mode)["u"]
+    assert withdrawn["changed"] is False and withdrawn["corrected_text"] == "Go now."
+    assert withdrawn["withdrawn_proposal"] == {"text": "Go " + tag, "reason": "non_diegetic_tag"}
     assert proposal("Go " + tag, mode, original="Go " + tag)["u"]["changed"] is False
     assert proposal("Go [west] now.", mode)["u"]["changed"] is True
 
@@ -158,7 +159,7 @@ NOTES = ["[non-dialogue: fan-subbers' resource-group watermark]", "[number strin
 def test_changed_proposals_withdraw_whole_bracketed_notes(mode, note):
     withdrawn = proposal(note, mode, original="CH Resource Group")["u"]
     assert withdrawn["changed"] is False and withdrawn["corrected_text"] == "CH Resource Group"
-    assert withdrawn["withdrawn_annotation"] == note
+    assert withdrawn["withdrawn_proposal"] == {"text": note, "reason": "annotation_only"}
     # An unchanged primary note stays primary-owned; bracketed words inside speech stay legal.
     assert proposal(note, mode, original=note)["u"]["changed"] is False
     for speech in ("[Sighs] Fine, go.", "Go [west] now.", "The [old] gate opens [again]."):
@@ -190,3 +191,20 @@ def test_bracketed_note_is_withdrawn_without_losing_the_batch(tmp_path):
     again = Model(propose)
     resumed, summary = run(rows, again, cfg=config(), checkpoint_path=cp)
     assert resumed == out and summary["api_calls"] == 0 and not again.calls
+
+
+@pytest.mark.parametrize("mode", ["direct", "keyed", "supplemented"])
+def test_a_tagged_proposal_leaves_the_batch_admissible(mode):
+    targets = [{"utterance_id": u, "machine_translation": mt} for u, mt in (("a", "Go now."), ("b", "Stay."))]
+    tagged = {"corrected_text": "Go [inaudible].", "reason": "x"}
+    valid = {"corrected_text": "Stay here.", "reason": "y"}
+    if mode == "supplemented":
+        for item in (tagged, valid):
+            item.update(discourse_terms=[], caption_evidence_ids=[])
+    aliases = None if mode == "direct" else {"r01": "a", "r02": "b"}
+    reviews = ([{"utterance_id": "a", **tagged}, {"utterance_id": "b", **valid}] if aliases is None
+               else {"r01": tagged, "r02": valid})
+    out = tr._native_proposals(reply({"reviews": reviews}), targets, aliases, supplemented=mode == "supplemented")
+    assert out["a"]["changed"] is False and out["a"]["withdrawn_proposal"]["reason"] == "non_diegetic_tag"
+    assert out["b"]["changed"] is True and out["b"]["corrected_text"] == "Stay here."
+    assert "withdrawn_proposal" not in out["b"]

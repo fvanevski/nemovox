@@ -21,7 +21,7 @@ from nvidia_transcribe.ninfer_messages_client import QUALITY_RETRY_TOKENS, runaw
 from nvidia_transcribe.refinement import GlossaryConfig
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
 from nvidia_transcribe.review_uncertainty import current_uncertainty, uncertainty_veto
-from nvidia_transcribe import series_glossary, connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context
+from nvidia_transcribe import series_glossary, connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context, term_consistency
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, INTERPRETATION_SCHEMA, source_first_projection)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
@@ -41,7 +41,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
-_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v10"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v11"
 _MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v4"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
@@ -464,6 +464,8 @@ _TERMINAL_EVIDENCE = frozenset({
     "reference_exceeds_acoustic_budget",
     # A successful packed read with nothing attributable to this line.
     "caption_pack_unattributed",
+    # This run's caption reads established that the video shows no captions.
+    "caption_read_suppressed",
 })
 _RETRYABLE_EVIDENCE = frozenset({"acquisition_failed", "batch_budget_exhausted"})
 
@@ -526,10 +528,19 @@ _TRACK_GUIDANCE = (
 
 
 def _track_answerable(provider, uid, item):
-    """A caption nomination the aligned source track answers without a physical read."""
-    answer=getattr(provider,"track_literal",None)
-    return (callable(answer) and item["evidence_request"]["kind"]!="none"
-            and answer(uid,_evidence_request(item)) is not None)
+    """A caption nomination answered without a physical read or budget slot.
+
+    The aligned source track answers it, or caption-read admission suppresses
+    it because this run's caption reads found no captions in the video.
+    """
+    if item["evidence_request"]["kind"]=="none":
+        return False
+    request=_evidence_request(item)
+    for name in ("track_literal","caption_read_suppressed"):
+        answer=getattr(provider,name,None)
+        if callable(answer) and answer(uid,request) is not None:
+            return True
+    return False
 
 
 def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):
@@ -1174,13 +1185,17 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
         if (not isinstance(candidate,str) or not candidate.strip()
                 or not isinstance(item["reason"],str)):
             raise ProposalDecisionError(f"invalid_proposal_text:{index}")
-        if candidate.strip()!=originals[uid].strip() and corrective._NON_DIEGETIC_TAG.search(candidate):
-            raise ProposalDecisionError(f"non_diegetic_proposal_tag:{index}")
-        if candidate.strip()!=originals[uid].strip() and corrective._ANNOTATION_ONLY.match(candidate):
-            # A note about the audio is not a subtitle. Withdraw only this
-            # proposal: the row keeps primary MT, and the batch's other
-            # proposals stay admissible.
-            item={**item,"corrected_text":originals[uid],"withdrawn_annotation":candidate}
+        withdrawn=(None if candidate.strip()==originals[uid].strip()
+                   else "non_diegetic_tag" if corrective._NON_DIEGETIC_TAG.search(candidate)
+                   else "annotation_only" if corrective._ANNOTATION_ONLY.match(candidate) else None)
+        if withdrawn is not None:
+            # An uncertainty tag or a note about the audio is not subtitle
+            # speech. Withdraw only this proposal: the row keeps primary MT
+            # (a fallback, not a judgment that primary is adequate), and the
+            # batch's other proposals stay admissible. A contiguous passage
+            # is still compared as a whole against primary.
+            item={**item,"corrected_text":originals[uid],
+                  "withdrawn_proposal":{"text":candidate,"reason":withdrawn}}
             candidate=originals[uid]
         if "discourse_terms" in item and (not isinstance(item["discourse_terms"],list) or len(item["discourse_terms"]) > 4):
             raise ProposalDecisionError(f"invalid_discourse_terms:{index}")
@@ -2764,6 +2779,19 @@ def review_translated_utterances(
             changed_count-=rolled_back
             native_attempts.extend({"stage":"continuity_smoothing",**a} for a in smoothing_attempts)
             calls+=smoothing_calls
+    # Within-episode term consistency, before physical reconciliation so the
+    # final geometry is measured over the delivered text.
+    consistency_report=None
+    if native_review and cfg.target_language=="en":
+        # Deferred rows keep primary and are not editable; only a failed or
+        # blocked review stops the pass.
+        if errors or blocked_reason:
+            consistency_report={"policy":term_consistency.SCHEMA,"status":"blocked_incomplete_review"}
+        else:
+            consistency_report,_,consistency_attempts,consistency_calls=term_consistency.acquire(
+                client,progress,out,selected,signature)
+            native_attempts.extend({"stage":"term_consistency",**a} for a in consistency_attempts)
+            calls+=consistency_calls
     physical_reconciliation=None
     reconciliation_attempts=0
     if native_review and physical_context is not None:
@@ -2832,6 +2860,8 @@ def review_translated_utterances(
             "supplementary_evidence": evidence_receipts,
             **gap_report,
             "supplementary_evidence_unresolved_count": sum(x.get("status") != "observed" for x in evidence_receipts),
+            "comparative_unresolved_count": sum("decision_consistency" in (r.get("translation_comparative_review") or {})
+                                                for r in out),
             "supplementary_proposal_errors": supplementary_proposal_errors,
             "budget_limited_groups": budget_limited_groups} if native_review else {}),
         "joined_passage_rejections": passage_rejections,
@@ -2873,6 +2903,7 @@ def review_translated_utterances(
         **({"pressure_qualification":"ordinary-pressure/v1"} if qualify_pressure else {}),
         **({"practical_context_max_bytes":cfg.context_max_bytes} if semantic.comparison_context=="practical" else {}),
         **({"continuity_smoothing":smoothing_report} if smoothing_report is not None else {}),
+        **({"term_consistency":consistency_report} if consistency_report is not None else {}),
         "interpretation_receipts": interpretation_receipts,
         "interpretation_policy_rejections": interpretation_rejections,
         **({"effective_proposal": _proposal_controls(cfg).wire() | {"max_tokens": _proposal_controls(cfg).max_tokens},

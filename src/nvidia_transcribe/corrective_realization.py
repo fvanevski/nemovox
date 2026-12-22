@@ -215,7 +215,7 @@ def reduce_candidate_assessment(item, measurement, *, prefer_adequate_proposal=F
     authority and its protected gain through the existing #97 reducer.
     """
     from nvidia_transcribe.physical_authority import reduce_assessment
-    from nvidia_transcribe.review_execution import adequate_tie, less_deficient
+    from nvidia_transcribe.review_execution import adequate_tie, less_deficient, settle_consistency
     canonical=canonical_assessment(item)
     base=reduce_assessment(canonical,measurement,allow_empty=True)
     decision={**base,"findings":deepcopy(canonical["findings"])}
@@ -250,7 +250,7 @@ def reduce_candidate_assessment(item, measurement, *, prefer_adequate_proposal=F
         decision["physical_assessment"]={**base["physical_assessment"],
             "typed_regression":typed_regression,"consequential_veto":veto,
             "positive_adequacy":states=={"original":"supported","proposal":"supported"}}
-    return decision
+    return settle_consistency(decision)
 
 
 def validate_assessment_pair(payload, owner, rows):

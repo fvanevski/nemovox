@@ -71,6 +71,50 @@ def adequate_tie(findings, original, proposal):
         _STATUS_RANK.get(f.get("proposal"), 0) < _STATUS_RANK.get(f.get("original"), 0) for f in findings))
 
 
+CONSISTENCY_POLICY = "comparative-decision-consistency/v1"
+
+
+def consistency_conflicts(decision):
+    """Contradictions inside one structured comparison (#137 G5).
+
+    Only structured fields are compared; the free-text reason is never
+    authority. A role declared adequate while a consequential meaning finding
+    rates it below supported, or a typed adequacy order that is the reverse of
+    every consequential finding that separates the two, is an internally
+    contradictory judgment.
+    """
+    adequacy=decision.get("allocation_adequacy")
+    if not isinstance(adequacy,dict):
+        return []
+    conflicts=[]
+    for role in ("original","proposal"):
+        local=[f[role] for f in decision["findings"]
+               if f["dimension"]=="meaning" and f.get("materiality","consequential")=="consequential"]
+        if adequacy[role]["status"]=="supported" and any(status!="supported" for status in local):
+            conflicts.append(role+"_adequacy_contradicts_findings")
+    typed=_STATUS_RANK[adequacy["proposal"]["status"]]-_STATUS_RANK[adequacy["original"]["status"]]
+    split=[_STATUS_RANK.get(f["proposal"],0)-_STATUS_RANK.get(f["original"],0) for f in decision["findings"]
+           if f.get("materiality","consequential")=="consequential" and f["proposal"]!=f["original"]]
+    if split and typed and all((d>0)!=(typed>0) for d in split):
+        conflicts.append("typed_order_contradicts_findings")
+    return conflicts
+
+
+def settle_consistency(decision):
+    """An internally contradictory judgment is unresolved: never a promotion.
+
+    Primary MT is kept as a fallback, not as evidence it was judged adequate,
+    and the contradiction is recorded. A consistent decision is unchanged.
+    """
+    decision.pop("decision_consistency",None)
+    conflicts=consistency_conflicts(decision)
+    if conflicts:
+        decision["decision_consistency"]={"policy":CONSISTENCY_POLICY,"status":"unresolved",
+            "conflicts":conflicts,"withheld_promotion":decision["choice"]=="proposal"}
+        decision.update(choice="original",selection_authority="primary")
+    return decision
+
+
 FINDINGS_BINDING = (
     "For every decision assess both exact alternatives against the same source-supported "
     "criteria, using original for machine_translation and proposal for proposed_translation. "
@@ -180,6 +224,7 @@ class ReviewProgress:
         self.records = {}
         self.narrative_catalog = None
         self.continuity_smoothing = None
+        self.term_consistency = None
         self.physical_reconciliation = None
         if resume and self.path and self.path.is_file():
             document = json.loads(self.path.read_text(encoding="utf-8"))
@@ -197,6 +242,12 @@ class ReviewProgress:
                             or digest(wrapped_smoothing["record"])!=wrapped_smoothing["sha256"]):
                         raise ValueError("Native smoothing digest mismatch")
                     self.continuity_smoothing=wrapped_smoothing["record"]
+                wrapped_terms=document.get("term_consistency")
+                if wrapped_terms is not None:
+                    if (not isinstance(wrapped_terms,dict) or set(wrapped_terms)!={"record","sha256"}
+                            or digest(wrapped_terms["record"])!=wrapped_terms["sha256"]):
+                        raise ValueError("Native term consistency digest mismatch")
+                    self.term_consistency=wrapped_terms["record"]
                 wrapped_physical=document.get("physical_reconciliation")
                 if wrapped_physical is not None:
                     if (not isinstance(wrapped_physical,dict) or set(wrapped_physical)!={"record","sha256"}
@@ -240,6 +291,9 @@ class ReviewProgress:
         if self.continuity_smoothing is not None:
             document["continuity_smoothing"]={"record":self.continuity_smoothing,
                                              "sha256":digest(self.continuity_smoothing)}
+        if self.term_consistency is not None:
+            document["term_consistency"]={"record":self.term_consistency,
+                                          "sha256":digest(self.term_consistency)}
         if self.physical_reconciliation is not None:
             document["physical_reconciliation"]={"record":self.physical_reconciliation,
                                                   "sha256":digest(self.physical_reconciliation)}

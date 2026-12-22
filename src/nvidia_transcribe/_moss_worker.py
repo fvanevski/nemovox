@@ -45,9 +45,12 @@ def main():
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     import torch
     from transformers import AutoModelForCausalLM, AutoProcessor
+    from transformers import StoppingCriteria, StoppingCriteriaList
     from moss_transcribe_diarize.inference_utils import (
-        DEFAULT_PROMPT, build_transcription_messages, generate_transcription,
+        DEFAULT_PROMPT, build_transcription_messages, prepare_inputs,
     )
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import moss_generation_control as control
 
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         raise RuntimeError("MOSS requires admitted CUDA BF16; no CPU fallback")
@@ -70,14 +73,49 @@ def main():
         raise ValueError("hotwords must be a JSON list of non-empty strings")
     # The model card's hotword recipe: append a short hint to the default prompt.
     prompt = DEFAULT_PROMPT + ("热词提示：" + ", ".join(hotwords) if hotwords else "")
-    result = generate_transcription(
-        model, processor, build_transcription_messages(a.audio, prompt=prompt),
-        max_length=131072, max_new_tokens=a.max_new_tokens, do_sample=False,
-        device=device, dtype=dtype,
-    )
+    # The package's generate_transcription without a stopping hook, plus an
+    # active runaway stop checked on the decoded generation while it is produced.
+    autocast = torch.amp.autocast("cuda", dtype=dtype)
+    with autocast:
+        inputs = prepare_inputs(processor, build_transcription_messages(a.audio, prompt=prompt),
+                                max_length=131072, device=device).to(device)
+    prompt_len = int(inputs["attention_mask"][0].sum().item())
+
+    class RunawayStop(StoppingCriteria):
+        def __init__(self):
+            self.checked = 0
+            self.found = None
+
+        def __call__(self, input_ids, scores, **kwargs):
+            produced = input_ids.shape[1] - prompt_len
+            if self.found is None and produced - self.checked >= control.CHECK_EVERY_TOKENS:
+                self.checked = produced
+                found = control.runaway(processor.tokenizer.decode(input_ids[0, prompt_len:],
+                                                                   skip_special_tokens=True))
+                if found is not None:
+                    self.found = {**found, "stopped_at_tokens": produced}
+            return torch.full((input_ids.shape[0],), self.found is not None,
+                              dtype=torch.bool, device=input_ids.device)
+
+    stop = RunawayStop()
+    config = __import__("copy").deepcopy(model.generation_config)
+    config.max_new_tokens = a.max_new_tokens
+    config.do_sample = False
+    with torch.inference_mode(), autocast:
+        outputs = model.generate(input_ids=inputs["input_ids"], attention_mask=inputs["attention_mask"],
+                                 input_features=inputs["input_features"],
+                                 audio_feature_lengths=inputs["audio_feature_lengths"],
+                                 audio_chunk_mapping=inputs["audio_chunk_mapping"],
+                                 generation_config=config,
+                                 stopping_criteria=StoppingCriteriaList([stop]))
+    generated_ids = outputs[0][prompt_len:]
+    result = {"text": processor.tokenizer.decode(generated_ids, skip_special_tokens=True).strip(),
+              "prompt_len": prompt_len, "generated_tokens": int(generated_ids.numel())}
     payload = {
         "text": result["text"], "prompt_len": result["prompt_len"],
         "generated_tokens": result["generated_tokens"], "max_new_tokens": a.max_new_tokens,
+        "generation_control": {"policy": control.POLICY,
+                               **({"status": "stopped", **stop.found} if stop.found else {"status": "completed"})},
         "max_input_tokens": 131072, "prompt": prompt, "hotwords": hotwords,
         "device": str(actual.device), "dtype": str(actual.dtype), "load_s": load_s,
         "inference_s": time.perf_counter() - start,

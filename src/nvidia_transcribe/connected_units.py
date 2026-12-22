@@ -179,6 +179,20 @@ def bind_selected_units(rows, partitions, selected):
                 row["translation_unit"] = selected_unit([row], jointly_adjudicated=False)
 
 
+TERM_LAYER = "episode-term-consistency/v1"
+
+
+def reviewed_english(row):
+    """The text a review receipt binds: before a later term-consistency edit."""
+    layer = row.get("translation_term_consistency")
+    if layer is None:
+        return row["translated_text"].strip()
+    if (not isinstance(layer, dict) or layer.get("policy") != TERM_LAYER
+            or not isinstance(layer.get("from"), str) or layer.get("to") != row["translated_text"]):
+        raise ValueError("Invalid term consistency layer")
+    return layer["from"].strip()
+
+
 def validate_selected_units(rows, *, require_complete=False):
     """Check exact selected allocation before ordinary display."""
     return _validate_selected_units(rows,require_complete=require_complete)
@@ -225,7 +239,7 @@ def _validate_selected_units(rows, *, require_complete=False, hypothetical_membe
         elif joint:
             accepted = [r for r in chunk if r.get("translation_review_status") == "corrected"]
             receipts = [r.get("translation_review_passage") for r in accepted]
-            expected = [{"id": uid(r), "english": r["translated_text"].strip()} for r in chunk]
+            expected = [{"id": uid(r), "english": reviewed_english(r)} for r in chunk]
             if (not receipts or not isinstance(receipts[0], dict)
                     or not receipts[0].get("atomic_connected_allocation")
                     or receipts[0].get("proposal_allocation") != expected

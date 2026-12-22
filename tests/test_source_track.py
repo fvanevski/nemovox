@@ -652,3 +652,17 @@ def test_adopted_names_come_from_the_recognition_hotwords():
     alignment = st.align(contract["utterances"], [cue("阿育亚", 0, 1)], "zh")
     alignment["recording_sha256"] = digest(contract)
     assert sa.nominate_track_differences(contract, alignment, language="zh")["adopted_names"] == ["阿育娅"]
+
+
+def test_resume_preflight_leaves_source_track_answers_to_restore():
+    from nvidia_transcribe import review_evidence as rv
+    p = rv.ReviewEvidenceProvider(media_path=None, contract={"utterances": []}, lifecycle=None,
+                                  review_resource=None, visual_resource=None, acoustic_resource=None,
+                                  review_client=None)
+    answer = {"status": "observed", "provider": p.identity, "kind": "source_track",
+              "request": {"kind": "visual", "reference_id": "event-00000"}}
+    records = {"batch": {"entries": {"event-00000": {"supplementary_observation": answer}}}}
+    p.validate_retained_progress(records)  # checked exactly by restore(), not as a visual read
+    visual = {**answer, "kind": "visual"}
+    with pytest.raises(ValueError, match="retained visual evidence"):
+        p.validate_retained_progress({"batch": {"entries": {"event-00000": {"supplementary_observation": visual}}}})

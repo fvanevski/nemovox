@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, preferred_selection, practical_context, review_literal_context, corrective_realization
+from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, term_consistency, preferred_selection, practical_context, review_literal_context, corrective_realization
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
@@ -24,7 +24,8 @@ def replay_comparisons(contract, checkpoint):
     reconciliation=report.get("physical_reconciliation")
     if report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8",
                         "mt_postedit_native_material_narrative_review_v9",
-                        "mt_postedit_native_material_narrative_review_v10"):
+                        "mt_postedit_native_material_narrative_review_v10",
+                        "mt_postedit_native_material_narrative_review_v11"):
         from nvidia_transcribe.physical_authority import validate_final_record, WITHDRAWN
         physical_rows=[r for r in rows if (r.get("translation_comparative_review") or {}).get("selection_authority")=="measured_physical"
                        and r.get("translation_review_status") in ("corrected",WITHDRAWN)]
@@ -43,6 +44,10 @@ def replay_comparisons(contract, checkpoint):
         if active_catalog else (None, None))
     if active_catalog and (catalog is None or (report.get("narrative_catalog") or {}).get("receipt_sha256") != catalog_receipt):
         raise ValueError("Missing or mismatched final narrative catalog")
+    # The term consistency layer was applied last before reconciliation; the
+    # comparator bindings below are checked against the track beneath it.
+    rows = term_consistency.peel(checkpoint, rows, report.get("term_consistency") or {})
+    by_id = {connected_units.uid(row): row for row in rows}
     if semantic.get("continuity_smoothing",False):
         continuity_smoothing.validate_retained(checkpoint,rows,report.get("continuity_smoothing") or {})
     elif any("translation_review_smoothing" in r for r in rows):
@@ -187,7 +192,8 @@ def replay_comparisons(contract, checkpoint):
                         "mt_postedit_native_material_narrative_review_v7",
                         "mt_postedit_native_material_narrative_review_v8",
                         "mt_postedit_native_material_narrative_review_v9",
-                        "mt_postedit_native_material_narrative_review_v10")
+                        "mt_postedit_native_material_narrative_review_v10",
+                        "mt_postedit_native_material_narrative_review_v11")
                     and not semantic.get("staged_selection",False)
                     and not explicit_findings_schema(request["schema"]))):
             raise ValueError("Final comparison policy mismatch")
@@ -195,7 +201,8 @@ def replay_comparisons(contract, checkpoint):
         validate_physical_binding(payload,report.get("physical_context_sha256"),schema=request["schema"],
             require_typed=report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8",
                         "mt_postedit_native_material_narrative_review_v9",
-                        "mt_postedit_native_material_narrative_review_v10"))
+                        "mt_postedit_native_material_narrative_review_v10",
+                        "mt_postedit_native_material_narrative_review_v11"))
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
         if payload.get("pressure_equivalence_targets") != (expected_pressure or None if trial else None):
             raise ValueError("Comparison pressure qualification binding mismatch")
@@ -298,7 +305,7 @@ def replay_comparisons(contract, checkpoint):
                 "selection_authority":decision["selection_authority"],
                 "physical_assessment":decision["physical_assessment"]}
                if "allocation_adequacy" in decision else {}),
-            **({k:decision[k] for k in ("assessment_pair","meaning_dispositions") if k in decision}),
+            **({k:decision[k] for k in ("assessment_pair","meaning_dispositions","decision_consistency") if k in decision}),
             **({"corrective_realization":corrective_receipt} if (corrective_receipt:=
                 effective_records.get(batch_key,record["entries"])[members[0]].get("corrective_realization")) else {}),
             **({"preference":{k:v for k,v in decision.items() if k not in ("utterance_id","findings","reason")}}

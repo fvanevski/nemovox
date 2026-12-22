@@ -1,0 +1,300 @@
+"""Within-episode term consistency (#137 G6)."""
+import json
+
+import pytest
+
+from nvidia_transcribe import term_consistency as tc
+from nvidia_transcribe.recording_context import digest
+
+
+def row(i, source, english, status="corrected", **extra):
+    return {"id": f"u{i:03d}", "source_text": source, "translated_text": english,
+            "machine_translated_text": english, "translation_review_status": status, **extra}
+
+
+def track(extra=()):
+    """An episode-scale track: filler lines plus the term lines under test."""
+    rows = [row(i, f"第{i}句话", f"Line {i}.") for i in range(30)]
+    rows += [row(100 + i, s, e, **k) for i, (s, e, k) in enumerate(extra)]
+    return rows
+
+
+TERMS = [("城主来了", "The City Lord is here.", {}),
+         ("城主是叛徒", "The castle lord is a traitor.", {}),
+         ("石桥城城主", "a fake Stonebridge City lord", {}),
+         ("城主大人", "insult the Lord like this?", {}),
+         ("城主在哪", "Where is the lord of the city?", {"translation_review_budget_limited": {"x": 1}})]
+
+
+def window(rows):
+    return tc.plan(rows, {r["id"] for r in rows})["windows"][0]
+
+
+def reply(groups):
+    return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"groups": groups})}}]}
+
+
+def group(revisions, term="城主", preferred="City Lord"):
+    return {"source_term": term, "sense": "title", "preferred": preferred,
+            "revisions": [{"id": i, "english": e} for i, e in revisions]}
+
+
+def test_admission_converges_on_an_existing_rendering_only():
+    w = window(track(TERMS))
+    edits, records = tc.admit(w, [group([
+        ("u101", "The City Lord is a traitor."),             # local replacement
+        ("u103", "insult the City Lord like this?"),      # completes a partial rendering
+        ("u102", "a fake Stonebridge City City Lord"),    # repeats the adjacent word
+        ("u104", "Where is the City Lord?"),               # contingent row
+        ("u001", "Line 1 City Lord."),                     # term not in the source
+    ])])
+    assert {e["id"]: e["to"] for e in edits} == {"u101": "The City Lord is a traitor.",
+                                                  "u103": "insult the City Lord like this?"}
+    assert {r["id"]: r["reason"] for r in records[0]["rejected"]} == {
+        "u102": "duplicates_adjacent_word", "u104": "not_editable", "u001": "term_not_in_source"}
+    # Unrevised lines that already read the rendering, in any capitalization.
+    assert records[0]["anchors"] == ["u100", "u102"]
+
+
+@pytest.mark.parametrize("revised,reason", [
+    ("The City Lord is no traitor.", "span_is_not_the_preferred_rendering"),   # a second change
+    ("The City Lord, a traitor.", "span_is_not_the_preferred_rendering"),      # punctuation change
+    ("The City Lord is a traitor from the far northern mountains of the old kingdom.", "not_a_single_local_span"),
+    ("The castle lord is a traitor.", "unchanged"),
+])
+def test_revision_must_be_one_local_rendering_span(revised, reason):
+    edits, records = tc.admit(window(track(TERMS)), [group([("u101", revised)])])
+    assert edits == [] and records[0]["rejected"] == [{"id": "u101", "reason": reason}]
+
+
+def test_a_rendering_the_track_never_uses_is_not_admitted():
+    edits, records = tc.admit(window(track(TERMS)), [group([("u101", "The Castellan is a traitor.")],
+                                                             preferred="Castellan")])
+    assert edits == [] and records[0]["rejected"][0]["reason"] == "preferred_rendering_not_in_track"
+
+
+def test_possessives_and_capitalization_count_as_the_rendering():
+    rows = track([("书院弟子", "a student of the Academy", {}), ("书院藏书", "the academy's library", {})])
+    edits, _ = tc.admit(window(rows), [group([("u101", "the Academy's library")], term="书院",
+                                             preferred="Academy")])
+    assert [e["to"] for e in edits] == ["the Academy's library"]
+
+
+def test_fractions_follow_the_episode_style_only_where_the_source_states_them():
+    rows = track([("1/3", "One-third,", {}), ("1/5", "1/5", {}), ("比分1/5", "the score was 1/5", {}),
+                  ("第五", "a 1/5 chance", {})])
+    edits = tc.fraction_edits(window(rows)["lines"], set())
+    assert [(e["id"], e["to"]) for e in edits] == [("u101", "one-fifth"), ("u102", "the score was one-fifth")]
+    assert tc.fraction_edits(window(track([("1/5", "1/5", {})]))["lines"], set()) == []
+
+
+def test_small_or_termless_tracks_are_not_admitted():
+    assert tc.plan([row(i, "好", "Fine.") for i in range(40)], {f"u{i:03d}" for i in range(40)}) is None
+    small = track(TERMS)[-8:]
+    assert tc.plan(small, {r["id"] for r in small}) is None
+
+
+class Progress:
+    term_consistency = None
+
+    def save(self):
+        pass
+
+
+class Client:
+    def __init__(self, response):
+        self.response, self.calls = response, 0
+
+    def complete(self, **kwargs):
+        self.calls += 1
+        assert kwargs["response_format"]["schema"]["properties"]["groups"]["maxItems"] == tc.MAX_GROUPS
+        return self.response
+
+
+def test_acquire_applies_records_and_peels_back_exactly():
+    rows = track(TERMS)
+    original = json.loads(json.dumps(rows))
+    progress, client = Progress(), Client(reply([group([("u101", "The City Lord is a traitor.")])]))
+    report, changed, _, physical = tc.acquire(client, progress, rows, {r["id"] for r in rows}, {"run": 1})
+    assert client.calls == physical == 1 and changed == 1
+    assert report["term_edits"] == 1 and report["requests"] == 1 and report["status"] == "completed"
+    edited = next(r for r in rows if r["id"] == "u101")
+    assert edited["translated_text"] == "The City Lord is a traitor."
+    assert edited["translation_term_consistency"]["from"] == "The castle lord is a traitor."
+    checkpoint = {"term_consistency": {"record": progress.term_consistency, "sha256": digest(progress.term_consistency)}}
+    assert tc.peel(checkpoint, rows, report) == original
+    # Resume reuses the retained response: no second request.
+    again = json.loads(json.dumps(original))
+    assert tc.acquire(client, progress, again, {r["id"] for r in again}, {"run": 1})[1] == 1 and client.calls == 1
+    # A tampered final text or an unreceipted edit is rejected.
+    tampered = json.loads(json.dumps(rows))
+    next(r for r in tampered if r["id"] == "u101")["translated_text"] = "The Lord is a traitor."
+    with pytest.raises(ValueError):
+        tc.peel(checkpoint, tampered, report)
+    with pytest.raises(ValueError):
+        tc.peel({}, rows, {"status": "not_admitted"})
+
+
+def test_unknown_attempt_is_not_replayed_and_unusable_response_changes_nothing():
+    rows = track(TERMS)
+    progress = Progress()
+    progress.term_consistency = None
+    report, changed, _, _ = tc.acquire(Client({"choices": [{"finish_reason": "length", "message": {"content": "{"}}]}),
+                                       progress, rows, {r["id"] for r in rows}, {})
+    assert changed == 0 and report["windows"][0]["status"] == "unavailable"
+    progress.term_consistency["stages"][0]["status"] = "pending"
+    progress.term_consistency["status"] = "building"
+    with pytest.raises(ValueError, match="Unresolved term consistency request"):
+        tc.acquire(Client(reply([])), progress, track(TERMS), {r["id"] for r in rows}, {})
+
+
+def test_review_stage_applies_the_pass_and_replay_peels_it(tmp_path):
+    from test_recording_review import Model, row as review_row, run
+    from nvidia_transcribe.review_projection import replay_comparisons
+    rows = [review_row(i, f"第{i}句话。", f"Line {i}.") for i in range(26)]
+    rows += [review_row(26, "城主来了。", "The City Lord is here."),
+             review_row(27, "城主是叛徒。", "The castle lord is a traitor.")]
+
+    class Consistency(Model):
+        def complete(self, *, messages, **kwargs):
+            payload = json.loads(messages[-1]["content"])
+            if "lines" in payload:
+                self.calls.append(payload)
+                return reply([group([("event-00027", "The City Lord is a traitor.")])])
+            return super().complete(messages=messages, **kwargs)
+
+    model = Consistency(lambda t, p: {"corrected_text": t["machine_translation"] if "machine_translation" in t
+                                      else next(r["translated_text"] for r in rows if r["id"] == t["utterance_id"])})
+    checkpoint = tmp_path / "review.json"
+    out, report = run(rows, model, checkpoint_path=checkpoint)
+    assert report["term_consistency"]["term_edits"] == 1 and sum("lines" in p for p in model.calls) == 1
+    assert out[27]["translated_text"] == "The City Lord is a traitor."
+    contract = {"utterances": out, "source_language": "zh", "translation_review": report}
+    replay_comparisons(contract, json.loads(checkpoint.read_text()))
+    out[27]["translated_text"] = "The Lord is a traitor."
+    with pytest.raises(ValueError):
+        replay_comparisons(contract, json.loads(checkpoint.read_text()))
+
+
+def test_rendering_match_ignores_capitalization_of_the_preferred_form():
+    rows = track([("剑意凌厉", "Sword intent cuts deep.", {}), ("全凭剑意", "All of it rides on the intent of the sword.", {})])
+    edits, records = tc.admit(window(rows), [group([("u101", "All of it rides on sword intent.")], term="剑意",
+                                                   preferred="Sword intent")])
+    assert [e["to"] for e in edits] == ["All of it rides on sword intent."] and records[0]["anchors"] == ["u100"]
+
+
+def test_a_resume_that_changes_the_track_gets_a_new_pass_but_never_replays_unknown_attempts():
+    rows = track(TERMS)
+    selected = {r["id"] for r in rows}
+    progress, client = Progress(), Client(reply([group([("u101", "The City Lord is a traitor.")])]))
+    tc.acquire(client, progress, rows, selected, {"run": 1})
+    first = progress.term_consistency
+    # A deferred comparison was decided on resume: another line now reads differently.
+    resumed = track(TERMS)
+    resumed[5]["translated_text"] = "Line five, decided."
+    report, changed, _, _ = tc.acquire(client, progress, resumed, selected, {"run": 1})
+    assert client.calls == 2 and changed == 1 and progress.term_consistency is not first
+    # The track falls below admission: the received pass is dropped, nothing is requested.
+    small = track(TERMS)[-8:]
+    assert tc.acquire(client, progress, small, {r["id"] for r in small}, {"run": 1})[0]["status"] == "not_admitted"
+    assert progress.term_consistency is None and client.calls == 2
+    # An unknown attempt still blocks, even when the track changed.
+    tc.acquire(client, progress, track(TERMS), selected, {"run": 1})
+    progress.term_consistency["stages"][0]["status"] = "pending"
+    with pytest.raises(ValueError, match="Stale term consistency checkpoint"):
+        tc.acquire(client, progress, resumed, selected, {"run": 1})
+    assert client.calls == 3
+
+
+def test_a_deferred_comparison_does_not_block_the_pass(tmp_path):
+    from test_recording_review import Model, row as review_row, run
+    rows = [review_row(i, f"第{i}句话。", f"Line {i}.") for i in range(26)]
+    rows += [review_row(26, "城主来了。", "The City Lord is here."),
+             review_row(27, "城主是叛徒。", "The castle lord is a traitor.")]
+
+    class Consistency(Model):
+        def complete(self, *, messages, **kwargs):
+            payload = json.loads(messages[-1]["content"])
+            if "lines" in payload:
+                return reply([group([("event-00027", "The City Lord is a traitor."),
+                                     ("event-00003", "The City Lord 3.")])])
+            return super().complete(messages=messages, **kwargs)
+
+    def propose(t, p):
+        current = next(r["translated_text"] for r in rows if r["id"] == t["utterance_id"])
+        return {"corrected_text": "Line three, revised." if t["utterance_id"] == "event-00003" else current}
+
+    model = Consistency(propose, compare=lambda p, k: reply({"decisions": {}}))
+    out, report = run(rows, model, checkpoint_path=tmp_path / "review.json")
+    assert report["status"] == "completed_with_deferred_comparisons" and report["deferred_comparison_ids"] == ["event-00003"]
+    assert report["term_consistency"]["term_edits"] == 1
+    assert out[27]["translated_text"] == "The City Lord is a traitor." and out[3]["translated_text"] == "Line 3."
+
+
+def test_a_member_of_an_atomic_joint_allocation_is_edited_against_its_reviewed_text(tmp_path):
+    from copy import deepcopy
+    from test_recording_review import Model, row as review_row, run
+    from nvidia_transcribe import connected_units
+    rows = [review_row(i, f"第{i}句话。", f"Line {i}.") for i in range(26)]
+    rows += [review_row(26, "城主来了。", "The City Lord is here.", start=300, end=301),
+             review_row(27, "拿", "Take", start=400, end=401),
+             review_row(28, "城主那个", "that castle lord thing.", start=401.1, end=402),
+             review_row(29, "城主是叛徒。", "The castle lord is a traitor.", start=500, end=501)]
+    for members in connected_units.nominate(rows):
+        record = {**connected_units.request_record(members, []), "joint_mt": "Take that.", "joint_input_tokens": 8}
+        for member in members:
+            member["translation_unit_candidate"] = deepcopy(record)
+    assert [27, 28] in connected_units.groups(rows)
+
+    class Consistency(Model):
+        def complete(self, *, messages, **kwargs):
+            payload = json.loads(messages[-1]["content"])
+            if "lines" in payload:
+                return reply([group([("event-00028", "that City Lord thing."),
+                                     ("event-00029", "The City Lord is a traitor.")])])
+            return super().complete(messages=messages, **kwargs)
+
+    joint = {"event-00027": "Grab", "event-00028": "that castle lord thing."}
+    model = Consistency(lambda t, p: {"corrected_text": joint.get(t["utterance_id"]) or
+                                      next(r["translated_text"] for r in rows if r["id"] == t["utterance_id"])})
+    checkpoint = tmp_path / "review.json"
+    out, report = run(rows, model, checkpoint_path=checkpoint)
+    assert out[27]["translation_unit"]["selection"] == "jointly_adjudicated"
+    assert report["term_consistency"]["term_edits"] == 2
+    assert out[28]["translated_text"] == "that City Lord thing."
+    assert out[27]["translation_review_passage"]["proposal_allocation"][1]["english"] == "that castle lord thing."
+    connected_units.validate_selected_units(out)
+    from nvidia_transcribe.review_projection import replay_comparisons
+    replay_comparisons({"utterances": out, "source_language": "zh", "translation_review": report},
+                       json.loads(checkpoint.read_text()))
+    for damage in ({"to": "that castle lord thing."}, {"policy": "other"}, {"from": "that lord thing."}):
+        forged = deepcopy(out)
+        forged[28]["translation_term_consistency"].update(damage)
+        with pytest.raises(ValueError):
+            connected_units.validate_selected_units(forged)
+
+
+def test_listed_alternatives_and_an_explanatory_aside_are_normalized():
+    rows = track([("打开灵窍", "Open the spirit gates.", {}), ("灵窍闭塞", "The spirit gates are sealed.", {}),
+                  ("一窍不通", "Not one of my vents is open.", {}), ("灵窍全开", "All the vents opened.", {})])
+    groups = [{"source_term": "窍 / 灵窍", "sense": "body gates", "revisions": [
+        {"id": "u102", "english": "Not one of my spirit gates is open."},
+        {"id": "u103", "english": "All the spirit gates opened."}],
+        "preferred": "spirit gates (already used in u100 and u101)"}]
+    edits, records = tc.admit(window(rows), groups)
+    assert [(e["id"], e["source_term"]) for e in edits] == [("u102", "窍"), ("u103", "灵窍")]
+    assert records[0]["preferred"] == "spirit gates" and records[0]["anchors"] == ["u100", "u101"]
+    summary = tc.summary({"stages": []}, edits, [{"status": "received", "groups": records}])
+    assert [h["source_term"] for h in summary["harmonized"]] == ["窍", "灵窍"]
+
+
+def test_a_romanization_matching_the_source_is_not_harmonized_away():
+    rows = track([("白岩来了", "Baiyan is here.", {}), ("白岩走了", "Baiyan left.", {}),
+                  ("白云回来了", "Baiyan is back.", {}), ("白云去追了", "Baiyun went after him.", {})])
+    groups = [{"source_term": "白云", "sense": "a name", "preferred": "Baiyan", "revisions": [
+        {"id": "u103", "english": "Baiyan went after him."}]}]
+    edits, records = tc.admit(window(rows), groups)
+    assert edits == [] and records[0]["rejected"] == [{"id": "u103", "reason": "romanization_contradicts_source"}]
+    fix = [{"source_term": "白云", "sense": "a name", "preferred": "Baiyun", "revisions": [
+        {"id": "u102", "english": "Baiyun is back."}]}]
+    assert [e["to"] for e in tc.admit(window(rows), fix)[0]] == ["Baiyun is back."]

@@ -49,7 +49,7 @@ def validate_contrast(value,rows):
 
 
 def reduce_assessment(item,measurement, *, allow_empty=False, prefer_adequate_proposal=False):
-    from nvidia_transcribe.review_execution import evaluate_findings, MAX_FINDINGS, adequate_tie
+    from nvidia_transcribe.review_execution import evaluate_findings, MAX_FINDINGS, adequate_tie, settle_consistency
     if not isinstance(item,dict) or set(item)!={"allocation_adequacy","findings","reason"}:
         raise ValueError("Missing typed allocation adequacy")
     adequacy=validate_adequacy(item["allocation_adequacy"])
@@ -65,9 +65,9 @@ def reduce_assessment(item,measurement, *, allow_empty=False, prefer_adequate_pr
         if (authority=="primary" and prefer_adequate_proposal
                 and adequate_tie(findings,adequacy["original"]["status"],adequacy["proposal"]["status"])):
             authority="adequate_proposal"
-        return {**ordinary,"choice":"original" if authority=="primary" else "proposal",
+        return settle_consistency({**ordinary,"choice":"original" if authority=="primary" else "proposal",
                 "allocation_adequacy":deepcopy(adequacy),
-                "selection_authority":authority,"physical_assessment":None}
+                "selection_authority":authority,"physical_assessment":None})
     # Do not rewrite raw findings or downgrade a material regression. Only
     # remove positive model-origin readability authority in this evaluation view.
     effective=deepcopy(findings)
@@ -100,12 +100,12 @@ def reduce_assessment(item,measurement, *, allow_empty=False, prefer_adequate_pr
             authority="measured_physical"
         else:
             app_finding=None
-    return {"choice":"original" if authority=="primary" else "proposal","reason":raw["reason"],
+    return settle_consistency({"choice":"original" if authority=="primary" else "proposal","reason":raw["reason"],
         "findings":[*findings,*([app_finding] if app_finding is not None else [])],
         "allocation_adequacy":deepcopy(adequacy),"selection_authority":authority,
         "physical_assessment":{"policy":POLICY,"contrast_sha256":digest(measurement),
             "protected_gain":measurement["protected_gain"],"positive_adequacy":positive,
-            "typed_regression":typed_regression,"consequential_veto":veto}}
+            "typed_regression":typed_regression,"consequential_veto":veto}})
 
 
 RECONCILIATION="physical-delivery-reconciliation/v1"

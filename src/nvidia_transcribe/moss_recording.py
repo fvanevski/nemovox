@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from nvidia_transcribe import moss_generation_control as generation_control
 from nvidia_transcribe.contract import normalize_language_code, build_recording_contract
 from nvidia_transcribe.media import compute_file_sha256, extract_wav_segment, probe_media, validate_wav_file
 
@@ -23,7 +24,10 @@ _START = re.compile(r"\s*\[(" + _NUMBER + r")\]\s*\[(S[0-9]+)\]")
 _END = re.compile(r"\[(" + _NUMBER + r")\]")
 # A lone timestamp after the last complete event, with no speaker and no text.
 _TERMINAL = re.compile(r"\s*\[(" + _NUMBER + r")\]\s*")
+# A bare bracketed word or phrase (not a timestamp or speaker label).
+_TAG = re.compile(r"\s*\[(?!S[0-9]+\])([^\[\]0-9][^\[\]]{0,39})\]")
 _WORKER = Path(__file__).with_name("_moss_worker.py")
+_CONTROL = Path(__file__).with_name("moss_generation_control.py")
 
 
 def _encode(value):
@@ -79,6 +83,13 @@ def parse_dialogue(raw: str, duration: float, *, nonlexical=None, terminal=None)
             terminal.append({"raw_timestamp": tail.group(1), "raw_character_span": [pos, len(raw)],
                              "status": "unpaired_terminal_timestamp_ignored"})
             break
+        tag = _TAG.match(raw, pos) if start_match is None and nonlexical is not None else None
+        if tag is not None:
+            # A bare nonverbal tag ("[laughs]") is a nonlexical observation, not speech.
+            nonlexical.append({"raw_character_span": [tag.start(1) - 1, tag.end()],
+                               "tag": tag.group(1).strip(), "status": "nonverbal_tag"})
+            pos = tag.end()
+            continue
         if start_match is None:
             raise DialogueGrammarError(f"Malformed or unconsumed MOSS generation at character {pos}")
         end_match = _END.search(raw, start_match.end())
@@ -150,13 +161,22 @@ def build_native_recording(source, language, resource_identity, generation, dura
     exhausted = generated == limit
     if exhausted and not supplementary:
         raise ValueError("MOSS generation capacity reached")
+    control = generation.get("generation_control")
+    runaway = control if (control or {}).get("status") == "stopped" else None
+    if control is not None and (control.get("policy") != generation_control.POLICY
+            or control.get("status") not in ("completed", "stopped")
+            or runaway is not None and (exhausted or generation_control.runaway(generation["text"]) is None)):
+        raise ValueError("Invalid MOSS generation control receipt")
+    if runaway is not None and not supplementary:
+        raise ValueError(f"MOSS generation stopped as runaway ({runaway['reason']})")
     nonlexical = [] if supplementary else None
     terminal = []
     grammar_error = None
-    if exhausted:
-        # A completed worker request at its token limit is a failed lexical
-        # observation, not a transport failure or evidence of absent speech.
-        # Never salvage a prefix or claim grammar completeness.
+    if exhausted or runaway is not None:
+        # A completed worker request at its token limit, or stopped as a
+        # runaway, is a failed lexical observation, not a transport failure or
+        # evidence of absent speech. Never salvage a prefix or claim grammar
+        # completeness.
         rows = []
     else:
         try:
@@ -187,6 +207,8 @@ def build_native_recording(source, language, resource_identity, generation, dura
         warnings.append("Unpaired terminal MOSS timestamp ignored (no speaker, text or interval)")
     if exhausted:
         warnings.append("Supplementary generation exhausted; no lexical hypotheses admitted")
+    elif runaway is not None:
+        warnings.append("Supplementary generation stopped as a runaway; no lexical hypotheses admitted")
     elif not rows:
         warnings.append("No recognized dialogue; absence of speech is not independently confirmed")
     result = build_recording_contract(
@@ -216,10 +238,13 @@ def build_native_recording(source, language, resource_identity, generation, dura
     if supplementary:
         result["native_dialogue"]["supplementary_observation"] = {
             "schema":"nemovox-supplementary-moss/v1",
-            "status":("rejected_capacity" if exhausted else "rejected_grammar" if grammar_error else
+            "status":("rejected_capacity" if exhausted else "rejected_runaway" if runaway else
+                      "rejected_grammar" if grammar_error else
                       "lexical_observations" if rows else "no_lexical_observations"),
             **({"capacity":{"generated_tokens":generated,"max_new_tokens":limit}}
                if exhausted else {}),
+            **({"runaway":{**runaway,"generated_tokens":generated,"max_new_tokens":limit}}
+               if runaway else {}),
             "nonlexical_spans":nonlexical,"grammar_error":grammar_error,
             "absence_of_speech_verified":False,
         }
@@ -270,7 +295,7 @@ def validate_moss_contract(contract, *, media_path=None, source_language=None, s
                 or observation.get("absence_of_speech_verified") is not False
                 or not isinstance(observation.get("nonlexical_spans"),list)
                 or observation.get("status") not in {"lexical_observations",
-                    "no_lexical_observations","rejected_grammar","rejected_capacity"}
+                    "no_lexical_observations","rejected_grammar","rejected_capacity","rejected_runaway"}
                 or bool(rows)!=(observation["status"]=="lexical_observations")
                 or bool(observation.get("grammar_error"))!=(observation["status"]=="rejected_grammar")):
             raise ValueError("Invalid supplementary MOSS observation disposition")
@@ -284,8 +309,26 @@ def validate_moss_contract(contract, *, media_path=None, source_language=None, s
                 raise ValueError("Invalid supplementary capacity rejection")
         elif "capacity" in observation:
             raise ValueError("Unexpected supplementary capacity receipt")
+        runaway=observation.get("runaway")
+        if observation["status"]=="rejected_runaway":
+            if (not isinstance(runaway,dict) or runaway.get("policy")!=generation_control.POLICY
+                    or runaway.get("status")!="stopped" or not runaway.get("reason")
+                    or type(runaway.get("generated_tokens")) is not int
+                    or type(runaway.get("max_new_tokens")) is not int
+                    or not 0<runaway["generated_tokens"]<runaway["max_new_tokens"]
+                    or observation["nonlexical_spans"]):
+                raise ValueError("Invalid supplementary runaway rejection")
+        elif "runaway" in observation:
+            raise ValueError("Unexpected supplementary runaway receipt")
         indexes = [r["timestamp_provenance"]["native_event_index"] for r in rows]
         for span in observation["nonlexical_spans"]:
+            if span.get("status")=="nonverbal_tag":
+                where=span.get("raw_character_span")
+                if (not isinstance(span.get("tag"),str) or not span["tag"].strip()
+                        or not isinstance(where,list) or len(where)!=2
+                        or not all(type(x) is int for x in where) or not 0<=where[0]<where[1]):
+                    raise ValueError("Invalid nonlexical MOSS observation")
+                continue
             if (span.get("status")!="empty_lexical_observation"
                     or type(span.get("native_event_index")) is not int
                     or span["native_event_index"]<0):
@@ -316,6 +359,7 @@ def _resource_identity(resource):
     return {"resource_fingerprint": resource.fingerprint(), "model": resource.model,
             "assets": assets, "runtime": json.loads(run.stdout),
             "worker_sha256": compute_file_sha256(_WORKER),
+            "generation_control_sha256": compute_file_sha256(_CONTROL),
             "adapter_sha256": compute_file_sha256(Path(__file__))}
 
 
@@ -415,6 +459,8 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                 raise ValueError("MOSS generation budget mismatch")
             if generation.get("hotwords", []) != hotwords:
                 raise ValueError("MOSS hotword receipt mismatch")
+            if (generation.get("generation_control") or {}).get("policy") != generation_control.POLICY:
+                raise ValueError("MOSS generation control receipt missing")
             contract = build_native_recording(source, language, identity, generation, duration, audio_sha,
                                               supplementary=supplementary, hotwords=hotwords)
             validate_moss_contract(contract, source_language=language,supplementary=supplementary)
