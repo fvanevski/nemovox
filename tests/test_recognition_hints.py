@@ -286,9 +286,9 @@ def test_pending_proposal_is_never_replayed(tmp_path):
     with pytest.raises(TimeoutError):
         rh.propose(rows, "zh", Broken([]), tmp_path / "p.json")
     client = Client([{"id": "c0", "decision": "replace", "characters": "林汐"}])
-    with pytest.raises(ValueError, match="Unresolved"):
-        rh.propose(rows, "zh", client, tmp_path / "p.json")
-    assert client.calls == []
+    # The optional tier abstains for this directory; the job is not blocked and nothing is re-sent.
+    found, info = rh.propose(rows, "zh", client, tmp_path / "p.json")
+    assert found == [] and info["status"] == "unresolved_prior_attempt" and client.calls == []
 
 
 def test_reasoning_tier_only_when_track_and_series_yield_nothing(tmp_path, monkeypatch, with_track):
@@ -390,3 +390,97 @@ def test_pipeline_passes_heard_readings_to_translation(tmp_path, monkeypatch):
         lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
     assert meta["recognition_hints"]["name_readings"] == [{"source": "单小雨", "target": "Shan Xiaoyu"}]
     assert seen[-1].reading_examples == (("单小雨", "Shan Xiaoyu"),)
+
+
+def test_failed_proposal_tier_falls_back_to_no_hint(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    monkeypatch.setattr(rh, "source_tracks", lambda media, language: [])
+    @contextmanager
+    def unavailable():
+        raise RuntimeError("capacity admission failed")
+        yield
+    first = {"source": {"path": "/x/clip.mkv"}, "utterances": [utt(i, t) for i, t in enumerate(VOCATIVE)]}
+    contract, receipt, dirs = rh.recognize("m.mkv", output_dir=tmp_path / "a", policy="auto", language="zh",
+        run_pass=Passes(HINTED), resume=True, root=tmp_path / "s", text_client=unavailable,
+        first=first, first_dir=tmp_path / "retained")
+    assert contract is first and receipt["status"] == "no_hint" and dirs == [tmp_path / "retained"]
+    assert receipt["tiers"]["reasoning_proposal"]["status"] == "failed"
+
+
+def test_duplicate_proposals_make_one_hotword():
+    cands = [{"id": "c0", "text": "林夕", "events": 3}, {"id": "c1", "text": "林西", "events": 3}]
+    response = {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"proposals": [
+        {"id": "c0", "decision": "replace", "characters": "林汐"},
+        {"id": "c1", "decision": "replace", "characters": "林汐"}]})}}]}
+    admitted, _ = rh.admit_proposals(response, cands, "zh")
+    assert [a["text"] for a in admitted] == ["林汐"]
+
+
+def test_script_variants_are_not_substitutions():
+    assert not rh.same_sound("龍王", "龙王", "zh") and not rh.same_sound("說話", "说话", "zh")
+    assert rh.same_sound("林夕", "林汐", "zh")
+    # A Traditional-only track agrees after script normalization and yields no hotword.
+    asr = [t.replace("林夕", "龙王") for t in ASR]
+    track = [t.replace("林夕", "龍王") for t in ASR]
+    found = rh.track_hotwords([utt(i, t) for i, t in enumerate(asr)],
+                              [cue(i, rh._simplified(t)) for i, t in enumerate(track)], "zh")
+    assert found["hotwords"] == []
+
+
+def test_name_candidates_see_every_suffix_occurrence():
+    rows = [utt(i, "哥，林夕哥") for i in range(3)]
+    # Before the fix the first suffix at index 0 ended the search and nothing was found.
+    assert any("林夕" in c["text"] for c in rh.name_candidates(rows, "zh"))
+
+
+def test_romanization_only_for_wholly_han_names():
+    assert rh._romanize_zh("AB单雨", [utt(0, "AB善雨")]) is None
+    assert rh._romanize_zh("单小雨", [utt(0, "善小雨")]) == "Shan Xiaoyu"
+
+
+def test_retained_recording_with_media_gets_hints_like_studio(tmp_path, monkeypatch, with_track):
+    from types import SimpleNamespace
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    from test_moss_recording import build
+    media = tmp_path / "episode.wav"
+    media.write_bytes(b"media")
+    first = build("".join(f"[{i*3+1}][S01]{t}[{i*3+3}]" for i, t in enumerate(ASR)))
+    hinted = build("".join(f"[{i*3+1}][S01]{t.replace('夕', '汐')}[{i*3+3}]" for i, t in enumerate(ASR)))
+    monkeypatch.setattr(rh, "read_track", lambda media, track: [cue(i, t, i*3+1) for i, t in enumerate(TRACK)])
+    monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
+    monkeypatch.setattr(pipeline, "validate_moss_contract", lambda *a, **k: None)
+    calls = []
+    def native(path, **kw):
+        calls.append((Path(kw["output_dir"]).name, tuple(kw.get("hotwords") or ())))
+        return {"contract": hinted, "resume": "computed"}
+    monkeypatch.setattr(pipeline, "process_moss_media", native)
+    asr = tmp_path / "job" / "asr"
+    asr.mkdir(parents=True)
+    (asr / "recording.contract.json").write_text(json.dumps(first, ensure_ascii=False))
+    cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
+        translation_review=TranslationReviewConfig(profile="off"), episode_stem="clip", source_quality="off")
+    meta = pipeline.generate_subtitles(media, recording_contract_path=asr / "recording.contract.json",
+        output_dir=tmp_path / "job" / "output", config=cfg,
+        lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
+    # Only the hinted pass runs; the retained recording is the first pass.
+    assert calls == [("asr-hinted", ("林汐",))]
+    assert meta["recognition_hints"]["status"] == "hinted_adopted"
+    rows = json.loads(Path(meta["files"]["translated_contract"]).read_text())["utterances"]
+    assert sum("林汐" in r["source_text"] for r in rows) == 4
+
+
+def test_hint_proposals_require_the_review_binding():
+    from types import SimpleNamespace
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    qwen = SimpleNamespace(adapter="ninfer_qwen4", fingerprint=lambda: "f1")
+    other = SimpleNamespace(adapter="ninfer_qwen4", fingerprint=lambda: "f2")
+    cfg = pipeline.SubtitlePipelineConfig(translation_review=TranslationReviewConfig())
+    assert pipeline._review_binding_admitted(cfg, {"translation_review": qwen})
+    assert not pipeline._review_binding_admitted(cfg, {"translation_review": qwen, "visual_inspection": other})
+    assert not pipeline._review_binding_admitted(cfg, {"translation_review": SimpleNamespace(
+        adapter="openai", fingerprint=lambda: "f1")})
+    pinned = pipeline.SubtitlePipelineConfig(translation_review=TranslationReviewConfig(resource_fingerprint="f9"))
+    assert not pipeline._review_binding_admitted(pinned, {"translation_review": qwen})

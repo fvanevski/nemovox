@@ -367,3 +367,8 @@ def test_hotword_request_is_keyed_and_receipt_bound(tmp_path, monkeypatch):
     echo["value"] = []
     with pytest.raises(ValueError, match="hotword receipt"):
         moss.process_moss_media(media_path, output_dir=tmp_path / "fresh", hotwords=("林汐",), **options)
+    echo["value"] = None
+    # A crop of a hinted recording carries the same hint context, keyed like any request.
+    crop = moss.process_moss_media(media_path, output_dir=tmp_path / "crop", hotwords=("林汐",),
+                                   supplementary=True, **options)
+    assert sent[-1] == ["林汐"] and crop["contract"]["native_dialogue"]["recognition_hotwords"] == ["林汐"]

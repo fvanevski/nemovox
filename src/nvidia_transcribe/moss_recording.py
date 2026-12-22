@@ -322,8 +322,6 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
     """One native recording request, managed worker, content-bound same-job resume."""
     start = time.perf_counter()
     hotwords = _admit_hotwords(hotwords)
-    if hotwords and supplementary:
-        raise ValueError("Recognition hotwords apply to the ordinary recording request only")
     language = normalize_language_code(source_language)
     if not language:
         raise ValueError("Select the actual source language for MOSS recording recognition")

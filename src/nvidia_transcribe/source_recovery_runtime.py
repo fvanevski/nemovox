@@ -383,7 +383,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 result=process_moss_media(crop,output_dir=case/"recognition",
                        resource=resources["asr"],lifecycle=lifecycle,
                        source_language=recording["source_language"],audio_stream_index=0,resume=resume,
-                       supplementary=True)
+                       supplementary=True,
+                       hotwords=tuple((recording.get("native_dialogue") or {}).get("recognition_hotwords") or ()))
                 observed=result["contract"]
                 # MOSS re-decodes the PCM input. Prove identical samples,
                 # duration and the actual worker WAV digest before projection.

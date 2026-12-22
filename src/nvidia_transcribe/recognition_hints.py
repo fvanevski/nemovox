@@ -92,6 +92,17 @@ def _pinyin(ch: str) -> frozenset[str]:
 
 
 @functools.lru_cache(maxsize=1)
+def _t2s():
+    from opencc import OpenCC
+    return OpenCC("t2s")
+
+
+def _simplified(text: str) -> str:
+    """Script normalization: a Traditional/Simplified pair is not a misrecognition."""
+    return _t2s().convert(text)
+
+
+@functools.lru_cache(maxsize=1)
 def _kakasi():
     import pykakasi
     return pykakasi.kakasi()
@@ -123,7 +134,7 @@ def same_sound(written: str, other: str, language: str) -> bool:
     if not written or not other or written == other:
         return False
     if language == "zh":
-        return (len(written) == len(other)
+        return (len(written) == len(other) and _simplified(written) != _simplified(other)
                 and all(a == b or (_pinyin(a) & _pinyin(b)) for a, b in zip(written, other)))
     if language == "ja":
         return _hira(written) == _hira(other) != ""
@@ -393,8 +404,9 @@ def name_candidates(utterances, language: str) -> list[dict[str, Any]]:
             found.add(text)
         for suffix in SUFFIXES[language]:
             start = text.find(suffix)
-            while start >= lo:
-                found.update(text[start - n:start] for n in range(lo, min(hi, start) + 1))
+            while start != -1:
+                if start >= lo:
+                    found.update(text[start - n:start] for n in range(lo, min(hi, start) + 1))
                 start = text.find(suffix, start + 1)
         for span in found:
             if _distinctive(span, language) and not any(span.endswith(x) for x in SUFFIXES[language]):
@@ -430,13 +442,19 @@ def _heard_forms(utterances, word: str, language: str) -> Counter:
 
 def _romanize_zh(word: str, utterances) -> str | None:
     from pypinyin import lazy_pinyin
+    if not all(_HAN.match(ch) for ch in word):
+        return None  # a romanization is built only for a wholly Han name
     if all(len(_pinyin(ch)) == 1 for ch in word):
         return None  # one reading per character: nothing for a translator to misread
     syllables = lazy_pinyin(word)
+    if len(syllables) != len(word):
+        return None
     forms = _heard_forms(utterances, word, "zh")
     if forms:
         heard = forms.most_common(1)[0][0]
         heard_default = lazy_pinyin(heard)
+        if len(heard_default) != len(heard):
+            heard_default = [lazy_pinyin(ch)[0] for ch in heard]
         for i, (ch, other) in enumerate(zip(word, heard)):
             if ch == other:
                 continue
@@ -529,6 +547,8 @@ def admit_proposals(response: dict[str, Any], candidates, language: str):
                 or not same_sound(cand["text"], word, language)):
             rejected.append({"id": cid, "reason": "not_same_reading"})
             continue
+        if any(a["text"] == word for a in admitted):
+            continue  # two misheard spellings of one name: one hotword
         admitted.append({"text": word, "tier": "reasoning_proposal", "candidate": cand["text"],
                          "substituted_events": cand["events"]})
     return admitted, rejected
@@ -542,11 +562,14 @@ def propose(utterances, language: str, client, checkpoint: Path) -> tuple[list, 
     request = proposal_request(candidates, utterances, language)
     binding = digest({**request, "controls": PROPOSAL_CONTROLS})
     state = json.loads(checkpoint.read_text(encoding="utf-8")) if checkpoint.exists() else {}
+    if state and state.get("status") != "received":
+        # An unresolved or failed attempt is never replayed; this optional tier
+        # abstains for this output directory and the job continues without it.
+        return [], {"status": "unresolved_prior_attempt", "prior_status": state.get("status"),
+                    "candidates": len(candidates)}
+    if state and state.get("binding") != binding:
+        state = {}  # a completed request for a different first pass; a new request is not a replay
     if state:
-        if state.get("binding") != binding:
-            raise ValueError("Recognition-name proposal checkpoint does not match; use --fresh")
-        if state.get("status") != "received":
-            raise ValueError("Unresolved recognition-name proposal attempt; fresh run required")
         response = state["response"]
     else:
         bind = getattr(client, "bind_native_attempt_journal", None)
@@ -587,6 +610,9 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
     for track in source_tracks(media_path, language):
         try:
             cues = read_track(media_path, track)
+            if language == "zh":
+                # MOSS writes Simplified; a Traditional track's spelling is not a correction.
+                cues = [{**c, "text": _simplified(c["text"])} for c in cues]
         except (OSError, subprocess.SubprocessError) as exc:
             track_info = {**track, "status": "unreadable", "error": type(exc).__name__}
             continue
@@ -606,7 +632,10 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
         if found:
             return {**result, "tier": "series_names", "hotwords": found}
     if proposer is not None:
-        found, info = proposer(rows)
+        try:
+            found, info = proposer(rows)
+        except Exception as exc:  # optional tier: acquisition, transport or response failure
+            found, info = [], {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
         result["tiers"]["reasoning_proposal"] = info
         if found:
             return {**result, "tier": "reasoning_proposal", "hotwords": found}
@@ -617,7 +646,8 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
 
 def recognize(media_path, *, output_dir: Path, policy: str, language: str | None,
               run_pass: Callable[..., dict[str, Any]], resume: bool, root: Path | None = None,
-              text_client: Callable[[], Any] | None = None
+              text_client: Callable[[], Any] | None = None,
+              first: dict[str, Any] | None = None, first_dir: Path | None = None
               ) -> tuple[dict[str, Any], dict[str, Any] | None, list[Path]]:
     """First pass, then a hinted pass only when a tier yields hotwords.
 
@@ -625,9 +655,12 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
     mechanism does not apply) and the recording directories it depends on.
     """
     output_dir = Path(output_dir)
-    first = run_pass(output_dir=output_dir / "asr", hotwords=())["contract"]
+    # A retained native recording (Studio's process-media step) is the first pass.
+    first_dir = Path(first_dir) if first is not None else output_dir / "asr"
+    if first is None:
+        first = run_pass(output_dir=first_dir, hotwords=())["contract"]
     if policy == "off" or not supported(language):
-        return first, None, [output_dir / "asr"]
+        return first, None, [first_dir]
     receipt_path = output_dir / PLAN_NAME
     source = first.get("source") or {}
     identity = series_glossary.identify(source.get("path") or media_path, language)
@@ -649,14 +682,14 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
         receipt["status"] = "no_hint" if not receipt["hotwords"] else "planned"
         _write(receipt_path, receipt)
     if not receipt["hotwords"]:
-        return first, receipt, [output_dir / "asr"]
-    words = [h["text"] for h in receipt["hotwords"]]
+        return first, receipt, [first_dir]
+    words = list(dict.fromkeys(h["text"] for h in receipt["hotwords"]))
     try:
         hinted = run_pass(output_dir=output_dir / "asr-hinted", hotwords=tuple(words))["contract"]
     except (RuntimeError, ValueError) as exc:
         receipt.update(status="fallback_first_pass", reason=f"hinted pass failed: {type(exc).__name__}: {exc}")
         _write(receipt_path, receipt)
-        return first, receipt, [output_dir / "asr"]
+        return first, receipt, [first_dir]
     receipt.update(status="hinted_adopted", hinted_sha256=digest(hinted),
                    event_counts=[len(first["utterances"]), len(hinted["utterances"])],
                    name_readings=name_readings(first["utterances"], receipt["hotwords"], language))
@@ -666,7 +699,7 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
         except (OSError, ValueError) as exc:
             receipt["series_harvest"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
     _write(receipt_path, receipt)
-    return hinted, receipt, [output_dir / "asr", output_dir / "asr-hinted"]
+    return hinted, receipt, [first_dir, output_dir / "asr-hinted"]
 
 
 def _write(path: Path, value: dict[str, Any]) -> None:
