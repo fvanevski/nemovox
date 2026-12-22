@@ -18,6 +18,7 @@ from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe.model_resources import ModelResource
 from nvidia_transcribe.moss_recording import is_moss_contract, process_moss_media, validate_moss_contract
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
+from nvidia_transcribe import source_assessment
 from nvidia_transcribe.source_assessment import assess_native_dialogue
 from nvidia_transcribe.speech_activity import assess_recording_activity
 from nvidia_transcribe.refinement import (
@@ -307,6 +308,21 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
     return contract, receipt, refs, note
 
 
+def _source_track_nominations(native_contract, receipt, out_dir, activity_path):
+    """Material source-track differences for the native recording, when a track was aligned."""
+    summary = (receipt or {}).get("source_track_alignment") or {}
+    if summary.get("status") != "recorded":
+        return None
+    alignment = json.loads((Path(out_dir) / source_track.NAME).read_text(encoding="utf-8"))
+    if source_track.digest(alignment) != summary.get("sha256"):
+        raise ValueError("Source-track alignment changed after recognition")
+    activity = None
+    if activity_path is not None and Path(activity_path).is_file():
+        activity = json.loads(Path(activity_path).read_text(encoding="utf-8"))["activity"]
+    return source_assessment.nominate_track_differences(
+        native_contract, alignment, language=alignment["language"], activity=activity)
+
+
 def generate_subtitles(
     media_path: str | Path | None = None,
     *,
@@ -558,19 +574,27 @@ def generate_subtitles(
                 assess_recording_activity, assess_native_dialogue,
                 effective_config_sha256=provenance.effective_digest(cfg, lifecycle_resources))
             _event("source_quality", "running", "Assessing observed dialogue coverage")
+            native_contract = contract
+            activity_path = None
             if source_recovery_enabled:
                 # An interrupted recovery cannot leave a stale successful render receipt.
                 (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
                 contract, report, quality_resume = recover_source(contract, media_path=media_path,
                     resources=lifecycle_resources, lifecycle=lifecycle, output_dir=out_dir,
                     resume=cfg.resume)
+                activity_path = out_dir / "source-recovery" / "speech-activity.raw.json"
             elif cfg.source_quality == "on":
                 report, quality_resume = assess_recording_activity(contract, media_path=media_path,
                     resource=lifecycle_resources["speech_activity"], output_dir=out_dir,
                     resume=cfg.resume)
+                activity_path = out_dir / "speech-activity.raw.json"
             else:
                 report = assess_native_dialogue(contract)
                 quality_resume = "computed_geometry"
+            track_block = _source_track_nominations(native_contract, recognition_receipt, out_dir,
+                                                    activity_path)
+            if track_block is not None:
+                report = {**report, "source_track": track_block}
             contract = {**contract, "source_quality": report}
             _atomic_write(out_dir / "source-quality.json", json.dumps(report, ensure_ascii=False, indent=2))
             _atomic_write(out_dir / "canonical-source.contract.json", json.dumps(contract, ensure_ascii=False, indent=2))

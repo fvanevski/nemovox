@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -152,3 +153,92 @@ def test_unreadable_track_on_alignment_is_recorded_not_fatal(tmp_path, with_trac
     contract, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
                                         run_pass=Passes(HINTED), resume=True, root=tmp_path / "store")
     assert contract is HINTED and receipt["source_track_alignment"] == {"status": "unreadable", "error": "OSError"}
+
+
+# --- F2: material-difference nominations ----------------------------------------
+
+from nvidia_transcribe import source_assessment as sa  # noqa: E402
+from nvidia_transcribe.recording_context import digest  # noqa: E402
+
+
+def native(rows, duration=60.0):
+    return {"native_dialogue": {"audio_sha256": "a" * 64, "decoded_duration_s": duration},
+            "utterances": rows}
+
+
+def aligned(contract, cues):
+    record = st.align(contract["utterances"], cues, "zh")
+    record["recording_sha256"] = digest(contract)
+    return record
+
+
+ROWS = [ev(0, "他的公式", 0, 2), ev(1, "你说得对", 3, 5), ev(2, "怎么回家", 6, 8),
+        ev(3, "我们占了这么大一便宜", 9, 11), ev(4, "某人", 20, 21), ev(5, "风吹花落", 30, 33)]
+CUES = [cue("他的攻势", 0, 2), cue("你说的对", 3, 5), cue("怎么开门", 6, 8),
+        cue("我们占了这么大一个便宜", 9, 11), cue("风吹叶落", 30, 33)]
+
+
+def test_material_differences_are_nominated_unresolved():
+    contract = native(ROWS)
+    block = sa.nominate_track_differences(contract, aligned(contract, CUES), language="zh")
+    assert [n["event_id"] for n in block["nominations"]] == ["event-00000", "event-00002", "event-00005"]
+    first = block["nominations"][0]
+    assert first["class"] == "same_reading_difference" and first["track_text"] == "他的攻势"
+    assert first["status"] == "unresolved" and first["source_truth_accepted"] is False
+    assert first["differing_characters"] == 2
+    # One omitted measure word is editorial.
+    assert block["excluded"] == {"function_word": 1, "singing": 0}
+    assert block["singing_exclusion"] == "unavailable"
+    assert block["no_track_text_event_ids"] == ["event-00004"]
+
+
+def test_events_inside_singing_are_excluded():
+    contract = native(ROWS)
+    activity = {"audio_sha256": "a" * 64,
+                "event_intervals": {"speech": [], "music": [[29.0, 34.0]], "singing": [[29.5, 33.5]]}}
+    block = sa.nominate_track_differences(contract, aligned(contract, CUES), language="zh", activity=activity)
+    assert [n["event_id"] for n in block["nominations"]] == ["event-00000", "event-00002"]
+    assert block["excluded"]["singing"] == 1 and block["singing_exclusion"] == "applied"
+
+
+def test_alignment_must_bind_the_recording():
+    contract = native(ROWS)
+    record = aligned(contract, CUES)
+    with pytest.raises(ValueError, match="does not bind"):
+        sa.nominate_track_differences(native(ROWS[:-1]), record, language="zh")
+
+
+def test_pipeline_records_nominations_in_source_quality(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from dataclasses import replace
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    from test_moss_recording import build
+    from test_recognition_hints import ASR, TRACK
+    media = tmp_path / "episode.wav"
+    media.write_bytes(b"media")
+    first = build("".join(f"[{i*2+1}][S01]{t}[{i*2+2}]" for i, t in enumerate(ASR)))
+    hinted = build("".join(f"[{i*2+1}][S01]{t.replace('夕', '汐')}[{i*2+2}]" for i, t in enumerate(ASR)))
+    track = list(TRACK)
+    track[4] = "今天下雨了"  # a material lexical difference
+    monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [{"stream_index": 3, "title": "s"}])
+    monkeypatch.setattr(rh, "read_track", lambda media, t: [cue(x, i*2+1, i*2+2) for i, x in enumerate(track)])
+    monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
+    monkeypatch.setattr(pipeline, "process_moss_media",
+                        lambda path, **kw: {"contract": hinted if kw.get("hotwords") else first, "resume": "reused"})
+    cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
+        translation_review=TranslationReviewConfig(profile="off"), episode_stem="clip", source_quality="auto")
+    meta = pipeline.generate_subtitles(media, output_dir=tmp_path / "out", config=cfg,
+        lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
+    block = json.loads((tmp_path / "out" / "source-quality.json").read_text())["source_track"]
+    nominated = {n["event_id"]: n for n in block["nominations"]}
+    assert "event-00004" in nominated and nominated["event-00004"]["class"] == "lexical_difference"
+    assert meta["source_quality"]["source_track"]["alignment_sha256"] == block["alignment_sha256"]
+    # The canonical source is unchanged: nominations are evidence only.
+    rows = json.loads(Path(meta["files"]["translated_contract"]).read_text())["utterances"]
+    assert rows[4]["source_text"] == ASR[4]
+    off = pipeline.generate_subtitles(media, output_dir=tmp_path / "off",
+        config=replace(cfg, recognition_hints="off"),
+        lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
+    assert "source_track" not in json.loads((tmp_path / "off" / "source-quality.json").read_text())
