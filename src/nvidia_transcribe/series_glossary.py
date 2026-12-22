@@ -42,6 +42,10 @@ MAX_TERMS = 64
 # that span at least MIN_SPREAD_S seconds (beyond one scene). Episode-local
 # terms are still stored, so cross-episode recurrence can accumulate.
 WORLD_KINDS = ("entity", "title")
+# A name or title is written with a capital; an entity/title rendering with
+# no capitalized word ("this genius") is a common phrase under any label and
+# takes the term rule (#137 follow-up).
+_CAPITALIZED = re.compile(r"(?<![\w'’])[A-Z]")
 MIN_SOURCE_LINES = 2
 MIN_SPREAD_S = 120.0
 _SPEAKER_LABEL = re.compile(r"\bS\d{1,3}\b(['’]s\b)?")
@@ -245,7 +249,7 @@ def select(identity: dict[str, Any], episode_id: str, root: Path | None = None) 
     for source, renderings in tally.items():
         ranked = sorted(renderings.items(), key=lambda kv: (-kv[1]["episodes"], -kv[1]["occurrences"], kv[1]["first"], kv[0]))
         qualified = [kv for kv in ranked if kv[1]["episodes"] >= 2 or kv[1]["recurring"]
-                     or kv[1]["kind"] in WORLD_KINDS]
+                     or kv[1]["kind"] in WORLD_KINDS and _CAPITALIZED.search(kv[1]["english"])]
         if not qualified:
             continue
         best = qualified[0][1]

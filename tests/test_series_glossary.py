@@ -261,3 +261,14 @@ def test_harmonized_terms_are_harvested_from_their_delivered_lines():
     assert harvested == [{"source": "书院", "english": "Academy", "occurrences": 2, "kind": "term",
                           "sense": "the institution a speaker attends", "source_lines": 3,
                           "spread_s": 790.0, "recurring": True}]
+
+
+def test_an_uncapitalized_entity_rendering_takes_the_term_rule(tmp_path):
+    phrase = episode_contract("this hero", n=1)
+    phrase["translation_review"]["discourse_terms"][0]["interpretation"]["kind"] = "entity"
+    sg.harvest(ID, {"id": "a", "name": "a"}, phrase, tmp_path)
+    assert sg.select(ID, "b", tmp_path) == []
+    sg.harvest(ID, {"id": "c", "name": "c"}, phrase, tmp_path)   # a second episode establishes it
+    assert [t["english"] for t in sg.select(ID, "b", tmp_path)] == ["this hero"]
+    for name in ("al-Rashid", "Sa-hyō-sama", "Lanling Jin sect"):
+        assert sg._CAPITALIZED.search(name)
