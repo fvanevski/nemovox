@@ -193,15 +193,29 @@ def read_track(media_path: str | Path, track: dict[str, Any]) -> list[dict[str, 
                 g = [int(x) for x in m.groups()]
                 start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
                 end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
-                marked = _TAG.sub("", " ".join(lines[i + 1:])).replace("\\N", " ").strip()
-                # A wholly bracketed cue is a card (notice, credit, quotation), not dialogue.
+                marked = _TAG.sub("", "\n".join(lines[i + 1:])).replace("\\N", "\n").strip()
+                # A wholly bracketed cue is a card (notice, credit, quotation), not
+                # dialogue; a card can also share its cue with a spoken line.
                 card = source_track.is_card(marked)
-                text = marked if card else _ANNOTATION.sub("", marked).strip()
+                card_lines, spoken = source_track.split_card(marked)
+                spoken = " ".join(spoken.split("\n"))
+                text = " ".join(marked.split("\n")) if card else _ANNOTATION.sub("", spoken).strip()
                 if text and end > start:
                     cues.append({"id": f"cue-{len(cues):05d}", "start": start, "end": end,
-                                 "text": text, "card": card})
+                                 "text": text, "card": card,
+                                 **({"card_lines": card_lines} if card_lines else {}),
+                                 **({"annotated": True} if not card and text != spoken.strip() else {})})
                 break
     return cues
+
+
+def _in_recording_script(cues, language):
+    """Cues as MOSS writes: Simplified for zh; a Traditional spelling is not a correction."""
+    if language != "zh":
+        return cues
+    return [{**c, "text": _simplified(c["text"]),
+             **({"card_lines": [_simplified(x) for x in c["card_lines"]]} if "card_lines" in c else {})}
+            for c in cues]
 
 
 def _aligned_pairs(utterances, cues):
@@ -625,10 +639,7 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
     track_info: dict[str, Any] = {"status": "absent"}
     for track in source_tracks(media_path, language):
         try:
-            cues = read_track(media_path, track)
-            if language == "zh":
-                # MOSS writes Simplified; a Traditional track's spelling is not a correction.
-                cues = [{**c, "text": _simplified(c["text"])} for c in cues]
+            cues = _in_recording_script(read_track(media_path, track), language)
         except (OSError, subprocess.SubprocessError) as exc:
             track_info = {**track, "status": "unreadable", "error": type(exc).__name__}
             continue
@@ -860,9 +871,7 @@ def _admitted_cues(media_path, receipt, language):
         cues = read_track(media_path, track)
     except (OSError, subprocess.SubprocessError) as exc:
         return None, type(exc).__name__
-    if language == "zh":
-        cues = [{**c, "text": _simplified(c["text"])} for c in cues]
-    return cues, None
+    return _in_recording_script(cues, language), None
 
 
 def _align_admitted_track(contract, media_path, receipt, receipt_path, output_dir, language, *,
@@ -870,10 +879,15 @@ def _align_admitted_track(contract, media_path, receipt, receipt_path, output_di
     """Event-level record of the admitted source track against the adopted recording.
 
     Deterministic and recomputed on resume; records nothing when no track is
-    admitted. Failure to re-read the track is recorded, never fatal.
+    admitted. Failure to re-read the track is recorded, never fatal. The track's
+    card cues are recorded beside it as signs, bound to the alignment digest;
+    a track without cards leaves no sign record.
     """
     track = (receipt.get("tiers") or {}).get("source_track") or {}
     path = Path(output_dir) / source_track.NAME
+    signs_path = Path(output_dir) / source_track.SIGNS_NAME
+    signs_path.unlink(missing_ok=True)
+    receipt.pop("source_track_signs", None)
     if track.get("status") != "admitted":
         path.unlink(missing_ok=True)
         receipt.pop("source_track_alignment", None)
@@ -893,6 +907,15 @@ def _align_admitted_track(contract, media_path, receipt, receipt_path, output_di
     _write(path, record)
     receipt["source_track_alignment"] = {"status": "recorded", "path": source_track.NAME,
                                          "sha256": source_track.digest(record), "counts": record["counts"]}
+    ends = [r["source_end"] for r in contract.get("utterances") or [] if r.get("source_end") is not None]
+    duration = (contract.get("native_dialogue") or {}).get("decoded_duration_s") or max(
+        [*ends, *(c["end"] for c in cues)], default=0.0)
+    signs = source_track.signs(cues, language, duration_s=duration,
+                               alignment_sha256=receipt["source_track_alignment"]["sha256"])
+    if signs["signs"]:
+        _write(signs_path, signs)
+        receipt["source_track_signs"] = {"status": "recorded", "path": source_track.SIGNS_NAME,
+                                         "sha256": source_track.digest(signs), "counts": signs["counts"]}
     _write(receipt_path, receipt)
 
 

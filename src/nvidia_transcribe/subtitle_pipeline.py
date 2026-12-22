@@ -305,6 +305,8 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
         refs.append(provenance.input_reference(out_dir / recognition_hints.PLAN_NAME, "recognition_hints"))
         if (receipt.get("source_track_alignment") or {}).get("status") == "recorded":
             refs.append(provenance.input_reference(out_dir / source_track.NAME, "source_track_alignment"))
+        if (receipt.get("source_track_signs") or {}).get("status") == "recorded":
+            refs.append(provenance.input_reference(out_dir / source_track.SIGNS_NAME, "source_track_signs"))
     return contract, receipt, refs, note
 
 
@@ -1029,8 +1031,8 @@ def generate_subtitles(
             "hotwords": [h["text"] for h in recognition_receipt["hotwords"]],
             "receipt": str(out_dir / recognition_hints.PLAN_NAME),
             "name_readings": recognition_receipt.get("name_readings") or [],
-            **({"source_track_alignment": recognition_receipt["source_track_alignment"]}
-               if "source_track_alignment" in recognition_receipt else {}),
+            **{k: recognition_receipt[k] for k in ("source_track_alignment", "source_track_signs")
+               if k in recognition_receipt},
         }
     if cfg.re_render_only:
         metadata["offline_render_receipt"] = {
