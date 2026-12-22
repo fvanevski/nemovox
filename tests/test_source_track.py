@@ -523,3 +523,21 @@ def test_pipeline_lists_only_unresolved_nominations():
     assert set(literals) == {"event-00002", "event-00005"}
     assert literals["event-00002"]["track_text"] == "怎么开门"
     assert _unresolved_track_literals(contract) == {}
+
+
+def test_track_windows_have_their_own_budget_and_leave_the_shared_budget_intact():
+    from nvidia_transcribe import source_recovery as policy
+    rows = [ev(i, f"第{i}句话", i * 10, i * 10 + 3) for i in range(30)]
+    contract = native(rows)
+    block = {"nominations": [{"event_id": r["id"], "class": "lexical_difference", "differing_characters": 2}
+                             for r in rows[:20]]}
+    gaps = [{"kind": "speech_activity_outside_native_events", "start_s": i * 10 + 4, "end_s": i * 10 + 8}
+            for i in range(30)]
+    base = {"investigation_nominations": gaps}
+    shared, _ = policy.windows(contract, base, [], [])
+    both, deferred = policy.windows(contract, {**base, "source_track": block}, [], [])
+    track = [w for w in both if any(r["kind"] == "track" for r in w["reasons"])]
+    assert len(track) == policy.MAX_TRACK_WINDOWS
+    assert [w for w in both if w not in track] == shared            # shared selection unchanged
+    assert len(shared) == policy.MAX_WINDOWS
+    assert sum(r["kind"] == "track" for r in deferred) == 20 - policy.MAX_TRACK_WINDOWS
