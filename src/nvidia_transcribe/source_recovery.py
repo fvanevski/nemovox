@@ -20,9 +20,10 @@ MAX_WINDOWS = 12
 MAX_SECONDS = 180
 # Source-track lexical nominations have their own budget, selected first, so
 # they neither compete with nor reduce the shared coverage budget above.
-# Declared before qualification (#136 option 2).
-MAX_TRACK_WINDOWS = 16
-MAX_TRACK_SECONDS = 120
+# Declared before qualification (#136 option 2); raised from 16 / 120 s after
+# the cap was reached in one validation episode (operator decision).
+MAX_TRACK_WINDOWS = 32
+MAX_TRACK_SECONDS = 240
 MAX_WINDOW_S = 24
 
 

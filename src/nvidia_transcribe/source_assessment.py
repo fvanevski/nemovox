@@ -210,6 +210,8 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
             "track": alignment.get("track"), "counts": alignment["counts"],
             "nominations": nominations, "excluded": excluded,
+            # Names the recognition hints adopted; admission keeps their spelling.
+            "adopted_names": list((contract.get("native_dialogue") or {}).get("recognition_hotwords") or []),
             "singing_exclusion": ("track_lyric_marks" if marks else
                                   "applied" if singing is not None else "unavailable"),
             "no_track_text_event_ids": [i["event_id"] for i in alignment["events"]

@@ -527,12 +527,13 @@ def test_pipeline_lists_only_unresolved_nominations():
 
 def test_track_windows_have_their_own_budget_and_leave_the_shared_budget_intact():
     from nvidia_transcribe import source_recovery as policy
-    rows = [ev(i, f"第{i}句话", i * 10, i * 10 + 3) for i in range(30)]
+    n = policy.MAX_TRACK_WINDOWS + 4
+    rows = [ev(i, f"第{i}句话", i * 10, i * 10 + 3) for i in range(n + 10)]
     contract = native(rows)
     block = {"nominations": [{"event_id": r["id"], "class": "lexical_difference", "differing_characters": 2}
-                             for r in rows[:20]]}
+                             for r in rows[:n]]}
     gaps = [{"kind": "speech_activity_outside_native_events", "start_s": i * 10 + 4, "end_s": i * 10 + 8}
-            for i in range(30)]
+            for i in range(n + 10)]
     base = {"investigation_nominations": gaps}
     shared, _ = policy.windows(contract, base, [], [])
     both, deferred = policy.windows(contract, {**base, "source_track": block}, [], [])
@@ -540,7 +541,7 @@ def test_track_windows_have_their_own_budget_and_leave_the_shared_budget_intact(
     assert len(track) == policy.MAX_TRACK_WINDOWS
     assert [w for w in both if w not in track] == shared            # shared selection unchanged
     assert len(shared) == policy.MAX_WINDOWS
-    assert sum(r["kind"] == "track" for r in deferred) == 20 - policy.MAX_TRACK_WINDOWS
+    assert sum(r["kind"] == "track" for r in deferred) == 4
 
 
 def test_each_difference_unit_is_decided_on_its_own():
@@ -616,3 +617,24 @@ def test_a_segment_padded_by_the_crop_lead_in_still_observes_a_short_event():
     _, _, d = st.admit(contract["utterances"], block, language="zh",
         independent=[{"source_text": "我们等的人到了", "source_start": 4.0, "source_end": 6.0}], lineage_policy="x")
     assert d[0]["status"] == "admitted"
+
+
+def test_an_adopted_name_keeps_its_spelling_against_a_track_variant():
+    rows = [ev(0, "阿育娅，我的女儿", 0, 3)]
+    contract, block = nominations(rows, [cue("阿育亚我的女儿", 0, 3)])
+    block["adopted_names"] = ["阿育娅"]
+    out, _, d = st.admit(contract["utterances"], block, language="zh", independent=None, lineage_policy="x")
+    assert d[0]["status"] == "unresolved" and d[0]["reason"] == "adopted_name_kept"
+    assert out[0]["source_text"] == "阿育娅，我的女儿"
+    # Without the adopted name the same-reading variant is taken.
+    block["adopted_names"] = []
+    out, _, d = st.admit(contract["utterances"], block, language="zh", independent=None, lineage_policy="x")
+    assert out[0]["source_text"] == "阿育亚，我的女儿"
+
+
+def test_adopted_names_come_from_the_recognition_hotwords():
+    contract, _ = nominations([ev(0, "阿育娅", 0, 1)], [cue("阿育亚", 0, 1)])
+    contract["native_dialogue"]["recognition_hotwords"] = ["阿育娅"]
+    alignment = st.align(contract["utterances"], [cue("阿育亚", 0, 1)], "zh")
+    alignment["recording_sha256"] = digest(contract)
+    assert sa.nominate_track_differences(contract, alignment, language="zh")["adopted_names"] == ["阿育娅"]

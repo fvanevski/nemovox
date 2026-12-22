@@ -230,7 +230,10 @@ def digest(value: Any) -> str:
 # taken by orthography. A unit the track omits is never taken (tracks
 # condense). Text a unit adds (two or more characters) that a neighbouring
 # native event already holds (NEIGHBOUR_SHARE of it as a subsequence) is an
-# alignment artifact and is not taken. Any other unit is taken when replacing
+# alignment artifact and is not taken. A unit that would rewrite a name the
+# recognition hints adopted (an occurrence of a hotword in the native text) is
+# not taken: the adopted spelling is the series' and the track may vary it.
+# Any other unit is taken when replacing
 # only that unit lets the native line explain at least UNIT_SUPPORT of the
 # unit's tokens more of the independent observation (longest common
 # subsequence over toneless pinyin or kana), and at least one. The observation
@@ -347,6 +350,7 @@ def admit(rows, block, *, language, independent=None, lineage_policy):
     order = {r["id"]: k for k, r in enumerate(rows)}
     out = {r["id"]: r for r in rows}
     decisions, dispositions = [], []
+    names = [_comparable(w, language) for w in block.get("adopted_names") or []]
     for n in block.get("nominations") or []:
         uid = n["event_id"]
         row = by_id.get(uid)
@@ -377,7 +381,10 @@ def admit(rows, block, *, language, independent=None, lineage_policy):
         def accept(A, i1, i2, b):
             a = A[i1:i2]
             unit = {"native": a, "track": b}
-            if a and _same_reading(a, b, language):
+            held = [(m.start(), m.end()) for w in names if w for m in re.finditer(re.escape(w), A)]
+            if any(s0 < i2 and i1 < e0 if i2 > i1 else s0 < i1 < e0 for s0, e0 in held):
+                unit["decision"] = "adopted_name_kept"
+            elif a and _same_reading(a, b, language):
                 unit["decision"] = "same_reading_orthography"
             elif not b:
                 unit["decision"] = "track_omission_not_taken"
