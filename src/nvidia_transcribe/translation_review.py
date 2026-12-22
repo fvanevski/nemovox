@@ -2847,6 +2847,8 @@ def review_translated_utterances(
             "supplementary_evidence": evidence_receipts,
             **gap_report,
             "supplementary_evidence_unresolved_count": sum(x.get("status") != "observed" for x in evidence_receipts),
+            "comparative_unresolved_count": sum("decision_consistency" in (r.get("translation_comparative_review") or {})
+                                                for r in out),
             "supplementary_proposal_errors": supplementary_proposal_errors,
             "budget_limited_groups": budget_limited_groups} if native_review else {}),
         "joined_passage_rejections": passage_rejections,
