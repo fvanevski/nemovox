@@ -234,7 +234,8 @@ def digest(value: Any) -> str:
 # only that unit lets the native line explain at least UNIT_SUPPORT of the
 # unit's tokens more of the independent observation (longest common
 # subsequence over toneless pinyin or kana), and at least one. The observation
-# is the independent segments lying mostly inside the event.
+# is the independent segments that mostly overlap the event (most of the
+# segment or most of the event).
 # Anything else stays unresolved. Timing, speaker and identity never change.
 
 ADMISSION_POLICY = "source-track-admission/v2"
@@ -363,9 +364,11 @@ def admit(rows, block, *, language, independent=None, lineage_policy):
         heard = None
         if independent is not None:
             span = (row["source_start"], row["source_end"])
+            # A segment belongs to the event when most of it, or most of the
+            # event, lies in their overlap (crop lead-ins pad segment starts).
             text = "".join(_comparable(s.get("source_text") or "", language) for s in independent
                            if min(span[1], s["source_end"]) - max(span[0], s["source_start"])
-                           > 0.5 * (s["source_end"] - s["source_start"]))
+                           > 0.5 * min(s["source_end"] - s["source_start"], span[1] - span[0]))
             heard = _tokens(text, language) if text else None
             if heard:
                 evidence["independent"] = {"text": text}

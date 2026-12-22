@@ -607,3 +607,12 @@ def test_lyric_marks_decide_singing_when_the_track_has_them():
     alignment["recording_sha256"] = digest(contract)
     block = sa.nominate_track_differences(contract, alignment, language="zh", activity=singing_everywhere)
     assert block["nominations"] == [] and block["excluded"]["singing"] == 2
+
+
+def test_a_segment_padded_by_the_crop_lead_in_still_observes_a_short_event():
+    rows = [ev(0, "我们党的人到了", 5, 6)]
+    contract, block = nominations(rows, [cue("我们等的人到了", 5, 6)])
+    # The segment starts in the one-second crop lead-in but covers the whole event.
+    _, _, d = st.admit(contract["utterances"], block, language="zh",
+        independent=[{"source_text": "我们等的人到了", "source_start": 4.0, "source_end": 6.0}], lineage_policy="x")
+    assert d[0]["status"] == "admitted"
