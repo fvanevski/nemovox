@@ -236,10 +236,13 @@ def test_scene_cuts_reads_ffmpeg_scene_metadata():
     assert p.scene_cuts(meta, 10.0) == ([10.0, 10.04, 10.08, 10.12], [10.08])
 
 
-def with_targeted(doc, targeted):
+def with_targeted(doc, targeted, onset=(), held=()):
     return {**doc, "targeted_samples": [{"time_s": t, "onset_s": t - .5, "window_s": [t - .85, t - .45],
                                          "frame_interval_s": .04, "cuts_s": [],
-                                         "caption_candidates": [list(b) for b in bands]}
+                                         "caption_candidates": [list(b) for b in bands],
+                                         "onset_frame": {"time_s": t - .45,
+                                                         "caption_candidates": [list(b) for b in (*onset, *held)],
+                                                         "held_candidates": [list(b) for b in held]}}
                                         for t, bands in targeted]}
 
 
@@ -280,14 +283,19 @@ def test_persistence_is_judged_on_uniform_samples_only():
 
 def window(**kw):
     return {"time_s": 6.0, "onset_s": 5.0, "window_s": [4.65, 5.05], "frame_interval_s": .04,
-            "cuts_s": [4.9], "caption_candidates": [[.3, .9, .7, .95]], **kw}
+            "cuts_s": [4.9], "caption_candidates": [[.3, .9, .7, .95]],
+            "onset_frame": {"time_s": 5.05, "caption_candidates": [[.3, .6, .7, .7]],
+                            "held_candidates": [[.3, .6, .7, .7]]}, **kw}
 
 
 def test_targeted_onset_windows_are_admitted_and_validated():
     doc = {**observations(), "targeted_samples": [window()]}
     assert p.admit_observations(doc, SOURCE) is doc
     for bad in ({"time_s": 99.}, {"cuts_s": [5.5]}, {"cuts_s": [5.0, 4.9]}, {"window_s": [5.05, 4.65]},
-                {"frame_interval_s": 0}, {"onset_s": None}, {"time_s": 4.6}):
+                {"frame_interval_s": 0}, {"onset_s": None}, {"time_s": 4.6},
+                {"onset_frame": None}, {"onset_frame": {"time_s": 5.5, "caption_candidates": [], "held_candidates": []}},
+                {"onset_frame": {"time_s": 5.0, "caption_candidates": [], "held_candidates": [[.3, .6, .7, .7]]}},
+                {"onset_frame": {"time_s": 5.0, "caption_candidates": [[.3, .6, .7, 1.2]], "held_candidates": []}}):
         with pytest.raises(ValueError):
             p.admit_observations({**doc, "targeted_samples": [window(**bad)]}, SOURCE)
 
@@ -359,3 +367,39 @@ def test_drawn_shapes_and_long_edges_are_not_caption_candidates():
         edge(put, width, height)
         _glyphs(put, width, height, y0=245)
     assert p.observe_frame(*_frame(both))["caption_candidates"]
+
+
+def test_a_band_held_on_screen_as_the_cue_appears_reserves_it():
+    # An end card seen in the onset frame and in the window's earliest frame,
+    # though the cue's midpoint frame has already faded to black.
+    held = with_targeted(sampled([]), [(11.0, [])], held=[CREDIT])
+    assert max(hi for lo, hi in p._regions(CFG, held, 10, 12)[0] if hi - lo >= 52) < 907
+    # Seen at onset only (not held) and nowhere else: unconfirmed.
+    once = with_targeted(sampled([]), [(11.0, [])], onset=[CREDIT])
+    assert p._regions(CFG, once, 10, 12)[0][0] == (13, 907)
+    # An unheld onset band does not pair with a neighbouring sample.
+    pair = with_targeted(sampled([]), [(11.0, []), (16.0, [CREDIT])], onset=[CREDIT])
+    assert p._regions(CFG, pair, 10, 12)[0][0] == (13, 907)
+    # A held band far from the cue does not reserve for it.
+    assert p._regions(CFG, held, 600, 602)[0][0] == (13, 907)
+
+
+def _dim_glyphs(put, width, height, background):
+    for y in range(height):
+        for x in range(width):
+            put(x, y, background)
+    for i in range(12):
+        x = 180 + i * 10
+        for y in range(225, 239):
+            put(x - 1, y, 8); put(x + 2, y, 8)
+            put(x, y, 140); put(x + 1, y, 140)
+        for dx in range(-1, 5):
+            put(x + dx, 232, 140)
+
+
+def test_dim_text_is_found_only_on_a_dark_frame():
+    dark = p.observe_frame(*_frame(lambda put, w, h: _dim_glyphs(put, w, h, 10)))
+    assert dark["caption_candidates"]
+    # The same grey strokes over a mid-tone picture are texture, not a card.
+    mid = p.observe_frame(*_frame(lambda put, w, h: _dim_glyphs(put, w, h, 70)))
+    assert mid["caption_candidates"] == []
