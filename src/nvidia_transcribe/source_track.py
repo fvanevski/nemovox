@@ -54,8 +54,8 @@ _REPEAT = re.compile(r"(.{1,4}?)\1+")
 _DIGITS = dict(zip("0123456789", "零一二三四五六七八九"))
 _FRACTION = re.compile(r"(\d+)\s*/\s*(\d+)")
 _OPEN, _CLOSE = "（(【[〔", "）)】]〕"
-# A bracketed line beside dialogue is an annotation (speaker label, sound) up to
-# this length and a card above it.
+# A bracketed line up to this length may be an annotation (speaker label, sound);
+# whether it is one depends on how the track uses them (see signs()).
 ANNOTATION_CHARS = 16
 
 
@@ -89,13 +89,13 @@ def split_card(text: str) -> tuple[list[str], str]:
     """Card lines (outer brackets removed) and the remaining text of one cue.
 
     A whole-card cue has no remaining text. Beside dialogue, only a block that
-    fills its own lines and is longer than an annotation is a card.
+    fills its own lines is separated.
     """
     whole = is_card(text)
     lines, rest, pos = [], [], 0
     for start, end in _bracketed(text):
         own_lines = not text[:start].rpartition("\n")[2].strip() and not text[end:].partition("\n")[0].strip()
-        if whole or (own_lines and end - start - 2 > ANNOTATION_CHARS):
+        if whole or own_lines:
             lines.extend(x.strip() for x in text[start + 1:end - 1].split("\n") if x.strip())
             rest.append(text[pos:start])
             pos = end
@@ -272,6 +272,7 @@ LONG_CHARS = 24
 # A track that annotates sounds and speakers beside its dialogue brackets sounds
 # on their own cues too; its short bracketed cues are not on-screen text.
 MIN_ANNOTATED_CUES = 3
+ANNOTATED_SHARE = .05
 # Share of a bracketed cue's reading that unaligned speech in its span covers.
 SPOKEN_SHARE = 0.6
 
@@ -302,6 +303,10 @@ def _spoken(cue, lines, speech, language: str) -> bool:
     return bool(heard) and _lcs(card, heard) >= SPOKEN_SHARE * len(card)
 
 
+def _short(lines: list[str]) -> bool:
+    return len(lines) == 1 and len(lines[0]) <= ANNOTATION_CHARS
+
+
 def signs(cues: Iterable[dict[str, Any]], language: str, *, duration_s: float,
           alignment_sha256: str, unaligned_speech: Iterable[dict[str, Any]] = ()) -> dict[str, Any]:
     """Record of the track's card cues, bound to the alignment of the same cues.
@@ -315,7 +320,12 @@ def signs(cues: Iterable[dict[str, Any]], language: str, *, duration_s: float,
     speech = list(unaligned_speech)
     cue_list = [{**c, "id": c.get("id", f"cue-{n:05d}")} for n, c in enumerate(cues)]
     dialogue = [c for c in cue_list if not (c.get("card") or is_card(c["text"]))]
-    annotated = sum(bool(c.get("annotated")) for c in dialogue) >= MIN_ANNOTATED_CUES
+    # Notes within a spoken line mark a track that annotates sounds and speakers.
+    # Short notes on their own line do so only when they run through the track: a
+    # few of them are cards shown while someone speaks.
+    own_line = sum(_short(c.get("card_lines") or []) for c in dialogue)
+    annotated = (sum(bool(c.get("annotated")) for c in dialogue) >= MIN_ANNOTATED_CUES
+                 or own_line >= max(MIN_ANNOTATED_CUES, ANNOTATED_SHARE * len(dialogue)))
     found, excluded = [], []
     for c in sorted(cue_list, key=lambda c: (c["start"], c["end"])):
         lines = c.get("card_lines") or []
@@ -325,7 +335,7 @@ def signs(cues: Iterable[dict[str, Any]], language: str, *, duration_s: float,
         if any(_LYRIC_MARK.search(x) for x in lines):
             excluded.append({"cue_id": c["id"], "reason": "lyric"})
             continue
-        if annotated and len(lines) == 1 and len(lines[0]) <= ANNOTATION_CHARS:
+        if annotated and _short(lines):
             excluded.append({"cue_id": c["id"], "reason": "sound_or_speaker_annotation"})
             continue
         if speech and _spoken(c, lines, speech, language):

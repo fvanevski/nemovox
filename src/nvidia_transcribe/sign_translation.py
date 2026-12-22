@@ -53,6 +53,7 @@ PROMPT = (
 _SENTENCE = re.compile(r"[^。！？!?；;]+[。！？!?；;]*|[。！？!?；;]+")
 _SOURCE_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
 _WORD = re.compile(r"[\u30a0-\u30ff\u3400-\u9fff]{2,}")
+_EMPHASIS = re.compile(r"\*+([^*]+)\*+")
 _ENCLOSED = re.compile(r"[(（\[【](.*)[)）\]】]", re.S)
 
 
@@ -233,7 +234,7 @@ def _admit(unit, answers) -> None:
     if not isinstance(english, str):
         unit["reason"] = "invalid_item"
         return
-    english = " ".join(english.split())
+    english = _EMPHASIS.sub(r"\1", " ".join(english.split()))
     enclosed = _ENCLOSED.fullmatch(english)
     english = enclosed.group(1).strip() if enclosed else english
     if not english:

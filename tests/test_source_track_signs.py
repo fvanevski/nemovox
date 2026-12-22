@@ -50,7 +50,6 @@ def test_card_keeps_its_line_structure_without_brackets(monkeypatch):
 
 
 @pytest.mark.parametrize("text,dialogue", [
-    ("（晴人）\nすみません", "すみません"),    # speaker label on its own line
     ("你好（笑）", "你好"),
     ("(笑)你好(笑)", "你好"),
 ])
@@ -164,3 +163,28 @@ def test_cards_do_not_change_dialogue_alignment(tmp_path, monkeypatch):
     recognize(tmp_path / "b", monkeypatch, [card(900, 903, "张三")])
     plain, carded = (json.loads((tmp_path / d / st.NAME).read_text()) for d in "ab")
     assert plain["events"] == carded["events"]
+
+
+def test_a_short_card_on_its_own_line_is_a_card_not_an_annotation(monkeypatch):
+    # Place names, numbers in a chart: shown while someone speaks (E114, J4).
+    cues = read(monkeypatch, *((n, n + 1, "(青石村)\n我们走吧") for n in (1, 3, 5)), (7, 9, "(林青石)"),
+                *((n, n + 1, "我们走吧") for n in range(10, 97)))
+    assert not any(c.get("annotated") for c in cues)
+    assert [c["text"] for c in cues[:4]] == ["我们走吧"] * 3 + ["(林青石)"]
+    record = signs(cues)
+    assert [s["text"] for s in record["signs"]] == ["青石村"] * 3 + ["林青石"] and record["excluded_cues"] == []
+
+
+def test_an_annotated_track_drops_own_line_annotations_too(monkeypatch):
+    cues = read(monkeypatch, *((n, n + 1, "你好（笑）") for n in (1, 3, 5)), (7, 9, "(敲门声)\n谁啊"))
+    record = signs(cues)
+    assert record["signs"] == [] and record["excluded_cues"][0]["reason"] == "sound_or_speaker_annotation"
+
+
+def test_speaker_labels_on_their_own_line_are_not_signs(monkeypatch):
+    # Hearing-impaired tracks label speakers throughout.
+    cues = read(monkeypatch, *((n, n + 1, "（晴人）\nすみません" if n % 10 == 0 else "すみません") for n in range(1, 60)),
+                (70, 72, "（ドアの音）"))
+    record = signs(cues)
+    assert {c["text"] for c in cues[:-1]} == {"すみません"}
+    assert record["signs"] == [] and len(record["excluded_cues"]) == 6

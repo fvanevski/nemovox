@@ -306,3 +306,23 @@ def test_pipeline_translates_signs_beside_unchanged_dialogue(tmp_path, monkeypat
     base = json.loads((plain / "translated.contract.json").read_text())
     text = lambda c: [(u["id"], u["source_text"], u["translated_text"]) for u in c["utterances"]]
     assert text(contract) == text(base)
+
+
+def test_markup_is_removed_from_reviewed_text(tmp_path):
+    doc = finish(tmp_path, Client(lambda s: "Taken from *Harbour Tales*, a **novel**"))
+    assert {s["english"] for s in doc["signs"]} == {"Taken from Harbour Tales, a novel"}
+
+
+def test_pipeline_records_the_text_in_the_cards_picture(tmp_path, monkeypatch):
+    from nvidia_transcribe import presentation
+    seen = {}
+
+    def observe(path, source, cards):
+        seen["cards"] = cards
+        return {cards[0][0]: {"times_s": [51.0], "regions": [[0.1, 0.0, 0.9, 0.2]]}}
+    monkeypatch.setattr(presentation, "observe_card_text", observe)
+    out, meta, _, _ = job(tmp_path, monkeypatch, [card(50, 53, "林青石")])
+    entry = json.loads((out / sn.NAME).read_text())["signs"][0]
+    assert seen["cards"] == [(entry["cue_id"], 50.0, 53.0)]
+    assert entry["picture_text"]["regions"] == [[0.1, 0.0, 0.9, 0.2]]
+    assert meta["sign_cues"]["ass"][0]["moved_px"] > 0

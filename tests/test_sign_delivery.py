@@ -69,6 +69,13 @@ def test_pages_are_balanced_rather_than_filled():
     assert len(sizes) == 2 and min(sizes) > 0.7 * max(sizes)
 
 
+def test_a_clause_end_does_not_leave_a_short_page():
+    text = ("too vast to measure and too wide to cross, " + "countless ruined worlds and endless rivers " * 2
+            + "make up its shape, and countless lost souls and wandering demons dwell upon its body to this day, it is said.")
+    sizes = [len(p) for p in sd.pages(text, 42, 3, bracketed=True)]
+    assert min(sizes) > 0.7 * max(sizes)
+
+
 def test_a_page_breaks_at_a_sentence_end_before_an_even_split():
     first = "The first sentence of this card is somewhat longer than the second one, as it names all of the people."
     second = "The second sentence is shorter, and it tells what became of the harbour they left behind."
@@ -299,3 +306,67 @@ def test_cli_sign_policy_reaches_the_pipeline(tmp_path, monkeypatch, args, polic
     except RuntimeError:
         pass
     assert seen == {"signs": policy}
+
+
+# --- text in the picture (J4 revision) ---------------------------------------------------
+
+def picture(*regions):
+    return {"picture_text": {"times_s": [21.0], "regions": [list(r) for r in regions]}}
+
+
+def test_sign_avoids_the_cards_own_text_in_the_picture(tmp_path):
+    _, out, _ = render(tmp_path, doc(entry(20, 24, "Bluestone Pier", **picture([0.2, 0.03, 0.8, 0.6]))))
+    row = out["sign_cues"]["ass"][0]
+    assert row["bounds"][1] >= 0.6 * 1080 and "over_picture_text" not in row
+
+
+def test_a_sign_is_not_squeezed_between_the_lines_of_a_text_block(tmp_path):
+    lines = picture([0.2, 0.09, 0.8, 0.14], [0.2, 0.25, 0.8, 0.3], [0.2, 0.31, 0.8, 0.36])
+    _, out, _ = render(tmp_path, doc(entry(20, 24, "Bluestone Pier " * 7, **lines)))
+    assert out["sign_cues"]["ass"][0]["bounds"][1] >= 0.36 * 1080
+
+
+def test_a_sampled_card_may_use_the_lower_frame(tmp_path):
+    _, out, _ = render(tmp_path, doc(entry(20, 24, "Bluestone Pier", **picture([0.2, 0.0, 0.8, 0.86]))))
+    assert out["sign_cues"]["ass"][0]["bounds"][1] >= 0.86 * 1080
+
+
+def test_picture_text_beside_the_sign_does_not_move_it(tmp_path):
+    _, out, _ = render(tmp_path, doc(entry(20, 24, "Bluestone Pier", **picture([0.0, 0.0, 0.1, 0.9]))))
+    assert out["sign_cues"]["ass"][0]["moved_px"] == 0
+
+
+def test_a_picture_full_of_text_keeps_the_sign_where_it_covers_least(tmp_path):
+    full = picture([0.1, 0.0, 0.9, 0.7], [0.1, 0.74, 0.9, 1.0])
+    _, out, _ = render(tmp_path, doc(entry(20, 24, "Bluestone Pier", **full)))
+    row = out["sign_cues"]["ass"][0]
+    assert row["over_picture_text"] is True and 0.68 * 1080 < row["bounds"][1] < 0.74 * 1080
+
+
+def text_frame(rows, w=480, h=270):
+    raw = bytearray([20]) * (w * h)
+    for top in rows:
+        for y in range(top, top + 8):
+            for x in range(120, 300, 4):
+                raw[y * w + x] = 255
+    return bytes(raw)
+
+
+def test_text_is_found_anywhere_in_the_frame():
+    from nvidia_transcribe import presentation as p
+    frame = text_frame([30, 50, 230])
+    found = p.frame_text(frame, 480, 270)
+    assert [round(b[1] * 270) for b in found] == [27, 47, 227]
+    assert len(p.observe_frame(frame, 480, 270)["caption_candidates"]) == 1
+
+
+def test_card_picture_text_is_sampled_within_the_card(monkeypatch):
+    from nvidia_transcribe import presentation as p
+    times = []
+    monkeypatch.setattr(p, "verify_media_source", lambda *a: None)
+    monkeypatch.setattr(p, "_card_frame", lambda path, t: times.append(t) or (text_frame([30]), 480, 270))
+    found = p.observe_card_text("m.mkv", SOURCE, [("cue-1", 10.0, 14.0)])
+    assert len(times) == 3 and all(10 < t < 14 for t in times)
+    assert len(found["cue-1"]["regions"]) == 1
+    monkeypatch.setattr(p, "_card_frame", lambda path, t: None)
+    assert p.observe_card_text("m.mkv", SOURCE, [("cue-1", 10.0, 14.0)]) == {}

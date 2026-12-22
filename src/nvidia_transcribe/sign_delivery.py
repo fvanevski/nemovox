@@ -3,8 +3,9 @@
 Signs are added to a finished dialogue render. Dialogue text, timing and
 position are never changed for a sign: the sign takes the free space nearest
 the place it wants (its track position tag, otherwise the top of the frame),
-clear of displayed dialogue, burned-in caption reservations and other signs.
-One without free space is left out of the ASS and reported.
+clear of displayed dialogue, burned-in caption reservations, other signs and
+text seen in the picture while the card is up. Where picture text leaves no
+room, the sign goes where it covers least of it. One without free space is left out of the ASS and reported.
 
 ``without_signs`` is the inverse. Delivery checks remove exactly the reported
 signs, then check the remaining dialogue under the ordinary rules.
@@ -24,6 +25,8 @@ STYLE = "Sign"
 SIGN_FONT_SHARE = 0.77
 SIGN_CHARS = 60
 SIGN_LINES = 3
+# Room for one missed line and its spacing.
+BLOCK_GAP_LINES = 2.5
 _SENTENCE_END = re.compile(r"[.!?…][\"'”’)\]]*$")
 _SRT_BLOCK = re.compile(r"\n\n(?=\d+\n\d{2,}:\d{2}:\d{2},\d{3} --> )")
 
@@ -67,7 +70,7 @@ def pages(text: str, chars: int = SIGN_CHARS, lines: int = SIGN_LINES, *, bracke
             for b in range(a + 1, reach.get(a, a) + 1):
                 last = words[b - 1]
                 broken = 0 if b == len(words) or _SENTENCE_END.search(last) else .1 if last[-1] in ",;:" else .3
-                total = cost + ((sizes[b] - sizes[a] - even) / even) ** 2 + broken
+                total = cost + 2 * ((sizes[b] - sizes[a] - even) / even) ** 2 + broken
                 if b not in row or total < row[b][0]:
                     row[b] = (total, a)
         best.append(row)
@@ -155,8 +158,26 @@ def _placed(where, width: int, tall: int, cfg: SubtitleConfig, gap: int):
             round(min(max(top, gap), max(gap, frame_h - gap - tall))))
 
 
+def _text_blocks(bands):
+    """Lines close enough to belong to one text; short lines between them go undetected."""
+    blocks: list[tuple[int, int]] = []
+    line = 0
+    for a, b in sorted(bands):
+        if blocks and a - blocks[-1][1] <= BLOCK_GAP_LINES * max(line, b - a):
+            blocks[-1] = (blocks[-1][0], max(blocks[-1][1], b))
+        else:
+            blocks.append((a, b))
+        line = b - a
+    return blocks
+
+
 def _free_top(wanted: int, tall: int, regions, blocks, gap: int) -> int | None:
     """The free top edge nearest the wanted one."""
+    return min(_free_tops(wanted, tall, regions, blocks, gap), key=lambda y: (abs(y - wanted), y), default=None)
+
+
+def _free_tops(wanted: int, tall: int, regions, blocks, gap: int):
+    """The nearest free top edge within each free stretch."""
     choices = []
     for lo, hi in regions:
         free = [(lo, hi)]
@@ -164,7 +185,14 @@ def _free_top(wanted: int, tall: int, regions, blocks, gap: int) -> int | None:
             free = [piece for l, h in free for piece in ((l, min(h, a - gap)), (max(l, b + gap), h))
                     if piece[1] > piece[0]]
         choices += [min(max(wanted, l), h - tall) for l, h in free if h - l >= tall]
-    return min(choices, key=lambda y: (abs(y - wanted), y), default=None)
+    return choices
+
+
+def _least_covered_top(wanted: int, tall: int, regions, blocks, text, gap: int) -> int | None:
+    tops = {y for lo, hi in regions for start in range(lo, hi - tall + 1, 4)
+            for y in _free_tops(start, tall, [(lo, hi)], blocks, gap)}
+    return min(tops, key=lambda y: (sum(max(0, min(y + tall, b) - max(y, a)) for a, b in text), abs(y - wanted), y),
+               default=None)
 
 
 def _place_ass(signs, cfg, observation, lineage, limit, withheld):
@@ -205,7 +233,16 @@ def _place_ass(signs, cfg, observation, lineage, limit, withheld):
         left, wanted = _placed(where, width, tall, cfg, gap)
         blocks = [(b[1], b[3]) for a, z, b in taken
                   if a < end and z > start and b[0] < left + width and b[2] > left]
-        top = _free_top(wanted, tall, _regions(cfg, observation, start, end)[0], blocks, gap)
+        seen = sign.get("picture_text")
+        frame_w, frame_h = cfg.play_res
+        text = [(math.floor(b[1] * frame_h), math.ceil(b[3] * frame_h))
+                for b in (seen or {}).get("regions", [])
+                if b[0] * frame_w < left + width and b[2] * frame_w > left]
+        regions = _regions(cfg, observation, start, end, floor=frame_h - gap if seen else None)[0]
+        top = _free_top(wanted, tall, regions, blocks + _text_blocks(text), gap)
+        over = top is None and bool(text)
+        if over:
+            top = _least_covered_top(wanted, tall, regions, blocks, text, gap)
         if top is None:
             withheld.append({"cue_id": sign["cue_id"], "format": "ass", "reason": "no_free_region"})
             continue
@@ -215,7 +252,8 @@ def _place_ass(signs, cfg, observation, lineage, limit, withheld):
             x0 = left + (0, (width - w) // 2, width - w)[column]
             y0 = top + (tall - h, (tall - h) // 2, 0)[line]
             row.update(position=[x0 - b[0], y0 - b[1]], bounds=[x0, y0, x0 + w, y0 + h],
-                       placement="track_position" if where else "top", moved_px=top - wanted)
+                       placement="track_position" if where else "top", moved_px=top - wanted,
+                       **({"over_picture_text": True} if over else {}))
         taken.append((start, end, (left, top, left + width, top + tall)))
         placed += rows
     return placed

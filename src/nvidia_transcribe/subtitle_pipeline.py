@@ -472,6 +472,7 @@ def generate_subtitles(
             reasoning_effort=cfg.translation_review.reasoning_effort,
             wire_protocol=cfg.translation_review.wire_protocol, recover_verified_errors=True)
 
+    from nvidia_transcribe import presentation
     from nvidia_transcribe.presentation import admit_observations, observe_media, verify_media_source
     from nvidia_transcribe.caption_context import merge_frame_observations
     observations_path = out_dir / "presentation.observations.json"
@@ -714,6 +715,10 @@ def generate_subtitles(
         if (cfg.signs != "off" and primary_config.backend == "specialist"
                 and not is_english_source_to_english(src_lang, cfg.target_language)):
             signs = _track_record(recognition_receipt, out_dir, "source_track_signs", source_track.SIGNS_NAME)
+        card_text = {}
+        if signs is not None and media_path is not None and "ass" in cfg.formats and signs["signs"]:
+            card_text = presentation.observe_card_text(media_path, contract.get("source") or {},
+                [(s["cue_id"], s["start"], s["end"]) for s in signs["signs"]])
         from nvidia_transcribe.specialist_translation import translate_specialist
         mt_observer = (provenance.observe_checkpoint(out_dir / "translation.checkpoint.json",
             "translation", "mt_checkpoint", translate_utterances, translate_specialist,
@@ -838,6 +843,9 @@ def generate_subtitles(
                         checkpoint=out_dir / sign_translation.CHECKPOINT_NAME,
                         resume=cfg.resume_translation_review,
                         series_terms=series_snapshot["terms"] if series_snapshot is not None else ())
+                    for entry in translated_signs["signs"]:
+                        if entry["cue_id"] in card_text:
+                            entry["picture_text"] = card_text[entry["cue_id"]]
                     _atomic_write(out_dir / sign_translation.NAME,
                                   json.dumps(translated_signs, ensure_ascii=False, indent=2))
                     _log(f"On-screen signs: {translated_signs['counts']}")
