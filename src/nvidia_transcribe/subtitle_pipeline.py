@@ -642,7 +642,7 @@ def generate_subtitles(
                 gl = load_glossary(selected_glossary)
                 operator_glossary = selected_glossary.name
         readings = [(r["source"], r["target"]) for r in (recognition_receipt or {}).get("name_readings") or []
-                    if (recognition_receipt or {}).get("status") == "hinted_adopted"]
+                    if (recognition_receipt or {}).get("status") == "hinted_spliced"]
         if readings:
             gl = replace(gl, reading_examples=tuple(readings))
         if cfg.translation_review.profile != "off":

@@ -123,7 +123,7 @@ def test_record_binds_the_adopted_recording(tmp_path, with_track):
     contract, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
                                         run_pass=Passes(HINTED), resume=True, root=tmp_path / "store")
     record = json.loads((tmp_path / st.NAME).read_text())
-    assert record["schema"] == st.SCHEMA and record["recording_sha256"] == rh.digest(HINTED)
+    assert record["schema"] == st.SCHEMA and record["recording_sha256"] == rh.digest(contract)
     assert record["track"]["stream_index"] == 3
     assert receipt["source_track_alignment"]["status"] == "recorded"
     assert receipt["source_track_alignment"]["sha256"] == st.digest(record)
@@ -153,7 +153,8 @@ def test_unreadable_track_on_alignment_is_recorded_not_fatal(tmp_path, with_trac
     monkeypatch.setattr(rh, "read_track", flaky)
     contract, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
                                         run_pass=Passes(HINTED), resume=True, root=tmp_path / "store")
-    assert contract is HINTED and receipt["source_track_alignment"] == {"status": "unreadable", "error": "OSError"}
+    assert receipt["status"] == "hinted_spliced"
+    assert receipt["source_track_alignment"] == {"status": "unreadable", "error": "OSError"}
 
 
 # --- F2: material-difference nominations ----------------------------------------

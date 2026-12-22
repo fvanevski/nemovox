@@ -649,6 +649,126 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
     return {**result, "tier": None, "hotwords": []}
 
 
+# --- splicing the hinted pass into the first pass --------------------------------
+#
+# recognition-hint-splice/v1 (declared before qualification): the first pass is
+# the recording. A hinted-pass reading is taken only where the hinted pass
+# writes a hotword over first-pass characters with the same reading (zh:
+# per-character toneless pinyin; ja: kana), inside one first-pass event that
+# overlaps the hinted event in time. Everything else the hinted pass changed
+# (other words, punctuation, segmentation, removed events) keeps the first pass.
+# A hinted-only event is recorded, never added: its speaker label belongs to
+# another generation and has no mapping to first-pass labels. Title marks the
+# recognizer put around a hotword are kept only where the track writes them.
+
+SPLICE_POLICY = "recognition-hint-splice/v1"
+_MARKS = (("《", "》"), ("〈", "〉"), ("「", "」"), ("『", "』"), ("“", "”"))
+
+
+def _owned(rows):
+    chars, owner, raw = [], [], []
+    for k, row in enumerate(rows):
+        for i, ch in enumerate(row["source_text"]):
+            for c in _normal(ch):
+                chars.append(c)
+                owner.append(k)
+                raw.append(i)
+    return "".join(chars), owner, raw
+
+
+def _a_span(opcodes, p, q):
+    """The first-pass span aligned to hinted span [p, q), when it is unambiguous."""
+    a0 = a1 = None
+    for op, i1, i2, j1, j2 in opcodes:
+        if a0 is None and j1 <= p < j2:
+            if op == "equal" or (op == "replace" and i2 - i1 == j2 - j1):
+                a0 = i1 + (p - j1)
+            elif op == "replace" and p == j1:
+                a0 = i1
+        if a1 is None and j1 < q <= j2:
+            if op == "equal" or (op == "replace" and i2 - i1 == j2 - j1):
+                a1 = i1 + (q - j1)
+            elif op == "replace" and q == j2:
+                a1 = i2
+    return (a0, a1) if a0 is not None and a1 is not None and a0 < a1 else None
+
+
+def _overlap(a, b):
+    s1, e1, s2, e2 = a.get("source_start"), a.get("source_end"), b.get("source_start"), b.get("source_end")
+    return None not in (s1, e1, s2, e2) and min(e1, e2) > max(s1, s2)
+
+
+def splice(first: dict[str, Any], hinted: dict[str, Any], hotwords, language: str,
+           cues=()) -> dict[str, Any]:
+    """The first-pass recording with supported hotword readings from the hinted pass."""
+    rows, hrows = first["utterances"], hinted["utterances"]
+    A, a_owner, a_raw = _owned(rows)
+    B, b_owner, _ = _owned(hrows)
+    opcodes = difflib.SequenceMatcher(None, A, B, autojunk=False).get_opcodes()
+    words = sorted({_normal(h["text"] if isinstance(h, dict) else h) for h in hotwords} - {""},
+                   key=len, reverse=True)
+    track = "".join(c["text"] for c in cues if not c.get("card"))
+    edits: dict[int, list] = {}
+    taken: set[int] = set()
+    spliced = []
+    for word in words:
+        p = B.find(word)
+        while p >= 0:
+            q = p + len(word)
+            span = _a_span(opcodes, p, q)
+            if span is not None:
+                a0, a1 = span
+                k, hk = a_owner[a0], b_owner[p]
+                heard = A[a0:a1]
+                if (a_owner[a1 - 1] == k and b_owner[q - 1] == hk and not taken & set(range(a0, a1))
+                        and same_sound(word, heard, language) and _overlap(rows[k], hrows[hk])):
+                    marks = next(((o, c) for o, c in _MARKS if o + word + c in track), ("", ""))
+                    edits.setdefault(k, []).append((a_raw[a0], a_raw[a1 - 1] + 1, marks[0] + word + marks[1]))
+                    taken.update(range(a0, a1))
+                    spliced.append({"event_id": rows[k]["id"], "hinted_event_id": hrows[hk]["id"],
+                                    "hotword": word, "first_reading": heard,
+                                    "title_marks": "track" if marks[0] else "not_in_track"})
+            p = B.find(word, p + 1)
+    out_rows = []
+    for k, row in enumerate(rows):
+        if k not in edits:
+            out_rows.append(row)
+            continue
+        text = row["source_text"]
+        for start, end, new in sorted(edits[k], reverse=True):
+            text = text[:start] + new + text[end:]
+        events = [x for x in spliced if x["event_id"] == row["id"]]
+        hinted_ids = list(dict.fromkeys(x["hinted_event_id"] for x in events))
+        out_rows.append({**row, "source_text": text, "recognition_splice": {
+            "policy": SPLICE_POLICY, "first_text": row["source_text"], "hinted_event_ids": hinted_ids,
+            "hotwords": [x["hotword"] for x in events]}})
+    kept = []
+    for op, i1, i2, j1, j2 in opcodes:
+        if op != "equal" and (i1 == i2 or not set(range(i1, i2)) <= taken):
+            kept.append({"op": op, "first_event_ids": list(dict.fromkeys(
+                             rows[a_owner[i]]["id"] for i in range(i1, i2))),
+                         "hinted_event_ids": list(dict.fromkeys(hrows[b_owner[j]]["id"] for j in range(j1, j2)))})
+    only = []
+    for hrow in hrows:
+        if not any(_overlap(hrow, row) for row in rows):
+            text = _normal(hrow["source_text"])
+            supported = any(not c.get("card") and _overlap(hrow, {"source_start": c["start"], "source_end": c["end"]})
+                            and text and text in _normal(c["text"]) for c in cues)
+            only.append({"hinted_event_id": hrow["id"], "interval": [hrow.get("source_start"), hrow.get("source_end")],
+                         "text": hrow["source_text"], "track_supported": supported,
+                         "status": "not_added_unmapped_speaker"})
+    ledger = {"policy": SPLICE_POLICY, "first_pass_sha256": digest(first), "hinted_sha256": digest(hinted),
+              "hotwords": words, "spliced": spliced, "kept_first_regions": kept, "hinted_only_events": only,
+              "counts": {"spliced": len(spliced), "spliced_events": len(edits),
+                         "kept_first_regions": len(kept), "hinted_only_events": len(only)}}
+    result = {**first, "utterances": out_rows,
+              "native_dialogue": {**first["native_dialogue"], "recognition_hotwords": words,
+                                  "recognition_splice": ledger}}
+    from nvidia_transcribe.source_assessment import assess_native_dialogue
+    result["source_quality"] = assess_native_dialogue(result)
+    return result
+
+
 def recognize(media_path, *, output_dir: Path, policy: str, language: str | None,
               run_pass: Callable[..., dict[str, Any]], resume: bool, root: Path | None = None,
               text_client: Callable[[], Any] | None = None,
@@ -696,19 +816,39 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
         receipt.update(status="fallback_first_pass", reason=f"hinted pass failed: {type(exc).__name__}: {exc}")
         _align_admitted_track(first, media_path, receipt, receipt_path, output_dir, language)
         return first, receipt, [first_dir]
-    receipt.update(status="hinted_adopted", hinted_sha256=digest(hinted),
+    cues, cue_error = _admitted_cues(media_path, receipt, language)
+    adopted = splice(first, hinted, receipt["hotwords"], language, cues or ())
+    ledger = adopted["native_dialogue"]["recognition_splice"]
+    receipt.update(status="hinted_spliced", hinted_sha256=digest(hinted), spliced_sha256=digest(adopted),
                    event_counts=[len(first["utterances"]), len(hinted["utterances"])],
+                   splice_counts=ledger["counts"],
                    name_readings=name_readings(first["utterances"], receipt["hotwords"], language))
     if identity is not None and episode is not None:
         try:
-            receipt["series_harvest"] = harvest(identity, episode, hinted["utterances"], receipt["hotwords"], root)
+            receipt["series_harvest"] = harvest(identity, episode, adopted["utterances"], receipt["hotwords"], root)
         except (OSError, ValueError) as exc:
             receipt["series_harvest"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
-    _align_admitted_track(hinted, media_path, receipt, receipt_path, output_dir, language)
-    return hinted, receipt, [first_dir, output_dir / "asr-hinted"]
+    _align_admitted_track(adopted, media_path, receipt, receipt_path, output_dir, language,
+                          cues=cues, cue_error=cue_error)
+    return adopted, receipt, [first_dir, output_dir / "asr-hinted"]
 
 
-def _align_admitted_track(contract, media_path, receipt, receipt_path, output_dir, language) -> None:
+def _admitted_cues(media_path, receipt, language):
+    """The admitted track's cues (Simplified for zh), or None with the read error."""
+    track = (receipt.get("tiers") or {}).get("source_track") or {}
+    if track.get("status") != "admitted":
+        return None, None
+    try:
+        cues = read_track(media_path, track)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return None, type(exc).__name__
+    if language == "zh":
+        cues = [{**c, "text": _simplified(c["text"])} for c in cues]
+    return cues, None
+
+
+def _align_admitted_track(contract, media_path, receipt, receipt_path, output_dir, language, *,
+                          cues=None, cue_error=None) -> None:
     """Event-level record of the admitted source track against the adopted recording.
 
     Deterministic and recomputed on resume; records nothing when no track is
@@ -721,15 +861,13 @@ def _align_admitted_track(contract, media_path, receipt, receipt_path, output_di
         receipt.pop("source_track_alignment", None)
         _write(receipt_path, receipt)
         return
-    try:
-        cues = read_track(media_path, track)
-    except (OSError, subprocess.SubprocessError) as exc:
+    if cues is None and cue_error is None:
+        cues, cue_error = _admitted_cues(media_path, receipt, language)
+    if cue_error is not None:
         path.unlink(missing_ok=True)
-        receipt["source_track_alignment"] = {"status": "unreadable", "error": type(exc).__name__}
+        receipt["source_track_alignment"] = {"status": "unreadable", "error": cue_error}
         _write(receipt_path, receipt)
         return
-    if language == "zh":
-        cues = [{**c, "text": _simplified(c["text"])} for c in cues]
     record = source_track.align(contract.get("utterances") or [], cues, language)
     record.update(recording_sha256=digest(contract),
                   track={k: track.get(k) for k in ("stream_index", "subtitle_position", "codec",
