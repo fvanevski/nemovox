@@ -372,3 +372,24 @@ def test_hotword_request_is_keyed_and_receipt_bound(tmp_path, monkeypatch):
     crop = moss.process_moss_media(media_path, output_dir=tmp_path / "crop", hotwords=("林汐",),
                                    supplementary=True, **options)
     assert sent[-1] == ["林汐"] and crop["contract"]["native_dialogue"]["recognition_hotwords"] == ["林汐"]
+
+
+def test_unpaired_terminal_timestamp_is_ignored_and_recorded():
+    # A completed generation ending in a lone start timestamp: no speaker, text or interval.
+    c = build("[0.75][S01]完整句子[4.67][5.15][S02]插话[8.50][29.80]")
+    moss.validate_moss_contract(c)
+    assert [r["source_text"] for r in c["utterances"]] == ["完整句子", "插话"]
+    assert c["native_dialogue"]["unpaired_terminal_timestamp"]["raw_timestamp"] == "29.80"
+    assert any("Unpaired terminal" in w for w in c["processing_warnings"])
+    assert "unpaired_terminal_timestamp" not in build("[0.75][S01]完整句子[4.67]")["native_dialogue"]
+
+
+@pytest.mark.parametrize("raw", [
+    "[0.75][S01]完整句子[4.67][5.0]插话[8.5]",       # a bare timestamp before more output
+    "[0.75][S01]完整句子[4.67][29.8] trailing",      # text after the lone timestamp
+    "[0.75][S01]完整句子[4.67][29.8][S02]",           # a speaker tag with no closing timestamp
+    "[0.75][S01]完整句子[4.67][29.8][30.0]",          # two unpaired timestamps
+])
+def test_other_unconsumed_output_is_still_rejected(raw):
+    with pytest.raises(moss.DialogueGrammarError):
+        build(raw)

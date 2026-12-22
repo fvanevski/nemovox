@@ -21,6 +21,8 @@ SCHEMA = "nemovox-native-dialogue/v1"
 _NUMBER = r"[0-9]+(?:\.[0-9]+)?"
 _START = re.compile(r"\s*\[(" + _NUMBER + r")\]\s*\[(S[0-9]+)\]")
 _END = re.compile(r"\[(" + _NUMBER + r")\]")
+# A lone timestamp after the last complete event, with no speaker and no text.
+_TERMINAL = re.compile(r"\s*\[(" + _NUMBER + r")\]\s*")
 _WORKER = Path(__file__).with_name("_moss_worker.py")
 
 
@@ -56,11 +58,14 @@ class DialogueGrammarError(ValueError):
     """The raw generation cannot be fully consumed as native event grammar."""
 
 
-def parse_dialogue(raw: str, duration: float, *, nonlexical=None):
+def parse_dialogue(raw: str, duration: float, *, nonlexical=None, terminal=None):
     """Require full consumption; primary requests reject empty lexical spans.
 
     Only an explicit supplementary caller supplies a nonlexical ledger. Empty
     structurally delimited spans are observations of model output, not speech.
+    The one recoverable exception is a lone timestamp ending the generation
+    (no speaker, no text, no interval): it is recorded in ``terminal`` and
+    carries no event. Anything else unconsumed is still a grammar error.
     """
     if not isinstance(raw, str) or not _number(duration) or duration <= 0:
         raise ValueError("Invalid MOSS generation or audio duration")
@@ -69,6 +74,11 @@ def parse_dialogue(raw: str, duration: float, *, nonlexical=None):
     ordinal = 0
     while raw[pos:].strip():
         start_match = _START.match(raw, pos)
+        tail = _TERMINAL.fullmatch(raw, pos) if start_match is None else None
+        if tail is not None and terminal is not None:
+            terminal.append({"raw_timestamp": tail.group(1), "raw_character_span": [pos, len(raw)],
+                             "status": "unpaired_terminal_timestamp_ignored"})
+            break
         if start_match is None:
             raise DialogueGrammarError(f"Malformed or unconsumed MOSS generation at character {pos}")
         end_match = _END.search(raw, start_match.end())
@@ -141,6 +151,7 @@ def build_native_recording(source, language, resource_identity, generation, dura
     if exhausted and not supplementary:
         raise ValueError("MOSS generation capacity reached")
     nonlexical = [] if supplementary else None
+    terminal = []
     grammar_error = None
     if exhausted:
         # A completed worker request at its token limit is a failed lexical
@@ -149,7 +160,7 @@ def build_native_recording(source, language, resource_identity, generation, dura
         rows = []
     else:
         try:
-            rows = parse_dialogue(generation["text"], duration, nonlexical=nonlexical)
+            rows = parse_dialogue(generation["text"], duration, nonlexical=nonlexical, terminal=terminal)
         except DialogueGrammarError as exc:
             if not supplementary:
                 raise
@@ -172,6 +183,8 @@ def build_native_recording(source, language, resource_identity, generation, dura
         warnings.append("Unlocalized MOSS events retained: " + ", ".join(invalid))
     if clipped:
         warnings.append("Native end quantization clamped: " + ", ".join(clipped))
+    if terminal:
+        warnings.append("Unpaired terminal MOSS timestamp ignored (no speaker, text or interval)")
     if exhausted:
         warnings.append("Supplementary generation exhausted; no lexical hypotheses admitted")
     elif not rows:
@@ -194,6 +207,8 @@ def build_native_recording(source, language, resource_identity, generation, dura
         "untimed_event_ids": invalid, "clamped_event_ids": clipped,
         "coverage_verified": False, "speaker_scope": "recording_request",
     }
+    if terminal:
+        result["native_dialogue"]["unpaired_terminal_timestamp"] = terminal[0]
     if hotwords:
         # A prompt hint is context for the recognizer, not an observation: the
         # admitted events remain the recognizer's own acoustic decisions.
