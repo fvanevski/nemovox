@@ -18,6 +18,12 @@ POLICY = "source-recovery/v1"
 RATE = 16000
 MAX_WINDOWS = 12
 MAX_SECONDS = 180
+# Source-track lexical nominations have their own budget, selected first, so
+# they neither compete with nor reduce the shared coverage budget above.
+# The budget scales with the number of nominations (operator decision, #136):
+# every nomination is windowed, bounded only by a resource ceiling that
+# scales with recording length (each window is itself length-bounded).
+TRACK_WINDOWS_PER_MINUTE = 6
 MAX_WINDOW_S = 24
 
 
@@ -62,6 +68,8 @@ def covered(span, spans):
 def windows(recording, report, overlaps, speech):
     """Rank separately by cause, share budget across causes, retain deferred work.
 
+    Source-track lexical nominations are placed first from their own budget.
+
     Window coordinates are quantized to the parent PCM clock. Overlap can be
     nominated inside a fully covered native event; activity never implies overlap.
     """
@@ -80,6 +88,14 @@ def windows(recording, report, overlaps, speech):
         observed=covered([s,e],overlaps)
         if observed >= .25:
             proposals.append(("overlap", s, e, [], observed))
+    by_id = {r["id"]: r for r in rows}
+    for n in (report.get("source_track") or {}).get("nominations", []):
+        # A lexical source-track difference needs an independent acoustic
+        # observation of that event; same-reading ones are decided without one.
+        row = by_id.get(n["event_id"])
+        if n["class"] == "lexical_difference" and row is not None and interval(row):
+            s, e = interval(row)
+            proposals.append(("track", s, e, [row["id"]], float(n.get("differing_characters", 1))))
     for n in report.get("investigation_nominations", []):
         if n.get("kind") == "speech_activity_outside_native_events":
             s, e = n["start_s"], n["end_s"]
@@ -124,26 +140,34 @@ def windows(recording, report, overlaps, speech):
     for items in buckets.values():
         items.sort(key=lambda x: (-x[4], x[1], x[2], x[3]))
     selected = []
-    used = 0
-    # Deduplicate overlapping nominations without dropping their reasons.
+    budgets = {"track": [0, 0, math.ceil(duration / 60 * TRACK_WINDOWS_PER_MINUTE), math.inf],
+               "shared": [0, 0, MAX_WINDOWS, MAX_SECONDS*RATE]}
+
+    def place(kind, s, e, ids, budget):
+        lo = max(0, round((s-1)*RATE))
+        hi = min(round(duration*RATE), round((e+1)*RATE))
+        reason = {"kind":kind, "interval":[s,e], "native_ids":ids}
+        # Deduplicate overlapping nominations without dropping their reasons.
+        existing = next((w for w in selected if
+            w["start_sample"] <= round(s*RATE) and w["end_sample"] >= round(e*RATE)), None)
+        count, used, max_count, max_samples = budgets[budget]
+        if existing is not None:
+            if reason not in existing["reasons"]:
+                existing["reasons"].append(reason)
+        elif count < max_count and used+hi-lo <= max_samples:
+            selected.append({"start_sample":lo, "end_sample":hi, "reasons":[reason]})
+            budgets[budget][0] += 1
+            budgets[budget][1] += hi-lo
+        else:
+            deferred.append(reason)
+
+    for kind, s, e, ids, _ in buckets.pop("track", []):
+        place(kind, s, e, ids, "track")
     while any(buckets.values()):
         for bucket in ("overlap", "timing", "short_gap", "gap"):
-            if not buckets[bucket]:
-                continue
-            kind, s, e, ids, _ = buckets[bucket].pop(0)
-            lo = max(0, round((s-1)*RATE))
-            hi = min(round(duration*RATE), round((e+1)*RATE))
-            reason = {"kind":kind, "interval":[s,e], "native_ids":ids}
-            existing = next((w for w in selected if
-                w["start_sample"] <= round(s*RATE) and w["end_sample"] >= round(e*RATE)), None)
-            if existing is not None:
-                if reason not in existing["reasons"]:
-                    existing["reasons"].append(reason)
-            elif len(selected) < MAX_WINDOWS and used+hi-lo <= MAX_SECONDS*RATE:
-                selected.append({"start_sample":lo, "end_sample":hi, "reasons":[reason]})
-                used += hi-lo
-            else:
-                deferred.append(reason)
+            if buckets[bucket]:
+                kind, s, e, ids, _ = buckets[bucket].pop(0)
+                place(kind, s, e, ids, "shared")
     for w in selected:
         w["id"] = "crop-"+digest([w["start_sample"],w["end_sample"]])[:16]
     return selected, deferred

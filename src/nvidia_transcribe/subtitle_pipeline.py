@@ -12,12 +12,13 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from nvidia_transcribe.adaptive_admission import requested
-from nvidia_transcribe import series_glossary, recognition_hints, adaptive_semantics as adaptive
+from nvidia_transcribe import series_glossary, recognition_hints, source_track, adaptive_semantics as adaptive
 from nvidia_transcribe.contract import normalize_language_code
 from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe.model_resources import ModelResource
 from nvidia_transcribe.moss_recording import is_moss_contract, process_moss_media, validate_moss_contract
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
+from nvidia_transcribe import source_assessment
 from nvidia_transcribe.source_assessment import assess_native_dialogue
 from nvidia_transcribe.speech_activity import assess_recording_activity
 from nvidia_transcribe.refinement import (
@@ -302,7 +303,32 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
     refs = [provenance.input_reference(d / "recording.contract.json", "recording") for d in recording_dirs]
     if receipt is not None:
         refs.append(provenance.input_reference(out_dir / recognition_hints.PLAN_NAME, "recognition_hints"))
+        if (receipt.get("source_track_alignment") or {}).get("status") == "recorded":
+            refs.append(provenance.input_reference(out_dir / source_track.NAME, "source_track_alignment"))
     return contract, receipt, refs, note
+
+
+def _unresolved_track_literals(contract):
+    """Track readings of nominated events that no admission rule settled, by event."""
+    block = (contract.get("source_quality") or {}).get("source_track") or {}
+    settled = {d["event_id"] for d in block.get("dispositions") or [] if d.get("status") == "admitted"}
+    rows = {r.get("id") for r in contract.get("utterances") or []}
+    return {n["event_id"]: {"track_text": n["track_text"], "cue_ids": list(n["cue_ids"]),
+                            "status": "unresolved_source_track_difference",
+                            "authority": "editorial_source_track_not_speech"}
+            for n in block.get("nominations") or []
+            if n["event_id"] not in settled and n["event_id"] in rows}
+
+
+def _track_alignment(receipt, out_dir):
+    """The recognition-bound source-track alignment record, when a track was aligned."""
+    summary = (receipt or {}).get("source_track_alignment") or {}
+    if summary.get("status") != "recorded":
+        return None
+    alignment = json.loads((Path(out_dir) / source_track.NAME).read_text(encoding="utf-8"))
+    if source_track.digest(alignment) != summary.get("sha256"):
+        raise ValueError("Source-track alignment changed after recognition")
+    return alignment
 
 
 def generate_subtitles(
@@ -358,7 +384,9 @@ def generate_subtitles(
     native_source = not cfg.re_render_only and (
         retained_contract is None or is_moss_contract(retained_contract))
     retained_canonical = False
-    from nvidia_transcribe.source_recovery_runtime import configured, recover_source, validate_interpretation
+    from nvidia_transcribe.source_recovery_runtime import (configured, recover_source, validate_interpretation,
+                                                         build_interpretation)
+    from nvidia_transcribe import source_recovery as source_recovery_policy
     source_recovery_enabled = (native_source and cfg.source_quality != "off"
                                and media_path is not None and configured(lifecycle_resources))
     if native_source:
@@ -556,19 +584,43 @@ def generate_subtitles(
                 assess_recording_activity, assess_native_dialogue,
                 effective_config_sha256=provenance.effective_digest(cfg, lifecycle_resources))
             _event("source_quality", "running", "Assessing observed dialogue coverage")
+            native_contract = contract
+            activity_path = None
             if source_recovery_enabled:
                 # An interrupted recovery cannot leave a stale successful render receipt.
                 (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
                 contract, report, quality_resume = recover_source(contract, media_path=media_path,
                     resources=lifecycle_resources, lifecycle=lifecycle, output_dir=out_dir,
-                    resume=cfg.resume)
+                    resume=cfg.resume, track_alignment=_track_alignment(recognition_receipt, out_dir))
+                activity_path = out_dir / "source-recovery" / "speech-activity.raw.json"
             elif cfg.source_quality == "on":
                 report, quality_resume = assess_recording_activity(contract, media_path=media_path,
                     resource=lifecycle_resources["speech_activity"], output_dir=out_dir,
                     resume=cfg.resume)
+                activity_path = out_dir / "speech-activity.raw.json"
             else:
                 report = assess_native_dialogue(contract)
                 quality_resume = "computed_geometry"
+            alignment = None if "source_track" in report else _track_alignment(recognition_receipt, out_dir)
+            if alignment is not None:
+                # Without acoustic acquisition only the same-reading rule can admit.
+                activity = None
+                if activity_path is not None and Path(activity_path).is_file():
+                    activity = json.loads(Path(activity_path).read_text(encoding="utf-8"))["activity"]
+                block = source_assessment.nominate_track_differences(
+                    native_contract, alignment, language=alignment["language"], activity=activity)
+                rows, decisions, dispositions = source_track.admit(
+                    native_contract["utterances"], block, language=alignment["language"],
+                    independent=None, lineage_policy=source_recovery_policy.POLICY)
+                block = {**block, "admission_policy": source_track.ADMISSION_POLICY,
+                         "dispositions": dispositions}
+                report = {**report, "source_track": block}
+                if decisions:
+                    contract = build_interpretation(native_contract, rows, decisions,
+                                                    acquisition={"status": "source_track_only"})
+                    report = {**report, "applied_corrections": len(decisions),
+                              "selected_source_sha256":
+                                  contract["source_interpretation"]["selected_source_sha256"]}
             contract = {**contract, "source_quality": report}
             _atomic_write(out_dir / "source-quality.json", json.dumps(report, ensure_ascii=False, indent=2))
             _atomic_write(out_dir / "canonical-source.contract.json", json.dumps(contract, ensure_ascii=False, indent=2))
@@ -590,7 +642,7 @@ def generate_subtitles(
                 gl = load_glossary(selected_glossary)
                 operator_glossary = selected_glossary.name
         readings = [(r["source"], r["target"]) for r in (recognition_receipt or {}).get("name_readings") or []
-                    if (recognition_receipt or {}).get("status") == "hinted_adopted"]
+                    if (recognition_receipt or {}).get("status") == "hinted_spliced"]
         if readings:
             gl = replace(gl, reading_examples=tuple(readings))
         if cfg.translation_review.profile != "off":
@@ -718,6 +770,7 @@ def generate_subtitles(
                         {**refined_contract,"target_language":cfg.target_language,"translation":trans_summary},
                         translated_utts,cfg.subtitles,presentation)
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
+            track_literals=_unresolved_track_literals(contract)
             with _review_stage() as stage_client:
                 evidence_provider = None
                 if use_review_evidence:
@@ -728,7 +781,8 @@ def generate_subtitles(
                         visual_resource=lifecycle_resources.get("visual_inspection", review_resource),
                         acoustic_resource=asr_resource, review_client=stage_client,
                         max_frames=cfg.visual_max_frames, visual_thinking_budget=cfg.visual_thinking_budget,
-                        presentation_observations=load_presentation(contract,acquire=True))
+                        presentation_observations=load_presentation(contract,acquire=True),
+                        source_track=_track_alignment(recognition_receipt, out_dir))
                 from nvidia_transcribe.review_execution import ReviewProgress
                 review_observer = (provenance.observe_checkpoint(out_dir / "translation-review.checkpoint.json",
                     "review", "review_checkpoint", review_translated_utterances, ReviewProgress.save,
@@ -749,6 +803,7 @@ def generate_subtitles(
                         **({"evidence_provider": evidence_provider} if evidence_provider is not None else {}),
                         **({"series_terms": series_snapshot["terms"]}
                            if series_snapshot is not None and series_snapshot["terms"] else {}),
+                        **({"source_track_literals": track_literals} if track_literals else {}),
                     )
             if cfg.translation_review.profile != "off":
                 selection_refs.append(provenance.input_reference(
@@ -973,6 +1028,8 @@ def generate_subtitles(
             "hotwords": [h["text"] for h in recognition_receipt["hotwords"]],
             "receipt": str(out_dir / recognition_hints.PLAN_NAME),
             "name_readings": recognition_receipt.get("name_readings") or [],
+            **({"source_track_alignment": recognition_receipt["source_track_alignment"]}
+               if "source_track_alignment" in recognition_receipt else {}),
         }
     if cfg.re_render_only:
         metadata["offline_render_receipt"] = {

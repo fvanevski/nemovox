@@ -19,7 +19,9 @@ from nvidia_transcribe.moss_recording import (
     _resource_identity, process_moss_media, validate_moss_contract,
 )
 from nvidia_transcribe.speech_activity import assess_recording_activity
-from nvidia_transcribe.source_assessment import assess_native_dialogue, _source_identity
+from nvidia_transcribe.source_assessment import (assess_native_dialogue, _source_identity,
+                                                  nominate_track_differences)
+from nvidia_transcribe import source_track
 from nvidia_transcribe import source_recovery as policy
 
 _WORKER=Path(__file__).with_name("_source_evidence_worker.py")
@@ -265,7 +267,8 @@ def validate_interpretation(contract):
     selected={r["id"]:r for r in rows}
     kinds={"split":"repeated_occurrence_split","retiming":"corroborated_retiming",
            "speaker_reassignment":"provisional_speaker_reassignment",
-           "secondary_speech":"secondary_speech","uncovered_speech":"uncovered_speech"}
+           "secondary_speech":"secondary_speech","uncovered_speech":"uncovered_speech",
+           "source_track_reading":"source_track_reading"}
     for decision in ledger["decisions"]:
         kind=decision.get("kind")
         outputs=decision["interpreted_ids"]
@@ -273,7 +276,7 @@ def validate_interpretation(contract):
         if kind in {"secondary_speech","uncovered_speech"}:
             valid=(len(outputs)==1 and origin is None and outputs[0] not in by_id)
             expected_origins=[]
-        elif kind in {"split","retiming","speaker_reassignment"}:
+        elif kind in {"split","retiming","speaker_reassignment","source_track_reading"}:
             valid=(origin in by_id and len(outputs)==(2 if kind=="split" else 1)
                    and outputs[0]==origin and all(uid not in by_id for uid in outputs[1:]))
             expected_origins=[origin]
@@ -313,7 +316,7 @@ def validate_interpretation(contract):
 
 
 def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
-                   resume=True):
+                   resume=True, track_alignment=None):
     if not configured(resources) or lifecycle is None or media_path is None:
         raise ValueError("Source recovery needs original media and admitted acoustic resources")
     validate_moss_contract(recording,media_path=media_path)
@@ -326,12 +329,19 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         raise ValueError("Retained activity report mismatch")
     tracks=activity["event_intervals"]
     native=recording["native_dialogue"]
+    track_block=None
+    if track_alignment is not None:
+        track_block=nominate_track_differences(recording,track_alignment,
+            language=recording["source_language"],activity=activity)
+        report={**report,"source_track":track_block}
     identities={role:worker_identity(resources[role]) for role in
                 ("source_overlap","source_challenger",*OPTIONAL_ROLES) if resources.get(role)}
     identities["asr"]=_resource_identity(resources["asr"])
     binding={"policy":policy.POLICY,"source_identity":_source_identity(recording),
              "activity_identity":policy.digest(activity),"resources":identities,
-             "code":{"runtime":sha(__file__),"policy":sha(policy.__file__)}}
+             "source_track_alignment_sha256":(track_block or {}).get("alignment_sha256"),
+             "code":{"runtime":sha(__file__),"policy":sha(policy.__file__),
+                     "source_track":sha(source_track.__file__)}}
     run=root/policy.digest(binding)[:32]
     run.mkdir(exist_ok=True)
     marker=run/"inputs.json"
@@ -441,6 +451,14 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 atomic(run/"voice-advice.json",{"target_ids":[r["id"] for r in targets],
                                                 "profiles":voice_profiles,
                                                 "advice":advice,"decisions":voice_decisions})
+            if track_block is not None:
+                heard=[s for c in cases for s in c["independent"]]
+                rows,track_decisions,dispositions=source_track.admit(rows,track_block,
+                    language=recording["source_language"],independent=heard,lineage_policy=policy.POLICY)
+                decisions.extend(track_decisions)
+                track_block={**track_block,"admission_policy":source_track.ADMISSION_POLICY,
+                             "dispositions":dispositions}
+                report={**report,"source_track":track_block}
         finally:
             for crop in crops:
                 crop.unlink(missing_ok=True)

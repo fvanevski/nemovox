@@ -139,3 +139,80 @@ def assess_native_dialogue(contract, activity=None):
                             "music_union_s": _duration(union["music"])},
                   investigation_nominations=nominations)
     return report
+
+
+# --- source-track lexical nominations ------------------------------------------
+
+TRACK_NOMINATION_KIND = "source_track_lexical_difference"
+# A single added or omitted function word is editorial, not a different reading.
+_FUNCTION_CHARS = {"zh": set("也个了就都还又再才是这那着过们一"), "ja": set("はがをにでともへのね")}
+_SINGING_SHARE = 0.5
+
+
+def _immaterial(diff, language):
+    chars = _FUNCTION_CHARS.get(language, set())
+    return (diff["op"] in ("insert", "delete") and len(diff["native"] + diff["track"]) <= 1
+            and set(diff["native"] + diff["track"]) <= chars)
+
+
+def nominate_track_differences(contract, alignment, *, language, activity=None):
+    """Events whose admitted source-track text differs materially from the native text.
+
+    A nomination is an unresolved observation for later stages, never a
+    correction: the track is an editorial witness, not acoustic truth.
+    Differences confined to one added or omitted function word are not
+    material. Lyrics are out of scope: events aligned to lyric-marked cues are
+    excluded, and when the track marks lyrics at all its unmarked cues are
+    dialogue (including dialogue over music). Otherwise events mostly inside
+    detected singing are excluded; without activity that exclusion is
+    recorded as unavailable.
+    """
+    from nvidia_transcribe.recording_context import digest
+    from nvidia_transcribe import source_track
+
+    if alignment.get("schema") != source_track.SCHEMA or alignment.get("recording_sha256") != digest(contract):
+        raise ValueError("Source-track alignment does not bind this recording")
+    rows = {r["id"]: r for r in contract["utterances"]}
+    singing = None
+    if activity is not None:
+        if activity.get("audio_sha256") != contract["native_dialogue"]["audio_sha256"]:
+            raise ValueError("Acoustic observations do not bind the native recording audio")
+        singing = _intervals(activity["event_intervals"]["singing"],
+                             contract["native_dialogue"]["decoded_duration_s"])
+    nominations, excluded = [], {"function_word": 0, "lyric_marked": 0, "singing": 0}
+    marks = bool(alignment.get("track_marks_lyrics"))
+    for item in alignment["events"]:
+        if item["class"] not in ("same_reading_difference", "lexical_difference"):
+            continue
+        row = rows.get(item["event_id"])
+        if row is None:
+            raise ValueError("Source-track alignment names an unknown event")
+        material = [d for d in item["differences"] if not _immaterial(d, language)]
+        if not material:
+            excluded["function_word"] += 1
+            continue
+        span = [[row["source_start"], row["source_end"]]]
+        length = row["source_end"] - row["source_start"]
+        if item.get("lyric_marked"):
+            excluded["lyric_marked"] += 1
+            continue
+        # A track that marks lyrics tells sung lines from dialogue over music.
+        if (not marks and singing is not None and length > 0
+                and _duration(_intersect(span, singing)) >= _SINGING_SHARE * length):
+            excluded["singing"] += 1
+            continue
+        nominations.append({
+            "kind": TRACK_NOMINATION_KIND, "event_id": item["event_id"], "class": item["class"],
+            "native_text": item["native_text"], "track_text": item["track_text"],
+            "cue_ids": item["cue_ids"], "differences": material,
+            "differing_characters": sum(max(len(d["native"]), len(d["track"])) for d in material),
+            "status": "unresolved", "source_truth_accepted": False})
+    return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
+            "track": alignment.get("track"), "counts": alignment["counts"],
+            "nominations": nominations, "excluded": excluded,
+            # Names the recognition hints adopted; admission keeps their spelling.
+            "adopted_names": list((contract.get("native_dialogue") or {}).get("recognition_hotwords") or []),
+            "singing_exclusion": ("track_lyric_marks" if marks else
+                                  "applied" if singing is not None else "unavailable"),
+            "no_track_text_event_ids": [i["event_id"] for i in alignment["events"]
+                                        if i["class"] == "no_track_text"]}

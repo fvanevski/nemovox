@@ -120,9 +120,17 @@ class Passes:
         return {"contract": FIRST}
 
 
-FIRST = {"source": {"path": "/lib/Synthetic Series/Season 1/Synthetic Series - S01E02.mkv",
-                    "content_sha256": "ep2"}, "utterances": [utt(i, t) for i, t in enumerate(ASR)]}
-HINTED = {**FIRST, "utterances": [utt(i, t.replace("夕", "汐")) for i, t in enumerate(ASR)]}
+def native(texts):
+    from test_moss_recording import generation
+    raw = "".join(f"[{i * 3}][S01]{t}[{i * 3 + 2.5}]" for i, t in enumerate(texts))
+    return moss_recording.build_native_recording(
+        {"path": "/lib/Synthetic Series/Season 1/Synthetic Series - S01E02.mkv", "content_sha256": "ep2"},
+        "zh", {"model": "local"}, generation(raw), 40.0, "audio")
+
+
+FIRST = native(ASR)
+# The hinted pass writes the name; it also drops a word elsewhere, which stays first-pass.
+HINTED = native([t.replace("夕", "汐") for t in ASR[:-2]] + ["我", "林汐"])
 
 
 @pytest.fixture
@@ -135,17 +143,23 @@ def test_hinted_pass_adopted_and_series_harvested(tmp_path, with_track):
     passes = Passes(HINTED)
     contract, receipt, dirs = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
                                            run_pass=passes, resume=True, root=tmp_path / "store")
-    assert contract is HINTED and receipt["status"] == "hinted_adopted" and receipt["tier"] == "source_track"
+    assert receipt["status"] == "hinted_spliced" and receipt["tier"] == "source_track"
+    # The name is taken from the hinted pass; its dropped word is not.
+    texts = [r["source_text"] for r in contract["utterances"]]
+    assert texts == [t.replace("夕", "汐") for t in ASR[:-2]] + ["我知道", "林汐"]
+    assert [r["id"] for r in contract["utterances"]] == [r["id"] for r in FIRST["utterances"]]
+    assert receipt["splice_counts"] == {"spliced": 4, "spliced_events": 4, "kept_first_regions": 1,
+                                        "hinted_only_events": 0}
     assert passes.calls == [("asr", ()), ("asr-hinted", ("林汐",))]
     assert [d.name for d in dirs] == ["asr", "asr-hinted"]
     assert receipt["series_harvest"]["adopted"] == 1
     saved = json.loads((tmp_path / rh.PLAN_NAME).read_text())
-    assert saved["status"] == "hinted_adopted"
+    assert saved["status"] == "hinted_spliced"
     # Resume reuses the frozen plan.
     again = Passes(HINTED)
     contract, receipt2, _ = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
                                          run_pass=again, resume=True, root=tmp_path / "store")
-    assert receipt2["hotwords"] == receipt["hotwords"] and contract is HINTED
+    assert receipt2["hotwords"] == receipt["hotwords"] and texts == [r["source_text"] for r in contract["utterances"]]
 
 
 def test_no_hotword_means_single_pass(tmp_path, monkeypatch):
@@ -175,8 +189,9 @@ def test_failed_hinted_pass_falls_back_and_completed_pass_is_adopted(tmp_path, w
     split = {**HINTED, "utterances": HINTED["utterances"] * 2}
     contract, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path / "b", policy="auto", language="zh",
                                         run_pass=Passes(split), resume=True, root=tmp_path / "s")
-    # A re-segmented hinted pass is adopted: event count is not a quality signal.
-    assert contract is split and receipt["status"] == "hinted_adopted"
+    # A re-segmented hinted pass keeps first-pass events; the hotword is still taken.
+    assert receipt["status"] == "hinted_spliced" and len(contract["utterances"]) == len(ASR)
+    assert contract["utterances"][0]["source_text"] == "林汐你回来了"
 
 
 def test_receipt_bound_to_first_pass(tmp_path, with_track):
@@ -228,10 +243,13 @@ def test_pipeline_delivers_the_adopted_hinted_pass(tmp_path, monkeypatch, with_t
     meta = pipeline.generate_subtitles(media, output_dir=tmp_path / "out", config=cfg,
         lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
     assert calls == [(), ("林汐",)]
-    assert meta["recognition_hints"]["status"] == "hinted_adopted"
+    assert meta["recognition_hints"]["status"] == "hinted_spliced"
     assert meta["recognition_hints"]["hotwords"] == ["林汐"]
     rows = json.loads(Path(meta["files"]["translated_contract"]).read_text())["utterances"]
-    assert sum("林汐" in r["source_text"] for r in rows) == 4
+    # The fixture's last events fall past the clip and are untimed: with no
+    # time binding to a hinted event, they keep the first-pass reading.
+    assert sum("林汐" in r["source_text"] for r in rows) == 3
+    assert [r["source_text"] for r in rows if r["source_start"] is None] == ["我知道", "林夕"]
     off = pipeline.generate_subtitles(media, output_dir=tmp_path / "off", config=replace(cfg, recognition_hints="off"),
         lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
     assert "recognition_hints" not in off and calls[-1] == ()
@@ -302,16 +320,15 @@ def test_reasoning_tier_only_when_track_and_series_yield_nothing(tmp_path, monke
                                  run_pass=Passes(HINTED), resume=True, root=tmp_path / "s", text_client=factory)
     assert receipt["tier"] == "source_track" and opened == []
     monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [])
-    first = {**FIRST, "utterances": [utt(i, t) for i, t in enumerate(VOCATIVE)]}
+    first = native(VOCATIVE)
     class P(Passes):
         def __call__(self, *, output_dir, hotwords):
             self.calls.append((output_dir.name, hotwords))
-            return {"contract": first if not hotwords else {**first, "utterances": [
-                utt(i, t.replace("夕", "汐")) for i, t in enumerate(VOCATIVE)]}}
+            return {"contract": first if not hotwords else native([t.replace("夕", "汐") for t in VOCATIVE])}
     passes = P()
     _, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path / "b", policy="auto", language="zh",
                                  run_pass=passes, resume=True, root=tmp_path / "empty", text_client=factory)
-    assert receipt["tier"] == "reasoning_proposal" and receipt["status"] == "hinted_adopted"
+    assert receipt["tier"] == "reasoning_proposal" and receipt["status"] == "hinted_spliced"
     assert opened == [1] and passes.calls[-1] == ("asr-hinted", ("林汐",))
 
 
@@ -466,9 +483,12 @@ def test_retained_recording_with_media_gets_hints_like_studio(tmp_path, monkeypa
         lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
     # Only the hinted pass runs; the retained recording is the first pass.
     assert calls == [("asr-hinted", ("林汐",))]
-    assert meta["recognition_hints"]["status"] == "hinted_adopted"
+    assert meta["recognition_hints"]["status"] == "hinted_spliced"
     rows = json.loads(Path(meta["files"]["translated_contract"]).read_text())["utterances"]
-    assert sum("林汐" in r["source_text"] for r in rows) == 4
+    # The fixture's last events fall past the clip and are untimed: with no
+    # time binding to a hinted event, they keep the first-pass reading.
+    assert sum("林汐" in r["source_text"] for r in rows) == 3
+    assert [r["source_text"] for r in rows if r["source_start"] is None] == ["我知道", "林夕"]
 
 
 def test_hint_proposals_require_the_review_binding():
@@ -484,3 +504,73 @@ def test_hint_proposals_require_the_review_binding():
         adapter="openai", fingerprint=lambda: "f1")})
     pinned = pipeline.SubtitlePipelineConfig(translation_review=TranslationReviewConfig(resource_fingerprint="f9"))
     assert not pipeline._review_binding_admitted(pinned, {"translation_review": qwen})
+
+
+# --- splice -------------------------------------------------------------------------
+
+def timed(events, duration=60.0):
+    """A native recording from (start, end, text) events."""
+    from test_moss_recording import generation
+    raw = "".join(f"[{s}][S01]{t}[{e}]" for s, e, t in events)
+    return moss_recording.build_native_recording({"path": "clip.wav", "content_sha256": "x"}, "zh",
+                                                  {"model": "local"}, generation(raw), duration, "audio")
+
+
+def test_splice_takes_hotword_readings_only():
+    first = timed([(1, 3, "这是在讲林夕的书啊"), (4, 6, "走，走，走"), (7, 9, "明天下雨"),
+                   (10, 14, "大家先吃饭，然后休息")])
+    hinted = timed([(1, 3, "这是在讲《林汐》的书啊"), (4, 6, "走走走"), (7, 9, "明天夏雨"),
+                    (10, 12, "大家先吃饭"), (12, 14, "然后休息"), (20, 21, "多出来的")])
+    out = rh.splice(first, hinted, [{"text": "林汐"}], "zh", cues=[])
+    moss_recording.validate_moss_contract(out)
+    assert [r["source_text"] for r in out["utterances"]] == [
+        "这是在讲林汐的书啊", "走，走，走", "明天下雨", "大家先吃饭，然后休息"]
+    row = out["utterances"][0]
+    assert row["id"] == first["utterances"][0]["id"] and row["source_start"] == 1
+    assert row["timestamp_provenance"] == first["utterances"][0]["timestamp_provenance"]
+    assert row["recognition_splice"]["first_text"] == "这是在讲林夕的书啊"
+    assert "recognition_splice" not in out["utterances"][1]
+    ledger = out["native_dialogue"]["recognition_splice"]
+    assert ledger["spliced"][0]["title_marks"] == "not_in_track"
+    # Punctuation and segmentation are not lexical regions; the other word and the extra event are.
+    assert [k["op"] for k in ledger["kept_first_regions"]] == ["replace", "insert"]
+    [extra] = ledger["hinted_only_events"]
+    assert extra["text"] == "多出来的" and extra["track_supported"] is False
+    assert extra["status"] == "not_added_unmapped_speaker"
+    assert out["native_dialogue"]["generation_sha256"] == first["native_dialogue"]["generation_sha256"]
+    assert out["native_dialogue"]["recognition_hotwords"] == ["林汐"]
+
+
+def test_splice_keeps_title_marks_where_the_track_writes_them():
+    first = timed([(1, 3, "这是在讲林夕的书啊")])
+    hinted = timed([(1, 3, "这是在讲《林汐》的书啊"), (20, 21, "多出来的")])
+    cues = [{"start": 1, "end": 3, "text": "这是在讲《林汐》的书啊"}, {"start": 19.5, "end": 21.5, "text": "多出来的"}]
+    out = rh.splice(first, hinted, ["林汐"], "zh", cues=cues)
+    assert out["utterances"][0]["source_text"] == "这是在讲《林汐》的书啊"
+    ledger = out["native_dialogue"]["recognition_splice"]
+    assert ledger["spliced"][0]["title_marks"] == "track"
+    assert ledger["hinted_only_events"][0]["track_supported"] is True
+    assert len(out["utterances"]) == 1  # recorded, not added
+
+
+def test_splice_needs_a_same_reading_and_time_overlap():
+    first = timed([(1, 3, "林夕来了"), (5, 7, "李西来了")])
+    # Different reading at the second event; a hotword at a time no first event covers.
+    hinted = timed([(1, 3, "林汐来了"), (5, 7, "林汐来了")])
+    out = rh.splice(first, hinted, ["林汐"], "zh")
+    assert [r["source_text"] for r in out["utterances"]] == ["林汐来了", "李西来了"]
+    shifted = timed([(30, 32, "林汐来了"), (5, 7, "李西来了")])
+    out = rh.splice(first, shifted, ["林汐"], "zh")
+    assert out["utterances"][0]["source_text"] == "林夕来了"
+
+
+def test_splice_japanese_reading():
+    from test_moss_recording import generation
+    def ja(events):
+        raw = "".join(f"[{s}][S01]{t}[{e}]" for s, e, t in events)
+        return moss_recording.build_native_recording({"path": "clip.wav", "content_sha256": "x"}, "ja",
+                                                      {"model": "local"}, generation(raw), 30.0, "audio")
+    first = ja([(1, 3, "あきらさん、こっちだ")])
+    hinted = ja([(1, 3, "晃さん、こっちだ")])
+    out = rh.splice(first, hinted, ["晃"], "ja")
+    assert out["utterances"][0]["source_text"] == "晃さん、こっちだ"
