@@ -229,3 +229,37 @@ def test_a_deferred_comparison_does_not_block_the_pass(tmp_path):
     assert report["status"] == "completed_with_deferred_comparisons" and report["deferred_comparison_ids"] == ["event-00003"]
     assert report["term_consistency"]["term_edits"] == 1
     assert out[27]["translated_text"] == "The City Lord is a traitor." and out[3]["translated_text"] == "Line 3."
+
+
+def test_members_of_an_atomic_joint_allocation_are_not_edited(tmp_path):
+    from copy import deepcopy
+    from test_recording_review import Model, row as review_row, run
+    from nvidia_transcribe import connected_units
+    rows = [review_row(i, f"第{i}句话。", f"Line {i}.") for i in range(26)]
+    rows += [review_row(26, "城主来了。", "The City Lord is here.", start=300, end=301),
+             review_row(27, "拿", "Take", start=400, end=401),
+             review_row(28, "城主那个", "that castle lord thing.", start=401.1, end=402),
+             review_row(29, "城主是叛徒。", "The castle lord is a traitor.", start=500, end=501)]
+    for members in connected_units.nominate(rows):
+        record = {**connected_units.request_record(members, []), "joint_mt": "Take that.", "joint_input_tokens": 8}
+        for member in members:
+            member["translation_unit_candidate"] = deepcopy(record)
+    assert [27, 28] in connected_units.groups(rows)
+
+    class Consistency(Model):
+        def complete(self, *, messages, **kwargs):
+            payload = json.loads(messages[-1]["content"])
+            if "lines" in payload:
+                return reply([group([("event-00028", "that castle City Lord thing."),
+                                     ("event-00029", "The City Lord is a traitor.")])])
+            return super().complete(messages=messages, **kwargs)
+
+    joint = {"event-00027": "Grab", "event-00028": "that castle lord thing."}
+    model = Consistency(lambda t, p: {"corrected_text": joint.get(t["utterance_id"]) or
+                                      next(r["translated_text"] for r in rows if r["id"] == t["utterance_id"])})
+    out, report = run(rows, model, checkpoint_path=tmp_path / "review.json")
+    assert out[27]["translation_unit"]["selection"] == "jointly_adjudicated"
+    assert report["term_consistency"]["term_edits"] == 1
+    assert out[28]["translated_text"] == "that castle lord thing."
+    assert out[29]["translated_text"] == "The City Lord is a traitor."
+    connected_units.validate_selected_units(out)
