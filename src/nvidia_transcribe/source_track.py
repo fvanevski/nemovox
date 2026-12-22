@@ -204,3 +204,155 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
 def digest(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
                                      separators=(",", ":")).encode()).hexdigest()
+
+
+# --- admission of source-track readings ------------------------------------------
+#
+# Declared prospectively (issue #136 F3), before qualification outcomes:
+#   same_reading_orthography: every material difference replaces characters
+#     with characters of the same reading. The recognizer's own acoustic
+#     observation supports the reading; the editorial track supplies the
+#     written form. No inference.
+#   independent_acoustic_agreement: other lexical differences need an
+#     independent recognizer observation of the event whose reading sequence is
+#     at least TRACK_SIMILARITY similar to the track text's and more similar to
+#     it than to the native text's by at least SIMILARITY_MARGIN (difflib ratio
+#     over toneless pinyin or kana, so missing or extra content counts). A
+#     repeat of the native recognizer is not independent support.
+# Anything else stays unresolved. Timing, speaker and identity never change.
+
+ADMISSION_POLICY = "source-track-admission/v1"
+TRACK_SIMILARITY = 0.6
+SIMILARITY_MARGIN = 0.2
+READING_KIND = "source_track_reading"
+
+
+def patched(native_raw: str, track_text: str, language: str) -> str:
+    """Native text with only its material differences replaced by the track's.
+
+    Alignment runs on comparable characters; each is mapped back to the raw
+    native unit it came from (a character, or a written fraction), so native
+    punctuation, interjections, numeral style and single function words are
+    kept and only materially different readings are taken from the track.
+    """
+    from nvidia_transcribe.source_assessment import _immaterial
+    units, owner, comparable = [], [], []
+    pos = 0
+    while pos < len(native_raw):
+        m = _FRACTION.match(native_raw, pos) if language == "zh" else None
+        unit = m.group(0) if m else native_raw[pos]
+        c = _comparable(unit, language)
+        units.append(unit)
+        owner.extend([len(units) - 1] * len(c))
+        comparable.append(c)
+        pos += len(unit)
+    A = "".join(comparable)
+    drop = _INTERJECTIONS.get(language, set())
+    before: dict[int, str] = {}
+    replaced: dict[int, str] = {}
+    removed: set[int] = set()
+    tail = ""
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, A, track_text, autojunk=False).get_opcodes():
+        a, b = A[i1:i2], track_text[j1:j2]
+        if op == "equal" or _formatless(a, language) == _formatless(b, language) or _immaterial(
+                {"op": op, "native": a, "track": b}, language):
+            continue
+        # Interjections stay as the native recognizer wrote them, on both sides.
+        core = "".join(ch for ch in b if ch not in drop)
+        span = list(dict.fromkeys(owner[i1:i2]))
+        targets = [u for u in span if not all(ch in drop for ch in comparable[u])]
+        if targets:
+            first = targets[0]
+            if len(targets) == 1 and len(span) == 1 and comparable[first] != a:
+                # Part of one unit (a written fraction) changed: rewrite that unit.
+                k = owner.index(first)
+                core = comparable[first][:i1 - k] + core + comparable[first][i2 - k:]
+            replaced[first] = replaced.get(first, "") + core
+            removed.update(targets[1:])
+        elif i1 < len(owner):
+            before[owner[i1]] = before.get(owner[i1], "") + core
+        else:
+            tail += core
+    out = []
+    for k, unit in enumerate(units):
+        out.append(before.get(k, ""))
+        if k in replaced:
+            out.append(replaced[k])
+        elif k not in removed:
+            out.append(unit)
+    return "".join(out) + tail
+
+
+def _tokens(text: str, language: str) -> list[str]:
+    if language == "zh":
+        from pypinyin import lazy_pinyin
+        return lazy_pinyin(text)
+    return list(_reading(text, language))
+
+
+def _similarity(a: str, b: str, language: str) -> float:
+    x, y = _tokens(a, language), _tokens(b, language)
+    if not x or not y:
+        return 0.0
+    return difflib.SequenceMatcher(None, x, y, autojunk=False).ratio()
+
+
+def admit(rows, block, *, language, independent=None, lineage_policy):
+    """Apply admissible track readings to nominated events.
+
+    ``independent`` is a list of absolute-timed independent recognizer
+    segments, or None when no acoustic acquisition ran. Returns the rows,
+    the interpretation decisions and one disposition per nomination.
+    """
+    from copy import deepcopy
+    by_id = {r["id"]: r for r in rows}
+    out = {r["id"]: r for r in rows}
+    decisions, dispositions = [], []
+    for n in block.get("nominations") or []:
+        uid = n["event_id"]
+        row = by_id.get(uid)
+        base = {"event_id": uid, "class": n["class"]}
+        if row is None or row.get("source_lineage"):
+            dispositions.append({**base, "status": "unresolved", "reason": "event_reinterpreted_by_recovery"})
+            continue
+        evidence = {"admission_policy": ADMISSION_POLICY, "alignment_sha256": block["alignment_sha256"],
+                    "cue_ids": n["cue_ids"], "native_text": row["source_text"], "track_text": n["track_text"],
+                    "differences": n["differences"]}
+        if n["class"] == "same_reading_difference":
+            rule = "same_reading_orthography"
+        elif independent is None:
+            dispositions.append({**base, "status": "unresolved", "reason": "no_independent_acoustic_observation"})
+            continue
+        else:
+            span = (row["source_start"], row["source_end"])
+            heard = "".join(_comparable(s.get("source_text") or "", language) for s in independent
+                            if min(span[1], s["source_end"]) - max(span[0], s["source_start"]) > 0)
+            if not heard:
+                dispositions.append({**base, "status": "unresolved", "reason": "no_independent_acoustic_observation"})
+                continue
+            st_, sn = (_similarity(heard, _formatless(n["track_text"], language), language),
+                       _similarity(heard, _formatless(_comparable(row["source_text"], language), language), language))
+            evidence["independent"] = {"text": heard, "track_similarity": round(st_, 4),
+                                       "native_similarity": round(sn, 4)}
+            if st_ < TRACK_SIMILARITY or st_ - sn < SIMILARITY_MARGIN:
+                dispositions.append({**base, "status": "unresolved",
+                                     "reason": "independent_observation_does_not_favor_track",
+                                     "track_similarity": round(st_, 4), "native_similarity": round(sn, 4)})
+                continue
+            rule = "independent_acoustic_agreement"
+        text = patched(row["source_text"], n["track_text"], language)
+        if not _comparable(text, language) or text == row["source_text"]:
+            dispositions.append({**base, "status": "unresolved", "reason": "no_material_change_after_patch"})
+            continue
+        new = deepcopy(row)
+        new["source_text"] = text
+        new["alignment_status"] = "source_interpreted"
+        new["source_lineage"] = {
+            "policy": lineage_policy, "kind": READING_KIND, "native_occurrence_ids": [uid],
+            "native_interval": [row["source_start"], row["source_end"]],
+            "native_speaker_id": row["speaker_id"], "evidence": {**evidence, "rule": rule},
+            "timing_status": "unchanged_native_segment", "speaker_status": "native_label_unverified"}
+        out[uid] = new
+        decisions.append({"kind": READING_KIND, "native_id": uid, "interpreted_ids": [uid]})
+        dispositions.append({**base, "status": "admitted", "rule": rule})
+    return [out[r["id"]] for r in rows], decisions, dispositions

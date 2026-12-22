@@ -80,6 +80,14 @@ def windows(recording, report, overlaps, speech):
         observed=covered([s,e],overlaps)
         if observed >= .25:
             proposals.append(("overlap", s, e, [], observed))
+    by_id = {r["id"]: r for r in rows}
+    for n in (report.get("source_track") or {}).get("nominations", []):
+        # A lexical source-track difference needs an independent acoustic
+        # observation of that event; same-reading ones are decided without one.
+        row = by_id.get(n["event_id"])
+        if n["class"] == "lexical_difference" and row is not None and interval(row):
+            s, e = interval(row)
+            proposals.append(("track", s, e, [row["id"]], float(n.get("differing_characters", 1))))
     for n in report.get("investigation_nominations", []):
         if n.get("kind") == "speech_activity_outside_native_events":
             s, e = n["start_s"], n["end_s"]
@@ -127,7 +135,7 @@ def windows(recording, report, overlaps, speech):
     used = 0
     # Deduplicate overlapping nominations without dropping their reasons.
     while any(buckets.values()):
-        for bucket in ("overlap", "timing", "short_gap", "gap"):
+        for bucket in ("track", "overlap", "timing", "short_gap", "gap"):
             if not buckets[bucket]:
                 continue
             kind, s, e, ids, _ = buckets[bucket].pop(0)

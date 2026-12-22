@@ -8,7 +8,8 @@ from nvidia_transcribe import source_track as st
 
 
 def ev(i, text, start, end):
-    return {"id": f"event-{i:05d}", "source_text": text, "source_start": start, "source_end": end}
+    return {"id": f"event-{i:05d}", "source_text": text, "source_start": start, "source_end": end,
+            "speaker_id": "S01"}
 
 
 def cue(text, start, end, **kw):
@@ -242,3 +243,155 @@ def test_pipeline_records_nominations_in_source_quality(tmp_path, monkeypatch):
         config=replace(cfg, recognition_hints="off"),
         lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
     assert "source_track" not in json.loads((tmp_path / "off" / "source-quality.json").read_text())
+
+
+# --- F3: admission ------------------------------------------------------------------
+
+def nominations(rows, cues):
+    contract = native(rows)
+    return contract, sa.nominate_track_differences(contract, aligned(contract, cues), language="zh")
+
+
+@pytest.mark.parametrize("native_raw,track,expected", [
+    ("他的公式，对吧", "他的攻势对吧", "他的攻势，对吧"),          # punctuation kept
+    ("再加上1/3的公式", "再加上三分之一的攻势", "再加上1/3的攻势"),   # numeral style kept
+    ("动则不动", "冷则不动动则不冷", "冷则不动动则不冷"),            # merged clauses restored
+    ("这不也就是你的公式吗", "哎呀这不就是你的攻势嘛", "这不也就是你的攻势吗"),  # format and function word kept
+])
+def test_patch_takes_only_material_differences(native_raw, track, expected):
+    assert st.patched(native_raw, st._comparable(track, "zh"), "zh") == expected
+
+
+def test_same_reading_is_admitted_without_acoustic_evidence():
+    contract, block = nominations(ROWS, CUES)
+    rows, decisions, dispositions = st.admit(contract["utterances"], block, language="zh",
+                                             independent=None, lineage_policy="source-recovery/v1")
+    status = {d["event_id"]: d for d in dispositions}
+    assert status["event-00000"] == {"event_id": "event-00000", "class": "same_reading_difference",
+                                     "status": "admitted", "rule": "same_reading_orthography"}
+    assert status["event-00002"]["reason"] == "no_independent_acoustic_observation"
+    assert decisions == [{"kind": "source_track_reading", "native_id": "event-00000",
+                          "interpreted_ids": ["event-00000"]}]
+    row = rows[0]
+    assert row["source_text"] == "他的攻势" and row["source_start"] == 0 and row["speaker_id"] == "S01"
+    lineage = row["source_lineage"]
+    assert lineage["kind"] == "source_track_reading" and lineage["evidence"]["native_text"] == "他的公式"
+    assert lineage["timing_status"] == "unchanged_native_segment"
+    # Untouched rows are the native rows.
+    assert rows[1] is contract["utterances"][1]
+
+
+@pytest.mark.parametrize("heard,admitted", [
+    ("怎么开门呢", True),                 # independent recognizer reads the track's words
+    ("怎么回家", False),                  # it reads the native words
+    ("天气不错", False),                  # it reads neither
+])
+def test_lexical_difference_needs_independent_agreement(heard, admitted):
+    contract, block = nominations(ROWS, CUES)
+    independent = [{"source_text": heard, "source_start": 5.8, "source_end": 8.2}]
+    rows, decisions, dispositions = st.admit(contract["utterances"], block, language="zh",
+                                             independent=independent, lineage_policy="source-recovery/v1")
+    d = {x["event_id"]: x for x in dispositions}["event-00002"]
+    assert (d["status"] == "admitted") is admitted
+    assert (rows[2]["source_text"] == "怎么开门") is admitted
+    if not admitted:
+        assert d["reason"] == "independent_observation_does_not_favor_track"
+
+
+def test_recovery_reinterpreted_event_is_not_readmitted():
+    contract, block = nominations(ROWS, CUES)
+    rows = [dict(r) for r in contract["utterances"]]
+    rows[0]["source_lineage"] = {"kind": "corroborated_retiming"}
+    _, decisions, dispositions = st.admit(rows, block, language="zh", independent=None,
+                                          lineage_policy="source-recovery/v1")
+    assert dispositions[0]["reason"] == "event_reinterpreted_by_recovery" and not decisions
+
+
+def test_lexical_nominations_get_recovery_windows_first():
+    from nvidia_transcribe import source_recovery as policy
+    contract, block = nominations(ROWS, CUES)
+    recording = {**contract, "source_language": "zh"}
+    report = {"investigation_nominations": [], "source_track": block}
+    selected, deferred = policy.windows(recording, report, [], [])
+    reasons = [r for w in selected for r in w["reasons"]]
+    assert {(r["kind"], tuple(r["native_ids"])) for r in reasons} == {
+        ("track", ("event-00002",)), ("track", ("event-00005",))}
+
+
+def test_interpretation_ledger_accepts_track_readings(tmp_path, monkeypatch):
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    from nvidia_transcribe.source_recovery_runtime import validate_interpretation
+    from types import SimpleNamespace
+    from test_moss_recording import build
+    from test_recognition_hints import ASR, TRACK
+    media = tmp_path / "episode.wav"
+    media.write_bytes(b"media")
+    first = build("".join(f"[{i*2+1}][S01]{t}[{i*2+2}]" for i, t in enumerate(ASR)))
+    hinted = build("".join(f"[{i*2+1}][S01]{t.replace('夕', '汐')}[{i*2+2}]" for i, t in enumerate(ASR)))
+    track = list(TRACK)
+    track[4] = "今天下雨了"
+    monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [{"stream_index": 3, "title": "s"}])
+    monkeypatch.setattr(rh, "read_track", lambda media, t: [cue(x, i*2+1, i*2+2) for i, x in enumerate(track)])
+    monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
+    monkeypatch.setattr(pipeline, "process_moss_media",
+                        lambda path, **kw: {"contract": hinted if kw.get("hotwords") else first, "resume": "reused"})
+    cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
+        translation_review=TranslationReviewConfig(profile="off"), episode_stem="clip", source_quality="auto")
+    meta = pipeline.generate_subtitles(media, output_dir=tmp_path / "out", config=cfg,
+        lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
+    contract = json.loads(Path(meta["files"]["translated_contract"]).read_text())
+    validate_interpretation(contract)
+    rows = {r["id"]: r for r in contract["utterances"]}
+    block = json.loads((tmp_path / "out" / "source-quality.json").read_text())["source_track"]
+    status = {d["event_id"]: d["status"] for d in block["dispositions"]}
+    # Pronoun homophones take the track's written form; the lexical one stays native.
+    admitted = [uid for uid, s in status.items() if s == "admitted"]
+    assert len(admitted) == 3 and status["event-00004"] == "unresolved"
+    assert all("她" in rows[uid]["source_text"] for uid in admitted)
+    assert rows["event-00004"]["source_text"] == ASR[4]
+    native_rows = {r["id"]: r for r in contract["source_interpretation"]["native_utterances"]}
+    assert all("他" in native_rows[uid]["source_text"] for uid in admitted)
+
+
+@pytest.mark.parametrize("heard,admitted", [("冷则不动动则不冷", True), ("动则不动", False)])
+def test_omitted_clause_needs_the_clause_to_be_heard(heard, admitted):
+    rows = [ev(0, "动则不动", 0, 3)]
+    contract, block = nominations(rows, [cue("冷则不动", 0, 1.5), cue("动则不冷", 1.5, 3)])
+    out, _, dispositions = st.admit(contract["utterances"], block, language="zh",
+        independent=[{"source_text": heard, "source_start": 0.1, "source_end": 2.9}],
+        lineage_policy="source-recovery/v1")
+    assert (dispositions[0]["status"] == "admitted") is admitted
+    assert out[0]["source_text"] == ("冷则不动动则不冷" if admitted else "动则不动")
+
+
+def test_recovery_branch_receives_the_alignment(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from nvidia_transcribe import subtitle_pipeline as pipeline
+    from nvidia_transcribe import source_recovery_runtime as rt
+    from nvidia_transcribe.translation import TranslationConfig
+    from nvidia_transcribe.translation_review import TranslationReviewConfig
+    from test_moss_recording import build
+    from test_recognition_hints import ASR, TRACK
+    media = tmp_path / "episode.wav"
+    media.write_bytes(b"media")
+    first = build("".join(f"[{i*2+1}][S01]{t}[{i*2+2}]" for i, t in enumerate(ASR)))
+    monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [{"stream_index": 3, "title": "s"}])
+    monkeypatch.setattr(rh, "read_track", lambda media, t: [cue(x, i*2+1, i*2+2) for i, x in enumerate(TRACK)])
+    monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
+    monkeypatch.setattr(pipeline, "process_moss_media", lambda path, **kw: {"contract": first, "resume": "reused"})
+    seen = {}
+    def recover(contract, **kw):
+        seen.update(kw)
+        report = {**sa.assess_native_dialogue(contract), "source_track": {"status": "assessed", "nominations": []}}
+        return contract, report, "computed_activity"
+    monkeypatch.setattr(rt, "recover_source", recover)
+    monkeypatch.setattr(rt, "configured", lambda resources: True)
+    cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
+        translation_review=TranslationReviewConfig(profile="off"), episode_stem="clip", source_quality="auto",
+        recognition_hints="auto")
+    pipeline.generate_subtitles(media, output_dir=tmp_path / "out", config=cfg, lifecycle=object(),
+        lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
+    assert seen["track_alignment"]["schema"] == st.SCHEMA
+    assert json.loads((tmp_path / "out" / "source-quality.json").read_text())["source_track"]["nominations"] == []
