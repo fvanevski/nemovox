@@ -289,8 +289,10 @@ receipt-bound visible literal context carryover (`native-visible-literal-context
 and automatic bounded corrective realization (`bounded-corrective-realization/v8`,
 up to 32 nominated owners, with `corrective_realization_limit` as a
 resource/diagnostic override rather than an activation switch). Issue #116 adds only bounded review-validation
-hygiene: a separate diagnostic-reason bound and rejection of newly generated
-non-diegetic uncertainty tags. It does not enable independent acoustic review
+hygiene: a separate diagnostic-reason bound and a guard against newly generated
+non-diegetic uncertainty tags. Since #137 G4, a changed proposal containing one is
+withdrawn for that row alone (the row keeps primary MT and the batch's other
+proposals stay admissible); a corrective repair containing one is rejected. It does not enable independent acoustic review
 or change the existing visual/acoustic nomination instructions. See [the #116
 qualification record](docs/ISSUE_116_QUALIFICATION.md).
 

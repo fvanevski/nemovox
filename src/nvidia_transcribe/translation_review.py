@@ -41,7 +41,7 @@ from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
-_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v10"
+_NATIVE_PROMPT_VERSION = "mt_postedit_native_material_narrative_review_v11"
 _MESSAGES_PROMPT_VERSION = "mt_postedit_messages_canonical_controls_v4"
 # Shared decision guidance; not independent semantic confirmation.
 _NATIVE_SEMANTIC_POLICY = (
@@ -1185,13 +1185,17 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
         if (not isinstance(candidate,str) or not candidate.strip()
                 or not isinstance(item["reason"],str)):
             raise ProposalDecisionError(f"invalid_proposal_text:{index}")
-        if candidate.strip()!=originals[uid].strip() and corrective._NON_DIEGETIC_TAG.search(candidate):
-            raise ProposalDecisionError(f"non_diegetic_proposal_tag:{index}")
-        if candidate.strip()!=originals[uid].strip() and corrective._ANNOTATION_ONLY.match(candidate):
-            # A note about the audio is not a subtitle. Withdraw only this
-            # proposal: the row keeps primary MT, and the batch's other
-            # proposals stay admissible.
-            item={**item,"corrected_text":originals[uid],"withdrawn_annotation":candidate}
+        withdrawn=(None if candidate.strip()==originals[uid].strip()
+                   else "non_diegetic_tag" if corrective._NON_DIEGETIC_TAG.search(candidate)
+                   else "annotation_only" if corrective._ANNOTATION_ONLY.match(candidate) else None)
+        if withdrawn is not None:
+            # An uncertainty tag or a note about the audio is not subtitle
+            # speech. Withdraw only this proposal: the row keeps primary MT
+            # (a fallback, not a judgment that primary is adequate), and the
+            # batch's other proposals stay admissible. A contiguous passage
+            # is still compared as a whole against primary.
+            item={**item,"corrected_text":originals[uid],
+                  "withdrawn_proposal":{"text":candidate,"reason":withdrawn}}
             candidate=originals[uid]
         if "discourse_terms" in item and (not isinstance(item["discourse_terms"],list) or len(item["discourse_terms"]) > 4):
             raise ProposalDecisionError(f"invalid_discourse_terms:{index}")
