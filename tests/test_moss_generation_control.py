@@ -54,6 +54,15 @@ def test_a_stopped_supplementary_generation_is_a_distinct_rejection():
         moss.validate_moss_contract(forged, source_language="zh", supplementary=True)
 
 
+def test_a_stop_on_the_final_token_is_still_a_runaway_rejection():
+    g = stopped(empty_loop(32))
+    g["generated_tokens"] = g["generation_control"]["stopped_at_tokens"] = g["max_new_tokens"]
+    c = moss.build_native_recording({"path": "c.wav"}, "zh", {"model": "m"}, g, 5.0, "audio", supplementary=True)
+    receipt = c["native_dialogue"]["supplementary_observation"]
+    assert receipt["status"] == "rejected_runaway" and "capacity" not in receipt
+    moss.validate_moss_contract(c, source_language="zh", supplementary=True)
+
+
 def test_a_stopped_primary_generation_fails_explicitly():
     with pytest.raises(ValueError, match="runaway"):
         moss.build_native_recording({"path": "c.wav"}, "zh", {"model": "m"}, stopped(same_interval_loop(8)),

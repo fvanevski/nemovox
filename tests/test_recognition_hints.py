@@ -553,6 +553,15 @@ def test_splice_keeps_title_marks_where_the_track_writes_them():
     assert len(out["utterances"]) == 1  # recorded, not added
 
 
+def test_splice_does_not_double_title_marks_the_first_pass_already_wrote():
+    first = timed([(1, 3, "这是在讲《林夕》的书啊")])
+    hinted = timed([(1, 3, "这是在讲林汐的书啊")])
+    cues = [{"start": 1, "end": 3, "text": "这是在讲《林汐》的书啊"}]
+    out = rh.splice(first, hinted, ["林汐"], "zh", cues=cues)
+    assert out["utterances"][0]["source_text"] == "这是在讲《林汐》的书啊"
+    assert out["native_dialogue"]["recognition_splice"]["spliced"][0]["title_marks"] == "first_pass"
+
+
 def test_splice_needs_a_same_reading_and_time_overlap():
     first = timed([(1, 3, "林夕来了"), (5, 7, "李西来了")])
     # Different reading at the second event; a hotword at a time no first event covers.

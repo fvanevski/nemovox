@@ -156,6 +156,13 @@ def decode(response):
     return groups if isinstance(groups, list) else None
 
 
+_CONNECTIVES = frozenset({"of", "in", "on", "at", "to", "for", "from", "by", "with", "and"})
+
+
+def _is_lexical(token):
+    return _is_content(token) and token.casefold() not in _CONNECTIVES
+
+
 def _is_content(token):
     return token[0].isalnum() and token.casefold() not in FUNCTION_WORDS
 
@@ -172,6 +179,12 @@ def _local_rendering(current, revised, phrase):
         return "not_a_single_local_span"
     if [t for t in removed if not t[0].isalnum()] != [t for t in inserted if not t[0].isalnum()]:
         return "span_is_not_the_preferred_rendering"
+    # A rendering replaces a rendering: removing more content words than it
+    # inserts would drop neighbouring meaning (a negation, an object).
+    # (Prepositions and conjunctions may go with a reordered rendering;
+    # negations count.) A shorter rendering therefore cannot be admitted.
+    if sum(_is_lexical(t) for t in removed) > sum(_is_lexical(t) for t in inserted):
+        return "removes_more_than_the_rendering"
     # Every inserted content word lies inside an occurrence of the rendering.
     positions = [k for k, t in enumerate(b) if _is_content(t)]
     covered = set()
@@ -428,7 +441,19 @@ def peel(checkpoint, rows, report):
     if any("translation_term_consistency" in r for r in peeled):
         raise ValueError("Unreceipted term consistency edit")
     selected = {line["id"] for w in record["plan"]["windows"] for line in w["lines"] if line["editable"]}
-    frozen = plan(peeled, selected)
+    # Physical reconciliation runs after this pass and may withdraw a
+    # measured-physical row (never editable here) back to its machine
+    # translation; the plan saw the English before that withdrawal, which
+    # the reconciliation record has already validated.
+    from nvidia_transcribe.physical_authority import WITHDRAWN
+    planned = {line["id"]: line["english"] for w in record["plan"]["windows"] for line in w["lines"]}
+    basis = deepcopy(peeled)
+    for row in basis:
+        uid = connected_units.uid(row)
+        if (row.get("translation_review_status") == WITHDRAWN and uid in planned
+                and (row.get("translation_comparative_review") or {}).get("selection_authority") == "measured_physical"):
+            row["translated_text"] = planned[uid]
+    frozen = plan(basis, selected)
     edits, dispositions = outcome(record["plan"], record["stages"])
     if (record.get("status") != "received" or frozen != record["plan"] or edits != record["edits"]
             or {k: v for k, v in report.items() if k != "status"} != summary(record, edits, dispositions)):
