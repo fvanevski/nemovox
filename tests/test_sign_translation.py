@@ -259,7 +259,7 @@ def test_card_over_unrelated_speech_stays_a_sign():
 
 # --- pipeline ------------------------------------------------------------------------
 
-def job(tmp_path, monkeypatch, cards):
+def job(tmp_path, monkeypatch, cards, **options):
     from nvidia_transcribe import recognition_hints as rh, subtitle_pipeline as pipeline
     from nvidia_transcribe.moss_recording import build_native_recording
     from specialist_fakes import install_mt, pipeline_bindings
@@ -286,7 +286,7 @@ def job(tmp_path, monkeypatch, cards):
             target = sign_client if '"signs"' in str(messages[1]["content"]) else model
             return target.complete(messages=messages, **kw)
     cfg = pipeline.SubtitlePipelineConfig(source_language="zh", source_quality="off", review_evidence="off",
-                                          translation_review=config())
+                                          translation_review=config(), **options)
     out = tmp_path / "job"
     meta = pipeline.generate_subtitles(media, recording_contract_path=raw, output_dir=out,
                                        **pipeline_bindings(monkeypatch, Both(), cfg))

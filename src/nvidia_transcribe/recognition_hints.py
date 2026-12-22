@@ -179,11 +179,48 @@ def source_tracks(media_path: str | Path, language: str) -> list[dict[str, Any]]
     return [{k: v for k, v in s.items() if k != "_rank"} for s in found]
 
 
+_ALIGNMENT = re.compile(r"\\an([1-9])")
+_POSITION = re.compile(r"\\pos\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)")
+
+
+def _ass_positions(media_path, track) -> dict[tuple[int, str], dict[str, float]]:
+    r"""Explicit ``\pos`` of an ASS track by cue time and text, as shares of its frame.
+
+    ffmpeg's SRT conversion keeps ``\an`` but drops ``\pos``. Position is only a
+    placement preference, so an unreadable stream leaves it out.
+    """
+    if track.get("codec") not in ("ass", "ssa"):
+        return {}
+    try:
+        text = subprocess.check_output(["ffmpeg", "-v", "error", "-nostdin", "-i", str(media_path),
+                                        "-map", f"0:{int(track['stream_index'])}", "-c:s", "copy", "-f", "ass", "-"],
+                                       stderr=subprocess.PIPE, timeout=600).decode("utf-8", errors="replace")
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    frame = {axis: int(m.group(1)) if (m := re.search(rf"^PlayRes{axis}:\s*(\d+)", text, re.M)) else 0
+             for axis in "XY"}
+    found = {}
+    for line in text.splitlines():
+        fields = line.split(",", 9)
+        if not line.startswith("Dialogue:") or len(fields) != 10 or not (frame["X"] and frame["Y"]):
+            continue
+        place = _POSITION.search(fields[9])
+        clock = re.fullmatch(r"(\d+):(\d\d):(\d\d)\.(\d\d)", fields[1].strip())
+        if place and clock:
+            h, m, s, cs = map(int, clock.groups())
+            shown = "".join(_TAG.sub("", fields[9]).replace("\\N", "").split())
+            found[((h * 3600 + m * 60 + s) * 100 + cs, shown)] = {
+                axis.lower(): round(min(max(float(value) / frame[axis], 0.0), 1.0), 4)
+                for axis, value in zip("XY", place.groups())}
+    return found
+
+
 def read_track(media_path: str | Path, track: dict[str, Any]) -> list[dict[str, Any]]:
     """Timed cue text of one embedded track (presentation markup removed)."""
     raw = subprocess.check_output(["ffmpeg", "-v", "error", "-nostdin", "-i", str(media_path),
                                    "-map", f"0:{int(track['stream_index'])}", "-f", "srt", "-"],
                                   stderr=subprocess.PIPE, timeout=600)
+    positions = _ass_positions(media_path, track)
     cues = []
     for block in re.split(r"\r?\n\s*\r?\n", raw.decode("utf-8", errors="replace")):
         lines = block.strip().splitlines()
@@ -193,17 +230,23 @@ def read_track(media_path: str | Path, track: dict[str, Any]) -> list[dict[str, 
                 g = [int(x) for x in m.groups()]
                 start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
                 end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
-                marked = _TAG.sub("", "\n".join(lines[i + 1:])).replace("\\N", "\n").strip()
+                body = "\n".join(lines[i + 1:])
+                marked = _TAG.sub("", body).replace("\\N", "\n").strip()
                 # A wholly bracketed cue is a card (notice, credit, quotation), not
                 # dialogue; a card can also share its cue with a spoken line.
                 card = source_track.is_card(marked)
                 card_lines, spoken = source_track.split_card(marked)
                 spoken = " ".join(spoken.split("\n"))
                 text = " ".join(marked.split("\n")) if card else _ANNOTATION.sub("", spoken).strip()
+                alignment = _ALIGNMENT.search(body)
+                place = positions.get((round(start * 100), "".join(marked.split())))
+                position = ({"alignment": int(alignment.group(1)) if alignment else 2, **(place or {})}
+                            if alignment or place else None)
                 if text and end > start:
                     cues.append({"id": f"cue-{len(cues):05d}", "start": start, "end": end,
                                  "text": text, "card": card,
                                  **({"card_lines": card_lines} if card_lines else {}),
+                                 **({"position": position} if card_lines and position else {}),
                                  **({"annotated": True} if not card and text != spoken.strip() else {})})
                 break
     return cues

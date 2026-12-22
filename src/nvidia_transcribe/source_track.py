@@ -334,6 +334,7 @@ def signs(cues: Iterable[dict[str, Any]], language: str, *, duration_s: float,
         gap = min((max(0.0, d["start"] - c["end"], c["start"] - d["end"]) for d in dialogue), default=None)
         found.append({"cue_id": c["id"], "start": float(c["start"]), "end": float(c["end"]),
                       "text": " ".join(lines), "lines": list(lines),
+                      **({"position": c["position"]} if "position" in c else {}),
                       "shares_cue_with_dialogue": not (c.get("card") or is_card(c["text"])),
                       "signals": {"position": round(c["start"] / duration_s, 4), "characters": size,
                                   "line_count": len(lines),

@@ -5,6 +5,7 @@ import math
 import re
 
 from nvidia_transcribe import connected_units, subtitles
+from nvidia_transcribe.sign_delivery import without_signs
 
 
 def physical_events(data, fmt):
@@ -71,6 +72,10 @@ def render_inventory(contract, metadata, files, *, contract_sha256=None):
         for fmt, data in files.items():
             if receipt["outputs"][fmt]["sha256"] != hashlib.sha256(data).hexdigest():
                 raise ValueError("Salvage physical output digest mismatch")
+    # Signs are editorial additions with their own lineage: remove exactly the
+    # reported ones, then reconcile the dialogue as usual.
+    delivered = files
+    files = {fmt: without_signs(data, fmt, metadata.get("sign_cues")) for fmt, data in files.items()}
     result = {}
     if metadata["subtitles"]["total_input_utterances"] != len(rows):
         raise ValueError("Render occurrence count mismatch")
@@ -187,6 +192,6 @@ def render_inventory(contract, metadata, files, *, contract_sha256=None):
             raise ValueError("Physical subtitle text/timing/style mismatch")
         result[fmt] = {"state": "physical_events_reconciled" if observed is not None else "metadata_only",
                        "event_count": len(expected), "dispositions": dict(dispositions),
-                       "lineage": lineage, "sha256": hashlib.sha256(files[fmt]).hexdigest() if fmt in files else None}
+                       "lineage": lineage, "sha256": hashlib.sha256(delivered[fmt]).hexdigest() if fmt in files else None}
     return {"state": state, "formats": result,
             "scope": "event_owner_text_timing_style_reconciliation_not_pixel_or_historical_origin_proof"}

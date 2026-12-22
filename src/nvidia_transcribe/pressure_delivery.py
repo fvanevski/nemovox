@@ -13,6 +13,7 @@ from collections import defaultdict
 from nvidia_transcribe.schedule_dwell import PRESSURE_DERIVED, lead_in_seconds
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.delivery_validation import physical_events, render_inventory
+from nvidia_transcribe.sign_delivery import without_signs
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import evaluate_findings
 
@@ -53,7 +54,7 @@ def physical_snapshot(contract,metadata,files):
             groups[row["display_event_id"]].append(row)
         displayed=sorted((v for v in groups.values() if v[0]["disposition"]=="displayed"),
                          key=lambda g:(g[0]["display_interval"][0],g[0]["display_event_id"]))
-        observed=physical_events(files[fmt],fmt)
+        observed=physical_events(without_signs(files[fmt],fmt,doc.get("sign_cues")),fmt)
         require(len(displayed)==len(observed),"Physical event count drift")
         out=[]
         for group,event in zip(displayed,observed,strict=True):

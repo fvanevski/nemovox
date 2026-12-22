@@ -1433,3 +1433,60 @@ def test_issue99_actual_child_import_mismatch(tmp_path, monkeypatch):
         assert not lock.exists()
     finally:
         runner.executor.shutdown(wait=True)
+
+
+SIGNS = json.dumps({"schema": "nemovox-sign-translation/v1", "signs_sha256": "0"*64, "signs": [
+    {"cue_id": "cue-00001", "start": 3.2, "end": 4.6, "class": "name_caption", "lines": ["x"], "source": "x",
+     "machine_translation": "North Gate", "english": "North Gate", "status": "reviewed", "deliver": True,
+     "mt": [], "term_agreement": []}], "review": {"requests": 0},
+    "counts": {"reviewed": 1, "machine_translation": 0, "unavailable": 0}}).encode()
+
+
+def test_offline_render_keeps_the_parents_signs(tmp_path, monkeypatch):
+    from nvidia_transcribe import cli, sign_translation
+    from nvidia_transcribe.studio_api import JobRequest, Source
+    from nvidia_transcribe.studio_review import sha
+    config = StudioConfig(job_root=tmp_path/"jobs", upload_root=tmp_path/"uploads", media_roots=(tmp_path,))
+    runner = JobRunner(config)
+    monkeypatch.setattr(runner.executor, "submit", lambda *a, **kw: None)
+    raw = json.dumps({"source_language":"en", "target_language":"en", "source":{"duration_s":5},
+        "utterances":[{"id":"u1","source_text":"Hello","translated_text":"Hello","source_start":1,"source_end":3}]}).encode()
+    spec = JobRequest(source=Source(kind="contract",value="synthetic"), options=Options(translation_review="off"))
+    monkeypatch.setattr(runner, "_command", lambda job_id, args, stage, progress: cli.main(args))
+    child = runner.submit(spec, None, snapshot=(raw,None,"a"*32,None), signs=SIGNS)
+    assert child["rerender"]["signs_sha256"] == sha(SIGNS)
+    runner._run(child["id"])
+    assert runner.get(child["id"])["state"] == "complete", runner.get(child["id"])
+    output = config.job_root/child["id"]/"output"
+    assert "[North Gate]" in (output/"subtitles.en.srt").read_text()
+    changed = runner.submit(spec, None, snapshot=(raw,None,"a"*32,None), signs=SIGNS)
+    path = config.job_root/changed["id"]/"output"/sign_translation.NAME
+    path.write_bytes(SIGNS.replace(b"North", b"South"))
+    runner._run(changed["id"])
+    assert runner.get(changed["id"])["state"] == "failed"
+    runner.executor.shutdown()
+
+
+def test_rerender_request_copies_the_parents_signs(client):
+    from nvidia_transcribe import sign_translation
+    from nvidia_transcribe.studio_review import sha
+    from nvidia_transcribe.subtitles import render_subtitles, SubtitleConfig
+    c, media, _, settings = client
+    job = c.post("/api/jobs", json={"source": {"kind": "contract", "value": str(media / "recording.contract.json")},
+        "task": "subtitles", "options": {"source_language": "en", "translation_review": "off"}}).json()
+    root = settings.job_root / job["id"]
+    (root/"job.json").write_text(json.dumps({**json.loads((root/"job.json").read_text()), "state": "complete"}))
+    output = root / "output"
+    output.mkdir(exist_ok=True)
+    raw = json.dumps({"target_language":"en", "source_language":"en", "source":{"duration_s":5},
+        "utterances":[{"id":"u1","source_text":"Hello","translated_text":"Hello","source_start":1,"source_end":3}]}).encode()
+    (output/"translated.contract.json").write_bytes(raw)
+    (output/sign_translation.NAME).write_bytes(SIGNS)
+    out = render_subtitles(json.loads(raw), output_dir=output, episode_stem="fixture", signs=json.loads(SIGNS),
+                           config=SubtitleConfig(ass_layout="standard"))
+    (output/"subtitles.metadata.json").write_text(json.dumps({"files":out["outputs"], "subtitles":out["stats"],
+        **{k: out[k] for k in ("cue_lineage", "srt_cue_lineage", "sign_cues")}}))
+    response = c.post(f"/api/jobs/{job['id']}/rerender", json={"contract_sha256":sha(raw)})
+    assert response.status_code == 202, response.text
+    copied = settings.job_root/response.json()["id"]/"output"/sign_translation.NAME
+    assert copied.read_bytes() == SIGNS

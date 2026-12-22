@@ -288,7 +288,8 @@ def finish(record: dict[str, Any], translations: dict[str, Any], *, contract: di
     for sign in record["signs"]:
         unit = by_source[sign["text"]]
         entries.append({
-            **{k: sign[k] for k in ("cue_id", "start", "end", "class", "lines")}, "source": sign["text"],
+            **{k: sign[k] for k in ("cue_id", "start", "end", "class", "lines", "position") if k in sign},
+            "source": sign["text"],
             "machine_translation": unit["draft"], "english": unit["english"], "status": unit["status"],
             **({"reason": unit["reason"]} if "reason" in unit else {}),
             "deliver": unit["english"] is not None and sign["class"] not in WITHHELD_CLASSES,
@@ -304,6 +305,21 @@ def finish(record: dict[str, Any], translations: dict[str, Any], *, contract: di
                        "usage": [s["response"].get("usage") for s in stages]},
             "counts": {k: sum(s["status"] == k for s in entries)
                        for k in ("reviewed", "machine_translation", "unavailable")}}
+
+
+def retained(directory: str | Path) -> dict[str, Any] | None:
+    """The job's translated signs for offline rendering, bound to their track record."""
+    from nvidia_transcribe.source_track import SIGNS_NAME
+    path, record = Path(directory) / NAME, Path(directory) / SIGNS_NAME
+    if not path.is_file():
+        return None
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if document.get("schema") != SCHEMA:
+        raise ValueError("Translated sign record has an unsupported schema")
+    # A Studio render job holds only the translated record, bound by its job.
+    if record.is_file() and digest_record(json.loads(record.read_text(encoding="utf-8"))) != document["signs_sha256"]:
+        raise ValueError("Translated signs do not match the recorded source-track signs")
+    return document
 
 
 def digest_record(record: dict[str, Any]) -> str:

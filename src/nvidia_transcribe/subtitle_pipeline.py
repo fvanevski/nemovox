@@ -66,8 +66,13 @@ class SubtitlePipelineConfig:
     # Automatic recognition hotwords for recurring homophone substitutions
     # (Mandarin, Japanese); "off" is a diagnostic override.
     recognition_hints: str = "auto"
+    # On-screen signs of an admitted source track: "auto" delivers them in every
+    # format, "ass" keeps them out of the SRT, "off" is a diagnostic override.
+    signs: str = "auto"
 
     def __post_init__(self):
+        if self.signs not in ("auto","ass","off"):
+            raise ValueError("Unsupported on-screen sign policy")
         if self.recognition_hints not in ("auto","off"):
             raise ValueError("Unsupported recognition hint policy")
         if self.series_glossary not in ("auto","off"):
@@ -517,6 +522,8 @@ def generate_subtitles(
             expected_sha=hashlib.sha256(retained_contract_bytes).hexdigest())
         translated_contract = json.loads(retained_contract_bytes)
         validate_interpretation(translated_contract)
+        if cfg.signs != "off":
+            translated_signs = sign_translation.retained(out_dir)
         from nvidia_transcribe.specialist_translation import validate_translated_rows
         validate_translated_rows(translated_contract['utterances'],translated_contract.get('translation') or {},
                                  allow_viewing_overlay=(translated_contract.get('validation_overlay') or {}).get('status')=='applied')
@@ -704,7 +711,7 @@ def generate_subtitles(
             and cfg.translation_review.profile != "off"
             and cfg.translation_review.wire_protocol == "ninfer_messages"))
         signs = None
-        if (primary_config.backend == "specialist"
+        if (cfg.signs != "off" and primary_config.backend == "specialist"
                 and not is_english_source_to_english(src_lang, cfg.target_language)):
             signs = _track_record(recognition_receipt, out_dir, "source_track_signs", source_track.SIGNS_NAME)
         from nvidia_transcribe.specialist_translation import translate_specialist
@@ -953,6 +960,8 @@ def generate_subtitles(
     render_refs = [selected_ref]
     if presentation_observations is not None:
         render_refs.append(provenance.input_reference(observations_path, "presentation"))
+    if translated_signs is not None:
+        render_refs.append(provenance.input_reference(out_dir / sign_translation.NAME, "translated_signs"))
     render_operation = "offline_render" if cfg.re_render_only else "generated"
     render_res = render_subtitles(
         translated_contract,
@@ -965,6 +974,8 @@ def generate_subtitles(
         overwrite_sidecar=cfg.overwrite_sidecar,
         presentation_observations=presentation_observations,
         require_reconciled_delivery=not cfg.re_render_only and cfg.validation_overlay_path is None,
+        signs=translated_signs,
+        sign_formats=("ass",) if cfg.signs == "ass" else ("srt", "ass"),
     )
 
     elapsed_s = round(time.perf_counter() - t0, 3)
@@ -1001,6 +1012,7 @@ def generate_subtitles(
         "subtitle_conflicts": render_res["conflicts"][:200],
         "cue_lineage": render_res.get("cue_lineage", []),
         "srt_cue_lineage": render_res.get("srt_cue_lineage", []),
+        **({"sign_cues": render_res["sign_cues"]} if "sign_cues" in render_res else {}),
         "total_wall_time_s": elapsed_s,
     }
     if render_res.get("no_renderable_dialogue"):
@@ -1069,6 +1081,8 @@ def generate_subtitles(
             "output_contract_sha256": hashlib.sha256(translated_path.read_bytes()).hexdigest(),
             "observations_sha256": hashlib.sha256(observations_path.read_bytes()).hexdigest()
                 if presentation_observations is not None else None,
+            **({"signs_sha256": hashlib.sha256((out_dir / sign_translation.NAME).read_bytes()).hexdigest()}
+               if translated_signs is not None else {}),
             "outputs": {fmt: {"name": Path(filename).name,
                               "sha256": hashlib.sha256(Path(filename).read_bytes()).hexdigest()}
                         for fmt, filename in render_res["outputs"].items()},

@@ -7,7 +7,7 @@ Run with one uvicorn worker bound to 127.0.0.1.
 from __future__ import annotations
 
 import fcntl
-from nvidia_transcribe.studio_review import (EvidenceTooLarge, MAX_CHECKPOINT, owned_path,
+from nvidia_transcribe.studio_review import (EvidenceTooLarge, MAX_CHECKPOINT, SIGNS_NAME, signs_digest, owned_path,
     parse_document, read_owned, review_page, selected_snapshot, sha)
 import ipaddress
 import json
@@ -482,7 +482,8 @@ class JobRunner:
             value.update(changes, updated_at=time.time())
             _atomic_json(path, value)
 
-    def submit(self, request: JobRequest, source_path: Path | None, *, snapshot=None) -> dict:
+    def submit(self, request: JobRequest, source_path: Path | None, *, snapshot=None,
+               signs: bytes | None = None) -> dict:
         job_id = uuid.uuid4().hex
         dest = self.config.job_root / job_id
         dest.mkdir(parents=True)
@@ -513,16 +514,19 @@ class JobRunner:
                 _atomic_bytes(output / "translated.contract.json", raw)
                 if observations is not None:
                     _atomic_bytes(output / "presentation.observations.json", observations)
+                if signs is not None:
+                    _atomic_bytes(output / SIGNS_NAME, signs)
                 record["rerender"] = {"schema": "nemovox-studio-rerender/v1",
                                       "parent_job_id": parent_id, "contract_sha256": sha(raw),
                                       "observations_sha256": sha(observations) if observations is not None else None,
+                                      **({"signs_sha256": sha(signs)} if signs is not None else {}),
                                       "parent_checkpoint_sha256": checkpoint_sha}
             _atomic_json(dest / "job.json", record)
         except OSError:
             # Roll back only this newly allocated unsubmitted job's known
             # files; never touch a parent, existing job or arbitrary tree.
             if snapshot is not None:
-                for name in ("translated.contract.json", "presentation.observations.json"):
+                for name in ("translated.contract.json", "presentation.observations.json", SIGNS_NAME):
                     (dest / "output" / name).unlink(missing_ok=True)
                 if (dest / "output").is_dir():
                     (dest / "output").rmdir()
@@ -880,6 +884,8 @@ class JobRunner:
                 obs = owned_path(root, "output/presentation.observations.json")
                 if (sha(read_owned(root, "output/presentation.observations.json")) if obs.exists() else None) != binding["observations_sha256"]:
                     raise ValueError("Queued presentation snapshot changed")
+                if signs_digest(root) != binding.get("signs_sha256"):
+                    raise ValueError("Queued sign snapshot changed")
                 self._stage_event(job_id, "asr", "skipped", "Offline selected-English render")
                 self._command(job_id, ["generate-subtitles", "--re-render",
                     "--output-dir", str(root / "output"), "--episode-stem", "subtitles",
@@ -1322,6 +1328,8 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                 from nvidia_transcribe.presentation import admit_observations
                 observations = read_owned(root, "output/presentation.observations.json")
                 admit_observations(parse_document(observations), contract.get("source") or {})
+            signs = (read_owned(root, "output/" + SIGNS_NAME)
+                     if owned_path(root, "output/" + SIGNS_NAME).exists() else None)
             previous = parent.get("rerender")
             evidence_parent = previous["parent_job_id"] if previous else job_id
             checkpoint_sha = previous.get("parent_checkpoint_sha256") if previous else None
@@ -1340,7 +1348,8 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             spec = JobRequest(source=Source(kind="contract", value=str(root / "output/translated.contract.json")),
                               options=render_options, export=plan)
             source_path = Path(parent["source_path"]) if parent.get("source_path") else None
-            return runner.submit(spec, source_path, snapshot=(raw, observations, evidence_parent, checkpoint_sha))
+            return runner.submit(spec, source_path, snapshot=(raw, observations, evidence_parent, checkpoint_sha),
+                                 signs=signs)
         except (ValueError, OSError, RuntimeError, KeyError, TypeError, AttributeError, IndexError, RecursionError) as exc:
             raise HTTPException(422, "Selected-English render admission failed.") from exc
 
