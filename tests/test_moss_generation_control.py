@@ -47,6 +47,11 @@ def test_a_stopped_supplementary_generation_is_a_distinct_rejection():
     assert receipt["status"] == "rejected_runaway" and c["utterances"] == []
     assert receipt["runaway"]["reason"] == "repeated_empty_spans"
     assert receipt["runaway"]["generated_tokens"] == 520 and receipt["grammar_error"] is None
+    moss.validate_moss_contract(c, source_language="zh", supplementary=True)
+    forged = copy.deepcopy(c)
+    forged["native_dialogue"]["supplementary_observation"]["runaway"]["status"] = "completed"
+    with pytest.raises(ValueError, match="runaway rejection"):
+        moss.validate_moss_contract(forged, source_language="zh", supplementary=True)
 
 
 def test_a_stopped_primary_generation_fails_explicitly():
@@ -80,6 +85,17 @@ def test_bare_nonverbal_tags_are_nonlexical_observations(text, status, rows, tag
     receipt = c["native_dialogue"]["supplementary_observation"]
     assert receipt["status"] == status and len(c["utterances"]) == rows
     assert [n["tag"] for n in receipt["nonlexical_spans"] if n["status"] == "nonverbal_tag"] == tags
+    moss.validate_moss_contract(c, source_language="zh", supplementary=True)
+
+
+def test_a_malformed_tag_span_is_rejected_by_validation():
+    c = moss.build_native_recording({"path": "c.wav"}, "zh", {"model": "m"}, generation("[shout][1][S01]你好[2]"),
+                                    5.0, "audio", supplementary=True)
+    for damage in ({"tag": " "}, {"raw_character_span": [3]}, {"status": "other"}):
+        forged = copy.deepcopy(c)
+        forged["native_dialogue"]["supplementary_observation"]["nonlexical_spans"][0].update(damage)
+        with pytest.raises(ValueError, match="nonlexical"):
+            moss.validate_moss_contract(forged, source_language="zh", supplementary=True)
 
 
 def test_a_primary_recording_still_rejects_a_bare_tag():

@@ -295,7 +295,7 @@ def validate_moss_contract(contract, *, media_path=None, source_language=None, s
                 or observation.get("absence_of_speech_verified") is not False
                 or not isinstance(observation.get("nonlexical_spans"),list)
                 or observation.get("status") not in {"lexical_observations",
-                    "no_lexical_observations","rejected_grammar","rejected_capacity"}
+                    "no_lexical_observations","rejected_grammar","rejected_capacity","rejected_runaway"}
                 or bool(rows)!=(observation["status"]=="lexical_observations")
                 or bool(observation.get("grammar_error"))!=(observation["status"]=="rejected_grammar")):
             raise ValueError("Invalid supplementary MOSS observation disposition")
@@ -309,8 +309,26 @@ def validate_moss_contract(contract, *, media_path=None, source_language=None, s
                 raise ValueError("Invalid supplementary capacity rejection")
         elif "capacity" in observation:
             raise ValueError("Unexpected supplementary capacity receipt")
+        runaway=observation.get("runaway")
+        if observation["status"]=="rejected_runaway":
+            if (not isinstance(runaway,dict) or runaway.get("policy")!=generation_control.POLICY
+                    or runaway.get("status")!="stopped" or not runaway.get("reason")
+                    or type(runaway.get("generated_tokens")) is not int
+                    or type(runaway.get("max_new_tokens")) is not int
+                    or not 0<runaway["generated_tokens"]<runaway["max_new_tokens"]
+                    or observation["nonlexical_spans"]):
+                raise ValueError("Invalid supplementary runaway rejection")
+        elif "runaway" in observation:
+            raise ValueError("Unexpected supplementary runaway receipt")
         indexes = [r["timestamp_provenance"]["native_event_index"] for r in rows]
         for span in observation["nonlexical_spans"]:
+            if span.get("status")=="nonverbal_tag":
+                where=span.get("raw_character_span")
+                if (not isinstance(span.get("tag"),str) or not span["tag"].strip()
+                        or not isinstance(where,list) or len(where)!=2
+                        or not all(type(x) is int for x in where) or not 0<=where[0]<where[1]):
+                    raise ValueError("Invalid nonlexical MOSS observation")
+                continue
             if (span.get("status")!="empty_lexical_observation"
                     or type(span.get("native_event_index")) is not int
                     or span["native_event_index"]<0):
