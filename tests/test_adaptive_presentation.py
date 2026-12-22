@@ -428,3 +428,9 @@ def test_observed_shot_changes_become_the_known_scene_boundaries(tmp_path):
     assert len(cuts) == 1 and abs(cuts[0] - 2.0) <= .05
     assert doc["known_scene_boundaries_s"] == cuts
     assert p.admit_observations(doc, source) is doc
+
+
+def test_earlier_observation_schema_is_named_not_reported_as_a_source_mismatch():
+    old = {**observations(), "schema": "nemovox-presentation-observations/v1"}
+    with pytest.raises(ValueError, match="earlier schema"):
+        p.admit_observations(old, SOURCE)

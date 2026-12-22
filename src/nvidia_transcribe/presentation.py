@@ -54,6 +54,10 @@ def admit_observations(doc, source):
     """Fail closed on wrong source or malformed observations, not on absence."""
     if doc is None:
         return None
+    if isinstance(doc, dict) and isinstance(doc.get("schema"), str) and doc["schema"] != SCHEMA \
+            and doc["schema"].startswith("nemovox-presentation-observations/"):
+        raise ValueError("Presentation observations use an earlier schema; resume the job with its "
+                         "media to observe them again")
     if (not isinstance(doc, dict) or doc.get("schema") != SCHEMA
             or not source.get("fingerprint_sha256")
             or doc.get("media_fingerprint_sha256") != source["fingerprint_sha256"]
