@@ -13,7 +13,8 @@ from nvidia_transcribe.model_resources import ModelResources, ResourceConfigErro
 def generation(text, count=120):
     return {"text": text, "generated_tokens": count, "max_new_tokens": 4096,
             "prompt_len": 200, "max_input_tokens": 131072,
-            "device": "cuda:0", "dtype": "torch.bfloat16"}
+            "device": "cuda:0", "dtype": "torch.bfloat16",
+            "generation_control": {"policy": "moss-generation-control/v1", "status": "completed"}}
 
 
 def build(text):
