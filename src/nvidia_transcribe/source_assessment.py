@@ -80,6 +80,42 @@ def _source_identity(contract):
                                      allow_nan=False, separators=(",", ":")).encode()).hexdigest()
 
 
+# Declared before qualification (#137 G1). A native event with no detected
+# speech inside it, lying mostly in detected music (not singing: lyrics are
+# out of scope), is nominated as unsupported. The detector misses short
+# speech under music, so the event is withheld only when two independent
+# corroborations also hold: its speaker label occurs nowhere else, and it lies
+# outside the extent of detected speech (before the first or after the last).
+# Every other nomination stays unresolved and is delivered.
+UNSUPPORTED_POLICY = "unsupported-native-event/v1"
+_MUSIC_SHARE = 0.5
+
+
+def _unsupported_events(utterances, union, counts):
+    speech = union["speech"]
+    first, last = (speech[0][0], speech[-1][1]) if speech else (None, None)
+    out = []
+    for row in utterances:
+        s, e = row.get("source_start"), row.get("source_end")
+        if not isinstance(s, (int, float)) or not isinstance(e, (int, float)) or e <= s:
+            continue
+        span = [[s, e]]
+        if _duration(_intersect(span, speech)) > 0:
+            continue
+        music = _duration(_intersect(span, union["music"])) / (e - s)
+        singing = _duration(_intersect(span, union["singing"])) / (e - s)
+        if music < _MUSIC_SHARE or singing >= _MUSIC_SHARE:
+            continue
+        singleton = counts.get(row.get("speaker_id")) == 1
+        outside = first is None or e <= first or s >= last
+        out.append({"kind": "native_event_without_speech_activity", "event_id": row["id"],
+                    "interval": [s, e], "music_share": round(music, 4), "singing_share": round(singing, 4),
+                    "singleton_speaker": singleton, "outside_speech_extent": outside,
+                    "disposition": "withheld" if singleton and outside else "unresolved",
+                    "policy": UNSUPPORTED_POLICY, "source_truth_accepted": False})
+    return out
+
+
 def assess_native_dialogue(contract, activity=None):
     """Compute a current-source report without modifying, suppressing or retiming events."""
     from nvidia_transcribe.moss_recording import validate_moss_contract
@@ -137,7 +173,8 @@ def assess_native_dialogue(contract, activity=None):
                             "speech_inside_event_union_s": _duration(_intersect(speech, spans)),
                             "singing_union_s": _duration(union["singing"]),
                             "music_union_s": _duration(union["music"])},
-                  investigation_nominations=nominations)
+                  investigation_nominations=nominations,
+                  unsupported_event_nominations=_unsupported_events(contract["utterances"], union, counts))
     return report
 
 

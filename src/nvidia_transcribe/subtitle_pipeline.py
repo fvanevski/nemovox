@@ -384,7 +384,7 @@ def generate_subtitles(
     native_source = not cfg.re_render_only and (
         retained_contract is None or is_moss_contract(retained_contract))
     retained_canonical = False
-    from nvidia_transcribe.source_recovery_runtime import (configured, recover_source, validate_interpretation,
+    from nvidia_transcribe.source_recovery_runtime import (configured, recover_source, validate_interpretation, withhold_unsupported,
                                                          build_interpretation)
     from nvidia_transcribe import source_recovery as source_recovery_policy
     source_recovery_enabled = (native_source and cfg.source_quality != "off"
@@ -621,6 +621,7 @@ def generate_subtitles(
                     report = {**report, "applied_corrections": len(decisions),
                               "selected_source_sha256":
                                   contract["source_interpretation"]["selected_source_sha256"]}
+            contract, report = withhold_unsupported(native_contract, contract, report)
             contract = {**contract, "source_quality": report}
             _atomic_write(out_dir / "source-quality.json", json.dumps(report, ensure_ascii=False, indent=2))
             _atomic_write(out_dir / "canonical-source.contract.json", json.dumps(contract, ensure_ascii=False, indent=2))
