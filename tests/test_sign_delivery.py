@@ -270,6 +270,18 @@ def test_signs_off_adds_no_request(tmp_path, monkeypatch):
     assert "signs" not in meta and "sign_cues" not in meta
 
 
+def test_episode_without_cards_is_identical_with_signs_on_and_off(tmp_path, monkeypatch):
+    from test_sign_translation import job
+    results = []
+    for policy in ("auto", "off"):
+        out, meta, mt_calls, client = job(tmp_path / policy, monkeypatch, [], signs=policy)
+        contract = json.loads((out / "translated.contract.json").read_text())
+        assert not {"signs", "sign_cues"} & set(meta) and not list(out.glob("source-track.signs*"))
+        results.append((mt_calls, client.calls, contract["utterances"],
+                        [open(meta["files"][f], "rb").read() for f in ("srt", "ass")]))
+    assert results[0] == results[1]
+
+
 def test_changed_sign_record_is_not_rerendered(tmp_path, monkeypatch):
     from nvidia_transcribe import sign_translation as sn, subtitle_pipeline as pipeline
     from test_sign_translation import job
