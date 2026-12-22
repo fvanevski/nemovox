@@ -2783,7 +2783,9 @@ def review_translated_utterances(
     # final geometry is measured over the delivered text.
     consistency_report=None
     if native_review and cfg.target_language=="en":
-        if errors or deferred_comparison_ids or supplementary_proposal_errors or blocked_reason:
+        # Deferred rows keep primary and are not editable; only a failed or
+        # blocked review stops the pass.
+        if errors or blocked_reason:
             consistency_report={"policy":term_consistency.SCHEMA,"status":"blocked_incomplete_review"}
         else:
             consistency_report,_,consistency_attempts,consistency_calls=term_consistency.acquire(

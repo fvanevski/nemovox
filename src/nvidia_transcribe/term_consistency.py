@@ -69,13 +69,14 @@ def _tokens(text):
 
 
 def _norm(word):
+    """Comparison form: case-folded, without a possessive or plural ending."""
+    word = word.casefold()
     for suffix in ("'s", "’s"):
-        if word.casefold().endswith(suffix) and len(word) > 2:
+        if word.endswith(suffix) and len(word) > 2:
             word = word[:-2]
-    lower = word.casefold()
-    if lower.endswith("es") and len(word) > 4:
+    if word.endswith("es") and len(word) > 4:
         return word[:-2]
-    if lower.endswith("s") and len(word) > 3:
+    if word.endswith("s") and len(word) > 3:
         return word[:-1]
     return word
 
@@ -306,15 +307,31 @@ def apply(rows, edits):
     return len(edits)
 
 
+def _superseded(record, frozen, binding):
+    """A completely received pass whose inputs no longer match the track."""
+    stages = record.get("stages")
+    complete = (record.get("schema") == SCHEMA and isinstance(stages, list)
+                and all(isinstance(s, dict) and s.get("status") == "received" for s in stages))
+    return complete and (record.get("plan") != frozen or record.get("binding") != binding)
+
+
 def acquire(client, progress, rows, selected, runtime):
     """Run or resume the pass; returns (report, edits, attempts, physical_requests)."""
     frozen = plan(rows, selected)
     if frozen is None:
         if progress.term_consistency is not None:
-            raise ValueError("Stale term consistency checkpoint; fresh qualified run required")
+            if not _superseded(progress.term_consistency, None, None):
+                raise ValueError("Stale term consistency checkpoint; fresh qualified run required")
+            progress.term_consistency = None
+            progress.save()
         return {"policy": SCHEMA, "status": "not_admitted"}, 0, [], 0
     binding = digest({"plan": frozen, "runtime": runtime})
     record = progress.term_consistency
+    if record is not None and _superseded(record, frozen, binding):
+        # A resume changed the reviewed track (e.g. a deferred comparison was
+        # decided): the received pass described other inputs. Every stage was
+        # received, so nothing unknown is replayed; the new track gets a new pass.
+        record = progress.term_consistency = None
     if record is None:
         record = {"schema": SCHEMA, "plan": frozen, "binding": binding, "runtime": deepcopy(runtime),
                   "stages": [], "status": "building"}

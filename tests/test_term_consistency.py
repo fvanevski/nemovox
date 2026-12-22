@@ -52,7 +52,8 @@ def test_admission_converges_on_an_existing_rendering_only():
                                                   "u103": "insult the City Lord like this?"}
     assert {r["id"]: r["reason"] for r in records[0]["rejected"]} == {
         "u102": "duplicates_adjacent_word", "u104": "not_editable", "u001": "term_not_in_source"}
-    assert records[0]["anchors"] == ["u100"]
+    # Unrevised lines that already read the rendering, in any capitalization.
+    assert records[0]["anchors"] == ["u100", "u102"]
 
 
 @pytest.mark.parametrize("revised,reason", [
@@ -173,3 +174,58 @@ def test_review_stage_applies_the_pass_and_replay_peels_it(tmp_path):
     out[27]["translated_text"] = "The Lord is a traitor."
     with pytest.raises(ValueError):
         replay_comparisons(contract, json.loads(checkpoint.read_text()))
+
+
+def test_rendering_match_ignores_capitalization_of_the_preferred_form():
+    rows = track([("剑意凌厉", "Sword intent cuts deep.", {}), ("全凭剑意", "All of it rides on the intent of the sword.", {})])
+    edits, records = tc.admit(window(rows), [group([("u101", "All of it rides on sword intent.")], term="剑意",
+                                                   preferred="Sword intent")])
+    assert [e["to"] for e in edits] == ["All of it rides on sword intent."] and records[0]["anchors"] == ["u100"]
+
+
+def test_a_resume_that_changes_the_track_gets_a_new_pass_but_never_replays_unknown_attempts():
+    rows = track(TERMS)
+    selected = {r["id"] for r in rows}
+    progress, client = Progress(), Client(reply([group([("u101", "The City Lord is a traitor.")])]))
+    tc.acquire(client, progress, rows, selected, {"run": 1})
+    first = progress.term_consistency
+    # A deferred comparison was decided on resume: another line now reads differently.
+    resumed = track(TERMS)
+    resumed[5]["translated_text"] = "Line five, decided."
+    report, changed, _, _ = tc.acquire(client, progress, resumed, selected, {"run": 1})
+    assert client.calls == 2 and changed == 1 and progress.term_consistency is not first
+    # The track falls below admission: the received pass is dropped, nothing is requested.
+    small = track(TERMS)[-8:]
+    assert tc.acquire(client, progress, small, {r["id"] for r in small}, {"run": 1})[0]["status"] == "not_admitted"
+    assert progress.term_consistency is None and client.calls == 2
+    # An unknown attempt still blocks, even when the track changed.
+    tc.acquire(client, progress, track(TERMS), selected, {"run": 1})
+    progress.term_consistency["stages"][0]["status"] = "pending"
+    with pytest.raises(ValueError, match="Stale term consistency checkpoint"):
+        tc.acquire(client, progress, resumed, selected, {"run": 1})
+    assert client.calls == 3
+
+
+def test_a_deferred_comparison_does_not_block_the_pass(tmp_path):
+    from test_recording_review import Model, row as review_row, run
+    rows = [review_row(i, f"第{i}句话。", f"Line {i}.") for i in range(26)]
+    rows += [review_row(26, "城主来了。", "The City Lord is here."),
+             review_row(27, "城主是叛徒。", "The castle lord is a traitor.")]
+
+    class Consistency(Model):
+        def complete(self, *, messages, **kwargs):
+            payload = json.loads(messages[-1]["content"])
+            if "lines" in payload:
+                return reply([group([("event-00027", "The City Lord is a traitor."),
+                                     ("event-00003", "The City Lord 3.")])])
+            return super().complete(messages=messages, **kwargs)
+
+    def propose(t, p):
+        current = next(r["translated_text"] for r in rows if r["id"] == t["utterance_id"])
+        return {"corrected_text": "Line three, revised." if t["utterance_id"] == "event-00003" else current}
+
+    model = Consistency(propose, compare=lambda p, k: reply({"decisions": {}}))
+    out, report = run(rows, model, checkpoint_path=tmp_path / "review.json")
+    assert report["status"] == "completed_with_deferred_comparisons" and report["deferred_comparison_ids"] == ["event-00003"]
+    assert report["term_consistency"]["term_edits"] == 1
+    assert out[27]["translated_text"] == "The City Lord is a traitor." and out[3]["translated_text"] == "Line 3."
