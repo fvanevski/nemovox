@@ -158,15 +158,17 @@ def build_native_recording(source, language, resource_identity, generation, dura
             or not 0 < prompt < input_limit or not isinstance(generation.get("text"),str)
             or not _number(duration) or duration <= 0):
         raise ValueError("Invalid MOSS generation accounting or audio duration")
-    exhausted = generated == limit
-    if exhausted and not supplementary:
-        raise ValueError("MOSS generation capacity reached")
     control = generation.get("generation_control")
     runaway = control if (control or {}).get("status") == "stopped" else None
     if control is not None and (control.get("policy") != generation_control.POLICY
             or control.get("status") not in ("completed", "stopped")
-            or runaway is not None and (exhausted or generation_control.runaway(generation["text"]) is None)):
+            or runaway is not None and generation_control.runaway(generation["text"]) is None):
         raise ValueError("Invalid MOSS generation control receipt")
+    # A confirmed runaway stop takes precedence over capacity: the periodic
+    # check can stop on the final token.
+    exhausted = generated == limit and runaway is None
+    if exhausted and not supplementary:
+        raise ValueError("MOSS generation capacity reached")
     if runaway is not None and not supplementary:
         raise ValueError(f"MOSS generation stopped as runaway ({runaway['reason']})")
     nonlexical = [] if supplementary else None
@@ -315,7 +317,7 @@ def validate_moss_contract(contract, *, media_path=None, source_language=None, s
                     or runaway.get("status")!="stopped" or not runaway.get("reason")
                     or type(runaway.get("generated_tokens")) is not int
                     or type(runaway.get("max_new_tokens")) is not int
-                    or not 0<runaway["generated_tokens"]<runaway["max_new_tokens"]
+                    or not 0<runaway["generated_tokens"]<=runaway["max_new_tokens"]
                     or observation["nonlexical_spans"]):
                 raise ValueError("Invalid supplementary runaway rejection")
         elif "runaway" in observation:

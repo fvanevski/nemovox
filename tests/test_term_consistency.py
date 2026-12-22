@@ -68,8 +68,8 @@ def test_revision_must_be_one_local_rendering_span(revised, reason):
 
 
 def test_a_rendering_the_track_never_uses_is_not_admitted():
-    edits, records = tc.admit(window(track(TERMS)), [group([("u101", "The Castellan is a traitor.")],
-                                                             preferred="Castellan")])
+    edits, records = tc.admit(window(track(TERMS)), [group([("u101", "The Lord Castellan is a traitor.")],
+                                                             preferred="Lord Castellan")])
     assert edits == [] and records[0]["rejected"][0]["reason"] == "preferred_rendering_not_in_track"
 
 
@@ -298,3 +298,45 @@ def test_a_romanization_matching_the_source_is_not_harmonized_away():
     fix = [{"source_term": "白云", "sense": "a name", "preferred": "Baiyun", "revisions": [
         {"id": "u102", "english": "Baiyun is back."}]}]
     assert [e["to"] for e in tc.admit(window(rows), fix)[0]] == ["Baiyun is back."]
+
+
+def test_a_harmonization_cannot_drop_a_negation_or_neighbouring_words():
+    rows = track([("宗主来了", "The Sect Leader is here.", {}), ("他不是宗主", "He is not the Sect Master.", {}),
+                  ("他是宗主的凶手", "He is the Sect Master's killer.", {}),
+                  ("宗主从未来过", "The Sect Master never came.", {}),
+                  ("宗主走了", "The Sect Master left.", {})])
+    edits, records = tc.admit(window(rows), [group([("u101", "He is the Sect Leader."),
+                                                    ("u102", "He is the Sect Leader."),
+                                                    ("u103", "The Sect Leader came."),
+                                                    ("u104", "The Sect Leader left.")],
+                                                   term="宗主", preferred="Sect Leader")])
+    assert [e["id"] for e in edits] == ["u104"]
+    assert {r["id"]: r["reason"] for r in records[0]["rejected"]} == {
+        "u101": "removes_more_than_the_rendering", "u102": "removes_more_than_the_rendering",
+        "u103": "removes_more_than_the_rendering"}
+
+
+def test_replay_accepts_a_later_physical_withdrawal_of_a_row_the_pass_could_not_edit():
+    from nvidia_transcribe.physical_authority import WITHDRAWN
+    from nvidia_transcribe.recording_context import digest
+    rows = track(TERMS)
+    physical = rows[5]
+    physical.update(translation_review_status="corrected", translated_text="A measured repair.",
+                    machine_translated_text="Machine line.",
+                    translation_comparative_review={"selection_authority": "measured_physical"})
+    selected = {r["id"] for r in rows}
+    progress = Progress()
+    report, count, _, _ = tc.acquire(Client(reply([group([("u101", "The City Lord is a traitor.")])])),
+                                     progress, rows, selected, {"run": 1})
+    assert count == 1
+    checkpoint = {"term_consistency": {"record": progress.term_consistency,
+                                       "sha256": digest(progress.term_consistency)}}
+    # Physical reconciliation afterwards withdraws the measured-physical row.
+    physical.update(translated_text="Machine line.", translation_review_status=WITHDRAWN)
+    peeled = tc.peel(checkpoint, rows, report)
+    assert next(r for r in peeled if r["id"] == "u101")["translated_text"] == "The castle lord is a traitor."
+    assert next(r for r in peeled if r is not None and r["id"] == physical["id"])["translated_text"] == "Machine line."
+    # Any other change to a line the pass saw still breaks the binding.
+    rows[6]["translated_text"] = "Changed later."
+    with pytest.raises(ValueError, match="Term consistency report mismatch"):
+        tc.peel(checkpoint, rows, report)

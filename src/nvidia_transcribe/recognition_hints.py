@@ -735,11 +735,17 @@ def splice(first: dict[str, Any], hinted: dict[str, Any], hotwords, language: st
                 if (a_owner[a1 - 1] == k and b_owner[q - 1] == hk and not taken & set(range(a0, a1))
                         and same_sound(word, heard, language) and _overlap(rows[k], hrows[hk])):
                     marks = next(((o, c) for o, c in _MARKS if o + word + c in track), ("", ""))
-                    edits.setdefault(k, []).append((a_raw[a0], a_raw[a1 - 1] + 1, marks[0] + word + marks[1]))
+                    start, end = a_raw[a0], a_raw[a1 - 1] + 1
+                    text = rows[k]["source_text"]
+                    # The first pass may already enclose the span in the same marks.
+                    present = bool(marks[0]) and text[start - 1:start] == marks[0] and text[end:end + 1] == marks[1]
+                    if present:
+                        marks = ("", "")
+                    edits.setdefault(k, []).append((start, end, marks[0] + word + marks[1]))
                     taken.update(range(a0, a1))
                     spliced.append({"event_id": rows[k]["id"], "hinted_event_id": hrows[hk]["id"],
                                     "hotword": word, "first_reading": heard,
-                                    "title_marks": "track" if marks[0] else "not_in_track"})
+                                    "title_marks": "first_pass" if present else "track" if marks[0] else "not_in_track"})
             p = B.find(word, p + 1)
     out_rows = []
     for k, row in enumerate(rows):

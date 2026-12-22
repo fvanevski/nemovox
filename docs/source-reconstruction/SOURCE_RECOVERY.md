@@ -93,7 +93,8 @@ generates (`moss-generation-control/v1`, shared with the application in
 `moss_generation_control.py`): 32 consecutive empty spans, or 8 consecutive
 spans with an identical interval. A stopped supplementary request is
 rejected_runaway, recorded with its reason, run and stop token, again with
-no lexical salvage; a stopped primary request fails. The receipt must agree
+no lexical salvage (also when the stop falls on the final token); a stopped
+primary request fails. The receipt must agree
 with the retained generation. A bare nonverbal tag in a supplementary
 generation (for example `[laughs]`) is a nonverbal_tag nonlexical span, not a
 grammar error. Missing or invalid accounting and infrastructure,
