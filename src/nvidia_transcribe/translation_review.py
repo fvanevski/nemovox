@@ -464,6 +464,8 @@ _TERMINAL_EVIDENCE = frozenset({
     "reference_exceeds_acoustic_budget",
     # A successful packed read with nothing attributable to this line.
     "caption_pack_unattributed",
+    # This run's caption reads established that the video shows no captions.
+    "caption_read_suppressed",
 })
 _RETRYABLE_EVIDENCE = frozenset({"acquisition_failed", "batch_budget_exhausted"})
 
@@ -526,10 +528,19 @@ _TRACK_GUIDANCE = (
 
 
 def _track_answerable(provider, uid, item):
-    """A caption nomination the aligned source track answers without a physical read."""
-    answer=getattr(provider,"track_literal",None)
-    return (callable(answer) and item["evidence_request"]["kind"]!="none"
-            and answer(uid,_evidence_request(item)) is not None)
+    """A caption nomination answered without a physical read or budget slot.
+
+    The aligned source track answers it, or caption-read admission suppresses
+    it because this run's caption reads found no captions in the video.
+    """
+    if item["evidence_request"]["kind"]=="none":
+        return False
+    request=_evidence_request(item)
+    for name in ("track_literal","caption_read_suppressed"):
+        answer=getattr(provider,name,None)
+        if callable(answer) and answer(uid,request) is not None:
+            return True
+    return False
 
 
 def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):

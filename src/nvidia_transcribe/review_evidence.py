@@ -247,6 +247,20 @@ def validate_caption_target(receipt, rows):
         raise ValueError("Incompatible retained caption target frame geometry")
 
 
+# Declared before qualification (#137 G3). A caption-focus visual read is not
+# acquired once this run's own caption reads have established that the video
+# shows no dialogue captions: at least MIN_CAPTION_READS caption reads with
+# MIN_ABSENT_FRAMES distinct frames the visual model reported free of captions,
+# no frame of any visual read showing a dialogue caption, and presentation
+# sampling that found caption candidates in at most MAX_CANDIDATE_SHARE of its
+# samples. Other visual reads (participants, actions, scene text) are kept,
+# and a dialogue caption seen later lifts the suppression.
+CAPTION_ADMISSION_POLICY = "caption-read-admission/v1"
+MIN_CAPTION_READS = 3
+MIN_ABSENT_FRAMES = 12
+MAX_CANDIDATE_SHARE = 0.1
+
+
 class ReviewEvidenceProvider:
     def __init__(self, *, media_path, contract, lifecycle, review_resource,
                  visual_resource, acoustic_resource, review_client,
@@ -324,7 +338,40 @@ class ReviewEvidenceProvider:
         self._retained_context_sealed = False
         self.telemetry = {"visual_attempts":0,"acoustic_attempts":0,"in_memory_reuses":0,
                           "visual_elapsed_s":0.0,"acoustic_elapsed_s":0.0,
-                          "caption_attempts":0,"caption_cache_reuses":0,"track_literal_answers":0}
+                          "caption_attempts":0,"caption_cache_reuses":0,"track_literal_answers":0,
+                          "caption_reads_suppressed":0}
+        self._caption_reads = set()
+        self._caption_absent_frames = set()
+        self._caption_present = False
+
+    def _note_caption_evidence(self, result):
+        """Accumulate this run's caption observations from an observed visual read."""
+        if result.get("status") != "observed" or result.get("kind") != "visual":
+            return
+        if any(t.get("text_kind") == "dialogue_caption" for t in result.get("visible_text") or []):
+            self._caption_present = True
+        if result.get("focus") == CAPTION_FOCUS:
+            self._caption_reads.add(result.get("observation_sha256") or digest(result.get("frames")))
+            sha = {f["id"]: f["sha256"] for f in result.get("frames") or []}
+            self._caption_absent_frames.update(sha[f] for f in result.get("caption_absent_frame_ids") or []
+                                               if f in sha)
+
+    def caption_read_suppressed(self, target_id, request):
+        """The admission record when a caption read is not acquired, else None."""
+        if (not isinstance(request, dict) or request.get("kind") != "visual"
+                or request.get("focus") != CAPTION_FOCUS or self.presentation is None
+                or self.presentation.get("status") != "sampled" or self._caption_present):
+            return None
+        samples = self.presentation.get("samples") or []
+        if not samples:
+            return None
+        share = sum(bool(x.get("caption_candidates")) for x in samples) / len(samples)
+        if (len(self._caption_reads) < MIN_CAPTION_READS
+                or len(self._caption_absent_frames) < MIN_ABSENT_FRAMES or share > MAX_CANDIDATE_SHARE):
+            return None
+        return {"policy": CAPTION_ADMISSION_POLICY, "prior_caption_reads": len(self._caption_reads),
+                "prior_absent_frames": len(self._caption_absent_frames),
+                "presentation_candidate_sample_share": round(share, 4)}
 
     def track_literal(self, target_id, request):
         """A caption read answered from the aligned source track, or None.
@@ -409,6 +456,10 @@ class ReviewEvidenceProvider:
             self.telemetry["in_memory_reuses"] += 1
             self.telemetry["caption_cache_reuses"]+=int(request.get("focus")==CAPTION_FOCUS)
             return {**base, **self.cache[key]}
+        suppressed = self.caption_read_suppressed(target_id, request)
+        if suppressed is not None:
+            self.telemetry["caption_reads_suppressed"] += 1
+            return {**base, "status": "caption_read_suppressed", "admission": suppressed}
         kind=request["kind"]
         self.telemetry[kind+"_attempts"] += 1
         self.telemetry["caption_attempts"]+=int(request.get("focus")==CAPTION_FOCUS)
@@ -440,6 +491,7 @@ class ReviewEvidenceProvider:
             if compute_file_sha256(self.path) != self.media_sha:
                 raise ValueError("Adaptive evidence media changed during acquisition")
             self.cache[key] = result
+            self._note_caption_evidence(result)
         return {**base, **result}
 
     def collect_caption_pack(self, target_ids, requests):
@@ -481,6 +533,7 @@ class ReviewEvidenceProvider:
             return [{**base, **deepcopy(result)} for base in bases]
         if compute_file_sha256(self.path) != self.media_sha:
             raise ValueError("Adaptive evidence media changed during acquisition")
+        self._note_caption_evidence(result)
         return [{**base, **self._project_pack(result, pack, i)} for i, base in enumerate(bases)]
 
     def _project_pack(self, result, pack, position):
@@ -599,6 +652,7 @@ class ReviewEvidenceProvider:
         if key in self.cache and self.cache[key]!=result:
             raise ValueError("Conflicting retained evidence for exact request")
         self.cache[key]=result
+        self._note_caption_evidence(result)
         if (receipt.get("kind")=="visual" and not getattr(self,"_retained_context_sealed",True)
                 and receipt.get("visible_text")):
             self._retained_context[digest(receipt)]=deepcopy(receipt)
