@@ -189,7 +189,7 @@ def test_material_differences_are_nominated_unresolved():
     assert first["status"] == "unresolved" and first["source_truth_accepted"] is False
     assert first["differing_characters"] == 2
     # One omitted measure word is editorial.
-    assert block["excluded"] == {"function_word": 1, "singing": 0}
+    assert block["excluded"] == {"function_word": 1, "lyric_marked": 0, "singing": 0}
     assert block["singing_exclusion"] == "unavailable"
     assert block["no_track_text_event_ids"] == ["event-00004"]
 
@@ -268,8 +268,8 @@ def test_same_reading_is_admitted_without_acoustic_evidence():
     rows, decisions, dispositions = st.admit(contract["utterances"], block, language="zh",
                                              independent=None, lineage_policy="source-recovery/v1")
     status = {d["event_id"]: d for d in dispositions}
-    assert status["event-00000"] == {"event_id": "event-00000", "class": "same_reading_difference",
-                                     "status": "admitted", "rule": "same_reading_orthography"}
+    assert {k: status["event-00000"][k] for k in ("status", "rule", "partial")} == {
+        "status": "admitted", "rule": "same_reading_orthography", "partial": False}
     assert status["event-00002"]["reason"] == "no_independent_acoustic_observation"
     assert decisions == [{"kind": "source_track_reading", "native_id": "event-00000",
                           "interpreted_ids": ["event-00000"]}]
@@ -541,3 +541,69 @@ def test_track_windows_have_their_own_budget_and_leave_the_shared_budget_intact(
     assert [w for w in both if w not in track] == shared            # shared selection unchanged
     assert len(shared) == policy.MAX_WINDOWS
     assert sum(r["kind"] == "track" for r in deferred) == 20 - policy.MAX_TRACK_WINDOWS
+
+
+def test_each_difference_unit_is_decided_on_its_own():
+    # One unit shares the native reading; the other is a different word that
+    # the independent recognizer hears as native: only the first is taken.
+    rows = [ev(0, "回去吧，拿上酬劳，回到祁儿身边", 0, 4)]
+    contract, block = nominations(rows, [cue("回去吧带上酬劳回到妻儿身边", 0, 4)])
+    out, _, dispositions = st.admit(contract["utterances"], block, language="zh",
+        independent=[{"source_text": "回去吧拿上酬劳回到齐尔身边", "source_start": 0.1, "source_end": 3.9}],
+        lineage_policy="source-recovery/v1")
+    assert dispositions[0]["status"] == "admitted" and dispositions[0]["partial"] is True
+    assert out[0]["source_text"] == "回去吧，拿上酬劳，回到妻儿身边"
+
+
+@pytest.mark.parametrize("heard,admitted", [("我们等的人到了", True), ("我们党的人到了", False), ("我们的人到了", False)])
+def test_a_short_unit_in_a_long_line_is_compared_locally(heard, admitted):
+    native = "我们党的人到了"
+    rows = [ev(0, native, 0, 3)]
+    contract, block = nominations(rows, [cue("我们等的人到了", 0, 3)])
+    out, _, d = st.admit(contract["utterances"], block, language="zh",
+        independent=[{"source_text": heard, "source_start": 0.0, "source_end": 3.0}], lineage_policy="x")
+    assert (d[0]["status"] == "admitted") is admitted
+
+
+def test_track_text_held_by_a_neighbouring_event_is_not_inserted():
+    rows = [ev(0, "我们要留下来，决一死战", 0, 2), ev(1, "对，我们的命是家族的", 2, 4)]
+    contract, block = nominations(rows, [cue("我们要留下来决一死战", 0, 2), cue("我们的命是家族的的", 2, 4)])
+    # A cue boundary that put the previous line's words on this event.
+    block["nominations"] = [{**block["nominations"][-1], "event_id": "event-00001",
+                             "track_text": "决一死战我们的命是家族的"}]
+    # Even when the independent segment straddles both events.
+    out, _, d = st.admit(contract["utterances"], block, language="zh",
+        independent=[{"source_text": "决一死战我们的命是家族的", "source_start": 2.0, "source_end": 4.0}],
+        lineage_policy="x")
+    status = {x["event_id"]: x for x in d}
+    assert status["event-00001"]["status"] == "unresolved"
+    assert any(u["decision"] == "neighbour_text_not_taken" for u in status["event-00001"]["units"])
+    assert out[1]["source_text"] == "对，我们的命是家族的"
+
+
+def test_independent_segments_mostly_outside_the_event_are_not_its_observation():
+    rows = [ev(0, "我们党的人到了", 4, 6)]
+    contract, block = nominations(rows, [cue("我们等的人到了", 4, 6)])
+    _, _, d = st.admit(contract["utterances"], block, language="zh",
+        independent=[{"source_text": "我们等的人到了", "source_start": 0.0, "source_end": 4.5}], lineage_policy="x")
+    assert d[0]["reason"] == "no_independent_acoustic_observation"
+
+
+def test_lyric_marks_decide_singing_when_the_track_has_them():
+    rows = [ev(0, "长空途远", 0, 4), ev(1, "言儿，还得慢慢地喂", 5, 9)]
+    cues = [cue("♪长空图远♪", 0, 4), cue("俨儿还得慢慢的喂", 5, 9)]
+    contract, _ = nominations(rows, cues)
+    singing_everywhere = {"audio_sha256": contract["native_dialogue"]["audio_sha256"],
+                          "event_intervals": {"speech": [], "music": [[0, 10]], "singing": [[0, 10]]}}
+    alignment = st.align(contract["utterances"], cues, "zh")
+    alignment["recording_sha256"] = digest(contract)
+    block = sa.nominate_track_differences(contract, alignment, language="zh", activity=singing_everywhere)
+    # The marked lyric is excluded; the unmarked line over music is dialogue.
+    assert [n["event_id"] for n in block["nominations"]] == ["event-00001"]
+    assert block["excluded"]["lyric_marked"] == 1 and block["singing_exclusion"] == "track_lyric_marks"
+    # A track without lyric marks keeps the acoustic singing exclusion.
+    plain = [cue("长空图远", 0, 4), cue("俨儿还得慢慢的喂", 5, 9)]
+    alignment = st.align(contract["utterances"], plain, "zh")
+    alignment["recording_sha256"] = digest(contract)
+    block = sa.nominate_track_differences(contract, alignment, language="zh", activity=singing_everywhere)
+    assert block["nominations"] == [] and block["excluded"]["singing"] == 2

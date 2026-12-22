@@ -161,8 +161,11 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     A nomination is an unresolved observation for later stages, never a
     correction: the track is an editorial witness, not acoustic truth.
     Differences confined to one added or omitted function word are not
-    material. Events mostly inside detected singing are excluded (lyrics are
-    out of scope); without activity that exclusion is recorded as unavailable.
+    material. Lyrics are out of scope: events aligned to lyric-marked cues are
+    excluded, and when the track marks lyrics at all its unmarked cues are
+    dialogue (including dialogue over music). Otherwise events mostly inside
+    detected singing are excluded; without activity that exclusion is
+    recorded as unavailable.
     """
     from nvidia_transcribe.recording_context import digest
     from nvidia_transcribe import source_track
@@ -176,7 +179,8 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
             raise ValueError("Acoustic observations do not bind the native recording audio")
         singing = _intervals(activity["event_intervals"]["singing"],
                              contract["native_dialogue"]["decoded_duration_s"])
-    nominations, excluded = [], {"function_word": 0, "singing": 0}
+    nominations, excluded = [], {"function_word": 0, "lyric_marked": 0, "singing": 0}
+    marks = bool(alignment.get("track_marks_lyrics"))
     for item in alignment["events"]:
         if item["class"] not in ("same_reading_difference", "lexical_difference"):
             continue
@@ -189,7 +193,12 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
             continue
         span = [[row["source_start"], row["source_end"]]]
         length = row["source_end"] - row["source_start"]
-        if singing is not None and length > 0 and _duration(_intersect(span, singing)) >= _SINGING_SHARE * length:
+        if item.get("lyric_marked"):
+            excluded["lyric_marked"] += 1
+            continue
+        # A track that marks lyrics tells sung lines from dialogue over music.
+        if (not marks and singing is not None and length > 0
+                and _duration(_intersect(span, singing)) >= _SINGING_SHARE * length):
             excluded["singing"] += 1
             continue
         nominations.append({
@@ -201,6 +210,7 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
             "track": alignment.get("track"), "counts": alignment["counts"],
             "nominations": nominations, "excluded": excluded,
-            "singing_exclusion": "applied" if singing is not None else "unavailable",
+            "singing_exclusion": ("track_lyric_marks" if marks else
+                                  "applied" if singing is not None else "unavailable"),
             "no_track_text_event_ids": [i["event_id"] for i in alignment["events"]
                                         if i["class"] == "no_track_text"]}

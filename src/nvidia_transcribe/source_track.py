@@ -160,6 +160,11 @@ def _project(events, cues, ev_ids, cue_ids):
     return assigned
 
 
+# Subtitle conventions for sung lines. A track that marks any cue this way
+# distinguishes lyrics from dialogue itself, including dialogue over music.
+_LYRIC_MARK = re.compile(r"[♪♫♬🎵🎶〽]")
+
+
 def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
           language: str) -> dict[str, Any]:
     """Per-event alignment record of native events against admitted track cues."""
@@ -172,6 +177,7 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
                  "text": _comparable(c["text"], language)}
                 for c in cue_list if c["id"] not in excluded_ids]
     dialogue = [c for c in dialogue if c["text"]]
+    lyric = {c["id"] for c in cue_list if _LYRIC_MARK.search(c["text"] or "")}
     events = []
     for row in utterances:
         s, e = row.get("source_start"), row.get("source_end")
@@ -191,6 +197,7 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
             cls, diffs = classify(ev["text"], track, language)
             records[ev["id"]] = {"event_id": ev["id"], "class": cls, "native_text": ev["text"],
                                  "track_text": track, "cue_ids": ids, "differences": diffs,
+                                 "lyric_marked": bool(lyric & set(ids)),
                                  "overlap_s": round(sum(_overlap(ev, dialogue[k]) for k in
                                                         dict.fromkeys(k for _, k in chars)), 3)}
     ordered = [records[e["id"]] for e in sorted(events, key=lambda e: (e["start"], e["end"]))
@@ -198,6 +205,7 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
     counts = {c: sum(r["class"] == c for r in ordered) for c in CLASSES}
     return {"schema": SCHEMA, "language": language, "events": ordered, "counts": counts,
             "excluded_cues": excluded, "unmatched_cue_ids": unmatched,
+            "track_marks_lyrics": bool(lyric),
             "cues_sha256": digest([{k: c[k] for k in ("id", "start", "end", "text")} for c in cue_list])}
 
 
@@ -214,26 +222,38 @@ def digest(value: Any) -> str:
 #     observation supports the reading; the editorial track supplies the
 #     written form. No inference.
 #   independent_acoustic_agreement: other lexical differences need an
-#     independent recognizer observation of the event whose reading sequence is
-#     at least TRACK_SIMILARITY similar to the track text's and more similar to
-#     it than to the native text's by at least SIMILARITY_MARGIN (difflib ratio
-#     over toneless pinyin or kana, so missing or extra content counts). A
-#     repeat of the native recognizer is not independent support.
+#     independent recognizer observation of the event. A repeat of the native
+#     recognizer is not independent support.
+# Revised in v2 (#136 residual campaign, declared before validation): each
+# material difference unit is decided on its own, so the admissible units of a
+# line are taken and the rest keep the native reading. A same-reading unit is
+# taken by orthography. A unit the track omits is never taken (tracks
+# condense). Text a unit adds (two or more characters) that a neighbouring
+# native event already holds (NEIGHBOUR_SHARE of it as a subsequence) is an
+# alignment artifact and is not taken. Any other unit is taken when replacing
+# only that unit lets the native line explain at least UNIT_SUPPORT of the
+# unit's tokens more of the independent observation (longest common
+# subsequence over toneless pinyin or kana), and at least one. The observation
+# is the independent segments lying mostly inside the event.
 # Anything else stays unresolved. Timing, speaker and identity never change.
 
-ADMISSION_POLICY = "source-track-admission/v1"
-TRACK_SIMILARITY = 0.6
-SIMILARITY_MARGIN = 0.2
+ADMISSION_POLICY = "source-track-admission/v2"
+UNIT_SUPPORT = 0.5
+NEIGHBOURS = 2
+NEIGHBOUR_SHARE = 0.8
 READING_KIND = "source_track_reading"
 
 
-def patched(native_raw: str, track_text: str, language: str) -> str:
+def patched(native_raw: str, track_text: str, language: str, accept=None) -> str:
     """Native text with only its material differences replaced by the track's.
 
     Alignment runs on comparable characters; each is mapped back to the raw
     native unit it came from (a character, or a written fraction), so native
     punctuation, interjections, numeral style and single function words are
     kept and only materially different readings are taken from the track.
+    ``accept(A, i1, i2, b)``, when given, decides each material unit (native
+    comparable characters ``A[i1:i2]`` against track ``b``); refused units keep
+    the native reading.
     """
     from nvidia_transcribe.source_assessment import _immaterial
     units, owner, comparable = [], [], []
@@ -256,6 +276,8 @@ def patched(native_raw: str, track_text: str, language: str) -> str:
         a, b = A[i1:i2], track_text[j1:j2]
         if op == "equal" or _formatless(a, language) == _formatless(b, language) or _immaterial(
                 {"op": op, "native": a, "track": b}, language):
+            continue
+        if accept is not None and not accept(A, i1, i2, b):
             continue
         # Interjections stay as the native recognizer wrote them, on both sides.
         core = "".join(ch for ch in b if ch not in drop)
@@ -290,11 +312,26 @@ def _tokens(text: str, language: str) -> list[str]:
     return list(_reading(text, language))
 
 
-def _similarity(a: str, b: str, language: str) -> float:
-    x, y = _tokens(a, language), _tokens(b, language)
-    if not x or not y:
-        return 0.0
-    return difflib.SequenceMatcher(None, x, y, autojunk=False).ratio()
+def _lcs(x: list[str], y: list[str]) -> int:
+    prev = [0] * (len(y) + 1)
+    for u in x:
+        cur = [0]
+        for k, v in enumerate(y):
+            cur.append(prev[k] + 1 if u == v else max(prev[k + 1], cur[k]))
+        prev = cur
+    return prev[-1]
+
+
+def _unit_gain(A: str, i1: int, i2: int, b: str, heard: list[str], language: str) -> tuple[int, int]:
+    """Heard tokens explained by the track unit over the native one, and the unit's size.
+
+    The native line and the native line with only this unit replaced are each
+    matched against the independent observation (longest common token
+    subsequence), so the comparison is local to the unit and not diluted by
+    the length of the line.
+    """
+    gain = _lcs(_tokens(A[:i1] + b + A[i2:], language), heard) - _lcs(_tokens(A, language), heard)
+    return gain, len(_tokens(b, language))
 
 
 def admit(rows, block, *, language, independent=None, lineage_policy):
@@ -306,6 +343,7 @@ def admit(rows, block, *, language, independent=None, lineage_policy):
     """
     from copy import deepcopy
     by_id = {r["id"]: r for r in rows}
+    order = {r["id"]: k for k, r in enumerate(rows)}
     out = {r["id"]: r for r in rows}
     decisions, dispositions = [], []
     for n in block.get("nominations") or []:
@@ -318,32 +356,53 @@ def admit(rows, block, *, language, independent=None, lineage_policy):
         evidence = {"admission_policy": ADMISSION_POLICY, "alignment_sha256": block["alignment_sha256"],
                     "cue_ids": n["cue_ids"], "native_text": row["source_text"], "track_text": n["track_text"],
                     "differences": n["differences"]}
-        if n["class"] == "same_reading_difference":
-            rule = "same_reading_orthography"
-        elif independent is None:
-            dispositions.append({**base, "status": "unresolved", "reason": "no_independent_acoustic_observation"})
-            continue
-        else:
+        position = order.get(uid, 0)
+        nearby = [_formatless(_comparable(rows[k].get("source_text") or "", language), language)
+                  for k in range(max(0, position - NEIGHBOURS), min(len(rows), position + NEIGHBOURS + 1))
+                  if k != position]
+        heard = None
+        if independent is not None:
             span = (row["source_start"], row["source_end"])
-            heard = "".join(_comparable(s.get("source_text") or "", language) for s in independent
-                            if min(span[1], s["source_end"]) - max(span[0], s["source_start"]) > 0)
-            if not heard:
-                dispositions.append({**base, "status": "unresolved", "reason": "no_independent_acoustic_observation"})
-                continue
-            st_, sn = (_similarity(heard, _formatless(n["track_text"], language), language),
-                       _similarity(heard, _formatless(_comparable(row["source_text"], language), language), language))
-            evidence["independent"] = {"text": heard, "track_similarity": round(st_, 4),
-                                       "native_similarity": round(sn, 4)}
-            if st_ < TRACK_SIMILARITY or st_ - sn < SIMILARITY_MARGIN:
-                dispositions.append({**base, "status": "unresolved",
-                                     "reason": "independent_observation_does_not_favor_track",
-                                     "track_similarity": round(st_, 4), "native_similarity": round(sn, 4)})
-                continue
-            rule = "independent_acoustic_agreement"
-        text = patched(row["source_text"], n["track_text"], language)
-        if not _comparable(text, language) or text == row["source_text"]:
-            dispositions.append({**base, "status": "unresolved", "reason": "no_material_change_after_patch"})
+            text = "".join(_comparable(s.get("source_text") or "", language) for s in independent
+                           if min(span[1], s["source_end"]) - max(span[0], s["source_start"])
+                           > 0.5 * (s["source_end"] - s["source_start"]))
+            heard = _tokens(text, language) if text else None
+            if heard:
+                evidence["independent"] = {"text": text}
+        units = []
+
+        def accept(A, i1, i2, b):
+            a = A[i1:i2]
+            unit = {"native": a, "track": b}
+            if a and _same_reading(a, b, language):
+                unit["decision"] = "same_reading_orthography"
+            elif not b:
+                unit["decision"] = "track_omission_not_taken"
+            elif len(b) - len(a) >= 2 and any(
+                    _lcs(list(_formatless(b, language)), list(x)) >= NEIGHBOUR_SHARE * len(_formatless(b, language))
+                    for x in nearby):
+                unit["decision"] = "neighbour_text_not_taken"
+            elif not heard:
+                unit["decision"] = "no_independent_acoustic_observation"
+            else:
+                gain, size = _unit_gain(A, i1, i2, b, heard, language)
+                unit.update(heard_gain=gain, unit_tokens=size)
+                unit["decision"] = ("independent_acoustic_agreement"
+                                    if gain >= max(1, UNIT_SUPPORT * size)
+                                    else "independent_observation_does_not_favor_track")
+            units.append(unit)
+            return unit["decision"] in ("same_reading_orthography", "independent_acoustic_agreement")
+
+        text = patched(row["source_text"], n["track_text"], language, accept)
+        evidence["units"] = units
+        taken = sorted({u["decision"] for u in units} & {"same_reading_orthography", "independent_acoustic_agreement"})
+        if not taken or not _comparable(text, language) or text == row["source_text"]:
+            reasons = [u["decision"] for u in units if u["decision"] not in taken]
+            dispositions.append({**base, "status": "unresolved",
+                                 "reason": reasons[0] if reasons else "no_material_change_after_patch",
+                                 "units": units})
             continue
+        rule = "independent_acoustic_agreement" if "independent_acoustic_agreement" in taken else "same_reading_orthography"
         new = deepcopy(row)
         new["source_text"] = text
         new["alignment_status"] = "source_interpreted"
@@ -354,5 +413,6 @@ def admit(rows, block, *, language, independent=None, lineage_policy):
             "timing_status": "unchanged_native_segment", "speaker_status": "native_label_unverified"}
         out[uid] = new
         decisions.append({"kind": READING_KIND, "native_id": uid, "interpreted_ids": [uid]})
-        dispositions.append({**base, "status": "admitted", "rule": rule})
+        partial = any(u["decision"] not in taken for u in units)
+        dispositions.append({**base, "status": "admitted", "rule": rule, "partial": partial, "units": units})
     return [out[r["id"]] for r in rows], decisions, dispositions
