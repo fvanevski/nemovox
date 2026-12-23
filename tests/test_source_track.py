@@ -280,11 +280,22 @@ def test_pipeline_records_nominations_in_source_quality(tmp_path, monkeypatch):
     # The canonical source is unchanged: nominations are evidence only.
     rows = json.loads(Path(meta["files"]["translated_contract"]).read_text())["utterances"]
     assert rows[4]["source_text"] == ASR[4]
+    # The export shows the unresolved track reading beside it; the raw transcript does not.
+    assert [x["event_ids"] for x in block["unresolved_alternatives"]] == [["event-00004"]]
+    refined, raw = (Path(meta["files"][k]) for k in ("refined_source_transcript", "raw_source_transcript"))
+    [marked] = [line for line in refined.read_text().splitlines() if "⟦" in line]
+    assert marked.startswith("[event-00004]") and f"S01: {ASR[4]} ⟦track: 今天下雨了" in marked
+    assert "⟦" not in raw.read_text() and "⟦" not in Path(meta["files"]["translated_contract"]).read_text()
+    before = refined.read_bytes()
+    pipeline.generate_subtitles(media, output_dir=tmp_path / "out", config=cfg,
+        lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
+    assert refined.read_bytes() == before
     off = pipeline.generate_subtitles(media, output_dir=tmp_path / "off",
         config=replace(cfg, recognition_hints="off"),
         lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
     assert "source_track" not in json.loads((tmp_path / "off" / "source-quality.json").read_text())
     assert not (tmp_path / "off" / st.SIGNS_NAME).exists()
+    assert "⟦" not in Path(off["files"]["refined_source_transcript"]).read_text()
 
 
 # --- F3: admission ------------------------------------------------------------------
@@ -706,3 +717,72 @@ def test_resume_preflight_leaves_source_track_answers_to_restore():
     visual = {**answer, "kind": "visual"}
     with pytest.raises(ValueError, match="retained visual evidence"):
         p.validate_retained_progress({"batch": {"entries": {"event-00000": {"supplementary_observation": visual}}}})
+
+
+# --- K2: unresolved alternatives in the source export -------------------------------
+
+def alternatives(rows, cues, independent=None):
+    contract, block = nominations(rows, cues)
+    canonical, _, dispositions = st.admit(contract["utterances"], block, language="zh",
+                                          independent=independent, lineage_policy="x")
+    return canonical, st.unresolved_alternatives(rows, canonical, {**block, "dispositions": dispositions}, "zh")
+
+
+def test_an_unresolved_difference_is_listed_beside_the_canonical_text():
+    canonical, listed = alternatives([ev(0, "怎么，回家？", 0, 2), ev(1, "他的公式", 3, 5)],
+                                     [cue("怎么开门", 0, 2), cue("他的攻势", 3, 5)])
+    # The same-reading difference was admitted, so only the open one is listed,
+    # and the alternative keeps the punctuation of the canonical line.
+    assert listed == [{"event_ids": ["event-00000"], "canonical_text": "怎么，回家？", "track_alternative": "怎么，开门？",
+                       "cue_ids": listed[0]["cue_ids"], "reason": "no_independent_acoustic_observation"}]
+    assert listed[0]["cue_ids"] and canonical[0]["source_text"] == "怎么，回家？"
+
+
+def test_a_partly_admitted_line_lists_what_is_still_open():
+    canonical, [item] = alternatives([ev(0, "他的公式很快就到了这里", 0, 4)], [cue("他的攻势很快就到了那座山", 0, 4)])
+    assert canonical[0]["source_text"] == "他的攻势很快就到了这里"
+    assert item["canonical_text"] == canonical[0]["source_text"]
+    assert item["track_alternative"] == "他的攻势很快就到了那座山"
+
+
+def test_text_of_a_neighbouring_line_is_not_an_alternative():
+    rows = [ev(0, "我们的命是家族的", 0, 2), ev(1, "对", 2.1, 3)]
+    contract = native(rows)
+    block = {"alignment_sha256": "x", "nominations": [{"event_id": "event-00001", "class": "lexical_difference",
+             "native_text": "对", "track_text": "对我们的命是家族的", "cue_ids": ["c"], "differences": []}]}
+    canonical, _, dispositions = st.admit(rows, block, language="zh", lineage_policy="x")
+    assert dispositions[0]["units"][0]["decision"] == "neighbour_text_not_taken"
+    assert st.unresolved_alternatives(rows, canonical, {**block, "dispositions": dispositions}, "zh") == []
+
+
+def test_a_recovered_line_carries_the_whole_track_text():
+    rows = [ev(0, "怎么回家", 0, 4)]
+    contract, block = nominations(rows, [cue("怎么开门", 0, 4)])
+    split = [{**ev(1, "怎么", 0, 2), "id": "recovered-a", "source_lineage": {"native_occurrence_ids": ["event-00000"]}},
+             {**ev(2, "回家", 2, 4), "id": "recovered-b", "source_lineage": {"native_occurrence_ids": ["event-00000"]}}]
+    _, _, dispositions = st.admit(split, block, language="zh", lineage_policy="x")
+    [item] = st.unresolved_alternatives(rows, split, {**block, "dispositions": dispositions}, "zh")
+    assert item["event_ids"] == ["recovered-a", "recovered-b"] and item["canonical_text"] == "怎么 回家"
+    assert item["track_alternative"] == "怎么开门" and item["reason"] == "event_reinterpreted_by_recovery"
+
+
+def test_a_withheld_event_lists_nothing():
+    rows = [ev(0, "怎么回家", 0, 2)]
+    contract, block = nominations(rows, [cue("怎么开门", 0, 2)])
+    _, _, dispositions = st.admit(rows, block, language="zh", lineage_policy="x")
+    assert st.unresolved_alternatives(rows, [], {**block, "dispositions": dispositions}, "zh") == []
+
+
+def test_the_transcript_marks_the_alternative_after_the_line():
+    from nvidia_transcribe.subtitle_pipeline import _format_canonical_transcript
+    rows = [ev(0, "怎么回家", 0, 2), ev(1, "走吧", 3, 4)]
+    quality = {"source_track": {"unresolved_alternatives": [
+        {"event_ids": ["event-00000"], "track_alternative": "怎么开门"}]}}
+    first, second = _format_canonical_transcript(rows, quality).splitlines()
+    assert first.endswith("S01: 怎么回家 ⟦track: 怎么开门⟧") and second.endswith("S01: 走吧")
+    assert "⟦" not in _format_canonical_transcript(rows, None)
+
+
+def test_a_removed_word_leaves_no_stray_space():
+    _, [item] = alternatives([ev(0, "爹 救命", 0, 2)], [cue("爹", 0, 2)])
+    assert item["track_alternative"] == "爹" and item["reason"] == "track_omission_not_taken"

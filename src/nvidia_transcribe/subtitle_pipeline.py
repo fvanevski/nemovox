@@ -94,7 +94,8 @@ def _atomic_write(path: Path, content: str) -> None:
     os.replace(tmp, path)
 
 
-def _format_utterance_transcript_lines(utterances: Sequence[dict[str, Any]], key: str, fallback_key: str | None = None) -> str:
+def _format_utterance_transcript_lines(utterances: Sequence[dict[str, Any]], key: str, fallback_key: str | None = None,
+                                       notes: dict[str, str] | None = None) -> str:
     lines: list[str] = []
     for i, u in enumerate(utterances):
         if key == "translated_text" and (
@@ -112,8 +113,16 @@ def _format_utterance_transcript_lines(utterances: Sequence[dict[str, Any]], key
         txt = u.get(key)
         if (txt is None or not str(txt).strip()) and fallback_key:
             txt = u.get(fallback_key)
-        lines.append(f"[{uid}] [{ts}] {spk}: {str(txt or '').strip()}")
+        lines.append(f"[{uid}] [{ts}] {spk}: {str(txt or '').strip()}{(notes or {}).get(uid, '')}")
     return "\n".join(lines) + ("\n" if lines else "")
+
+
+def _format_canonical_transcript(utterances, source_quality) -> str:
+    """Canonical source lines, each unresolved source-track reading marked after its line."""
+    listed = ((source_quality or {}).get("source_track") or {}).get("unresolved_alternatives") or []
+    # A line recovered in several parts carries the track's text once, after the last part.
+    notes = {x["event_ids"][-1]: f" ⟦track: {x['track_alternative']}⟧" for x in listed}
+    return _format_utterance_transcript_lines(utterances, "refined_text", "source_text", notes)
 
 
 def _pre_overlay_review_rows(rows, review, translation):
@@ -640,6 +649,11 @@ def generate_subtitles(
                               "selected_source_sha256":
                                   contract["source_interpretation"]["selected_source_sha256"]}
             contract, report = withhold_unsupported(native_contract, contract, report)
+            block = report.get("source_track") or {}
+            if "dispositions" in block:
+                report = {**report, "source_track": {**block, "unresolved_alternatives":
+                    source_track.unresolved_alternatives(native_contract["utterances"], contract["utterances"],
+                                                         block, native_contract["source_language"])}}
             contract = {**contract, "source_quality": report}
             _atomic_write(out_dir / "source-quality.json", json.dumps(report, ensure_ascii=False, indent=2))
             _atomic_write(out_dir / "canonical-source.contract.json", json.dumps(contract, ensure_ascii=False, indent=2))
@@ -908,7 +922,7 @@ def generate_subtitles(
                                "machine translations were preserved in translated.contract.json")
         native_rows = (contract.get("source_interpretation") or {}).get("native_utterances", translated_utts)
         _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(native_rows, "raw_source_text", "source_text"))
-        _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(translated_utts, "refined_text", "source_text"))
+        _atomic_write(out_dir / "refined_source_transcript.txt", _format_canonical_transcript(translated_utts, contract.get("source_quality")))
         _atomic_write(out_dir / "final_english_subtitles.txt", _format_utterance_transcript_lines(translated_utts, "translated_text"))
         for name, kind in (("raw_source_transcript.txt", "raw_source"),
                            ("refined_source_transcript.txt", "refined_source"),
@@ -944,7 +958,7 @@ def generate_subtitles(
         overlay_scope.bind(translated_path, "selected", "projection", inputs=[selected_ref])
         selected_ref = overlay_scope.retain(translated_path, "selected")
         _atomic_write(out_dir / "raw_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "raw_source_text", "source_text"))
-        _atomic_write(out_dir / "refined_source_transcript.txt", _format_utterance_transcript_lines(overlaid_utts, "refined_text", "source_text"))
+        _atomic_write(out_dir / "refined_source_transcript.txt", _format_canonical_transcript(overlaid_utts, translated_contract.get("source_quality")))
         _atomic_write(out_dir / "final_english_subtitles.txt", _format_utterance_transcript_lines(overlaid_utts, "translated_text"))
         for name, kind in (("raw_source_transcript.txt", "raw_source"),
                            ("refined_source_transcript.txt", "refined_source"),

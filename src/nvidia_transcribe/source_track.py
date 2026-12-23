@@ -480,6 +480,9 @@ def _unit_gain(A: str, i1: int, i2: int, b: str, heard: list[str], language: str
     gain = _lcs(_tokens(A[:i1] + b + A[i2:], language), heard) - _lcs(_tokens(A, language), heard)
     return gain, len(_tokens(b, language))
 
+# Unit decisions that put the track reading into the canonical text.
+_TAKEN = {"same_reading_orthography", "independent_acoustic_agreement"}
+
 
 def admit(rows, block, *, language, independent=None, lineage_policy):
     """Apply admissible track readings to nominated events.
@@ -544,11 +547,11 @@ def admit(rows, block, *, language, independent=None, lineage_policy):
                                     if gain >= max(1, UNIT_SUPPORT * size)
                                     else "independent_observation_does_not_favor_track")
             units.append(unit)
-            return unit["decision"] in ("same_reading_orthography", "independent_acoustic_agreement")
+            return unit["decision"] in _TAKEN
 
         text = patched(row["source_text"], n["track_text"], language, accept)
         evidence["units"] = units
-        taken = sorted({u["decision"] for u in units} & {"same_reading_orthography", "independent_acoustic_agreement"})
+        taken = sorted({u["decision"] for u in units} & _TAKEN)
         if not taken or not _comparable(text, language) or text == row["source_text"]:
             reasons = [u["decision"] for u in units if u["decision"] not in taken]
             dispositions.append({**base, "status": "unresolved",
@@ -569,3 +572,35 @@ def admit(rows, block, *, language, independent=None, lineage_policy):
         partial = any(u["decision"] not in taken for u in units)
         dispositions.append({**base, "status": "admitted", "rule": rule, "partial": partial, "units": units})
     return [out[r["id"]] for r in rows], decisions, dispositions
+
+
+def unresolved_alternatives(native_rows, rows, block, language):
+    """What the track writes where admission left a difference open, per event.
+
+    For the reader of the source export only: the canonical text stays as it
+    is. Text the track takes from a neighbouring line is not an alternative.
+    ``rows`` are the canonical rows; an event no longer among them is left out.
+    """
+    native = {r["id"]: r for r in native_rows}
+    by_id = {r["id"]: r for r in rows}
+    listed = []
+    nominated = {n["event_id"]: n for n in block.get("nominations") or []}
+    for d in block.get("dispositions") or []:
+        n = nominated[d["event_id"]]
+        if "units" in d:
+            shown = [by_id[d["event_id"]]] if d["event_id"] in by_id else []
+            decisions = iter(d["units"])  # one per material unit, in patching order
+            text = patched(native[d["event_id"]]["source_text"], n["track_text"], language,
+                           lambda *_: next(decisions)["decision"] != "neighbour_text_not_taken")
+        else:  # recovery replaced the event, so the track's text cannot be placed within it
+            shown = [r for r in rows if d["event_id"] in
+                     ((r.get("source_lineage") or {}).get("native_occurrence_ids") or [])]
+            text = n["track_text"]
+        current = " ".join(r["source_text"] for r in shown)
+        if not shown or _comparable(text, language) == _comparable(current, language):
+            continue
+        open_units = [u["decision"] for u in d.get("units", []) if u["decision"] not in _TAKEN]
+        listed.append({"event_ids": [r["id"] for r in shown], "canonical_text": current,
+                       "track_alternative": " ".join(text.split()), "cue_ids": list(n["cue_ids"]),
+                       "reason": d.get("reason") or open_units[0]})
+    return listed
