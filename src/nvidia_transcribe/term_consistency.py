@@ -11,7 +11,9 @@ only nominates; the application admits a revision deterministically:
 - the revision differs from the current line in exactly one contiguous span
   of at most MAX_SPAN_WORDS words, replaced by the preferred rendering
   (articles and possessives may change with it; punctuation may not);
-- a line that already spells a Han term as its pinyin reading keeps it.
+- a line that already spells a Han term as its pinyin reading keeps it, except
+  that a title or form of address may be translated beside a name that stays
+  spelled, when MIN_TITLE_ANCHORS other lines already write it so (#149 M1).
 Listed alternatives in source_term and an aside on the preferred rendering
 are normalized, not rejected. Members of an atomic joint passage are
 editable; the passage receipt keeps binding the reviewed ("from") text.
@@ -38,7 +40,7 @@ import re
 
 from nvidia_transcribe import connected_units
 from nvidia_transcribe.corrective_realization import non_diegetic
-from nvidia_transcribe.recognition_hints import han_readings
+from nvidia_transcribe.recognition_hints import SUFFIXES, han_readings
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.semantic_processing import StageInference, unique_object
 
@@ -49,6 +51,8 @@ MAX_GROUPS = 16
 MAX_REVISIONS = 16
 MAX_SPAN_WORDS = 6
 MAX_TERM_CHARS = 16
+ADDRESS_PREFIXES = ("老", "小")
+MIN_TITLE_ANCHORS = 2
 # Guarded activation: an episode-scale reviewed track with a recurring term.
 MIN_EDITABLE = 24
 EDITABLE = ("corrected", "unchanged", "review_rejected_comparative_preserved_machine_translation")
@@ -296,6 +300,25 @@ def _romanization_kept(line, revised, terms):
     return None
 
 
+def _titled(term, preferred):
+    """Whether the rendering spells the name in a titled term and translates only its title.
+
+    The split is lexical: a known title or address word at the end of the term,
+    or an address prefix; the rest is the name. The name must be written in
+    full as whole capitalized words, beside at least one other word."""
+    names = {term[:-len(t)] for t in SUFFIXES["zh"] if term.endswith(t)}
+    names |= {term[len(t):] for t in ADDRESS_PREFIXES if term.startswith(t)}
+    words = [re.sub(r"['’]s$", "", w) for w in _tokens(preferred) if _is_content(w)]
+    for name in names - {""}:
+        readings = han_readings(name) or ()
+        for i in range(len(words)):
+            for j in range(i + 1, len(words) + 1):
+                part = words[i:j]
+                if len(part) < len(words) and part[0][0].isupper() and _letters("".join(part)) in readings:
+                    return True
+    return False
+
+
 def _family(window, group):
     """The found name a group claims, with its distinct related terms; None when it is not one."""
     found = next((f for f in window["name_families"] if f["name"] == group["source_term"].strip()), None)
@@ -336,10 +359,11 @@ def _family_reason(family, line, text):
     return None
 
 
-def admit(window, groups, edited=frozenset()):
+def admit(window, groups, edited=frozenset(), kept=frozenset()):
     """Deterministic admission; returns (edits, dispositions).
 
-    ``edited`` are lines an earlier window of the pass already revised."""
+    ``edited`` are lines an earlier window of the pass already revised;
+    ``kept`` are the (group, line) spellings a finished pass recorded as kept."""
     by_id = {line["id"]: line for line in window["lines"]}
     dispositions, candidates, claimed = [], [], set(edited)
     for index, group in enumerate(groups or []):
@@ -371,7 +395,7 @@ def admit(window, groups, edited=frozenset()):
             uid = revision.get("id") if isinstance(revision, dict) else None
             line = by_id.get(uid)
             text = revision.get("english") if isinstance(revision, dict) else None
-            reason = None
+            reason, titled = None, False
             if line is None or not isinstance(text, str):
                 reason = "unknown_line"
             elif not line["editable"]:
@@ -384,13 +408,17 @@ def admit(window, groups, edited=frozenset()):
                 reason = "invalid_text"
             else:
                 reason = ((_family_reason(family, line, text.strip()) if family else None)
-                          or _local_rendering(line["english"], text.strip(), phrase)
-                          or _romanization_kept(line, text.strip(), terms))
+                          or _local_rendering(line["english"], text.strip(), phrase))
+                if reason is None:
+                    reason = _romanization_kept(line, text.strip(), terms)
+                    if (reason and (index, uid) not in kept
+                            and all(_titled(t, preferred) for t in terms if t in line["source"])):
+                        reason, titled = None, True
             if reason:
                 record["rejected"].append({"id": uid, "reason": reason})
                 continue
             claimed.add(uid)
-            candidates.append((record, uid, text.strip()))
+            candidates.append((record, uid, text.strip(), titled))
     revised = claimed
     anchored = {}
     for record in dispositions:
@@ -402,9 +430,12 @@ def admit(window, groups, edited=frozenset()):
                                      and any(t in line["source"] for t in record["source_terms"])
                                      and _contains(_tokens(line["english"]), phrase)]
     edits = []
-    for record, uid, text in candidates:
+    for record, uid, text, titled in candidates:
         if not anchored[record["group"]]:
             record["rejected"].append({"id": uid, "reason": "preferred_rendering_not_in_track"})
+            continue
+        if titled and len(anchored[record["group"]]) < MIN_TITLE_ANCHORS:
+            record["rejected"].append({"id": uid, "reason": "romanization_contradicts_source"})
             continue
         record["admitted"].append(uid)
         record["anchors"] = anchored[record["group"]][:8]
@@ -443,15 +474,21 @@ def fraction_edits(lines, revised):
     return edits
 
 
-def outcome(frozen, stages):
-    """Recompute every edit and disposition from the retained stages."""
+def outcome(frozen, stages, recorded=None):
+    """Recompute every edit and disposition from the retained stages.
+
+    ``recorded`` are a finished pass's own dispositions: a spelling it kept
+    stays kept, so a finished review does not gain an edit it never delivered."""
     edits, dispositions = [], []
-    for window, stage in zip(frozen["windows"], stages, strict=True):
+    for index, (window, stage) in enumerate(zip(frozen["windows"], stages, strict=True)):
+        kept = frozenset() if recorded is None else frozenset(
+            (g["group"], x["id"]) for g in recorded[index]["groups"] for x in g["rejected"]
+            if x["reason"] == "romanization_contradicts_source")
         if (stage.get("status") != "received" or stage.get("request") != request(window)
                 or stage.get("response_sha256") != digest(stage["response"])):
             raise ValueError("Term consistency stage receipt mismatch")
         groups = decode(stage["response"])
-        found, records = admit(window, groups, frozenset(e["id"] for e in edits))
+        found, records = admit(window, groups, frozenset(e["id"] for e in edits), kept)
         if "name_families" not in window:
             found += fraction_edits(window["lines"], {e["id"] for e in found})
         edits += [{**e, "stage_sha256": digest(stage)} for e in found]
@@ -546,7 +583,7 @@ def acquire(client, progress, rows, selected, runtime):
         actual = response.get("_client_request_diagnostics", {}).get("completion_attempts", [])
         attempts.extend({"term_consistency_window": index, **a} for a in actual)
         physical += max(1, len(actual))
-    edits, dispositions = outcome(frozen, stages)
+    edits, dispositions = outcome(frozen, stages, record["dispositions"] if record["status"] == "received" else None)
     if record["status"] == "received" and record.get("edits") != edits:
         raise ValueError("Term consistency outcome mismatch")
     record.update(status="received", edits=edits, dispositions=dispositions)
@@ -601,7 +638,7 @@ def peel(checkpoint, rows, report):
                 and (row.get("translation_comparative_review") or {}).get("selection_authority") == "measured_physical"):
             row["translated_text"] = planned[uid]
     frozen = plan(basis, selected)
-    edits, dispositions = outcome(record["plan"], record["stages"])
+    edits, dispositions = outcome(record["plan"], record["stages"], record.get("dispositions"))
     if (record.get("status") != "received" or not _same_track(record["plan"], frozen) or edits != record["edits"]
             or {k: v for k, v in report.items() if k != "status"} != summary(record, edits, dispositions)):
         raise ValueError("Term consistency report mismatch")

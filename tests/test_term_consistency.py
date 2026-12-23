@@ -300,6 +300,66 @@ def test_a_romanization_matching_the_source_is_not_harmonized_away():
     assert [e["to"] for e in tc.admit(window(rows), fix)[0]] == ["Baiyun is back."]
 
 
+def titled(term, spelled, translated, anchors=2):
+    """One line spells the whole term, ``anchors`` lines translate its title."""
+    return window(track([(f"{term}来了", f"{spelled} is here.", {})]
+                        + [(f"{term}第{i}次", f"{translated} again.", {}) for i in range(anchors)]))
+
+
+def retitle(term, translated, preferred=None):
+    return [group([("u100", f"{translated} is here.")], term=term, preferred=preferred or translated)]
+
+
+@pytest.mark.parametrize("term,spelled,translated", [
+    ("乐四爷", "Le Siye", "Master Le Si"),
+    ("乐四爷", "Le Siye", "Master Lesi"),
+    ("周将军", "Zhou Jiangjun", "General Zhou"),
+    ("老莫", "Lao Mo", "Old Mo"),
+])
+def test_a_title_may_be_translated_while_its_name_stays_spelled(term, spelled, translated):
+    edits, records = tc.admit(titled(term, spelled, translated), retitle(term, translated))
+    assert [e["to"] for e in edits] == [f"{translated} is here."]
+    assert records[0]["rejected"] == []
+
+
+@pytest.mark.parametrize("term,spelled,translated", [
+    ("乐四爷", "Le Siye", "Fourth Master Happy"),      # the name itself is translated
+    ("乐四爷", "Le Siye", "Master Luo Si"),            # the name is spelled differently
+    ("乐四爷", "Le Siye", "Master Le"),                # part of the name is lost
+    ("何大人", "He Daren", "Lord he knows"),          # a pronoun, not the name
+    ("大墟", "Daxu", "Great Ruins"),                  # no title in the term
+    ("秦汉珍", "Qin Hanzhen", "Qin Treasure"),         # a given name is not a title
+    ("先生", "Xiansheng", "Great Teacher"),            # a title without a name
+])
+def test_a_spelled_name_is_still_protected(term, spelled, translated):
+    edits, records = tc.admit(titled(term, spelled, translated), retitle(term, translated))
+    assert edits == [] and records[0]["rejected"] == [{"id": "u100", "reason": "romanization_contradicts_source"}]
+
+
+def test_a_translated_title_needs_two_lines_that_already_use_it():
+    edits, records = tc.admit(titled("老莫", "Lao Mo", "Old Mo", anchors=1), retitle("老莫", "Old Mo"))
+    assert edits == [] and records[0]["rejected"] == [{"id": "u100", "reason": "romanization_contradicts_source"}]
+
+
+def test_a_finished_pass_keeps_the_rejections_it_recorded(monkeypatch):
+    rows = track([("老莫来了", "Lao Mo is here.", {}), ("老莫走了", "Old Mo left.", {}), ("老莫呢", "Where is Old Mo?", {})])
+    ids, answer = {r["id"] for r in rows}, reply(retitle("老莫", "Old Mo"))
+    old, progress = json.loads(json.dumps(rows)), Progress()
+    with monkeypatch.context() as m:                       # finished under the earlier guard
+        m.setattr(tc, "_titled", lambda *a: False)
+        m.setattr(tc, "name_families", lambda lines: [])
+        report, count, _, _ = tc.acquire(Client(answer), progress, old, ids, {})
+    assert count == 0 and old == rows
+    record = progress.term_consistency
+    assert tc.peel({"term_consistency": {"record": record, "sha256": digest(record)}}, old, report) == rows
+    with monkeypatch.context() as m:                       # and resumed under this one
+        m.setattr(tc, "name_families", lambda lines: [])
+        assert tc.acquire(Client(answer), progress, old, ids, {})[:2] == (report, 0)
+        # A new pass takes the edit.
+        assert tc.acquire(Client(answer), Progress(), old, ids, {})[1] == 1
+    assert old[30]["translated_text"] == "Old Mo is here."
+
+
 def test_a_harmonization_cannot_drop_a_negation_or_neighbouring_words():
     rows = track([("宗主来了", "The Sect Leader is here.", {}), ("他不是宗主", "He is not the Sect Master.", {}),
                   ("他是宗主的凶手", "He is the Sect Master's killer.", {}),
