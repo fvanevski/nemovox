@@ -183,7 +183,32 @@ def assess_native_dialogue(contract, activity=None):
 TRACK_NOMINATION_KIND = "source_track_lexical_difference"
 # A single added or omitted function word is editorial, not a different reading.
 _FUNCTION_CHARS = {"zh": set("也个了就都还又再才是这那着过们一"), "ja": set("はがをにでともへのね")}
+# Declared before outcomes were seen (#145 K1), from singing runs of the retained
+# recordings: joined over pauses of up to 3 s, no run of spoken lines without a
+# song under them exceeded 27 s, and openings and endings ran 33 s or more
+# (except one opening whose long instrumental breaks split it into shorter runs).
+# Shorter runs are fragments the detector hears in shouting, chanting or
+# processed voices.
+SUNG_PASSAGE_POLICY = "sung-passage/v1"
+_SUNG_PAUSE_S = 3.0
+_SUNG_PASSAGE_S = 30.0
 _SINGING_SHARE = 0.5
+
+
+def sung_passages(singing):
+    """Runs of detected singing long enough to be a song, pauses included."""
+    runs = []
+    for s, e in singing:
+        if runs and s - runs[-1][1] <= _SUNG_PAUSE_S:
+            runs[-1][1] = e
+        else:
+            runs.append([s, e])
+    return [r for r in runs if r[1] - r[0] >= _SUNG_PASSAGE_S]
+
+
+# This much of an event must lie outside its own cues before its timing is worth
+# an acoustic challenge (#145 K3).
+_TIMING_DIFFERENCE_S = 1.0
 
 
 def _immaterial(diff, language):
@@ -201,8 +226,8 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     material. Lyrics are out of scope: events aligned to lyric-marked cues are
     excluded, and when the track marks lyrics at all its unmarked cues are
     dialogue (including dialogue over music). Otherwise events mostly inside
-    detected singing are excluded; without activity that exclusion is
-    recorded as unavailable.
+    a sung passage are excluded, and shorter singing fragments exclude
+    nothing; without activity that exclusion is recorded as unavailable.
     """
     from nvidia_transcribe.recording_context import digest
     from nvidia_transcribe import source_track
@@ -210,12 +235,13 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     if alignment.get("schema") != source_track.SCHEMA or alignment.get("recording_sha256") != digest(contract):
         raise ValueError("Source-track alignment does not bind this recording")
     rows = {r["id"]: r for r in contract["utterances"]}
-    singing = None
+    passages = None
     if activity is not None:
         if activity.get("audio_sha256") != contract["native_dialogue"]["audio_sha256"]:
             raise ValueError("Acoustic observations do not bind the native recording audio")
-        singing = _intervals(activity["event_intervals"]["singing"],
-                             contract["native_dialogue"]["decoded_duration_s"])
+        passages = sung_passages(_intervals(activity["event_intervals"]["singing"],
+                                            contract["native_dialogue"]["decoded_duration_s"]))
+    sung_ids = []
     nominations, excluded = [], {"function_word": 0, "lyric_marked": 0, "singing": 0}
     marks = bool(alignment.get("track_marks_lyrics"))
     for item in alignment["events"]:
@@ -234,9 +260,10 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
             excluded["lyric_marked"] += 1
             continue
         # A track that marks lyrics tells sung lines from dialogue over music.
-        if (not marks and singing is not None and length > 0
-                and _duration(_intersect(span, singing)) >= _SINGING_SHARE * length):
+        if (not marks and passages is not None and length > 0
+                and _duration(_intersect(span, passages)) >= _SINGING_SHARE * length):
             excluded["singing"] += 1
+            sung_ids.append(item["event_id"])
             continue
         nominations.append({
             "kind": TRACK_NOMINATION_KIND, "event_id": item["event_id"], "class": item["class"],
@@ -244,12 +271,27 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
             "cue_ids": item["cue_ids"], "differences": material,
             "differing_characters": sum(max(len(d["native"]), len(d["track"])) for d in material),
             "status": "unresolved", "source_truth_accepted": False})
+    def sung(span):
+        return bool(passages) and _duration(_intersect([span], passages)) >= _SINGING_SHARE * (span[1] - span[0])
+
+    # Dialogue the track has and the recording does not: a wordless cry is an
+    # editor's choice to write, and lyrics are out of scope.
+    missed = [{"cue_id": c["id"], "interval": [c["start"], c["end"]], "text": c["text"]}
+              for c in alignment["unmatched_cues"]
+              if not c["lyric_marked"] and source_track.worded(c["text"], language)
+              and (marks or not sung([c["start"], c["end"]]))]
+    timing = [i["event_id"] for i in alignment["events"]
+              if (i["outside_cues_s"] or 0) >= _TIMING_DIFFERENCE_S and not i["lyric_marked"]
+              and (marks or not sung([rows[i["event_id"]]["source_start"], rows[i["event_id"]]["source_end"]]))]
     return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
             "track": alignment.get("track"), "counts": alignment["counts"],
             "nominations": nominations, "excluded": excluded,
+            "missed_lines": missed, "timing_differences": timing,
             # Names the recognition hints adopted; admission keeps their spelling.
             "adopted_names": list((contract.get("native_dialogue") or {}).get("recognition_hotwords") or []),
             "singing_exclusion": ("track_lyric_marks" if marks else
-                                  "applied" if singing is not None else "unavailable"),
+                                  "applied" if passages is not None else "unavailable"),
+            "sung_passage_policy": SUNG_PASSAGE_POLICY, "sung_passages": passages,
+            "singing_excluded_event_ids": sung_ids,
             "no_track_text_event_ids": [i["event_id"] for i in alignment["events"]
                                         if i["class"] == "no_track_text"]}

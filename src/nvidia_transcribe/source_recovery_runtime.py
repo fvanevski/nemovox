@@ -21,7 +21,7 @@ from nvidia_transcribe.moss_recording import (
 from nvidia_transcribe.speech_activity import assess_recording_activity
 from nvidia_transcribe.source_assessment import (assess_native_dialogue, _source_identity, UNSUPPORTED_POLICY,
                                                   nominate_track_differences)
-from nvidia_transcribe import source_track
+from nvidia_transcribe import source_assessment, source_track
 from nvidia_transcribe import source_recovery as policy
 
 _WORKER=Path(__file__).with_name("_source_evidence_worker.py")
@@ -354,6 +354,12 @@ def withhold_unsupported(native, contract, report):
     return result,report
 
 
+def code_identity():
+    """Digests of the code that chooses windows and admits observations."""
+    return {"runtime":sha(__file__),"policy":sha(policy.__file__),
+            "source_track":sha(source_track.__file__),"assessment":sha(source_assessment.__file__)}
+
+
 def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                    resume=True, track_alignment=None):
     if not configured(resources) or lifecycle is None or media_path is None:
@@ -379,8 +385,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
     binding={"policy":policy.POLICY,"source_identity":_source_identity(recording),
              "activity_identity":policy.digest(activity),"resources":identities,
              "source_track_alignment_sha256":(track_block or {}).get("alignment_sha256"),
-             "code":{"runtime":sha(__file__),"policy":sha(policy.__file__),
-                     "source_track":sha(source_track.__file__)}}
+             "code":code_identity()}
     run=root/policy.digest(binding)[:32]
     run.mkdir(exist_ok=True)
     marker=run/"inputs.json"

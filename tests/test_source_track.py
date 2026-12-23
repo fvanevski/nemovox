@@ -83,7 +83,7 @@ def test_missing_cue_and_unmatched_cue():
     cues = [cue("我先走了", 0, 2), cue("快走", 20, 21)]
     record = st.align(events, cues, "zh")
     assert by_id(record)["event-00001"]["class"] == "no_track_text"
-    assert record["unmatched_cue_ids"] == ["cue-00001"]
+    assert [c["id"] for c in record["unmatched_cues"]] == ["cue-00001"]
     assert record["counts"]["no_track_text"] == 1 and record["counts"]["identical"] == 1
 
 
@@ -195,13 +195,45 @@ def test_material_differences_are_nominated_unresolved():
     assert block["no_track_text_event_ids"] == ["event-00004"]
 
 
-def test_events_inside_singing_are_excluded():
-    contract = native(ROWS)
-    activity = {"audio_sha256": "a" * 64,
-                "event_intervals": {"speech": [], "music": [[29.0, 34.0]], "singing": [[29.5, 33.5]]}}
-    block = sa.nominate_track_differences(contract, aligned(contract, CUES), language="zh", activity=activity)
-    assert [n["event_id"] for n in block["nominations"]] == ["event-00000", "event-00002"]
-    assert block["excluded"]["singing"] == 1 and block["singing_exclusion"] == "applied"
+def singing_block(rows, cues, singing, duration=200.0):
+    contract = native(rows, duration)
+    activity = {"audio_sha256": "a" * 64, "event_intervals": {"speech": [], "music": [], "singing": singing}}
+    return sa.nominate_track_differences(contract, aligned(contract, cues), language="zh", activity=activity)
+
+
+LINE = [ev(0, "风吹花落", 100, 104)]
+LINE_CUE = [cue("风吹叶落", 100, 104)]
+
+
+def test_an_event_inside_a_song_is_excluded():
+    # Phrases of one song, separated by breaths; the line itself falls on a breath.
+    block = singing_block(LINE, LINE_CUE, [[80, 92], [94, 100.5], [103.4, 115]])
+    assert block["nominations"] == [] and block["excluded"]["singing"] == 1
+    assert block["singing_exclusion"] == "applied"
+    assert block["sung_passages"] == [[80.0, 115.0]] and block["singing_excluded_event_ids"] == ["event-00000"]
+
+
+def test_dialogue_over_a_short_singing_fragment_is_nominated():
+    # A processed (echoing) voice: most of the line is classified as singing.
+    block = singing_block(LINE, LINE_CUE, [[100.5, 103]])
+    assert [n["event_id"] for n in block["nominations"]] == ["event-00000"]
+    assert block["excluded"]["singing"] == 0 and block["sung_passages"] == []
+
+
+def test_scattered_fragments_do_not_make_a_song():
+    # 40 s of fragments, but every pause is longer than a breath between phrases.
+    scattered = [[80 + 6 * i, 82.5 + 6 * i] for i in range(7)]
+    assert singing_block(LINE, LINE_CUE, scattered)["sung_passages"] == []
+
+
+@pytest.mark.parametrize("end, passages", [(109.9, []), (110.0, [[80.0, 110.0]])])
+def test_a_sung_passage_has_a_minimum_length(end, passages):
+    assert singing_block(LINE, LINE_CUE, [[80, end]])["sung_passages"] == passages
+
+
+def test_a_line_mostly_outside_the_song_is_nominated():
+    assert singing_block(LINE, LINE_CUE, [[60, 101.9]])["excluded"]["singing"] == 0
+    assert singing_block(LINE, LINE_CUE, [[60, 102]])["excluded"]["singing"] == 1
 
 
 def test_alignment_must_bind_the_recording():
@@ -248,11 +280,22 @@ def test_pipeline_records_nominations_in_source_quality(tmp_path, monkeypatch):
     # The canonical source is unchanged: nominations are evidence only.
     rows = json.loads(Path(meta["files"]["translated_contract"]).read_text())["utterances"]
     assert rows[4]["source_text"] == ASR[4]
+    # The export shows the unresolved track reading beside it; the raw transcript does not.
+    assert [x["event_ids"] for x in block["unresolved_alternatives"]] == [["event-00004"]]
+    refined, raw = (Path(meta["files"][k]) for k in ("refined_source_transcript", "raw_source_transcript"))
+    [marked] = [line for line in refined.read_text().splitlines() if "⟦" in line]
+    assert marked.startswith("[event-00004]") and f"S01: {ASR[4]} ⟦track: 今天下雨了" in marked
+    assert "⟦" not in raw.read_text() and "⟦" not in Path(meta["files"]["translated_contract"]).read_text()
+    before = refined.read_bytes()
+    pipeline.generate_subtitles(media, output_dir=tmp_path / "out", config=cfg,
+        lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
+    assert refined.read_bytes() == before
     off = pipeline.generate_subtitles(media, output_dir=tmp_path / "off",
         config=replace(cfg, recognition_hints="off"),
         lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
     assert "source_track" not in json.loads((tmp_path / "off" / "source-quality.json").read_text())
     assert not (tmp_path / "off" / st.SIGNS_NAME).exists()
+    assert "⟦" not in Path(off["files"]["refined_source_transcript"]).read_text()
 
 
 # --- F3: admission ------------------------------------------------------------------
@@ -534,21 +577,93 @@ def test_pipeline_lists_only_unresolved_nominations():
     assert _unresolved_track_literals(contract) == {}
 
 
-def test_every_track_nomination_is_windowed_without_reducing_the_shared_budget():
+def gap(s, e):
+    return {"kind": "speech_activity_outside_native_events", "start_s": s, "end_s": e}
+
+
+def windowed(rows, track, *, gaps=(), overlaps=(), duration=600.0):
     from nvidia_transcribe import source_recovery as policy
+    report = {"investigation_nominations": list(gaps), **({"source_track": track} if track is not None else {})}
+    selected, deferred = policy.windows(native(rows, duration), report, list(overlaps), [])
+    return [(r["kind"], r["interval"]) for w in selected for r in w["reasons"]], deferred
+
+
+def test_every_track_nomination_is_windowed():
     rows = [ev(i, f"第{i}句话", i * 10, i * 10 + 3) for i in range(60)]
-    contract = native(rows, duration=600.0)
     block = {"nominations": [{"event_id": r["id"], "class": "lexical_difference", "differing_characters": 2}
                              for r in rows[:50]]}
-    gaps = [{"kind": "speech_activity_outside_native_events", "start_s": i * 10 + 4, "end_s": i * 10 + 8}
-            for i in range(60)]
-    base = {"investigation_nominations": gaps}
-    shared, _ = policy.windows(contract, base, [], [])
-    both, deferred = policy.windows(contract, {**base, "source_track": block}, [], [])
-    track = [w for w in both if any(r["kind"] == "track" for r in w["reasons"])]
-    assert len(track) == 50 and not [r for r in deferred if r["kind"] == "track"]
-    assert [w for w in both if w not in track] == shared            # shared selection unchanged
-    assert len(shared) == policy.MAX_WINDOWS
+    kinds, deferred = windowed(rows, block, gaps=[gap(i * 10 + 4, i * 10 + 8) for i in range(60)])
+    assert [k for k, _ in kinds] == ["track"] * 50 and not [r for r in deferred if r["kind"] == "track"]
+
+
+GAPS = [gap(10, 12), gap(20, 22), gap(30, 32)]
+
+
+def test_without_a_track_other_windows_are_unchanged():
+    kinds, deferred = windowed([], None, gaps=GAPS, overlaps=[[40, 41]])
+    assert sorted(kinds) == [("gap", [10, 12]), ("gap", [20, 22]), ("gap", [30, 32]), ("overlap", [40, 41])]
+    assert deferred == []
+
+
+def test_a_track_directs_gap_and_overlap_windows_to_the_lines_it_has():
+    track = {"nominations": [], "missed_lines": [{"cue_id": "a", "interval": [20.5, 21.5], "text": "快逃"},
+                                                 {"cue_id": "b", "interval": [40.2, 40.8], "text": "刀马"}]}
+    kinds, deferred = windowed([], track, gaps=GAPS, overlaps=[[40, 41], [50, 51]])
+    assert sorted(kinds) == [("gap", [20, 22]), ("overlap", [40, 41])]
+    # What is not acquired says why; it is not evidence that nothing was said.
+    assert sorted((r["interval"], r["skipped"]) for r in deferred) == [
+        ([x, y], "no_source_track_support") for x, y in ((10, 12), (30, 32), (50, 51))]
+
+
+def test_an_unsupported_nomination_shares_a_window_that_exists_anyway():
+    rows = [ev(0, "怎么回家", 10, 13)]
+    track = {"nominations": [{"event_id": "event-00000", "class": "lexical_difference", "differing_characters": 2}]}
+    kinds, deferred = windowed(rows, track, gaps=[gap(13.1, 13.8)])
+    assert kinds == [("track", [10, 13]), ("gap", [13.1, 13.8])] and deferred == []
+
+
+def test_timing_windows_need_cues_that_disagree_with_the_event():
+    sparse = [ev(0, "大侠", 10, 14), ev(1, "老大", 20, 24)]
+    kinds, deferred = windowed(sparse, {"nominations": [], "timing_differences": ["event-00000"]})
+    assert kinds == [("timing", [10, 14])] and [r["native_ids"] for r in deferred] == [["event-00001"]]
+
+
+def track_block(rows, cues, singing=None):
+    contract = native(rows, 200.0)
+    activity = None if singing is None else {"audio_sha256": "a" * 64,
+        "event_intervals": {"speech": [], "music": [], "singing": singing}}
+    return sa.nominate_track_differences(contract, aligned(contract, cues), language="zh", activity=activity)
+
+
+def test_missed_lines_are_worded_dialogue_cues_without_a_native_event():
+    cues = [cue("走吧", 0, 2), cue("快逃", 10, 11), cue("啊", 20, 21), cue("♪长空♪", 30, 34),
+            cue("(张三)", 40, 42, card=True, card_lines=["张三"])]
+    block = track_block([ev(0, "走吧", 0, 2)], cues)
+    assert block["missed_lines"] == [{"cue_id": block["missed_lines"][0]["cue_id"], "interval": [10.0, 11.0], "text": "快逃"}]
+
+
+def test_an_unmarked_lyric_in_a_song_is_not_a_missed_line():
+    cues = [cue("走吧", 0, 2), cue("快逃", 10, 11), cue("长空图远", 100, 104)]
+    block = track_block([ev(0, "走吧", 0, 2)], cues, singing=[[90, 130]])
+    assert [m["text"] for m in block["missed_lines"]] == ["快逃"]
+
+
+@pytest.mark.parametrize("spans, listed", [
+    ([(11.0, 14)], ["event-00000"]), ([(10.9, 14)], []),         # starts late
+    ([(10, 10.5), (12.4, 14)], ["event-00000"]),                 # a pause between two cues of one event
+    ([(9, 16)], []),                                             # a cue that stays up longer than the speech
+])
+def test_timing_differences_name_events_partly_outside_their_own_cues(spans, listed):
+    texts = ["大侠快走"] if len(spans) == 1 else ["大侠", "快走"]
+    block = track_block([ev(0, "大侠快走", 10, 14)], [cue(t, *x) for t, x in zip(texts, spans)])
+    assert block["timing_differences"] == listed
+
+
+def test_sung_events_are_not_timing_differences():
+    late = [ev(0, "长空途远", 100, 104)]
+    assert track_block(late, [cue("♪长空途远♪", 102, 104)])["timing_differences"] == []
+    assert track_block(late, [cue("长空途远", 102, 104)], singing=[[90, 130]])["timing_differences"] == []
+    assert track_block(late, [cue("长空途远", 102, 104)], singing=[])["timing_differences"] == ["event-00000"]
 
 
 def test_track_windows_stop_at_the_length_scaled_ceiling():
@@ -617,7 +732,7 @@ def test_lyric_marks_decide_singing_when_the_track_has_them():
     cues = [cue("♪长空图远♪", 0, 4), cue("俨儿还得慢慢的喂", 5, 9)]
     contract, _ = nominations(rows, cues)
     singing_everywhere = {"audio_sha256": contract["native_dialogue"]["audio_sha256"],
-                          "event_intervals": {"speech": [], "music": [[0, 10]], "singing": [[0, 10]]}}
+                          "event_intervals": {"speech": [], "music": [[0, 40]], "singing": [[0, 40]]}}
     alignment = st.align(contract["utterances"], cues, "zh")
     alignment["recording_sha256"] = digest(contract)
     block = sa.nominate_track_differences(contract, alignment, language="zh", activity=singing_everywhere)
@@ -674,3 +789,72 @@ def test_resume_preflight_leaves_source_track_answers_to_restore():
     visual = {**answer, "kind": "visual"}
     with pytest.raises(ValueError, match="retained visual evidence"):
         p.validate_retained_progress({"batch": {"entries": {"event-00000": {"supplementary_observation": visual}}}})
+
+
+# --- K2: unresolved alternatives in the source export -------------------------------
+
+def alternatives(rows, cues, independent=None):
+    contract, block = nominations(rows, cues)
+    canonical, _, dispositions = st.admit(contract["utterances"], block, language="zh",
+                                          independent=independent, lineage_policy="x")
+    return canonical, st.unresolved_alternatives(rows, canonical, {**block, "dispositions": dispositions}, "zh")
+
+
+def test_an_unresolved_difference_is_listed_beside_the_canonical_text():
+    canonical, listed = alternatives([ev(0, "怎么，回家？", 0, 2), ev(1, "他的公式", 3, 5)],
+                                     [cue("怎么开门", 0, 2), cue("他的攻势", 3, 5)])
+    # The same-reading difference was admitted, so only the open one is listed,
+    # and the alternative keeps the punctuation of the canonical line.
+    assert listed == [{"event_ids": ["event-00000"], "canonical_text": "怎么，回家？", "track_alternative": "怎么，开门？",
+                       "cue_ids": listed[0]["cue_ids"], "reason": "no_independent_acoustic_observation"}]
+    assert listed[0]["cue_ids"] and canonical[0]["source_text"] == "怎么，回家？"
+
+
+def test_a_partly_admitted_line_lists_what_is_still_open():
+    canonical, [item] = alternatives([ev(0, "他的公式很快就到了这里", 0, 4)], [cue("他的攻势很快就到了那座山", 0, 4)])
+    assert canonical[0]["source_text"] == "他的攻势很快就到了这里"
+    assert item["canonical_text"] == canonical[0]["source_text"]
+    assert item["track_alternative"] == "他的攻势很快就到了那座山"
+
+
+def test_text_of_a_neighbouring_line_is_not_an_alternative():
+    rows = [ev(0, "我们的命是家族的", 0, 2), ev(1, "对", 2.1, 3)]
+    contract = native(rows)
+    block = {"alignment_sha256": "x", "nominations": [{"event_id": "event-00001", "class": "lexical_difference",
+             "native_text": "对", "track_text": "对我们的命是家族的", "cue_ids": ["c"], "differences": []}]}
+    canonical, _, dispositions = st.admit(rows, block, language="zh", lineage_policy="x")
+    assert dispositions[0]["units"][0]["decision"] == "neighbour_text_not_taken"
+    assert st.unresolved_alternatives(rows, canonical, {**block, "dispositions": dispositions}, "zh") == []
+
+
+def test_a_recovered_line_carries_the_whole_track_text():
+    rows = [ev(0, "怎么回家", 0, 4)]
+    contract, block = nominations(rows, [cue("怎么开门", 0, 4)])
+    split = [{**ev(1, "怎么", 0, 2), "id": "recovered-a", "source_lineage": {"native_occurrence_ids": ["event-00000"]}},
+             {**ev(2, "回家", 2, 4), "id": "recovered-b", "source_lineage": {"native_occurrence_ids": ["event-00000"]}}]
+    _, _, dispositions = st.admit(split, block, language="zh", lineage_policy="x")
+    [item] = st.unresolved_alternatives(rows, split, {**block, "dispositions": dispositions}, "zh")
+    assert item["event_ids"] == ["recovered-a", "recovered-b"] and item["canonical_text"] == "怎么 回家"
+    assert item["track_alternative"] == "怎么开门" and item["reason"] == "event_reinterpreted_by_recovery"
+
+
+def test_a_withheld_event_lists_nothing():
+    rows = [ev(0, "怎么回家", 0, 2)]
+    contract, block = nominations(rows, [cue("怎么开门", 0, 2)])
+    _, _, dispositions = st.admit(rows, block, language="zh", lineage_policy="x")
+    assert st.unresolved_alternatives(rows, [], {**block, "dispositions": dispositions}, "zh") == []
+
+
+def test_the_transcript_marks_the_alternative_after_the_line():
+    from nvidia_transcribe.subtitle_pipeline import _format_canonical_transcript
+    rows = [ev(0, "怎么回家", 0, 2), ev(1, "走吧", 3, 4)]
+    quality = {"source_track": {"unresolved_alternatives": [
+        {"event_ids": ["event-00000"], "track_alternative": "怎么开门"}]}}
+    first, second = _format_canonical_transcript(rows, quality).splitlines()
+    assert first.endswith("S01: 怎么回家 ⟦track: 怎么开门⟧") and second.endswith("S01: 走吧")
+    assert "⟦" not in _format_canonical_transcript(rows, None)
+
+
+def test_a_removed_word_leaves_no_stray_space():
+    _, [item] = alternatives([ev(0, "爹 救命", 0, 2)], [cue("爹", 0, 2)])
+    assert item["track_alternative"] == "爹" and item["reason"] == "track_omission_not_taken"
