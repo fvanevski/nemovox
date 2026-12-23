@@ -398,6 +398,7 @@ Python-only SubtitleConfig fields in addition: play_res=(1920,1080), font_name=D
 | translated.contract.json | Selected source, primary and selected English plus retained receipts |
 | translation.incomplete.json | Blocks offline stale delivery after incomplete specialist attempt |
 | presentation.observations.json | Source-bound picture/caption geometry, observations, uncertainty |
+| source-track.signs.json, source-track.signs.translated.json | On-screen cards of an admitted source track and their translation; editorial, never speech events |
 | *.srt, *.ass, subtitles.metadata.json | Current emitted outputs and format-specific lineage/manifest |
 | Studio job.json, execution.log, exports.json | Actual task state, logs, selected copy receipts |
 
@@ -423,6 +424,7 @@ All three subcommands have required --output-dir and optional --model-resources.
 | Style | --style | natural/literal/expressive |
 | Review | --translation-review | balanced for specialist, off otherwise; conservative/expressive/off |
 | Hints | --glossary, --series-glossary | automatic series selection (matching declared operator glossary plus accumulated advisory series terms); explicit YAML/JSON path or comma-separated terms; `--series-glossary off` diagnostic override |
+| Signs | --signs | auto/ass/off: on-screen text of an admitted source track in both formats, ASS only, or not at all |
 | Semantic | --semantic-config | unset; versioned JSON |
 | Adaptive | --adaptive-semantics | auto/off (#93 deployed application-managed opportunities vs ordinary baseline) |
 | Context | --review-context, --review-context-bytes | bilingual / 160000, english alternative |
@@ -463,7 +465,7 @@ These raw dataclass defaults are for implementation planning, not additional pub
 
 | Class | Fields / raw defaults |
 |---|---|
-| SubtitlePipelineConfig | Source/target/audio, translation/review/subtitles, formats/stem/sidecar/overwrite, resume and per-stage resume, re_render_only, validation_overlay_path, source_quality, review_evidence, visual_max_frames, visual_thinking_budget |
+| SubtitlePipelineConfig | Source/target/audio, translation/review/subtitles, formats/stem/sidecar/overwrite, resume and per-stage resume, re_render_only, validation_overlay_path, source_quality, review_evidence, visual_max_frames, visual_thinking_budget, signs |
 | TranslationReviewConfig | profile=off, natural, en, context 5/4, batch 12, native binding identity, timeout 180, cap 4096, schema true, temperature 0, xhigh, ninfer_messages, thinking_budget=2048, bilingual/160000, evidence budget 3, semantic_processing. Managed selected route admits minimum cap 8192 and timeout 600. |
 | TranslationConfig | specialist/natural/en; deterministic none bypass; connected_hypotheses=false, resource fingerprint. Ordinary selected pipeline admits conditional joint hypotheses. |
 | GlossaryConfig | characters, terms, notes, translation_examples |

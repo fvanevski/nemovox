@@ -179,11 +179,48 @@ def source_tracks(media_path: str | Path, language: str) -> list[dict[str, Any]]
     return [{k: v for k, v in s.items() if k != "_rank"} for s in found]
 
 
+_ALIGNMENT = re.compile(r"\\an([1-9])")
+_POSITION = re.compile(r"\\pos\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)")
+
+
+def _ass_positions(media_path, track) -> dict[tuple[int, str], dict[str, float]]:
+    r"""Explicit ``\pos`` of an ASS track by cue time and text, as shares of its frame.
+
+    ffmpeg's SRT conversion keeps ``\an`` but drops ``\pos``. Position is only a
+    placement preference, so an unreadable stream leaves it out.
+    """
+    if track.get("codec") not in ("ass", "ssa"):
+        return {}
+    try:
+        text = subprocess.check_output(["ffmpeg", "-v", "error", "-nostdin", "-i", str(media_path),
+                                        "-map", f"0:{int(track['stream_index'])}", "-c:s", "copy", "-f", "ass", "-"],
+                                       stderr=subprocess.PIPE, timeout=600).decode("utf-8", errors="replace")
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    frame = {axis: int(m.group(1)) if (m := re.search(rf"^PlayRes{axis}:\s*(\d+)", text, re.M)) else 0
+             for axis in "XY"}
+    found = {}
+    for line in text.splitlines():
+        fields = line.split(",", 9)
+        if not line.startswith("Dialogue:") or len(fields) != 10 or not (frame["X"] and frame["Y"]):
+            continue
+        place = _POSITION.search(fields[9])
+        clock = re.fullmatch(r"(\d+):(\d\d):(\d\d)\.(\d\d)", fields[1].strip())
+        if place and clock:
+            h, m, s, cs = map(int, clock.groups())
+            shown = "".join(_TAG.sub("", fields[9]).replace("\\N", "").split())
+            found[((h * 3600 + m * 60 + s) * 100 + cs, shown)] = {
+                axis.lower(): round(min(max(float(value) / frame[axis], 0.0), 1.0), 4)
+                for axis, value in zip("XY", place.groups())}
+    return found
+
+
 def read_track(media_path: str | Path, track: dict[str, Any]) -> list[dict[str, Any]]:
     """Timed cue text of one embedded track (presentation markup removed)."""
     raw = subprocess.check_output(["ffmpeg", "-v", "error", "-nostdin", "-i", str(media_path),
                                    "-map", f"0:{int(track['stream_index'])}", "-f", "srt", "-"],
                                   stderr=subprocess.PIPE, timeout=600)
+    positions = _ass_positions(media_path, track)
     cues = []
     for block in re.split(r"\r?\n\s*\r?\n", raw.decode("utf-8", errors="replace")):
         lines = block.strip().splitlines()
@@ -193,15 +230,35 @@ def read_track(media_path: str | Path, track: dict[str, Any]) -> list[dict[str, 
                 g = [int(x) for x in m.groups()]
                 start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
                 end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
-                marked = _TAG.sub("", " ".join(lines[i + 1:])).replace("\\N", " ").strip()
-                # A wholly bracketed cue is a card (notice, credit, quotation), not dialogue.
+                body = "\n".join(lines[i + 1:])
+                marked = _TAG.sub("", body).replace("\\N", "\n").strip()
+                # A wholly bracketed cue is a card (notice, credit, quotation), not
+                # dialogue; a card can also share its cue with a spoken line.
                 card = source_track.is_card(marked)
-                text = marked if card else _ANNOTATION.sub("", marked).strip()
+                card_lines, spoken = source_track.split_card(marked)
+                spoken = " ".join(spoken.split("\n"))
+                text = " ".join(marked.split("\n")) if card else _ANNOTATION.sub("", spoken).strip()
+                alignment = _ALIGNMENT.search(body)
+                place = positions.get((round(start * 100), "".join(marked.split())))
+                position = ({"alignment": int(alignment.group(1)) if alignment else 2, **(place or {})}
+                            if alignment or place else None)
                 if text and end > start:
                     cues.append({"id": f"cue-{len(cues):05d}", "start": start, "end": end,
-                                 "text": text, "card": card})
+                                 "text": text, "card": card,
+                                 **({"card_lines": card_lines} if card_lines else {}),
+                                 **({"position": position} if card_lines and position else {}),
+                                 **({"annotated": True} if not card and text != spoken.strip() else {})})
                 break
     return cues
+
+
+def _in_recording_script(cues, language):
+    """Cues as MOSS writes: Simplified for zh; a Traditional spelling is not a correction."""
+    if language != "zh":
+        return cues
+    return [{**c, "text": _simplified(c["text"]),
+             **({"card_lines": [_simplified(x) for x in c["card_lines"]]} if "card_lines" in c else {})}
+            for c in cues]
 
 
 def _aligned_pairs(utterances, cues):
@@ -625,10 +682,7 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
     track_info: dict[str, Any] = {"status": "absent"}
     for track in source_tracks(media_path, language):
         try:
-            cues = read_track(media_path, track)
-            if language == "zh":
-                # MOSS writes Simplified; a Traditional track's spelling is not a correction.
-                cues = [{**c, "text": _simplified(c["text"])} for c in cues]
+            cues = _in_recording_script(read_track(media_path, track), language)
         except (OSError, subprocess.SubprocessError) as exc:
             track_info = {**track, "status": "unreadable", "error": type(exc).__name__}
             continue
@@ -860,9 +914,7 @@ def _admitted_cues(media_path, receipt, language):
         cues = read_track(media_path, track)
     except (OSError, subprocess.SubprocessError) as exc:
         return None, type(exc).__name__
-    if language == "zh":
-        cues = [{**c, "text": _simplified(c["text"])} for c in cues]
-    return cues, None
+    return _in_recording_script(cues, language), None
 
 
 def _align_admitted_track(contract, media_path, receipt, receipt_path, output_dir, language, *,
@@ -870,10 +922,15 @@ def _align_admitted_track(contract, media_path, receipt, receipt_path, output_di
     """Event-level record of the admitted source track against the adopted recording.
 
     Deterministic and recomputed on resume; records nothing when no track is
-    admitted. Failure to re-read the track is recorded, never fatal.
+    admitted. Failure to re-read the track is recorded, never fatal. The track's
+    card cues are recorded beside it as signs, bound to the alignment digest;
+    a track without cards leaves no sign record.
     """
     track = (receipt.get("tiers") or {}).get("source_track") or {}
     path = Path(output_dir) / source_track.NAME
+    signs_path = Path(output_dir) / source_track.SIGNS_NAME
+    signs_path.unlink(missing_ok=True)
+    receipt.pop("source_track_signs", None)
     if track.get("status") != "admitted":
         path.unlink(missing_ok=True)
         receipt.pop("source_track_alignment", None)
@@ -893,6 +950,19 @@ def _align_admitted_track(contract, media_path, receipt, receipt_path, output_di
     _write(path, record)
     receipt["source_track_alignment"] = {"status": "recorded", "path": source_track.NAME,
                                          "sha256": source_track.digest(record), "counts": record["counts"]}
+    ends = [r["source_end"] for r in contract.get("utterances") or [] if r.get("source_end") is not None]
+    duration = (contract.get("native_dialogue") or {}).get("decoded_duration_s") or max(
+        [*ends, *(c["end"] for c in cues)], default=0.0)
+    silent = {r["event_id"] for r in record["events"] if r["class"] == "no_track_text"}
+    signs = source_track.signs(cues, language, duration_s=duration,
+                               unaligned_speech=[{"start": r["source_start"], "end": r["source_end"],
+                                                  "text": r["source_text"]} for r in contract["utterances"]
+                                                 if r.get("id") in silent],
+                               alignment_sha256=receipt["source_track_alignment"]["sha256"])
+    if signs["signs"]:
+        _write(signs_path, signs)
+        receipt["source_track_signs"] = {"status": "recorded", "path": source_track.SIGNS_NAME,
+                                         "sha256": source_track.digest(signs), "counts": signs["counts"]}
     _write(receipt_path, receipt)
 
 

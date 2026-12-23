@@ -94,6 +94,11 @@ acquisition. New rerenders default to the current automatic policy rather
 than copying historical mechanism switches. The retained English is unchanged. This is a constrained line-break
 preference, not a player-specific pixel measurement or general parser.
 
+On-screen signs translated from a source-language subtitle track are delivered
+automatically: placed in the ASS, and as `[Text]` cues in the SRT. A rerender
+job copies its parent's translated signs, bound by digest like the retained
+English and picture observations.
+
 ### Optional caption-gap diagnostics and primary display budgets (#80 / #86)
 
 Both use the existing CLI `--semantic-config` JSON or Studio advanced

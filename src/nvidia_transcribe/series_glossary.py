@@ -209,7 +209,8 @@ def harvest(identity: dict[str, Any], episode: dict[str, str], contract: dict[st
             "terms": len(terms), "store": str(path)}
 
 
-_ARTICLE = re.compile(r"^(the|a|an)\s+", re.I)
+# A capital "A" or "An" before a capital is part of a name ("A Lai", "An Ran").
+_ARTICLE = re.compile(r"^(?:[Tt][Hh][Ee]|an?|An?(?=\s+[^A-Z]))\s+")
 _EDGE = ".,!?;:…—–-'\"“”‘’ "
 
 

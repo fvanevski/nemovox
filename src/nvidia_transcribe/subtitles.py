@@ -1098,6 +1098,8 @@ def render_subtitles(
     presentation_observations: dict[str, Any] | None = None,
     require_reconciled_delivery: bool = False,
     delivery_relief: bool = True,
+    signs: dict[str, Any] | None = None,
+    sign_formats: Sequence[str] = ("srt", "ass"),
 ) -> dict[str, Any]:
     """Render admitted selections; verify actual geometry before sidecar publication.
 
@@ -1109,6 +1111,10 @@ def render_subtitles(
     so relief never hides the need it measures, and one owner's trial cannot
     shift a neighbour's relief. Delivery verifies the relief-free geometry
     against the reconciliation receipt, then binds the emitted geometry.
+
+    ``signs`` (a translated sign record) are added last, around the finished
+    dialogue, which they never change; ``sign_formats`` names the formats that
+    carry them. Without signs the output is byte-identical.
     """
     from nvidia_transcribe.physical_authority import (
         validate_contract_reconciliation,render_context_identity,geometry_identity)
@@ -1130,8 +1136,8 @@ def render_subtitles(
             presentation_observations=presentation_observations,target_language=target_language,
             delivery_relief=False)
     result=_render_subtitles(contract,output_dir=output_dir,episode_stem=episode_stem,
-        target_language=target_language,formats=formats,config=config,sidecar_dir=None if verify else sidecar_dir,
-        overwrite_sidecar=overwrite_sidecar,presentation_observations=presentation_observations,
+        target_language=target_language,formats=formats,config=config,
+        presentation_observations=presentation_observations,
         delivery_relief=delivery_relief)
     if record is not None:
         result["physical_reconciliation_check"]={"status":
@@ -1156,18 +1162,41 @@ def render_subtitles(
             # physical qualification for the new geometry.
             result["physical_reconciliation_check"]={"status":"not_requalified_changed_renderer",
                                                      "receipt_sha256":None}
-        if sidecar_dir is not None:
-            # Same names, overwrite policy and canonical bytes as ordinary
-            # renderer; publish only after the geometry check has a status.
-            for fmt,filename in result["outputs"].items():
-                destination=Path(sidecar_dir)/Path(filename).name
-                if destination.exists() and not overwrite_sidecar:
-                    raise FileExistsError(f"Refusing to overwrite existing sidecar without overwrite_sidecar=True: {destination}")
-            for fmt,filename in result["outputs"].items():
-                destination=Path(sidecar_dir)/Path(filename).name
-                _atomic_write(destination,files[fmt].decode("utf-8"))
-                result["sidecars"][fmt]=str(destination)
+    if signs is not None and not result["no_renderable_dialogue"]:
+        _add_signs(result,signs,contract,config or SubtitleConfig(),presentation_observations,sign_formats)
+    if sidecar_dir is not None:
+        # Publish only after the geometry check has a status, and never a
+        # format whose dialogue could not be rendered.
+        published={fmt:Path(filename) for fmt,filename in result["outputs"].items()
+                   if result["stats"][f"{fmt}_displayed_cues"]
+                   or not result["cue_lineage" if fmt=="ass" else "srt_cue_lineage"]}
+        for path in published.values():
+            destination=Path(sidecar_dir)/path.name
+            if destination.exists() and not overwrite_sidecar:
+                raise FileExistsError(f"Refusing to overwrite existing sidecar without overwrite_sidecar=True: {destination}")
+        for fmt,path in published.items():
+            destination=Path(sidecar_dir)/path.name
+            _atomic_write(destination,path.read_text(encoding="utf-8"))
+            result["sidecars"][fmt]=str(destination)
     return result
+
+
+def _add_signs(result, signs, contract, cfg, presentation_observations, formats):
+    from nvidia_transcribe.presentation import adaptive_config
+    from nvidia_transcribe.sign_delivery import add_signs
+    if cfg.ass_layout == "auto":
+        # The configuration the dialogue was actually rendered with.
+        cfg = replace(adaptive_config(cfg, presentation_observations),
+                      ass_layout=result["presentation"].get("effective_layout", "auto"))
+    duration = _finite_nonneg((contract.get("source") or {}).get("duration_s"))
+    files = {fmt: Path(path).read_text(encoding="utf-8") for fmt, path in result["outputs"].items()}
+    texts, report = add_signs(files, signs, config=cfg, observation=presentation_observations,
+                              lineage=result["cue_lineage"], duration_s=duration, formats=formats)
+    if report is not None:
+        result["sign_cues"] = report
+        for fmt, text in texts.items():
+            if text != files[fmt]:
+                _atomic_write(Path(result["outputs"][fmt]), text)
 
 
 def rendered_geometry(contract, *, config=None, formats=("srt", "ass"),
@@ -1187,12 +1216,10 @@ def rendered_geometry(contract, *, config=None, formats=("srt", "ass"),
 
 def _render_subtitles(
     contract, *, output_dir, episode_stem, target_language="en", formats=("srt","ass"),
-    config=None, sidecar_dir=None, overwrite_sidecar=False, presentation_observations=None,
+    config=None, presentation_observations=None,
     hypothetical_members=(), delivery_relief=True,
 ):
     """Shared renderer; hypothetical members are confined to private previews."""
-    if hypothetical_members and sidecar_dir is not None:
-        raise ValueError("Hypothetical preview cannot write sidecars")
     from nvidia_transcribe.source_recovery_runtime import validate_interpretation
     validate_interpretation(contract)
     cfg = config or SubtitleConfig()
@@ -1300,7 +1327,6 @@ def _render_subtitles(
     all_renderable = list(srt_displayed) + list(srt_overflow)
     lang_tag = (target_language or "en").strip().lower()
     outputs: dict[str, str] = {}
-    sidecars: dict[str, str] = {}
     fmts = {f.strip().lower() for f in formats if f.strip()}
     # A hypothetical schedule is not emitted dialogue. Keep per-format
     # lineage, counts and conflicts restricted to requested outputs.
@@ -1331,24 +1357,12 @@ def _render_subtitles(
         srt_out = output_dir / f"{episode_stem}.{lang_tag}.srt"
         _atomic_write(srt_out, srt_text)
         outputs["srt"] = str(srt_out)
-        if sidecar_dir is not None and (all_renderable or not cues):
-            sc_srt = Path(sidecar_dir) / f"{episode_stem}.{lang_tag}.srt"
-            if sc_srt.exists() and not overwrite_sidecar:
-                raise FileExistsError(f"Refusing to overwrite existing sidecar without overwrite_sidecar=True: {sc_srt}")
-            _atomic_write(sc_srt, srt_text)
-            sidecars["srt"] = str(sc_srt)
 
     if "ass" in fmts:
         ass_text = format_ass(displayed, config=cfg, title=f"{episode_stem} ({lang_tag})")
         ass_out = output_dir / f"{episode_stem}.{lang_tag}.ass"
         _atomic_write(ass_out, ass_text)
         outputs["ass"] = str(ass_out)
-        if sidecar_dir is not None and (displayed or not cues):
-            sc_ass = Path(sidecar_dir) / f"{episode_stem}.{lang_tag}.ass"
-            if sc_ass.exists() and not overwrite_sidecar:
-                raise FileExistsError(f"Refusing to overwrite existing sidecar without overwrite_sidecar=True: {sc_ass}")
-            _atomic_write(sc_ass, ass_text)
-            sidecars["ass"] = str(sc_ass)
 
     conflict_cues = (displayed + overflow + unrenderable if "ass" in fmts
                      else srt_displayed + srt_overflow + srt_unrenderable)
@@ -1418,7 +1432,7 @@ def _render_subtitles(
     srt_lineage = lineage_for(srt_displayed, srt_overflow, srt_unrenderable, srt=True)
     return {
         "outputs": outputs,
-        "sidecars": sidecars,
+        "sidecars": {},
         "cue_lineage": lineage,
         "srt_cue_lineage": srt_lineage,
         "presentation": presentation,

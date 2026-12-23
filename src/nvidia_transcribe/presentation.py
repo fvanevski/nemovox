@@ -129,37 +129,15 @@ def _stroke(value, darkest_neighbour, dark_frame):
             or (dark_frame and value >= DIM_STROKE and darkest_neighbour <= NEAR_BLACK))
 
 
-def observe_frame(raw: bytes, width: int, height: int) -> dict:
-    """Near-black border consensus candidate and lower-frame text-like stroke evidence.
-
-    This intentionally does NOT label bright graphics as confirmed subtitles.
-    Black frames are indeterminate. Captions can interrupt the dark border;
-    a narrow centered bright region is retained separately as a candidate.
-    """
-    if len(raw) != width * height or width < 32 or height < 32:
-        raise ValueError("Invalid grayscale frame")
+def frame_text(raw: bytes, width: int, height: int, first_row: int = 1) -> list:
+    """Bands of bright text-like strokes from ``first_row`` down, as frame shares."""
     rows = [raw[y * width:(y + 1) * width] for y in range(height)]
-    # Ignore central glyphs for detecting horizontal bars, but require dark
-    # outer strips on both sides. Full dark frames cannot establish geometry.
-    strip = width // 5
-    def dark(row):
-        edge = row[:strip] + row[-strip:]
-        return sum(v <= 24 for v in edge) >= .98 * len(edge)
-    top = 0
-    while top < height and dark(rows[top]):
-        top += 1
-    bottom = height
-    while bottom > top and dark(rows[bottom-1]):
-        bottom -= 1
-    picture = None
-    if bottom - top >= .45 * height and sum(not dark(row) for row in rows) >= .35 * height:
-        picture = [0., top/height, 1., bottom/height]
     # Bright, high-contrast adjacent horizontal strokes, away from outer
     # edges. Candidate only; false positives reserve space, not change text.
-    lower = sorted(raw[int(height * .68) * width:])
+    lower = sorted(raw[first_row * width:])
     dark_frame = lower[len(lower) // 2] <= NEAR_BLACK
     eligible = []
-    for y in range(int(height * .68), height - 1):
+    for y in range(first_row, height - 1):
         row = rows[y]
         xs = [x for x in range(width//10, width-width//10)
               if _stroke(row[x], min(row[x-1], row[x+1], rows[y-1][x], rows[y+1][x]), dark_frame)]
@@ -190,9 +168,38 @@ def observe_frame(raw: bytes, width: int, height: int) -> dict:
                 long += run if run > long_run else 0
                 run = 0
         return bright > 0 and long <= MAX_LONG_RUN_SHARE * bright
-    candidates = [[max(0,(x0-3)/width), max(0,(y0-3)/height),
-                   min(1,(x1+4)/width), min(1,(y1+4)/height)]
-                  for x0,y0,x1,y1 in bands if 2 <= y1-y0 <= height*.12 and text_like(x0,y0,x1,y1)]
+    pad = max(3, width//160)
+    return [[max(0,(x0-pad)/width), max(0,(y0-pad)/height),
+             min(1,(x1+pad+1)/width), min(1,(y1+pad+1)/height)]
+            for x0,y0,x1,y1 in bands if 2 <= y1-y0 <= height*.12 and text_like(x0,y0,x1,y1)]
+
+
+def observe_frame(raw: bytes, width: int, height: int) -> dict:
+    """Near-black border consensus candidate and lower-frame text-like stroke evidence.
+
+    This intentionally does NOT label bright graphics as confirmed subtitles.
+    Black frames are indeterminate. Captions can interrupt the dark border;
+    a narrow centered bright region is retained separately as a candidate.
+    """
+    if len(raw) != width * height or width < 32 or height < 32:
+        raise ValueError("Invalid grayscale frame")
+    rows = [raw[y * width:(y + 1) * width] for y in range(height)]
+    # Ignore central glyphs for detecting horizontal bars, but require dark
+    # outer strips on both sides. Full dark frames cannot establish geometry.
+    strip = width // 5
+    def dark(row):
+        edge = row[:strip] + row[-strip:]
+        return sum(v <= 24 for v in edge) >= .98 * len(edge)
+    top = 0
+    while top < height and dark(rows[top]):
+        top += 1
+    bottom = height
+    while bottom > top and dark(rows[bottom-1]):
+        bottom -= 1
+    picture = None
+    if bottom - top >= .45 * height and sum(not dark(row) for row in rows) >= .35 * height:
+        picture = [0., top/height, 1., bottom/height]
+    candidates = frame_text(raw, width, height, int(height * .68))
     return {"active_picture": picture, "caption_candidates": candidates}
 
 
@@ -497,6 +504,59 @@ def measure_blocks(cues, cfg):
         finish(context)
 
 
+# Twice the dialogue sampling width: cards carry smaller text than captions.
+CARD_FRAME_WIDTH = 960
+_INVERTED = bytes(range(255, -1, -1))
+
+
+def _card_frame(path, t):
+    """One grayscale frame (raw, width, height), or None when it cannot be read."""
+    try:
+        done = subprocess.run(["ffmpeg","-v","error","-threads","1","-ss",f"{t:.3f}","-i",str(path),
+                               "-map","0:V:0","-an","-sn","-dn","-frames:v","1",
+                               "-vf",f"scale={CARD_FRAME_WIDTH}:trunc({CARD_FRAME_WIDTH}/dar/2)*2,setsar=1,format=gray",
+                               "-f","rawvideo","-pix_fmt","gray","-"], capture_output=True, timeout=30, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    height = len(done.stdout)//CARD_FRAME_WIDTH
+    return (done.stdout[:CARD_FRAME_WIDTH*height],CARD_FRAME_WIDTH,height) if height >= 32 else None
+
+
+# Cards fade in and change while they are up.
+CARD_MOMENTS = (.25, .5, .75)
+
+
+def observe_card_text(path, source, cards):
+    """Text in the picture while each (id, start, end) card is up; unread cards are left out.
+
+    Separate from the dialogue observations, so dialogue placement and the
+    review's physical previews do not change with it.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    if not source.get("fingerprint_sha256"):
+        return {}
+    verify_media_source(path, source)
+    moments = [(uid, round(a+(b-a)*share,3)) for uid,a,b in cards for share in CARD_MOMENTS]
+    with ThreadPoolExecutor(_SAMPLE_WORKERS) as pool:
+        frames = list(pool.map(lambda m: _card_frame(path, m[1]), moments))
+    found = {}
+    seen = {}  # a still card gives the same frame at every moment
+    for (uid,t),frame in zip(moments,frames):
+        if frame is None:
+            continue
+        entry = found.setdefault(uid,{"times_s":[],"regions":[]})
+        entry["times_s"].append(t)
+        if frame not in seen:
+            raw,width,height = frame
+            # Bright text, then dark writing on a light ground.
+            seen[frame] = [*frame_text(raw,width,height), *frame_text(raw.translate(_INVERTED),width,height)]
+        for band in seen[frame]:
+            band = [round(v,4) for v in band]
+            if band not in entry["regions"]:
+                entry["regions"].append(band)
+    return found
+
+
 def _components(cues):
     group = []
     end = -1.
@@ -562,13 +622,15 @@ def _sampled_reservations(doc, start, end):
     return kept
 
 
-def _regions(cfg, doc, start, end):
+def _regions(cfg, doc, start, end, *, floor=None):
     """Return vertical regions, preferring bottom and top letterbox space.
 
     Sampled bright-stroke candidates near the interval, and persistent ones,
     are reserved conservatively. Unobserved source captions are not asserted
     absent. Stable letterbox bars
-    permit a distinct policy from full-frame or unknown geometry.
+    permit a distinct policy from full-frame or unknown geometry. ``floor``
+    replaces the reserve for unobserved captions where the caller sampled the
+    picture itself.
     """
     _,h = cfg.play_res
     gap = max(8,round(h*.012))
@@ -586,7 +648,8 @@ def _regions(cfg, doc, start, end):
               and not any(start<=f["time_s"]<=end and
                           (f["status"]=="present" or f["contradictory"])
                           for f in (doc or {}).get("caption_frame_observations",[])))
-    floor = h-gap if bottom_bar or absent else int(h*.84)
+    if floor is None:
+        floor = h-gap if bottom_bar or absent else int(h*.84)
     candidates = [] if absent else _sampled_reservations(doc, start, end)
     candidates.extend(b for o in applicable for b in o["regions"])
     bands = [(max(gap,math.floor(b[1]*h)-gap),

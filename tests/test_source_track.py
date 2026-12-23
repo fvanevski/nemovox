@@ -226,7 +226,9 @@ def test_pipeline_records_nominations_in_source_quality(tmp_path, monkeypatch):
     track = list(TRACK)
     track[4] = "今天下雨了"  # a material lexical difference
     monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [{"stream_index": 3, "title": "s"}])
-    monkeypatch.setattr(rh, "read_track", lambda media, t: [cue(x, i*2+1, i*2+2) for i, x in enumerate(track)])
+    monkeypatch.setattr(rh, "read_track", lambda media, t: [
+        *(cue(x, i*2+1, i*2+2) for i, x in enumerate(track)),
+        cue("(张三)", 100, 102, card=True, card_lines=["张三"])])
     monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
     monkeypatch.setattr(pipeline, "process_moss_media",
                         lambda path, **kw: {"contract": hinted if kw.get("hotwords") else first, "resume": "reused"})
@@ -238,6 +240,11 @@ def test_pipeline_records_nominations_in_source_quality(tmp_path, monkeypatch):
     nominated = {n["event_id"]: n for n in block["nominations"]}
     assert "event-00004" in nominated and nominated["event-00004"]["class"] == "lexical_difference"
     assert meta["source_quality"]["source_track"]["alignment_sha256"] == block["alignment_sha256"]
+    # The card is recorded as a sign, reported in metadata, and is not a dialogue event.
+    signs = json.loads((tmp_path / "out" / st.SIGNS_NAME).read_text())
+    assert [x["text"] for x in signs["signs"]] == ["张三"]
+    assert meta["recognition_hints"]["source_track_signs"]["sha256"] == st.digest(signs)
+    assert "张三" not in Path(meta["files"]["translated_contract"]).read_text()
     # The canonical source is unchanged: nominations are evidence only.
     rows = json.loads(Path(meta["files"]["translated_contract"]).read_text())["utterances"]
     assert rows[4]["source_text"] == ASR[4]
@@ -245,6 +252,7 @@ def test_pipeline_records_nominations_in_source_quality(tmp_path, monkeypatch):
         config=replace(cfg, recognition_hints="off"),
         lifecycle=object(), lifecycle_resources={"asr": SimpleNamespace(adapter="moss_events")})
     assert "source_track" not in json.loads((tmp_path / "off" / "source-quality.json").read_text())
+    assert not (tmp_path / "off" / st.SIGNS_NAME).exists()
 
 
 # --- F3: admission ------------------------------------------------------------------

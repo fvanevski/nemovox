@@ -14,8 +14,10 @@ events character by character. Track text that no event transcribes (merged or
 dropped clauses) is attached to the adjacent event it overlaps in time.
 
 Cue classes excluded from alignment: bracketed cards (on-screen notices,
-credits and quotations carried as a whole parenthesised cue). Lyrics are
-excluded by the caller once speech/singing activity is known.
+credits and quotations carried as a whole parenthesised cue, or as whole
+parenthesised lines beside a spoken one). ``signs`` records them separately,
+bound to the alignment. Lyrics are excluded by the caller once speech/singing
+activity is known.
 """
 
 from __future__ import annotations
@@ -51,12 +53,54 @@ _VARIANT = {"著": "着"}
 _REPEAT = re.compile(r"(.{1,4}?)\1+")
 _DIGITS = dict(zip("0123456789", "零一二三四五六七八九"))
 _FRACTION = re.compile(r"(\d+)\s*/\s*(\d+)")
-_CARD = re.compile(r"\s*[（(【\[〔].*[）)】\]〕]\s*", re.S)
+_OPEN, _CLOSE = "（(【[〔", "）)】]〕"
+# A bracketed line up to this length may be an annotation (speaker label, sound);
+# whether it is one depends on how the track uses them (see signs()).
+ANNOTATION_CHARS = 16
+
+
+def _bracketed(text: str) -> list[tuple[int, int]]:
+    """Spans of the outermost bracketed blocks, brackets included."""
+    spans, depth, start = [], 0, 0
+    for i, ch in enumerate(text):
+        if ch in _OPEN:
+            start = i if depth == 0 else start
+            depth += 1
+        elif ch in _CLOSE and depth:
+            depth -= 1
+            if depth == 0:
+                spans.append((start, i + 1))
+    if depth:  # an unclosed inner bracket: the block runs to the last closing one
+        end = max((i + 1 for i, ch in enumerate(text) if ch in _CLOSE and i > start), default=None)
+        if end is not None:
+            spans.append((start, end))
+    return spans
 
 
 def is_card(text: str) -> bool:
-    """A cue whose whole text is one bracketed block: a card, not dialogue."""
-    return bool(_CARD.fullmatch(text or ""))
+    """A cue made only of bracketed blocks: a card, not dialogue."""
+    spans = _bracketed(text or "")
+    outside = "".join((text or "")[a:b] for a, b in zip([0, *(e for _, e in spans)],
+                                                       [*(s for s, _ in spans), len(text or "")]))
+    return bool(spans) and not outside.strip()
+
+
+def split_card(text: str) -> tuple[list[str], str]:
+    """Card lines (outer brackets removed) and the remaining text of one cue.
+
+    A whole-card cue has no remaining text. Beside dialogue, only a block that
+    fills its own lines is separated.
+    """
+    whole = is_card(text)
+    lines, rest, pos = [], [], 0
+    for start, end in _bracketed(text):
+        own_lines = not text[:start].rpartition("\n")[2].strip() and not text[end:].partition("\n")[0].strip()
+        if whole or own_lines:
+            lines.extend(x.strip() for x in text[start + 1:end - 1].split("\n") if x.strip())
+            rest.append(text[pos:start])
+            pos = end
+    rest.append(text[pos:])
+    return lines, "".join(rest).strip()
 
 
 def _comparable(text: str, language: str) -> str:
@@ -207,6 +251,105 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
             "excluded_cues": excluded, "unmatched_cue_ids": unmatched,
             "track_marks_lyrics": bool(lyric),
             "cues_sha256": digest([{k: c[k] for k in ("id", "start", "end", "text")} for c in cue_list])}
+
+
+# --- on-screen cards ------------------------------------------------------------------
+#
+# Declared prospectively (issue #144 J1). Classes come only from structure: where
+# in the episode a card stands, its length, its recurrence and the dialogue
+# around it. They choose handling and never discard a card.
+
+SIGNS_SCHEMA = "nemovox-source-track-signs/v1"
+SIGNS_NAME = "source-track.signs.json"
+SIGN_CLASSES = ("title", "credit_disclaimer", "name_caption", "profile")
+OPENING_SHARE = 0.2
+CLOSING_SHARE = 0.8
+TITLE_CHARS = 12
+LONG_CHARS = 24
+# A track that annotates sounds and speakers beside its dialogue brackets sounds
+# on their own cues too; its short bracketed cues are not on-screen text.
+MIN_ANNOTATED_CUES = 3
+ANNOTATED_SHARE = .05
+# Share of a bracketed cue's reading that unaligned speech in its span covers.
+SPOKEN_SHARE = 0.6
+
+
+def _sign_class(sign) -> str:
+    signals = sign["signals"]
+    long = signals["characters"] > LONG_CHARS
+    if signals["occurrences"] > 1 and not long:
+        return "title"
+    if signals["position"] < OPENING_SHARE:
+        if long:
+            return "credit_disclaimer"
+        if signals["dialogue_gap_s"] != 0.0:  # speech under a card marks a caption
+            return "title" if signals["characters"] <= TITLE_CHARS else "credit_disclaimer"
+    elif signals["position"] >= CLOSING_SHARE and long:
+        return "profile"
+    return "name_caption"
+
+
+def _spoken(cue, lines, speech, language: str) -> bool:
+    """Whether the recording speaks the card and no dialogue cue carries that speech."""
+    card = _tokens(_comparable("".join(lines), language), language)
+    heard = [t for s in speech if _overlap(cue, s) > 0
+             for t in _tokens(_comparable(s["text"], language), language)]
+    return bool(heard) and _lcs(card, heard) >= SPOKEN_SHARE * len(card)
+
+
+def _short(lines: list[str]) -> bool:
+    return len(lines) == 1 and len(lines[0]) <= ANNOTATION_CHARS
+
+
+def signs(cues: Iterable[dict[str, Any]], language: str, *, duration_s: float,
+          alignment_sha256: str, unaligned_speech: Iterable[dict[str, Any]] = ()) -> dict[str, Any]:
+    """Record of the track's card cues, bound to the alignment of the same cues.
+
+    Signs are editorial on-screen text, not native speech events.
+    ``unaligned_speech`` is the timed text of events without any track text: a
+    bracketed cue that matches it is the track's cue for that speech (an inner
+    voice or narration), already delivered as dialogue. A card that a character
+    reads aloud has its own dialogue cue and stays a sign.
+    """
+    speech = list(unaligned_speech)
+    cue_list = [{**c, "id": c.get("id", f"cue-{n:05d}")} for n, c in enumerate(cues)]
+    dialogue = [c for c in cue_list if not (c.get("card") or is_card(c["text"]))]
+    # Notes within a spoken line mark a track that annotates sounds and speakers.
+    # Short notes on their own line do so only when they run through the track: a
+    # few of them are cards shown while someone speaks.
+    own_line = sum(_short(c.get("card_lines") or []) for c in dialogue)
+    annotated = (sum(bool(c.get("annotated")) for c in dialogue) >= MIN_ANNOTATED_CUES
+                 or own_line >= max(MIN_ANNOTATED_CUES, ANNOTATED_SHARE * len(dialogue)))
+    found, excluded = [], []
+    for c in sorted(cue_list, key=lambda c: (c["start"], c["end"])):
+        lines = c.get("card_lines") or []
+        size = len(_comparable("".join(lines), language))
+        if not size:
+            continue
+        if any(_LYRIC_MARK.search(x) for x in lines):
+            excluded.append({"cue_id": c["id"], "reason": "lyric"})
+            continue
+        if annotated and _short(lines):
+            excluded.append({"cue_id": c["id"], "reason": "sound_or_speaker_annotation"})
+            continue
+        if speech and _spoken(c, lines, speech, language):
+            excluded.append({"cue_id": c["id"], "reason": "spoken_text"})
+            continue
+        gap = min((max(0.0, d["start"] - c["end"], c["start"] - d["end"]) for d in dialogue), default=None)
+        found.append({"cue_id": c["id"], "start": float(c["start"]), "end": float(c["end"]),
+                      "text": " ".join(lines), "lines": list(lines),
+                      **({"position": c["position"]} if "position" in c else {}),
+                      "shares_cue_with_dialogue": not (c.get("card") or is_card(c["text"])),
+                      "signals": {"position": round(c["start"] / duration_s, 4), "characters": size,
+                                  "line_count": len(lines),
+                                  "dialogue_gap_s": None if gap is None else round(gap, 3)}})
+    keys = [_comparable(s["text"], language) for s in found]
+    for sign, key in zip(found, keys):
+        sign["signals"]["occurrences"] = keys.count(key)
+        sign["class"] = _sign_class(sign)
+    return {"schema": SIGNS_SCHEMA, "language": language, "alignment_sha256": alignment_sha256,
+            "authority": "editorial_source_track_not_speech", "signs": found, "excluded_cues": excluded,
+            "counts": {c: sum(s["class"] == c for s in found) for c in SIGN_CLASSES}}
 
 
 def digest(value: Any) -> str:

@@ -69,6 +69,10 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Automatically re-run recognition with hotwords when a source-language subtitle track "
                          "or the series' adopted names show recurring same-sound substitutions (Mandarin, "
                          "Japanese; default auto); off is a diagnostic override.")
+    gs.add_argument("--signs", choices=["auto","ass","off"], default="auto",
+                    help="On-screen text of an admitted source-language subtitle track: auto delivers it "
+                         "translated in ASS and, in square brackets, in SRT; ass leaves it out of the SRT; "
+                         "off neither translates nor renders it.")
     gs.add_argument("--adaptive-semantics", choices=["auto","off"], default="auto",
                     help="Application-managed semantic opportunities or ordinary baseline; explicit advanced policies take precedence.")
     gs.add_argument("--review-evidence", choices=["auto", "off"], default="auto",
@@ -186,7 +190,8 @@ def _run(args) -> int:
                 subtitles=render_config, re_render_only=True,
                 formats=tuple(x.strip().lower() for x in args.formats.split(",") if x.strip()),
                 episode_stem=args.episode_stem, sidecar_dir=args.sidecar_dir,
-                overwrite_sidecar=args.overwrite_sidecar, validation_overlay_path=args.validation_overlay)
+                overwrite_sidecar=args.overwrite_sidecar, validation_overlay_path=args.validation_overlay,
+                signs=args.signs)
             result = generate_subtitles(args.media, recording_contract_path=args.recording_contract,
                 output_dir=args.output_dir, config=config,
                 progress_callback=lambda msg: print(msg, file=sys.stderr, flush=True))
@@ -293,7 +298,7 @@ def _run(args) -> int:
             source_quality=args.source_quality, review_evidence=args.review_evidence,
             adaptive_semantics=args.adaptive_semantics,
             series_glossary=args.series_glossary,
-            recognition_hints=args.recognition_hints,
+            recognition_hints=args.recognition_hints, signs=args.signs,
             visual_max_frames=args.visual_max_frames, visual_thinking_budget=args.visual_thinking_budget,
         )
         try:

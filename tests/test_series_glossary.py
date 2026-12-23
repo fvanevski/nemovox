@@ -272,3 +272,12 @@ def test_an_uncapitalized_entity_rendering_takes_the_term_rule(tmp_path):
     assert [t["english"] for t in sg.select(ID, "b", tmp_path)] == ["this hero"]
     for name in ("al-Rashid", "Sa-hyō-sama", "Lanling Jin sect"):
         assert sg._CAPITALIZED.search(name)
+
+
+@pytest.mark.parametrize("english, expected", [
+    ("A Lai", "A Lai"), ("An Ran!", "An Ran"),  # names, not articles
+    ("a spirit weapon", "spirit weapon"), ("A spirit weapon", "spirit weapon"), ("an Elder", "Elder"),
+    ("the Divine Ship", "Divine Ship"), ("The Divine Ship", "Divine Ship")])
+def test_only_an_article_is_dropped_from_a_term(english, expected):
+    from nvidia_transcribe.series_glossary import surface
+    assert surface(english) == expected

@@ -11,6 +11,7 @@ from nvidia_transcribe import connected_units
 from nvidia_transcribe.review_execution import SCHEMA
 from nvidia_transcribe.review_projection import replay_comparisons
 from nvidia_transcribe.semantic_processing import unique_object
+from nvidia_transcribe.sign_translation import NAME as SIGNS_NAME
 
 MAX_CONTRACT = 32 * 1024 ** 2
 MAX_CHECKPOINT = 128 * 1024 ** 2
@@ -193,6 +194,14 @@ def validate_physical_delivery(root, raw, contract):
     return result
 
 
+def signs_digest(root):
+    """Digest of the job's translated on-screen signs, or None without any."""
+    try:
+        return sha(read_owned(root, "output/" + SIGNS_NAME))
+    except FileNotFoundError:
+        return None
+
+
 def verify_offline_delivery(root, binding, formats):
     """Authenticate the actual emitted receipt before the queue marks complete."""
     raw, contract = selected_snapshot(root)
@@ -220,6 +229,7 @@ def verify_offline_delivery(root, binding, formats):
             or receipt["input_contract_sha256"] != contract_sha
             or receipt["output_contract_sha256"] != contract_sha
             or receipt["observations_sha256"] != binding["observations_sha256"]
+            or not signs_digest(root) == receipt.get("signs_sha256") == binding.get("signs_sha256")
             or set(outputs) != set(formats)):
         raise ValueError("Offline render receipt identity mismatch")
     for fmt, entry in outputs.items():
