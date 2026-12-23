@@ -340,3 +340,159 @@ def test_replay_accepts_a_later_physical_withdrawal_of_a_row_the_pass_could_not_
     rows[6]["translated_text"] = "Changed later."
     with pytest.raises(ValueError, match="Term consistency report mismatch"):
         tc.peel(checkpoint, rows, report)
+
+
+# --- related terms sharing a proper name (#145 K4) ---------------------------------
+
+FAMILY = [("你来自无忧乡？", "Do you come from Wuyou Village?", {}),
+          ("无忧乡在哪", "Where is Wuyou Village?", {}),
+          ("无忧剑受到召唤", "The Worry-Free Sword answers a call.", {}),
+          ("我是镇星君一脉", "I'm of the Zhenxing Jun lineage.", {}),
+          ("星君，父子连心", "Star Lord—father and son, hearts as one.", {}),
+          ("无忧无虑的日子", "Those carefree days.", {})]
+
+
+def family_window(extra=FAMILY):
+    rows = track(extra)
+    return tc.plan(rows, {r["id"] for r in rows})["windows"][-1]
+
+
+def family(revisions, name="无忧", members=("无忧乡", "无忧剑"), preferred="Wuyou"):
+    return {**group(revisions, term=name, preferred=preferred), "members": list(members)}
+
+
+def test_a_name_spelled_in_one_line_and_translated_in_another_is_put_to_the_model():
+    w = family_window()
+    assert w["name_families"] == [
+        {"name": "无忧", "spelled": ["u100", "u101"], "translated": ["u102", "u105"]},
+        {"name": "星君", "spelled": ["u103"], "translated": ["u104"]}]
+    assert [line["id"] for line in w["lines"]] == ["u100", "u101", "u102", "u103", "u104", "u105"]
+
+
+def test_a_track_without_such_names_keeps_its_single_ordinary_request():
+    rows = track(TERMS)
+    [w] = tc.plan(rows, {r["id"] for r in rows})["windows"]
+    assert "name_families" not in w and tc.request(w)["messages"][0]["content"] == tc.PROMPT
+
+
+def test_a_string_straddling_two_names_is_not_a_shared_name():
+    rows = [("天魔众来了", "The Tianmo are here.", {}), ("都天魔王来了", "Demon King Dutian is here.", {})]
+    ids = track(rows)
+    assert len(tc.plan(ids, {r["id"] for r in ids})["windows"]) == 1
+
+
+def test_ordinary_words_that_only_look_spelled_are_not_names():
+    # "bu" + "shi" across word boundaries is not a spelling of 不是.
+    rows = [("不是很好", "A tabu shield is good.", {}), ("不是吗", "Isn't it?", {})]
+    ids = track(rows)
+    assert len(tc.plan(ids, {r["id"] for r in ids})["windows"]) == 1
+
+
+def test_a_spelling_breaks_into_words_only_between_syllables():
+    # 是 has a rare reading "ti": "But I" is not 不是, "Lao Mo" is 老莫.
+    assert tc._spells({"source": "我却从来都不是", "english": "But I've never been one."}, "不是") is False
+    assert tc._spells({"source": "老莫是别人吗", "english": "Is Lao Mo's friend an outsider?"}, "老莫") is True
+    assert tc._spells({"source": "老莫是别人吗", "english": "Is Laomo an outsider?"}, "老莫") is True
+
+
+def test_a_family_converges_on_the_spelled_name():
+    edits, records = tc.admit(family_window(), [
+        family([("u102", "The Wuyou Sword answers a call.")]),
+        family([("u104", "Zhenxing Jun—father and son, hearts as one.")], name="星君",
+               members=("镇星君", "星君"), preferred="Zhenxing Jun")])
+    assert {e["id"]: (e["rule"], e["to"]) for e in edits} == {
+        "u102": ("family", "The Wuyou Sword answers a call."),
+        "u104": ("family", "Zhenxing Jun—father and son, hearts as one.")}
+    assert records[0]["members"] == ["无忧乡", "无忧剑"] and records[0]["anchors"] == ["u100", "u101"]
+
+
+@pytest.mark.parametrize("change,status", [
+    ({"members": ["无忧剑"]}, "not_a_shared_name"),                   # one term, not a family
+    ({"members": ["无忧剑", "无忧剑"]}, "not_a_shared_name"),
+    ({"members": ["无忧乡", "来自"]}, "not_a_shared_name"),           # does not hold the name
+    ({"members": ["无忧乡", "无忧刀"]}, "not_a_shared_name"),         # not in the episode
+    ({"source_term": "来自", "members": ["来自", "你来自"]}, "not_a_shared_name"),  # shared common words
+])
+def test_only_related_terms_holding_a_found_name_form_a_family(change, status):
+    edits, [record] = tc.admit(family_window(), [{**family([("u102", "The Wuyou Sword answers a call.")]), **change}])
+    assert edits == [] and record["status"] == status
+
+
+@pytest.mark.parametrize("uid,text,preferred,reason", [
+    ("u105", "Those Wuyou days.", "Wuyou", "no_family_member"),                     # an ordinary word
+    ("u100", "Do you come from Worry-Free Village?", "Worry-Free", "not_a_translated_line"),
+    ("u102", "The Carefree Sword answers a call.", "Carefree", "name_not_spelled"),  # a new rendering
+    ("u102", "The Wuyou Sword is calling.", "Wuyou", "span_is_not_the_preferred_rendering"),
+])
+def test_a_family_edit_is_local_and_uses_the_spelled_name(uid, text, preferred, reason):
+    edits, [record] = tc.admit(family_window(), [family([(uid, text)], preferred=preferred)])
+    assert edits == [] and record["rejected"] == [{"id": uid, "reason": reason}]
+
+
+class TwoReplies(Client):
+    def __init__(self, *responses):
+        self.responses, self.calls, self.sent = responses, 0, []
+
+    def complete(self, **kwargs):
+        self.sent.append(kwargs)
+        self.calls += 1
+        return self.responses[self.calls - 1]
+
+
+def test_families_are_a_second_request_reported_apart_and_peeled():
+    rows = track(FAMILY)
+    original = json.loads(json.dumps(rows))
+    progress = Progress()
+    client = TwoReplies(reply([]), reply([family([("u102", "The Wuyou Sword answers a call.")])]))
+    report, changed, _, physical = tc.acquire(client, progress, rows, {r["id"] for r in rows}, {})
+    assert changed == 1 and physical == client.calls == 2
+    # The ordinary request is what it would be without families.
+    assert client.sent[0]["messages"][0]["content"] == tc.PROMPT and "name_families" not in client.sent[0]["messages"][1]["content"]
+    assert report["families"] == [{"name": "无忧", "members": ["无忧乡", "无忧剑"], "preferred": "Wuyou", "sense": "title",
+                                   "admitted": 1, "rejected": 0, "status": "admitted"}]
+    # A family rendering belongs to this episode's lines, not to the series glossary.
+    assert report["harmonized"] == [] and report["family_edits"] == 1 and report["term_edits"] == 0
+    checkpoint = {"term_consistency": {"record": progress.term_consistency, "sha256": digest(progress.term_consistency)}}
+    assert tc.peel(checkpoint, rows, report) == original
+
+
+def test_a_line_the_ordinary_pass_edited_is_left_to_it():
+    rows = track(FAMILY)
+    first = reply([group([("u102", "The Wuyou Sword answers a call.")], term="无忧", preferred="Wuyou")])
+    second = reply([family([("u102", "The Wuyou Sword answers a call.")])])
+    report, changed, _, _ = tc.acquire(TwoReplies(first, second), Progress(), rows, {r["id"] for r in rows}, {})
+    assert changed == 1 and report["term_edits"] == 1 and report["family_edits"] == 0
+
+
+def test_the_shared_rendering_is_the_part_that_spells_the_name():
+    # The model may give one member's whole rendering as the preferred one.
+    edits, [record] = tc.admit(family_window(), [family([("u102", "The Wuyou Sword answers a call.")], preferred="Wuyou Village")])
+    assert [e["to"] for e in edits] == ["The Wuyou Sword answers a call."]
+    assert record["preferred"] == edits[0]["preferred"] == "Wuyou"
+    # The other member's own word does not come along.
+    edits, _ = tc.admit(family_window(), [family([("u102", "The Wuyou Village answers a call.")], preferred="Wuyou Village")])
+    assert edits == []
+
+
+def test_a_finished_pass_is_checked_against_the_track_and_requests_it_recorded(monkeypatch):
+    # A pass that asked no family question stays valid: its receipts bind what it asked.
+    rows = track(FAMILY)
+    original, progress = json.loads(json.dumps(rows)), Progress()
+    with monkeypatch.context() as m:
+        m.setattr(tc, "name_families", lambda lines: [])
+        report, _, _, _ = tc.acquire(Client(reply([])), progress, rows, {r["id"] for r in rows}, {})
+    def checkpoint(record):
+        return {"term_consistency": {"record": record, "sha256": digest(record)}}
+    assert tc.peel(checkpoint(progress.term_consistency), rows, report) == original
+    # Another track, or a family question about lines the track does not have, is not.
+    with pytest.raises(ValueError):
+        tc.peel(checkpoint(progress.term_consistency), track(FAMILY[:-1]), report)
+    client = TwoReplies(reply([]), reply([]))
+    progress = Progress()
+    report, _, _, _ = tc.acquire(client, progress, rows, {r["id"] for r in rows}, {})
+    record = json.loads(json.dumps(progress.term_consistency))
+    record["plan"]["windows"][-1]["lines"][0]["english"] = "Another line."
+    record["stages"][-1]["request"] = tc.request(record["plan"]["windows"][-1])
+    report = {**tc.summary(record, record["edits"], record["dispositions"]), "status": "completed"}
+    with pytest.raises(ValueError):
+        tc.peel(checkpoint(record), rows, report)
