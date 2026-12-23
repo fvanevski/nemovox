@@ -69,6 +69,11 @@ def windows(recording, report, overlaps, speech):
     """Rank separately by cause, share budget across causes, retain deferred work.
 
     Source-track lexical nominations are placed first from their own budget.
+    An admitted track also says where the other causes are worth a window: a
+    gap or overlap where the track has a line the recording lacks, and an event
+    that lasts well outside its own cues. Without that support a nomination
+    only joins a window acquired anyway; otherwise it is recorded as skipped,
+    which says nothing about whether anything was spoken there.
 
     Window coordinates are quantized to the parent PCM clock. Overlap can be
     nominated inside a fully covered native event; activity never implies overlap.
@@ -89,7 +94,16 @@ def windows(recording, report, overlaps, speech):
         if observed >= .25:
             proposals.append(("overlap", s, e, [], observed))
     by_id = {r["id"]: r for r in rows}
-    for n in (report.get("source_track") or {}).get("nominations", []):
+    track = report.get("source_track")
+    missed = [m["interval"] for m in (track or {}).get("missed_lines", [])]
+    mistimed = set((track or {}).get("timing_differences", []))
+
+    def supported(kind, s, e, ids):
+        if track is None:
+            return True
+        return bool(mistimed & set(ids)) if kind == "timing" else any(overlap([s, e], m) > 0 for m in missed)
+
+    for n in (track or {}).get("nominations", []):
         # A lexical source-track difference needs an independent acoustic
         # observation of that event; same-reading ones are decided without one.
         row = by_id.get(n["event_id"])
@@ -141,7 +155,8 @@ def windows(recording, report, overlaps, speech):
         items.sort(key=lambda x: (-x[4], x[1], x[2], x[3]))
     selected = []
     budgets = {"track": [0, 0, math.ceil(duration / 60 * TRACK_WINDOWS_PER_MINUTE), math.inf],
-               "shared": [0, 0, MAX_WINDOWS, MAX_SECONDS*RATE]}
+               "shared": [0, 0, MAX_WINDOWS, MAX_SECONDS*RATE],
+               "unsupported": [0, 0, 0, 0]}
 
     def place(kind, s, e, ids, budget):
         lo = max(0, round((s-1)*RATE))
@@ -159,15 +174,21 @@ def windows(recording, report, overlaps, speech):
             budgets[budget][0] += 1
             budgets[budget][1] += hi-lo
         else:
-            deferred.append(reason)
+            deferred.append({**reason, "skipped": "no_source_track_support"} if budget == "unsupported" else reason)
 
     for kind, s, e, ids, _ in buckets.pop("track", []):
         place(kind, s, e, ids, "track")
+    unsupported = []
     while any(buckets.values()):
         for bucket in ("overlap", "timing", "short_gap", "gap"):
             if buckets[bucket]:
                 kind, s, e, ids, _ = buckets[bucket].pop(0)
-                place(kind, s, e, ids, "shared")
+                if supported(kind, s, e, ids):
+                    place(kind, s, e, ids, "shared")
+                else:
+                    unsupported.append((kind, s, e, ids))
+    for nomination in unsupported:
+        place(*nomination, "unsupported")
     for w in selected:
         w["id"] = "crop-"+digest([w["start_sample"],w["end_sample"]])[:16]
     return selected, deferred

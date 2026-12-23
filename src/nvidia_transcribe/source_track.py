@@ -120,6 +120,11 @@ def _formatless(text: str, language: str) -> str:
     return _REPEAT.sub(r"\1", text)
 
 
+def worded(text: str, language: str) -> bool:
+    """Whether comparable text holds more than interjections."""
+    return bool(set(text) - set(_INTERJECTIONS.get(language, set())))
+
+
 def _same_reading(a: str, b: str, language: str) -> bool:
     from nvidia_transcribe.recognition_hints import same_sound
     return same_sound(a, b, language)
@@ -209,6 +214,15 @@ def _project(events, cues, ev_ids, cue_ids):
 _LYRIC_MARK = re.compile(r"[♪♫♬🎵🎶〽]")
 
 
+def _outside(event, cues) -> float:
+    """Seconds of the event that none of the cues covers."""
+    outside, at = 0.0, event["start"]
+    for c in sorted(cues, key=lambda c: c["start"]):
+        outside += max(0.0, min(c["start"], event["end"]) - at)
+        at = max(at, min(c["end"], event["end"]))
+    return outside + event["end"] - at
+
+
 def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
           language: str) -> dict[str, Any]:
     """Per-event alignment record of native events against admitted track cues."""
@@ -232,15 +246,17 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
     records, unmatched = {}, []
     for ev_ids, cue_ids in _clusters(events, dialogue):
         if not ev_ids:
-            unmatched.extend(dialogue[k]["id"] for k in cue_ids)
+            unmatched.extend({**dialogue[k], "lyric_marked": dialogue[k]["id"] in lyric} for k in cue_ids)
             continue
         for i, chars in _project(events, dialogue, ev_ids, cue_ids).items():
             ev = events[i]
             track = "".join(ch for ch, _ in chars)
             ids = list(dict.fromkeys(dialogue[k]["id"] for _, k in chars))
+            own = [dialogue[k] for k in dict.fromkeys(k for _, k in chars)]
             cls, diffs = classify(ev["text"], track, language)
             records[ev["id"]] = {"event_id": ev["id"], "class": cls, "native_text": ev["text"],
                                  "track_text": track, "cue_ids": ids, "differences": diffs,
+                                 "outside_cues_s": round(_outside(ev, own), 3) if own else None,
                                  "lyric_marked": bool(lyric & set(ids)),
                                  "overlap_s": round(sum(_overlap(ev, dialogue[k]) for k in
                                                         dict.fromkeys(k for _, k in chars)), 3)}
@@ -248,7 +264,7 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
                if e["id"] in records]
     counts = {c: sum(r["class"] == c for r in ordered) for c in CLASSES}
     return {"schema": SCHEMA, "language": language, "events": ordered, "counts": counts,
-            "excluded_cues": excluded, "unmatched_cue_ids": unmatched,
+            "excluded_cues": excluded, "unmatched_cues": unmatched,
             "track_marks_lyrics": bool(lyric),
             "cues_sha256": digest([{k: c[k] for k in ("id", "start", "end", "text")} for c in cue_list])}
 

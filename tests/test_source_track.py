@@ -83,7 +83,7 @@ def test_missing_cue_and_unmatched_cue():
     cues = [cue("我先走了", 0, 2), cue("快走", 20, 21)]
     record = st.align(events, cues, "zh")
     assert by_id(record)["event-00001"]["class"] == "no_track_text"
-    assert record["unmatched_cue_ids"] == ["cue-00001"]
+    assert [c["id"] for c in record["unmatched_cues"]] == ["cue-00001"]
     assert record["counts"]["no_track_text"] == 1 and record["counts"]["identical"] == 1
 
 
@@ -577,21 +577,93 @@ def test_pipeline_lists_only_unresolved_nominations():
     assert _unresolved_track_literals(contract) == {}
 
 
-def test_every_track_nomination_is_windowed_without_reducing_the_shared_budget():
+def gap(s, e):
+    return {"kind": "speech_activity_outside_native_events", "start_s": s, "end_s": e}
+
+
+def windowed(rows, track, *, gaps=(), overlaps=(), duration=600.0):
     from nvidia_transcribe import source_recovery as policy
+    report = {"investigation_nominations": list(gaps), **({"source_track": track} if track is not None else {})}
+    selected, deferred = policy.windows(native(rows, duration), report, list(overlaps), [])
+    return [(r["kind"], r["interval"]) for w in selected for r in w["reasons"]], deferred
+
+
+def test_every_track_nomination_is_windowed():
     rows = [ev(i, f"第{i}句话", i * 10, i * 10 + 3) for i in range(60)]
-    contract = native(rows, duration=600.0)
     block = {"nominations": [{"event_id": r["id"], "class": "lexical_difference", "differing_characters": 2}
                              for r in rows[:50]]}
-    gaps = [{"kind": "speech_activity_outside_native_events", "start_s": i * 10 + 4, "end_s": i * 10 + 8}
-            for i in range(60)]
-    base = {"investigation_nominations": gaps}
-    shared, _ = policy.windows(contract, base, [], [])
-    both, deferred = policy.windows(contract, {**base, "source_track": block}, [], [])
-    track = [w for w in both if any(r["kind"] == "track" for r in w["reasons"])]
-    assert len(track) == 50 and not [r for r in deferred if r["kind"] == "track"]
-    assert [w for w in both if w not in track] == shared            # shared selection unchanged
-    assert len(shared) == policy.MAX_WINDOWS
+    kinds, deferred = windowed(rows, block, gaps=[gap(i * 10 + 4, i * 10 + 8) for i in range(60)])
+    assert [k for k, _ in kinds] == ["track"] * 50 and not [r for r in deferred if r["kind"] == "track"]
+
+
+GAPS = [gap(10, 12), gap(20, 22), gap(30, 32)]
+
+
+def test_without_a_track_other_windows_are_unchanged():
+    kinds, deferred = windowed([], None, gaps=GAPS, overlaps=[[40, 41]])
+    assert sorted(kinds) == [("gap", [10, 12]), ("gap", [20, 22]), ("gap", [30, 32]), ("overlap", [40, 41])]
+    assert deferred == []
+
+
+def test_a_track_directs_gap_and_overlap_windows_to_the_lines_it_has():
+    track = {"nominations": [], "missed_lines": [{"cue_id": "a", "interval": [20.5, 21.5], "text": "快逃"},
+                                                 {"cue_id": "b", "interval": [40.2, 40.8], "text": "刀马"}]}
+    kinds, deferred = windowed([], track, gaps=GAPS, overlaps=[[40, 41], [50, 51]])
+    assert sorted(kinds) == [("gap", [20, 22]), ("overlap", [40, 41])]
+    # What is not acquired says why; it is not evidence that nothing was said.
+    assert sorted((r["interval"], r["skipped"]) for r in deferred) == [
+        ([x, y], "no_source_track_support") for x, y in ((10, 12), (30, 32), (50, 51))]
+
+
+def test_an_unsupported_nomination_shares_a_window_that_exists_anyway():
+    rows = [ev(0, "怎么回家", 10, 13)]
+    track = {"nominations": [{"event_id": "event-00000", "class": "lexical_difference", "differing_characters": 2}]}
+    kinds, deferred = windowed(rows, track, gaps=[gap(13.1, 13.8)])
+    assert kinds == [("track", [10, 13]), ("gap", [13.1, 13.8])] and deferred == []
+
+
+def test_timing_windows_need_cues_that_disagree_with_the_event():
+    sparse = [ev(0, "大侠", 10, 14), ev(1, "老大", 20, 24)]
+    kinds, deferred = windowed(sparse, {"nominations": [], "timing_differences": ["event-00000"]})
+    assert kinds == [("timing", [10, 14])] and [r["native_ids"] for r in deferred] == [["event-00001"]]
+
+
+def track_block(rows, cues, singing=None):
+    contract = native(rows, 200.0)
+    activity = None if singing is None else {"audio_sha256": "a" * 64,
+        "event_intervals": {"speech": [], "music": [], "singing": singing}}
+    return sa.nominate_track_differences(contract, aligned(contract, cues), language="zh", activity=activity)
+
+
+def test_missed_lines_are_worded_dialogue_cues_without_a_native_event():
+    cues = [cue("走吧", 0, 2), cue("快逃", 10, 11), cue("啊", 20, 21), cue("♪长空♪", 30, 34),
+            cue("(张三)", 40, 42, card=True, card_lines=["张三"])]
+    block = track_block([ev(0, "走吧", 0, 2)], cues)
+    assert block["missed_lines"] == [{"cue_id": block["missed_lines"][0]["cue_id"], "interval": [10.0, 11.0], "text": "快逃"}]
+
+
+def test_an_unmarked_lyric_in_a_song_is_not_a_missed_line():
+    cues = [cue("走吧", 0, 2), cue("快逃", 10, 11), cue("长空图远", 100, 104)]
+    block = track_block([ev(0, "走吧", 0, 2)], cues, singing=[[90, 130]])
+    assert [m["text"] for m in block["missed_lines"]] == ["快逃"]
+
+
+@pytest.mark.parametrize("spans, listed", [
+    ([(11.0, 14)], ["event-00000"]), ([(10.9, 14)], []),         # starts late
+    ([(10, 10.5), (12.4, 14)], ["event-00000"]),                 # a pause between two cues of one event
+    ([(9, 16)], []),                                             # a cue that stays up longer than the speech
+])
+def test_timing_differences_name_events_partly_outside_their_own_cues(spans, listed):
+    texts = ["大侠快走"] if len(spans) == 1 else ["大侠", "快走"]
+    block = track_block([ev(0, "大侠快走", 10, 14)], [cue(t, *x) for t, x in zip(texts, spans)])
+    assert block["timing_differences"] == listed
+
+
+def test_sung_events_are_not_timing_differences():
+    late = [ev(0, "长空途远", 100, 104)]
+    assert track_block(late, [cue("♪长空途远♪", 102, 104)])["timing_differences"] == []
+    assert track_block(late, [cue("长空途远", 102, 104)], singing=[[90, 130]])["timing_differences"] == []
+    assert track_block(late, [cue("长空途远", 102, 104)], singing=[])["timing_differences"] == ["event-00000"]
 
 
 def test_track_windows_stop_at_the_length_scaled_ceiling():

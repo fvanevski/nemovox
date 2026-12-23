@@ -26,7 +26,13 @@ a general network sandbox or a change to recovery/translation policy.
 The scheduler groups nearby overlap observations, apportions at most 12 crops
 and 180 seconds across overlap, timing and uncovered-speech causes, at most
 24 seconds per crop; short gaps (up to 1.5 s) compete in their own round-robin
-bucket rather than being starved by longer gaps. Excess nominations remain recorded. CPU Whisper uses
+bucket rather than being starved by longer gaps. Excess nominations remain recorded.
+An admitted source track also decides which of these windows are acquired: a
+gap or overlap needs a worded, non-lyric track cue that no native event
+matched, and a timing challenge needs at least 1 s of the event outside its
+own cues. Other nominations only join a window acquired anyway; the rest are
+recorded with `skipped: no_source_track_support`, which is not evidence that
+nothing was said. Without a track nothing changes. CPU Whisper uses
 bounded mixed crops, not full-recording transcription. MOSS uses the existing
 managed local worker and checkpoint, not a different primary recognizer.
 A crop must have exact parent PCM identity and a measured sample offset.

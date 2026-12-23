@@ -206,6 +206,11 @@ def sung_passages(singing):
     return [r for r in runs if r[1] - r[0] >= _SUNG_PASSAGE_S]
 
 
+# This much of an event must lie outside its own cues before its timing is worth
+# an acoustic challenge (#145 K3).
+_TIMING_DIFFERENCE_S = 1.0
+
+
 def _immaterial(diff, language):
     chars = _FUNCTION_CHARS.get(language, set())
     return (diff["op"] in ("insert", "delete") and len(diff["native"] + diff["track"]) <= 1
@@ -266,9 +271,22 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
             "cue_ids": item["cue_ids"], "differences": material,
             "differing_characters": sum(max(len(d["native"]), len(d["track"])) for d in material),
             "status": "unresolved", "source_truth_accepted": False})
+    def sung(span):
+        return bool(passages) and _duration(_intersect([span], passages)) >= _SINGING_SHARE * (span[1] - span[0])
+
+    # Dialogue the track has and the recording does not: a wordless cry is an
+    # editor's choice to write, and lyrics are out of scope.
+    missed = [{"cue_id": c["id"], "interval": [c["start"], c["end"]], "text": c["text"]}
+              for c in alignment["unmatched_cues"]
+              if not c["lyric_marked"] and source_track.worded(c["text"], language)
+              and (marks or not sung([c["start"], c["end"]]))]
+    timing = [i["event_id"] for i in alignment["events"]
+              if (i["outside_cues_s"] or 0) >= _TIMING_DIFFERENCE_S and not i["lyric_marked"]
+              and (marks or not sung([rows[i["event_id"]]["source_start"], rows[i["event_id"]]["source_end"]]))]
     return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
             "track": alignment.get("track"), "counts": alignment["counts"],
             "nominations": nominations, "excluded": excluded,
+            "missed_lines": missed, "timing_differences": timing,
             # Names the recognition hints adopted; admission keeps their spelling.
             "adopted_names": list((contract.get("native_dialogue") or {}).get("recognition_hotwords") or []),
             "singing_exclusion": ("track_lyric_marks" if marks else
