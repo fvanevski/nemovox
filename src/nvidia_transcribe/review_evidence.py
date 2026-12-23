@@ -25,7 +25,7 @@ from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import visual_digest, retryable_review_transport
 from nvidia_transcribe.caption_context import CAPTION_FOCUS, caption_question_mismatch, static_context, routing_context
-from nvidia_transcribe.presentation import admit_observations
+from nvidia_transcribe.presentation import admit_observations, recurring_at
 from nvidia_transcribe.review_literal_context import MAX_INTERVAL_GAP_S
 
 
@@ -254,7 +254,8 @@ def validate_caption_target(receipt, rows):
 # no frame of any visual read showing a dialogue caption, and presentation
 # sampling that found caption candidates in at most MAX_CANDIDATE_SHARE of its
 # samples. Other visual reads (participants, actions, scene text) are kept,
-# and a dialogue caption seen later lifts the suppression.
+# and a dialogue caption seen later lifts the suppression. A line inside a
+# recurring text-like box (#146 L3) is never suppressed.
 CAPTION_ADMISSION_POLICY = "caption-read-admission/v1"
 MIN_CAPTION_READS = 3
 MIN_ABSENT_FRAMES = 12
@@ -364,6 +365,11 @@ class ReviewEvidenceProvider:
             return None
         samples = self.presentation.get("samples") or []
         if not samples:
+            return None
+        row = self.rows.get(request.get("reference_id")) or {}
+        s, e = row.get("source_start"), row.get("source_end")
+        if (isinstance(s, (int, float)) and isinstance(e, (int, float))
+                and recurring_at(self.presentation, s, e)):
             return None
         share = sum(bool(x.get("caption_candidates")) for x in samples) / len(samples)
         if (len(self._caption_reads) < MIN_CAPTION_READS

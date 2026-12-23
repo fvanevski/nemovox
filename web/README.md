@@ -74,7 +74,7 @@ held one. Holds chain until a pause absorbs them and may continue through a
 scene change, since reading time outranks shot alignment. SRT carries the same
 overlapping timing; the player stacks it. Explicit ASS layouts make no holds.
 Held lines carry `display_reading_hold:<s>`, and `stats.reading_hold_cues`
-counts them. A new line never takes a raised lane for a display overlap of 0.25 s or less: the earlier line's discretionary tail (padding or hold) is trimmed to the new onset instead, never its speech, and labelled `lane_stability_trim:<s>` (counted in `stats.lane_stability_trims`); a trimmed held line may read slightly above the reader rate. Holds and lead-in are delivery relief: text selection (#97
+counts them. A new line never takes a raised lane for a display overlap of 0.25 s or less: the earlier line's discretionary tail (padding or hold) is trimmed to the new onset instead, never its speech, and labelled `lane_stability_trim:<s>` (counted in `stats.lane_stability_trims`); a trimmed held line may read slightly above the reader rate. In automatic ASS, a hold that would raise the next line ends at that line's onset instead when the held line still reads at 25 CPS or less and its speech has ended, labelled `display_reading_hold_capped:<s>` (counted in `stats.reading_hold_caps`); a line that needs the hold to stay readable keeps it. Holds and lead-in are delivery relief: text selection (#97
 contrast and primary display budgets) measures relief-free geometry, so relief
 never hides the need it measures and one owner's trial cannot move a
 neighbour. A recurring caption band needs at least three uniform samples.

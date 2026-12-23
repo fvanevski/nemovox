@@ -134,3 +134,46 @@ def test_a_trivial_padded_overlap_does_not_stack_a_pressured_turn():
     out = {c.utterance_id: c for c in shown}
     assert out["u1"].lane == 0 and out["u0"].end == pytest.approx(1.0)
     assert "lane_stability_trim:0.10s" in out["u0"].conflicts
+
+
+# --- a hold that would raise the next line (#146 L1) -------------------------------
+
+def capped(cues, **kw):
+    return run(cues, hold_cap_cps=25., **kw)[0]
+
+
+def test_a_hold_that_would_raise_the_next_line_is_capped_while_the_line_stays_readable():
+    out = capped([cue(0, 0., 1., 50), cue(1, 2.0, 4., 20)])  # read at 2.28 s; 25.0 cps when capped
+    assert out["u1"].lane == 0 and out["u1"].start == 2. and out["u0"].end == pytest.approx(2.)
+    assert "display_reading_hold_capped:0.28s" in out["u0"].conflicts
+    assert "display_clamped_before_next_cue" not in out["u0"].conflicts
+
+
+def test_a_hold_the_line_needs_to_stay_readable_still_raises_the_next_line():
+    out = capped([cue(0, 0., 1., 51), cue(1, 2.0, 4., 20)])  # 25.5 cps when capped
+    assert out["u1"].lane == 1 and out["u0"].end > 2.
+    assert not any("capped" in c for c in out["u0"].conflicts)
+
+
+def test_a_capped_hold_never_cuts_speech():
+    out = capped([cue(0, 0., 2.1, 50), cue(1, 2.0, 4., 20)])
+    assert out["u1"].lane == 1 and out["u0"].end >= 2.1
+
+
+def test_the_reader_model_continues_from_a_capped_line():
+    # The capped line is abandoned at 2.0 s, so the next one is read from there.
+    out = capped([cue(0, 0., 1., 50), cue(1, 2.0, 3., 44)])
+    assert out["u1"].end == pytest.approx(4.)
+
+
+def test_only_positioned_ass_caps_holds(tmp_path):
+    from nvidia_transcribe.subtitles import _render_subtitles
+    words = "Could this method be nothing more than a decoy ok?"  # 50 characters
+    assert len(words) == 50
+    rows = [{"id": "a", "speaker_id": "S0", "source_start": 0., "source_end": 1., "translated_text": words},
+            {"id": "b", "speaker_id": "S1", "source_start": 2., "source_end": 4., "translated_text": "Perhaps it is."}]
+    out = _render_subtitles({"utterances": rows}, output_dir=tmp_path, episode_stem="a", formats=("srt", "ass"))
+    first = lambda key: next(r for r in out[key] if r["occurrence_id"] == "a")
+    assert first("cue_lineage")["display_interval"][1] == pytest.approx(2.)
+    assert first("srt_cue_lineage")["display_interval"][1] == pytest.approx(2.28)
+    assert out["stats"]["reading_hold_caps"] == {"ass": 1, "srt": 0}

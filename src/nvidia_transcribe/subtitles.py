@@ -18,6 +18,10 @@ from nvidia_transcribe.schedule_dwell import READING_HOLD
 # cue's discretionary tail rather than raising the next cue (#138 H3).
 TRIVIAL_OVERLAP_S = .25
 LANE_STABILITY_TRIM = "lane_stability_trim:"
+# A reading hold yields to the next line rather than raise it, as long as the
+# held line then still reads at or below this rate (#146 L1).
+HOLD_CAP_CPS = 25.
+READING_HOLD_CAP = "display_reading_hold_capped:"
 from nvidia_transcribe.adaptive_admission import decision, requested
 
 _SENTENCE_END_CHARS = frozenset(".?!。？！")
@@ -700,6 +704,7 @@ def assign_subtitle_lanes(
     min_display_s: float = 1.2,
     allow_sequential_stacking: bool = True,
     reading_hold: bool = False,
+    hold_cap_cps: float | None = None,
 ) -> tuple[list[SubtitleCue], list[SubtitleCue], list[SubtitleCue]]:
     """Schedule actual display occupancy at emitted centisecond precision.
 
@@ -719,6 +724,9 @@ def assign_subtitle_lanes(
     arrival clips the held one. Holds chain until a pause absorbs them.
     Reading time outranks shot boundaries: a hold may continue through a
     scene change (discretionary padding still stops at known boundaries).
+    With hold_cap_cps, a hold that would raise the next cue ends at its onset
+    instead when the held cue still reads at or below that rate and its
+    speech has ended.
     """
     num_lanes = max(1, min(3, int(max_lanes)))
     displayed, overflow, unrenderable = [], [], []
@@ -874,10 +882,13 @@ def assign_subtitle_lanes(
             # A held cue would stay only until the reader finishes it.
             shown = (min(lower.end, max(cue.start, math.ceil(finish[lower.display_order] * 100 - 1e-6) / 100))
                      if lower is hold and not comfort_kept else lower.end)
-            if (shown - cue.start <= TRIVIAL_OVERLAP_S + 1e-9
+            trivial = shown - cue.start <= TRIVIAL_OVERLAP_S + 1e-9
+            readable = (lower is hold and hold_cap_cps is not None
+                        and len(lower.text) <= hold_cap_cps * (cue.start - lower.start) + 1e-9)
+            if ((trivial or readable)
                     and (lower.raw_end is None or lower.raw_end <= cue.start + 1e-9)
                     and cue.start > lower.start):
-                lower.conflicts.append(f"{LANE_STABILITY_TRIM}{shown - cue.start:.2f}s")
+                lower.conflicts.append(f"{LANE_STABILITY_TRIM if trivial else READING_HOLD_CAP}{shown - cue.start:.2f}s")
                 clip(lower)
                 del active[0]
                 if lower is hold:
@@ -1254,6 +1265,7 @@ def _render_subtitles(
         # Held cues stack only where the follower is positioned just above
         # them; explicit layouts would send it to the top of the frame.
         reading_hold=delivery_relief and cfg.ass_layout == "auto",
+        hold_cap_cps=HOLD_CAP_CPS,
     )
     srt_displayed, srt_overflow, srt_unrenderable = assign_subtitle_lanes(
         cues, utterances=utterances, overlap_threshold_s=cfg.overlap_threshold_s,
@@ -1452,6 +1464,9 @@ def _render_subtitles(
             "lane_stability_trims": {f: sum(any(x.startswith(LANE_STABILITY_TRIM) for x in c.conflicts)
                                             for c in cues_)
                                      for f, cues_ in (("ass", displayed), ("srt", srt_displayed)) if f in fmts},
+            "reading_hold_caps": {f: sum(any(x.startswith(READING_HOLD_CAP) for x in c.conflicts)
+                                         for c in cues_)
+                                  for f, cues_ in (("ass", displayed), ("srt", srt_displayed)) if f in fmts},
             "ass_lane_1_top_cues": sum(1 for c in displayed if c.lane == 1),
             "ass_overflow_cues": len(overflow),
             "unrenderable_cues": len(unrenderable) if "ass" in fmts else len(srt_unrenderable),
