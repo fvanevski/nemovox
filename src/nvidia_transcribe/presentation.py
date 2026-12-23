@@ -168,8 +168,9 @@ def frame_text(raw: bytes, width: int, height: int, first_row: int = 1) -> list:
                 long += run if run > long_run else 0
                 run = 0
         return bright > 0 and long <= MAX_LONG_RUN_SHARE * bright
-    return [[max(0,(x0-3)/width), max(0,(y0-3)/height),
-             min(1,(x1+4)/width), min(1,(y1+4)/height)]
+    pad = max(3, width//160)
+    return [[max(0,(x0-pad)/width), max(0,(y0-pad)/height),
+             min(1,(x1+pad+1)/width), min(1,(y1+pad+1)/height)]
             for x0,y0,x1,y1 in bands if 2 <= y1-y0 <= height*.12 and text_like(x0,y0,x1,y1)]
 
 
@@ -503,17 +504,22 @@ def measure_blocks(cues, cfg):
         finish(context)
 
 
+# Twice the dialogue sampling width: cards carry smaller text than captions.
+CARD_FRAME_WIDTH = 960
+_INVERTED = bytes(range(255, -1, -1))
+
+
 def _card_frame(path, t):
     """One grayscale frame (raw, width, height), or None when it cannot be read."""
     try:
         done = subprocess.run(["ffmpeg","-v","error","-threads","1","-ss",f"{t:.3f}","-i",str(path),
                                "-map","0:V:0","-an","-sn","-dn","-frames:v","1",
-                               "-vf",r"scale=480:trunc(480/dar/2)*2,setsar=1,format=gray",
+                               "-vf",f"scale={CARD_FRAME_WIDTH}:trunc({CARD_FRAME_WIDTH}/dar/2)*2,setsar=1,format=gray",
                                "-f","rawvideo","-pix_fmt","gray","-"], capture_output=True, timeout=30, check=True)
     except (OSError, subprocess.SubprocessError):
         return None
-    height = len(done.stdout)//480
-    return (done.stdout[:480*height],480,height) if height >= 32 else None
+    height = len(done.stdout)//CARD_FRAME_WIDTH
+    return (done.stdout[:CARD_FRAME_WIDTH*height],CARD_FRAME_WIDTH,height) if height >= 32 else None
 
 
 # Cards fade in and change while they are up.
@@ -534,12 +540,17 @@ def observe_card_text(path, source, cards):
     with ThreadPoolExecutor(_SAMPLE_WORKERS) as pool:
         frames = list(pool.map(lambda m: _card_frame(path, m[1]), moments))
     found = {}
+    seen = {}  # a still card gives the same frame at every moment
     for (uid,t),frame in zip(moments,frames):
         if frame is None:
             continue
         entry = found.setdefault(uid,{"times_s":[],"regions":[]})
         entry["times_s"].append(t)
-        for band in frame_text(*frame):
+        if frame not in seen:
+            raw,width,height = frame
+            # Bright text, then dark writing on a light ground.
+            seen[frame] = [*frame_text(raw,width,height), *frame_text(raw.translate(_INVERTED),width,height)]
+        for band in seen[frame]:
             band = [round(v,4) for v in band]
             if band not in entry["regions"]:
                 entry["regions"].append(band)

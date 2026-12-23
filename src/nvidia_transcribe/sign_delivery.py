@@ -309,7 +309,7 @@ def add_signs(files: dict[str, str], document: dict[str, Any] | None, *, config:
     if not entries:
         return files, None
     report: dict[str, Any] = {"ass": [], "srt": [], "withheld": [
-        {"cue_id": s["cue_id"], "reason": "unavailable" if s["english"] is None else "class_not_delivered"}
+        {"cue_id": s["cue_id"], "reason": "unavailable" if s["english"] is None else "promotion"}
         for s in entries if not s["deliver"]]}
     signs = sorted((s for s in entries if s["deliver"]), key=lambda s: (s["start"], s["end"]))
     result = dict(files)

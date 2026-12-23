@@ -76,19 +76,15 @@ def test_episode_structure_yields_each_class():
             card(906, 909, "扫码关注官方账号\n加入粉丝群")]
     assert classes(signs(cues)) == [
         "credit_disclaimer", "title", "credit_disclaimer", "title", "title", "name_caption",
-        "name_caption", "profile", "name_caption", "profile", "promotional_footer"]
+        "name_caption", "profile", "name_caption", "profile", "name_caption"]
 
 
 def test_short_opening_card_over_speech_is_a_caption_not_a_title():
     assert classes(signs([line(50, 53), card(51, 52, "张三")])) == ["name_caption"]
 
 
-def test_short_closing_card_without_a_profile_is_not_a_footer():
-    assert classes(signs([line(880, 882), card(900, 903, "三年之后")])) == ["name_caption"]
-
-
-def test_dialogue_ends_the_profile_run():
-    cues = [card(890, 895, LONG), line(896, 898), card(900, 902, "三年之后")]
+def test_short_card_after_a_closing_profile_is_a_caption():
+    cues = [line(880, 882), card(890, 895, LONG), card(900, 902, "三年之后")]
     assert classes(signs(cues)) == ["profile", "name_caption"]
 
 

@@ -41,8 +41,9 @@ CONTRACT = {"utterances": [
 class Client:
     execution_fingerprint = "runtime-1"
 
-    def __init__(self, answer=None, raises=None, finish="stop"):
+    def __init__(self, answer=None, raises=None, finish="stop", purpose=lambda s: "content"):
         self.answer, self.raises, self.finish, self.calls = answer, raises, finish, []
+        self.purpose = purpose
 
     def complete(self, *, messages, **kw):
         payload = json.loads(messages[1]["content"])
@@ -50,7 +51,7 @@ class Client:
         if self.raises:
             raise self.raises
         answer = self.answer or (lambda s: f"English {s['id']}")
-        rows = [{"id": s["id"], "english": answer(s)} for s in payload["signs"]]
+        rows = [{"id": s["id"], "english": answer(s), "purpose": self.purpose(s)} for s in payload["signs"]]
         return {"choices": [{"finish_reason": self.finish, "message": {
             "content": json.dumps({"signs": [r for r in rows if r["english"] is not None]})}}]}
 
@@ -114,9 +115,8 @@ def test_short_titles_alone_cost_no_request(tmp_path):
 
 
 def test_invalid_items_keep_their_machine_translation_and_spare_the_rest(tmp_path):
-    answers = {"title": "山谷记 II", "name_caption": None, "profile": "He grew up in Bluestone Village.",
-               "promotional_footer": "(Scan to follow)"}
-    doc = finish(tmp_path, Client(lambda s: answers[s["class"]]))
+    answers = {"title": "山谷记 II", "name_caption": None, "profile": "He grew up in Bluestone Village."}
+    doc = finish(tmp_path, Client(lambda s: "(Scan to follow)" if "扫码" in s["source"] else answers[s["class"]]))
     got = by_class(doc)
     assert (got["title"][0]["status"], got["title"][0]["reason"]) == ("machine_translation", "source_script_left")
     assert got["title"][0]["english"] == got["title"][0]["machine_translation"]
@@ -124,7 +124,7 @@ def test_invalid_items_keep_their_machine_translation_and_spare_the_rest(tmp_pat
     assert got["profile"][0]["status"] == "reviewed"
     assert got["profile"][0]["term_agreement"] == [
         {"source": "青石村", "english": "Bluestone Village", "agrees": True}]
-    assert got["promotional_footer"][0]["english"] == "Scan to follow"
+    assert doc["signs"][-1]["english"] == "Scan to follow"
 
 
 def test_truncated_response_keeps_every_machine_translation(tmp_path):
@@ -147,9 +147,26 @@ def test_card_the_specialist_could_not_translate_is_unavailable_and_not_reviewed
     assert all(s["source"] != "林青石" for s in client.calls[0]["signs"])
 
 
-def test_only_the_footer_is_withheld_by_default(tmp_path):
-    doc = finish(tmp_path, Client())
-    assert {s["class"] for s in doc["signs"] if not s["deliver"]} == {"promotional_footer"}
+def promotes(s):
+    return "promotion" if "扫码" in s["source"] else "content"
+
+
+def test_only_a_card_the_review_calls_promotion_is_withheld(tmp_path):
+    doc = finish(tmp_path, Client(purpose=promotes))
+    assert [s["source"][:2] for s in doc["signs"] if not s["deliver"]] == ["扫码"]
+    assert [s["purpose"] for s in doc["signs"]] == ["content"] * 4 + ["promotion"]
+
+
+def test_promotion_is_withheld_even_when_its_english_is_rejected(tmp_path):
+    doc = finish(tmp_path, Client(lambda s: "扫码" if "扫码" in s["source"] else "Fine", purpose=promotes))
+    assert (doc["signs"][-1]["reason"], doc["signs"][-1]["deliver"]) == ("source_script_left", False)
+
+
+@pytest.mark.parametrize("client", [None, Client(finish="length"), Client(purpose=lambda s: "advert"),
+                                    Client(purpose=lambda s: None)])
+def test_without_a_valid_judgement_every_card_is_delivered(tmp_path, client):
+    doc = finish(tmp_path, client)
+    assert all(s["deliver"] and "purpose" not in s for s in doc["signs"])
 
 
 def test_requests_stay_within_their_own_budget(tmp_path):

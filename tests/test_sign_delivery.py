@@ -168,11 +168,11 @@ def test_srt_signs_are_bracketed_and_in_time_order(tmp_path):
 
 def test_undelivered_entries_are_reported_not_rendered(tmp_path):
     _, out, files = render(tmp_path, doc(entry(20, 22, "Shown"),
-        entry(30, 32, "Follow us", "promotional_footer", "cue-00002", deliver=False),
+        entry(30, 32, "Follow us", "name_caption", "cue-00002", deliver=False),
         {**entry(40, 42, None, cue_id="cue-00003"), "status": "unavailable", "deliver": False}))
     assert b"Follow us" not in files["srt"] + files["ass"]
     assert [(w["cue_id"], w["reason"]) for w in out["sign_cues"]["withheld"]] == [
-        ("cue-00002", "class_not_delivered"), ("cue-00003", "unavailable")]
+        ("cue-00002", "promotion"), ("cue-00003", "unavailable")]
 
 
 def test_signs_can_be_limited_to_ass(tmp_path):
@@ -379,6 +379,42 @@ def test_card_picture_text_is_sampled_within_the_card(monkeypatch):
     monkeypatch.setattr(p, "_card_frame", lambda path, t: times.append(t) or (text_frame([30]), 480, 270))
     found = p.observe_card_text("m.mkv", SOURCE, [("cue-1", 10.0, 14.0)])
     assert len(times) == 3 and all(10 < t < 14 for t in times)
-    assert len(found["cue-1"]["regions"]) == 1
+    assert all(b[1] * 270 <= 30 and b[3] * 270 < 50 for b in found["cue-1"]["regions"])
     monkeypatch.setattr(p, "_card_frame", lambda path, t: None)
     assert p.observe_card_text("m.mkv", SOURCE, [("cue-1", 10.0, 14.0)]) == {}
+
+
+def test_dark_writing_on_a_light_card_is_found(monkeypatch):
+    from nvidia_transcribe import presentation as p
+    light = bytearray([230]) * (480 * 270)
+    for y in range(200, 208):
+        for x in range(120, 300, 14):  # wide light gaps are not bright strokes
+            light[y * 480 + x] = 10
+    monkeypatch.setattr(p, "verify_media_source", lambda *a: None)
+    monkeypatch.setattr(p, "_card_frame", lambda path, t: (bytes(light), 480, 270))
+    region, = p.observe_card_text("m.mkv", SOURCE, [("cue-1", 10.0, 14.0)])["cue-1"]["regions"]
+    assert region[1] * 270 <= 200 and region[3] * 270 >= 207
+
+
+def test_small_text_survives_card_sampling(tmp_path):
+    import subprocess
+    from nvidia_transcribe import presentation as p
+    w, h = 1920, 832
+    raw = bytearray([60]) * (w * h)
+    for y in range(600, 620):
+        for x in range(500, 1000, 6):
+            raw[y * w + x:y * w + x + 2] = b"\xff\xff"
+    media = tmp_path / "card.mkv"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{w}x{h}", "-r", "1",
+                    "-i", "-", "-c:v", "ffv1", str(media)], input=bytes(raw) * 2, check=True)
+    frame = p._card_frame(media, 0.0)
+    assert any(b[1] * h <= 605 and b[3] * h >= 615 for b in p.frame_text(*frame))
+
+
+def test_text_regions_do_not_depend_on_the_sampling_width():
+    from nvidia_transcribe import presentation as p
+    small = text_frame([30])
+    double = b"".join(row * 2 for y in range(270) for row in [
+        bytes(v for g in small[y * 480:(y + 1) * 480] for v in (g, g))])
+    (a,), (b,) = p.frame_text(small, 480, 270), p.frame_text(double, 960, 540)
+    assert all(abs(x - y) <= 1 / 270 for x, y in zip(a, b))

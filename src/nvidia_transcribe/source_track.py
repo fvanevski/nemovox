@@ -256,15 +256,12 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
 # --- on-screen cards ------------------------------------------------------------------
 #
 # Declared prospectively (issue #144 J1). Classes come only from structure: where
-# in the episode a card stands, its length, its recurrence and the dialogue and
-# cards around it. They choose handling and never discard a card: the footer
-# class, the only one that may be withheld from delivery, needs positive evidence
-# (a short card that ends a closing run after profile text), and any other short
-# card is a caption.
+# in the episode a card stands, its length, its recurrence and the dialogue
+# around it. They choose handling and never discard a card.
 
 SIGNS_SCHEMA = "nemovox-source-track-signs/v1"
 SIGNS_NAME = "source-track.signs.json"
-SIGN_CLASSES = ("title", "credit_disclaimer", "name_caption", "profile", "promotional_footer")
+SIGN_CLASSES = ("title", "credit_disclaimer", "name_caption", "profile")
 OPENING_SHARE = 0.2
 CLOSING_SHARE = 0.8
 TITLE_CHARS = 12
@@ -277,7 +274,7 @@ ANNOTATED_SHARE = .05
 SPOKEN_SHARE = 0.6
 
 
-def _sign_class(sign, following, after_profile: bool) -> str:
+def _sign_class(sign) -> str:
     signals = sign["signals"]
     long = signals["characters"] > LONG_CHARS
     if signals["occurrences"] > 1 and not long:
@@ -287,11 +284,8 @@ def _sign_class(sign, following, after_profile: bool) -> str:
             return "credit_disclaimer"
         if signals["dialogue_gap_s"] != 0.0:  # speech under a card marks a caption
             return "title" if signals["characters"] <= TITLE_CHARS else "credit_disclaimer"
-    elif signals["position"] >= CLOSING_SHARE:
-        if long:
-            return "profile"
-        if after_profile and not any(s["signals"]["characters"] > LONG_CHARS for s in following):
-            return "promotional_footer"
+    elif signals["position"] >= CLOSING_SHARE and long:
+        return "profile"
     return "name_caption"
 
 
@@ -350,18 +344,9 @@ def signs(cues: Iterable[dict[str, Any]], language: str, *, duration_s: float,
                                   "line_count": len(lines),
                                   "dialogue_gap_s": None if gap is None else round(gap, 3)}})
     keys = [_comparable(s["text"], language) for s in found]
-    runs: list[list[dict[str, Any]]] = []
     for sign, key in zip(found, keys):
         sign["signals"]["occurrences"] = keys.count(key)
-        # Cards form one run until a dialogue cue starts between them.
-        if not runs or any(runs[-1][-1]["start"] <= d["start"] <= sign["start"] for d in dialogue):
-            runs.append([])
-        runs[-1].append(sign)
-    for run in runs:
-        after_profile = False
-        for k, sign in enumerate(run):
-            sign["class"] = _sign_class(sign, run[k + 1:], after_profile)
-            after_profile = after_profile or sign["class"] == "profile"
+        sign["class"] = _sign_class(sign)
     return {"schema": SIGNS_SCHEMA, "language": language, "alignment_sha256": alignment_sha256,
             "authority": "editorial_source_track_not_speech", "signs": found, "excluded_cues": excluded,
             "counts": {c: sum(s["class"] == c for s in found) for c in SIGN_CLASSES}}
