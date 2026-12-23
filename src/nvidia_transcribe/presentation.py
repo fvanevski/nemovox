@@ -20,7 +20,7 @@ from nvidia_transcribe.caption_context import admit_frame_observations
 
 SCHEMA = "nemovox-presentation-observations/v2"
 # Which sampled caption candidates reserve vertical space for a cue group.
-REGION_POLICY = "confirmed-or-persistent-text-candidates/v3"
+REGION_POLICY = "confirmed-persistent-or-recurring-text-candidates/v4"
 # How dialogue is seated: one fixed baseline per line count (#146 L2).
 LAYOUT_POLICY = "fixed-baseline-per-line-count/v1"
 # Ascenders and every descender: a full ordinary line. Taller ink keeps its own bounds.
@@ -41,6 +41,11 @@ HELD_S = .25
 # A sampled band displaces cues only when a caption read saw a caption at
 # that sample, or a matching band recurs in another sample this close.
 NEIGHBOUR_S = 12.
+# A box seen in this many occurrence windows, each at most NEIGHBOUR_S after
+# the last and with both edges this close to the first, is on-screen text for
+# the whole span (#146 L3). Declared before held-out qualification.
+RECURRING_WINDOWS = 3
+RECURRING_EDGE = .01
 CONFIRMED_S = 1.
 
 
@@ -579,6 +584,45 @@ def _vertical_match(a, b):
     return overlap > 0 and overlap >= .5 * min(a[3]-a[1], b[3]-b[1])
 
 
+def recurring_bands(doc):
+    """Boxes that recur across occurrence windows, with the span they cover.
+
+    Windows sample dialogue, so a caption track shows up as the same box in
+    window after window even when single samples miss it between two captions.
+    Onset frames count here because both edges must agree across windows.
+    """
+    seen = sorted((frame["time_s"], i, tuple(band))
+                  for i,s in enumerate((doc or {}).get("targeted_samples", []))
+                  for frame in (s, s.get("onset_frame")) if frame
+                  for band in frame["caption_candidates"])
+    used, found = set(), []
+    for k,(t,_,first) in enumerate(seen):
+        if k in used:
+            continue
+        run, last = [k], t
+        for j in range(k+1,len(seen)):
+            u,_,band = seen[j]
+            if u-last > NEIGHBOUR_S:
+                break
+            if j not in used and all(abs(band[e]-first[e]) <= RECURRING_EDGE for e in (1,3)):
+                run.append(j)
+                last = u
+        windows = {seen[j][1] for j in run}
+        if len(windows) >= RECURRING_WINDOWS:
+            used.update(run)
+            boxes = [seen[j][2] for j in run]
+            found.append({"interval_s":[t,last],"windows":len(windows),
+                          "region":[min(b[0] for b in boxes),min(b[1] for b in boxes),
+                                    max(b[2] for b in boxes),max(b[3] for b in boxes)]})
+    return found
+
+
+def recurring_at(doc, start, end):
+    """Recurring bands whose span reaches within 1 s of the interval."""
+    return [b for b in recurring_bands(doc)
+            if start-1 <= b["interval_s"][1] and end+1 >= b["interval_s"][0]]
+
+
 def _sampled_reservations(doc, start, end):
     """Sampled caption candidates that bear on one occupancy interval.
 
@@ -587,7 +631,8 @@ def _sampled_reservations(doc, start, end):
     caption), held (seen in a cue's onset frame and in its window's earliest
     frame at least HELD_S before) or persistent (a vertically matching band in another sample
     within NEIGHBOUR_S, or in at least three uniform samples spread over more
-    than two uniform spacings). Drawn graphics seen in one sample therefore never move
+    than two uniform spacings), or when it recurs across occurrence windows
+    (``recurring_bands``), for the whole span it recurs in. Drawn graphics seen in one sample therefore never move
     cues. Locality is unchanged: when a targeted sample was taken within the
     interval (+/- 1 s), the samples in that window describe what is on screen;
     otherwise samples within one uniform spacing do. Persistent bands across
@@ -623,6 +668,7 @@ def _sampled_reservations(doc, start, end):
         if band not in kept and ((start - window <= t <= end + window and admitted(t, band))
                                  or ((t, band) in across and persistent(band))):
             kept.append(band)
+    kept.extend(b["region"] for b in recurring_at(doc,start,end))
     return kept
 
 
@@ -718,6 +764,7 @@ def place_ass(cues,cfg,doc):
               "caption_status":(doc or {}).get("caption_status","unknown"),
               "active_picture":(doc or {}).get("active_picture"),"play_res":list(cfg.play_res),
               "region_policy":REGION_POLICY,"layout_policy":LAYOUT_POLICY,
+              "recurring_bands":recurring_bands(doc),
               "confirmed_caption_observation_count":len((doc or {}).get("caption_observations",[])),
               "scene_boundary_count":len((doc or {}).get("known_scene_boundaries_s",[]))}
     if not cues:

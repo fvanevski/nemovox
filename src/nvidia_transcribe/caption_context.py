@@ -137,6 +137,7 @@ def routing_context(doc, receipts, source, targets):
         and not any(f["contradictory"] for f in facts)
         and not any(o["status"]=="present" for o in doc.get("caption_observations",[]))
         else "inspect_if_material")
+    from nvidia_transcribe.presentation import recurring_at
     for target in targets:
         start,end=target.get("start"),target.get("end")
         status="unknown"
@@ -173,6 +174,9 @@ def routing_context(doc, receipts, source, targets):
              "frame_evidence":points[-8:],
              "interval_evidence":[{"status":o["status"],"interval_s":o["interval_s"],
                                    "evidence_sha256":o["evidence_sha256"]} for o in intervals[-8:]]})
+        if _number(start) and _number(end) and start<end and recurring_at(doc,start,end):
+            # A detector hint worth a caption read, not a confirmation.
+            result["occurrences"][-1]["recurring_text_like_box"]=True
     return result
 
 
