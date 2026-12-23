@@ -637,3 +637,96 @@ def test_a_review_finished_with_an_earlier_family_question_stays_valid():
     stage["request"]["messages"][1]["content"] = "{}"
     with pytest.raises(ValueError):
         tc.peel(checkpoint(record), rows, report)
+
+
+# --- #149 M2: what an edit may change, judged by meaning rather than word count ---
+
+def spelled_title(line, revised, term="国师", preferred="Guoshi", others=()):
+    """One ordinary group: ``line`` is revised beside two lines that already use the rendering."""
+    rows = track([(f"{term}来了", f"{preferred} is here.", {}), (f"{term}走了", f"{preferred} left.", {}), line, *others])
+    edits, [record] = tc.admit(window(rows), [group([("u102", revised)], term=term, preferred=preferred)])
+    return [e["to"] for e in edits], [r["reason"] for r in record["rejected"]]
+
+
+@pytest.mark.parametrize("source,current,revised,term,preferred", [
+    ("国师，朕等你很久了", "State Preceptor, we have waited.", "Guoshi, we have waited.", "国师", "Guoshi"),
+    ("你是真星君本尊", "You're the True Star Lord himself?", "You're Zhenxing Jun himself?", "真星君", "Zhenxing Jun"),
+    # The negation belongs to the term itself.
+    ("哪里才是无忧乡", "Where is the Land of No Worry?", "Where is Wuyou Village?", "无忧乡", "Wuyou Village"),
+    ("小七，忍忍", "Hang in there, Xiao Qi.", "Hang in there, Xiaoqi.", "小七", "Xiaoqi"),
+    # A capitalized neighbour changes sides; "of" joins the name.
+    ("去拿有穷之海", "Take the Sea of Finitude.", "Take the Youqiong Sea.", "有穷", "Youqiong"),
+    ("末将为幽深旧部", "A follower from the depths.", "A follower of Youshen.", "幽深", "Youshen"),
+    ("保护通天世界", "Protect the Heavenspan world.", "Protect the Tongtian World.", "通天", "Tongtian"),
+])
+def test_a_shorter_or_reordered_rendering_is_a_local_edit(source, current, revised, term, preferred):
+    assert spelled_title((source, current, {}), revised, term, preferred) == ([revised], [])
+
+
+@pytest.mark.parametrize("source,current,revised,reason", [
+    ("他不是国师", "He is not the State Preceptor.", "He is Guoshi.", "removes_more_than_the_rendering"),
+    ("他是国师的凶手", "He is the State Preceptor's killer.", "He is Guoshi.", "removes_more_than_the_rendering"),
+    ("国师从未来过", "The Preceptor never came.", "Guoshi came.", "removes_more_than_the_rendering"),
+    ("国师没来", "No Preceptor came.", "Guoshi came.", "removes_more_than_the_rendering"),
+    ("国师杀了他", "The Preceptor killed him.", "Killed Guoshi him.", "span_is_not_the_preferred_rendering"),
+    ("国师恨秦牧", "The Preceptor hates Qin Mu.", "Qin Mu hates Guoshi.", "span_is_not_the_preferred_rendering"),
+    ("我们拿到了国师", "We caught the Preceptor.", "We Guoshi.", "removes_more_than_the_rendering"),
+    ("国师的剑", "The sword of the Preceptor.", "The of Guoshi sword.", "span_is_not_the_preferred_rendering"),
+    ("国师累了", "The State Preceptor is tired.", "Guoshi is exhausted.", "span_is_not_the_preferred_rendering"),
+])
+def test_a_shorter_rendering_still_cannot_change_the_rest_of_the_line(source, current, revised, reason):
+    assert spelled_title((source, current, {}), revised) == ([], [reason])
+
+
+def test_a_longer_source_term_only_pays_for_its_own_han_characters():
+    # Four kana are one word; the old rendering may not take a neighbour with it.
+    assert spelled_title(("ニンジャ来た", "Old shadow warrior came.", {}), "Ninja came.", "ニンジャ", "Ninja") == (
+        [], ["removes_more_than_the_rendering"])
+
+
+BARE = [("北辰魔君断江", "Beichen Mojun split the river.", {}), ("他还活着", "He is alive.", {}),
+        ("有人见过魔君", "Someone saw the Demon Lord.", {}), ("拜见魔君", "We greet the Demon Lord!", {})]
+
+
+def bare(relation, text, uid="u102"):
+    w = evidence(track(BARE))
+    return tc.admit(w, [{**family([(uid, text)], name="魔君", members=("北辰魔君", "魔君"), preferred="Beichen Mojun"),
+                         "relation": relation}])
+
+
+def test_a_short_title_inside_a_sentence_takes_the_short_spelling():
+    for text in ("Someone saw Mojun.", "Someone saw Beichen Mojun."):  # the full title is asked for, the short form delivered
+        edits, [record] = bare("title_and_short_form", text)
+        assert [e["to"] for e in edits] == ["Someone saw Mojun."] and record["preferred"] == "Mojun"
+    # A shared name inside other words may be an ordinary word.
+    edits, [record] = bare("shared_name", "Someone saw Mojun.")
+    assert edits == [] and record["rejected"] == [{"id": "u102", "reason": "no_family_member"}]
+
+
+def test_a_finished_pass_never_gains_an_edit_a_later_rule_would_admit():
+    rows = track(FAMILY[:3] + [("无忧刀在哪", "Where is the Blade of No Worry?", {})])
+    w = evidence(rows)
+    answer = [family([("u103", "Where is the Wuyou Blade?")], members=("无忧乡", "无忧刀"))]
+    assert [e["id"] for e in tc.admit(w, answer)[0]] == ["u103"]
+    edits, [record] = tc.admit(w, answer, kept={(0, "u103"): ["removes_more_than_the_rendering"]})
+    assert edits == [] and record["rejected"] == [{"id": "u103", "reason": "removes_more_than_the_rendering"}]
+
+
+def test_the_first_part_of_a_longer_name_is_not_its_short_title():
+    rows = track([("读山海经", "Read the Shan Hai Jing.", {}), ("翻过山海", "Across mountains and seas.", {})])
+    w = evidence(rows)
+    edits, [record] = tc.admit(w, [{**family([("u101", "Across the Shan Hai.")], name="山海", members=("山海经", "山海"),
+                                              preferred="Shan Hai Jing"), "relation": "title_and_short_form"}])
+    assert edits == [] and record["rejected"] == [{"id": "u101", "reason": "no_family_member"}]
+
+
+def test_a_line_refused_once_and_then_admitted_replays_as_recorded():
+    rows = track([("无忧剑来了", "The Wuyou Sword is here.", {}), ("无忧剑", "The Worry-Free Sword.", {})])
+    ids, original, progress = {r["id"] for r in rows}, json.loads(json.dumps(rows)), Progress()
+    answer = reply([group([("u101", "The Worry-Free Sword."), ("u101", "The Wuyou Sword."), ("u101", "Wuyou Sword!")],
+                          term="无忧剑", preferred="Wuyou Sword")])
+    report, count, _, _ = tc.acquire(TwoReplies(answer, reply([])), progress, rows, ids, {})
+    record = progress.term_consistency
+    assert count == 1 and [x["reason"] for x in record["dispositions"][0]["groups"][0]["rejected"]] == [
+        "unchanged", "line_in_another_group"]
+    assert tc.peel({"term_consistency": {"record": record, "sha256": digest(record)}}, rows, report) == original

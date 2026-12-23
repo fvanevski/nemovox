@@ -269,6 +269,11 @@ def decode(response):
 _CONNECTIVES = frozenset({"of", "in", "on", "at", "to", "for", "from", "by", "with", "and"})
 
 
+_NEGATIONS = frozenset({"no", "not", "never", "none", "nobody", "nothing", "nor", "neither", "without", "cannot", "hardly"})
+_NEGATING_HAN = frozenset("无無不未非莫没沒勿别別")
+_HAN = re.compile(r"[\u3400-\u9fff]")
+
+
 def _is_lexical(token):
     return _is_content(token) and token.casefold() not in _CONNECTIVES
 
@@ -277,34 +282,73 @@ def _is_content(token):
     return token[0].isalnum() and token.casefold() not in FUNCTION_WORDS
 
 
-def _local_rendering(current, revised, phrase):
-    """None when revised replaces one local region of current by the rendering, else a reason."""
+def _negations(tokens):
+    return sum(t.casefold() in _NEGATIONS or t.casefold().endswith(("n't", "n’t")) for t in tokens)
+
+
+def _rendered_words(term):
+    """How many English words may render a term: one per Han character that carries meaning.
+
+    Other scripts give no such measure; a rendering of theirs may not shrink."""
+    return sum(ch not in "之的" for ch in _HAN.findall(term))
+
+
+def _local_rendering(current, revised, phrase, term):
+    """None when revised replaces one local region of current by the rendering, else a reason.
+
+    The rest of the line must keep its words, their order and its negations.
+    The old rendering of ``term`` may be longer than the new one, but only in
+    capitalized words, as names and titles are written, and only by as many as
+    the term's own characters account for (#149 M2)."""
     a, b = _tokens(current), _tokens(revised)
     ops = [op for op in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op[0] != "equal"]
     if not ops:
         return "unchanged"
     i1, i2, j1, j2 = ops[0][1], ops[-1][2], ops[0][3], ops[-1][4]
+    # Capitals alone at the edges ("world" / "World") are not part of the change.
+    x1, x2, y1, y2 = i1, i2, j1, j2
+    while x1 < x2 and y1 < y2 and a[x1].casefold() == b[y1].casefold():
+        x1, y1 = x1 + 1, y1 + 1
+    while x1 < x2 and y1 < y2 and a[x2 - 1].casefold() == b[y2 - 1].casefold():
+        x2, y2 = x2 - 1, y2 - 1
+    if any(_is_content(t) for t in (*a[x1:x2], *b[y1:y2])):
+        i1, i2, j1, j2 = x1, x2, y1, y2
     removed, inserted = a[i1:i2], b[j1:j2]
     if sum(_is_content(t) for t in removed) > MAX_SPAN_WORDS or sum(_is_content(t) for t in inserted) > MAX_SPAN_WORDS:
         return "not_a_single_local_span"
     if [t for t in removed if not t[0].isalnum()] != [t for t in inserted if not t[0].isalnum()]:
         return "span_is_not_the_preferred_rendering"
-    # A rendering replaces a rendering: removing more content words than it
-    # inserts would drop neighbouring meaning (a negation, an object).
-    # (Prepositions and conjunctions may go with a reordered rendering;
-    # negations count.) A shorter rendering therefore cannot be admitted.
-    if sum(_is_lexical(t) for t in removed) > sum(_is_lexical(t) for t in inserted):
-        return "removes_more_than_the_rendering"
-    # Every inserted content word lies inside an occurrence of the rendering.
+    # Every inserted content word lies inside an occurrence of the rendering,
+    # is a capitalized neighbour that changed sides ("Sea of ..." / "... Sea"),
+    # or joins the rendering to its noun ("of").
     positions = [k for k, t in enumerate(b) if _is_content(t)]
-    covered = set()
+    covered, occurrences = set(), 0
     for start in range(len(positions) - len(phrase) + 1):
         window = positions[start:start + len(phrase)]
         if [_norm(b[k]) for k in window] == phrase:
             covered.update(range(window[0], window[-1] + 1))
+            occurrences += window[0] < j2 and window[-1] >= j1
+    moved = [_norm(t) for t in removed if t[0].isupper()]
+    kept = []
     changed = [k for k in range(j1, j2) if _is_content(b[k])]
-    if not changed or any(k not in covered for k in changed):
+    for k in changed:
+        if k in covered:
+            continue
+        if _norm(b[k]) in moved:
+            moved.remove(_norm(b[k]))
+            kept.append(_norm(b[k]))
+        elif b[k].casefold() != "of" or k == 0 or not _is_content(b[k - 1]):
+            return "span_is_not_the_preferred_rendering"
+    if not any(k in covered for k in changed):
         return "span_is_not_the_preferred_rendering"
+    dropped = sum(_is_lexical(t) for t in removed) - len(kept)
+    if dropped > sum(_is_lexical(b[k]) for k in changed if k in covered):
+        # A shorter rendering: count the old one whole, with any word the two share.
+        whole = dropped + sum(_is_lexical(b[k]) for k in covered if not j1 <= k < j2)
+        if (whole > _rendered_words(term) * occurrences
+                or any(_is_lexical(t) and not t[0].isupper() for t in removed)
+                or _negations(removed) > _negations(inserted) and not _NEGATING_HAN & set(term)):
+            return "removes_more_than_the_rendering"
     before, after = (a[i1 - 1] if i1 else ""), (a[i2] if i2 < len(a) else "")
     if inserted and (inserted[0].casefold() == before.casefold() or inserted[-1].casefold() == after.casefold()):
         # The rendering must replace the old one, not repeat a word beside it.
@@ -359,7 +403,10 @@ def _family(window, group):
     if len(members) < 2 or any(found["name"] not in m or not any(m in line["source"] for line in window["lines"])
                                for m in members):
         return None
-    return {**found, "members": members}
+    return {**found, "members": members,
+            # Chinese shortens a title to its end; its beginning is another word.
+            "title": group.get("relation") == "title_and_short_form"
+            and any(m != found["name"] and m.endswith(found["name"]) for m in members)}
 
 
 def _shared_rendering(preferred, name):
@@ -378,10 +425,11 @@ def _shared_rendering(preferred, name):
 def _family_reason(family, line, text):
     if line["id"] not in family["translated"]:
         return "not_a_translated_line"
-    # The name alone may be a member (a short form); inside another word it is not one.
+    # A short title may stand anywhere in a sentence; any other name alone may
+    # be an ordinary word there, unless it is the whole utterance.
     longer = [m for m in family["members"] if m != family["name"]]
-    if not (any(m in line["source"] for m in longer) or
-            family["name"] in family["members"] and family["name"] in _CJK_RUN.findall(line["source"])):
+    if not (any(m in line["source"] for m in longer) or family["name"] in family["members"]
+            and (family["title"] or family["name"] in _CJK_RUN.findall(line["source"]))):
         return "no_family_member"
     # A short form may take the spelling of the full title.
     if not any(_spells({"source": m, "english": text}, family["name"]) for m in (family["name"], *longer)):
@@ -389,11 +437,27 @@ def _family_reason(family, line, text):
     return None
 
 
-def admit(window, groups, edited=frozenset(), kept=frozenset()):
+def _short_form(family, line, text, full, short):
+    """A bare title written with the full title's spelling, as the request asks, takes the short one."""
+    if not family["title"] or any(m in line["source"] for m in family["members"] if m != family["name"]):
+        return text
+    return re.sub(rf"\b{re.escape(full)}\b", lambda _: short, text)
+
+
+def _source_term(terms, line, family):
+    """The term an edit renders in this line, as long as its rendering may be."""
+    if family is not None:
+        # A shared name is only its part of a longer term; a title is the whole of it.
+        terms = [family["name"], *(family["members"] if family["title"] else ())]
+    return max((t for t in terms if t in line["source"]), key=len, default="")
+
+
+def admit(window, groups, edited=frozenset(), kept=None):
     """Deterministic admission; returns (edits, dispositions).
 
     ``edited`` are lines an earlier window of the pass already revised;
-    ``kept`` are the (group, line) spellings a finished pass recorded as kept."""
+    ``kept`` holds, per (group, line), the reasons a finished pass refused its
+    revisions for, in order."""
     by_id = {line["id"]: line for line in window["lines"]}
     dispositions, candidates, claimed = [], [], set(edited)
     for index, group in enumerate(groups or []):
@@ -422,7 +486,7 @@ def admit(window, groups, edited=frozenset(), kept=frozenset()):
             if family is None:
                 record["status"] = "not_a_shared_name"
                 continue
-            preferred = _shared_rendering(preferred, family["name"])
+            full, preferred = preferred, _shared_rendering(preferred, family["name"])
             phrase = _content(_tokens(preferred))
             record.update(members=family["members"], preferred=preferred)
         for revision in group["revisions"]:
@@ -430,6 +494,8 @@ def admit(window, groups, edited=frozenset(), kept=frozenset()):
             line = by_id.get(uid)
             text = revision.get("english") if isinstance(revision, dict) else None
             reason, titled = None, False
+            if family and line is not None and isinstance(text, str):
+                text = _short_form(family, line, text, full, preferred)
             if line is None or not isinstance(text, str):
                 reason = "unknown_line"
             elif not line["editable"]:
@@ -440,13 +506,14 @@ def admit(window, groups, edited=frozenset(), kept=frozenset()):
                 reason = "term_not_in_source"
             elif not text.strip() or non_diegetic(text):
                 reason = "invalid_text"
+            elif kept and kept.get((index, uid)):
+                reason = kept[(index, uid)].pop(0)
             else:
                 reason = ((_family_reason(family, line, text.strip()) if family else None)
-                          or _local_rendering(line["english"], text.strip(), phrase))
+                          or _local_rendering(line["english"], text.strip(), phrase, _source_term(terms, line, family)))
                 if reason is None:
                     reason = _romanization_kept(line, text.strip(), terms)
-                    if (reason and (index, uid) not in kept
-                            and all(_titled(t, preferred) for t in terms if t in line["source"])):
+                    if reason and all(_titled(t, preferred) for t in terms if t in line["source"]):
                         reason, titled = None, True
             if reason:
                 record["rejected"].append({"id": uid, "reason": reason})
@@ -511,15 +578,19 @@ def fraction_edits(lines, revised):
 def outcome(frozen, stages, recorded=None):
     """Recompute every edit and disposition from the retained stages.
 
-    ``recorded`` are a finished pass's own dispositions: a spelling it kept
-    stays kept, so a finished review does not gain an edit it never delivered.
+    ``recorded`` are a finished pass's own dispositions: a revision it refused
+    stays refused, so a finished review does not gain an edit it never delivered.
     Its requests are bound by their receipts and must hold this window; the
     question around the window may have been worded differently since."""
     edits, dispositions = [], []
     for index, (window, stage) in enumerate(zip(frozen["windows"], stages, strict=True)):
-        kept = frozenset() if recorded is None else frozenset(
-            (g["group"], x["id"]) for g in recorded[index]["groups"] for x in g["rejected"]
-            if x["reason"] == "romanization_contradicts_source")
+        # In the order recorded: a line refused once may have been admitted next.
+        # Claimed lines and missing anchors follow from the other decisions.
+        kept = {}
+        for g in recorded[index]["groups"] if recorded is not None else ():
+            for x in g["rejected"]:
+                if x["reason"] not in ("line_in_another_group", "preferred_rendering_not_in_track"):
+                    kept.setdefault((g["group"], x["id"]), []).append(x["reason"])
         asked = stage.get("request")
         matches = (asked == request(window) if recorded is None else
                    isinstance(asked, dict) and asked.get("messages", [])[1:] == request(window)["messages"][1:])
