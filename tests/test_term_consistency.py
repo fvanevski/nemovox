@@ -424,9 +424,10 @@ def family(revisions, name="无忧", members=("无忧乡", "无忧剑"), preferr
 def test_a_name_spelled_in_one_line_and_translated_in_another_is_put_to_the_model():
     w = family_window()
     assert w["name_families"] == [
-        {"name": "无忧", "spelled": ["u100", "u101"], "translated": ["u102", "u105"]},
-        {"name": "星君", "spelled": ["u103"], "translated": ["u104"]}]
-    assert [line["id"] for line in w["lines"]] == ["u100", "u101", "u102", "u103", "u104", "u105"]
+        {"name": "无忧", "spelled": ["u100", "u101"], "translated": ["u102", "u105"], "other": []},
+        {"name": "星君", "spelled": ["u103"], "translated": ["u104"], "other": []}]
+    # The lines themselves and the dialogue just before them.
+    assert [line["id"] for line in w["lines"]] == ["u028", "u029", "u100", "u101", "u102", "u103", "u104", "u105"]
 
 
 def test_a_track_without_such_names_keeps_its_single_ordinary_request():
@@ -554,5 +555,85 @@ def test_a_finished_pass_is_checked_against_the_track_and_requests_it_recorded(m
     record["plan"]["windows"][-1]["lines"][0]["english"] = "Another line."
     record["stages"][-1]["request"] = tc.request(record["plan"]["windows"][-1])
     report = {**tc.summary(record, record["edits"], record["dispositions"]), "status": "completed"}
+    with pytest.raises(ValueError):
+        tc.peel(checkpoint(record), rows, report)
+
+
+# --- #149 M2: evidence for a full title and its short form ---------------------
+
+def scene(*rows, before=20, after=20):
+    """Filler dialogue around the rows, as one episode."""
+    lines = [(f"闲话{i}", f"Small talk {i}.", {}) for i in range(before)] + [(s, e, {}) for s, e in rows]
+    lines += [(f"后话{i}", f"More talk {i}.", {}) for i in range(after)]
+    return [row(i, s, e, **k) for i, (s, e, k) in enumerate(lines)]
+
+
+TITLE = [("我是镇星君一脉", "I'm of the Zhenxing Jun lineage."), *[(f"路过{i}", f"Passing {i}.") for i in range(12)],
+         ("你是镇星君本尊？", "Are you Lord Zhenxing himself?"), *[(f"沉默{i}", f"Silence {i}.") for i in range(12)],
+         ("星君，父子连心", "Star Lord—father and son, hearts as one.")]
+
+
+def evidence(rows):
+    [w] = [w for w in tc.plan(rows, {r["id"] for r in rows})["windows"] if "name_families" in w]
+    return w
+
+
+def test_the_request_shows_every_line_with_the_string_and_the_dialogue_around_it():
+    w = evidence(scene(*TITLE))
+    [entry] = [f for f in w["name_families"] if f["name"] == "星君"]
+    assert (entry["spelled"], entry["translated"], entry["other"]) == (["u020"], ["u046"], ["u033"])
+    ids = [line["id"] for line in w["lines"]]
+    assert ids == ["u019", "u020", "u021", "u032", "u033", "u034", *(f"u{i:03d}" for i in range(42, 51))]
+
+
+def test_every_string_needs_one_explicit_answer():
+    w = family_window()
+    groups = tc.request(w)["response_format"]["schema"]["properties"]["groups"]
+    assert groups["minItems"] == groups["maxItems"] == len(w["name_families"])
+    assert groups["items"]["properties"]["relation"]["enum"] == ["shared_name", "title_and_short_form", "unrelated"]
+    assert "relation" in groups["items"]["required"]
+
+
+def test_an_unrelated_answer_changes_nothing_even_with_a_revision():
+    w, revision = family_window(), [("u102", "The Wuyou Sword answers a call.")]
+    edits, [record] = tc.admit(w, [{**family(revision), "relation": "unrelated"}])
+    assert edits == [] and record["status"] == "unrelated" and record["admitted"] == []
+    edits, [record] = tc.admit(w, [{**family([], members=(), preferred=""), "relation": "unrelated"}])
+    assert edits == [] and record["status"] == "unrelated"
+    edits, _ = tc.admit(w, [{**family(revision), "relation": "shared_name"}])
+    assert [e["id"] for e in edits] == ["u102"]
+
+
+def test_a_nearby_line_is_evidence_only():
+    w = evidence(scene(*TITLE))
+    edits, [record] = tc.admit(w, [{**family([("u045", "Zhenxing Jun.")], name="星君", members=("镇星君", "星君"),
+                                              preferred="Zhenxing Jun"), "relation": "title_and_short_form"}])
+    assert edits == [] and record["rejected"][0]["reason"] == "term_not_in_source"
+
+
+def test_a_review_finished_with_an_earlier_family_question_stays_valid():
+    rows = track(FAMILY)
+    original, ids, progress = json.loads(json.dumps(rows)), {r["id"] for r in rows}, Progress()
+    answer = reply([family([("u102", "The Wuyou Sword answers a call.")])])
+    report, count, _, _ = tc.acquire(TwoReplies(reply([]), answer), progress, rows, ids, {})
+    assert count == 1
+    record = json.loads(json.dumps(progress.term_consistency))
+    # Finished earlier: fewer lines shown, no "other" list, another wording and schema.
+    window, stage = record["plan"]["windows"][-1], record["stages"][-1]
+    held = {i for f in window["name_families"] for i in f["spelled"] + f["translated"]}
+    for f in window["name_families"]:
+        del f["other"]
+    window["lines"] = [line for line in window["lines"] if line["id"] in held]
+    stage["request"] = {**tc.request(window), "response_format": {"type": "json_object"}}
+    stage["request"]["messages"][0]["content"] = "An earlier question."
+    record["edits"][0]["stage_sha256"] = digest(stage)
+    rows[32]["translation_term_consistency"]["stage_sha256"] = digest(stage)
+    report = {**tc.summary(record, record["edits"], record["dispositions"]), "status": "completed"}
+
+    def checkpoint(r):
+        return {"term_consistency": {"record": r, "sha256": digest(r)}}
+    assert tc.peel(checkpoint(record), rows, report) == original
+    # What was put to the model must still be this track.
+    stage["request"]["messages"][1]["content"] = "{}"
     with pytest.raises(ValueError):
         tc.peel(checkpoint(record), rows, report)
