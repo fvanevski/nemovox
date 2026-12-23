@@ -195,13 +195,45 @@ def test_material_differences_are_nominated_unresolved():
     assert block["no_track_text_event_ids"] == ["event-00004"]
 
 
-def test_events_inside_singing_are_excluded():
-    contract = native(ROWS)
-    activity = {"audio_sha256": "a" * 64,
-                "event_intervals": {"speech": [], "music": [[29.0, 34.0]], "singing": [[29.5, 33.5]]}}
-    block = sa.nominate_track_differences(contract, aligned(contract, CUES), language="zh", activity=activity)
-    assert [n["event_id"] for n in block["nominations"]] == ["event-00000", "event-00002"]
-    assert block["excluded"]["singing"] == 1 and block["singing_exclusion"] == "applied"
+def singing_block(rows, cues, singing, duration=200.0):
+    contract = native(rows, duration)
+    activity = {"audio_sha256": "a" * 64, "event_intervals": {"speech": [], "music": [], "singing": singing}}
+    return sa.nominate_track_differences(contract, aligned(contract, cues), language="zh", activity=activity)
+
+
+LINE = [ev(0, "风吹花落", 100, 104)]
+LINE_CUE = [cue("风吹叶落", 100, 104)]
+
+
+def test_an_event_inside_a_song_is_excluded():
+    # Phrases of one song, separated by breaths; the line itself falls on a breath.
+    block = singing_block(LINE, LINE_CUE, [[80, 92], [94, 100.5], [103.4, 115]])
+    assert block["nominations"] == [] and block["excluded"]["singing"] == 1
+    assert block["singing_exclusion"] == "applied"
+    assert block["sung_passages"] == [[80.0, 115.0]] and block["singing_excluded_event_ids"] == ["event-00000"]
+
+
+def test_dialogue_over_a_short_singing_fragment_is_nominated():
+    # A processed (echoing) voice: most of the line is classified as singing.
+    block = singing_block(LINE, LINE_CUE, [[100.5, 103]])
+    assert [n["event_id"] for n in block["nominations"]] == ["event-00000"]
+    assert block["excluded"]["singing"] == 0 and block["sung_passages"] == []
+
+
+def test_scattered_fragments_do_not_make_a_song():
+    # 40 s of fragments, but every pause is longer than a breath between phrases.
+    scattered = [[80 + 6 * i, 82.5 + 6 * i] for i in range(7)]
+    assert singing_block(LINE, LINE_CUE, scattered)["sung_passages"] == []
+
+
+@pytest.mark.parametrize("end, passages", [(109.9, []), (110.0, [[80.0, 110.0]])])
+def test_a_sung_passage_has_a_minimum_length(end, passages):
+    assert singing_block(LINE, LINE_CUE, [[80, end]])["sung_passages"] == passages
+
+
+def test_a_line_mostly_outside_the_song_is_nominated():
+    assert singing_block(LINE, LINE_CUE, [[60, 101.9]])["excluded"]["singing"] == 0
+    assert singing_block(LINE, LINE_CUE, [[60, 102]])["excluded"]["singing"] == 1
 
 
 def test_alignment_must_bind_the_recording():
@@ -617,7 +649,7 @@ def test_lyric_marks_decide_singing_when_the_track_has_them():
     cues = [cue("♪长空图远♪", 0, 4), cue("俨儿还得慢慢的喂", 5, 9)]
     contract, _ = nominations(rows, cues)
     singing_everywhere = {"audio_sha256": contract["native_dialogue"]["audio_sha256"],
-                          "event_intervals": {"speech": [], "music": [[0, 10]], "singing": [[0, 10]]}}
+                          "event_intervals": {"speech": [], "music": [[0, 40]], "singing": [[0, 40]]}}
     alignment = st.align(contract["utterances"], cues, "zh")
     alignment["recording_sha256"] = digest(contract)
     block = sa.nominate_track_differences(contract, alignment, language="zh", activity=singing_everywhere)

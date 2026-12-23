@@ -512,3 +512,9 @@ def test_separation_energy_abstention_and_possible_bleed_are_not_admission(tmp_p
     b["moss"][0]["source_start"],b["moss"][0]["source_end"]=3,4
     assert cross_stem_duplicates([a,b])==[]
 
+
+
+def test_recovery_checkpoints_bind_the_code_that_selects_nominations():
+    from nvidia_transcribe import source_assessment
+    # A changed nomination rule must not reuse a run folder made under the old one.
+    assert compute_file_sha256(Path(source_assessment.__file__)) in rt.code_identity().values()
