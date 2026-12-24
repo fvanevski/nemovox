@@ -15,13 +15,11 @@ dependencies = [
     "pypinyin>=0.56",  # Mandarin readings for recognition hotword detection
     "pykakasi>=2.3",  # Japanese readings for recognition hotword detection
     "opencc-python-reimplemented>=0.1.7",  # Traditional/Simplified script normalization for hotwords
+    "numpy>=1.26",  # Vectorized frame/caption-band processing
+    "opencv-python-headless>=4.10",  # Burned-in caption extraction and contact-sheet packing
 ]
 
 [project.optional-dependencies]
-caption-study = [
-    "numpy>=1.26",
-    "opencv-python-headless>=4.10",
-]
 studio = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
