@@ -398,16 +398,78 @@ def checked_extraction(case, path):
     return data
 
 
+def load_crop(row, root):
+    name = row["id"]
+    if not (name.startswith("r") and name[1:].isascii() and name[1:].isdigit()):
+        raise ValueError("Invalid crop ID")
+    data = (root / f"{name}.png").read_bytes()
+    if digest(data) != row["crop_sha256"]:
+        raise ValueError("Crop content differs from extraction receipt")
+    image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    if image is None:
+        raise ValueError("Unreadable segment crop")
+    return image
+
+
+def crop_strokes(row, root):
+    x, y, x1, y1 = row["box"]
+    pad = max(3, (y1-y)//4)
+    left, top = min(x, pad), min(y, pad)
+    image = load_crop(row, root)
+    region = text_mask(image)[top:top+y1-y, left:left+x1-x]
+    if region.shape != (y1-y, x1-x):
+        raise ValueError("Crop geometry differs from extraction receipt")
+    return region
+
+
+def same_strokes(left, right, masks, root):
+    x, y, x1, y1 = left["box"]
+    u, v, u1, v1 = right["box"]
+    x0, y0, end_x, end_y = max(x, u), max(y, v), min(x1, u1), min(y1, v1)
+    if (end_x-x0 < .8*min(x1-x, u1-u) or end_y-y0 < .8*min(y1-y, v1-v)):
+        return False
+    for row in (left, right):
+        if row["id"] not in masks:
+            masks[row["id"]] = crop_strokes(row, root)
+    a, b = masks[left["id"]], masks[right["id"]]
+    shared = np.count_nonzero(a[y0-y:end_y-y, x0-x:end_x-x]
+                             & b[y0-v:end_y-v, x0-u:end_x-u])
+    # A different backdrop may contribute extra strokes outside the shared
+    # glyphs. Compare the shared support against the smaller observed mask.
+    return shared >= max(12, .90*min(np.count_nonzero(a), np.count_nonzero(b)))
+
+
+def consolidate_rows(rows, admission, root):
+    """Combine touching copies after reading, with original crops left intact."""
+    result = []
+    masks = {}
+    previous = None
+    for row in rows:
+        observed = admission.get(row["id"], {})
+        if previous is not None:
+            prior = admission.get(previous["id"], {})
+            anchor = result[-1]
+            literal = normalized(observed.get("text", ""))
+            if (observed.get("status") == prior.get("status") == "admitted"
+                    and literal and literal == normalized(prior["text"])
+                    and previous["end_sample"] == row["first_sample"]
+                    and row["end_sample"]-anchor["first_sample"] <= 8*FPS
+                    and same_strokes(anchor, row, masks, root)
+                    and (anchor["id"] == previous["id"]
+                         or same_strokes(previous, row, masks, root))):
+                result[-1] = {**anchor, "end_sample": row["end_sample"], "end_s": row["end_s"],
+                              "merged_row_ids": [*anchor.get("merged_row_ids", [anchor["id"]]), row["id"]]}
+                previous = row
+                continue
+        result.append(row)
+        previous = row
+    return result
+
+
 def make_sheet(rows, root):
     sheet = np.full((CELL_HEIGHT*len(rows), SHEET_WIDTH), 22, np.uint8)
     for i, row in enumerate(rows):
-        name = row["id"]
-        if not (name.startswith("r") and name[1:].isascii() and name[1:].isdigit()):
-            raise ValueError("Invalid crop ID")
-        data = (root / f"{name}.png").read_bytes()
-        if digest(data) != row["crop_sha256"]:
-            raise ValueError("Crop content differs from extraction receipt")
-        image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+        image = load_crop(row, root)
         h, w = image.shape
         scale = min((CELL_HEIGHT-10)/h, (SHEET_WIDTH-CELL_GUTTER-5)/w, 2)
         resized = cv2.resize(image, (max(1, round(w*scale)), max(1, round(h*scale))),
@@ -555,6 +617,9 @@ def report(args, case, extracted):
         if len(identities) > 1:
             raise ValueError("Pack arms used unequal execution identities")
         metrics = score(reference, extracted["rows"], arm["admission"])
+        consolidation_start = time.perf_counter()
+        consolidated = consolidate_rows(extracted["rows"], arm["admission"], args.extraction.parent)
+        consolidation_wall = time.perf_counter()-consolidation_start
         positive = metrics["reference_count"] > 0
         meets_required_checks = (arm["outcome"] == "completed"
                   and arm["total_wall_s"] <= extracted["duration_s"]*.25
@@ -565,6 +630,12 @@ def report(args, case, extracted):
             "verified_physical_requests": arm["verified_physical_requests"],
             "token_usage": arm["usage"], "total_wall_s": arm["total_wall_s"],
             "reading_wall_s": arm["reading_wall_s"], "metrics": metrics,
+            "consolidation": {"metrics": score(reference, consolidated, arm["admission"]),
+                              "wall_s": consolidation_wall,
+                              "total_wall_s": arm["total_wall_s"]+consolidation_wall,
+                              "groups": [{"row_ids": row["merged_row_ids"],
+                                          "start_s": row["start_s"], "end_s": row["end_s"]}
+                                         for row in consolidated if "merged_row_ids" in row]},
             "reading_status_counts": dict(Counter(r["status"] for r in arm["admission"].values())),
             "meets_required_checks": meets_required_checks,
             "recall_targets": ({"detection": metrics["detection_recall"] >= .95,

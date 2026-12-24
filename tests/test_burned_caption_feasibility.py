@@ -92,6 +92,36 @@ def test_score_counts_merged_variant_and_a_missed_caption():
     assert score["merged"] == 1
 
 
+@pytest.mark.parametrize(("start", "pattern", "literal", "status", "joined"), [
+    (2, 0, "甲乙", "admitted", True),
+    (3, 0, "甲乙", "admitted", False),
+    (2, 1, "甲乙", "admitted", False),
+    (2, 0, "甲丙", "admitted", False),
+    (2, 0, "甲乙", "not_source_dialogue", False),
+])
+def test_consolidate_requires_touching_admitted_literals_and_corroborating_pixels(
+        tmp_path, start, pattern, literal, status, joined):
+    rows = []
+    for i, (first, shape) in enumerate(((0, 0), (start, pattern)), 1):
+        image = frame(60, shape)
+        _, png = cv2.imencode(".png", image[56:80, 85:224])
+        data = png.tobytes()
+        name = f"r{i}"
+        (tmp_path / f"{name}.png").write_bytes(data)
+        rows.append({"id": name, "first_sample": first, "end_sample": first+2,
+                     "start_s": first/5, "end_s": (first+2)/5, "box": [89, 60, 220, 76],
+                     "crop_sha256": study.digest(data)})
+    admissions = {"r1": {"status": "admitted", "text": "甲乙"},
+                  "r2": {"status": status, "text": literal}}
+    consolidated = study.consolidate_rows(rows, admissions, tmp_path)
+    if joined:
+        assert [(r["id"], r["start_s"], r["end_s"], r["merged_row_ids"]) for r in consolidated] == [
+            ("r1", 0, .8, ["r1", "r2"])]
+    else:
+        assert consolidated == rows
+    assert rows[0]["end_s"] == .4
+
+
 def test_terminal_reading_must_be_complete_and_bind_to_requested_ids():
     rows = [{"id": "r1"}, {"id": "r2"}]
     content = {"rows": [{"id": "r1", "text": "甲乙", "kind": "dialogue", "language": "zh"},
@@ -144,7 +174,8 @@ def test_report_keeps_recall_targets_advisory_and_incomplete_arms_ineligible(tmp
         {"start_s": i, "end_s": i+.8, "text": "字", "kind": "dialogue"}
         for i in range(16)
     ]
-    rows = [{**item, "id": str(i)} for i, item in enumerate(reference)]
+    rows = [{**item, "id": str(i), "first_sample": 5*i, "end_sample": 5*i+4}
+            for i, item in enumerate(reference)]
     extracted = {"code_sha256": "fixture", "wall_s": 1, "duration_s": 20, "rows": rows}
     binding = {"case_sha256": study.digest(case.read_bytes()),
                "extraction_sha256": study.digest(extraction.read_bytes()),
