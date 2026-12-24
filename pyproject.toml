@@ -18,6 +18,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+caption-study = [
+    "numpy>=1.26",
+    "opencv-python-headless>=4.10",
+]
 studio = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
