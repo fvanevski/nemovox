@@ -62,4 +62,21 @@ The detector produced 63 candidates in 3.72 seconds and matched 16 of 58 referen
 
 The width policy explains a systematic part of the detection failure. All 25 captions of one to five characters had visible glyph spans below the 144-pixel candidate width floor. None matched. Of 14 captions of at least ten characters, none fell below the width floor and 11 reached the overlap minimum. Forty-one of the 63 detections lasted a single sample, so width alone does not explain the boundary fragmentation. A revision should test short candidates conditioned on the recurring band's position and typography and preserve the matched blank-picture control. Pack 16 led this pilot on speed and matched reading accuracy. Its full-coverage score still reflects the missing short lines.
 
-The pilot supports revising detection before episode-scale qualification. The full audit reference, episode-scale machine-scored cases, two independently labeled unseen styles and remaining multilingual negatives are pending. No pack size has qualified for N2.
+### Short-caption detector revision
+
+The revision retains narrow glyph candidates during the existing video pass. Sustained wide captions establish the recurring band. A narrow candidate needs two consecutive samples, geometry compatible with those anchors and a time span free of wide detections. Candidate identity and timing still come from the sampled frames.
+
+The fresh excerpt covers a different four-minute window of the same episode, with the same source track and render style. Independent pixel comparison found visible glyphs at all 51 reference midpoints. Both detector versions received the same source and paired blank picture.
+
+| Excerpt | Reference matches before → after | One to five characters before → after | Newly found | Previous matches lost | Extraction s before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Exposed pilot | 16/58 → 50/58 | 0/25 → 23/25 | 34 | 0 | 3.72 → 3.96 |
+| Fresh excerpt | 31/51 → 49/51 | 0/11 → 11/11 | 18 | 0 | 3.78 → 3.86 |
+
+The original and fresh blank pictures produced zero candidates with both detectors. The revision added one unmatched candidate on the pilot and two on the fresh excerpt. It preserved all earlier one-sample detections, so the observed short-caption gain leaves candidate fragmentation as a separate issue. On the fresh excerpt, p95 start error moved from 0.38 to 0.47 seconds while p95 end error improved from 0.74 to 0.46 seconds.
+
+The fresh pack-16 arm recovered all 11 short captions and admitted 41 of 51 references overall. Matched character accuracy was 99.39% and full-coverage character accuracy was 75.75%. It took 23.68 seconds end to end, with six physical requests, 10,178 input tokens and 4,617 output tokens. The owned GPU session released successfully. The matched blank arm made zero requests. Both reported zero invented admissions under the temporal scoring rule.
+
+The fresh result supports keeping the narrow-candidate recovery in the N1 study. It also separates two remaining problems. Qwen4 labeled eight matched crops `other`, including seven exact reference literals. Of 28 admitted rows that had no one-to-one match, 27 repeated the exact text of an overlapping reference, and 21 of those repeats came from one-sample detections. That duplication would matter for a source track despite the zero invented-admission count. Inspect segment continuity and dialogue classification before treating these readings as episode-scale output.
+
+The full audit reference, episode-scale machine-scored cases, two independently labeled unseen styles and remaining multilingual negatives are pending. No pack size has qualified for N2.
