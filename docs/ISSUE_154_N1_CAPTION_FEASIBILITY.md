@@ -88,4 +88,23 @@ A fresh four-minute excerpt from a different episode used the same controlled re
 
 The matched dialogue-free negative included visible story and background writing. Detection produced 11 crops and used one physical request. Ten rows were omitted and one was classified as other text. No dialogue was admitted. Both owned model sessions released their GPU resources. The results support carrying the consolidated rows forward for episode-scale testing. This evidence covers the controlled render style.
 
-The full audit reference, episode-scale machine-scored cases, two independently labeled unseen native styles and remaining multilingual negatives are pending. No pack size has qualified for N2.
+### Full-episode machine-scored run
+
+The 1281.36-second episode used the same Traditional Chinese track and render style as the two earlier excerpts. Paired frame analysis verified visible text at all 268 reference midpoints and found no strong paired overlay signal outside the reference intervals. The rendered track contained 253 dialogue cues and 15 cards. The matched baseline kept the original signage, credits and quote cards and carried no rendered dialogue track.
+
+| Measure | Before consolidation | After consolidation |
+| --- | ---: | ---: |
+| Dialogue reference matches by interval | 233/253 | 238/253 |
+| Admitted dialogue matches | 191/253 | 196/253 |
+| Matched character accuracy | 98.14% | 98.27% |
+| Full-coverage character accuracy | 77.22% | 79.99% |
+| Unmatched admitted rows | 147 | 39 |
+| Admissions on labeled non-dialogue intervals | 7 | 5 |
+| P95 start error | 0.62 s | 0.40 s |
+| P95 end error | 0.58 s | 0.20 s |
+
+Pack 16 read 565 candidates in 36 physical requests, with 61,166 input tokens and 25,952 output tokens. Extraction, reading, verified service release and consolidation took 86.36 seconds in total, or 6.74% of the episode length. The scorable rows outside the two earlier excerpt windows had 139/145 interval matches and 115/145 admitted matches. Matched character accuracy there was 99.44%. Across the episode, 29 exact readings were withheld as non-dialogue and another six exact readings lacked a usable glyph-count estimate. Those misses are counted in full-coverage accuracy.
+
+The matched baseline produced 182 candidates, took 51.39 seconds before consolidation and used 12 physical requests. Qwen4 admitted two touching rows from the same end-of-episode quote card. Consolidation combined them into one false dialogue admission. The full-frame evidence showed a multi-line quotation and a separate printed source attribution, while the admitted crop isolated one line. Both owned sessions released their GPU resources.
+
+Episode-scale reading met the latency and matched-accuracy checks on this case. The remaining omission rate and confirmed false dialogue admission keep N1 open. The full audit reference, independently labeled unseen native styles, and multilingual negatives are still pending. No pack size has qualified for N2.
