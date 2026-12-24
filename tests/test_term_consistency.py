@@ -818,3 +818,32 @@ def test_the_term_question_is_asked_apart_and_its_edits_are_peeled():
     record = progress.term_consistency
     receipt = {"term_consistency": {"record": record, "sha256": digest(record)}}
     assert tc.peel(receipt, rows, report) == original
+
+
+REALM = [("上苍来的", "He is from Highest Heaven.", {}), ("上苍很远", "Highest Heaven is far away.", {}),
+         ("尝尝我上苍的茶", "Try some Azure Sky tea from my Shangcang.", {}),
+         ("上苍不是上苍", "Shangcang is not the Upper Heaven.", {})]
+
+
+def realm_group(uid, text):
+    return [group([(uid, text)], term="上苍", preferred="Highest Heaven")]
+
+
+def test_a_rendering_does_not_replace_other_words_of_a_line_that_spells_the_term():
+    w = window(track(REALM))
+    edits, [record] = tc.admit(w, realm_group("u102", "Try some Highest Heaven tea from my Shangcang."))
+    assert edits == [] and record["rejected"] == [{"id": "u102", "reason": "term_already_rendered"}]
+    # The source holds the term twice and one occurrence is not spelled.
+    assert [e["id"] for e in tc.admit(w, realm_group("u103", "Shangcang is not the Highest Heaven."))[0]] == ["u103"]
+
+
+def test_a_finished_pass_keeps_such_an_edit_it_delivered():
+    rows = track(REALM)
+    frozen = tc.plan(rows, {r["id"] for r in rows})
+    frozen["windows"] = frozen["windows"][:1]
+    response = reply(realm_group("u102", "Try some Highest Heaven tea from my Shangcang."))
+    stage = {"request": tc.request(frozen["windows"][0]), "status": "received",
+             "response": response, "response_sha256": digest(response)}
+    assert tc.outcome(frozen, [stage])[0] == []
+    recorded = [{"status": "received", "groups": [{"group": 0, "rejected": []}]}]
+    assert [e["id"] for e in tc.outcome(frozen, [stage], recorded)[0]] == ["u102"]

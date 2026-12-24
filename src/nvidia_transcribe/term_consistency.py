@@ -422,6 +422,23 @@ def _romanization_kept(line, revised, terms):
     return None
 
 
+def _spelled(text, readings):
+    """How often whole words of the text write one of the readings."""
+    words = [_letters(re.sub(r"['’]s$", "", t)) for t in _tokens(text) if _is_content(t)]
+    return sum("".join(words[i:j]) in readings for i in range(len(words)) for j in range(i + 1, len(words) + 1))
+
+
+def _already_rendered(line, revised, terms, preferred):
+    """Whether the line spells every occurrence of the term and still does when
+    revised, so that the rendering took the place of other words."""
+    for term in terms:
+        readings = han_readings(term) if term in line["source"] and len(term) >= 2 else None
+        if (readings and not _spelled(preferred, readings)
+                and min(_spelled(line["english"], readings), _spelled(revised, readings)) >= line["source"].count(term)):
+            return "term_already_rendered"
+    return None
+
+
 def _titled(term, preferred):
     """Whether the rendering spells the name in a titled term and translates only its title.
 
@@ -518,7 +535,7 @@ def admit(window, groups, edited=frozenset(), kept=None, settled=frozenset()):
 
     ``edited`` are lines an earlier window of the pass already revised;
     ``kept`` holds, per (group, line), the reasons a finished pass refused its
-    revisions for, in order; ``settled`` are the strings an earlier window
+    revisions for, in order, and None for a new one; ``settled`` are the strings an earlier window
     brought to their spelling."""
     further = any(q in window for q in QUESTIONS)
     by_id = {line["id"]: line for line in window["lines"]}
@@ -591,6 +608,8 @@ def admit(window, groups, edited=frozenset(), kept=None, settled=frozenset()):
                     reason = _romanization_kept(line, text.strip(), terms)
                     if reason and all(_titled(t, preferred) for t in terms if t in line["source"]):
                         reason, titled = None, True
+                if reason is None and kept is None:  # a finished pass keeps what it delivered
+                    reason = _already_rendered(line, text.strip(), terms, preferred)
             if reason:
                 record["rejected"].append({"id": uid, "reason": reason})
                 continue
@@ -662,7 +681,7 @@ def outcome(frozen, stages, recorded=None):
     for index, (window, stage) in enumerate(zip(frozen["windows"], stages, strict=True)):
         # In the order recorded: a line refused once may have been admitted next.
         # Claimed lines and missing anchors follow from the other decisions.
-        kept = {}
+        kept = None if recorded is None else {}
         for g in recorded[index]["groups"] if recorded is not None else ():
             for x in g["rejected"]:
                 if x["reason"] not in ("line_in_another_group", "preferred_rendering_not_in_track"):
