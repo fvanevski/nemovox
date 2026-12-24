@@ -42,6 +42,9 @@ from nvidia_transcribe.semantic_processing import unique_object
 READER_SCHEMA = "nemovox-burned-caption-reader/v1"
 CHECKPOINT_SCHEMA = "nemovox-burned-caption-reader-checkpoint/v1"
 ORIGIN = "burned_in_caption"
+DETECTION_NAME = "burned-captions.detection.json"
+READER_NAME = "burned-captions.reader.json"
+CHECKPOINT_NAME = "burned-captions.checkpoint.json"
 
 DEFAULT_FPS = 5
 DEFAULT_PACK_SIZE = 16
@@ -826,3 +829,150 @@ def run_owned_caption_reader(
         )
     result["lifecycle"] = lifecycle.selected_stages
     return result
+
+
+def burned_caption_cues(reader_result: dict[str, Any]) -> list[dict[str, Any]]:
+    """Convert admitted dialogue captions from N3 into source-track cues.
+
+    Preserves ``origin: "burned_in_caption"`` and frame bindings; never
+    promotes cards, credits, ads, or withheld/failed captions to dialogue cues.
+    """
+    cues: list[dict[str, Any]] = []
+    for cap in reader_result.get("captions") or []:
+        reading = cap.get("reading") or {}
+        text = str(reading.get("text") or "").strip()
+        start = cap.get("start_s")
+        end = cap.get("end_s")
+        if (reading.get("status") != "admitted"
+                or cap.get("segment_kind") != "dialogue_caption"
+                or not text
+                or start is None or end is None or end <= start):
+            continue
+        cues.append({
+            "id": cap["id"],
+            "start": float(start),
+            "end": float(end),
+            "text": text,
+            "card": False,
+            "origin": ORIGIN,
+            "frames": list(cap.get("frames") or []),
+        })
+    return cues
+
+
+def acquire_burned_captions(
+    media_path: Path | str,
+    *,
+    output_dir: Path | str,
+    language: str,
+    duration_s: float,
+    text_client: Any,
+    resume: bool = True,
+    utterances: Sequence[dict[str, Any]] | None = None,
+    pack_size: int = DEFAULT_PACK_SIZE,
+    max_requests: int = DEFAULT_MAX_REQUESTS,
+) -> dict[str, Any] | None:
+    """Detect and read burned-in source-language dialogue captions for one episode.
+
+    Returns the saved reader receipt (with ``path`` and ``sha256``) when
+    recurring source-language dialogue captions are confirmed; returns ``None``
+    with zero extraction/reading requests when absent or inconclusive.
+    """
+    from nvidia_transcribe.burned_caption_detection import (
+        detect_burned_captions_from_samples,
+        sample_video_for_detection,
+    )
+
+    out = Path(output_dir)
+    media = Path(media_path)
+    media_sha = compute_file_sha256(media)
+    work_dir = out / "burned-captions"
+    det_path = out / DETECTION_NAME
+    reader_path = out / READER_NAME
+    ckpt_path = out / CHECKPOINT_NAME
+
+    samples = sample_video_for_detection(media, duration_s=duration_s)
+    # First check geometry without acquiring Qwen4: zero model calls if no band recurs.
+    prelim = detect_burned_captions_from_samples(samples, source_language=language, language_probe=None)
+    if prelim["decision"] == "absent":
+        _write_atomic(det_path, {**prelim, "media_sha256": media_sha})
+        return None
+
+    # Acquire the owned Qwen4 resource once for both bounded language probing and reading.
+    with text_client() as client:
+        def _probe(band: dict[str, Any], chosen: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            probe_dir = work_dir / "probe"
+            probe_dir.mkdir(parents=True, exist_ok=True)
+            probe_segs = []
+            by0_frac, by1_frac = band["box"][1], band["box"][3]
+            for idx, item in enumerate(chosen, 1):
+                t = float(item["time_s"])
+                raw_png = subprocess.check_output(
+                    ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{t:.3f}", "-i", str(media),
+                     "-map", "0:V:0", "-frames:v", "1", "-vf", "scale=960:-2,format=gray",
+                     "-an", "-c:v", "png", "-f", "image2pipe", "pipe:1"],
+                    timeout=30,
+                )
+                img = cv2.imdecode(np.frombuffer(raw_png, np.uint8), cv2.IMREAD_GRAYSCALE)
+                if img is None:
+                    continue
+                ih, iw = img.shape
+                y0 = max(0, int(math.floor(by0_frac * ih)) - max(4, ih // 60))
+                y1 = min(ih, int(math.ceil(by1_frac * ih)) + max(4, ih // 60))
+                crop = img[y0:y1, :]
+                ok, enc = cv2.imencode(".png", crop)
+                if not ok:
+                    continue
+                data = enc.tobytes()
+                pid = f"p{idx:03d}"
+                (probe_dir / f"{pid}.png").write_bytes(data)
+                probe_segs.append({
+                    "id": pid,
+                    "time_s": t,
+                    "crop_path": f"{pid}.png",
+                    "crop_sha256": _bytes_sha256(data),
+                })
+            if not probe_segs:
+                return []
+            sheet = pack_caption_sheet(probe_segs, probe_dir)
+            req = caption_sheet_request(probe_segs, sheet, language)
+            complete_fn = getattr(client, "complete_without_recovery", None) or client.complete
+            try:
+                resp = complete_fn(**req)
+            except Exception:
+                return []
+            decoded = decode_sheet_readings(resp, probe_segs)
+            return [
+                {"time_s": s["time_s"], **decoded[s["id"]]}
+                for s in probe_segs
+                if s["id"] in decoded
+            ]
+
+        detection = detect_burned_captions_from_samples(
+            samples, source_language=language, language_probe=_probe,
+        )
+        _write_atomic(det_path, {**detection, "media_sha256": media_sha})
+        if detection["decision"] != "present" or detection.get("selected_band") is None:
+            return None
+
+        crops_dir = work_dir / "crops"
+        extracted = extract_band_segments(
+            media, detection["selected_band"]["box"], output_dir=crops_dir,
+        )
+        if not extracted["segments"]:
+            return None
+        result = read_burned_captions(
+            client=client,
+            media_sha256=media_sha,
+            source_language=language,
+            detection=detection,
+            segments=extracted["segments"],
+            crop_root=crops_dir,
+            checkpoint_path=ckpt_path,
+            pack_size=pack_size,
+            max_requests=max_requests,
+            resume=resume,
+            utterances=utterances,
+        )
+    _write_atomic(reader_path, result)
+    return {**result, "path": READER_NAME, "sha256": digest(result)}

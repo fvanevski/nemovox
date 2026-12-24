@@ -309,9 +309,11 @@ class ReviewEvidenceProvider:
         # An admitted source-language track, aligned per native event at
         # recognition, answers caption reads for the events it covers.
         self.track = {}
+        self.track_origin = None
         if source_track is not None:
             from nvidia_transcribe import source_track as track_policy
             self.identity["source_track_alignment_sha256"] = track_policy.digest(source_track)
+            self.track_origin = (source_track.get("track") or {}).get("origin")
             self.track = {r["event_id"]: r for r in source_track["events"]
                           if r["class"] != "no_track_text" and r["track_text"] and r["event_id"] in self.rows}
         interpretation = contract.get("source_interpretation") or {}
@@ -398,6 +400,8 @@ class ReviewEvidenceProvider:
                    "reference_occurrence_id": record["event_id"], "cue_ids": list(record["cue_ids"]),
                    "frame_ids": [], "uncertainty": "", "association_basis": "source_track_alignment",
                    "authority": "editorial_source_track_not_speech", "independently_confirmed": False}
+        if self.track_origin == "burned_in_caption":
+            literal["origin"] = "burned_in_caption"
         alignment = self.identity["source_track_alignment_sha256"]
         literal["caption_id"] = "track-" + digest({"alignment": alignment, "record": literal})
         body = {"visible_text": [literal], "focus": CAPTION_FOCUS, "source_track_alignment_sha256": alignment}
