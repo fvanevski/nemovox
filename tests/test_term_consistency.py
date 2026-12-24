@@ -338,7 +338,7 @@ def test_a_spelled_name_is_still_protected(term, spelled, translated):
 
 def test_a_translated_title_needs_two_lines_that_already_use_it():
     edits, records = tc.admit(titled("老莫", "Lao Mo", "Old Mo", anchors=1), retitle("老莫", "Old Mo"))
-    assert edits == [] and records[0]["rejected"] == [{"id": "u100", "reason": "romanization_contradicts_source"}]
+    assert edits == [] and records[0]["rejected"] == [{"id": "u100", "reason": "too_few_title_anchors"}]
 
 
 def test_a_finished_pass_keeps_the_rejections_it_recorded(monkeypatch):
@@ -847,3 +847,28 @@ def test_a_finished_pass_keeps_such_an_edit_it_delivered():
     assert tc.outcome(frozen, [stage])[0] == []
     recorded = [{"status": "received", "groups": [{"group": 0, "rejected": []}]}]
     assert [e["id"] for e in tc.outcome(frozen, [stage], recorded)[0]] == ["u102"]
+
+
+# --- roadmap #143 review -------------------------------------------------------
+
+def replayed(rows, *groups):
+    ids, original, progress = {r["id"] for r in rows}, json.loads(json.dumps(rows)), Progress()
+    report, *_ = tc.acquire(Replies(*[reply(list(groups))] + [reply([])] * 2), progress, rows, ids, {})
+    record = progress.term_consistency
+    assert tc.peel({"term_consistency": {"record": record, "sha256": digest(record)}}, rows, report) == original
+    return record["dispositions"][0]["groups"]
+
+
+def test_a_line_a_refused_title_had_claimed_stays_claimed_on_replay():
+    rows = track([("老莫的城主", "Lao Mo's castle lord.", {}), ("老莫来了", "Old Mo is here.", {}),
+                  ("城主走了", "The City Lord left.", {}), ("城主", "City Lord!", {})])
+    first, second = replayed(rows, group([("u100", "Old Mo's castle lord.")], term="老莫", preferred="Old Mo"),
+                             group([("u100", "Lao Mo's City Lord.")]))
+    assert first["rejected"] == [{"id": "u100", "reason": "too_few_title_anchors"}]
+    assert second["rejected"] == [{"id": "u100", "reason": "line_in_another_group"}]
+
+
+def test_an_invalid_revision_before_a_valid_one_replays_as_recorded():
+    rows = track([("城主来了", "The City Lord is here.", {}), ("城主走了", "The castle lord left.", {})])
+    [record] = replayed(rows, group([("u101", " "), ("u101", "The City Lord left.")]))
+    assert record["admitted"] == ["u101"] and [x["reason"] for x in record["rejected"]] == ["invalid_text"]

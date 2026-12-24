@@ -858,3 +858,19 @@ def test_the_transcript_marks_the_alternative_after_the_line():
 def test_a_removed_word_leaves_no_stray_space():
     _, [item] = alternatives([ev(0, "爹 救命", 0, 2)], [cue("爹", 0, 2)])
     assert item["track_alternative"] == "爹" and item["reason"] == "track_omission_not_taken"
+
+
+# --- roadmap #143 review ------------------------------------------------------
+
+def test_a_dropped_line_right_after_a_recognized_one_is_a_missed_line():
+    rows = [ev(0, "怎么回家", 0, 5)]
+    cues = [cue("怎么回家", 0, 5.1), cue("快逃出去", 5.1, 8), cue("城门关了", 8, 11)]
+    block = track_block(rows, cues)
+    assert [m["text"] for m in block["missed_lines"]] == ["快逃出去", "城门关了"]
+    assert ("gap", [5, 11]) in windowed(rows, block, gaps=[gap(5, 11)])[0]
+
+
+def test_a_line_the_recording_wrote_or_spoke_over_is_not_missed():
+    # Transcribed with other words, and a clause inside the event's own time.
+    assert track_block([ev(0, "怎么回家", 0, 5)], [cue("怎样回去", 0, 5)])["missed_lines"] == []
+    assert track_block([ev(0, "怎么回家", 0, 5)], [cue("怎么回家", 0, 3), cue("快逃", 3, 5)])["missed_lines"] == []

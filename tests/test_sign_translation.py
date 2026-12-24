@@ -343,3 +343,33 @@ def test_pipeline_records_the_text_in_the_cards_picture(tmp_path, monkeypatch):
     assert seen["cards"] == [(entry["cue_id"], 50.0, 53.0)]
     assert entry["picture_text"]["regions"] == [[0.1, 0.0, 0.9, 0.2]]
     assert meta["sign_cues"]["ass"][0]["moved_px"] > 0
+
+
+# --- roadmap #143 review ------------------------------------------------------
+
+def test_a_failed_second_request_keeps_the_first_review_on_resume(tmp_path):
+    from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
+    many = record(*(card(300 + 5 * n, 303 + 5 * n, f"人物{chr(0x4e10 + n)}山") for n in range(30)))
+
+    class FailsSecond(Client):
+        def complete(self, **kw):
+            self.raises = VerifiedNativeError({"error_code": "grammar_rejected"}) if self.calls else None
+            return super().complete(**kw)
+    first = finish(tmp_path, FailsSecond(purpose=lambda s: "promotion"), many)
+    assert sum(s["status"] == "reviewed" for s in first["signs"]) == sn.REQUEST_SIGNS
+    again = Client()
+    resumed = finish(tmp_path, again, many)
+    assert again.calls == [] and [(s["english"], s["deliver"]) for s in resumed["signs"]] == [
+        (s["english"], s["deliver"]) for s in first["signs"]]
+    # The reviews of other inputs are not reused, and the failed attempt is still not replayed.
+    other = finish(tmp_path, again, many, glossary=GlossaryConfig(translation_examples=(("人物", "Figure"),)))
+    assert again.calls == [] and {s["reason"] for s in other["signs"]} == {"unresolved_prior_attempt"}
+
+
+@pytest.mark.parametrize("answer,english", [
+    ("[Li Ran] (Blood Sect Disciple)", "[Li Ran] (Blood Sect Disciple)"),
+    ("(Blood Sect (Outer Court))", "Blood Sect (Outer Court)"), ("【Black City】", "Black City"),
+])
+def test_only_a_bracket_around_the_whole_answer_is_removed(tmp_path, answer, english):
+    doc = finish(tmp_path, Client(lambda s: answer))
+    assert {s["english"] for s in doc["signs"]} == {english}
