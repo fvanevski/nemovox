@@ -107,4 +107,32 @@ Pack 16 read 565 candidates in 36 physical requests, with 61,166 input tokens an
 
 The matched baseline produced 182 candidates, took 51.39 seconds before consolidation and used 12 physical requests. Qwen4 admitted two touching rows from the same end-of-episode quote card. Consolidation combined them into one false dialogue admission. The full-frame evidence showed a multi-line quotation and a separate printed source attribution, while the admitted crop isolated one line. Both owned sessions released their GPU resources.
 
-Episode-scale reading met the latency and matched-accuracy checks on this case. The remaining omission rate and confirmed false dialogue admission keep N1 open. The full audit reference, independently labeled unseen native styles, and multilingual negatives are still pending. No pack size has qualified for N2.
+Episode-scale reading met the latency and matched-accuracy checks on this case. The remaining omission rate and confirmed false dialogue admission prevent qualification for N2. The full audit reference, independently labeled unseen native styles, and multilingual negatives remain unqualified.
+
+### Feasibility and stopping criteria
+
+Treat packed reading, dialogue-role classification and readiness for source-track integration as separate decisions. Reading feasibility for a controlled style is supported by an episode-scale run that completes within one quarter of the recording length and reaches 98% matched character accuracy. Full-coverage accuracy and the reasons for omissions travel with that decision. A passing matched score cannot compensate for insufficient coverage, role errors or missing representative evidence when choosing a configuration for N2.
+
+The episode admitted 196 of 253 references. Recovering the 29 exact readings withheld by classification would bring it to 225 of 253 for those observed intervals. Recovering the six exact literals withheld by the glyph check as well would bring it to 231. Only 238 references had a consolidated interval match. At fixed intervals, recovering more than 238 is unattainable for a classifier-only change. Use rescues and newly introduced losses at the classifier boundary, then measure total coverage when the detector or admission contract actually changes.
+
+Test full-frame role classification with one frozen crop-only/context contrast. Require at least four of the eight exact holds recovered and a positive recovery difference over the crop-only arm, retention of all eight correctly admitted witnesses, explicit recognition of the native quote card, improved discrimination on the matched authored pairs and zero false dialogue admissions on the labeled negatives. Recovering roughly half of the known episode classification misses would justify the extra context input for a representative trial. The authored pairs intentionally reuse identical crop pixels under a subtitle presentation and a printed quotation. Their results estimate the value of surrounding pixels for those controls. Native production rates require independent evidence.
+
+If the bounded test supports the intervention, carry it to one representative validation with independently labeled native positives and hard negatives before proposing N2. If it fails, discontinue this configuration and record scoped reading feasibility with source-track readiness deferred. No retry or further tuning follows simply from falling below a target. Further research needs a materially different intervention or evidence that addresses an observed limitation. The selective caption-reading fallback remains available.
+
+### Bounded classification result
+
+Both arms classified the same 36 targets in six requests each under a single owned Qwen4 session. The treatment added one full-frame sheet per batch. The crop pixels, IDs, prompt, schema and completion controls stayed fixed. The 20 real witnesses came from retained episode evidence, and the 16 authored rows formed eight matched context pairs. No expected labels or reference literals entered the requests.
+
+| Measure | Crops alone | Crops and full frames |
+| --- | ---: | ---: |
+| Previously held literals classified as dialogue | 4/8 | 7/8 |
+| Previously admitted controls retained | 8/8 | 8/8 |
+| False dialogue on labeled negatives | 10/12 | 2/12 |
+| Original native quote-card role | Dialogue | Other |
+| Authored pairs with both roles correct | 0/8 | 7/8 |
+| Input tokens | 2,370 | 5,742 |
+| Output tokens | 743 | 738 |
+
+All 12 requests completed, with no missing classifications. The two arms and owned-service release took 19.51 seconds. Full-frame context changed the intended decision and improved it on the controls. The contextual arm still admitted two lines from labeled quote cards, including one that the crop-only arm rejected. Both were rendered source-track copies of non-dialogue quotations, over the original printed quotations. This failed the frozen negative criterion. The experiment did not measure an episode-scale contextual runtime or establish rates on native styles.
+
+**Disposition: reading feasible for the tested controlled style, contextual classification configuration deferred, N2 readiness unestablished.** The bounded run is complete. The adverse candidate result does not require another trial. Keep selective caption reading available. The full audit inventory, unseen native styles and multilingual controls remain limits on broader claims and prerequisites for a future promotion case.
