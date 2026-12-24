@@ -59,7 +59,7 @@ def line_candidates(mask):
     joined = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, max(5, width // 28)), np.uint8))
     _, _, stats, _ = cv2.connectedComponentsWithStats(joined, connectivity=8)
     for x, y, w, h, _ in stats[1:]:
-        if not (width * .15 <= w <= width * .95 and 5 <= h <= height * .14
+        if not (max(8, .65*h) <= w <= width * .95 and 5 <= h <= height * .14
                 and x < width * .55 and x + w > width * .45):
             continue
         crop = mask[y:y+h, x:x+w]
@@ -109,25 +109,48 @@ class Band:
     runs: list[Run]
 
 
+def narrow_runs(bands, anchors, occupied, width):
+    """Allow short runs only where sustained wide text establishes a band."""
+    boxes = np.array([run.box for run in anchors])
+    center_x, center_y = np.median((boxes[:, :2] + boxes[:, 2:])/2, axis=0)
+    font_height = np.median(boxes[:, 3] - boxes[:, 1])
+    selected = []
+    for run in sorted((run for band in bands for run in band.runs),
+                      key=lambda run: (run.first, -(run.end-run.first))):
+        x, y, x1, y1 = run.box
+        if not (2 <= run.end-run.first <= 8*FPS
+                and .55*font_height <= y1-y <= 1.55*font_height
+                and abs((y+y1)/2-center_y) <= .4*font_height
+                and abs((x+x1)/2-center_x) <= .04*width):
+            continue
+        samples = range(run.first, run.end)
+        if occupied.isdisjoint(samples):
+            selected.append(run)
+            occupied.update(samples)
+    return selected
+
+
 def detect(frames, *, duration):
-    bands = []
+    wide_bands, short_bands = [], []
     processed = 0
     for sample, frame in enumerate(frames):
         if sample / FPS >= duration:
             continue
         processed += 1
+        width = frame.shape[1]
         mask = text_mask(frame)
         used = set()
         for box in sorted(line_candidates(mask), key=lambda b: b[2]-b[0], reverse=True):
             x, y, x1, y1 = box
             h = y1 - y
+            bands = wide_bands if x1-x >= .15*width else short_bands
             band = next((b for b in bands if abs(b.y-y) <= max(3, b.height//3)), None)
             if band is None:
                 band = Band(y, h, [])
                 bands.append(band)
-            if band.y in used:
+            if id(band) in used:
                 continue
-            used.add(band.y)
+            used.add(id(band))
             shape = signature(mask, box)
             last = band.runs[-1] if band.runs else None
             if (last and last.end == sample and similarity(last.shape, shape) >= .72
@@ -140,16 +163,19 @@ def detect(frames, *, duration):
     if not processed:
         raise ValueError("No video samples decoded")
     candidates = []
-    for band in bands:
+    for band in wide_bands:
         # Long, unchanged logos and noise bursts contribute little to a
         # recurring caption band. Keep one-sample runs in an admitted band.
         sustained = [run for run in band.runs if 2 <= run.end-run.first <= 8*FPS]
         if len(sustained) >= 3:
-            candidates.append((len(sustained), band))
+            candidates.append((len(sustained), band, sustained))
     if not candidates:
         return None, []
-    _, band = max(candidates, key=lambda item: item[0])
+    _, band, anchors = max(candidates, key=lambda item: item[0])
     selected = [run for run in band.runs if run.end-run.first <= 8*FPS]
+    occupied = {sample for run in selected for sample in range(run.first, run.end)}
+    selected.extend(narrow_runs(short_bands, anchors, occupied, width))
+    selected.sort(key=lambda run: run.first)
     groups = []
     segments = []
     for run in selected:
@@ -297,8 +323,7 @@ def error_stats(values):
             "median_signed_s": float(np.median(values))}
 
 
-def score(reference, rows, readings):
-    positives = [r for r in reference if r["kind"] == "dialogue"]
+def match_rows(positives, rows):
     # Prefer the greatest temporal IoU. Each label and segment can be used once.
     pairs = [(interval_iou(ref, row), i, j) for i, ref in enumerate(positives)
              for j, row in enumerate(rows) if elapsed_overlap(ref, row)]
@@ -307,6 +332,12 @@ def score(reference, rows, readings):
         if overlap >= MIN_OVERLAP and i not in found and j not in matched:
             found[i] = j
             matched.add(j)
+    return found, matched
+
+
+def score(reference, rows, readings):
+    positives = [r for r in reference if r["kind"] == "dialogue"]
+    found, matched = match_rows(positives, rows)
     accepted = {j: readings[row["id"]]["text"] for j, row in enumerate(rows)
                 if readings.get(row["id"], {}).get("status") == "admitted"}
     errors = answered_characters = answered = missing_characters = 0

@@ -13,12 +13,12 @@ from scripts import evaluate_burned_captions as study
 from nvidia_transcribe.ninfer_messages_client import wire_body
 
 
-def frame(y=None, pattern=0):
+def frame(y=None, pattern=0, glyphs=8):
     image = np.full((180, 320), 24, dtype=np.uint8)
     image[12:26, 285:310] = 230
     if y is not None:
-        for index in range(8):
-            x = 89 + index * 17
+        for index in range(glyphs):
+            x = 89 + (8-glyphs)*17//2 + index * 17
             image[y:y+16, x:x+2] = 235
             image[y:y+16, x+10:x+12] = 235
             row = y + 2 + (pattern * 5 + index) % 12
@@ -45,6 +45,24 @@ def test_detector_discovers_band_and_splits_equal_width_changes(y):
 
 def test_static_corner_mark_does_not_discover_a_band():
     assert study.detect((frame() for _ in range(12)), duration=2.4) == (None, [])
+
+
+def test_short_caption_uses_recurring_band_before_its_first_wide_anchor():
+    samples = [frame(150, glyphs=2), frame(150, glyphs=2), frame(),
+               frame(150), frame(150), frame(), frame(150, 1), frame(150, 1),
+               frame(), frame(150), frame(150), frame(), frame(85, glyphs=2),
+               frame(85, glyphs=2)]
+    _, segments = study.detect(iter(samples), duration=2.8)
+    assert [(row["first_sample"], row["end_sample"]) for row, _ in segments] == [
+        (0, 2), (3, 5), (6, 8), (9, 11)
+    ]
+
+
+def test_short_shapes_alone_cannot_establish_a_recurring_band():
+    samples = [frame(150, glyphs=2), frame(150, glyphs=2), frame(),
+               frame(150, 1, glyphs=2), frame(150, 1, glyphs=2), frame(),
+               frame(150, glyphs=2), frame(150, glyphs=2)]
+    assert study.detect(iter(samples), duration=1.6) == (None, [])
 
 
 def test_readings_are_bound_to_one_row_and_checked_against_pixels():
