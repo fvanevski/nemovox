@@ -586,7 +586,7 @@ def read_burned_captions(
     usage: Counter[str] = Counter()
     batch_outcomes: dict[int, dict[str, Any]] = {}
     bind_journal = getattr(client, "bind_native_attempt_journal", None)
-    if callable(bind_journal):
+    if callable(bind_journal) and getattr(client, "_scope", None) is None:
         bind_journal(ckpt)
     complete_fn = getattr(client, "complete_without_recovery", None) or client.complete
 

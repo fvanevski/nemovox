@@ -322,6 +322,24 @@ def test_script_mismatch_and_repeat_conflict_withheld(tmp_path: Path):
     assert res["admitted_dialogue_count"] == 0
 
 
+def test_read_burned_captions_does_not_double_bind_journal(tmp_path: Path):
+    segs = _make_segments(tmp_path, [("c00001", 5, 10, 0, "g1")])
+    client = _StubClient({"c00001": {"text": "老黄", "kind": "dialogue", "language": "zh"}})
+    client._scope = "already-bound"
+
+    def _forbid_rebind(path):
+        raise ValueError("Owned canonical review requires a job checkpoint before acquisition")
+
+    client.bind_native_attempt_journal = _forbid_rebind
+    res = read_burned_captions(
+        client=client, media_sha256="f" * 64, source_language="zh",
+        detection=_detection(), segments=segs, crop_root=tmp_path,
+        checkpoint_path=tmp_path / "ckpt.json", pack_size=4, max_requests=2,
+    )
+    assert res["status"] == "completed"
+    assert res["admitted_dialogue_count"] == 1
+
+
 def test_extract_band_runs_segments_changing_captions():
     h, w = 180, 320
     frames = []
