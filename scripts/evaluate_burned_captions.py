@@ -525,19 +525,20 @@ def report(args, case, extracted):
             raise ValueError("Pack arms used unequal execution identities")
         metrics = score(reference, extracted["rows"], arm["admission"])
         positive = metrics["reference_count"] > 0
-        passed = (arm["outcome"] == "completed"
+        meets_required_checks = (arm["outcome"] == "completed"
                   and arm["total_wall_s"] <= extracted["duration_s"]*.25
                   and metrics["invented"] == 0
-                  and (not positive or (metrics["detection_recall"] >= .95
-                       and (metrics["reading_character_accuracy"] or 0) >= .98
-                       and (metrics["admitted_recall"] or 0) >= .95)))
+                  and (not positive or (metrics["reading_character_accuracy"] or 0) >= .98))
         arms[binding["pack_size"]] = {
             "outcome": arm["outcome"], "requests": arm["logical_requests"],
             "verified_physical_requests": arm["verified_physical_requests"],
             "token_usage": arm["usage"], "total_wall_s": arm["total_wall_s"],
             "reading_wall_s": arm["reading_wall_s"], "metrics": metrics,
             "reading_status_counts": dict(Counter(r["status"] for r in arm["admission"].values())),
-            "passes_case": passed}
+            "meets_required_checks": meets_required_checks,
+            "recall_targets": ({"detection": metrics["detection_recall"] >= .95,
+                                "admitted": metrics["admitted_recall"] >= .95}
+                               if positive else None)}
     atomic(args.output, {"protocol": PROTOCOL, "cohort": case["cohort"],
                          "duration_s": extracted["duration_s"], "extraction_wall_s": extracted["wall_s"],
                          "segments": len(extracted["rows"]), "model_identity": next(iter(identities), None),

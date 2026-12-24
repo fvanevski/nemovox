@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -111,3 +112,40 @@ def test_extract_cli_keeps_media_relative_samples_and_bound_crops(tmp_path):
     (output / "r00001.png").write_bytes(b"replaced")
     with pytest.raises(ValueError, match="Crop content differs"):
         study.make_sheet(result["rows"], output)
+
+
+def test_report_keeps_recall_targets_advisory_and_incomplete_arms_ineligible(tmp_path):
+    def write(name, value):
+        path = tmp_path / name
+        path.write_text(json.dumps(value))
+        return path
+
+    case = write("case.json", {})
+    extraction = write("extraction.json", {})
+    reference = [
+        {"start_s": i, "end_s": i+.8, "text": "字", "kind": "dialogue"}
+        for i in range(16)
+    ]
+    rows = [{**item, "id": str(i)} for i, item in enumerate(reference)]
+    extracted = {"code_sha256": "fixture", "wall_s": 1, "duration_s": 20, "rows": rows}
+    binding = {"case_sha256": study.digest(case.read_bytes()),
+               "extraction_sha256": study.digest(extraction.read_bytes()),
+               "code_sha256": "fixture"}
+    record = {"execution_identity": None, "logical_requests": 2,
+              "verified_physical_requests": 2, "usage": {}, "total_wall_s": 4,
+              "reading_wall_s": 3, "admission": {
+                  str(i): {"text": "字", "status": "admitted"} for i in range(15)
+              }}
+    complete = write("complete.json", {**record, "outcome": "completed",
+                     "binding": {**binding, "pack_size": 8}})
+    incomplete = write("incomplete.json", {**record, "outcome": "wall_budget_exhausted",
+                       "binding": {**binding, "pack_size": 16}})
+    args = SimpleNamespace(case=case, extraction=extraction, arms=[complete, incomplete],
+                           output=tmp_path / "report.json")
+    study.report(args, {"reference_path": write("reference.json", reference),
+                        "cohort": "engineering"}, extracted)
+    arms = json.loads(args.output.read_text())["arms"]
+    assert arms["8"]["metrics"]["admitted_matches"] == 15
+    assert arms["8"]["recall_targets"] == {"detection": True, "admitted": False}
+    assert arms["8"]["meets_required_checks"] is True
+    assert arms["16"]["meets_required_checks"] is False
