@@ -43,8 +43,23 @@ The follow-up engineering control froze 16 different Mandarin captions over a un
 | 8 | 2 | 1890 | 711 | 16.15 | 15/16 | 93.79% |
 | 16 | 1 | 1729 | 844 | 15.57 | 14/16 | 87.59% |
 
-All four owned sessions released their resources. No arm cleared the 95% admitted-recall gate on this control. The literals support the ability to read packed crops in this setting. Classification is the earliest demonstrated failure. A candidate revision would give classification the surrounding visual context and recurrence observations that the crop discarded, while retaining positive caption identity and negative controls. Test that intervention on new, independently labeled cases. This result establishes neither a representative pack-speed ranking nor negative-control performance.
+All four owned sessions released their resources. Under the original protocol, no arm cleared the 95% admitted-recall gate on this control. The literals support the ability to read packed crops in this setting. Classification is the earliest demonstrated failure for this control. The 15/16 result supports continuing the study under the revised recall policy. The original measurements and decision remain recorded.
 
 An extraction-only diagnostic on the exposed 1754.22-second 4K audit video found a recurring band and produced 353 candidates in 154.97 seconds. The earlier audit used a fixed band and retained 397 segments under a different extraction rule. Neither count establishes dialogue recall. The diagnostic produced no new model readings for that episode.
 
-The audit reference is incomplete for whole-recording scoring. The machine-scored episodes, two independently labeled unseen styles, and representative negative cases also require a frozen manifest. No pack size has qualified for N2.
+### Machine-scored pilot
+
+The first machine-scored pilot used a four-minute episode excerpt with 58 Traditional Chinese captions from an embedded dialogue track. Inspection of 24 uniform and 16 track-timed source frames found no burned-in dialogue. The paired render check found visible glyph signal at all 58 reference midpoints. The same picture without the overlay produced zero candidates in 3.89 seconds, so both negative arms completed with zero requests and zero invented admissions.
+
+The detector produced 63 candidates in 3.72 seconds and matched 16 of 58 references at IoU of at least 0.30. Matched median absolute start and end errors were both 0.12 seconds. All arms used the same extraction and verified owned Qwen4 binding.
+
+| Pack size | Physical requests | Input tokens | Output tokens | Total wall s | Admitted matches | Matched character accuracy | Coverage character accuracy |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 63 | 16317 | 3503 | 55.02 | 14/58 | 95.10% | 36.96% |
+| 4 | 16 | 8750 | 2765 | 26.37 | 16/58 | 98.18% | 44.02% |
+| 8 | 8 | 7462 | 2871 | 21.34 | 14/58 | 91.61% | 35.60% |
+| 16 | 4 | 6818 | 2980 | 19.39 | 16/58 | 100% | 44.84% |
+
+The width policy explains a systematic part of the detection failure. All 25 captions of one to five characters had visible glyph spans below the 144-pixel candidate width floor. None matched. Of 14 captions of at least ten characters, none fell below the width floor and 11 reached the overlap minimum. Forty-one of the 63 detections lasted a single sample, so width alone does not explain the boundary fragmentation. A revision should test short candidates conditioned on the recurring band's position and typography and preserve the matched blank-picture control. Pack 16 led this pilot on speed and matched reading accuracy. Its full-coverage score still reflects the missing short lines.
+
+The pilot supports revising detection before episode-scale qualification. The full audit reference, episode-scale machine-scored cases, two independently labeled unseen styles and remaining multilingual negatives are pending. No pack size has qualified for N2.
