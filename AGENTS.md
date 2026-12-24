@@ -85,9 +85,11 @@ historical evidence documents.
   lexical meaning, occurrence, timing and speaker evidence. Configurable
   bounds are resource controls, not assumed universally optimal chunk sizes.
 - Consolidate substantive work in appropriately sized changes on the existing
-  branch/PR. Central owns architectural decisions and implementation; local agents
-  perform host integration and bounded mechanical cleanup from an explicit
-  reviewed inventory. No serial historical replay campaign, artificial
+  branch/PR. Use the local Codex CLI for design, implementation, qualification
+  and authorized host integration within the operator's task scope.
+  Preserve any required independent review
+  and separate publication, merge, deployment and activation authority.
+  No serial historical replay campaign, artificial
   exact-output preservation gate, or test-count target.
 
 ## Development Contract: Functional Requirements and Proportionate Admission
@@ -115,14 +117,14 @@ behavior or permission to disregard a current validator.
   protections. Preserve actual material vetoes and explicit unresolved states.
   A fallible interpretation or imperfect ASR alone is not reliable contrary
   evidence.
-- Central should prospectively revise or retire restrictions whose functional
-  value does not justify their cost or collateral failure propagation. Preserve
+- Prospectively revise or retire restrictions whose functional value does not
+  justify their cost or collateral failure propagation. Preserve
   the actual invariant, update all affected consumers and replace superseded
   tests with coverage of intended behavior, positive and negative boundaries,
   and regression risk. Never disable safety, bypass an active gate, modify
   an empirical threshold after observing results, or loosen a test merely to
-  obtain a pass. Requirement revision is a Central design decision under
-  operator authorization, not a local mechanical-remediation permission.
+  obtain a pass. Requirement revision requires prospective design and
+  operator authorization for material changes to the governing contract.
 - Favor deterministic normalization of unambiguously recoverable structure
   without inventing semantic choices. Admit independently valid parts of a
   positively identified, terminal response when owner binding and semantics
@@ -226,8 +228,8 @@ otherwise imply automatic mechanism rejection.
   implementation must not be integrated; lack of default-quality benefit does
   not itself disprove its underlying mechanism. Retain separately demonstrated
   component benefits and uncertainty.
-- Before execution, Central predeclares the testable hypothesis, changed
-  causal boundary, exact controls and candidate, frozen representative
+- Before execution, predeclare the testable hypothesis, changed causal boundary,
+  exact controls and candidate, frozen representative
   positive/negative/ambiguous cases, appropriate novel/independent validation,
   material acceptance and cost bounds. Preserve source, evidence, actual
   alternatives, model/runtime settings and decision ownership except for the
@@ -266,15 +268,15 @@ otherwise imply automatic mechanism rejection.
 - For a negative, mixed or inconclusive result, preserve original failures and
   useful unaffected evidence, distinguish demonstrated facts from hypotheses,
   and evaluate concrete attributable interventions with expected benefit,
-  discriminating tests, incremental cost and risks. Central may authorize
-  further bounded refinement, including model-facing representation, response
+  discriminating tests, incremental cost and risks. Within scope, perform
+  bounded refinement, including model-facing representation, response
   vocabulary/structure, evidence projection or inference settings when
   justified. Isolate changes and protect positive controls; use appropriate
   novel validation and requalify invalidated evidence. No serial tuning to known
   reveals, retries for favorable stochastic outcomes, unrelated campaigns,
-  weakened gates or retrospective acceptance changes. Local agents must stop
-  unauthorized semantic remediation and return diagnostic evidence; that stop
-  does not prohibit subsequent Central-directed research.
+  weakened gates or retrospective acceptance changes. If semantic remediation
+  would exceed the authorized scope, return diagnostic evidence and seek an
+  operator decision before further research.
 - Mechanisms with a defensible functional purpose and reasonable potential
   utility should be integrated through the ordinary application-managed
   route once engineering-qualified and supported within a defensible applicability class. Empirical evaluation determines appropriate
@@ -292,8 +294,8 @@ otherwise imply automatic mechanism rejection.
   the deployed control until representative semantic/cost qualification and
   separate activation authorization support change; do not revoke a selected
   target allocation solely because subsequent optional treatments fail.
-- For mixed/negative empirical results, Central must explicitly disposition
-  supported constituent changes, integration defects and candidate activation
+- For mixed/negative empirical results, explicitly disposition supported
+  constituent changes, integration defects and candidate activation
   classes, not merely the original experimental package. Prefer realization of
   defensible utility through the smallest engineering-qualified production
   composition: always-on where supported globally, guarded-auto where an
@@ -385,8 +387,8 @@ outcomes until separately qualified and authorized changes.
 ## Development Contract: Task-scoped inference authority
 
 Operator clarification, 2026-12-17. A user's task instruction authorizes
-reasonable necessary in-scope inference and execution. Central defines
-prospective empirical controls, resource ceilings and stopping conditions
+reasonable necessary in-scope inference and execution. Define prospective
+empirical controls, resource ceilings and stopping conditions
 as technical execution constraints, not separate permission gates. Do not
 require a separate numerical spend grant, authorization token, repeated
 approval after CI, or an operator handback merely to perform the already
