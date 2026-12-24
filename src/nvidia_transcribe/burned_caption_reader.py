@@ -48,7 +48,8 @@ CHECKPOINT_NAME = "burned-captions.checkpoint.json"
 
 DEFAULT_FPS = 5
 DEFAULT_PACK_SIZE = 16
-DEFAULT_MAX_REQUESTS = 40
+DEFAULT_MAX_REQUESTS = 45
+MIN_RUN_SAMPLES = 2
 MAX_CAPTION_DURATION_S = 8.0
 SHEET_WIDTH = 960
 CELL_HEIGHT = 96
@@ -87,18 +88,12 @@ def _ranges(active: np.ndarray) -> list[tuple[int, int]]:
 
 
 def _band_text_mask(gray: np.ndarray) -> np.ndarray:
-    """High-contrast glyph stroke mask resistant to bright 2D backgrounds."""
+    """High-contrast glyph stroke mask excluding large bright patches."""
     bright = (gray >= 175).astype(np.uint8)
     blobs = cv2.morphologyEx(bright, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
     bright &= 1 - cv2.dilate(blobs, np.ones((9, 9), np.uint8))
     tophat = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, np.ones((5, 5), np.uint8))
-    mask = bright & (tophat >= 26)
-    # Also catch bright outlined glyphs over light backgrounds via local edge contrast
-    if gray.size:
-        dark_edge = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, np.ones((5, 5), np.uint8))
-        outlined = bright & (cv2.dilate((dark_edge >= 35).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
-        mask = mask | outlined
-    return mask.astype(np.uint8)
+    return (bright & (tophat >= 28)).astype(np.uint8)
 
 
 def _glyph_range(mask: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> list[int] | None:
@@ -175,8 +170,8 @@ def _extract_band_runs(
         shape = _shape_signature(mask, x0, y0, x1, y1)
         last = runs[-1] if runs else None
         if (last is not None and last.end == sample_idx
-                and _shape_similarity(last.shape, shape) >= 0.72
-                and abs(last.box_px[0] - x0) + abs(last.box_px[2] - x1) <= max(6, (x1 - x0) * 0.3)):
+                and _shape_similarity(last.shape, shape) >= 0.60
+                and abs(last.box_px[0] - x0) + abs(last.box_px[2] - x1) <= max(8, (x1 - x0) * 0.35)):
             last.end = sample_idx + 1
             continue
         # Generous horizontal padding avoids edge clipping on wide outlined lines.
@@ -198,8 +193,9 @@ def _extract_band_runs(
     if not processed:
         raise ValueError("No video frames decoded for caption band extraction")
 
-    # Filter out persistent static overlays (> MAX_CAPTION_DURATION_S) and assign pixel groups.
-    kept = [r for r in runs if (r.end - r.first) <= int(MAX_CAPTION_DURATION_S * fps)]
+    # Require at least MIN_RUN_SAMPLES (0.4s at 5fps) to drop 1-frame background
+    # flashes/transitions, and filter persistent static overlays (> MAX_CAPTION_DURATION_S).
+    kept = [r for r in runs if MIN_RUN_SAMPLES <= (r.end - r.first) <= int(MAX_CAPTION_DURATION_S * fps)]
     groups: list[_BandRun] = []
     segments: list[tuple[dict[str, Any], np.ndarray]] = []
     for run in kept:
