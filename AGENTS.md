@@ -85,8 +85,10 @@ historical evidence documents.
   lexical meaning, occurrence, timing and speaker evidence. Configurable
   bounds are resource controls, not assumed universally optimal chunk sizes.
 - Consolidate substantive work in appropriately sized changes on the existing
-  branch/PR. Use the local Codex CLI for design, implementation, qualification
-  and authorized host integration within the operator's task scope.
+  branch/PR. Carry out design, implementation, qualification and authorized
+  host integration in the local workspace with the agent harness selected
+  by the operator. Work may continue across local harnesses without a
+  required split between web and local agents.
   Preserve any required independent review
   and separate publication, merge, deployment and activation authority.
   No serial historical replay campaign, artificial
