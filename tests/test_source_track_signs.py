@@ -184,3 +184,20 @@ def test_speaker_labels_on_their_own_line_are_not_signs(monkeypatch):
     record = signs(cues)
     assert {c["text"] for c in cues[:-1]} == {"すみません"}
     assert record["signs"] == [] and len(record["excluded_cues"]) == 6
+
+
+# --- roadmap #143 review ------------------------------------------------------
+
+def test_a_card_drawn_in_layers_is_one_sign():
+    record = signs([card(500, 503, "黑水城"), card(500, 503, "黑水城"), card(502.5, 505, "黑水城"),
+                    card(700, 702, "黑水城"), card(500, 503, "林青石")])
+    assert [(s["text"], s["start"], s["end"]) for s in record["signs"]] == [
+        ("黑水城", 500.0, 505.0), ("林青石", 500.0, 503.0), ("黑水城", 700.0, 702.0)]
+    assert record["signs"][0]["signals"]["occurrences"] == 2
+    assert record["signs"][0]["merged_cue_ids"] == ["cue-00001", "cue-00002"]
+
+
+def test_a_card_with_an_empty_line_is_read_whole(monkeypatch):
+    cues = read(monkeypatch, (1, 3, "（本故事\n\n纯属虚构）"), (4, 5, "走吧\n\n快"), (6, 7, "好"))
+    assert [(c["text"], c["card"]) for c in cues] == [("（本故事 纯属虚构）", True), ("走吧 快", False), ("好", False)]
+    assert cues[0]["card_lines"] == ["本故事", "纯属虚构"]

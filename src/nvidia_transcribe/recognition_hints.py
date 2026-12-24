@@ -222,7 +222,8 @@ def read_track(media_path: str | Path, track: dict[str, Any]) -> list[dict[str, 
                                   stderr=subprocess.PIPE, timeout=600)
     positions = _ass_positions(media_path, track)
     cues = []
-    for block in re.split(r"\r?\n\s*\r?\n", raw.decode("utf-8", errors="replace")):
+    # A cue may hold empty lines: the next one starts at its number and time line.
+    for block in re.split(r"\n\s*\n(?=\d+\s*\n\d+:\d\d:\d\d)", raw.decode("utf-8", errors="replace").replace("\r\n", "\n")):
         lines = block.strip().splitlines()
         for i, line in enumerate(lines):
             m = _SRT_TIME.search(line)
@@ -230,7 +231,7 @@ def read_track(media_path: str | Path, track: dict[str, Any]) -> list[dict[str, 
                 g = [int(x) for x in m.groups()]
                 start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
                 end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
-                body = "\n".join(lines[i + 1:])
+                body = "\n".join(x for x in lines[i + 1:] if x.strip())
                 marked = _TAG.sub("", body).replace("\\N", "\n").strip()
                 # A wholly bracketed cue is a card (notice, credit, quotation), not
                 # dialogue; a card can also share its cue with a spoken line.

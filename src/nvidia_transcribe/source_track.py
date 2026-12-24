@@ -33,6 +33,7 @@ SCHEMA = "nemovox-source-track-alignment/v1"
 NAME = "source-track.alignment.json"
 CLUSTER_PAD_S = 0.3
 MAX_DIFFS = 8
+DROPPED_SHARE = 0.5
 
 CLASSES = ("identical", "format_variant", "same_reading_difference", "lexical_difference",
            "no_track_text")
@@ -59,7 +60,7 @@ _OPEN, _CLOSE = "（(【[〔", "）)】]〕"
 ANNOTATION_CHARS = 16
 
 
-def _bracketed(text: str) -> list[tuple[int, int]]:
+def bracketed(text: str) -> list[tuple[int, int]]:
     """Spans of the outermost bracketed blocks, brackets included."""
     spans, depth, start = [], 0, 0
     for i, ch in enumerate(text):
@@ -79,7 +80,7 @@ def _bracketed(text: str) -> list[tuple[int, int]]:
 
 def is_card(text: str) -> bool:
     """A cue made only of bracketed blocks: a card, not dialogue."""
-    spans = _bracketed(text or "")
+    spans = bracketed(text or "")
     outside = "".join((text or "")[a:b] for a, b in zip([0, *(e for _, e in spans)],
                                                        [*(s for s, _ in spans), len(text or "")]))
     return bool(spans) and not outside.strip()
@@ -93,7 +94,7 @@ def split_card(text: str) -> tuple[list[str], str]:
     """
     whole = is_card(text)
     lines, rest, pos = [], [], 0
-    for start, end in _bracketed(text):
+    for start, end in bracketed(text):
         own_lines = not text[:start].rpartition("\n")[2].strip() and not text[end:].partition("\n")[0].strip()
         if whole or own_lines:
             lines.extend(x.strip() for x in text[start + 1:end - 1].split("\n") if x.strip())
@@ -177,7 +178,9 @@ def _overlap(a, b) -> float:
 
 
 def _project(events, cues, ev_ids, cue_ids):
-    """Track characters (with their cue) assigned to each event of one cluster."""
+    """Track characters (with their cue) assigned to each event of one cluster,
+    and how many characters of each cue the events write themselves."""
+    written: dict[int, int] = {}
     ev_ids = sorted(ev_ids, key=lambda i: (events[i]["start"], i))
     cue_ids = sorted(cue_ids, key=lambda i: (cues[i]["start"], i))
     a_owner = [i for i in ev_ids for _ in events[i]["text"]]
@@ -186,17 +189,18 @@ def _project(events, cues, ev_ids, cue_ids):
     T = "".join(ch for ch, _ in t_chars)
     assigned: dict[int, list[tuple[str, int]]] = {i: [] for i in ev_ids}
     if not ev_ids or not T:
-        return assigned
+        return assigned, written
     if not A:
         # Events without comparable text: attach by time.
         for ch, k in t_chars:
             assigned[max(ev_ids, key=lambda i: _overlap(events[i], cues[k]))].append((ch, k))
-        return assigned
+        return assigned, written
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, A, T, autojunk=False).get_opcodes():
         if op == "delete":
             continue
         for j in range(j1, j2):
             ch, k = t_chars[j]
+            written[k] = written.get(k, 0) + (op == "equal")
             if op in ("equal", "replace"):
                 owner = a_owner[i1 + (j - j1) * (i2 - i1) // (j2 - j1)]
             else:  # insert: track text no event wrote
@@ -206,7 +210,14 @@ def _project(events, cues, ev_ids, cue_ids):
                 owner = options[0] if len(set(options)) == 1 else max(
                     options, key=lambda o: (_overlap(events[o], cues[k]), o == before))
             assigned[owner].append((ch, k))
-    return assigned
+    return assigned, written
+
+
+def _dropped(cue, events, written: int) -> bool:
+    """Whether the recording lacks this line although an event stands beside it:
+    most of its time is outside every event and most of its text in none."""
+    return (_outside(cue, events) >= DROPPED_SHARE * (cue["end"] - cue["start"])
+            and written < DROPPED_SHARE * len(cue["text"]))
 
 
 # Subtitle conventions for sung lines. A track that marks any cue this way
@@ -248,7 +259,10 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
         if not ev_ids:
             unmatched.extend({**dialogue[k], "lyric_marked": dialogue[k]["id"] in lyric} for k in cue_ids)
             continue
-        for i, chars in _project(events, dialogue, ev_ids, cue_ids).items():
+        assigned, written = _project(events, dialogue, ev_ids, cue_ids)
+        unmatched.extend({**dialogue[k], "lyric_marked": dialogue[k]["id"] in lyric} for k in cue_ids
+                         if _dropped(dialogue[k], [events[i] for i in ev_ids], written.get(k, 0)))
+        for i, chars in assigned.items():
             ev = events[i]
             track = "".join(ch for ch, _ in chars)
             ids = list(dict.fromkeys(dialogue[k]["id"] for _, k in chars))
@@ -288,6 +302,7 @@ MIN_ANNOTATED_CUES = 3
 ANNOTATED_SHARE = .05
 # Share of a bracketed cue's reading that unaligned speech in its span covers.
 SPOKEN_SHARE = 0.6
+SAME_CARD_GAP_S = 0.05
 
 
 def _sign_class(sign) -> str:
@@ -352,6 +367,13 @@ def signs(cues: Iterable[dict[str, Any]], language: str, *, duration_s: float,
             excluded.append({"cue_id": c["id"], "reason": "spoken_text"})
             continue
         gap = min((max(0.0, d["start"] - c["end"], c["start"] - d["end"]) for d in dialogue), default=None)
+        # Outline and fill layers, or a card carried on by the next cue: one sign.
+        same = next((s for s in reversed(found) if c["start"] <= s["end"] + SAME_CARD_GAP_S
+                     and _comparable(s["text"], language) == _comparable(" ".join(lines), language)), None)
+        if same is not None:
+            same["end"] = max(same["end"], float(c["end"]))
+            same.setdefault("merged_cue_ids", []).append(c["id"])
+            continue
         found.append({"cue_id": c["id"], "start": float(c["start"]), "end": float(c["end"]),
                       "text": " ".join(lines), "lines": list(lines),
                       **({"position": c["position"]} if "position" in c else {}),

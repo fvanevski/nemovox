@@ -23,7 +23,7 @@ from pathlib import Path
 import re
 from typing import Any, Iterable
 
-from nvidia_transcribe import series_glossary
+from nvidia_transcribe import series_glossary, source_track
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.semantic_processing import StageInference, unique_object
 
@@ -62,7 +62,6 @@ _SENTENCE = re.compile(r"[^。！？!?；;]+[。！？!?；;]*|[。！？!?；;]
 _SOURCE_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
 _WORD = re.compile(r"[\u30a0-\u30ff\u3400-\u9fff]{2,}")
 _EMPHASIS = re.compile(r"\*+([^*]+)\*+")
-_ENCLOSED = re.compile(r"[(（\[【](.*)[)）\]】]", re.S)
 
 
 def _units(record: dict[str, Any]) -> list[dict[str, Any]]:
@@ -192,9 +191,12 @@ def _acquire(client, windows, checkpoint: Path, resume: bool) -> tuple[list[dict
                       "prompt": PROMPT, "runtime": getattr(client, "execution_fingerprint", None)})
     state = json.loads(checkpoint.read_text(encoding="utf-8")) if checkpoint.exists() else None
     if state is not None:
-        if any(s.get("status") != "received" for s in state["stages"]):
+        received = [s for s in state["stages"] if s.get("status") == "received"]
+        if len(received) < len(state["stages"]):
             # An unresolved or failed attempt is never replayed, even by a fresh run.
-            return [], "unresolved_prior_attempt"
+            # What was received before it still answers the same question.
+            same = resume and state.get("schema") == CHECKPOINT_SCHEMA and state.get("binding") == binding
+            return received if same else [], "unresolved_prior_attempt"
         if not resume or state.get("schema") != CHECKPOINT_SCHEMA or state.get("binding") != binding:
             state = None
     state = state or {"schema": CHECKPOINT_SCHEMA, "binding": binding, "stages": []}
@@ -248,8 +250,8 @@ def _admit(unit, answers) -> None:
         unit["reason"] = "invalid_item"
         return
     english = _EMPHASIS.sub(r"\1", " ".join(english.split()))
-    enclosed = _ENCLOSED.fullmatch(english)
-    english = enclosed.group(1).strip() if enclosed else english
+    if source_track.bracketed(english) == [(0, len(english))]:
+        english = english[1:-1].strip()
     if not english:
         unit["reason"] = "empty"
     elif _SOURCE_SCRIPT.search(english):
