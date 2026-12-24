@@ -675,12 +675,14 @@ def propose(utterances, language: str, client, checkpoint: Path) -> tuple[list, 
 # --- planning and the hinted recognition pass ----------------------------------
 
 def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identity, episode,
-         root: Path | None = None, proposer: Callable[[list], tuple[list, dict]] | None = None) -> dict[str, Any]:
+         root: Path | None = None, proposer: Callable[[list], tuple[list, dict]] | None = None,
+         burned_caption_provider: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None) -> dict[str, Any]:
     """Hotwords from the highest available tier, with the evidence used."""
     rows = first_pass.get("utterances") or []
     result: dict[str, Any] = {"schema": SCHEMA, "language": language,
                               "first_pass_sha256": digest(first_pass), "tiers": {}}
     track_info: dict[str, Any] = {"status": "absent"}
+    embedded_admitted = False
     for track in source_tracks(media_path, language):
         try:
             cues = _in_recording_script(read_track(media_path, track), language)
@@ -693,10 +695,37 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
                       "aligned_events": found["aligned_events"],
                       "agreement": found["agreement"]}
         if found["admitted"]:
+            embedded_admitted = True
             result["tiers"]["source_track"] = track_info
             if found["hotwords"]:
                 return {**result, "tier": "source_track", "hotwords": found["hotwords"]}
             break
+    if not embedded_admitted and burned_caption_provider is not None:
+        from nvidia_transcribe.burned_caption_reader import ORIGIN as BURNED_ORIGIN, burned_caption_cues
+        try:
+            burned = burned_caption_provider(first_pass)
+        except Exception as exc:  # optional tier: detection or reader failure falls back cleanly
+            burned = None
+            result["tiers"]["burned_captions"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
+        if burned is not None:
+            raw_cues = burned_caption_cues(burned)
+            cues = _in_recording_script(raw_cues, language)
+            found = track_hotwords(rows, cues, language)
+            track_info = {
+                "origin": BURNED_ORIGIN,
+                "status": "admitted" if found["admitted"] else "not_admitted",
+                "reader_path": burned.get("path"),
+                "reader_sha256": burned.get("sha256"),
+                "reader_status": burned.get("status"),
+                "cues": len(cues),
+                "card_cues": 0,
+                "aligned_events": found["aligned_events"],
+                "agreement": found["agreement"],
+            }
+            if found["admitted"]:
+                result["tiers"]["source_track"] = track_info
+                if found["hotwords"]:
+                    return {**result, "tier": "source_track", "hotwords": found["hotwords"]}
     result["tiers"].setdefault("source_track", track_info)
     if series_identity is not None and episode is not None:
         found = series_hotwords(rows, series_identity, episode["id"], language, root)
@@ -845,7 +874,8 @@ def splice(first: dict[str, Any], hinted: dict[str, Any], hotwords, language: st
 def recognize(media_path, *, output_dir: Path, policy: str, language: str | None,
               run_pass: Callable[..., dict[str, Any]], resume: bool, root: Path | None = None,
               text_client: Callable[[], Any] | None = None,
-              first: dict[str, Any] | None = None, first_dir: Path | None = None
+              first: dict[str, Any] | None = None, first_dir: Path | None = None,
+              burned_caption_provider: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None,
               ) -> tuple[dict[str, Any], dict[str, Any] | None, list[Path]]:
     """First pass, then a hinted pass only when a tier yields hotwords.
 
@@ -876,7 +906,7 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
                 with text_client() as client:
                     return propose(rows, language, client, output_dir / PROPOSAL_NAME)
         receipt = plan(first, media_path, language=language, series_identity=identity, episode=episode,
-                       root=root, proposer=proposer)
+                       root=root, proposer=proposer, burned_caption_provider=burned_caption_provider)
         receipt["status"] = "no_hint" if not receipt["hotwords"] else "planned"
         _write(receipt_path, receipt)
     if not receipt["hotwords"]:
@@ -889,7 +919,7 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
         receipt.update(status="fallback_first_pass", reason=f"hinted pass failed: {type(exc).__name__}: {exc}")
         _align_admitted_track(first, media_path, receipt, receipt_path, output_dir, language)
         return first, receipt, [first_dir]
-    cues, cue_error = _admitted_cues(media_path, receipt, language)
+    cues, cue_error = _admitted_cues(media_path, receipt, language, output_dir=output_dir)
     adopted = splice(first, hinted, receipt["hotwords"], language, cues or ())
     ledger = adopted["native_dialogue"]["recognition_splice"]
     receipt.update(status="hinted_spliced", hinted_sha256=digest(hinted), spliced_sha256=digest(adopted),
@@ -906,11 +936,24 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
     return adopted, receipt, [first_dir, output_dir / "asr-hinted"]
 
 
-def _admitted_cues(media_path, receipt, language):
+def _admitted_cues(media_path, receipt, language, *, output_dir: Path | None = None):
     """The admitted track's cues (Simplified for zh), or None with the read error."""
     track = (receipt.get("tiers") or {}).get("source_track") or {}
     if track.get("status") != "admitted":
         return None, None
+    if track.get("origin") == "burned_in_caption":
+        from nvidia_transcribe.burned_caption_reader import burned_caption_cues
+        rpath = track.get("reader_path")
+        if not rpath or output_dir is None:
+            return None, "MissingBurnedCaptionReaderPath"
+        full = Path(output_dir) / rpath
+        try:
+            record = json.loads(full.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return None, type(exc).__name__
+        if track.get("reader_sha256") and digest(record) != track["reader_sha256"]:
+            return None, "BurnedCaptionReaderDigestMismatch"
+        return _in_recording_script(burned_caption_cues(record), language), None
     try:
         cues = read_track(media_path, track)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -938,16 +981,19 @@ def _align_admitted_track(contract, media_path, receipt, receipt_path, output_di
         _write(receipt_path, receipt)
         return
     if cues is None and cue_error is None:
-        cues, cue_error = _admitted_cues(media_path, receipt, language)
+        cues, cue_error = _admitted_cues(media_path, receipt, language, output_dir=output_dir)
     if cue_error is not None:
         path.unlink(missing_ok=True)
         receipt["source_track_alignment"] = {"status": "unreadable", "error": cue_error}
         _write(receipt_path, receipt)
         return
     record = source_track.align(contract.get("utterances") or [], cues, language)
-    record.update(recording_sha256=digest(contract),
-                  track={k: track.get(k) for k in ("stream_index", "subtitle_position", "codec",
-                                                    "language_tag", "title")})
+    if track.get("origin") == "burned_in_caption":
+        track_meta = {k: track.get(k) for k in ("origin", "reader_path", "reader_sha256", "reader_status")}
+    else:
+        track_meta = {k: track.get(k) for k in ("stream_index", "subtitle_position", "codec",
+                                                "language_tag", "title")}
+    record.update(recording_sha256=digest(contract), track=track_meta)
     _write(path, record)
     receipt["source_track_alignment"] = {"status": "recorded", "path": source_track.NAME,
                                          "sha256": source_track.digest(record), "counts": record["counts"]}

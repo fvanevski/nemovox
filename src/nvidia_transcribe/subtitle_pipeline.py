@@ -307,10 +307,29 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
             return managed_text_client(lifecycle, hint_resource,
                 timeout_s=cfg.translation_review.timeout_s,
                 wire_protocol=cfg.translation_review.wire_protocol)
+    burned_provider = None
+    if hint_client is not None and cfg.recognition_hints != "off":
+        def burned_provider(first_pass):
+            from nvidia_transcribe.burned_caption_reader import acquire_burned_captions
+            dur = (first_pass.get("native_dialogue") or {}).get("decoded_duration_s")
+            if not dur:
+                dur = (first_pass.get("source") or {}).get("duration_s")
+            if not dur:
+                return None
+            return acquire_burned_captions(
+                media,
+                output_dir=out_dir,
+                language=normalize_language_code(cfg.source_language),
+                duration_s=float(dur),
+                text_client=hint_client,
+                resume=cfg.resume,
+                utterances=first_pass.get("utterances") or [],
+            )
     contract, receipt, recording_dirs = recognition_hints.recognize(
         media, output_dir=out_dir, policy=cfg.recognition_hints,
         language=normalize_language_code(cfg.source_language), run_pass=run_pass, resume=cfg.resume,
-        text_client=hint_client, first=first, first_dir=first_dir)
+        text_client=hint_client, first=first, first_dir=first_dir,
+        burned_caption_provider=burned_provider)
     note = ""
     if receipt is not None and receipt["hotwords"]:
         note = f"{len(receipt['hotwords'])} recognition hotwords ({receipt['tier']}): {receipt['status']}"

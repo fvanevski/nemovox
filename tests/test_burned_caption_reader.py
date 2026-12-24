@@ -1,0 +1,366 @@
+"""Unit tests for #154 N3 owned Qwen4 burned-in caption reader with checkpoints and receipts."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from nvidia_transcribe.burned_caption_detection import DETECTION_SCHEMA
+from nvidia_transcribe.burned_caption_reader import (
+    CHECKPOINT_SCHEMA,
+    ORIGIN,
+    READER_SCHEMA,
+    _extract_band_runs,
+    read_burned_captions,
+)
+from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
+
+
+def _make_crop(root: Path, name: str, *, pattern: int = 0) -> tuple[str, str]:
+    img = np.full((32, 160), 20, dtype=np.uint8)
+    # Draw crisp glyph-like strokes so _band_text_mask has non-zero support
+    for col in range(12 + pattern * 3, 148, 12):
+        img[6:26, col:col + 3] = 235
+        img[14:17, col:col + 7] = 235
+    ok, enc = cv2.imencode(".png", img)
+    assert ok
+    data = enc.tobytes()
+    (root / name).write_bytes(data)
+    return name, hashlib.sha256(data).hexdigest()
+
+
+def _detection() -> dict:
+    return {
+        "schema": DETECTION_SCHEMA,
+        "source_language": "zh",
+        "decision": "present",
+        "selected_band": {"box": [0.20, 0.84, 0.80, 0.92]},
+        "rejected_bands": [],
+    }
+
+
+def _make_segments(root: Path, specs: list[tuple[str, int, int, int, str]]) -> list[dict]:
+    segs = []
+    for sid, first, end, pattern, pgroup in specs:
+        cname, sha = _make_crop(root, f"{sid}.png", pattern=pattern)
+        segs.append({
+            "id": sid,
+            "first_sample": first,
+            "end_sample": end,
+            "start_s": round(first / 5, 3),
+            "end_s": round(end / 5, 3),
+            "frame_time_s": round(first / 5, 3),
+            "box": [0.30, 0.85, 0.70, 0.91],
+            "glyph_range": [2, 12],
+            "pixel_group": pgroup,
+            "crop_path": cname,
+            "crop_sha256": sha,
+        })
+    return segs
+
+
+class _StubClient:
+    def __init__(self, answers: dict[str, dict], *, model_binding: str = "qwen4-v1", fail_on: dict[int, Exception] | None = None):
+        self.answers = answers
+        self.execution_fingerprint = model_binding
+        self.fail_on = fail_on or {}
+        self.calls: list[list[str]] = []
+
+    def complete_without_recovery(self, **kwargs):
+        meta = json.loads(kwargs["messages"][1]["content"][0]["text"])
+        ids = meta["ordered_ids"]
+        call_idx = len(self.calls)
+        self.calls.append(ids)
+        if call_idx in self.fail_on:
+            raise self.fail_on[call_idx]
+        rows = [
+            {"id": sid, **self.answers[sid]}
+            for sid in ids
+            if sid in self.answers
+        ]
+        return {
+            "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"rows": rows}, ensure_ascii=False)}}],
+            "usage": {"prompt_tokens": 500, "completion_tokens": 120},
+        }
+
+
+def test_happy_path_provenance_and_touching_consolidation(tmp_path: Path):
+    segs = _make_segments(tmp_path, [
+        ("c00001", 5, 10, 0, "g1"),
+        ("c00002", 10, 15, 0, "g1"),  # touching + same strokes + same text -> consolidates
+        ("c00003", 20, 28, 1, "g2"),
+    ])
+    client = _StubClient({
+        "c00001": {"text": "老黄再撑一会儿", "kind": "dialogue", "language": "zh"},
+        "c00002": {"text": "老黄再撑一会儿", "kind": "dialogue", "language": "zh"},
+        "c00003": {"text": "马上就有酒有肉了", "kind": "dialogue", "language": "zh"},
+    })
+    res = read_burned_captions(
+        client=client,
+        media_sha256="a" * 64,
+        source_language="zh",
+        detection=_detection(),
+        segments=segs,
+        crop_root=tmp_path,
+        checkpoint_path=tmp_path / "ckpt.json",
+        pack_size=2,
+        max_requests=5,
+    )
+    assert res["schema"] == READER_SCHEMA
+    assert res["status"] == "completed"
+    assert res["origin"] == ORIGIN
+    assert res["physical_requests"] == 2
+    assert res["admitted_dialogue_count"] == 2
+    assert len(res["captions"]) == 2
+
+    first = res["captions"][0]
+    assert first["origin"] == ORIGIN
+    assert first["start_s"] == 1.0 and first["end_s"] == 3.0
+    assert first["merged_segment_ids"] == ["c00001", "c00002"]
+    assert len(first["frames"]) == 2
+    assert first["frames"][0]["crop_sha256"] == segs[0]["crop_sha256"]
+    assert first["frames"][1]["crop_sha256"] == segs[1]["crop_sha256"]
+    assert first["reading"]["text"] == "老黄再撑一会儿"
+    assert first["reading"]["status"] == "admitted"
+    assert first["reading"]["sheet_sha256"]
+    assert first["reading"]["response_sha256"]
+
+
+def test_failed_request_loses_only_its_own_captions(tmp_path: Path):
+    segs = _make_segments(tmp_path, [
+        ("c00001", 5, 10, 0, "g1"),
+        ("c00002", 15, 20, 1, "g2"),
+        ("c00003", 25, 30, 2, "g3"),
+    ])
+    err = VerifiedNativeError({"error_code": "native_timeout", "status": "failed"})
+    client = _StubClient(
+        {
+            "c00001": {"text": "第一句", "kind": "dialogue", "language": "zh"},
+            "c00002": {"text": "第二句", "kind": "dialogue", "language": "zh"},
+            "c00003": {"text": "第三句", "kind": "dialogue", "language": "zh"},
+        },
+        fail_on={1: err},
+    )
+    res = read_burned_captions(
+        client=client,
+        media_sha256="b" * 64,
+        source_language="zh",
+        detection=_detection(),
+        segments=segs,
+        crop_root=tmp_path,
+        checkpoint_path=tmp_path / "ckpt.json",
+        pack_size=1,
+        max_requests=5,
+    )
+    assert res["status"] == "partial"
+    assert res["failed_batches"] == 1
+    assert res["admitted_dialogue_count"] == 2
+    by_id = {c["id"]: c for c in res["captions"]}
+    assert by_id["c00001"]["reading"]["status"] == "admitted"
+    assert by_id["c00002"]["reading"]["status"] == "failed"
+    assert by_id["c00003"]["reading"]["status"] == "admitted"
+
+
+def test_unknown_request_loses_only_its_own_captions_and_never_replays_on_resume(tmp_path: Path):
+    segs = _make_segments(tmp_path, [
+        ("c00001", 5, 10, 0, "g1"),
+        ("c00002", 15, 20, 1, "g2"),
+        ("c00003", 25, 30, 2, "g3"),
+    ])
+    answers = {
+        "c00001": {"text": "第一句", "kind": "dialogue", "language": "zh"},
+        "c00002": {"text": "第二句", "kind": "dialogue", "language": "zh"},
+        "c00003": {"text": "第三句", "kind": "dialogue", "language": "zh"},
+    }
+    ckpt = tmp_path / "ckpt.json"
+    client1 = _StubClient(answers, fail_on={1: RuntimeError("socket dropped")})
+    res1 = read_burned_captions(
+        client=client1,
+        media_sha256="c" * 64,
+        source_language="zh",
+        detection=_detection(),
+        segments=segs,
+        crop_root=tmp_path,
+        checkpoint_path=ckpt,
+        pack_size=1,
+        max_requests=5,
+    )
+    assert res1["status"] == "partial"
+    assert res1["unknown_batches"] == 1
+    assert res1["admitted_dialogue_count"] == 2
+    # Checkpoint retains batch 1 as pending so it is never replayed
+    saved = json.loads(ckpt.read_text(encoding="utf-8"))
+    assert saved["schema"] == CHECKPOINT_SCHEMA
+    assert saved["batches"]["1"]["status"] == "pending"
+
+    # Resume with the exact same binding: reuses batches 0 and 2, NEVER replays batch 1
+    client2 = _StubClient(answers)
+    res2 = read_burned_captions(
+        client=client2,
+        media_sha256="c" * 64,
+        source_language="zh",
+        detection=_detection(),
+        segments=segs,
+        crop_root=tmp_path,
+        checkpoint_path=ckpt,
+        pack_size=1,
+        max_requests=5,
+        resume=True,
+    )
+    assert client2.calls == []
+    assert res2["physical_requests"] == 0
+    assert res2["reused_batches"] == 2
+    assert res2["unknown_batches"] == 1
+    assert res2["status"] == "partial"
+    by_id = {c["id"]: c for c in res2["captions"]}
+    assert by_id["c00001"]["reading"]["status"] == "admitted"
+    assert by_id["c00002"]["reading"]["status"] == "unknown_attempt"
+    assert by_id["c00003"]["reading"]["status"] == "admitted"
+
+
+def test_request_limit_marks_overflow_partial(tmp_path: Path):
+    segs = _make_segments(tmp_path, [
+        ("c00001", 5, 10, 0, "g1"),
+        ("c00002", 15, 20, 1, "g2"),
+        ("c00003", 25, 30, 2, "g3"),
+    ])
+    client = _StubClient({
+        "c00001": {"text": "第一句", "kind": "dialogue", "language": "zh"},
+        "c00002": {"text": "第二句", "kind": "dialogue", "language": "zh"},
+        "c00003": {"text": "第三句", "kind": "dialogue", "language": "zh"},
+    })
+    res = read_burned_captions(
+        client=client,
+        media_sha256="d" * 64,
+        source_language="zh",
+        detection=_detection(),
+        segments=segs,
+        crop_root=tmp_path,
+        checkpoint_path=tmp_path / "ckpt.json",
+        pack_size=1,
+        max_requests=2,
+    )
+    assert res["status"] == "partial"
+    assert res["request_limit_reached"] is True
+    assert res["physical_requests"] == 2
+    by_id = {c["id"]: c for c in res["captions"]}
+    assert by_id["c00001"]["reading"]["status"] == "admitted"
+    assert by_id["c00002"]["reading"]["status"] == "admitted"
+    assert by_id["c00003"]["reading"]["status"] == "request_limit"
+
+
+@pytest.mark.parametrize("change", ["media", "pack_size", "model"])
+def test_resume_reuses_only_matching_media_settings_and_model_binding(tmp_path: Path, change: str):
+    segs = _make_segments(tmp_path, [
+        ("c00001", 5, 10, 0, "g1"),
+        ("c00002", 15, 20, 1, "g2"),
+    ])
+    answers = {
+        "c00001": {"text": "第一句", "kind": "dialogue", "language": "zh"},
+        "c00002": {"text": "第二句", "kind": "dialogue", "language": "zh"},
+    }
+    ckpt = tmp_path / "ckpt.json"
+    c1 = _StubClient(answers, model_binding="qwen4-v1")
+    r1 = read_burned_captions(
+        client=c1, media_sha256="1" * 64, source_language="zh",
+        detection=_detection(), segments=segs, crop_root=tmp_path,
+        checkpoint_path=ckpt, pack_size=1, max_requests=5, resume=True,
+    )
+    assert r1["physical_requests"] == 2 and r1["reused_batches"] == 0
+
+    # Unchanged resume reuses 100%
+    c_same = _StubClient(answers, model_binding="qwen4-v1")
+    r_same = read_burned_captions(
+        client=c_same, media_sha256="1" * 64, source_language="zh",
+        detection=_detection(), segments=segs, crop_root=tmp_path,
+        checkpoint_path=ckpt, pack_size=1, max_requests=5, resume=True,
+    )
+    assert r_same["physical_requests"] == 0 and r_same["reused_batches"] == 2
+
+    # Changed binding reuses 0
+    c_diff = _StubClient(answers, model_binding="qwen4-v2" if change == "model" else "qwen4-v1")
+    r_diff = read_burned_captions(
+        client=c_diff,
+        media_sha256="2" * 64 if change == "media" else "1" * 64,
+        source_language="zh",
+        detection=_detection(),
+        segments=segs,
+        crop_root=tmp_path,
+        checkpoint_path=ckpt,
+        pack_size=2 if change == "pack_size" else 1,
+        max_requests=5,
+        resume=True,
+    )
+    assert r_diff["reused_batches"] == 0
+    assert r_diff["physical_requests"] == (1 if change == "pack_size" else 2)
+
+
+def test_script_mismatch_and_repeat_conflict_withheld(tmp_path: Path):
+    segs = _make_segments(tmp_path, [
+        ("c00001", 5, 10, 0, "g1"),
+        ("c00002", 15, 20, 1, "g2"),
+        ("c00003", 25, 30, 1, "g2"),  # same pixel_group as c00002, conflicting text
+    ])
+    client = _StubClient({
+        "c00001": {"text": "English echoed as zh", "kind": "dialogue", "language": "zh"},
+        "c00002": {"text": "老黄", "kind": "dialogue", "language": "zh"},
+        "c00003": {"text": "老婆", "kind": "dialogue", "language": "zh"},
+    })
+    res = read_burned_captions(
+        client=client, media_sha256="e" * 64, source_language="zh",
+        detection=_detection(), segments=segs, crop_root=tmp_path,
+        checkpoint_path=tmp_path / "ckpt.json", pack_size=4, max_requests=2,
+    )
+    by_id = {c["id"]: c for c in res["captions"]}
+    assert by_id["c00001"]["reading"]["status"] == "script_mismatch"
+    assert by_id["c00002"]["reading"]["status"] == "repeat_conflict"
+    assert by_id["c00003"]["reading"]["status"] == "repeat_conflict"
+    assert res["admitted_dialogue_count"] == 0
+
+
+def test_read_burned_captions_does_not_double_bind_journal(tmp_path: Path):
+    segs = _make_segments(tmp_path, [("c00001", 5, 10, 0, "g1")])
+    client = _StubClient({"c00001": {"text": "老黄", "kind": "dialogue", "language": "zh"}})
+    client._scope = "already-bound"
+
+    def _forbid_rebind(path):
+        raise ValueError("Owned canonical review requires a job checkpoint before acquisition")
+
+    client.bind_native_attempt_journal = _forbid_rebind
+    res = read_burned_captions(
+        client=client, media_sha256="f" * 64, source_language="zh",
+        detection=_detection(), segments=segs, crop_root=tmp_path,
+        checkpoint_path=tmp_path / "ckpt.json", pack_size=4, max_requests=2,
+    )
+    assert res["status"] == "completed"
+    assert res["admitted_dialogue_count"] == 1
+
+
+def test_extract_band_runs_segments_changing_captions():
+    h, w = 180, 320
+    frames = []
+    for idx in range(15):
+        frame = np.full((h, w), 30, dtype=np.uint8)
+        if 2 <= idx < 6:
+            # Caption 1 centered in band y=148..164
+            for col in range(100, 220, 10):
+                frame[150:162, col:col + 3] = 235
+                frame[155:157, col:col + 6] = 235
+        elif 8 <= idx < 12:
+            # Caption 2 wider in same band
+            for col in range(70, 250, 12):
+                frame[150:162, col:col + 3] = 235
+                frame[151:153, col:col + 7] = 235
+        frames.append(frame)
+
+    segs = _extract_band_runs(
+        frames, frame_width=w, frame_height=h, band_y0=144, band_y1=168, duration_s=3.0, fps=5,
+    )
+    assert len(segs) == 2
+    assert segs[0][0]["start_s"] == 0.4 and segs[0][0]["end_s"] == 1.2
+    assert segs[1][0]["start_s"] == 1.6 and segs[1][0]["end_s"] == 2.4
+    assert segs[0][1].size > 0 and segs[1][1].size > 0
