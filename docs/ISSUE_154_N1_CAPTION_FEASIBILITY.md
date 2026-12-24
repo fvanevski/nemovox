@@ -33,6 +33,17 @@ Repeat `run` for the other preregistered pack sizes on the same extraction. Supp
 
 Qualification is open. A synthetic engineering control with four Mandarin captions exercised extraction, ID-bound sheet packing, a physical Qwen4 call, native receipt validation, admission and scoring. The four-caption pack found and admitted all four lines with 100% character accuracy and zero measured boundary error. It used 553 input and 151 output tokens. Extraction took 3.93 seconds and the entire arm took 17.66 seconds, including verified owned-service release.
 
+The follow-up engineering control froze 16 different Mandarin captions over a uniform background. All four arms used the same extracted crops and runtime identity. Each found all 16 captions, with zero measured boundary error. All model readings matched the reference literally and used the correct language code. The rejected readings were exact literals labeled `other`.
+
+| Pack size | Physical requests | Input tokens | Output tokens | Total wall s | Admitted | Coverage character accuracy |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 16 | 4144 | 852 | 24.89 | 13/16 | 81.38% |
+| 4 | 4 | 2212 | 745 | 17.26 | 8/16 | 49.66% |
+| 8 | 2 | 1890 | 711 | 16.15 | 15/16 | 93.79% |
+| 16 | 1 | 1729 | 844 | 15.57 | 14/16 | 87.59% |
+
+All four owned sessions released their resources. No arm cleared the 95% admitted-recall gate on this control. The literals support the ability to read packed crops in this setting. Classification is the earliest demonstrated failure. A candidate revision would give classification the surrounding visual context and recurrence observations that the crop discarded, while retaining positive caption identity and negative controls. Test that intervention on new, independently labeled cases. This result establishes neither a representative pack-speed ranking nor negative-control performance.
+
 An extraction-only diagnostic on the exposed 1754.22-second 4K audit video found a recurring band and produced 353 candidates in 154.97 seconds. The earlier audit used a fixed band and retained 397 segments under a different extraction rule. Neither count establishes dialogue recall. The diagnostic produced no new model readings for that episode.
 
 The audit reference is incomplete for whole-recording scoring. The machine-scored episodes, two independently labeled unseen styles, and representative negative cases also require a frozen manifest. No pack size has qualified for N2.
