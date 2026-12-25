@@ -2661,9 +2661,12 @@ def review_translated_utterances(
                     orig_dirty = cfg.target_language == "en" and has_source_script(original)
                     cand_dirty = cfg.target_language == "en" and has_source_script(candidate)
                     prop_vetoed = (
-                        any(v.get("candidate") == "proposal" and v.get("binding") == "bound"
+                        any(v.get("candidate") == "proposal"
+                            and v.get("binding") in {"bound", "unqualified_quarantine"}
                             for v in (comparison.get("vetoes") or []))
                         or ((comparison.get("allocation_adequacy") or {}).get("proposal") or {}).get("status") == "deficient"
+                        or (comparison.get("meaning_dispositions") or {}).get("proposal") in {"deficient", "conflicted"}
+                        or bool((comparison.get("physical_assessment") or {}).get("consequential_veto"))
                     )
                     if orig_dirty and not cand_dirty and not prop_vetoed:
                         out[i]["translation_review_source_script_fallback"] = "proposal"

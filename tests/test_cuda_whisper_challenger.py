@@ -63,16 +63,26 @@ def test_cuda_whisper_worker_requires_lifecycle_and_uses_gpu_guard(tmp_path: Pat
             tmp_path / "out.json", resume=False, lifecycle=None,
         )
 
-    # With owned lifecycle, gpu_worker guard is entered and CUDA_VISIBLE_DEVICES is NOT blanked
+    # With owned ModelLifecycle, lifecycle.worker(...) guard is entered and CUDA_VISIBLE_DEVICES is NOT blanked
+    from nvidia_transcribe import resource_lifecycle
     guard_calls: list[tuple[str, int]] = []
     seen_envs: list[dict] = []
     seen_cmds: list[list[str]] = []
 
-    class _FakeLifecycle:
-        @contextmanager
-        def gpu_worker(self, name: str, *, min_free_vram_mb: int = 0):
-            guard_calls.append((name, min_free_vram_mb))
+    cfg_path = tmp_path / "lifecycle.json"
+    cfg_path.write_text('{"version": 1, "services": {}}', encoding="utf-8")
+    real_lifecycle = resource_lifecycle.ModelLifecycle(config_path=cfg_path)
+    monkeypatch.setattr(resource_lifecycle, "_free_vram_mb", lambda: 16384)
+    orig_worker = real_lifecycle.worker
+
+    @contextmanager
+    def spy_worker(*, resource_name: str, min_free_vram_mb: int = 8500, lock_timeout_s=None):
+        guard_calls.append((resource_name, min_free_vram_mb))
+        with orig_worker(resource_name=resource_name, min_free_vram_mb=min_free_vram_mb,
+                         lock_timeout_s=lock_timeout_s):
             yield
+
+    monkeypatch.setattr(real_lifecycle, "worker", spy_worker)
 
     def fake_run(cmd, **kwargs):
         seen_cmds.append(list(cmd))
@@ -84,7 +94,7 @@ def test_cuda_whisper_worker_requires_lifecycle_and_uses_gpu_guard(tmp_path: Pat
     monkeypatch.setattr(runtime.subprocess, "run", fake_run)
     result = runtime.worker(
         res, identity, {"language": "zh", "items": [{"id": "c1", "path": str(wav)}]},
-        tmp_path / "out.json", resume=False, lifecycle=_FakeLifecycle(),
+        tmp_path / "out.json", resume=False, lifecycle=real_lifecycle,
     )
     assert result == {"c1": {"segments": []}}
     assert guard_calls == [("challenger_test", 4096)]
