@@ -213,3 +213,159 @@ def test_only_supports_caption_changes_canonical_source_and_ranking_respects_bud
     unres_ids = {u["event_ids"][0] for u in unresolved}
     assert "event-00002" in unres_ids and "event-00003" in unres_ids
     assert "event-00001" not in unres_ids
+
+
+def test_t3_reuses_compatible_decisive_evidence_and_rejects_mismatched_binding(tmp_path):
+    rows = [
+        {"id": "event-00001", "speaker_id": "S01", "source_start": 5.0, "source_end": 7.0, "source_text": "印性很烈"},
+    ]
+    track_block = {
+        "alignment_sha256": "align-t3",
+        "nominations": [{"event_id": "event-00001", "track_text": "阴险狠毒", "class": "lexical_difference"}],
+    }
+    existing = [{
+        "case_id": "crop-001",
+        "crop_window_s": [4.0, 8.0],
+        "crop_sha256": "sha-crop-1",
+        "model_binding": {"model": "whisper-v3"},
+        "whisper_segments": [{"source_start": 5.1, "source_end": 6.9, "source_text": "阴险狠毒"}],
+        "moss_text": "印性很烈",
+    }]
+    calls = []
+
+    def acquire(item):
+        calls.append(item["event_id"])
+        return {"whisper_segments": [{"source_start": 5.1, "source_end": 6.9, "source_text": "阴险狠毒"}],
+                "moss_text": None, "crop_sha256": "sha-new"}
+
+    # Exact model_binding match reuses existing decisive observation without acquiring.
+    res = adjudicate_disputed_lines(
+        rows, track_block, language="zh", duration_s=20.0, media_sha256="m1",
+        checkpoint_path=tmp_path / "ckpt1.json", acquire_crop=acquire,
+        max_windows=4, model_binding={"model": "whisper-v3"}, existing_observations=existing,
+    )
+    assert calls == []
+    assert res["reused_existing_count"] == 1
+    assert res["acquired_count"] == 0
+    assert res["disposition_counts"]["reused_existing_evidence"] == 1
+    assert res["verdicts"][0]["verdict"] == "supports_caption"
+    assert res["verdicts"][0]["disposition"] == "reused_existing_evidence"
+
+    # Different model_binding must NOT reuse existing observation.
+    res2 = adjudicate_disputed_lines(
+        rows, track_block, language="zh", duration_s=20.0, media_sha256="m1",
+        checkpoint_path=tmp_path / "ckpt2.json", acquire_crop=acquire,
+        max_windows=4, model_binding={"model": "whisper-other"}, existing_observations=existing,
+    )
+    assert calls == ["event-00001"]
+    assert res2["reused_existing_count"] == 0
+    assert res2["acquired_count"] == 1
+    assert res2["disposition_counts"]["bounded_followup"] == 1
+
+
+def test_t3_geometry_gating_prevents_unconditional_requery_and_emits_all_dispositions(tmp_path):
+    rows = [
+        # Neighbor before event-00002 to give event-00002 a wide alternate neighbor crop [1.0, 9.5].
+        {"id": "event-00001", "speaker_id": "S01", "source_start": 1.0, "source_end": 4.0, "source_text": "前一句"},
+        # Undecided in narrow track window [5.0, 7.0], but neighbor crop [1.0, 9.5] differs -> bounded_followup.
+        {"id": "event-00002", "speaker_id": "S01", "source_start": 5.0, "source_end": 7.0, "source_text": "印性很烈"},
+        {"id": "event-00003", "speaker_id": "S01", "source_start": 8.0, "source_end": 9.5, "source_text": "后一句"},
+        # Undecided in existing window [19.0, 23.0] which already matches neighbor crop [19.5, 22.5] -> no_useful_further_check.
+        {"id": "event-00004", "speaker_id": "S01", "source_start": 20.0, "source_end": 22.0, "source_text": "天气很好"},
+        # Homophone -> no_useful_further_check.
+        {"id": "event-00005", "speaker_id": "S01", "source_start": 30.0, "source_end": 32.0, "source_text": "魔音"},
+        # Eligible alternate geometry but budget=1 exhausted -> deferred_budget.
+        {"id": "event-00006", "speaker_id": "S01", "source_start": 40.0, "source_end": 42.0, "source_text": "快走"},
+        # Outside media -> unavailable.
+        {"id": "event-00007", "speaker_id": "S01", "source_start": 55.0, "source_end": 60.0, "source_text": "越界台词"},
+    ]
+    track_block = {
+        "alignment_sha256": "align-t3-all",
+        "nominations": [
+            {"event_id": "event-00002", "track_text": "阴险狠毒令人防不胜防", "class": "lexical_difference"},
+            {"event_id": "event-00004", "track_text": "大海很深", "class": "lexical_difference"},
+            {"event_id": "event-00005", "track_text": "魔音", "class": "same_reading_difference"},
+            {"event_id": "event-00006", "track_text": "停下", "class": "lexical_difference"},
+            {"event_id": "event-00007", "track_text": "另一句话", "class": "lexical_difference"},
+        ],
+    }
+    binding = {"model": "whisper-v3"}
+    existing = [
+        {
+            "case_id": "crop-e2",
+            "crop_window_s": [4.5, 7.5],
+            "crop_sha256": "sha-e2",
+            "model_binding": binding,
+            "whisper_segments": [{"source_start": 5.1, "source_end": 6.9, "source_text": "无关噪声"}],
+        },
+        {
+            "case_id": "crop-e4",
+            "crop_window_s": [15.2, 26.8],
+            "crop_sha256": "sha-e4",
+            "model_binding": binding,
+            "whisper_segments": [{"source_start": 20.1, "source_end": 21.9, "source_text": "无关噪声"}],
+        },
+    ]
+    calls = []
+
+    def acquire(item):
+        calls.append(item["event_id"])
+        return {"whisper_segments": [{"source_start": 5.1, "source_end": 6.9, "source_text": "阴险狠毒令人防不胜防"}],
+                "moss_text": None, "crop_sha256": "sha-followup"}
+
+    res = adjudicate_disputed_lines(
+        rows, track_block, language="zh", duration_s=50.0, media_sha256="m2",
+        checkpoint_path=tmp_path / "ckpt.json", acquire_crop=acquire,
+        max_windows=1, model_binding=binding, existing_observations=existing,
+    )
+    assert calls == ["event-00002"]
+    by_id = {d["event_id"]: d for d in res["dispositions"]}
+    assert by_id["event-00002"]["disposition"] == "bounded_followup"
+    assert by_id["event-00004"]["disposition"] == "no_useful_further_check"
+    assert by_id["event-00004"]["reason"] == "same_geometry_already_undecided"
+    assert by_id["event-00005"]["disposition"] == "no_useful_further_check"
+    assert by_id["event-00005"]["reason"] == "homophone_excluded_from_audio"
+    assert by_id["event-00006"]["disposition"] == "deferred_budget"
+    assert by_id["event-00007"]["disposition"] == "unavailable"
+    assert res["disposition_counts"] == {
+        "reused_existing_evidence": 0,
+        "no_useful_further_check": 2,
+        "deferred_budget": 1,
+        "unavailable": 1,
+        "bounded_followup": 1,
+    }
+
+
+def test_t3_zero_budget_preserves_164_cap_while_reusing_decisive_evidence(tmp_path):
+    rows = [
+        {"id": "event-00001", "speaker_id": "S01", "source_start": 2.0, "source_end": 4.0, "source_text": "印性很烈"},
+        {"id": "event-00002", "speaker_id": "S01", "source_start": 10.0, "source_end": 12.0, "source_text": "快走"},
+    ]
+    track_block = {
+        "alignment_sha256": "align-zero",
+        "nominations": [
+            {"event_id": "event-00001", "track_text": "阴险狠毒", "class": "lexical_difference"},
+            {"event_id": "event-00002", "track_text": "停下", "class": "lexical_difference"},
+        ],
+    }
+    binding = {"model": "whisper-v3"}
+    existing = [{
+        "case_id": "crop-e1",
+        "crop_window_s": [1.0, 5.0],
+        "crop_sha256": "sha-e1",
+        "model_binding": binding,
+        "whisper_segments": [{"source_start": 2.1, "source_end": 3.9, "source_text": "阴险狠毒"}],
+    }]
+
+    res = adjudicate_disputed_lines(
+        rows, track_block, language="zh", duration_s=20.0, media_sha256="m3",
+        checkpoint_path=tmp_path / "ckpt.json",
+        acquire_crop=lambda item: pytest.fail("zero budget must not acquire"),
+        max_windows=0, model_binding=binding, existing_observations=existing,
+    )
+    assert res["acquired_count"] == 0
+    assert res["selected_count"] == 0
+    assert res["reused_existing_count"] == 1
+    by_id = {d["event_id"]: d for d in res["dispositions"]}
+    assert by_id["event-00001"]["disposition"] == "reused_existing_evidence"
+    assert by_id["event-00002"]["disposition"] == "deferred_budget"

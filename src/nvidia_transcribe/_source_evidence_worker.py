@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 import wave
 
 RATE=16000
@@ -56,7 +57,9 @@ def powerset(path, checkpoint, *, device="cpu"):
         batch_size = 8
     else:
         raise ValueError(f"Unsupported pyannote powerset device: {device!r}")
+    t0 = time.perf_counter()
     model=Model.from_pretrained(str(checkpoint)).to(torch_device).eval()
+    load_s = time.perf_counter() - t0
     spec=model.specifications
     if not spec.powerset or len(spec.classes)!=3 or spec.powerset_max_classes!=2:
         raise ValueError("Expected community-1 three-speaker powerset segmentation")
@@ -68,10 +71,12 @@ def powerset(path, checkpoint, *, device="cpu"):
     pcm=read_pcm(path)
     seconds=len(pcm)/RATE
     step=float(spec.duration)/2
+    t_inf = time.perf_counter()
     runner=Inference(model,window="sliding",step=step,batch_size=batch_size,
                      skip_conversion=True,skip_aggregation=True,device=torch_device)
     with torch.inference_mode():
         result=runner({"waveform":torch.from_numpy(pcm[None,:]),"sample_rate":RATE})
+    inference_s = time.perf_counter() - t_inf
     data=np.asarray(result.data)
     if data.ndim!=3 or data.shape[-1]!=len(mapping) or not np.isfinite(data).all():
         raise ValueError("Unexpected raw powerset scores")
@@ -103,13 +108,15 @@ def powerset(path, checkpoint, *, device="cpu"):
                         hits[-1][1]=max(hi,hits[-1][1])
                     else:
                         hits.append([lo,hi])
-    return {"duration_s":round(seconds,6),"intervals":hits,"max_overlap_probability":max_p,
+    return ({"duration_s":round(seconds,6),"intervals":hits,"max_overlap_probability":max_p,
             "frame_step_s":float(frames.step),"chunk_duration_s":float(spec.duration),
-            "chunk_step_s":step,"threshold":.5,"power_classes":mapping.tolist()}
+            "chunk_step_s":step,"threshold":.5,"power_classes":mapping.tolist()},
+            {"load_s":round(load_s,4),"inference_s":round(inference_s,4)})
 
 
 def whisper(items, checkpoint, language, *, device="cpu"):
     from faster_whisper import WhisperModel
+    t0 = time.perf_counter()
     if device == "cuda:0":
         model=WhisperModel(str(checkpoint),device="cuda",device_index=0,compute_type="float16",
                            local_files_only=True)
@@ -118,16 +125,24 @@ def whisper(items, checkpoint, language, *, device="cpu"):
                            cpu_threads=min(8,os.cpu_count() or 1),local_files_only=True)
     else:
         raise ValueError(f"Unsupported Whisper challenger device: {device!r}")
+    load_s = time.perf_counter() - t0
     result={}
+    item_inference_s={}
+    total_inf=0.0
     for item in items:
         pcm=read_pcm(item["path"])
+        t_item = time.perf_counter()
         segments,info=model.transcribe(pcm,language=language,beam_size=1,temperature=0.,
                    condition_on_previous_text=False,vad_filter=False,word_timestamps=False)
+        segs=[{"id":str(s.id),"source_text":s.text.strip(),"source_start":float(s.start),
+               "source_end":float(s.end),"avg_logprob":float(s.avg_logprob),
+               "no_speech_prob":float(s.no_speech_prob)} for s in segments]
+        dt = time.perf_counter() - t_item
+        total_inf += dt
+        item_inference_s[item["id"]] = round(dt, 4)
         result[item["id"]]={"language":info.language,"duration_s":round(len(pcm)/RATE,6),
-             "segments":[{"id":str(s.id),"source_text":s.text.strip(),"source_start":float(s.start),
-                          "source_end":float(s.end),"avg_logprob":float(s.avg_logprob),
-                          "no_speech_prob":float(s.no_speech_prob)} for s in segments]}
-    return result
+             "segments":segs}
+    return result, {"load_s":round(load_s,4),"inference_s":round(total_inf,4),"item_inference_s":item_inference_s}
 
 
 def voice(items,checkpoint):
@@ -135,9 +150,12 @@ def voice(items,checkpoint):
     import torch
     from pyannote.audio import Model, Inference
     torch.set_num_threads(min(8,os.cpu_count() or 1))
+    t0 = time.perf_counter()
     model=Model.from_pretrained(str(checkpoint)).to(torch.device("cpu")).eval()
+    load_s = time.perf_counter() - t0
     runner=Inference(model,window="whole",device=torch.device("cpu"))
     result={}
+    t_inf = time.perf_counter()
     with torch.inference_mode():
         for item in items:
             pcm=read_pcm(item["path"])
@@ -145,7 +163,8 @@ def voice(items,checkpoint):
             if not np.isfinite(vector).all() or not vector.size:
                 raise ValueError("Invalid embedding")
             result[item["id"]]=vector.tolist()
-    return result
+    inference_s = time.perf_counter() - t_inf
+    return result, {"load_s":round(load_s,4),"inference_s":round(inference_s,4)}
 
 
 def main():
@@ -167,12 +186,12 @@ def main():
     checkpoint=Path(a.checkpoint).resolve(strict=True)
     inputs=json.loads(Path(a.input).read_text())
     if a.adapter=="pyannote_powerset":
-        output=powerset(inputs["audio"],checkpoint,device=a.device)
+        output,timings=powerset(inputs["audio"],checkpoint,device=a.device)
     elif a.adapter=="whisper_challenger":
-        output=whisper(inputs["items"],checkpoint,inputs["language"],device=a.device)
+        output,timings=whisper(inputs["items"],checkpoint,inputs["language"],device=a.device)
     else:
-        output=voice(inputs["items"],checkpoint)
-    Path(a.output).write_text(json.dumps({"device":a.device,"result":output},allow_nan=False),encoding="utf-8")
+        output,timings=voice(inputs["items"],checkpoint)
+    Path(a.output).write_text(json.dumps({"device":a.device,**timings,"result":output},allow_nan=False),encoding="utf-8")
 
 
 if __name__=="__main__":

@@ -7,7 +7,9 @@ import math
 import os
 import re
 import subprocess
+from tempfile import TemporaryDirectory
 import time
+import wave
 from pathlib import Path
 from typing import Any
 
@@ -382,15 +384,29 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                        hotwords=()):
     """One native recording request, managed worker, content-bound same-job resume."""
     start = time.perf_counter()
+    extract_decode_s = 0.0
+    identity_s = 0.0
+    lifecycle_admission_s = 0.0
+    worker_wall_s = 0.0
+    worker_start_s = 0.0
+    model_load_s = 0.0
+    inference_s = 0.0
+    validation_s = 0.0
+    write_s = 0.0
+
     hotwords = _admit_hotwords(hotwords)
     language = normalize_language_code(source_language)
     if not language:
         raise ValueError("Select the actual source language for MOSS recording recognition")
     if resource.adapter != ADAPTER or lifecycle is None:
         raise ValueError("MOSS requires an explicitly admitted local worker")
+    t0 = time.perf_counter()
     media = probe_media(media_path, audio_stream_index=audio_stream_index)
     source = {**media.to_dict(), "content_sha256": compute_file_sha256(Path(media.path))}
+    extract_decode_s += time.perf_counter() - t0
+    t0 = time.perf_counter()
     identity = _resource_identity(resource)
+    identity_s += time.perf_counter() - t0
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     cp = out / "recording.contract.json"
@@ -406,6 +422,7 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
         key["hotwords"] = hotwords
     reused = False
     if resume and any(p.exists() for p in (cp, manifest, raw_path)):
+        t_val = time.perf_counter()
         if not all(p.is_file() for p in (cp, manifest, raw_path)):
             raise ValueError("Incomplete native recording checkpoint; use a fresh output directory or --fresh")
         m = _read(manifest)
@@ -421,6 +438,7 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                                           supplementary=supplementary, hotwords=hotwords)
         if contract != expected or native["generation_sha256"] != _digest(generation):
             raise ValueError("Native recording checkpoint does not reproduce the admitted events")
+        validation_s += time.perf_counter() - t_val
         reused = True
     else:
         # Invalidate the success marker before executing a fresh acquisition.
@@ -431,6 +449,7 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
         wav = out / "recording.wav"
         tmp = out / ".native-dialogue.worker.json"
         tmp.unlink(missing_ok=True)
+        t_ext = time.perf_counter()
         duration = extract_wav_segment(media.path, start_s=0, duration_s=media.duration_s,
                                        out_wav=wav, audio_stream_index=audio_stream_index)
         actual_duration, _ = validate_wav_file(wav)
@@ -439,8 +458,13 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
         if duration > 5400:
             raise ValueError("MOSS whole-recording candidate supports at most 90 minutes")
         audio_sha = compute_file_sha256(wav)
+        extract_decode_s += time.perf_counter() - t_ext
         try:
-            with lifecycle.worker(resource_name=resource.name, min_free_vram_mb=8500):
+            t_lc_enter = time.perf_counter()
+            guard = lifecycle.worker(resource_name=resource.name, min_free_vram_mb=8500)
+            with guard:
+                lifecycle_admission_s += time.perf_counter() - t_lc_enter
+                t_worker = time.perf_counter()
                 try:
                     subprocess.run([resource.worker_python, str(_WORKER),
                         "--checkpoint", str(Path(resource.checkpoint_path).resolve()),
@@ -449,13 +473,25 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                         "--hotwords", json.dumps(hotwords, ensure_ascii=False)], check=True, timeout=3600)
                 except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
                     raise RuntimeError("MOSS worker failed or timed out; no fallback selected") from exc
+                worker_wall_s += time.perf_counter() - t_worker
+                t_lc_exit = time.perf_counter()
+            lifecycle_admission_s += time.perf_counter() - t_lc_exit
+            t_val = time.perf_counter()
             if compute_file_sha256(wav) != audio_sha or compute_file_sha256(Path(media.path)) != source["content_sha256"]:
                 raise ValueError("Recording input changed during inference")
             generation = _read(tmp)
+            validation_s += time.perf_counter() - t_val
+            t_wr = time.perf_counter()
             _atomic(raw_path, _encode(generation))  # preserve even a rejected generation
+            write_s += time.perf_counter() - t_wr
+            t_val = time.perf_counter()
             if generation.get("device") != "cuda:0" or generation.get("dtype") != "torch.bfloat16":
                 raise ValueError("MOSS worker device/dtype receipt mismatch")
-            if _resource_identity(resource) != identity:
+            t_id = time.perf_counter()
+            post_identity = _resource_identity(resource)
+            post_id_dt = time.perf_counter() - t_id
+            identity_s += post_id_dt
+            if post_identity != identity:
                 raise ValueError("MOSS runtime or checkpoint changed during inference")
             if generation.get("max_new_tokens") != _token_budget(duration):
                 raise ValueError("MOSS generation budget mismatch")
@@ -466,17 +502,473 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
             contract = build_native_recording(source, language, identity, generation, duration, audio_sha,
                                               supplementary=supplementary, hotwords=hotwords)
             validate_moss_contract(contract, source_language=language,supplementary=supplementary)
+            validation_s += max(0.0, (time.perf_counter() - t_val) - post_id_dt)
+            if isinstance(generation.get("load_s"), (int, float)):
+                model_load_s = float(generation["load_s"])
+            if isinstance(generation.get("inference_s"), (int, float)):
+                inference_s = float(generation["inference_s"])
+            worker_start_s = max(0.0, worker_wall_s - model_load_s - inference_s)
+            t_wr = time.perf_counter()
             _atomic(cp, _encode(contract))
             _atomic(manifest, _encode({"key": key, "recording_sha256": compute_file_sha256(cp),
                 "generation_file_sha256": compute_file_sha256(raw_path),
                 "decoded_duration_s": duration, "audio_sha256": audio_sha}))
+            write_s += time.perf_counter() - t_wr
         finally:
             tmp.unlink(missing_ok=True)
             wav.unlink(missing_ok=True)
     # Use the existing transcript presentation contract without CTC reconstruction.
     from nvidia_transcribe.contract import format_recording_transcript
+    t_wr = time.perf_counter()
     _atomic(transcript, format_recording_transcript(contract))
+    write_s += time.perf_counter() - t_wr
+    total_wall_s = time.perf_counter() - start
     return {"contract": contract, "contract_path": str(cp), "transcript_path": str(transcript),
             "manifest_path": str(manifest), "native_generation_path": str(raw_path),
             "resume": "reused" if reused else "computed",
-            "total_wall_time_s": round(time.perf_counter() - start, 4)}
+            "total_wall_time_s": round(total_wall_s, 4),
+            "timings": {
+                "extract_decode_s": round(extract_decode_s, 4),
+                "identity_s": round(identity_s, 4),
+                "lifecycle_admission_s": round(lifecycle_admission_s, 4),
+                "worker_wall_s": round(worker_wall_s, 4),
+                "worker_start_s": round(worker_start_s, 4),
+                "model_load_s": round(model_load_s, 4),
+                "inference_s": round(inference_s, 4),
+                "validation_s": round(max(0.0, validation_s), 4),
+                "write_s": round(write_s, 4),
+                "model_loaded": not reused,
+            }}
+
+
+SUPPLEMENTARY_OBSERVATION_POLICY = "nemovox-supplementary-moss/v1"
+SUPPLEMENTARY_ATTEMPT_LATCH = ".supplementary-attempt.pending.json"
+SUPPLEMENTARY_ATTEMPT_SCHEMA = "nemovox-supplementary-attempt/v1"
+
+
+def _validate_crop_pcm(crop_path: Path, expected_duration_s: float, expected_sha256: str) -> tuple[float, str]:
+    actual_duration, actual_sha = validate_wav_file(crop_path, expected_sample_rate_hz=16000)
+    with wave.open(str(crop_path), "rb") as wf:
+        if (wf.getnchannels(), wf.getsampwidth(), wf.getframerate(), wf.getcomptype()) != (1, 2, 16000, "NONE"):
+            raise ValueError(f"MOSS crop PCM format mismatch: {crop_path}")
+    if actual_duration != round(expected_duration_s, 6) or actual_sha != expected_sha256:
+        raise ValueError("MOSS crop PCM duration or digest mismatch")
+    if actual_duration > 5400:
+        raise ValueError("MOSS supplementary crop exceeds 90 minutes")
+    return actual_duration, actual_sha
+
+
+def _publish_supplementary_item(
+    *,
+    uid: str,
+    crop_path: Path,
+    crop_sha: str,
+    duration: float,
+    source: dict,
+    language: str,
+    identity: dict,
+    hotwords: list[str],
+    key: dict,
+    generation: dict,
+    out: Path,
+    attempt_latch: Path,
+) -> tuple[dict, float, float]:
+    """Verify raw batch item output and publish independent terminal receipts."""
+    t_val = time.perf_counter()
+    if compute_file_sha256(crop_path) != crop_sha:
+        raise ValueError(f"MOSS crop input changed during inference for {uid}")
+    if generation.get("id") != uid:
+        raise ValueError(f"MOSS batch item id mismatch: expected {uid!r}, got {generation.get('id')!r}")
+    if generation.get("audio_sha256") != crop_sha:
+        raise ValueError(f"MOSS batch item PCM digest mismatch for {uid}")
+    if generation.get("device") != "cuda:0" or generation.get("dtype") != "torch.bfloat16":
+        raise ValueError(f"MOSS worker device/dtype receipt mismatch for {uid}")
+    if generation.get("max_new_tokens") != _token_budget(duration):
+        raise ValueError(f"MOSS generation budget mismatch for {uid}")
+    if generation.get("hotwords", []) != hotwords:
+        raise ValueError(f"MOSS hotword receipt mismatch for {uid}")
+    if (generation.get("generation_control") or {}).get("policy") != generation_control.POLICY:
+        raise ValueError(f"MOSS generation control receipt missing for {uid}")
+    val_s = time.perf_counter() - t_val
+
+    raw_path = out / "native-dialogue.raw.json"
+    cp = out / "recording.contract.json"
+    manifest = out / "manifest.json"
+    transcript = out / "transcript.txt"
+
+    t_wr = time.perf_counter()
+    _atomic(raw_path, _encode(generation))
+    wr_s = time.perf_counter() - t_wr
+
+    t_val = time.perf_counter()
+    contract = build_native_recording(
+        source, language, identity, generation, duration, crop_sha,
+        supplementary=True, hotwords=hotwords,
+    )
+    validate_moss_contract(contract, source_language=language, supplementary=True)
+    val_s += time.perf_counter() - t_val
+
+    from nvidia_transcribe.contract import format_recording_transcript
+
+    t_wr = time.perf_counter()
+    _atomic(cp, _encode(contract))
+    _atomic(manifest, _encode({
+        "key": key,
+        "window_id": uid,
+        "recording_sha256": compute_file_sha256(cp),
+        "generation_file_sha256": compute_file_sha256(raw_path),
+        "decoded_duration_s": duration,
+        "audio_sha256": crop_sha,
+    }))
+    _atomic(transcript, format_recording_transcript(contract))
+    # Clear the unknown-attempt latch ONLY after independent terminal receipts are published.
+    attempt_latch.unlink(missing_ok=True)
+    wr_s += time.perf_counter() - t_wr
+    return contract, val_s, wr_s
+
+
+def process_moss_supplementary_batch(
+    items,
+    *,
+    resource,
+    lifecycle,
+    source_language,
+    resume=True,
+    hotwords=(),
+    identity=None,
+    work_dir=None,
+):
+    """Run supplementary MOSS crops under one owned worker lease and one model load.
+
+    Each item must provide ``id``, ``crop_path``, ``output_dir``,
+    ``expected_duration_s``, and ``crop_sha256``. Completed items are published
+    independently with content-bound receipts; any interrupted or unverified
+    item retains its fail-closed pending latch and is never replayed on resume.
+    """
+    t_total = time.perf_counter()
+    hotwords = _admit_hotwords(hotwords)
+    language = normalize_language_code(source_language)
+    if not language:
+        raise ValueError("Select the actual source language for MOSS recording recognition")
+    if resource.adapter != ADAPTER or lifecycle is None:
+        raise ValueError("MOSS requires an explicitly admitted local worker")
+
+    item_list = list(items or ())
+    seen_ids: set[str] = set()
+    for item in item_list:
+        uid = item.get("id")
+        if not isinstance(uid, str) or not uid or uid in seen_ids:
+            raise ValueError(f"Duplicate or invalid supplementary MOSS item id: {uid!r}")
+        seen_ids.add(uid)
+
+    if not item_list:
+        return {
+            "items": {},
+            "batch": {
+                "model_loaded": False,
+                "load_s": 0.0,
+                "worker_wall_s": 0.0,
+                "worker_start_s": 0.0,
+                "lifecycle_admission_s": 0.0,
+                "identity_s": 0.0,
+                "peak_allocated_bytes": None,
+                "peak_reserved_bytes": None,
+                "pending_count": 0,
+                "reused_count": 0,
+                "unknown_attempt_count": 0,
+                "total_wall_s": round(time.perf_counter() - t_total, 4),
+            },
+        }
+
+    identity_s = 0.0
+    if identity is None:
+        t0 = time.perf_counter()
+        identity = _resource_identity(resource)
+        identity_s += time.perf_counter() - t0
+
+    results: dict[str, dict] = {}
+    pending: list[dict] = []
+    reused_count = 0
+    unknown_count = 0
+
+    for item in item_list:
+        t_item = time.perf_counter()
+        uid = item["id"]
+        crop_path = Path(item["crop_path"])
+        crop_sha = item["crop_sha256"]
+        expected_duration = float(item["expected_duration_s"])
+        out = Path(item["output_dir"])
+        out.mkdir(parents=True, exist_ok=True)
+
+        t0 = time.perf_counter()
+        duration, actual_sha = _validate_crop_pcm(crop_path, expected_duration, crop_sha)
+        ext_s = time.perf_counter() - t0
+        source = {"path": str(crop_path), "duration_s": duration, "content_sha256": actual_sha}
+        key = {
+            "schema": SCHEMA,
+            "media_sha256": actual_sha,
+            "stream": 0,
+            "language": language,
+            "resource": identity,
+            "geometry": "whole_recording",
+            "observation_policy": SUPPLEMENTARY_OBSERVATION_POLICY,
+        }
+        if hotwords:
+            key["hotwords"] = hotwords
+
+        cp = out / "recording.contract.json"
+        manifest = out / "manifest.json"
+        raw_path = out / "native-dialogue.raw.json"
+        transcript = out / "transcript.txt"
+        attempt_latch = out / SUPPLEMENTARY_ATTEMPT_LATCH
+
+        if resume and attempt_latch.is_file():
+            # Fail-closed unknown prior attempt: NEVER replay on resume.
+            unknown_count += 1
+            results[uid] = {
+                "id": uid,
+                "status": "unknown_attempt",
+                "reason": "unresolved_prior_attempt",
+                "contract": None,
+                "timings": {
+                    "extract_decode_s": round(ext_s, 4),
+                    "identity_s": 0.0,
+                    "lifecycle_admission_s": 0.0,
+                    "worker_wall_s": 0.0,
+                    "worker_start_s": 0.0,
+                    "model_load_s": 0.0,
+                    "inference_s": 0.0,
+                    "validation_s": 0.0,
+                    "write_s": 0.0,
+                    "model_loaded": False,
+                    "total_s": round(time.perf_counter() - t_item, 4),
+                },
+            }
+            continue
+
+        if resume and any(p.exists() for p in (cp, manifest, raw_path)):
+            t_val = time.perf_counter()
+            if not all(p.is_file() for p in (cp, manifest, raw_path)):
+                raise ValueError(f"Incomplete native recording checkpoint for {uid}; use a fresh output directory or --fresh")
+            m = _read(manifest)
+            if (m.get("key") != key
+                    or ("window_id" in m and m.get("window_id") != uid)
+                    or m.get("decoded_duration_s") != duration
+                    or m.get("audio_sha256") != actual_sha
+                    or m.get("recording_sha256") != compute_file_sha256(cp)
+                    or m.get("generation_file_sha256") != compute_file_sha256(raw_path)):
+                raise ValueError(f"Native recording checkpoint identity mismatch for {uid}; use --fresh")
+            generation = _read(raw_path)
+            contract = _read(cp)
+            validate_moss_contract(contract, source_language=language, supplementary=True)
+            native = contract["native_dialogue"]
+            # Reconstruct using the contract's stored source dict so path moves don't break compatible reuse.
+            expected = build_native_recording(
+                contract["source"], language, identity, generation,
+                m["decoded_duration_s"], m["audio_sha256"],
+                supplementary=True, hotwords=hotwords,
+            )
+            if contract != expected or native["generation_sha256"] != _digest(generation):
+                raise ValueError(f"Native recording checkpoint does not reproduce the admitted events for {uid}")
+            val_s = time.perf_counter() - t_val
+            reused_count += 1
+            results[uid] = {
+                "id": uid,
+                "status": "reused",
+                "contract": contract,
+                "contract_path": str(cp),
+                "manifest_path": str(manifest),
+                "native_generation_path": str(raw_path),
+                "timings": {
+                    "extract_decode_s": round(ext_s, 4),
+                    "identity_s": 0.0,
+                    "lifecycle_admission_s": 0.0,
+                    "worker_wall_s": 0.0,
+                    "worker_start_s": 0.0,
+                    "model_load_s": 0.0,
+                    "inference_s": 0.0,
+                    "validation_s": round(val_s, 4),
+                    "write_s": 0.0,
+                    "model_loaded": False,
+                    "total_s": round(time.perf_counter() - t_item, 4),
+                },
+            }
+            continue
+
+        pending.append({
+            "id": uid,
+            "crop_path": crop_path,
+            "crop_sha": actual_sha,
+            "duration": duration,
+            "source": source,
+            "key": key,
+            "out": out,
+            "cp": cp,
+            "manifest": manifest,
+            "raw_path": raw_path,
+            "transcript": transcript,
+            "attempt_latch": attempt_latch,
+            "tmp_out": out / ".native-dialogue.worker.json",
+            "ext_s": ext_s,
+        })
+
+    lifecycle_admission_s = 0.0
+    worker_wall_s = 0.0
+    worker_start_s = 0.0
+    model_load_s = 0.0
+    peak_allocated_bytes = None
+    peak_reserved_bytes = None
+
+    if pending:
+        for p in pending:
+            p["manifest"].unlink(missing_ok=True)
+            p["cp"].unlink(missing_ok=True)
+            p["transcript"].unlink(missing_ok=True)
+            p["raw_path"].unlink(missing_ok=True)
+            p["tmp_out"].unlink(missing_ok=True)
+            _atomic(p["attempt_latch"], _encode({
+                "schema": SUPPLEMENTARY_ATTEMPT_SCHEMA,
+                "window_id": p["id"],
+                "crop_sha256": p["crop_sha"],
+                "status": "pending",
+            }))
+
+        batch_spec = {
+            "hotwords": hotwords,
+            "items": [
+                {
+                    "id": p["id"],
+                    "audio": str(p["crop_path"]),
+                    "audio_sha256": p["crop_sha"],
+                    "max_new_tokens": _token_budget(p["duration"]),
+                    "output": str(p["tmp_out"]),
+                }
+                for p in pending
+            ],
+        }
+        td_parent = Path(work_dir) if work_dir is not None else pending[0]["out"].parent
+        td_parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with TemporaryDirectory(prefix="moss-batch-", dir=td_parent) as td:
+                batch_in = Path(td) / "batch-input.json"
+                batch_out = Path(td) / "batch-output.json"
+                _atomic(batch_in, _encode(batch_spec))
+                worker_exc = None
+                t_lc_enter = time.perf_counter()
+                guard = lifecycle.worker(resource_name=resource.name, min_free_vram_mb=8500)
+                with guard:
+                    lifecycle_admission_s += time.perf_counter() - t_lc_enter
+                    t_worker = time.perf_counter()
+                    try:
+                        subprocess.run(
+                            [
+                                resource.worker_python,
+                                str(_WORKER),
+                                "--checkpoint", str(Path(resource.checkpoint_path).resolve()),
+                                "--batch-input", str(batch_in),
+                                "--batch-output", str(batch_out),
+                            ],
+                            check=True,
+                            timeout=3600,
+                        )
+                    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                        worker_exc = exc
+                    worker_wall_s += time.perf_counter() - t_worker
+                    t_lc_exit = time.perf_counter()
+                lifecycle_admission_s += time.perf_counter() - t_lc_exit
+
+                t_id = time.perf_counter()
+                post_identity = _resource_identity(resource)
+                identity_s += time.perf_counter() - t_id
+                if post_identity != identity:
+                    raise ValueError("MOSS runtime or checkpoint changed during inference")
+
+                if worker_exc is not None:
+                    # Publish any items that independently completed and pass full
+                    # ownership/hash/contract verification; leave all others latched.
+                    for p in pending:
+                        if not p["tmp_out"].is_file():
+                            continue
+                        try:
+                            gen = _read(p["tmp_out"])
+                            _publish_supplementary_item(
+                                uid=p["id"], crop_path=p["crop_path"], crop_sha=p["crop_sha"],
+                                duration=p["duration"], source=p["source"], language=language,
+                                identity=identity, hotwords=hotwords, key=p["key"],
+                                generation=gen, out=p["out"], attempt_latch=p["attempt_latch"],
+                            )
+                        except Exception:
+                            # Keep latch intact on any unverified partial output.
+                            pass
+                    raise RuntimeError("MOSS batch worker failed or timed out; no fallback selected") from worker_exc
+
+                batch_payload = _read(batch_out)
+                if batch_payload.get("device") != "cuda:0" or batch_payload.get("dtype") != "torch.bfloat16":
+                    raise ValueError("MOSS batch worker device/dtype receipt mismatch")
+                raw_ids = batch_payload.get("item_ids")
+                raw_results = batch_payload.get("results")
+                expected_ids = [p["id"] for p in pending]
+                if (not isinstance(raw_ids, list) or not isinstance(raw_results, dict)
+                        or len(raw_ids) != len(set(raw_ids))
+                        or set(raw_ids) != set(expected_ids)
+                        or set(raw_results) != set(expected_ids)):
+                    raise ValueError("MOSS batch worker response inventory mismatch")
+
+                if isinstance(batch_payload.get("load_s"), (int, float)):
+                    model_load_s = float(batch_payload["load_s"])
+                peak_allocated_bytes = batch_payload.get("peak_allocated_bytes")
+                peak_reserved_bytes = batch_payload.get("peak_reserved_bytes")
+                total_item_inf_s = 0.0
+                for p in pending:
+                    gen = raw_results[p["id"]]
+                    item_inf_s = float(gen["inference_s"]) if isinstance(gen.get("inference_s"), (int, float)) else 0.0
+                    total_item_inf_s += item_inf_s
+                    contract, val_s, wr_s = _publish_supplementary_item(
+                        uid=p["id"], crop_path=p["crop_path"], crop_sha=p["crop_sha"],
+                        duration=p["duration"], source=p["source"], language=language,
+                        identity=identity, hotwords=hotwords, key=p["key"],
+                        generation=gen, out=p["out"], attempt_latch=p["attempt_latch"],
+                    )
+                    results[p["id"]] = {
+                        "id": p["id"],
+                        "status": "fresh",
+                        "contract": contract,
+                        "contract_path": str(p["cp"]),
+                        "manifest_path": str(p["manifest"]),
+                        "native_generation_path": str(p["raw_path"]),
+                        "timings": {
+                            "extract_decode_s": round(p["ext_s"], 4),
+                            "identity_s": 0.0,
+                            "lifecycle_admission_s": 0.0,
+                            "worker_wall_s": 0.0,
+                            "worker_start_s": 0.0,
+                            "model_load_s": 0.0,
+                            "inference_s": round(item_inf_s, 4),
+                            "validation_s": round(val_s, 4),
+                            "write_s": round(wr_s, 4),
+                            "model_loaded": False,
+                            "total_s": round(p["ext_s"] + item_inf_s + val_s + wr_s, 4),
+                        },
+                    }
+                worker_start_s = max(0.0, worker_wall_s - model_load_s - total_item_inf_s)
+        finally:
+            for p in pending:
+                p["tmp_out"].unlink(missing_ok=True)
+
+    return {
+        "items": results,
+        "batch": {
+            "model_loaded": bool(pending),
+            "load_s": round(model_load_s, 4),
+            "worker_wall_s": round(worker_wall_s, 4),
+            "worker_start_s": round(worker_start_s, 4),
+            "lifecycle_admission_s": round(lifecycle_admission_s, 4),
+            "identity_s": round(identity_s, 4),
+            "peak_allocated_bytes": peak_allocated_bytes,
+            "peak_reserved_bytes": peak_reserved_bytes,
+            "pending_count": len(pending),
+            "reused_count": reused_count,
+            "unknown_attempt_count": unknown_count,
+            "total_wall_s": round(time.perf_counter() - t_total, 4),
+        },
+    }

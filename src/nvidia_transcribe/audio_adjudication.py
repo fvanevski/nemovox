@@ -32,11 +32,19 @@ CHECKPOINT_SCHEMA = "nemovox-audio-adjudication-checkpoint/v1"
 CHECKPOINT_NAME = "audio-adjudication.checkpoint.json"
 VERDICTS = ("supports_caption", "supports_recognition", "undecided")
 ELIGIBLE_DISPUTE_TYPES = ("near_sound", "different_words")
+DISPOSITIONS = (
+    "reused_existing_evidence",
+    "no_useful_further_check",
+    "deferred_budget",
+    "unavailable",
+    "bounded_followup",
+)
 
 DEFAULT_SHARED_BUDGET = 12
 PAD_S = 0.5
 NEIGHBOR_MAX_S = 5.0
 MIN_CROP_S = 0.4
+MIN_GEOMETRY_DELTA_S = 0.75
 SUPPORT_FLOOR = 0.55
 SUPPORT_MARGIN = 0.08
 
@@ -282,6 +290,66 @@ def compute_verdict(
     }
 
 
+def _geometry_differs(
+    existing_span: Sequence[float] | None,
+    alternate_span: Sequence[float] | None,
+    *,
+    min_delta_s: float = MIN_GEOMETRY_DELTA_S,
+) -> bool:
+    """True when the alternate crop adds/shifts context enough to plausibly change decoding."""
+    if not existing_span or not alternate_span or len(existing_span) != 2 or len(alternate_span) != 2:
+        return True
+    e_lo, e_hi = float(existing_span[0]), float(existing_span[1])
+    a_lo, a_hi = float(alternate_span[0]), float(alternate_span[1])
+    return abs(a_lo - e_lo) >= min_delta_s or abs(a_hi - e_hi) >= min_delta_s
+
+
+def _match_compatible_observation(
+    item: dict[str, Any],
+    existing_observations: Sequence[dict[str, Any]] | None,
+    model_binding: Any,
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """Find an exact-identity compatible observation covering *item* and its overlapping segments."""
+    if not existing_observations:
+        return None, []
+    s = item.get("source_start")
+    e = item.get("source_end")
+    if s is None or e is None or float(e) <= float(s):
+        return None, []
+    s, e = float(s), float(e)
+    best_obs = None
+    best_span = -1.0
+    for obs in existing_observations:
+        if not isinstance(obs, dict):
+            continue
+        if model_binding is not None and obs.get("model_binding") != model_binding:
+            continue
+        if not obs.get("crop_sha256"):
+            continue
+        span = obs.get("crop_window_s")
+        if not span or len(span) != 2:
+            continue
+        lo, hi = float(span[0]), float(span[1])
+        if lo <= s + 0.05 and hi >= e - 0.05:
+            width = hi - lo
+            if width > best_span:
+                best_span = width
+                best_obs = obs
+    if best_obs is None:
+        return None, []
+    overlapping = []
+    for seg in best_obs.get("whisper_segments") or []:
+        ss = seg.get("source_start")
+        se = seg.get("source_end")
+        if ss is None or se is None:
+            continue
+        ss, se = float(ss), float(se)
+        ov = min(e, se) - max(s, ss)
+        if ov > 0.5 * min(se - ss, e - s):
+            overlapping.append(seg)
+    return best_obs, overlapping
+
+
 def adjudicate_disputed_lines(
     rows: Sequence[dict[str, Any]],
     track_block: dict[str, Any],
@@ -294,20 +362,156 @@ def adjudicate_disputed_lines(
     max_windows: int = DEFAULT_SHARED_BUDGET,
     resume: bool = True,
     model_binding: Any = None,
+    existing_observations: Sequence[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Acquire unprompted crop evidence and record verdicts with no-replay checkpoints.
 
-    ``acquire_crop(item)`` receives one selected disputed item (with
-    ``crop_window_s``) and returns ``{"whisper_segments": [...], "moss_text": str | None,
-    "crop_sha256": str | None}``.
+    Reuses compatible existing observations by exact model identity and crop
+    coverage before spending follow-up budget. An existing window assignment
+    that left the dispute undecided is only scheduled for bounded follow-up
+    when the ``neighbors`` crop geometry meaningfully differs from the already
+    acquired window.
 
     On ``resume=True`` with matching binding, ``received`` entries are reused,
     while ``pending`` (unknown prior attempt) entries are NEVER replayed and
-    resolve to ``verdict == "undecided"``.
+    resolve to ``verdict == "undecided"`` with ``disposition == "unavailable"``.
     """
-    selected, deferred = rank_disputed_nominations(
-        rows, track_block, language=language, duration_s=duration_s, max_windows=max_windows,
-    )
+    idx_by_id = {r["id"]: i for i, r in enumerate(rows)}
+    verdicts: list[dict[str, Any]] = []
+    admitted_segments: list[dict[str, Any]] = []
+    dispositions: list[dict[str, Any]] = []
+    deferred: list[dict[str, Any]] = []
+    followup_candidates: list[dict[str, Any]] = []
+    reused_existing_count = 0
+
+    for nom in track_block.get("nominations") or []:
+        uid = nom["event_id"]
+        if uid not in idx_by_id:
+            continue
+        row_idx = idx_by_id[uid]
+        row = rows[row_idx]
+        if row.get("source_lineage"):
+            continue
+        asr_text = row.get("source_text") or ""
+        cap_text = nom.get("track_text") or ""
+        dtype = classify_dispute(asr_text, cap_text, language)
+        if dtype not in ELIGIBLE_DISPUTE_TYPES:
+            rec = {"event_id": uid, "dispute_type": dtype, "reason": "homophone_excluded_from_audio"}
+            deferred.append(rec)
+            dispositions.append({**rec, "disposition": "no_useful_further_check", "verdict": "undecided"})
+            continue
+
+        crop, crop_err = neighbor_crop_window(rows, row_idx, duration_s)
+        priority = meaning_impact_score(asr_text, cap_text, dtype, language)
+        item = {
+            "event_id": uid,
+            "row_index": row_idx,
+            "source_start": row.get("source_start"),
+            "source_end": row.get("source_end"),
+            "asr_text": asr_text,
+            "caption_text": cap_text,
+            "dispute_type": dtype,
+            "priority_score": priority,
+            "crop_window_s": crop,
+            "crop_error": crop_err,
+        }
+
+        if crop is None:
+            verdict_rec = {
+                "event_id": uid,
+                "dispute_type": dtype,
+                "priority_score": priority,
+                "crop_window_s": None,
+                "unprompted": True,
+                "verdict": "undecided",
+                "reason": crop_err or "crop_outside_media",
+                "recognizer_agreement": "skipped",
+                "disposition": "unavailable",
+            }
+            verdicts.append(verdict_rec)
+            dispositions.append({
+                "event_id": uid,
+                "dispute_type": dtype,
+                "disposition": "unavailable",
+                "reason": crop_err or "crop_outside_media",
+                "verdict": "undecided",
+            })
+            continue
+
+        existing_obs, existing_segs = _match_compatible_observation(item, existing_observations, model_binding)
+        if existing_obs is not None:
+            w_text = "".join(s.get("source_text") or s.get("text") or "" for s in existing_segs)
+            scored = compute_verdict(
+                w_text,
+                existing_obs.get("moss_text"),
+                asr_text=asr_text,
+                caption_text=cap_text,
+                language=language,
+            )
+            if scored["verdict"] in ("supports_caption", "supports_recognition"):
+                reused_existing_count += 1
+                verdict_rec = {
+                    "event_id": uid,
+                    "dispute_type": dtype,
+                    "priority_score": priority,
+                    "crop_window_s": list(existing_obs["crop_window_s"]),
+                    "crop_sha256": existing_obs.get("crop_sha256"),
+                    "source_case_id": existing_obs.get("case_id"),
+                    "unprompted": True,
+                    "disposition": "reused_existing_evidence",
+                    **scored,
+                }
+                verdicts.append(verdict_rec)
+                dispositions.append({
+                    "event_id": uid,
+                    "dispute_type": dtype,
+                    "disposition": "reused_existing_evidence",
+                    "reason": scored["reason"],
+                    "verdict": scored["verdict"],
+                    "source_case_id": existing_obs.get("case_id"),
+                    "existing_crop_window_s": list(existing_obs["crop_window_s"]),
+                })
+                if scored["verdict"] == "supports_caption":
+                    admitted_segments.extend(existing_segs)
+                continue
+            if not _geometry_differs(existing_obs.get("crop_window_s"), crop):
+                deferred.append({
+                    **item,
+                    "reason": "same_geometry_already_undecided",
+                    "source_case_id": existing_obs.get("case_id"),
+                })
+                dispositions.append({
+                    "event_id": uid,
+                    "dispute_type": dtype,
+                    "disposition": "no_useful_further_check",
+                    "reason": "same_geometry_already_undecided",
+                    "verdict": "undecided",
+                    "source_case_id": existing_obs.get("case_id"),
+                    "existing_crop_window_s": list(existing_obs["crop_window_s"]),
+                    "crop_window_s": crop,
+                })
+                continue
+            item["existing_case_id"] = existing_obs.get("case_id")
+            item["existing_crop_window_s"] = list(existing_obs["crop_window_s"])
+
+        followup_candidates.append(item)
+
+    followup_candidates.sort(key=lambda x: (-x["priority_score"], x["source_start"] or 0.0, x["event_id"]))
+    limit = max(0, int(max_windows))
+    selected = followup_candidates[:limit]
+    for item in followup_candidates[limit:]:
+        deferred.append({**item, "reason": "shared_window_budget"})
+        dispositions.append({
+            "event_id": item["event_id"],
+            "dispute_type": item["dispute_type"],
+            "disposition": "deferred_budget",
+            "reason": "shared_window_budget",
+            "verdict": "undecided",
+            "crop_window_s": item["crop_window_s"],
+            **({"existing_crop_window_s": item["existing_crop_window_s"]}
+               if item.get("existing_crop_window_s") else {}),
+        })
+
     ckpt = Path(checkpoint_path)
     binding = digest({
         "schema": ADJUDICATION_SCHEMA,
@@ -334,30 +538,17 @@ def adjudicate_disputed_lines(
         "entries": dict(prior_entries),
     }
 
-    verdicts: list[dict[str, Any]] = []
-    admitted_segments: list[dict[str, Any]] = []
     acquired_count = 0
     unknown_count = 0
 
     for item in selected:
         uid = item["event_id"]
-        if item["crop_window_s"] is None:
-            verdicts.append({
-                "event_id": uid,
-                "dispute_type": item["dispute_type"],
-                "priority_score": item["priority_score"],
-                "crop_window_s": None,
-                "unprompted": True,
-                "verdict": "undecided",
-                "reason": item["crop_error"] or "crop_outside_media",
-                "recognizer_agreement": "skipped",
-            })
-            continue
-
         prior = prior_entries.get(uid)
+        followup_source = "acquired"
         if prior is not None:
             if prior.get("status") == "received":
                 reused += 1
+                followup_source = "reused_checkpoint"
                 entry = prior
             else:
                 # Pending = unknown prior attempt: NEVER replay.
@@ -371,6 +562,15 @@ def adjudicate_disputed_lines(
                     "verdict": "undecided",
                     "reason": "unresolved_prior_attempt",
                     "recognizer_agreement": "unknown_attempt",
+                    "disposition": "unavailable",
+                })
+                dispositions.append({
+                    "event_id": uid,
+                    "dispute_type": item["dispute_type"],
+                    "disposition": "unavailable",
+                    "reason": "unresolved_prior_attempt",
+                    "verdict": "undecided",
+                    "crop_window_s": item["crop_window_s"],
                 })
                 continue
         else:
@@ -381,6 +581,7 @@ def adjudicate_disputed_lines(
             except Exception as exc:
                 # Leave "pending" in checkpoint so resume never replays it.
                 unknown_count += 1
+                reason = f"acquisition_error:{type(exc).__name__}"
                 verdicts.append({
                     "event_id": uid,
                     "dispute_type": item["dispute_type"],
@@ -388,8 +589,17 @@ def adjudicate_disputed_lines(
                     "crop_window_s": item["crop_window_s"],
                     "unprompted": True,
                     "verdict": "undecided",
-                    "reason": f"acquisition_error:{type(exc).__name__}",
+                    "reason": reason,
                     "recognizer_agreement": "unknown_attempt",
+                    "disposition": "unavailable",
+                })
+                dispositions.append({
+                    "event_id": uid,
+                    "dispute_type": item["dispute_type"],
+                    "disposition": "unavailable",
+                    "reason": reason,
+                    "verdict": "undecided",
+                    "crop_window_s": item["crop_window_s"],
                 })
                 continue
             acquired_count += 1
@@ -419,9 +629,22 @@ def adjudicate_disputed_lines(
             "crop_window_s": item["crop_window_s"],
             "crop_sha256": entry.get("crop_sha256"),
             "unprompted": True,
+            "disposition": "bounded_followup",
+            "followup_source": followup_source,
             **scored,
         }
         verdicts.append(verdict_rec)
+        dispositions.append({
+            "event_id": uid,
+            "dispute_type": item["dispute_type"],
+            "disposition": "bounded_followup",
+            "followup_source": followup_source,
+            "reason": scored["reason"],
+            "verdict": scored["verdict"],
+            "crop_window_s": item["crop_window_s"],
+            **({"existing_crop_window_s": item["existing_crop_window_s"]}
+               if item.get("existing_crop_window_s") else {}),
+        })
 
         # Only supports_caption passes independent acoustic segments to source_track.admit.
         if scored["verdict"] == "supports_caption":
@@ -429,6 +652,7 @@ def adjudicate_disputed_lines(
                 admitted_segments.append(seg)
 
     counts = {v: sum(1 for r in verdicts if r["verdict"] == v) for v in VERDICTS}
+    disposition_counts = {d: sum(1 for r in dispositions if r["disposition"] == d) for d in DISPOSITIONS}
     return {
         "schema": ADJUDICATION_SCHEMA,
         "binding": binding,
@@ -438,10 +662,13 @@ def adjudicate_disputed_lines(
         "shared_budget": max_windows,
         "selected_count": len(selected),
         "deferred_count": len(deferred),
+        "reused_existing_count": reused_existing_count,
         "reused_count": reused,
         "acquired_count": acquired_count,
         "unknown_attempt_count": unknown_count,
         "counts": counts,
+        "disposition_counts": disposition_counts,
+        "dispositions": dispositions,
         "verdicts": verdicts,
         "deferred": deferred,
         "admitted_independent_segments": admitted_segments,
