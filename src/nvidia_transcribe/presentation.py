@@ -646,29 +646,47 @@ def _sampled_reservations(doc, start, end):
     spacing = doc["duration_s"] / count
     present = [f["time_s"] for f in (doc or {}).get("caption_frame_observations", [])
                if f["status"] == "present"]
-    tagged = [(s["time_s"], b) for s in [*uniform, *targeted] for b in s["caption_candidates"]]
-    # Onset frames admit only what their own window held on screen; they do
-    # not join neighbour matching, where extra frames raise chance matches.
+    tagged_uniform = [(s["time_s"], b) for s in uniform for b in s["caption_candidates"]]
+    tagged_targeted = [(s["time_s"], b) for s in targeted for b in s["caption_candidates"]]
+    tagged = [*tagged_uniform, *tagged_targeted]
+    # Onset held candidates only apply locally (+/- 1 s) and only when confirmed
+    # by a caption read or corroborated across distinct samples (>= 1.5 s apart),
+    # so a single static decoration in one shot never raises a dialogue line (#157 Q4).
     held = [(s["onset_frame"]["time_s"], b) for s in targeted for b in s["onset_frame"]["held_candidates"]]
-    def admitted(t, band):
+    def admitted(t, band, *, min_gap_s=0.0):
         if any(abs(f - t) <= CONFIRMED_S for f in present):
             return True
-        return any(u != t and abs(u - t) <= NEIGHBOUR_S and _vertical_match(band, other)
+        return any(u != t and min_gap_s <= abs(u - t) <= NEIGHBOUR_S and _vertical_match(band, other)
                    for u, other in tagged)
-    across = [(s["time_s"], b) for s in uniform for b in s["caption_candidates"]]
+    across = tagged_uniform
     def persistent(band):
         # Recording-wide persistence is judged on uniform samples only: dense
         # targeted samples through one long sequence are not a caption band.
         times = sorted({u for u, other in across if _vertical_match(band, other)})
         return len(times) >= 3 and times[-1] - times[0] > 2 * spacing
     direct = any(start - 1 <= s["time_s"] <= end + 1 for s in targeted)
-    window = 1. if direct else spacing
-    kept = [b for t, b in held if start - window <= t <= end + window]
-    for t, band in tagged:
-        if band not in kept and ((start - window <= t <= end + window and admitted(t, band))
-                                 or ((t, band) in across and persistent(band))):
+    uniform_window = 1. if direct else spacing
+    recurring_here = [b["region"] for b in recurring_at(doc, start, end)]
+    persistent_bands = [band for _, band in across if persistent(band)]
+    established_bands = [*recurring_here, *persistent_bands]
+    kept = []
+    # Local held candidates never reach across uniform spacing (+/- 73s).
+    # When an established caption band is already present, an uncorroborated
+    # single-shot decoration above it cannot raise the dialogue line (#157 Q4).
+    for t, b in held:
+        if not (start - 1. <= t <= end + 1.) or b in kept:
+            continue
+        above_established = bool(established_bands) and all(b[3] <= eb[1] + 0.02 or b[1] < eb[1] - 0.02 for eb in established_bands)
+        if not above_established or admitted(t, b, min_gap_s=1.5):
+            kept.append(b)
+    for t, band in tagged_targeted:
+        if band not in kept and start - 1. <= t <= end + 1. and admitted(t, band):
             kept.append(band)
-    kept.extend(b["region"] for b in recurring_at(doc,start,end))
+    for t, band in tagged_uniform:
+        if band not in kept and ((start - uniform_window <= t <= end + uniform_window and admitted(t, band))
+                                 or persistent(band)):
+            kept.append(band)
+    kept.extend(recurring_here)
     return kept
 
 
