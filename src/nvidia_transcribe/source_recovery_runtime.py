@@ -5,6 +5,7 @@ contract is a downstream document, not a replacement native ASR checkpoint.
 """
 from __future__ import annotations
 
+from collections import Counter
 from contextlib import nullcontext
 from copy import deepcopy
 import json
@@ -13,11 +14,12 @@ import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+import time
 import wave
 
 from nvidia_transcribe.media import compute_file_sha256, extract_wav_segment, probe_media
 from nvidia_transcribe.moss_recording import (
-    _resource_identity, process_moss_media, validate_moss_contract,
+    _resource_identity, process_moss_media, process_moss_supplementary_batch, validate_moss_contract,
 )
 from nvidia_transcribe.speech_activity import assess_recording_activity
 from nvidia_transcribe.source_assessment import (assess_native_dialogue, _source_identity, UNSUPPORTED_POLICY,
@@ -29,6 +31,8 @@ _WORKER=Path(__file__).with_name("_source_evidence_worker.py")
 REQUIRED_ROLES=("speech_activity","source_overlap","source_challenger","asr")
 OPTIONAL_ROLES=("source_voice",)
 SCHEMA="nemovox-source-interpretation/v1"
+TELEMETRY_SCHEMA="nemovox-source-recovery-telemetry/v1"
+TELEMETRY_NAME="telemetry.json"
 
 
 def read(path):
@@ -94,17 +98,27 @@ def gpu_env():
     return env
 
 
-def worker(resource, identity, inputs, output, resume, *, prior_outputs=(), lifecycle=None):
+def worker(resource, identity, inputs, output, resume, *, prior_outputs=(), lifecycle=None, metrics=None):
     """Persist raw worker results; reuse only exactly matching acquisition keys.
 
     A changed interpretation policy must not force another inference when
     the actual worker, inputs and model identity remain identical.
     """
+    t_total = time.perf_counter()
+    lifecycle_admission_s = 0.0
+    worker_wall_s = 0.0
+    worker_start_s = 0.0
+    model_load_s = 0.0
+    inference_s = 0.0
+    validation_s = 0.0
+    write_s = 0.0
+
     expected_device = getattr(resource, "device", None) or "cpu"
     use_cuda = expected_device.startswith("cuda")
     if use_cuda and lifecycle is None:
         raise ValueError("CUDA source evidence worker requires an owned ModelLifecycle")
     output=Path(output)
+    t_val = time.perf_counter()
     key={"identity":identity,"inputs":inputs}
     if "audio" in inputs:
         key["audio_sha256"]=sha(inputs["audio"])
@@ -114,39 +128,73 @@ def worker(resource, identity, inputs, output, resume, *, prior_outputs=(), life
     key["inputs"]={k:v for k,v in inputs.items() if k not in ("audio","items")}
     if "items" in inputs:
         key["item_ids"]=[x["id"] for x in inputs["items"]]
+    validation_s += time.perf_counter() - t_val
     if resume:
         for candidate in (output,*prior_outputs):
             candidate=Path(candidate)
             if not candidate.is_file():
                 continue
+            t_val = time.perf_counter()
             retained=read(candidate)
             if retained.get("key")!=key:
+                validation_s += time.perf_counter() - t_val
                 continue
             raw=retained.get("raw")
             if (not isinstance(raw,dict) or raw.get("device")!=expected_device or "result" not in raw
                     or retained.get("digest")!=policy.digest(raw)):
                 raise ValueError("Corrupt source evidence checkpoint")
-            if candidate!=output:
+            validation_s += time.perf_counter() - t_val
+            reused_from_prior = candidate != output
+            if reused_from_prior:
+                t_wr = time.perf_counter()
                 atomic(output,retained)
+                write_s += time.perf_counter() - t_wr
+            if isinstance(metrics, dict):
+                metrics.update({
+                    "status": "reused",
+                    "reused_from_prior_run": reused_from_prior,
+                    "adapter": resource.adapter,
+                    "device": expected_device,
+                    "lifecycle_admission_s": 0.0,
+                    "worker_wall_s": 0.0,
+                    "worker_start_s": 0.0,
+                    "model_load_s": 0.0,
+                    "inference_s": 0.0,
+                    "model_loaded": False,
+                    "validation_s": round(validation_s, 4),
+                    "write_s": round(write_s, 4),
+                    "total_s": round(time.perf_counter() - t_total, 4),
+                })
             return raw["result"]
     output.parent.mkdir(parents=True,exist_ok=True)
     guard = lifecycle.worker(resource_name=resource.name, min_free_vram_mb=4096) if use_cuda else nullcontext()
     with TemporaryDirectory(prefix="source-worker-",dir=output.parent) as td:
         inp=Path(td)/"input.json"
         raw_path=Path(td)/"result.json"
+        t_wr = time.perf_counter()
         atomic(inp,inputs)
+        write_s += time.perf_counter() - t_wr
         try:
+            t_lc_enter = time.perf_counter()
             with guard:
+                lifecycle_admission_s += time.perf_counter() - t_lc_enter
+                t_worker = time.perf_counter()
                 process=subprocess.run([resource.worker_python,str(_WORKER),"--adapter",resource.adapter,
                                 "--checkpoint",str(Path(resource.checkpoint_path).resolve()),
                                 "--device",expected_device,
                                 "--input",str(inp),"--output",str(raw_path)],check=True,
                                timeout=1800,env=gpu_env() if use_cuda else cpu_env(),
                                capture_output=True,text=True)
+                worker_wall_s += time.perf_counter() - t_worker
+                t_lc_exit = time.perf_counter()
+            lifecycle_admission_s += time.perf_counter() - t_lc_exit
         except subprocess.CalledProcessError as exc:
             output.with_suffix(".stderr.log").write_text(exc.stderr or "",encoding="utf-8")
             raise RuntimeError(f"{resource.adapter} source evidence worker failed") from exc
+        t_wr = time.perf_counter()
         output.with_suffix(".stderr.log").write_text(process.stderr or "",encoding="utf-8")
+        write_s += time.perf_counter() - t_wr
+        t_val = time.perf_counter()
         raw=read(raw_path)
     if raw.get("device")!=expected_device or "result" not in raw or worker_identity(resource)!=identity:
         raise ValueError("Source evidence worker identity/device mismatch")
@@ -155,7 +203,32 @@ def worker(resource, identity, inputs, output, resume, *, prior_outputs=(), life
             raise ValueError("Source evidence audio changed")
     elif {x["id"]:sha(x["path"]) for x in inputs["items"]}!=key["pcm_sha256"]:
         raise ValueError("Source evidence crop changed")
+    validation_s += time.perf_counter() - t_val
+    if isinstance(raw.get("load_s"), (int, float)) and not isinstance(raw.get("load_s"), bool):
+        model_load_s = float(raw["load_s"])
+    if isinstance(raw.get("inference_s"), (int, float)) and not isinstance(raw.get("inference_s"), bool):
+        inference_s = float(raw["inference_s"])
+    worker_start_s = max(0.0, worker_wall_s - model_load_s - inference_s)
+    t_wr = time.perf_counter()
     atomic(output,{"key":key,"raw":raw,"digest":policy.digest(raw)})
+    write_s += time.perf_counter() - t_wr
+    if isinstance(metrics, dict):
+        metrics.update({
+            "status": "fresh",
+            "reused_from_prior_run": False,
+            "adapter": resource.adapter,
+            "device": expected_device,
+            "lifecycle_admission_s": round(lifecycle_admission_s, 4),
+            "worker_wall_s": round(worker_wall_s, 4),
+            "worker_start_s": round(worker_start_s, 4),
+            "model_load_s": round(model_load_s, 4),
+            "inference_s": round(inference_s, 4),
+            "model_loaded": True,
+            "validation_s": round(validation_s, 4),
+            "write_s": round(write_s, 4),
+            "total_s": round(time.perf_counter() - t_total, 4),
+            **({"item_inference_s": raw["item_inference_s"]} if isinstance(raw.get("item_inference_s"), dict) else {}),
+        })
     return raw["result"]
 
 
@@ -398,15 +471,40 @@ def code_identity():
             "source_track":sha(source_track.__file__),"assessment":sha(source_assessment.__file__)}
 
 
+def _window_budget_kind(window):
+    return "track" if (window.get("reasons") or [{}])[0].get("kind") == "track" else "shared"
+
+
 def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                    resume=True, track_alignment=None):
+    t_total = time.perf_counter()
+    extract_decode_s = 0.0
+    lifecycle_admission_s = 0.0
+    worker_start_s = 0.0
+    model_load_s = 0.0
+    inference_s = 0.0
+    validation_s = 0.0
+    adjudication_s = 0.0
+    write_s = 0.0
+    model_load_counts = {
+        "source_overlap": 0,
+        "source_challenger": 0,
+        "asr": 0,
+        "source_voice": 0,
+        "audio_adjudication": 0,
+    }
+    stage_timings = {}
+
     if not configured(resources) or lifecycle is None or media_path is None:
         raise ValueError("Source recovery needs original media and admitted acoustic resources")
+    t0 = time.perf_counter()
     validate_moss_contract(recording,media_path=media_path)
+    validation_s += time.perf_counter() - t0
     root=Path(output_dir).resolve()/"source-recovery"
     root.mkdir(parents=True,exist_ok=True)
     report,activity_resume=assess_recording_activity(recording,media_path=media_path,
                  resource=resources["speech_activity"],output_dir=root,resume=resume)
+    t0 = time.perf_counter()
     activity=read(root/"speech-activity.raw.json")["activity"]
     if assess_native_dialogue(recording,activity)!=report:
         raise ValueError("Retained activity report mismatch")
@@ -429,19 +527,52 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
     marker=run/"inputs.json"
     if marker.is_file() and read(marker)!=binding:
         raise ValueError("Source recovery checkpoint binding mismatch")
+    validation_s += time.perf_counter() - t0
+    t_wr = time.perf_counter()
     atomic(marker,binding)
+    write_s += time.perf_counter() - t_wr
     def prior_receipts(name):
         return sorted(p for p in root.glob("*/"+name) if p.parent!=run)
+
+    overlap_metrics = {}
+    challenger_metrics = {}
+    voice_metrics = {}
+    per_crop_moss = []
+    moss_fresh = 0
+    moss_reused = 0
+    moss_unavailable = 0
+    adjudication_result = None
+    adjudication_status = "skipped_no_source_track"
+    adjudication_worker_metrics = []
+    voice_items = []
+    remaining_budget = 0
+
     with TemporaryDirectory(prefix="parent-pcm-",dir=run) as temp:
         parent=Path(temp)/"recording.wav"
+        t0 = time.perf_counter()
         media=probe_media(media_path,audio_stream_index=recording["source"]["selected_audio_stream"])
         duration=extract_wav_segment(media.path,start_s=0,duration_s=media.duration_s,out_wav=parent,
                                   audio_stream_index=recording["source"]["selected_audio_stream"])
+        extract_decode_s += time.perf_counter() - t0
+        t0 = time.perf_counter()
         if duration!=native["decoded_duration_s"] or sha(parent)!=native["audio_sha256"]:
             raise ValueError("Decoded parent audio mismatch")
+        validation_s += time.perf_counter() - t0
         obs=worker(resources["source_overlap"],identities["source_overlap"],{"audio":str(parent)},
                    run/"overlap.json",resume,prior_outputs=prior_receipts("overlap.json"),
-                   lifecycle=lifecycle)
+                   lifecycle=lifecycle,metrics=overlap_metrics)
+        lifecycle_admission_s += overlap_metrics.get("lifecycle_admission_s", 0.0)
+        worker_start_s += overlap_metrics.get("worker_start_s", 0.0)
+        model_load_s += overlap_metrics.get("model_load_s", 0.0)
+        inference_s += overlap_metrics.get("inference_s", 0.0)
+        validation_s += overlap_metrics.get("validation_s", 0.0)
+        write_s += overlap_metrics.get("write_s", 0.0)
+        if overlap_metrics.get("model_loaded"):
+            model_load_counts["source_overlap"] += 1
+        stage_timings["overlap"] = {k: overlap_metrics[k] for k in (
+            "status","lifecycle_admission_s","worker_start_s","model_load_s","inference_s",
+            "validation_s","write_s","total_s") if k in overlap_metrics}
+        t0 = time.perf_counter()
         if obs["duration_s"]!=duration:
             raise ValueError("Overlap observation duration mismatch")
         overlaps=policy.union([[max(0.,s),min(duration,e)] for s,e in obs["intervals"]
@@ -466,101 +597,268 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 non_story_intervals=[]
         windows,deferred=policy.windows(recording,report,overlaps,tracks["speech"],
                                         non_story_intervals=non_story_intervals or None)
+        validation_s += time.perf_counter() - t0
+        t_wr = time.perf_counter()
         atomic(run/"windows.json",{"windows":windows,"deferred":deferred})
+        write_s += time.perf_counter() - t_wr
         cases=[]
         items=[]
         crops=[]
         try:
+            t_slice = time.perf_counter()
             for w in windows:
                 case=run/w["id"]
                 crop=case/"crop.wav"
                 pcm_slice(parent,crop,w["start_sample"],w["end_sample"])
                 crops.append(crop)
                 items.append({"id":w["id"],"path":str(crop)})
+            extract_decode_s += time.perf_counter() - t_slice
             if items:
                 independent=worker(resources["source_challenger"],identities["source_challenger"],
                         {"items":items,"language":recording["source_language"]},
                         run/"independent.json",resume,prior_outputs=prior_receipts("independent.json"),
-                        lifecycle=lifecycle)
+                        lifecycle=lifecycle,metrics=challenger_metrics)
+                lifecycle_admission_s += challenger_metrics.get("lifecycle_admission_s", 0.0)
+                worker_start_s += challenger_metrics.get("worker_start_s", 0.0)
+                model_load_s += challenger_metrics.get("model_load_s", 0.0)
+                inference_s += challenger_metrics.get("inference_s", 0.0)
+                validation_s += challenger_metrics.get("validation_s", 0.0)
+                write_s += challenger_metrics.get("write_s", 0.0)
+                if challenger_metrics.get("model_loaded"):
+                    model_load_counts["source_challenger"] += 1
+                stage_timings["challenger"] = {k: challenger_metrics[k] for k in (
+                    "status","lifecycle_admission_s","worker_start_s","model_load_s","inference_s",
+                    "validation_s","write_s","total_s") if k in challenger_metrics}
+                t0 = time.perf_counter()
                 if set(independent)!={w["id"] for w in windows}:
                     raise ValueError("Independent ASR response inventory mismatch")
+                validation_s += time.perf_counter() - t0
             else:
                 independent={}
-            for w,item in zip(windows,items):
-                case=run/w["id"]
-                crop=Path(item["path"])
-                crop_sha=sha(crop)
-                result=process_moss_media(crop,output_dir=case/"recognition",
-                       resource=resources["asr"],lifecycle=lifecycle,
-                       source_language=recording["source_language"],audio_stream_index=0,resume=resume,
-                       supplementary=True,
-                       hotwords=tuple((recording.get("native_dialogue") or {}).get("recognition_hotwords") or ()))
-                observed=result["contract"]
-                # MOSS re-decodes the PCM input. Prove identical samples,
-                # duration and the actual worker WAV digest before projection.
-                check=Path(temp)/"worker.wav"
-                expected_duration=(w["end_sample"]-w["start_sample"])/policy.RATE
-                actual_duration=extract_wav_segment(crop,start_s=0,duration_s=expected_duration,
-                                                    out_wav=check,audio_stream_index=0)
-                if (actual_duration!=round(expected_duration,6) or
-                        sha(check)!=observed["native_dialogue"]["audio_sha256"] or sha(crop)!=crop_sha
-                        or observed["model_provenance"]["resource_identity"]!=identities["asr"]):
-                    raise ValueError("MOSS crop receipt mismatch")
-                with wave.open(str(crop),"rb") as f,wave.open(str(check),"rb") as g:
-                    if f.readframes(f.getnframes())!=g.readframes(g.getnframes()):
-                        raise ValueError("MOSS crop PCM changed")
-                independent_raw=independent[w["id"]]
-                if (independent_raw["duration_s"]!=round(expected_duration,6)
-                        or independent_raw["language"]!=recording["source_language"]):
+                stage_timings["challenger"] = {"status": "empty", "total_s": 0.0}
+            moss_stage_t0 = time.perf_counter()
+            moss_batch_items = []
+            crop_shas = {}
+            for w, item in zip(windows, items):
+                case = run / w["id"]
+                crop = Path(item["path"])
+                t0 = time.perf_counter()
+                crop_sha = sha(crop)
+                validation_s += time.perf_counter() - t0
+                crop_shas[w["id"]] = crop_sha
+                moss_batch_items.append({
+                    "id": w["id"],
+                    "crop_path": crop,
+                    "output_dir": case / "recognition",
+                    "expected_duration_s": (w["end_sample"] - w["start_sample"]) / policy.RATE,
+                    "crop_sha256": crop_sha,
+                })
+            moss_batch = process_moss_supplementary_batch(
+                moss_batch_items,
+                resource=resources["asr"],
+                lifecycle=lifecycle,
+                source_language=recording["source_language"],
+                resume=resume,
+                hotwords=tuple((recording.get("native_dialogue") or {}).get("recognition_hotwords") or ()),
+                identity=identities["asr"],
+                work_dir=temp,
+            )
+            batch_meta = moss_batch["batch"]
+            if batch_meta.get("model_loaded"):
+                model_load_counts["asr"] += 1
+            batch_lc_s = batch_meta.get("lifecycle_admission_s", 0.0)
+            batch_start_s = batch_meta.get("worker_start_s", 0.0)
+            batch_load_s = batch_meta.get("load_s", 0.0)
+            batch_id_s = batch_meta.get("identity_s", 0.0)
+            lifecycle_admission_s += batch_lc_s
+            worker_start_s += batch_start_s
+            model_load_s += batch_load_s
+            validation_s += batch_id_s
+
+            for w, item in zip(windows, items):
+                t_crop = time.perf_counter()
+                case = run / w["id"]
+                crop = Path(item["path"])
+                crop_sha = crop_shas[w["id"]]
+                expected_duration = (w["end_sample"] - w["start_sample"]) / policy.RATE
+                item_res = moss_batch["items"][w["id"]]
+                mt = item_res.get("timings") or {}
+                crop_status = item_res["status"]
+
+                t0 = time.perf_counter()
+                independent_raw = independent[w["id"]]
+                if (independent_raw["duration_s"] != round(expected_duration, 6)
+                        or independent_raw["language"] != recording["source_language"]):
                     raise ValueError("Independent crop duration/language mismatch")
-                moss,invalid_moss=project(observed["utterances"],w)
-                other,invalid_other=project(independent_raw["segments"],w,independent=True)
-                body={"window":w,"crop_sha256":crop_sha,
-                      "moss_generation_sha256":observed["native_dialogue"]["generation_sha256"],
-                      "moss_disposition":observed["native_dialogue"]["supplementary_observation"],
-                      "moss":moss,"independent":other,"invalid_moss":invalid_moss,
-                      "invalid_independent":invalid_other}
-                atomic(case/"observations.json",body)
+                other, invalid_other = project(independent_raw["segments"], w, independent=True)
+
+                if crop_status == "unknown_attempt":
+                    moss, invalid_moss = [], []
+                    moss_gen_sha = None
+                    moss_disp = {
+                        "status": "unknown_attempt",
+                        "nonlexical_spans": [],
+                        "reason": item_res.get("reason", "unresolved_prior_attempt"),
+                    }
+                    moss_unavailable += 1
+                else:
+                    observed = item_res["contract"]
+                    if (observed["native_dialogue"]["decoded_duration_s"] != round(expected_duration, 6)
+                            or observed["native_dialogue"]["audio_sha256"] != crop_sha
+                            or sha(crop) != crop_sha
+                            or observed["model_provenance"]["resource_identity"] != identities["asr"]):
+                        raise ValueError("MOSS crop receipt mismatch")
+                    moss, invalid_moss = project(observed["utterances"], w)
+                    moss_gen_sha = observed["native_dialogue"]["generation_sha256"]
+                    moss_disp = observed["native_dialogue"]["supplementary_observation"]
+                    if (moss_disp or {}).get("status", "").startswith("rejected_"):
+                        moss_unavailable += 1
+                    elif crop_status == "reused":
+                        moss_reused += 1
+                    else:
+                        moss_fresh += 1
+
+                crop_val_s = mt.get("validation_s", 0.0) + (time.perf_counter() - t0)
+                body = {
+                    "window": w,
+                    "crop_sha256": crop_sha,
+                    "moss_generation_sha256": moss_gen_sha,
+                    "moss_disposition": moss_disp,
+                    "moss": moss,
+                    "independent": other,
+                    "invalid_moss": invalid_moss,
+                    "invalid_independent": invalid_other,
+                }
+                t_wr = time.perf_counter()
+                atomic(case / "observations.json", body)
+                crop_wr_s = mt.get("write_s", 0.0) + (time.perf_counter() - t_wr)
                 cases.append(body)
+
+                crop_ext_s = mt.get("extract_decode_s", 0.0)
+                crop_inf_s = mt.get("inference_s", 0.0)
+                extract_decode_s += crop_ext_s
+                inference_s += crop_inf_s
+                validation_s += crop_val_s
+                write_s += crop_wr_s
+                disp_status = (moss_disp or {}).get("status", "")
+                per_crop_moss.append({
+                    "window_id": w["id"],
+                    "budget": _window_budget_kind(w),
+                    "status": crop_status,
+                    "disposition": disp_status,
+                    "extract_decode_s": round(crop_ext_s, 4),
+                    "identity_s": 0.0,
+                    "lifecycle_admission_s": 0.0,
+                    "worker_start_s": 0.0,
+                    "model_load_s": 0.0,
+                    "inference_s": round(crop_inf_s, 4),
+                    "validation_s": round(crop_val_s, 4),
+                    "write_s": round(crop_wr_s, 4),
+                    "total_s": round(mt.get("total_s", 0.0) + (time.perf_counter() - t_crop), 4),
+                })
+            stage_timings["moss_crops"] = {
+                "count": len(per_crop_moss),
+                "fresh": moss_fresh,
+                "reused": moss_reused,
+                "unavailable": moss_unavailable,
+                "model_load_count": model_load_counts["asr"],
+                "extract_decode_s": round(sum(c["extract_decode_s"] for c in per_crop_moss), 4),
+                "identity_s": round(batch_id_s, 4),
+                "lifecycle_admission_s": round(batch_lc_s, 4),
+                "worker_start_s": round(batch_start_s, 4),
+                "model_load_s": round(batch_load_s, 4),
+                "inference_s": round(sum(c["inference_s"] for c in per_crop_moss), 4),
+                "validation_s": round(sum(c["validation_s"] for c in per_crop_moss), 4),
+                "write_s": round(sum(c["write_s"] for c in per_crop_moss), 4),
+                "peak_allocated_bytes": batch_meta.get("peak_allocated_bytes"),
+                "peak_reserved_bytes": batch_meta.get("peak_reserved_bytes"),
+                "total_s": round(time.perf_counter() - moss_stage_t0, 4),
+            }
+            t0 = time.perf_counter()
             caption_outcomes={r["cue_id"]:{"status":"deferred","reason":r.get("skipped","shared_window_budget")}
                               for r in deferred if r["kind"]=="captioned_gap"}
             rows,decisions=policy.reconcile(recording,cases,tracks["speech"],overlaps,
                                             track_block=track_block,caption_outcomes=caption_outcomes)
+            validation_s += time.perf_counter() - t0
             advice=[]
             voice_profiles={}
             if resources.get("source_voice"):
+                t0 = time.perf_counter()
                 targets=policy.voice_targets(recording,tracks["speech"],tracks["music"],
                                               tracks["singing"],overlaps)
                 profiles=policy.voice_target_profiles(recording,tracks["speech"],tracks["music"],
                                                        tracks["singing"],overlaps)
                 voice_profiles={r["id"]:profiles[r["id"]] for r in targets}
-                voice_items=[]
+                validation_s += time.perf_counter() - t0
+                t_slice = time.perf_counter()
                 for row in targets:
                     path=run/"voice-crops"/(row["id"]+".wav")
                     pcm_slice(parent,path,round(row["source_start"]*policy.RATE),
                               round(row["source_end"]*policy.RATE))
                     crops.append(path)
                     voice_items.append({"id":row["id"],"path":str(path)})
+                extract_decode_s += time.perf_counter() - t_slice
                 if voice_items:
                     vectors=worker(resources["source_voice"],identities["source_voice"],
                                    {"items":voice_items},run/"voice.json",resume,
-                                   prior_outputs=prior_receipts("voice.json"))
+                                   prior_outputs=prior_receipts("voice.json"),metrics=voice_metrics)
+                    lifecycle_admission_s += voice_metrics.get("lifecycle_admission_s", 0.0)
+                    worker_start_s += voice_metrics.get("worker_start_s", 0.0)
+                    model_load_s += voice_metrics.get("model_load_s", 0.0)
+                    inference_s += voice_metrics.get("inference_s", 0.0)
+                    validation_s += voice_metrics.get("validation_s", 0.0)
+                    write_s += voice_metrics.get("write_s", 0.0)
+                    if voice_metrics.get("model_loaded"):
+                        model_load_counts["source_voice"] += 1
+                    stage_timings["voice"] = {k: voice_metrics[k] for k in (
+                        "status","lifecycle_admission_s","worker_start_s","model_load_s","inference_s",
+                        "validation_s","write_s","total_s") if k in voice_metrics}
+                    t0 = time.perf_counter()
                     if set(vectors)!={r["id"] for r in targets}:
                         raise ValueError("Voice observation inventory mismatch")
                     advice=policy.voice_advice(targets,vectors,provisional_ids={
                         uid for uid,profile in voice_profiles.items() if profile["provisional_eligible"]})
+                    validation_s += time.perf_counter() - t0
+                t0 = time.perf_counter()
                 rows,voice_decisions=policy.apply_voice_advice(recording,rows,advice)
                 decisions.extend(voice_decisions)
+                validation_s += time.perf_counter() - t0
+                t_wr = time.perf_counter()
                 atomic(run/"voice-advice.json",{"target_ids":[r["id"] for r in targets],
                                                 "profiles":voice_profiles,
                                                 "advice":advice,"decisions":voice_decisions})
+                write_s += time.perf_counter() - t_wr
+            shared_windows=sum(1 for w in windows if _window_budget_kind(w)=="shared")
+            remaining_budget=max(0,policy.MAX_WINDOWS-shared_windows)
             if track_block is not None:
                 from nvidia_transcribe import audio_adjudication
                 heard=[s for c in cases for s in c["independent"]]
-                shared_windows=sum(1 for w in windows if (w.get("reasons") or [{}])[0].get("kind")!="track")
-                remaining_budget=max(0,policy.MAX_WINDOWS-shared_windows)
-                if remaining_budget>0 and track_block.get("nominations"):
+                if not track_block.get("nominations"):
+                    adjudication_status = "skipped_no_nominations"
+                else:
+                    adjudication_status = "ran"
+                    t_adj = time.perf_counter()
+                    adj_sub_before = (
+                        extract_decode_s + lifecycle_admission_s + worker_start_s
+                        + model_load_s + inference_s + validation_s + write_s
+                    )
+                    existing_observations = [
+                        {
+                            "case_id": c["window"]["id"],
+                            "crop_window_s": [
+                                round(c["window"]["start_sample"] / policy.RATE, 3),
+                                round(c["window"]["end_sample"] / policy.RATE, 3),
+                            ],
+                            "crop_sha256": c["crop_sha256"],
+                            "model_binding": identities["source_challenger"],
+                            "whisper_segments": c["independent"],
+                            "moss_text": " ".join(m["source_text"] for m in c["moss"]) or None,
+                        }
+                        for c in cases
+                    ]
                     def _acquire_dispute_crop(item):
+                        nonlocal extract_decode_s, lifecycle_admission_s, worker_start_s, model_load_s
+                        nonlocal inference_s, validation_s, write_s
                         lo_s,hi_s=item["crop_window_s"]
                         lo=max(0,int(round(lo_s*policy.RATE)))
                         hi=min(int(round(duration*policy.RATE)),int(round(hi_s*policy.RATE)))
@@ -568,13 +866,25 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                             raise ValueError("Crop outside parent PCM")
                         d_dir=run/"dispute-crops"/item["event_id"]
                         crop_wav=d_dir/"crop.wav"
+                        t_s = time.perf_counter()
                         pcm_slice(parent,crop_wav,lo,hi)
+                        extract_decode_s += time.perf_counter() - t_s
                         crops.append(crop_wav)
                         c_sha=sha(crop_wav)
+                        wm = {}
                         raw_w=worker(resources["source_challenger"],identities["source_challenger"],
                                      {"items":[{"id":item["event_id"],"path":str(crop_wav)}],
                                       "language":recording["source_language"]},
-                                     d_dir/"independent.json",resume,lifecycle=lifecycle)
+                                     d_dir/"independent.json",resume,lifecycle=lifecycle,metrics=wm)
+                        adjudication_worker_metrics.append(wm)
+                        lifecycle_admission_s += wm.get("lifecycle_admission_s", 0.0)
+                        worker_start_s += wm.get("worker_start_s", 0.0)
+                        model_load_s += wm.get("model_load_s", 0.0)
+                        inference_s += wm.get("inference_s", 0.0)
+                        validation_s += wm.get("validation_s", 0.0)
+                        write_s += wm.get("write_s", 0.0)
+                        if wm.get("model_loaded"):
+                            model_load_counts["audio_adjudication"] += 1
                         segs=[]
                         for seg in (raw_w.get(item["event_id"]) or {}).get("segments") or []:
                             segs.append({**seg,
@@ -582,28 +892,54 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                                          "source_end":round(lo_s+float(seg["source_end"]),3)})
                         return {"whisper_segments":segs,"moss_text":None,"crop_sha256":c_sha}
 
-                    adjudication=audio_adjudication.adjudicate_disputed_lines(
+                    adjudication_result=audio_adjudication.adjudicate_disputed_lines(
                         rows,track_block,language=recording["source_language"],
                         duration_s=duration,media_sha256=recording["source"]["content_sha256"],
                         checkpoint_path=run/audio_adjudication.CHECKPOINT_NAME,
                         acquire_crop=_acquire_dispute_crop,max_windows=remaining_budget,
-                        resume=resume,model_binding=identities["source_challenger"])
-                    atomic(run/"audio-adjudication.json",adjudication)
-                    heard.extend(adjudication["admitted_independent_segments"])
+                        resume=resume,model_binding=identities["source_challenger"],
+                        existing_observations=existing_observations)
+                    t_wr = time.perf_counter()
+                    atomic(run/"audio-adjudication.json",adjudication_result)
+                    write_s += time.perf_counter() - t_wr
+                    for seg in adjudication_result["admitted_independent_segments"]:
+                        if seg not in heard:
+                            heard.append(seg)
                     track_block={**track_block,"audio_adjudication":{
-                        k:adjudication[k] for k in ("schema","crop_shape","shared_budget",
-                                                    "selected_count","deferred_count","counts","verdicts")}}
+                        k:adjudication_result[k] for k in ("schema","crop_shape","shared_budget",
+                                                           "selected_count","deferred_count",
+                                                           "reused_existing_count","counts",
+                                                           "disposition_counts","dispositions","verdicts")}}
+                    adj_wall_s = time.perf_counter() - t_adj
+                    adj_sub_after = (
+                        extract_decode_s + lifecycle_admission_s + worker_start_s
+                        + model_load_s + inference_s + validation_s + write_s
+                    )
+                    adjudication_s += max(0.0, adj_wall_s - (adj_sub_after - adj_sub_before))
+                    stage_timings["adjudication"] = {
+                        "status": "ran",
+                        "worker_calls": len(adjudication_worker_metrics),
+                        "model_load_count": model_load_counts["audio_adjudication"],
+                        "disposition_counts": adjudication_result["disposition_counts"],
+                        "wall_s": round(adj_wall_s, 4),
+                        "total_s": round(adjudication_s, 4),
+                    }
+                t0 = time.perf_counter()
                 rows,track_decisions,dispositions=source_track.admit(rows,track_block,
                     language=recording["source_language"],independent=heard,lineage_policy=policy.POLICY)
                 decisions.extend(track_decisions)
                 track_block={**track_block,"admission_policy":source_track.ADMISSION_POLICY,
                              "dispositions":dispositions}
                 report={**report,"source_track":track_block}
+                validation_s += time.perf_counter() - t0
         finally:
             for crop in crops:
                 crop.unlink(missing_ok=True)
+        t0 = time.perf_counter()
         if sha(parent)!=native["audio_sha256"] or sha(media_path)!=recording["source"]["content_sha256"]:
             raise ValueError("Source media changed during recovery")
+        validation_s += time.perf_counter() - t0
+    t0 = time.perf_counter()
     for role,identity in identities.items():
         actual=(_resource_identity(resources[role]) if role=="asr" else worker_identity(resources[role]))
         if actual!=identity:
@@ -614,9 +950,139 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                     "observation":c["moss_disposition"]} for c in cases],
                  "overlap_intervals":overlaps,"voice_advice":advice,"voice_profiles":voice_profiles,
                  "status":("bounded_observations_with_rejected_crops" if any(
-                     c["moss_disposition"]["status"].startswith("rejected_") for c in cases)
+                     c["moss_disposition"]["status"].startswith("rejected_")
+                     or c["moss_disposition"]["status"] == "unknown_attempt" for c in cases)
                      else "bounded_observations_not_global_truth")}
     result=build_interpretation(recording,rows,decisions,acquisition=acquisition)
+    validation_s += time.perf_counter() - t0
+
+    t_wr = time.perf_counter()
+    atomic(run/"interpretation.json",result["source_interpretation"])
+    write_s += time.perf_counter() - t_wr
+
+    track_window_count = sum(1 for w in windows if _window_budget_kind(w) == "track")
+    shared_window_count = len(windows) - track_window_count
+    deferred_by_kind = dict(sorted(Counter(d.get("kind", "unknown") for d in deferred).items()))
+    challenger_fresh = len(windows) if items and challenger_metrics.get("status") == "fresh" else 0
+    challenger_reused = len(windows) if items and challenger_metrics.get("status") == "reused" else 0
+    adj_fresh = int((adjudication_result or {}).get("acquired_count", 0))
+    adj_reused = int((adjudication_result or {}).get("reused_count", 0)) + int(
+        (adjudication_result or {}).get("reused_existing_count", 0)
+    )
+    adj_deferred = int((adjudication_result or {}).get("deferred_count", 0))
+    adj_outside = sum(1 for v in (adjudication_result or {}).get("verdicts") or []
+                      if v.get("crop_window_s") is None)
+    adj_unavailable = int((adjudication_result or {}).get("unknown_attempt_count", 0)) + adj_outside
+    adj_selected = int((adjudication_result or {}).get("selected_count", 0))
+
+    selected_runtime = {
+        role: {
+            "name": resources[role].name,
+            "adapter": resources[role].adapter,
+            "device": getattr(resources[role], "device", None) or ("cuda:0" if role == "asr" else "cpu"),
+        }
+        for role in ("source_overlap", "source_challenger", "asr", *OPTIONAL_ROLES)
+        if resources.get(role) is not None
+    }
+    adj_artifact_present = (run / "audio-adjudication.json").is_file()
+    adj_report_present = bool(track_block and "audio_adjudication" in track_block)
+    adj_expected = adjudication_status == "ran"
+    expected_artifacts = {
+        "inputs.json": True,
+        "windows.json": True,
+        "overlap.json": True,
+        "independent.json": bool(items),
+        "voice.json": bool(voice_items),
+        "voice-advice.json": bool(resources.get("source_voice")),
+        "audio-adjudication.json": adj_expected,
+        "interpretation.json": True,
+        TELEMETRY_NAME: True,
+    }
+    artifact_inventory = {
+        name: {"present": (True if name == TELEMETRY_NAME else (run / name).is_file()), "expected": exp}
+        for name, exp in expected_artifacts.items()
+    }
+    artifacts_reconciled = all(v["present"] == v["expected"] for v in artifact_inventory.values())
+
+    total_wall_s = time.perf_counter() - t_total
+    timings_s = {
+        "extract_decode_s": round(extract_decode_s, 4),
+        "lifecycle_admission_s": round(lifecycle_admission_s, 4),
+        "worker_start_s": round(worker_start_s, 4),
+        "model_load_s": round(model_load_s, 4),
+        "worker_start_model_load_s": round(worker_start_s + model_load_s, 4),
+        "inference_s": round(inference_s, 4),
+        "validation_s": round(validation_s, 4),
+        "adjudication_s": round(adjudication_s, 4),
+        "write_s": round(write_s, 4),
+        "total_wall_s": round(total_wall_s, 4),
+    }
+    telemetry_summary = {
+        "schema": TELEMETRY_SCHEMA,
+        "binding_sha256": policy.digest(binding),
+        "timings_s": timings_s,
+        "stage_timings_s": stage_timings,
+        "model_load_counts": {**model_load_counts, "total": sum(model_load_counts.values())},
+        "windows": {
+            "total": len(windows),
+            "track_funded": track_window_count,
+            "shared": shared_window_count,
+            "shared_budget": policy.MAX_WINDOWS,
+            "shared_remaining": remaining_budget,
+            "deferred": len(deferred),
+            "deferred_by_kind": deferred_by_kind,
+        },
+        "items": {
+            "moss_crops": {
+                "total": len(windows),
+                "fresh": moss_fresh,
+                "reused": moss_reused,
+                "deferred": 0,
+                "unavailable": moss_unavailable,
+            },
+            "challenger_crops": {
+                "total": len(windows),
+                "fresh": challenger_fresh,
+                "reused": challenger_reused,
+                "deferred": 0,
+                "unavailable": 0,
+            },
+            "adjudication_disputes": {
+                "selected": adj_selected,
+                "fresh": adj_fresh,
+                "reused": adj_reused,
+                "deferred": adj_deferred,
+                "unavailable": adj_unavailable,
+            },
+            "totals": {
+                "fresh": moss_fresh + challenger_fresh + adj_fresh,
+                "reused": moss_reused + challenger_reused + adj_reused,
+                "deferred": len(deferred) + adj_deferred,
+                "unavailable": moss_unavailable + adj_unavailable,
+            },
+        },
+        "reconciliation": {
+            "selected_runtime": selected_runtime,
+            "scheduling": {
+                "has_source_track": track_block is not None,
+                "track_nomination_count": len((track_block or {}).get("nominations") or []),
+                "shared_window_count": shared_window_count,
+                "shared_window_budget": policy.MAX_WINDOWS,
+                "remaining_adjudication_budget": remaining_budget,
+                "non_story_interval_count": len(non_story_intervals),
+            },
+            "audio_adjudication": {
+                "status": adjudication_status,
+                "artifact_present": adj_artifact_present,
+                "report_present": adj_report_present,
+                "reconciled": adj_artifact_present == adj_report_present == adj_expected,
+            },
+            "artifacts": artifact_inventory,
+            "reconciled": artifacts_reconciled and (adj_artifact_present == adj_report_present == adj_expected),
+        },
+    }
+    atomic(run / TELEMETRY_NAME, {**telemetry_summary, "per_crop_moss": per_crop_moss})
+
     report={**report,"scope":"geometry_acoustic_activity_and_selective_recovery",
             "applied_corrections":len(decisions),"selected_source_sha256":
                 result["source_interpretation"]["selected_source_sha256"],
@@ -631,7 +1097,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 "speaker_advice_count":len(advice),"overlap_detection_verified":False,
                 "unrecovered_captioned_lines":policy.unrecovered_captioned_lines(track_block,rows,caption_outcomes),
                 **({"captioned_gap_outcomes":[{"cue_id":uid,**status} for uid,status in caption_outcomes.items()]}
-                   if caption_outcomes else {})}}
+                   if caption_outcomes else {}),
+                "telemetry":telemetry_summary}}
     result["source_quality"]=report
-    atomic(run/"interpretation.json",result["source_interpretation"])
     return result,report,activity_resume
