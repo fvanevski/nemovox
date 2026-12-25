@@ -833,8 +833,7 @@ def acquire(client, progress, rows, selected, runtime):
         actual = response.get("_client_request_diagnostics", {}).get("completion_attempts", [])
         attempts.extend({"term_consistency_window": index, **a} for a in actual)
         physical += max(1, len(actual))
-    cap_lits = (None if record["status"] == "received" else
-                {connected_units.uid(r): caps for r in rows if (caps := caption_literals_for_row(r))})
+    cap_lits = {connected_units.uid(r): caps for r in rows if (caps := caption_literals_for_row(r))}
     edits, dispositions = outcome(frozen, stages, record["dispositions"] if record["status"] == "received" else None,
                                   caption_literals_by_id=cap_lits)
     if record["status"] == "received" and record.get("edits") != edits:

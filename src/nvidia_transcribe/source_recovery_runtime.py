@@ -130,7 +130,7 @@ def worker(resource, identity, inputs, output, resume, *, prior_outputs=(), life
                 atomic(output,retained)
             return raw["result"]
     output.parent.mkdir(parents=True,exist_ok=True)
-    guard = lifecycle.gpu_worker(resource.name, min_free_vram_mb=4096) if use_cuda else nullcontext()
+    guard = lifecycle.worker(resource_name=resource.name, min_free_vram_mb=4096) if use_cuda else nullcontext()
     with TemporaryDirectory(prefix="source-worker-",dir=output.parent) as td:
         inp=Path(td)/"input.json"
         raw_path=Path(td)/"result.json"
@@ -532,7 +532,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
             if track_block is not None:
                 from nvidia_transcribe import audio_adjudication
                 heard=[s for c in cases for s in c["independent"]]
-                remaining_budget=max(0,policy.MAX_WINDOWS-len(windows))
+                shared_windows=sum(1 for w in windows if (w.get("reasons") or [{}])[0].get("kind")!="track")
+                remaining_budget=max(0,policy.MAX_WINDOWS-shared_windows)
                 if remaining_budget>0 and track_block.get("nominations"):
                     def _acquire_dispute_crop(item):
                         lo_s,hi_s=item["crop_window_s"]
