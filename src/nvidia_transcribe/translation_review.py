@@ -38,7 +38,7 @@ from nvidia_transcribe.source_script import has_source_script, least_harmful, so
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
-    validate_physical_binding, BUDGET_LIMIT_GUIDANCE)
+    validate_physical_binding, BUDGET_LIMIT_GUIDANCE, is_placeholder_assessment)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
@@ -1186,12 +1186,15 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
         if (not isinstance(candidate,str) or not candidate.strip()
                 or not isinstance(item["reason"],str)):
             raise ProposalDecisionError(f"invalid_proposal_text:{index}")
-        withdrawn=(None if candidate.strip()==originals[uid].strip()
+        ev_reason = (item.get("evidence_request") or {}).get("reason") if isinstance(item.get("evidence_request"), dict) else None
+        placeholder_hit = is_placeholder_assessment(item["reason"], ev_reason)
+        withdrawn=(None if (candidate.strip()==originals[uid].strip() and not placeholder_hit)
+                   else "placeholder_assessment" if placeholder_hit
                    else "non_diegetic_tag" if corrective._NON_DIEGETIC_TAG.search(candidate)
                    else "annotation_only" if corrective._ANNOTATION_ONLY.match(candidate) else None)
         if withdrawn is not None:
-            # An uncertainty tag or a note about the audio is not subtitle
-            # speech. Withdraw only this proposal: the row keeps primary MT
+            # An uncertainty tag, placeholder assessment, or audio note is not
+            # a valid proposal. Withdraw only this line: the row keeps primary MT
             # (a fallback, not a judgment that primary is adequate), and the
             # batch's other proposals stay admissible. A contiguous passage
             # is still compared as a whole against primary.
@@ -2604,6 +2607,8 @@ def review_translated_utterances(
             out[i]["translation_review_batch_sha256"]=key
             out[i]["translation_review_reason"] = item["reason"]
             out[i]["translation_reviewed_text"] = candidate.strip()
+            if (item.get("withdrawn_proposal") or {}).get("reason") == "placeholder_assessment":
+                out[i]["translation_review_placeholder_assessment"] = True
             if changed and item.get("deferred_comparison"):
                 out[i]["translation_review_status"] = "review_deferred_comparative_preserved_machine_translation"
                 out[i]["translation_comparison_recovery"] = item["deferred_comparison"]

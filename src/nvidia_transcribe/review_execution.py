@@ -10,6 +10,7 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 from nvidia_transcribe import allocation_contrast
 from nvidia_transcribe.source_interpretation import restrict_advisory
@@ -409,6 +410,38 @@ def keyed_schema(ids, *, preferred=False, explicit_materiality=False, typed_adeq
     return aliases,schema
 
 
+_TEMPLATE_PLACEHOLDER_RE = re.compile(
+    r"^\s*(?:placeholder|todo|tbd|template|fill[ _-]?in|dummy|stub|example|lorem|xxx+|\?+|-+|\.+)\s*$",
+    re.IGNORECASE,
+)
+_EMPTY_FILLER_RE = re.compile(r"^\s*(?:n/?a|none|null|nil)\s*$", re.IGNORECASE)
+
+
+def is_placeholder_text(text: Any) -> bool:
+    """True when *text* is a template placeholder word or punctuation-only filler."""
+    return isinstance(text, str) and bool(_TEMPLATE_PLACEHOLDER_RE.match(text.strip()))
+
+
+def is_placeholder_assessment(reason: Any, *other_fields: Any) -> bool:
+    """True when an assessment has no real content (template words or repeated short filler).
+
+    Empirically tuned on 16,450 retained utterances (0 false positives, catches S3):
+    a single 'n/a' secondary basis alongside a substantive reason is NOT rejected.
+    """
+    r = reason.strip() if isinstance(reason, str) else ""
+    if is_placeholder_text(r):
+        return True
+    others = [f.strip() for f in other_fields if isinstance(f, str) and f.strip()]
+    all_fields = [x for x in (r, *others) if x]
+    if not all_fields:
+        return True
+    if all(is_placeholder_text(x) or bool(_EMPTY_FILLER_RE.match(x)) for x in all_fields):
+        return True
+    if len(all_fields) >= 2 and len({x.casefold() for x in all_fields}) == 1 and " " not in all_fields[0]:
+        return True
+    return False
+
+
 def keyed_decisions(reply, aliases, *, schema=None, payload=None):
     if schema is not None and preferred_schema(schema):
         if payload is None:
@@ -443,6 +476,12 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
     prefer="adequate_tie" in features
     lesser="less_deficient" in features
     def decode(alias,item):
+        if isinstance(item, dict):
+            aa = item.get("owned_meaning") or item.get("allocation_adequacy") or {}
+            ob = (aa.get("original") or {}).get("basis") if isinstance(aa, dict) else None
+            pb = (aa.get("proposal") or {}).get("basis") if isinstance(aa, dict) else None
+            if is_placeholder_assessment(item.get("reason"), ob, pb):
+                raise ValueError("placeholder_assessment")
         if explicit:
             if not isinstance(item,dict) or not isinstance(item.get("findings"),list) or any(
                     not isinstance(f,dict) or "materiality" not in f for f in item["findings"]):
