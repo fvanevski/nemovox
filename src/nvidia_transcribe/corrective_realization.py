@@ -242,11 +242,17 @@ def reduce_candidate_assessment(item, measurement, *, prefer_adequate_proposal=F
     elif (less_deficient_proposal and measurement is None
           and less_deficient(decision["findings"],states["original"],states["proposal"])):
         authority="less_deficient_proposal"
+    elif (not veto and measurement is None
+          and states=={"original":"uncertain","proposal":"uncertain"}
+          and readability_gain):
+        authority="uncertain_coherent_proposal"
     elif safe and base["selection_authority"]=="measured_physical":
         authority="measured_physical"
         decision["findings"]=base["findings"]
     decision.update(choice="original" if authority=="primary" else "proposal",
                     selection_authority=authority,meaning_dispositions=states)
+    if authority=="uncertain_coherent_proposal":
+        decision["selection_status"]="unresolved_coherent_proposal"
     if measurement is not None:
         decision["physical_assessment"]={**base["physical_assessment"],
             "typed_regression":typed_regression,"consequential_veto":veto,

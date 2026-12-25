@@ -544,7 +544,7 @@ def _track_answerable(provider, uid, item):
     return False
 
 
-def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):
+def _caption_pack_plan(provider, cfg, targets, entries, partitions, start, *, slots=None):
     """Pack self-referencing caption reads only when they alone exceed the budget.
 
     Returns None (unchanged v6 allocation) unless the deterministic trigger
@@ -554,7 +554,7 @@ def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):
     if not hasattr(provider,"collect_caption_pack") or not getattr(provider,"available",False):
         return None
     from nvidia_transcribe.review_evidence import caption_pack_chunks, caption_pack_context
-    slots=cfg.max_evidence_requests_per_batch
+    slots = cfg.max_evidence_requests_per_batch if slots is None else slots
     groups=[]
     for group in _owned_groups(partitions,start,start+len(targets)):
         ids=[targets[i-start]["utterance_id"] for i in group]
@@ -591,12 +591,14 @@ def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):
 
 
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
-                            partitions, start, progress, state, telemetry, *, source_rows=None):
+                            partitions, start, progress, state, telemetry, *, source_rows=None,
+                            evidence_budget=None, budget_out=None):
     """Persist all nominated acquisitions before refining existing atomic units."""
     count=0
+    slots = cfg.max_evidence_requests_per_batch if evidence_budget is None else evidence_budget
     responses=[]
     pending=[]
-    packs=_caption_pack_plan(provider,cfg,targets,entries,partitions,start)
+    packs=_caption_pack_plan(provider,cfg,targets,entries,partitions,start,slots=slots)
     packed={uid:pack for pack in (packs or {}).get("packs",[]) for uid in pack}
     collected={}
     for group in _owned_groups(partitions,start,start+len(targets)):
@@ -612,7 +614,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             and not _track_answerable(provider,uid,entries[uid])
             for uid in ids)
         group_budget_exhausted=(ids[0] not in packs["admitted_groups"] if packs is not None
-                                else needed>max(0,cfg.max_evidence_requests_per_batch-count))
+                                else needed>max(0,slots-count))
         receipts=[]
         waiting=False
         for uid in ids:
@@ -628,7 +630,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             elif _track_answerable(provider,uid,item):
                 # No physical acquisition and no budget slot.
                 observation=provider.collect(uid,request)
-            elif group_budget_exhausted or (count>=cfg.max_evidence_requests_per_batch and uid not in collected):
+            elif group_budget_exhausted or (count>=slots and uid not in collected):
                 observation={"target_id":uid,"request":request,"provider":provider.identity,
                              "status":"batch_budget_exhausted"}
             elif uid in packed:
@@ -817,6 +819,9 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 entries[uid].pop("supplement_error",None)
                 entries[uid]["supplement_done"]=True
         progress.entries(state,entries)
+    if isinstance(budget_out, dict):
+        budget_out["used"] = count
+        budget_out["slots"] = slots
     return responses
 
 
@@ -1809,6 +1814,7 @@ def review_translated_utterances(
                             if term not in sim_ledger:
                                 sim_ledger.append(term)
         return found
+    carried_evidence_allowance = 0
     for range_index,(start,end) in enumerate(ranges):
         semantic = base_semantic
         nomination = (automatic_interpretation[2] if automatic_interpretation
@@ -2214,8 +2220,14 @@ def review_translated_utterances(
                                     item["supplement_done"]=True
                         progress.entries(state,entries)
                 if native_review and evidence_provider is not None:
+                    base_limit = cfg.max_evidence_requests_per_batch
+                    batch_allowance = min(base_limit * 3, base_limit + carried_evidence_allowance)
+                    budget_usage: dict[str, int] = {}
                     responses=_supplemented_proposals(client,evidence_provider,messages,wire,cfg,targets,entries,
-                        partitions,start,progress,state,execution_telemetry,source_rows=list(source_entries.values()))
+                        partitions,start,progress,state,execution_telemetry,source_rows=list(source_entries.values()),
+                        evidence_budget=batch_allowance,budget_out=budget_usage)
+                    used_slots = budget_usage.get("used", 0)
+                    carried_evidence_allowance = min(base_limit * 2, max(0, batch_allowance - used_slots))
                     for supplement_stage,supplement in responses:
                         attempts=supplement.get("_client_request_diagnostics",{}).get("completion_attempts",[])
                         native_attempts.extend({"stage":supplement_stage,**x} for x in attempts)
