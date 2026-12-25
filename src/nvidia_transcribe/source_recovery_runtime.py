@@ -410,7 +410,20 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         # Reject, rather than silently omit, malformed detector output.
         if any(not 0<=s<e<=duration+.000001 for s,e in obs["intervals"]):
             raise ValueError("Invalid overlap observation bounds")
-        windows,deferred=policy.windows(recording,report,overlaps,tracks["speech"])
+        non_story_intervals=[]
+        reader_file=Path(output_dir)/"burned-captions.reader.json"
+        if reader_file.is_file():
+            try:
+                rdr=read(reader_file)
+                non_story_intervals=[
+                    {"start_s":c["start_s"],"end_s":c["end_s"],"kind":c["segment_kind"]}
+                    for c in (rdr.get("captions") or [])
+                    if c.get("segment_kind") in ("advertisement","credits")
+                ]
+            except (OSError,ValueError,KeyError):
+                non_story_intervals=[]
+        windows,deferred=policy.windows(recording,report,overlaps,tracks["speech"],
+                                        non_story_intervals=non_story_intervals or None)
         atomic(run/"windows.json",{"windows":windows,"deferred":deferred})
         cases=[]
         items=[]
@@ -496,7 +509,43 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                                                 "profiles":voice_profiles,
                                                 "advice":advice,"decisions":voice_decisions})
             if track_block is not None:
+                from nvidia_transcribe import audio_adjudication
                 heard=[s for c in cases for s in c["independent"]]
+                remaining_budget=max(0,policy.MAX_WINDOWS-len(windows))
+                if remaining_budget>0 and track_block.get("nominations"):
+                    def _acquire_dispute_crop(item):
+                        lo_s,hi_s=item["crop_window_s"]
+                        lo=max(0,int(round(lo_s*policy.RATE)))
+                        hi=min(int(round(duration*policy.RATE)),int(round(hi_s*policy.RATE)))
+                        if hi<=lo:
+                            raise ValueError("Crop outside parent PCM")
+                        d_dir=run/"dispute-crops"/item["event_id"]
+                        crop_wav=d_dir/"crop.wav"
+                        pcm_slice(parent,crop_wav,lo,hi)
+                        crops.append(crop_wav)
+                        c_sha=sha(crop_wav)
+                        raw_w=worker(resources["source_challenger"],identities["source_challenger"],
+                                     {"items":[{"id":item["event_id"],"path":str(crop_wav)}],
+                                      "language":recording["source_language"]},
+                                     d_dir/"independent.json",resume)
+                        segs=[]
+                        for seg in (raw_w.get(item["event_id"]) or {}).get("segments") or []:
+                            segs.append({**seg,
+                                         "source_start":round(lo_s+float(seg["source_start"]),3),
+                                         "source_end":round(lo_s+float(seg["source_end"]),3)})
+                        return {"whisper_segments":segs,"moss_text":None,"crop_sha256":c_sha}
+
+                    adjudication=audio_adjudication.adjudicate_disputed_lines(
+                        rows,track_block,language=recording["source_language"],
+                        duration_s=duration,media_sha256=recording["source"]["content_sha256"],
+                        checkpoint_path=run/audio_adjudication.CHECKPOINT_NAME,
+                        acquire_crop=_acquire_dispute_crop,max_windows=remaining_budget,
+                        resume=resume,model_binding=identities["source_challenger"])
+                    atomic(run/"audio-adjudication.json",adjudication)
+                    heard.extend(adjudication["admitted_independent_segments"])
+                    track_block={**track_block,"audio_adjudication":{
+                        k:adjudication[k] for k in ("schema","crop_shape","shared_budget",
+                                                    "selected_count","deferred_count","counts","verdicts")}}
                 rows,track_decisions,dispositions=source_track.admit(rows,track_block,
                     language=recording["source_language"],independent=heard,lineage_policy=policy.POLICY)
                 decisions.extend(track_decisions)
@@ -532,7 +581,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                      for c in cases],
                 "speaker_evidence_target_count":len(voice_profiles),
                 "speaker_provisional_eligible_count":sum(r["provisional_eligible"] for r in voice_profiles.values()),
-                "speaker_advice_count":len(advice),"overlap_detection_verified":False}}
+                "speaker_advice_count":len(advice),"overlap_detection_verified":False,
+                "unrecovered_captioned_lines":policy.unrecovered_captioned_lines(track_block,rows)}}
     result["source_quality"]=report
     atomic(run/"interpretation.json",result["source_interpretation"])
     return result,report,activity_resume

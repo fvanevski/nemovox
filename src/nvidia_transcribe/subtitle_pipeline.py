@@ -866,6 +866,8 @@ def generate_subtitles(
                         **({"series_terms": series_snapshot["terms"]}
                            if series_snapshot is not None and series_snapshot["terms"] else {}),
                         **({"source_track_literals": track_literals} if track_literals else {}),
+                        **({"visual_addressee_media_path": media_path}
+                           if media_path and cfg.review_evidence != "off" else {}),
                     )
                 if signs is not None:
                     # Same session, after every dialogue decision; reads the selected dialogue only.

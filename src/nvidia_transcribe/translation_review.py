@@ -1389,17 +1389,27 @@ def review_translated_utterances(
     qualify_pressure: bool = False,
     adaptive_semantics: bool = False,
     source_track_literals: dict[str, dict[str, Any]] | None = None,
+    visual_addressee_media_path: str | Path | None = None,
+    visual_addressee_observations: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Review primary translations with contextual evidence, never retranslate source."""
     cfg = config or TranslationReviewConfig()
     track_literals = dict(source_track_literals or {})
+    visual_addressees: dict[str, dict[str, Any]] = dict(visual_addressee_observations or {})
+    visual_addressee_summary: dict[str, Any] | None = None
 
     def _with_track(u, i):
         # An unresolved source-track difference is shown beside the native
         # source it disagrees with; the source itself is unchanged.
         item = _entry(u, i)
-        literal = track_literals.get(item["utterance_id"])
-        return {**item, "source_track_literal": literal} if literal is not None else item
+        uid = item["utterance_id"]
+        literal = track_literals.get(uid)
+        if literal is not None:
+            item = {**item, "source_track_literal": literal}
+        vis = visual_addressees.get(uid)
+        if isinstance(vis, dict) and vis.get("addressee_gender") in ("male", "female"):
+            item = {**item, "advisory_visual_addressee_gender": vis["addressee_gender"]}
+        return item
     semantic = cfg.semantic_processing
     if not isinstance(semantic, SemanticProcessingConfig):
         raise ValueError("Review requires validated semantic processing configuration")
@@ -1597,6 +1607,19 @@ def review_translated_utterances(
     bind_attempt_journal = getattr(text_client, "bind_native_attempt_journal", None)
     if ckpt is not None and callable(bind_attempt_journal):
         bind_attempt_journal(ckpt)
+    if (visual_addressee_observations is None
+            and visual_addressee_media_path is not None
+            and text_client is not None and cfg.profile != "off"):
+        from nvidia_transcribe.visual_addressee import observe_visual_addressees
+        vis_ckpt = (ckpt.parent / "visual-addressee.checkpoint.json") if ckpt is not None else None
+        vis_obs, visual_addressee_summary = observe_visual_addressees(
+            out,
+            media_path=visual_addressee_media_path,
+            client=text_client,
+            checkpoint_path=vis_ckpt,
+            resume=resume,
+        )
+        visual_addressees.update(vis_obs)
     progress=ReviewProgress(ckpt,resume) if native_review else None
     if progress is not None:
         # An application reservation can outlive a settled native journal.
@@ -1914,6 +1937,12 @@ def review_translated_utterances(
                     + "Interpret idioms using the SOURCE language and scene context, not just the literal English. "
                     + "If a source-caption observation is supplied, respect its actual text; it corroborates "
                     + "a source phrase, not speaker identity or precise speech timing. Preserve uncertain names "
+                    + (
+                        "If a target cue includes advisory_visual_addressee_gender ('male' or 'female'), "
+                        "treat it as a grounded visual observation of the single direct addressee on screen "
+                        "when choosing gendered honorifics or pronouns (e.g., Sir vs. Madam). "
+                        if any("advisory_visual_addressee_gender" in t for t in targets) else ""
+                    )
                     + "and do not expand noisy source wording into unsupported narrative details. "
                     + "Read the complete proposed cue aloud mentally: repair awkward grammar, broken question syntax "
                     + "and dangling clauses, but respect a real continuation across adjacent cues. "
@@ -2839,6 +2868,7 @@ def review_translated_utterances(
         "resource_fingerprint": cfg.resource_fingerprint,
         **({"observed_review_runtime": observed_runtime} if observed_runtime is not None else {}),
         "reviewed": reviewed_count, "changed": changed_count,
+        **({"visual_addressee": visual_addressee_summary} if visual_addressee_summary is not None else {}),
         "rejected_polarity": rejected_polarity,
         "comparative_calls": comparative_calls, "comparative_rejections": comparative_rejections,
         "dependent_passage_rejections": dependent_rejections,
