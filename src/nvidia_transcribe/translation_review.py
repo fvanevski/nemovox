@@ -1947,7 +1947,9 @@ def review_translated_utterances(
                     + "misresolved references and context-dependent idioms. Preserve original meaning, names, "
                     + "numbers, speaker intent and narrative facts. Stylistic preferences alone do not justify edits. "
                     + "Interpret idioms using the SOURCE language and scene context, not just the literal English. "
-                    + "If a source-caption observation is supplied, respect its actual text; it corroborates "
+                    + "If a source-caption observation or source_track_literal is supplied for a target cue, "
+                    + "either follow its wording in corrected_text or explicitly name the concrete conflict in "
+                    + "reason; never silently ignore a supplied caption reading. It corroborates "
                     + "a source phrase, not speaker identity or precise speech timing. Preserve uncertain names "
                     + (
                         "If a target cue includes advisory_visual_addressee_gender ('male' or 'female'), "
