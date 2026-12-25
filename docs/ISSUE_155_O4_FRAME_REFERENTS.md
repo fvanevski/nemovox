@@ -32,3 +32,23 @@ Blinded 3-arm feasibility study for [#155 O4](https://github.com/fvanevski/nemov
 ## Outcome: Stop (do not adopt)
 
 Frames did **not** clearly beat dialogue alone without breaking controls: `frames_and_dialogue` matched `dialogue_only`'s 3/9 wrong-gender error rate on controls, broke previously correct controls whenever the camera showed the speaker or a third party rather than the referent, and used 6.5× more prompt tokens. Per the O4 gate rule, frame-based referent inference is **not adopted** into the pipeline.
+
+## Targeted Follow-Up (Addressee-Only Scope + Two-Step Abstention Gate)
+
+Before closing O4, a bounded follow-up tested whether narrowing scope to **direct on-screen addressees only**, adding a two-step visibility gate (`is_direct_addressee_clearly_visible` + `visible_people_gender` before admitting `addressee_gender`), and enabling `thinking_budget=1024` (`max_tokens=3072`) would eliminate the control regressions.
+
+- **Cases (8 frozen cases from the audit episode):**
+  - 1 E4 direct-addressee error (`e4_madam_addr`, expected `female`)
+  - 3 concrete direct-addressee controls (`ctrl_old_huang`, `ctrl_official`, `ctrl_xu_xiao`, expected `male`)
+  - 4 abstention traps (`ctrl_battle_cry`, `ctrl_emp_summon`, `e4_unborn_son`, `ctrl_wusu_tamed`, expected `unknown`)
+- **Predeclared pass criterion:** recover `e4_madam_addr` (`female`), 0 wrong-gender errors on addressee controls, and 0 hallucinated admissions on the 4 abstention traps.
+- **Session:** single owned Qwen4 session (16 requests, `gpu_restored=true`, `device_free_delta_mib=0`).
+
+| Arm | E4 addressee | Addressee controls exact (wrong) | Abstention traps passed (hallucinated) | Prompt tokens | Completion tokens | Wall s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dialogue_only` | 0/1 | 0/3 (0 wrong) | 4/4 (0 hallucinated) | 2,241 | 3,171 | 17.79 |
+| `frames_and_dialogue` | 1/1 | 0/3 (0 wrong) | 3/4 (1 hallucinated) | 11,649 | 8,706 | 19.06 |
+
+### Follow-Up Findings & Final Disposition
+- `frames_and_dialogue` recovered `e4_madam_addr` (`female`) and avoided wrong-gender errors on the 3 addressee controls, **but** abstained on all 3/3 valid male addressee controls (0% control recall, including `ctrl_official` where `visible_people_gender=single_male`) and still fired on 1/4 abstention traps (`e4_unborn_son` admitted `female` because the pregnant woman is visibly addressed on screen even though the pronoun error concerns the unborn child).
+- **Final O4 disposition: Stop (do not adopt).** Even with addressee-only scoping, a strict two-step visibility gate, and `thinking_budget=1024`, the mechanism failed its predeclared abstention criterion and produced 0/3 recall on positive addressee controls at ~2,544 tokens/case. Proceed to **O5 — Qualification** without frame-based referent inference.
