@@ -38,7 +38,10 @@ def test_no_relaxation_or_partial_admission(defect):
     item=p["decisions"]["d01"]
     f=item["findings"][0]
     if defect=="redundant_dimension":f["dimension"]="readability"
-    elif defect=="duplicate":item["findings"].append(deepcopy(f))
+    elif defect=="duplicate":
+        contradictory=deepcopy(f)
+        contradictory["proposal"]="deficient" if contradictory["proposal"]=="supported" else "supported"
+        item["findings"].append(contradictory)
     elif defect=="blank":f["original_basis"]=" "
     elif defect=="invalid_kind":f["criterion_type"]="unknown"
     else:

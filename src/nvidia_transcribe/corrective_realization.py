@@ -219,7 +219,7 @@ def reduce_candidate_assessment(item, measurement, *, prefer_adequate_proposal=F
     from nvidia_transcribe.review_execution import adequate_tie, less_deficient, settle_consistency
     canonical=canonical_assessment(item)
     base=reduce_assessment(canonical,measurement,allow_empty=True)
-    decision={**base,"findings":deepcopy(canonical["findings"])}
+    decision={**base,"findings":deepcopy(base["findings"])}
     states={role:_meaning_state(decision,role) for role in ("original","proposal")}
     findings=[f for f in decision["findings"] if f["materiality"]=="consequential"]
     remaining=[f for f in findings if f["dimension"]=="meaning" and f["proposal"]!="supported"]

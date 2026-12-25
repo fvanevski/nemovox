@@ -248,7 +248,9 @@ def test_invalid_fidelity_findings_are_not_admitted(defect):
     if defect == "legacy_choice":
         item["choice"] = "original"
     elif defect == "duplicate_criterion":
-        item["findings"].append(dict(item["findings"][0]))
+        contradictory = dict(item["findings"][0])
+        contradictory["proposal"] = "deficient" if contradictory["proposal"] == "supported" else "supported"
+        item["findings"].append(contradictory)
     elif defect == "empty":
         item["findings"] = []
     elif defect == "invalid_status":
