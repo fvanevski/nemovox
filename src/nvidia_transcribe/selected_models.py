@@ -16,7 +16,7 @@ import os
 _SPEC = json.loads(r'''{
   "schema": "nemovox-selected-models/v1",
   "research_head": "d9b6922d3a7616db0cfb12151591d7d84486a797",
-  "metadata_sha256": "491873e8dd3c639119b8761fdf801b55f57ab3fd6dce5b1e944755ea78003cca",
+  "metadata_sha256": "db374d20a26d6e688240d5d973ec034ab6a25b959a648531b9571fabbd08f62d",
   "worker_python": "/workspace/nvidia-transcribe/.venv/bin/python",
   "runtime": {
     "torch": "2.13.0",
@@ -27,21 +27,21 @@ _SPEC = json.loads(r'''{
   },
   "mt": {
     "hy_mt3_worker": {
-      "id": "hy-mt3-fp8",
-      "repo": "tencent/Hy-MT3-7B-FP8",
-      "revision": "890a023b5ab94a5be510892d68ea2de81865fffd",
-      "destination": "/workspace/models/tencent/Hy-MT3-7B-FP8/890a023b5ab94a5be510892d68ea2de81865fffd",
+      "id": "hy-mt3-30b-nvfp4",
+      "repo": "alpha-x-ai/Hy-MT3-30B-A3B-NVFP4",
+      "revision": "029b8fabb5082c7621b8e4a1f091c0df87d04409",
+      "destination": "/workspace/models/alpha-x-ai/Hy-MT3-30B-A3B-NVFP4/029b8fabb5082c7621b8e4a1f091c0df87d04409",
       "manifest": {
-        "id": "hy-mt3-fp8",
-        "sha": "3331da48c87a923ce1a640e6c1f41f82cfa9a80e0f3c87ca77bba23726388eb3",
-        "bytes": 8046432989
+        "id": "hy-mt3-30b-nvfp4",
+        "sha": "967035a37d4f518aa0b7433847cf39d7a77fd02f2a06e0302ae9353cddee0d1f",
+        "bytes": 18181179020
       },
       "settings": {
         "temperature": 0,
         "max_tokens": 128,
         "max_model_len": 2048,
         "max_num_seqs": 4,
-        "gpu_memory_utilization": 0.45,
+        "gpu_memory_utilization": 0.78,
         "cpu_offload_gb": 0,
         "enforce_eager": false,
         "max_num_batched_tokens": 2048,
@@ -54,7 +54,7 @@ _SPEC = json.loads(r'''{
           ]
         }
       },
-      "rope_fix": true,
+      "rope_fix": false,
       "publisher_code": false
     },
     "plamo_worker": {
@@ -102,7 +102,7 @@ WORKER_PYTHON = _SPEC["worker_python"]
 METADATA_SHA256 = _SPEC["metadata_sha256"]
 DEFAULT_METADATA = "/workspace/nvidia-transcribe/configs/specialist-admission.local.json"
 LANGUAGES = frozenset({"fr", "ja", "zh"})
-MIN_MT_FREE_MIB = 24000
+MIN_MT_FREE_MIB = 26000
 
 def require(ok, reason):
     if not ok:
