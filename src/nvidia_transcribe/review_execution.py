@@ -942,6 +942,11 @@ _DIAG_FIELDS = (
 )
 
 
+def _has_decision_schema(schema) -> bool:
+    return (isinstance(schema, dict)
+            and isinstance(((schema.get("properties") or {}).get("decisions") or {}).get("properties"), dict))
+
+
 def _decode_single_decision(alias, item, *, schema, payload, prefer, lesser):
     """Run the exact per-key decision validator and return the decoded decision or raise."""
     if isinstance(item, dict):
@@ -950,12 +955,16 @@ def _decode_single_decision(alias, item, *, schema, payload, prefer, lesser):
         pb = (aa.get("proposal") or {}).get("basis") if isinstance(aa, dict) else None
         if is_placeholder_assessment(item.get("reason"), ob, pb):
             raise ValueError("placeholder_assessment")
-    explicit = schema is not None and explicit_findings_schema(schema)
+    explicit = _has_decision_schema(schema) and explicit_findings_schema(schema)
     if explicit:
         if not isinstance(item, dict) or not isinstance(item.get("findings"), list) or any(
                 not isinstance(f, dict) or "materiality" not in f for f in item["findings"]):
             raise ValueError("missing_explicit_finding_materiality")
-        block = next(b for b in payload["ordered_passage"] if b.get("key") == alias)
+        if not isinstance(payload, dict) or not isinstance(payload.get("ordered_passage"), list):
+            raise ValueError("missing_ordered_passage")
+        block = next((b for b in payload["ordered_passage"] if isinstance(b, dict) and b.get("key") == alias), None)
+        if block is None:
+            raise ValueError("missing_ordered_passage_key")
         if typed_adequacy_schema(schema):
             from nvidia_transcribe.physical_authority import reduce_assessment
             if candidate_adequacy_schema(schema):
@@ -974,6 +983,28 @@ def _decode_single_decision(alias, item, *, schema, payload, prefer, lesser):
     return evaluate_findings(item)
 
 
+def _classify_duplicate_basis(val: dict) -> str:
+    """Classify a duplicate_keyed_comparison_criterion failure as same_source_basis vs distinct_source_basis."""
+    seen: dict[tuple[str, str, str], tuple[str, str, str]] = {}
+    for f in val.get("findings") or ():
+        if not isinstance(f, dict):
+            continue
+        key = (
+            str(f.get("dimension") or ""),
+            " ".join(str(f.get("criterion") or "").casefold().split()),
+            " ".join(str(f.get("source_basis") or "").casefold().split()),
+        )
+        sig = (
+            str(f.get("materiality", "consequential")),
+            str(f.get("original") or ""),
+            str(f.get("proposal") or ""),
+        )
+        if key in seen and seen[key] != sig:
+            return "same_source_basis"
+        seen[key] = sig
+    return "distinct_source_basis"
+
+
 def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
     """Reconstruct comparative initial, recovery, and deferred outcomes from a v6 checkpoint.
 
@@ -981,6 +1012,8 @@ def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
     transport/unknown cases, detects any canonical-ID leaks in wire schema
     obligations, and records unavailable diagnostic fields explicitly.
     """
+    from nvidia_transcribe.corrective_realization import POLICY as CANDIDATE_POLICY
+
     if not isinstance(checkpoint_doc, dict) or checkpoint_doc.get("schema") != SCHEMA:
         raise ValueError("Expected a native-review-progress/v6 checkpoint document")
 
@@ -1016,11 +1049,12 @@ def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
         for uid, ent in (rec.get("entries") or {}).items():
             if isinstance(ent, dict) and isinstance(ent.get("deferred_comparison"), dict):
                 dc = ent["deferred_comparison"]
+                deferred_ids = list(dc.get("missing_verdict_ids") or dc.get("required_verdict_ids") or [])
                 deferred_utterances[uid] = {
                     "utterance_id": uid,
                     "request_sha256": dc.get("request_sha256"),
                     "outcome": dc.get("outcome"),
-                    "missing_verdict_ids": list(dc.get("missing_verdict_ids") or []),
+                    "missing_verdict_ids": deferred_ids,
                 }
 
         for req_sha, req_obj in (rec.get("requests") or {}).items():
@@ -1036,6 +1070,7 @@ def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
                 request_counts["recovery"] += 1
 
             schema = req_obj.get("schema") or {}
+            has_schema = _has_decision_schema(schema)
             req_keys = list(((schema.get("properties") or {}).get("decisions") or {}).get("required") or [])
             leaked_keys = [k for k in req_keys if not isinstance(k, str) or not _WIRE_KEY_RE.match(k)]
             if leaked_keys:
@@ -1050,7 +1085,7 @@ def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
                     payload = None
 
             aliases: dict[str, str] = {}
-            if isinstance(payload, dict) and schema:
+            if isinstance(payload, dict) and has_schema:
                 try:
                     aliases, _, _ = comparison_ownership(payload, schema)
                 except ValueError:
@@ -1095,18 +1130,31 @@ def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
                         "request_sha256": req_sha, "stage": stage, "status": "limit_reached",
                         "error": item_outcomes[k]["error"],
                     })
-            else:
-                raw_content = (choice.get("message") or {}).get("content")
-                parsed = None
-                parse_err = None
+            elif finish_reason != "stop":
+                request_counts["transport_or_unknown"] += 1
+                req_class = "transport_or_unknown"
+                err_code = f"incomplete_keyed_comparison:finish_reason={finish_reason}"
+                for k, owner in aliases.items():
+                    decision_counts["total"] += 1
+                    decision_counts["transport_or_unknown"] += 1
+                    item_outcomes[k] = {"owner": owner, "status": "transport_or_unknown", "error": err_code}
+                    owner_failures.setdefault(owner, []).append({
+                        "request_sha256": req_sha, "stage": stage, "status": "transport_or_unknown",
+                        "error": err_code,
+                    })
+            elif has_schema and preferred_schema(schema):
                 try:
-                    parsed = json.loads(raw_content, object_pairs_hook=_unique) if isinstance(raw_content, str) else None
-                except (ValueError, TypeError) as exc:
-                    parse_err = str(exc) or type(exc).__name__
-                if not isinstance(parsed, dict) or set(parsed) != {"decisions"} or not isinstance(parsed.get("decisions"), dict):
+                    preferred_selection.decode({"choices": [choice]}, aliases, payload)
+                    request_counts["complete"] += 1
+                    req_class = "complete"
+                    for k, owner in aliases.items():
+                        decision_counts["total"] += 1
+                        decision_counts["admitted"] += 1
+                        item_outcomes[k] = {"owner": owner, "status": "admitted"}
+                except (ValueError, TypeError, KeyError, IndexError) as exc:
                     request_counts["invalid_envelope"] += 1
                     req_class = "invalid_envelope"
-                    err_code = parse_err or "invalid_keyed_comparison_envelope"
+                    err_code = str(exc) or type(exc).__name__
                     invalid_reasons[err_code] = invalid_reasons.get(err_code, 0) + len(aliases)
                     for k, owner in aliases.items():
                         decision_counts["total"] += 1
@@ -1115,57 +1163,124 @@ def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
                         owner_failures.setdefault(owner, []).append({
                             "request_sha256": req_sha, "stage": stage, "status": "invalid", "error": err_code,
                         })
-                else:
-                    values = parsed["decisions"]
-                    base = isinstance(payload, dict) and "assessment_pair" not in payload
-                    features = policy_features(payload) if base else frozenset()
-                    prefer = "adequate_tie" in features
-                    lesser = "less_deficient" in features
-                    admitted_n = 0
+            else:
+                raw_content = (choice.get("message") or {}).get("content")
+                parsed = None
+                parse_err = None
+                try:
+                    parsed = json.loads(raw_content, object_pairs_hook=_unique) if isinstance(raw_content, str) else None
+                except (ValueError, TypeError) as exc:
+                    parse_err = str(exc) or type(exc).__name__
+                is_partial_mode = bool(
+                    isinstance(payload, dict)
+                    and payload.get("candidate_admission_policy") == CANDIDATE_POLICY
+                    and has_schema
+                    and typed_adequacy_schema(schema)
+                )
+                if (not isinstance(parsed, dict) or set(parsed) != {"decisions"}
+                        or not isinstance(parsed.get("decisions"), dict)
+                        or (not is_partial_mode and set(parsed["decisions"]) != set(aliases))):
+                    request_counts["invalid_envelope"] += 1
+                    req_class = "invalid_envelope"
+                    err_code = parse_err or (
+                        "invalid_keyed_comparison_ids"
+                        if isinstance(parsed, dict) and set(parsed) == {"decisions"}
+                        and isinstance(parsed.get("decisions"), dict)
+                        else "invalid_keyed_comparison_envelope"
+                    )
+                    values_obj = parsed["decisions"] if isinstance(parsed, dict) and isinstance(parsed.get("decisions"), dict) else {}
                     for k, owner in aliases.items():
                         decision_counts["total"] += 1
-                        if k not in values:
+                        if isinstance(values_obj, dict) and values_obj and k not in values_obj:
                             decision_counts["missing"] += 1
                             item_outcomes[k] = {"owner": owner, "status": "missing", "error": "missing_wire_key"}
                             owner_failures.setdefault(owner, []).append({
                                 "request_sha256": req_sha, "stage": stage, "status": "missing",
                                 "error": "missing_wire_key",
                             })
+                        else:
+                            decision_counts["invalid"] += 1
+                            invalid_reasons[err_code] = invalid_reasons.get(err_code, 0) + 1
+                            item_outcomes[k] = {"owner": owner, "status": "invalid", "error": err_code}
+                            owner_failures.setdefault(owner, []).append({
+                                "request_sha256": req_sha, "stage": stage, "status": "invalid", "error": err_code,
+                            })
+                else:
+                    values = parsed["decisions"]
+                    base = isinstance(payload, dict) and "assessment_pair" not in payload
+                    features = policy_features(payload) if base else frozenset()
+                    prefer = "adequate_tie" in features
+                    lesser = "less_deficient" in features
+                    per_item: list[tuple[str, str, str, dict]] = []
+                    for k, owner in aliases.items():
+                        if k not in values:
+                            per_item.append((k, owner, "missing", {"owner": owner, "status": "missing", "error": "missing_wire_key"}))
                             continue
                         val = values[k]
                         try:
                             _decode_single_decision(k, val, schema=schema, payload=payload,
                                                     prefer=prefer, lesser=lesser)
-                            decision_counts["admitted"] += 1
-                            admitted_n += 1
-                            item_outcomes[k] = {"owner": owner, "status": "admitted"}
+                            per_item.append((k, owner, "admitted", {"owner": owner, "status": "admitted"}))
                         except (ValueError, TypeError, KeyError, IndexError) as exc:
                             code = str(exc) or type(exc).__name__
-                            decision_counts["invalid"] += 1
-                            invalid_reasons[code] = invalid_reasons.get(code, 0) + 1
                             detail = {"owner": owner, "status": "invalid", "error": code}
                             if code == "duplicate_keyed_comparison_criterion" and isinstance(val, dict):
-                                by_c: dict[str, list[str]] = {}
-                                for f in val.get("findings") or ():
-                                    if isinstance(f, dict):
-                                        c = " ".join(str(f.get("criterion") or "").casefold().split())
-                                        by_c.setdefault(c, []).append(str(f.get("source_basis") or ""))
-                                distinct_any = any(len(set(b)) > 1 for b in by_c.values() if len(b) > 1)
-                                basis_kind = "distinct_source_basis" if distinct_any else "same_source_basis"
-                                duplicate_criterion_basis[basis_kind] += 1
-                                detail["duplicate_basis_kind"] = basis_kind
-                            item_outcomes[k] = detail
-                            owner_failures.setdefault(owner, []).append({
-                                "request_sha256": req_sha, "stage": stage, "status": "invalid", "error": code,
-                                **({"duplicate_basis_kind": detail["duplicate_basis_kind"]}
-                                   if "duplicate_basis_kind" in detail else {}),
-                            })
+                                detail["duplicate_basis_kind"] = _classify_duplicate_basis(val)
+                            per_item.append((k, owner, "invalid", detail))
+                    admitted_n = sum(1 for _, _, st, _ in per_item if st == "admitted")
                     if admitted_n == len(aliases):
                         request_counts["complete"] += 1
                         req_class = "complete"
-                    else:
+                        for k, _, _, detail in per_item:
+                            decision_counts["total"] += 1
+                            decision_counts["admitted"] += 1
+                            item_outcomes[k] = detail
+                    elif is_partial_mode:
                         request_counts["partial"] += 1
                         req_class = "partial"
+                        for k, owner, st, detail in per_item:
+                            decision_counts["total"] += 1
+                            decision_counts[st] += 1
+                            item_outcomes[k] = detail
+                            if st != "admitted":
+                                if st == "invalid":
+                                    code = detail["error"]
+                                    invalid_reasons[code] = invalid_reasons.get(code, 0) + 1
+                                    if "duplicate_basis_kind" in detail:
+                                        duplicate_criterion_basis[detail["duplicate_basis_kind"]] += 1
+                                owner_failures.setdefault(owner, []).append({
+                                    "request_sha256": req_sha, "stage": stage, "status": st,
+                                    "error": detail["error"],
+                                    **({"duplicate_basis_kind": detail["duplicate_basis_kind"]}
+                                       if "duplicate_basis_kind" in detail else {}),
+                                })
+                    else:
+                        # Non-partial mode: any invalid item rejects the entire batch.
+                        request_counts["invalid_envelope"] += 1
+                        req_class = "invalid_envelope"
+                        for k, owner, st, detail in per_item:
+                            decision_counts["total"] += 1
+                            if st == "admitted":
+                                decision_counts["invalid"] += 1
+                                item_outcomes[k] = {"owner": owner, "status": "invalid", "error": "batch_rejected_non_partial"}
+                                owner_failures.setdefault(owner, []).append({
+                                    "request_sha256": req_sha, "stage": stage, "status": "invalid",
+                                    "error": "batch_rejected_non_partial",
+                                })
+                            else:
+                                decision_counts[st] += 1
+                                item_outcomes[k] = detail
+                                if st == "invalid":
+                                    code = detail["error"]
+                                    invalid_reasons[code] = invalid_reasons.get(code, 0) + 1
+                                    if "duplicate_basis_kind" in detail:
+                                        duplicate_criterion_basis[detail["duplicate_basis_kind"]] += 1
+                                owner_failures.setdefault(owner, []).append({
+                                    "request_sha256": req_sha, "stage": stage, "status": st,
+                                    "error": detail["error"],
+                                    **({"duplicate_basis_kind": detail["duplicate_basis_kind"]}
+                                       if "duplicate_basis_kind" in detail else {}),
+                                })
 
             request_records.append({
                 "batch_key": batch_key,

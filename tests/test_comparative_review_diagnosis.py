@@ -263,3 +263,76 @@ def test_u1_independently_counts_missing_limit_reached_transport_and_canonical_l
         "limit_reached": 2,
         "transport_or_unknown": 2,
     }
+
+
+def test_u1_handles_non_stop_finish_reason_non_partial_batch_transport_chain_and_case_basis():
+    alt_np, aliases_np, schema_np = _make_comparison_request(["u-a", "u-b"], candidate_admission=False)
+    alt_p, aliases_p, schema_p = _make_comparison_request(["u-c"], candidate_admission=True)
+    good_np = {
+        "findings": [{
+            "dimension": "meaning", "materiality": "consequential", "criterion": "accuracy",
+            "source_basis": "src", "original": "deficient", "proposal": "supported",
+        }],
+        "reason": "Better.",
+    }
+    bad_np = {"findings": [], "reason": "Empty."}
+    case_dup = _valid_candidate_decision(findings=[
+        {"dimension": "meaning", "materiality": "consequential", "criterion": "acc",
+         "source_basis": "Clause A", "original": "deficient", "proposal": "supported"},
+        {"dimension": "meaning", "materiality": "consequential", "criterion": "acc",
+         "source_basis": "clause   a", "original": "supported", "proposal": "deficient"},
+    ])
+    ckpt = {
+        "schema": rx.SCHEMA,
+        "records": {
+            "b": {
+                "record": {
+                    "entries": {
+                        "u-a": {"deferred_comparison": {
+                            "request_sha256": "req-filter",
+                            "outcome": "deferred_preserved_primary",
+                            "required_verdict_ids": ["u-a", "u-b"],
+                        }},
+                    },
+                    "requests": {
+                        # Non-"stop" finish_reason ("content_filter") must NOT be admitted!
+                        "req-filter": {
+                            "stage": "comparison",
+                            "messages": alt_np,
+                            "schema": schema_np,
+                            "response": [{"finish_reason": "content_filter", "message": {"content": json.dumps({"decisions": {"d01": good_np, "d02": good_np}})}}],
+                            "diagnostics": {},
+                            "transport_error": None,
+                        },
+                        # Non-partial batch with 1 invalid item rejects the whole batch (no partial admission).
+                        "req-non-partial": {
+                            "stage": "comparison",
+                            "messages": alt_np,
+                            "schema": schema_np,
+                            "response": [{"finish_reason": "stop", "message": {"content": json.dumps({"decisions": {"d01": good_np, "d02": bad_np}})}}],
+                            "diagnostics": {},
+                            "transport_error": None,
+                        },
+                        # Case/whitespace-equivalent basis contradiction classified as same_source_basis.
+                        "req-case-dup": {
+                            "stage": "comparison",
+                            "messages": alt_p,
+                            "schema": schema_p,
+                            "response": [{"finish_reason": "stop", "message": {"content": json.dumps({"decisions": {"d01": case_dup}})}}],
+                            "diagnostics": {},
+                            "transport_error": None,
+                        },
+                    },
+                }
+            }
+        },
+    }
+    diag = rx.reconstruct_comparative_outcomes(ckpt)
+    assert diag["request_counts"]["transport_or_unknown"] == 1
+    assert diag["request_counts"]["invalid_envelope"] == 1
+    assert diag["request_counts"]["partial"] == 1
+    assert diag["decision_counts"]["admitted"] == 0
+    assert diag["duplicate_criterion_basis"] == {"distinct_source_basis": 0, "same_source_basis": 1}
+    # Deferred utterance using required_verdict_ids (no missing_verdict_ids) still populates failure_chain!
+    assert len(diag["deferred_utterances"]) == 1
+    assert len(diag["deferred_utterances"][0]["failure_chain"]) >= 1

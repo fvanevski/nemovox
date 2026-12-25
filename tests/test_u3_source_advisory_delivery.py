@@ -32,7 +32,7 @@ def _make_contract_with_advisory():
             "recognized_turn_ids": ["event-00001"],
             "occurrence_span_ids": ["event-00001"],
             "alignment_status": "native_moss_event",
-            "timestamp_provenance": {"backend": "moss_events"},
+            "timestamp_provenance": {"backend": "moss_events", "native_event_index": 0},
         },
         {
             "id": "event-00002",
@@ -46,7 +46,7 @@ def _make_contract_with_advisory():
             "recognized_turn_ids": ["event-00002"],
             "occurrence_span_ids": ["event-00002"],
             "alignment_status": "native_moss_event",
-            "timestamp_provenance": {"backend": "moss_events"},
+            "timestamp_provenance": {"backend": "moss_events", "native_event_index": 1},
         },
         {
             "id": "event-00003",
@@ -60,7 +60,7 @@ def _make_contract_with_advisory():
             "recognized_turn_ids": ["event-00003"],
             "occurrence_span_ids": ["event-00003"],
             "alignment_status": "native_moss_event",
-            "timestamp_provenance": {"backend": "moss_events"},
+            "timestamp_provenance": {"backend": "moss_events", "native_event_index": 2},
         },
     ]
     cues = [
@@ -358,25 +358,54 @@ def test_u3_rejects_unbound_advisory_and_enforces_source_script_safeguard_and_ve
 
 def test_u3_deferred_comparison_falls_back_to_primary_and_atomic_passage_is_never_split(tmp_path):
     contract, advisories = _make_contract_with_advisory()
+    # Connect event-00001 and event-00002 (same speaker, 0.5s gap, unfinished clause) into
+    # a real multi-utterance atomic passage via connected_units.request_record.
+    from nvidia_transcribe import connected_units as cu
+    utts = [dict(r) for r in contract["utterances"]]
+    utts[0]["source_text"] = "印性很烈，"
+    utts[0]["machine_translated_text"] = "The seal nature is fierce,"
+    utts[0]["translated_text"] = "The seal nature is fierce,"
+    utts[1]["source_start"] = 3.1
+    candidate = {
+        **cu.request_record(utts[:2], []),
+        "joint_mt": "The seal nature is fierce, let's go quickly.",
+        "joint_input_tokens": 12,
+    }
+    utts[0]["translation_unit_candidate"] = candidate
+    utts[1]["translation_unit_candidate"] = candidate
+    # Rebind advisory hash to the updated canonical source text.
+    advisories_atomic = {
+        "event-00001": {**advisories["event-00001"], "canonical_source_sha256": source_track.digest(utts[0]["source_text"])}
+    }
 
     def proposal_fn(payload, schema, system):
         return {
             "reviews": [
-                {"utterance_id": "event-00001", "corrected_text": "Insidious and vicious.", "reason": "Fix.",
+                {"utterance_id": "event-00001", "corrected_text": "Insidious and vicious,", "reason": "Fix.",
                  "discourse_terms": [], "evidence_request": {"kind": "none", "reference_id": "", "question": "", "reason": "Sufficient context.", "focus": "none"}},
-                {"utterance_id": "event-00002", "corrected_text": "Let's hurry up.", "reason": "Fix.",
+                {"utterance_id": "event-00002", "corrected_text": "let's hurry up.", "reason": "Fix.",
                  "discourse_terms": [], "evidence_request": {"kind": "none", "reference_id": "", "question": "", "reason": "Sufficient context.", "focus": "none"}},
-                {"utterance_id": "event-00003", "corrected_text": "Be careful.", "reason": "Keep.",
+                {"utterance_id": "event-00003", "corrected_text": "Watch out.", "reason": "Fix.",
                  "discourse_terms": [], "evidence_request": {"kind": "none", "reference_id": "", "question": "", "reason": "Sufficient context.", "focus": "none"}},
             ]
         }
 
-    # Always return contradictory same-basis findings for every comparison key -> deferred fallback to primary!
+    # In candidate_admission (partial=True) mode: return contradictory same-basis findings for the
+    # atomic passage (d01) and a valid improvement for the standalone row (d02).
+    saw_atomic = False
     def comparison_fn(payload, schema, system):
+        nonlocal saw_atomic
         req_keys = schema["properties"]["decisions"]["required"]
-        return {
-            "decisions": {
-                k: {
+        by_key = {b["key"]: b for b in payload["ordered_passage"] if "key" in b}
+        decs = {}
+        for k in req_keys:
+            if by_key[k]["atomic"]:
+                saw_atomic = True
+                decs[k] = {
+                    "owned_meaning": {
+                        "original": {"status": "deficient", "basis": "draft"},
+                        "proposal": {"status": "supported", "basis": "proposal"},
+                    },
                     "findings": [
                         {"dimension": "meaning", "materiality": "consequential", "criterion": "acc",
                          "source_basis": "same", "original": "deficient", "proposal": "supported"},
@@ -385,26 +414,53 @@ def test_u3_deferred_comparison_falls_back_to_primary_and_atomic_passage_is_neve
                     ],
                     "reason": "Contradictory.",
                 }
-                for k in req_keys
-            }
-        }
+            else:
+                decs[k] = {
+                    "owned_meaning": {
+                        "original": {"status": "deficient", "basis": "draft"},
+                        "proposal": {"status": "supported", "basis": "proposal"},
+                    },
+                    "findings": [
+                        {"dimension": "meaning", "materiality": "consequential", "criterion": "clarity",
+                         "source_basis": "standalone", "original": "deficient", "proposal": "supported"},
+                    ],
+                    "reason": "Clearer warning.",
+                }
+        return {"decisions": decs}
 
+    cfg_partial = tr.TranslationReviewConfig(
+        profile="balanced",
+        wire_protocol="ninfer_messages",
+        use_json_schema=True,
+        thinking_budget=0,
+        reasoning_effort="none",
+        semantic_processing=SemanticProcessingConfig(
+            context_mode="bilingual",
+            batch_size=8,
+            corrective_realization_limit=1,
+        ),
+    )
     client = _ScriptedReviewClient(proposal_fn=proposal_fn, comparison_fn=comparison_fn)
     reviewed, report = tr.review_translated_utterances(
-        contract["utterances"],
-        config=_review_cfg(),
+        utts,
+        config=cfg_partial,
         text_client=client,
         source_language="zh",
-        source_track_literals=advisories,
+        checkpoint_path=tmp_path / "atomic.checkpoint.json",
+        resume=False,
+        source_track_literals=advisories_atomic,
     )
+    assert saw_atomic is True
     assert report["status"] == "completed_with_deferred_comparisons"
     by_id = {r["id"]: r for r in reviewed}
-    assert by_id["event-00001"]["translated_text"] == "The seal nature is fierce."
+    # Entire atomic passage (both event-00001 and event-00002) fell back to primary; never split.
+    assert by_id["event-00001"]["translated_text"] == "The seal nature is fierce,"
     assert by_id["event-00002"]["translated_text"] == "Let's go quickly."
-    assert set(report["deferred_comparison_ids"]) >= {"event-00001", "event-00002"}
-    # Contradictory verdict error is explicitly recorded (not hidden as missing key).
+    # Independently valid sibling (event-00003) was admitted!
+    assert by_id["event-00003"]["translated_text"] == "Watch out."
+    assert set(report["deferred_comparison_ids"]) == {"event-00001", "event-00002"}
+    # Partial recovery receipt explicitly records invalid_verdict_errors with the exact reason.
     assert any(
-        "invalid_verdict_errors" in r
-        or (r.get("rejected_response") and "duplicate_keyed_comparison_criterion" in str(r["rejected_response"]))
+        "duplicate_keyed_comparison_criterion" in (r.get("invalid_verdict_errors") or {}).values()
         for r in report["comparison_recoveries"]
     )
