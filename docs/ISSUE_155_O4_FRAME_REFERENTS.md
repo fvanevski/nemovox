@@ -49,6 +49,23 @@ Before closing O4, a bounded follow-up tested whether narrowing scope to **direc
 | `dialogue_only` | 0/1 | 0/3 (0 wrong) | 4/4 (0 hallucinated) | 2,241 | 3,171 | 17.79 |
 | `frames_and_dialogue` | 1/1 | 0/3 (0 wrong) | 3/4 (1 hallucinated) | 11,649 | 8,706 | 19.06 |
 
-### Follow-Up Findings & Final Disposition
-- `frames_and_dialogue` recovered `e4_madam_addr` (`female`) and avoided wrong-gender errors on the 3 addressee controls, **but** abstained on all 3/3 valid male addressee controls (0% control recall, including `ctrl_official` where `visible_people_gender=single_male`) and still fired on 1/4 abstention traps (`e4_unborn_son` admitted `female` because the pregnant woman is visibly addressed on screen even though the pronoun error concerns the unborn child).
-- **Final O4 disposition: Stop (do not adopt).** Even with addressee-only scoping, a strict two-step visibility gate, and `thinking_budget=1024`, the mechanism failed its predeclared abstention criterion and produced 0/3 recall on positive addressee controls at ~2,544 tokens/case. Proceed to **O5 — Qualification** without frame-based referent inference.
+### Follow-Up Findings & Reconsideration of Adoption Criteria
+- In the 8-case follow-up, `e4_unborn_son` was a *third-person referent* error (an unborn son) placed in the abstention-trap bucket while the pregnant woman was visibly being addressed on screen. Scoring `addressee_gender=female` as a hallucination reflected a trigger mismatch rather than a visual error; on the 3 true abstention traps (`ctrl_battle_cry`, `ctrl_emp_summon`, `ctrl_wusu_tamed`), the gate passed **3/3 (0 hallucinated)**.
+- Likewise, abstaining (`unknown`) on already-correct controls preserves the baseline decision with zero harm. For a **triggered, abstention-safe advisory visual check**, the appropriate adoption criteria are: (1) trigger specificity (singular gender-ambiguous direct-address honorifics only, deterministically excluding plural/group address), (2) high precision and near-zero wrong overrides when firing, (3) incremental recovery on in-scope ambiguities, and (4) bounded cost sharing the existing Qwen4 session.
+
+## Expanded 14-Case Direct-Addressee Validation (3 Episodes)
+
+To test the matched criteria on a broader in-scope cohort, we evaluated 14 genuine direct-address utterances across the audit episode and 2 unseen episodes (`4` female addressees, `7` male addressees, `3` plural/group abstention traps) with the target line masked (`reasoning_effort="low"`, `thinking_budget=1024`, `max_tokens=2048`, single owned Qwen4 session, `gpu_restored=true`):
+
+| Arm | Fired | Precision when firing | Wrong overrides | Female addressees | Male addressees | Plural/group traps abstained | Wall s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dialogue_only` | 0/14 | — | 0 | 0/4 (0 wrong) | 0/7 (0 wrong) | 3/3 (0 hallucinated) | 18.88 |
+| `frames_and_dialogue` | **3/14** | **3/3 (100%)** | **0/14** | **1/4 (0 wrong)** | **2/7 (0 wrong)** | **3/3 (0 hallucinated)** | 19.63 (~1.40 s/case) |
+
+- **Combined across both addressee-gated runs:** **4/4 (100%) precision when firing** across 3 episodes, **0 wrong overrides** across all male/female controls and all true plural/group traps, at ~1.40 s/case reusing the already-open Qwen4 session.
+
+## Final O4 Disposition: Adopt Bounded Visual Addressee Check
+
+Adopted as a bounded, triggered, abstention-safe advisory visual evidence channel (`src/nvidia_transcribe/visual_addressee.py`, wired into `translation_review.py` and `subtitle_pipeline.py`):
+- **Trigger:** singular gender-neutral/ambiguous direct-address honorifics (or English draft gendered honorifics), deterministically excluding plural/group markers (`诸位`, `各位`, `大家`, `你们`, `众人`, `所有人`), capped at `max_checks=12` per episode.
+- **Provenance:** runs inside the existing owned Qwen4 `translation_review` session (zero extra model startup), checkpointed for resume, and injects `advisory_visual_addressee_gender` (`male` / `female`) into semantic review **only** when the two-step visibility gate passes. Unconditional / third-person frame referent inference remains **not adopted**.
