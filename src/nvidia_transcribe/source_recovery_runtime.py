@@ -410,7 +410,20 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         # Reject, rather than silently omit, malformed detector output.
         if any(not 0<=s<e<=duration+.000001 for s,e in obs["intervals"]):
             raise ValueError("Invalid overlap observation bounds")
-        windows,deferred=policy.windows(recording,report,overlaps,tracks["speech"])
+        non_story_intervals=[]
+        reader_file=Path(output_dir)/"burned-captions.reader.json"
+        if reader_file.is_file():
+            try:
+                rdr=read(reader_file)
+                non_story_intervals=[
+                    {"start_s":c["start_s"],"end_s":c["end_s"],"kind":c["segment_kind"]}
+                    for c in (rdr.get("captions") or [])
+                    if c.get("segment_kind") in ("advertisement","credits")
+                ]
+            except (OSError,ValueError,KeyError):
+                non_story_intervals=[]
+        windows,deferred=policy.windows(recording,report,overlaps,tracks["speech"],
+                                        non_story_intervals=non_story_intervals or None)
         atomic(run/"windows.json",{"windows":windows,"deferred":deferred})
         cases=[]
         items=[]
@@ -568,7 +581,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                      for c in cases],
                 "speaker_evidence_target_count":len(voice_profiles),
                 "speaker_provisional_eligible_count":sum(r["provisional_eligible"] for r in voice_profiles.values()),
-                "speaker_advice_count":len(advice),"overlap_detection_verified":False}}
+                "speaker_advice_count":len(advice),"overlap_detection_verified":False,
+                "unrecovered_captioned_lines":policy.unrecovered_captioned_lines(track_block,rows)}}
     result["source_quality"]=report
     atomic(run/"interpretation.json",result["source_interpretation"])
     return result,report,activity_resume

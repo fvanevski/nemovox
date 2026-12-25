@@ -65,7 +65,79 @@ def covered(span, spans):
     return sum(overlap(span, s) for s in spans)
 
 
-def windows(recording, report, overlaps, speech):
+def _story_bounds(rows, duration):
+    """Main story dialogue span when a recording has enough dialogue to establish one."""
+    if duration < 180.0 or len(rows) < 5:
+        return None
+    spans = sorted(
+        (float(r["source_start"]), float(r["source_end"]))
+        for r in rows
+        if r.get("source_start") is not None and r.get("source_end") is not None
+    )
+    if len(spans) < 5:
+        return None
+    # Group nearby dialogue into clusters (gap <= 20s) and find the main story span.
+    clusters = [[spans[0][0], spans[0][1], 1]]
+    for s, e in spans[1:]:
+        if s - clusters[-1][1] <= 20.0:
+            clusters[-1][1] = max(clusters[-1][1], e)
+            clusters[-1][2] += 1
+        else:
+            clusters.append([s, e, 1])
+    story = [c for c in clusters if c[2] >= 3]
+    if not story:
+        return None
+    return story[0][0], story[-1][1]
+
+
+def _non_story_reason(s, e, *, music_s=0.0, singing_s=0.0, duration=0.0,
+                      story_span=None, non_story_intervals=None):
+    """Classify a gap as non-story using only available evidence, or None."""
+    length = max(1e-6, e - s)
+    if non_story_intervals:
+        for item in non_story_intervals:
+            if isinstance(item, dict):
+                a, b, kind = float(item["start_s"]), float(item["end_s"]), str(item.get("kind") or "non_story")
+            else:
+                a, b, kind = float(item[0]), float(item[1]), "non_story"
+            if overlap([s, e], [a, b]) >= 0.5 * length:
+                return kind
+    if length >= 3.0 and (singing_s / length >= 0.50 or music_s / length >= 0.60):
+        return "long_music"
+    if story_span is not None and duration >= 180.0:
+        story_start, story_end = story_span
+        if e <= story_start - 15.0 and e <= duration * 0.12:
+            return "separated_pre_story"
+        if s >= story_end + 15.0 and s >= duration * 0.88:
+            return "separated_post_story"
+    return None
+
+
+def unrecovered_captioned_lines(track_block, rows):
+    """Captioned missed lines that audio recovery did not recover; never invented as speech."""
+    if not track_block:
+        return []
+    recovered_spans = [
+        interval(r) for r in rows
+        if r.get("source_lineage") and interval(r) is not None
+    ]
+    unrecovered = []
+    for item in track_block.get("missed_lines") or []:
+        iv = item.get("interval")
+        if not iv or len(iv) != 2:
+            continue
+        if any(overlap(iv, sp) > 0 for sp in recovered_spans):
+            continue
+        unrecovered.append({
+            "cue_id": item.get("cue_id") or item.get("id"),
+            "interval": [float(iv[0]), float(iv[1])],
+            "caption_text": item.get("text") or "",
+            "status": "unrecovered",
+        })
+    return unrecovered
+
+
+def windows(recording, report, overlaps, speech, *, non_story_intervals=None):
     """Rank separately by cause, share budget across causes, retain deferred work.
 
     Source-track lexical nominations are placed first from their own budget.
@@ -97,9 +169,10 @@ def windows(recording, report, overlaps, speech):
     track = report.get("source_track")
     missed = [m["interval"] for m in (track or {}).get("missed_lines", [])]
     mistimed = set((track or {}).get("timing_differences", []))
+    story_span = _story_bounds(rows, duration)
 
     def supported(kind, s, e, ids):
-        if track is None:
+        if track is None or kind == "captioned_gap":
             return True
         return bool(mistimed & set(ids)) if kind == "timing" else any(overlap([s, e], m) > 0 for m in missed)
 
@@ -110,6 +183,7 @@ def windows(recording, report, overlaps, speech):
         if n["class"] == "lexical_difference" and row is not None and interval(row):
             s, e = interval(row)
             proposals.append(("track", s, e, [row["id"]], float(n.get("differing_characters", 1))))
+    gap_meta = {}
     for n in report.get("investigation_nominations", []):
         if n.get("kind") == "speech_activity_outside_native_events":
             s, e = n["start_s"], n["end_s"]
@@ -120,7 +194,20 @@ def windows(recording, report, overlaps, speech):
                 score=min(length,5)/(1+.5*max(0.,length-5))
                 score*=1-.8*min(1.,n.get("singing_overlap_s",0)/length)
                 score*=1-.3*min(1.,n.get("music_overlap_s",0)/length)
+                gap_meta[(s, e)] = (n.get("music_overlap_s", 0.0), n.get("singing_overlap_s", 0.0))
                 proposals.append(("gap", s, e, [], score))
+    # O3: add direct captioned_gap proposals ONLY for missed lines not already covered
+    # by an existing gap or overlap proposal (covered ones are prioritized below).
+    for m in (track or {}).get("missed_lines", []):
+        iv = m.get("interval")
+        if iv and len(iv) == 2 and iv[1] > iv[0]:
+            s, e = float(iv[0]), float(iv[1])
+            already = any(
+                pk in ("gap", "overlap") and overlap([ps, pe], [s, e]) > 0
+                for pk, ps, pe, _, _ in proposals
+            )
+            if not already:
+                proposals.append(("captioned_gap", s, e, [], max(0.25, e - s)))
     for row in rows:
         span = interval(row)
         text = normalized(row["source_text"])
@@ -136,23 +223,42 @@ def windows(recording, report, overlaps, speech):
         if (sparse or separated) and e-s <= MAX_WINDOW_S-2:
             proposals.append(("timing", s, e, [row["id"]], (e-s)/(1+len(text))))
     buckets = defaultdict(list)
+    non_story_bucket = []
     deferred = []
     for kind, s, e, ids, score in proposals:
+        music_s, singing_s = gap_meta.get((s, e), (0.0, 0.0))
+        ns_reason = (
+            None if kind == "track" else _non_story_reason(
+                s, e, music_s=music_s, singing_s=singing_s, duration=duration,
+                story_span=story_span, non_story_intervals=non_story_intervals,
+            )
+        )
+        if ns_reason is not None and kind != "captioned_gap" and not (
+            kind in ("gap", "overlap") and any(overlap([s, e], m) > 0 for m in missed)
+        ):
+            non_story_bucket.append((kind, s, e, ids, score, ns_reason))
+            continue
         if e-s > MAX_WINDOW_S-2:
             # Do not discard long overlap/activity: bound each nomination.
             # Timing is occurrence atomic and was bounded above.
             cursor = s
             while cursor < e:
                 end = min(e, cursor+MAX_WINDOW_S-2)
-                buckets[kind].append((kind, cursor, end, ids, end-cursor))
+                bname = ("captioned_gap" if kind == "gap" and any(overlap([cursor, end], m) > 0 for m in missed)
+                         else kind)
+                buckets[bname].append((kind, cursor, end, ids, end-cursor))
                 cursor = end
         else:
             # Short gaps compete with each other, not with long detector spans.
             # Keep the same total budget and the original gap evidence type.
-            bucket = "short_gap" if kind=="gap" and e-s<=1.5 else kind
+            if kind == "captioned_gap" or (kind == "gap" and any(overlap([s, e], m) > 0 for m in missed)):
+                bucket = "captioned_gap"
+            else:
+                bucket = "short_gap" if kind=="gap" and e-s<=1.5 else kind
             buckets[bucket].append((kind, s, e, ids, score))
     for items in buckets.values():
         items.sort(key=lambda x: (-x[4], x[1], x[2], x[3]))
+    non_story_bucket.sort(key=lambda x: (-x[4], x[1], x[2], x[3]))
     selected = []
     budgets = {"track": [0, 0, math.ceil(duration / 60 * TRACK_WINDOWS_PER_MINUTE), math.inf],
                "shared": [0, 0, MAX_WINDOWS, MAX_SECONDS*RATE],
@@ -178,6 +284,9 @@ def windows(recording, report, overlaps, speech):
 
     for kind, s, e, ids, _ in buckets.pop("track", []):
         place(kind, s, e, ids, "track")
+    # O3: captioned gaps go first in the shared budget, before other gaps.
+    for kind, s, e, ids, _ in buckets.pop("captioned_gap", []):
+        place("gap", s, e, ids, "shared")
     unsupported = []
     while any(buckets.values()):
         for bucket in ("overlap", "timing", "short_gap", "gap"):
@@ -187,6 +296,16 @@ def windows(recording, report, overlaps, speech):
                     place(kind, s, e, ids, "shared")
                 else:
                     unsupported.append((kind, s, e, ids))
+    # Non-story segments (ads, credits, long music, separated pre/post-story)
+    # come last and never displace story dialogue.
+    for kind, s, e, ids, _, ns_reason in non_story_bucket:
+        if supported(kind, s, e, ids):
+            before = len(deferred)
+            place(kind, s, e, ids, "shared")
+            if len(deferred) > before:
+                deferred[-1]["non_story_reason"] = ns_reason
+        else:
+            unsupported.append((kind, s, e, ids))
     for nomination in unsupported:
         place(*nomination, "unsupported")
     for w in selected:
