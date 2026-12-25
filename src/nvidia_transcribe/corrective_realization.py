@@ -12,6 +12,7 @@ import re
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.semantic_processing import unique_object
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
+from nvidia_transcribe.source_script import has_source_script
 
 POLICY = "bounded-corrective-realization/v8"
 MAX_OWNERS = 32
@@ -241,11 +242,17 @@ def reduce_candidate_assessment(item, measurement, *, prefer_adequate_proposal=F
     elif (less_deficient_proposal and measurement is None
           and less_deficient(decision["findings"],states["original"],states["proposal"])):
         authority="less_deficient_proposal"
+    elif (not veto and measurement is None
+          and states=={"original":"uncertain","proposal":"uncertain"}
+          and readability_gain):
+        authority="uncertain_coherent_proposal"
     elif safe and base["selection_authority"]=="measured_physical":
         authority="measured_physical"
         decision["findings"]=base["findings"]
     decision.update(choice="original" if authority=="primary" else "proposal",
                     selection_authority=authority,meaning_dispositions=states)
+    if authority=="uncertain_coherent_proposal":
+        decision["selection_status"]="unresolved_coherent_proposal"
     if measurement is not None:
         decision["physical_assessment"]={**base["physical_assessment"],
             "typed_regression":typed_regression,"consequential_veto":veto,
@@ -349,6 +356,9 @@ def plans(record, targets):
         # beats primary). A bounded direct comparison can establish whether
         # its meaning was legitimately superseded.
         incumbent_adequate=states[decision["choice"]]=="supported"
+        incumbent_has_source_script=any(has_source_script(x["english"]) for x in incumbent["allocation"])
+        if incumbent_has_source_script:
+            incumbent_adequate=False
         from nvidia_transcribe.review_execution import policy_features
         consistent="consistent_incumbent" in policy_features(payload)
         supplemental_changed=decision["choice"]=="proposal" and all(
@@ -357,7 +367,7 @@ def plans(record, targets):
         # an adequate selected allocation, is a reasonable bounded opportunity.
         # Do not require both summaries to declare deficiency or prove the
         # repair before asking for it. Pure uncertainty alone is not a defect.
-        known_defect=any(_meaning_defect(decision,role) for role in ("original","proposal"))
+        known_defect=any(_meaning_defect(decision,role) for role in ("original","proposal")) or incumbent_has_source_script
         repairable=not incumbent_adequate and known_defect
         from nvidia_transcribe.allocation_physics import POLICY as PHYSICAL_POLICY
         block=next(b for b in payload["ordered_passage"] if "key" in b and aliases[b["key"]]==owner)
@@ -595,8 +605,8 @@ def _parse_repair(response,payload):
     _require(isinstance(allocation,dict) and set(allocation)==set(aliases)
              and all(isinstance(text,str) and text.strip() and len(text)<=4000
                      for text in allocation.values()),"Invalid complete repair allocation")
-    _require(not any(re.search(r"[\[(][^\]\)]*[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff][^\]\)]*[\])]",text)
-                     for text in allocation.values()),"Source-script annotation in repair English")
+    _require(not any(has_source_script(text) for text in allocation.values()),
+             "Source-script annotation or characters in repair English")
     _require(not any(non_diegetic(text) for text in allocation.values()),
              "Non-diegetic tag in repair English")
     refs=item.get("writing_refs",[])

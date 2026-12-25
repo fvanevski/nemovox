@@ -48,6 +48,7 @@ from nvidia_transcribe.corrective_realization import non_diegetic
 from nvidia_transcribe.recognition_hints import SUFFIXES, han_readings
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.semantic_processing import StageInference, unique_object
+from nvidia_transcribe.source_script import has_source_script
 
 SCHEMA = connected_units.TERM_LAYER
 CONTROLS = StageInference("high", 4096, 16384)
@@ -533,7 +534,37 @@ def _source_term(terms, line, family):
     return max((t for t in terms if t in line["source"]), key=len, default="")
 
 
-def admit(window, groups, edited=frozenset(), kept=None, settled=frozenset()):
+def caption_literals_for_row(row):
+    """Extract observed source-language dialogue caption literals from a reviewed row."""
+    found = []
+    ev = row.get("translation_review_evidence")
+    if isinstance(ev, dict) and ev.get("status") == "observed":
+        for item in ev.get("visible_text") or ():
+            if (isinstance(item, dict) and item.get("text_kind") == "dialogue_caption"
+                    and item.get("source_language_match") is not False):
+                lit = str(item.get("literal_text") or "").strip()
+                if lit and lit not in found:
+                    found.append(lit)
+    stl = row.get("source_track_literal")
+    if isinstance(stl, dict):
+        lit = str(stl.get("text") or stl.get("track_text") or "").strip()
+        if lit and lit not in found:
+            found.append(lit)
+    return found
+
+
+def _contradicted_by_caption(line, terms, caption_literals_by_id=None):
+    """True when an observed caption reading for *line* contradicts *terms*."""
+    caps = (caption_literals_by_id or {}).get(line["id"]) or line.get("caption_literals") or ()
+    if not caps:
+        return False
+    present_in_source = [t for t in terms if t in line["source"]]
+    if not present_in_source:
+        return False
+    return not any(t in cap for cap in caps for t in present_in_source)
+
+
+def admit(window, groups, edited=frozenset(), kept=None, settled=frozenset(), caption_literals_by_id=None):
     """Deterministic admission; returns (edits, dispositions).
 
     ``edited`` are lines an earlier window of the pass already revised;
@@ -570,6 +601,9 @@ def admit(window, groups, edited=frozenset(), kept=None, settled=frozenset()):
         if not terms or any(len(t) > MAX_TERM_CHARS for t in terms) or not phrase:
             record["status"] = "invalid_group"
             continue
+        if has_source_script(preferred):
+            record["status"] = "source_script_left"
+            continue
         family = _family(window, group) if further else None
         if further:
             if family is None:
@@ -596,8 +630,12 @@ def admit(window, groups, edited=frozenset(), kept=None, settled=frozenset()):
                 reason = "line_in_another_group"
             elif not any(t in line["source"] for t in terms):
                 reason = "term_not_in_source"
+            elif _contradicted_by_caption(line, terms, caption_literals_by_id):
+                reason = "contradicted_by_caption_reading"
             elif not text.strip() or non_diegetic(text):
                 reason = "invalid_text"
+            elif has_source_script(text):
+                reason = "source_script_left"
             elif kept and kept.get((index, uid)):
                 reason = kept[(index, uid)].pop(0)
             else:
@@ -626,6 +664,7 @@ def admit(window, groups, edited=frozenset(), kept=None, settled=frozenset()):
         phrase = _content(_tokens(record["preferred"]))
         anchored[record["group"]] = [line["id"] for line in window["lines"]
                                      if line["id"] not in revised
+                                     and not _contradicted_by_caption(line, record["source_terms"], caption_literals_by_id)
                                      and any(t in line["source"] for t in record["source_terms"])
                                      and _contains(_tokens(line["english"]), phrase)]
     edits = []
@@ -673,7 +712,7 @@ def fraction_edits(lines, revised):
     return edits
 
 
-def outcome(frozen, stages, recorded=None):
+def outcome(frozen, stages, recorded=None, caption_literals_by_id=None):
     """Recompute every edit and disposition from the retained stages.
 
     ``recorded`` are a finished pass's own dispositions: a revision it refused
@@ -698,7 +737,8 @@ def outcome(frozen, stages, recorded=None):
             raise ValueError("Term consistency stage receipt mismatch")
         groups = decode(stage["response"])
         found, records = admit(window, groups, frozenset(e["id"] for e in edits), kept,
-                               frozenset(e["source_term"] for e in edits if e["rule"] == "family"))
+                               frozenset(e["source_term"] for e in edits if e["rule"] == "family"),
+                               caption_literals_by_id=caption_literals_by_id)
         if not any(q in window for q in QUESTIONS):
             found += fraction_edits(window["lines"], {e["id"] for e in found})
         edits += [{**e, "stage_sha256": digest(stage)} for e in found]
@@ -793,7 +833,10 @@ def acquire(client, progress, rows, selected, runtime):
         actual = response.get("_client_request_diagnostics", {}).get("completion_attempts", [])
         attempts.extend({"term_consistency_window": index, **a} for a in actual)
         physical += max(1, len(actual))
-    edits, dispositions = outcome(frozen, stages, record["dispositions"] if record["status"] == "received" else None)
+    cap_lits = (None if record["status"] == "received" else
+                {connected_units.uid(r): caps for r in rows if (caps := caption_literals_for_row(r))})
+    edits, dispositions = outcome(frozen, stages, record["dispositions"] if record["status"] == "received" else None,
+                                  caption_literals_by_id=cap_lits)
     if record["status"] == "received" and record.get("edits") != edits:
         raise ValueError("Term consistency outcome mismatch")
     record.update(status="received", edits=edits, dispositions=dispositions)

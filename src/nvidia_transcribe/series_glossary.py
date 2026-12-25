@@ -151,6 +151,68 @@ def recurrence(rows: list[dict[str, Any]], source: str) -> dict[str, Any]:
             "recurring": lines >= MIN_SOURCE_LINES and spread >= MIN_SPREAD_S}
 
 
+def _caption_literals_for_row(row: dict[str, Any]) -> list[str]:
+    """Observed source-language dialogue caption literals bound to *row*."""
+    found: list[str] = []
+    ev = row.get("translation_review_evidence")
+    if isinstance(ev, dict) and ev.get("status") == "observed":
+        for item in ev.get("visible_text") or ():
+            if (isinstance(item, dict) and item.get("text_kind") == "dialogue_caption"
+                    and item.get("source_language_match") is not False):
+                lit = str(item.get("literal_text") or "").strip()
+                if lit and lit not in found:
+                    found.append(lit)
+    stl = row.get("source_track_literal")
+    if isinstance(stl, dict):
+        lit = str(stl.get("text") or stl.get("track_text") or "").strip()
+        if lit and lit not in found:
+            found.append(lit)
+    return found
+
+
+def _supported_same_reading_spelling(source: str, contract: dict[str, Any],
+                                     rows: list[dict[str, Any]]) -> str | None:
+    """Return a caption-supported same-reading spelling when characters differ."""
+    from nvidia_transcribe.recognition_hints import han_readings
+    src_readings = han_readings(source)
+    if not src_readings:
+        return None
+    # 1. Check admitted same_reading_orthography units in source_track dispositions
+    dispositions = ((contract.get("source_quality") or {}).get("source_track") or {}).get("dispositions") or []
+    candidate = source
+    for disp in dispositions:
+        if disp.get("status") != "admitted":
+            continue
+        for unit in disp.get("units") or ():
+            if unit.get("decision") == "same_reading_orthography":
+                nat, trk = str(unit.get("native") or ""), str(unit.get("track") or "")
+                if nat and trk and nat in candidate:
+                    candidate = candidate.replace(nat, trk)
+    if candidate != source and han_readings(candidate) == src_readings:
+        return candidate
+    # 2. Check observed dialogue captions on rows containing *source* for a same-length same-reading span
+    n = len(source)
+    for row in rows:
+        if source not in (row.get("source_text") or ""):
+            continue
+        for cap in _caption_literals_for_row(row):
+            if source in cap:
+                return None
+            for i in range(0, max(0, len(cap) - n + 1)):
+                span = cap[i:i + n]
+                if span != source and han_readings(span) == src_readings:
+                    return span
+    return None
+
+
+def _row_contradicts_term(row: dict[str, Any], source: str) -> bool:
+    """True when *row* has an observed caption reading that omits *source*."""
+    caps = _caption_literals_for_row(row)
+    if not caps:
+        return False
+    return source in (row.get("source_text") or "") and not any(source in cap for cap in caps)
+
+
 def harvestable(contract: dict[str, Any]) -> list[dict[str, Any]]:
     """Admitted, supported, delivered review and harmonized terms of one completed episode."""
     review = contract.get("translation_review") or {}
@@ -160,6 +222,7 @@ def harvestable(contract: dict[str, Any]) -> list[dict[str, Any]]:
     if review.get("status") not in HARVEST_STATUSES:
         return []
     rows = {row.get("id"): row for row in contract.get("utterances", [])}
+    delivered = list(rows.values())
     counts: Counter = Counter()
     meta: dict[tuple[str, str], dict[str, str]] = {}
     for term in review.get("discourse_terms") or []:
@@ -172,24 +235,79 @@ def harvestable(contract: dict[str, Any]) -> list[dict[str, Any]]:
                 or not re.search(r"(?<!\w)" + re.escape(english.casefold()) + r"(?!\w)",
                                  (row.get("translated_text") or "").casefold())):
             continue
-        counts[(source, english)] += 1
-        meta[(source, english)] = {"kind": info["kind"], "sense": clean_sense(info.get("sense", ""))}
+        supported = _supported_same_reading_spelling(source, contract, delivered)
+        if _row_contradicts_term(row, source) and supported is None:
+            continue
+        saved_source = supported or source
+        counts[(saved_source, english)] += 1
+        meta[(saved_source, english)] = {"kind": info["kind"], "sense": clean_sense(info.get("sense", ""))}
     # Terms the within-episode consistency pass harmonized recur by
     # construction: the rendering is delivered on the anchor and edited lines.
-    delivered = list(rows.values())
     for group in (review.get("term_consistency") or {}).get("harmonized") or []:
         source, english = group.get("source_term", ""), group.get("preferred", "")
         if len(source.strip()) < 2 or not english.strip():
             continue
-        hits = sum(source in (r.get("source_text") or "") and re.search(
-            r"(?<!\w)" + re.escape(english.casefold()) + r"(?!\w)", (r.get("translated_text") or "").casefold()) is not None
-            for r in delivered)
-        if not hits:
+        matching_rows = [
+            r for r in delivered
+            if source in (r.get("source_text") or "") and re.search(
+                r"(?<!\w)" + re.escape(english.casefold()) + r"(?!\w)",
+                (r.get("translated_text") or "").casefold(),
+            ) is not None
+        ]
+        if not matching_rows:
             continue
-        counts[(source, english)] = max(counts[(source, english)], hits)
-        meta.setdefault((source, english), {"kind": "term", "sense": clean_sense(group.get("sense", ""))})
+        supported = _supported_same_reading_spelling(source, contract, delivered)
+        if all(_row_contradicts_term(r, source) for r in matching_rows) and supported is None:
+            continue
+        saved_source = supported or source
+        counts[(saved_source, english)] = max(counts[(saved_source, english)], len(matching_rows))
+        meta.setdefault((saved_source, english), {"kind": "term", "sense": clean_sense(group.get("sense", ""))})
     return [{"source": s, "english": e, "occurrences": n, **meta[(s, e)], **recurrence(delivered, s)}
             for (s, e), n in sorted(counts.items())]
+
+
+def audit_stored_terms(
+    identity: dict[str, Any],
+    contract: dict[str, Any],
+    *,
+    exclude_episode_id: str | None = None,
+    root: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Report previously stored glossary terms contradicted or superseded by *contract*.
+
+    Never rewrites existing stored episodes automatically; returns affected
+    entries so the operator can decide.
+    """
+    path = _path(identity, root)
+    if not path.exists():
+        return []
+    data = _load(path, identity)
+    delivered = list(contract.get("utterances") or [])
+    affected: list[dict[str, Any]] = []
+    for ep_id, ep_doc in sorted(data.get("episodes", {}).items()):
+        if exclude_episode_id is not None and ep_id == exclude_episode_id:
+            continue
+        for term in ep_doc.get("terms") or ():
+            src = str(term.get("source") or "")
+            if len(src) < 2:
+                continue
+            supported = _supported_same_reading_spelling(src, contract, delivered)
+            if supported is not None:
+                affected.append({
+                    "episode_id": ep_id,
+                    "source": src,
+                    "english": term.get("english", ""),
+                    "reason": "same_reading_spelling_superseded",
+                    "supported_source": supported,
+                })
+            elif any(_row_contradicts_term(r, src) for r in delivered):
+                affected.append({
+                    "episode_id": ep_id,
+                    "source": src,
+                    "english": term.get("english", ""),
+                    "reason": "contradicted_by_caption_reading",
+                })
+    return affected
 
 
 def harvest(identity: dict[str, Any], episode: dict[str, str], contract: dict[str, Any],
@@ -197,6 +315,7 @@ def harvest(identity: dict[str, Any], episode: dict[str, str], contract: dict[st
     """Replace this episode's contribution with its delivered admitted terms."""
     path = _path(identity, root)
     terms = harvestable(contract)
+    affected = audit_stored_terms(identity, contract, exclude_episode_id=episode["id"], root=root)
     with _locked(path):
         data = _load(path, identity)
         previous = data["episodes"].get(episode["id"])
@@ -206,7 +325,8 @@ def harvest(identity: dict[str, Any], episode: dict[str, str], contract: dict[st
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
         os.replace(tmp, path)
     return {"schema": SCHEMA, "series_key": identity["key"], "episode": episode["id"],
-            "terms": len(terms), "store": str(path)}
+            "terms": len(terms), "store": str(path),
+            **({"affected_stored_terms": affected} if affected else {})}
 
 
 # A capital "A" or "An" before a capital is part of a name ("A Lai", "An Ran").

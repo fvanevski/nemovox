@@ -34,10 +34,11 @@ from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, c
 from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
 from nvidia_transcribe import review_literal_context as literal_context
 from nvidia_transcribe import corrective_realization as corrective
+from nvidia_transcribe.source_script import has_source_script, least_harmful, source_script_count
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
-    validate_physical_binding, BUDGET_LIMIT_GUIDANCE)
+    validate_physical_binding, BUDGET_LIMIT_GUIDANCE, is_placeholder_assessment)
 
 VALID_REVIEW_PROFILES = ("off", "conservative", "balanced", "expressive")
 VALID_REVIEW_STYLES = ("natural", "literal", "expressive")
@@ -543,7 +544,7 @@ def _track_answerable(provider, uid, item):
     return False
 
 
-def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):
+def _caption_pack_plan(provider, cfg, targets, entries, partitions, start, *, slots=None):
     """Pack self-referencing caption reads only when they alone exceed the budget.
 
     Returns None (unchanged v6 allocation) unless the deterministic trigger
@@ -553,7 +554,7 @@ def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):
     if not hasattr(provider,"collect_caption_pack") or not getattr(provider,"available",False):
         return None
     from nvidia_transcribe.review_evidence import caption_pack_chunks, caption_pack_context
-    slots=cfg.max_evidence_requests_per_batch
+    slots = cfg.max_evidence_requests_per_batch if slots is None else slots
     groups=[]
     for group in _owned_groups(partitions,start,start+len(targets)):
         ids=[targets[i-start]["utterance_id"] for i in group]
@@ -590,12 +591,14 @@ def _caption_pack_plan(provider, cfg, targets, entries, partitions, start):
 
 
 def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entries,
-                            partitions, start, progress, state, telemetry, *, source_rows=None):
+                            partitions, start, progress, state, telemetry, *, source_rows=None,
+                            evidence_budget=None, budget_out=None):
     """Persist all nominated acquisitions before refining existing atomic units."""
     count=0
+    slots = cfg.max_evidence_requests_per_batch if evidence_budget is None else evidence_budget
     responses=[]
     pending=[]
-    packs=_caption_pack_plan(provider,cfg,targets,entries,partitions,start)
+    packs=_caption_pack_plan(provider,cfg,targets,entries,partitions,start,slots=slots)
     packed={uid:pack for pack in (packs or {}).get("packs",[]) for uid in pack}
     collected={}
     for group in _owned_groups(partitions,start,start+len(targets)):
@@ -611,7 +614,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             and not _track_answerable(provider,uid,entries[uid])
             for uid in ids)
         group_budget_exhausted=(ids[0] not in packs["admitted_groups"] if packs is not None
-                                else needed>max(0,cfg.max_evidence_requests_per_batch-count))
+                                else needed>max(0,slots-count))
         receipts=[]
         waiting=False
         for uid in ids:
@@ -627,7 +630,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             elif _track_answerable(provider,uid,item):
                 # No physical acquisition and no budget slot.
                 observation=provider.collect(uid,request)
-            elif group_budget_exhausted or (count>=cfg.max_evidence_requests_per_batch and uid not in collected):
+            elif group_budget_exhausted or (count>=slots and uid not in collected):
                 observation={"target_id":uid,"request":request,"provider":provider.identity,
                              "status":"batch_budget_exhausted"}
             elif uid in packed:
@@ -816,6 +819,9 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 entries[uid].pop("supplement_error",None)
                 entries[uid]["supplement_done"]=True
         progress.entries(state,entries)
+    if isinstance(budget_out, dict):
+        budget_out["used"] = count
+        budget_out["slots"] = slots
     return responses
 
 
@@ -1185,12 +1191,15 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
         if (not isinstance(candidate,str) or not candidate.strip()
                 or not isinstance(item["reason"],str)):
             raise ProposalDecisionError(f"invalid_proposal_text:{index}")
-        withdrawn=(None if candidate.strip()==originals[uid].strip()
+        ev_reason = (item.get("evidence_request") or {}).get("reason") if isinstance(item.get("evidence_request"), dict) else None
+        placeholder_hit = is_placeholder_assessment(item["reason"], ev_reason)
+        withdrawn=(None if (candidate.strip()==originals[uid].strip() and not placeholder_hit)
+                   else "placeholder_assessment" if placeholder_hit
                    else "non_diegetic_tag" if corrective._NON_DIEGETIC_TAG.search(candidate)
                    else "annotation_only" if corrective._ANNOTATION_ONLY.match(candidate) else None)
         if withdrawn is not None:
-            # An uncertainty tag or a note about the audio is not subtitle
-            # speech. Withdraw only this proposal: the row keeps primary MT
+            # An uncertainty tag, placeholder assessment, or audio note is not
+            # a valid proposal. Withdraw only this line: the row keeps primary MT
             # (a fallback, not a judgment that primary is adequate), and the
             # batch's other proposals stay admissible. A contiguous passage
             # is still compared as a whole against primary.
@@ -1660,6 +1669,8 @@ def review_translated_utterances(
     dependent_rejections = 0
     passage_rejections = 0
     uncertainty_rejections = 0
+    source_script_rejections = 0
+    source_script_unresolved_ids: list[str] = []
     direction_rejections = 0
     interpretation_rejections = 0
     interpretation_receipts = []
@@ -1803,6 +1814,7 @@ def review_translated_utterances(
                             if term not in sim_ledger:
                                 sim_ledger.append(term)
         return found
+    carried_evidence_allowance = 0
     for range_index,(start,end) in enumerate(ranges):
         semantic = base_semantic
         nomination = (automatic_interpretation[2] if automatic_interpretation
@@ -1935,7 +1947,9 @@ def review_translated_utterances(
                     + "misresolved references and context-dependent idioms. Preserve original meaning, names, "
                     + "numbers, speaker intent and narrative facts. Stylistic preferences alone do not justify edits. "
                     + "Interpret idioms using the SOURCE language and scene context, not just the literal English. "
-                    + "If a source-caption observation is supplied, respect its actual text; it corroborates "
+                    + "If a source-caption observation or source_track_literal is supplied for a target cue, "
+                    + "either follow its wording in corrected_text or explicitly name the concrete conflict in "
+                    + "reason; never silently ignore a supplied caption reading. It corroborates "
                     + "a source phrase, not speaker identity or precise speech timing. Preserve uncertain names "
                     + (
                         "If a target cue includes advisory_visual_addressee_gender ('male' or 'female'), "
@@ -2208,8 +2222,14 @@ def review_translated_utterances(
                                     item["supplement_done"]=True
                         progress.entries(state,entries)
                 if native_review and evidence_provider is not None:
+                    base_limit = cfg.max_evidence_requests_per_batch
+                    batch_allowance = min(base_limit * 3, base_limit + carried_evidence_allowance)
+                    budget_usage: dict[str, int] = {}
                     responses=_supplemented_proposals(client,evidence_provider,messages,wire,cfg,targets,entries,
-                        partitions,start,progress,state,execution_telemetry,source_rows=list(source_entries.values()))
+                        partitions,start,progress,state,execution_telemetry,source_rows=list(source_entries.values()),
+                        evidence_budget=batch_allowance,budget_out=budget_usage)
+                    used_slots = budget_usage.get("used", 0)
+                    carried_evidence_allowance = min(base_limit * 2, max(0, batch_allowance - used_slots))
                     for supplement_stage,supplement in responses:
                         attempts=supplement.get("_client_request_diagnostics",{}).get("completion_attempts",[])
                         native_attempts.extend({"stage":supplement_stage,**x} for x in attempts)
@@ -2601,6 +2621,8 @@ def review_translated_utterances(
             out[i]["translation_review_batch_sha256"]=key
             out[i]["translation_review_reason"] = item["reason"]
             out[i]["translation_reviewed_text"] = candidate.strip()
+            if (item.get("withdrawn_proposal") or {}).get("reason") == "placeholder_assessment":
+                out[i]["translation_review_placeholder_assessment"] = True
             if changed and item.get("deferred_comparison"):
                 out[i]["translation_review_status"] = "review_deferred_comparative_preserved_machine_translation"
                 out[i]["translation_comparison_recovery"] = item["deferred_comparison"]
@@ -2636,23 +2658,80 @@ def review_translated_utterances(
                 if passage is not None and passage.get("atomic_connected_allocation"):
                     out[i]["translation_review_passage"]=passage
                 if comparison["choice"] == "original":
-                    out[i]["translation_review_status"] = (
-                        preferred_selection.UNRESOLVED_STATUS
-                        if comparison.get("selection_status") == "unresolved_preserved_primary"
-                        else "review_unresolved_corrective_preserved_machine_translation"
-                        if (item.get("corrective_realization") or {}).get("continuity_fallback")
-                        else "review_rejected_comparative_preserved_machine_translation")
-                    comparative_rejections += 1
-                    reviewed_count += 1
-                    continue
+                    orig_dirty = cfg.target_language == "en" and has_source_script(original)
+                    cand_dirty = cfg.target_language == "en" and has_source_script(candidate)
+                    prop_vetoed = (
+                        any(v.get("candidate") == "proposal" and v.get("binding") == "bound"
+                            for v in (comparison.get("vetoes") or []))
+                        or ((comparison.get("allocation_adequacy") or {}).get("proposal") or {}).get("status") == "deficient"
+                    )
+                    if orig_dirty and not cand_dirty and not prop_vetoed:
+                        out[i]["translation_review_source_script_fallback"] = "proposal"
+                    elif orig_dirty and cand_dirty and not prop_vetoed:
+                        choice_lh, chosen_lh = least_harmful(original, candidate.strip())
+                        out[i]["translation_review_source_script_unresolved"] = True
+                        out[i]["translation_review_source_script_count"] = source_script_count(chosen_lh)
+                        source_script_unresolved_ids.append(uid)
+                        if choice_lh == "proposal":
+                            out[i]["translation_review_source_script_fallback"] = "least_harmful_proposal"
+                        else:
+                            out[i]["translation_review_status"] = (
+                                preferred_selection.UNRESOLVED_STATUS
+                                if comparison.get("selection_status") == "unresolved_preserved_primary"
+                                else "review_unresolved_corrective_preserved_machine_translation"
+                                if (item.get("corrective_realization") or {}).get("continuity_fallback")
+                                else "review_rejected_comparative_preserved_machine_translation")
+                            comparative_rejections += 1
+                            reviewed_count += 1
+                            continue
+                    else:
+                        if orig_dirty:
+                            out[i]["translation_review_source_script_unresolved"] = True
+                            out[i]["translation_review_source_script_count"] = source_script_count(original)
+                            source_script_unresolved_ids.append(uid)
+                        out[i]["translation_review_status"] = (
+                            preferred_selection.UNRESOLVED_STATUS
+                            if comparison.get("selection_status") == "unresolved_preserved_primary"
+                            else "review_unresolved_corrective_preserved_machine_translation"
+                            if (item.get("corrective_realization") or {}).get("continuity_fallback")
+                            else "review_rejected_comparative_preserved_machine_translation")
+                        comparative_rejections += 1
+                        reviewed_count += 1
+                        continue
                 passage=item.get("passage_review")
                 if passage is not None:
                     out[i]["translation_review_passage"]=passage
                     if passage["verdict"]["choice"]!="proposal":
+                        if cfg.target_language == "en" and has_source_script(original):
+                            out[i]["translation_review_source_script_unresolved"] = True
+                            out[i]["translation_review_source_script_count"] = source_script_count(original)
+                            source_script_unresolved_ids.append(uid)
                         out[i]["translation_review_status"]="review_rejected_joined_passage_preserved_machine_translation"
                         passage_rejections+=1
                         reviewed_count+=1
                         continue
+                if cfg.target_language == "en" and has_source_script(candidate):
+                    if not has_source_script(original):
+                        out[i]["translation_review_status"] = "review_rejected_source_script_preserved_machine_translation"
+                        out[i]["translation_review_rejection_reason"] = "source_script_left"
+                        source_script_rejections += 1
+                        reviewed_count += 1
+                        continue
+                    choice_lh, chosen_lh = least_harmful(original, candidate.strip())
+                    out[i]["translation_review_source_script_unresolved"] = True
+                    out[i]["translation_review_source_script_count"] = source_script_count(chosen_lh)
+                    if uid not in source_script_unresolved_ids:
+                        source_script_unresolved_ids.append(uid)
+                    if choice_lh == "original":
+                        out[i]["translation_review_status"] = "review_rejected_source_script_preserved_machine_translation"
+                        out[i]["translation_review_rejection_reason"] = "source_script_left_least_harmful_original"
+                        source_script_rejections += 1
+                        reviewed_count += 1
+                        continue
+            elif cfg.target_language == "en" and has_source_script(original):
+                out[i]["translation_review_source_script_unresolved"] = True
+                out[i]["translation_review_source_script_count"] = source_script_count(original)
+                source_script_unresolved_ids.append(uid)
             veto=uncertainty_veto(out[i],original,candidate,gl) if changed else None
             if native_review and veto:
                 # This heuristic compares lexical shape to fallible primary MT.
@@ -2896,6 +2975,8 @@ def review_translated_utterances(
             "budget_limited_groups": budget_limited_groups} if native_review else {}),
         "joined_passage_rejections": passage_rejections,
         "unresolved_source_rejections":uncertainty_rejections,
+        **({"source_script_rejections": source_script_rejections} if source_script_rejections else {}),
+        **({"source_script_unresolved_ids": source_script_unresolved_ids} if source_script_unresolved_ids else {}),
         **({"native_semantic_policy": _NATIVE_PROMPT_VERSION,
             "polarity_nominations": sum("translation_review_polarity_nomination" in r for i,r in enumerate(out)
                                        if all_ids[i] in selected),
