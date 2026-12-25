@@ -5,6 +5,7 @@ contract is a downstream document, not a replacement native ASR checkpoint.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 from copy import deepcopy
 import json
 import math
@@ -51,9 +52,10 @@ def configured(resources):
 
 
 def worker_identity(resource):
-    if resource.device!="cpu" or resource.adapter not in {
+    allowed_devices = ("cpu", "cuda:0") if resource.adapter == "whisper_challenger" else ("cpu",)
+    if resource.device not in allowed_devices or resource.adapter not in {
         "pyannote_powerset","whisper_challenger","wespeaker_embedding"}:
-        raise ValueError("Source evidence requires an admitted CPU adapter")
+        raise ValueError("Source evidence requires an admitted adapter/device")
     root=Path(resource.checkpoint_path).resolve(strict=True)
     if not Path(resource.worker_python).is_file():
         raise ValueError("Source evidence worker interpreter unavailable")
@@ -83,12 +85,25 @@ def cpu_env():
             "PYANNOTE_METRICS_ENABLED":"0"}
 
 
-def worker(resource, identity, inputs, output, resume, *, prior_outputs=()):
-    """Persist raw CPU results; reuse only exactly matching acquisition keys.
+def gpu_env():
+    env = {**os.environ, "HF_HUB_OFFLINE": "1",
+           "TRANSFORMERS_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1",
+           "PYANNOTE_METRICS_ENABLED": "0"}
+    if env.get("CUDA_VISIBLE_DEVICES") == "":
+        env.pop("CUDA_VISIBLE_DEVICES", None)
+    return env
 
-    A changed interpretation policy must not force another CPU inference when
+
+def worker(resource, identity, inputs, output, resume, *, prior_outputs=(), lifecycle=None):
+    """Persist raw worker results; reuse only exactly matching acquisition keys.
+
+    A changed interpretation policy must not force another inference when
     the actual worker, inputs and model identity remain identical.
     """
+    expected_device = getattr(resource, "device", None) or "cpu"
+    use_cuda = expected_device.startswith("cuda")
+    if use_cuda and lifecycle is None:
+        raise ValueError("CUDA source evidence worker requires an owned ModelLifecycle")
     output=Path(output)
     key={"identity":identity,"inputs":inputs}
     if "audio" in inputs:
@@ -108,28 +123,32 @@ def worker(resource, identity, inputs, output, resume, *, prior_outputs=()):
             if retained.get("key")!=key:
                 continue
             raw=retained.get("raw")
-            if (not isinstance(raw,dict) or raw.get("device")!="cpu" or "result" not in raw
+            if (not isinstance(raw,dict) or raw.get("device")!=expected_device or "result" not in raw
                     or retained.get("digest")!=policy.digest(raw)):
                 raise ValueError("Corrupt source evidence checkpoint")
             if candidate!=output:
                 atomic(output,retained)
             return raw["result"]
     output.parent.mkdir(parents=True,exist_ok=True)
+    guard = lifecycle.gpu_worker(resource.name, min_free_vram_mb=4096) if use_cuda else nullcontext()
     with TemporaryDirectory(prefix="source-worker-",dir=output.parent) as td:
         inp=Path(td)/"input.json"
         raw_path=Path(td)/"result.json"
         atomic(inp,inputs)
         try:
-            process=subprocess.run([resource.worker_python,str(_WORKER),"--adapter",resource.adapter,
-                            "--checkpoint",str(Path(resource.checkpoint_path).resolve()),
-                            "--input",str(inp),"--output",str(raw_path)],check=True,
-                           timeout=1800,env=cpu_env(),capture_output=True,text=True)
+            with guard:
+                process=subprocess.run([resource.worker_python,str(_WORKER),"--adapter",resource.adapter,
+                                "--checkpoint",str(Path(resource.checkpoint_path).resolve()),
+                                "--device",expected_device,
+                                "--input",str(inp),"--output",str(raw_path)],check=True,
+                               timeout=1800,env=gpu_env() if use_cuda else cpu_env(),
+                               capture_output=True,text=True)
         except subprocess.CalledProcessError as exc:
             output.with_suffix(".stderr.log").write_text(exc.stderr or "",encoding="utf-8")
             raise RuntimeError(f"{resource.adapter} source evidence worker failed") from exc
         output.with_suffix(".stderr.log").write_text(process.stderr or "",encoding="utf-8")
         raw=read(raw_path)
-    if raw.get("device")!="cpu" or "result" not in raw or worker_identity(resource)!=identity:
+    if raw.get("device")!=expected_device or "result" not in raw or worker_identity(resource)!=identity:
         raise ValueError("Source evidence worker identity/device mismatch")
     if "audio" in inputs:
         if sha(inputs["audio"])!=key["audio_sha256"]:
@@ -438,7 +457,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
             if items:
                 independent=worker(resources["source_challenger"],identities["source_challenger"],
                         {"items":items,"language":recording["source_language"]},
-                        run/"independent.json",resume,prior_outputs=prior_receipts("independent.json"))
+                        run/"independent.json",resume,prior_outputs=prior_receipts("independent.json"),
+                        lifecycle=lifecycle)
                 if set(independent)!={w["id"] for w in windows}:
                     raise ValueError("Independent ASR response inventory mismatch")
             else:
@@ -527,7 +547,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                         raw_w=worker(resources["source_challenger"],identities["source_challenger"],
                                      {"items":[{"id":item["event_id"],"path":str(crop_wav)}],
                                       "language":recording["source_language"]},
-                                     d_dir/"independent.json",resume)
+                                     d_dir/"independent.json",resume,lifecycle=lifecycle)
                         segs=[]
                         for seg in (raw_w.get(item["event_id"]) or {}).get("segments") or []:
                             segs.append({**seg,

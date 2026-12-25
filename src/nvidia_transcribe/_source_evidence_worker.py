@@ -96,10 +96,16 @@ def powerset(path, checkpoint):
             "chunk_step_s":step,"threshold":.5,"power_classes":mapping.tolist()}
 
 
-def whisper(items, checkpoint, language):
+def whisper(items, checkpoint, language, *, device="cpu"):
     from faster_whisper import WhisperModel
-    model=WhisperModel(str(checkpoint),device="cpu",compute_type="int8",
-                       cpu_threads=min(8,os.cpu_count() or 1),local_files_only=True)
+    if device == "cuda:0":
+        model=WhisperModel(str(checkpoint),device="cuda",device_index=0,compute_type="float16",
+                           local_files_only=True)
+    elif device == "cpu":
+        model=WhisperModel(str(checkpoint),device="cpu",compute_type="int8",
+                           cpu_threads=min(8,os.cpu_count() or 1),local_files_only=True)
+    else:
+        raise ValueError(f"Unsupported Whisper challenger device: {device!r}")
     result={}
     for item in items:
         pcm=read_pcm(item["path"])
@@ -133,6 +139,7 @@ def voice(items,checkpoint):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--adapter",required=True,choices=PACKAGES)
+    p.add_argument("--device",default="cpu",choices=("cpu","cuda:0"))
     p.add_argument("--identity",action="store_true")
     p.add_argument("--checkpoint")
     p.add_argument("--input")
@@ -143,15 +150,17 @@ def main():
         return
     if not all((a.checkpoint,a.input,a.output)):
         p.error("checkpoint/input/output required")
+    if a.adapter != "whisper_challenger" and a.device != "cpu":
+        p.error(f"{a.adapter} requires --device cpu")
     checkpoint=Path(a.checkpoint).resolve(strict=True)
     inputs=json.loads(Path(a.input).read_text())
     if a.adapter=="pyannote_powerset":
         output=powerset(inputs["audio"],checkpoint)
     elif a.adapter=="whisper_challenger":
-        output=whisper(inputs["items"],checkpoint,inputs["language"])
+        output=whisper(inputs["items"],checkpoint,inputs["language"],device=a.device)
     else:
         output=voice(inputs["items"],checkpoint)
-    Path(a.output).write_text(json.dumps({"device":"cpu","result":output},allow_nan=False),encoding="utf-8")
+    Path(a.output).write_text(json.dumps({"device":a.device,"result":output},allow_nan=False),encoding="utf-8")
 
 
 if __name__=="__main__":

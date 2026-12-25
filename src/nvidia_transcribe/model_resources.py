@@ -143,10 +143,14 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
     if adapter == "firered_aed" and not (spec.get("model") and spec.get("checkpoint_path")
             and spec.get("worker_python") and spec.get("device") == "cpu"):
         raise ResourceConfigError("FireRed AED requires model, local checkpoint_path, worker_python and explicit cpu")
-    if adapter in {"pyannote_powerset", "whisper_challenger", "wespeaker_embedding"} and not (
+    if adapter in {"pyannote_powerset", "wespeaker_embedding"} and not (
             spec.get("model") and spec.get("checkpoint_path") and spec.get("worker_python")
             and spec.get("device") == "cpu"):
         raise ResourceConfigError("Source acoustic evidence requires model, local checkpoint_path, worker_python and explicit cpu")
+    if adapter == "whisper_challenger" and not (
+            spec.get("model") and spec.get("checkpoint_path") and spec.get("worker_python")
+            and spec.get("device") in {"cpu", "cuda:0"}):
+        raise ResourceConfigError("Whisper challenger requires model, local checkpoint_path, worker_python and explicit cpu or cuda:0")
     return ModelResource(name=name, **dict(spec))
 
 
