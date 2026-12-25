@@ -177,6 +177,8 @@ def _interpretation(term, item, target, all_rows):
 
 def supported_terms(item, target, all_rows):
     """Validate literal citations; a model's accepted term is still advisory."""
+    from nvidia_transcribe.source_track import contradicts_term
+
     result = []
     for term in item.get("discourse_terms", []):
         if not structured_term_shape(term):
@@ -184,6 +186,7 @@ def supported_terms(item, target, all_rows):
         source, english, refs = term["source"], term["english"], term["reference_ids"]
         if (not isinstance(source, str) or not 1 <= len(source.strip()) <= 80
                 or source not in target["source_text"]
+                or contradicts_term(target, source)
                 or not isinstance(english, str) or not 1 <= len(english.strip()) <= 100
                 or not re.search(r"(?<!\w)"+re.escape(english.casefold())+r"(?!\w)",
                                  item["corrected_text"].casefold())

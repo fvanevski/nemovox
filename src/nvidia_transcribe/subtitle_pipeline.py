@@ -345,14 +345,7 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
 
 def _unresolved_track_literals(contract):
     """Track readings of nominated events that no admission rule settled, by event."""
-    block = (contract.get("source_quality") or {}).get("source_track") or {}
-    settled = {d["event_id"] for d in block.get("dispositions") or [] if d.get("status") == "admitted"}
-    rows = {r.get("id") for r in contract.get("utterances") or []}
-    return {n["event_id"]: {"track_text": n["track_text"], "cue_ids": list(n["cue_ids"]),
-                            "status": "unresolved_source_track_difference",
-                            "authority": "editorial_source_track_not_speech"}
-            for n in block.get("nominations") or []
-            if n["event_id"] not in settled and n["event_id"] in rows}
+    return source_track.review_advisories(contract)
 
 
 def _track_record(receipt, out_dir, key, name):

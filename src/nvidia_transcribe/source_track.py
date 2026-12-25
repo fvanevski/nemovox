@@ -12,6 +12,8 @@ concatenated event text is aligned with the concatenated cue text, so a cue
 that spans two events, or an event that spans two cues, is projected onto the
 events character by character. Track text that no event transcribes (merged or
 dropped clauses) is attached to the adjacent event it overlaps in time.
+Locally displaced distinctive text anchors can withhold a time-based assignment.
+Their offsets are editorial observations and never change either clock.
 
 Cue classes excluded from alignment: bracketed cards (on-screen notices,
 credits and quotations carried as a whole parenthesised cue, or as whole
@@ -22,10 +24,14 @@ activity is known.
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
 import difflib
+from functools import lru_cache
 import hashlib
 import json
 import re
+from statistics import median
 import unicodedata
 from typing import Any, Iterable
 
@@ -34,6 +40,20 @@ NAME = "source-track.alignment.json"
 CLUSTER_PAD_S = 0.3
 MAX_DIFFS = 8
 DROPPED_SHARE = 0.5
+
+# Local search bounds. Multiple strong, distinctive correspondences are needed
+# before withholding otherwise useful time-based evidence.
+_CLOCK_SEARCH_S = 8.0
+_CLOCK_MIN_SHIFT_S = 1.5
+_CLOCK_MAX_ANCHOR_GAP_S = 16.0
+_CLOCK_TOLERANCE_S = 0.75
+_CLOCK_MAX_DURATION_DELTA_S = 2.5
+_CLOCK_MIN_ANCHOR_CHARS = 5
+_CLOCK_MIN_ANCHORS = 3
+_CLOCK_MIN_SIMILARITY = 0.85
+_CLOCK_UNIQUENESS_MARGIN = 0.12
+CLOCK_POLICY = "source-track-clock/v1"
+UNCERTAIN_CORRESPONDENCE = "uncertain_correspondence"
 
 CLASSES = ("identical", "format_variant", "same_reading_difference", "lexical_difference",
            "no_track_text")
@@ -126,9 +146,25 @@ def worded(text: str, language: str) -> bool:
     return bool(set(text) - set(_INTERJECTIONS.get(language, set())))
 
 
+@lru_cache(maxsize=8192)
+def _tone_readings(char: str) -> frozenset[str]:
+    from pypinyin import Style, pinyin
+
+    return frozenset(pinyin(char, style=Style.TONE3, heteronym=True, neutral_tone_with_five=True)[0])
+
+
 def _same_reading(a: str, b: str, language: str) -> bool:
     from nvidia_transcribe.recognition_hints import same_sound
-    return same_sound(a, b, language)
+
+    if not same_sound(a, b, language):
+        return False
+    if language != "zh":
+        return True
+    # Use the native reading to disambiguate a polyphonic caption name. A
+    # shared rare reading of both characters does not by itself settle it.
+    tones = _tokens(a, language)
+    return len(tones) == len(a) and all(x == y or tone in _tone_readings(y)
+                                       for x, y, tone in zip(a, b, tones, strict=True))
 
 
 def _reading(text: str, language: str) -> str:
@@ -234,6 +270,82 @@ def _outside(event, cues) -> float:
     return outside + event["end"] - at
 
 
+def _clock_anchors(events, cues, lyric_ids):
+    """Mutual best text matches, with a margin over all local alternatives."""
+    def eligible(row):
+        return len(row["text"]) >= _CLOCK_MIN_ANCHOR_CHARS and len(set(row["text"])) >= 4
+
+    native = sorted((e for e in events if eligible(e)), key=lambda r: r["start"])
+    captions = sorted((c for c in cues if c["id"] not in lyric_ids and eligible(c)), key=lambda r: r["start"])
+    starts = [c["start"] for c in captions]
+    by_event, by_caption = defaultdict(list), defaultdict(list)
+    for i, ev in enumerate(native):
+        lo = bisect_left(starts, ev["start"] - _CLOCK_SEARCH_S)
+        hi = bisect_right(starts, ev["start"] + _CLOCK_SEARCH_S)
+        for j in range(lo, hi):
+            match = difflib.SequenceMatcher(None, ev["text"], captions[j]["text"], autojunk=False)
+            if match.quick_ratio() >= _CLOCK_MIN_SIMILARITY - _CLOCK_UNIQUENESS_MARGIN:
+                score = match.ratio()
+                by_event[i].append((score, j))
+                by_caption[j].append((score, i))
+
+    def unique_best(matches):
+        ranked = sorted(matches, reverse=True)
+        if (ranked and ranked[0][0] >= _CLOCK_MIN_SIMILARITY
+                and (len(ranked) == 1 or ranked[0][0] - ranked[1][0] >= _CLOCK_UNIQUENESS_MARGIN)):
+            return ranked[0][1]
+        return None
+
+    caption_owner = {j: unique_best(matches) for j, matches in by_caption.items()}
+    anchors = []
+    for i, matches in by_event.items():
+        j = unique_best(matches)
+        if j is None or caption_owner[j] != i:
+            continue
+        ev, caption = native[i], captions[j]
+        start_delta = caption["start"] - ev["start"]
+        end_delta = caption["end"] - ev["end"]
+        if abs(start_delta - end_delta) <= _CLOCK_MAX_DURATION_DELTA_S:
+            anchors.append((ev, caption, (start_delta + end_delta) / 2))
+    return anchors
+
+
+def _clock_disagreements(events, cues, lyric_ids):
+    anchors = _clock_anchors(events, cues, lyric_ids)
+    runs = []
+    current = []
+    for ev, caption, offset in anchors:
+        shifted = _CLOCK_MIN_SHIFT_S <= abs(offset) <= _CLOCK_SEARCH_S
+        if current and (not shifted
+                        or ev["start"] - current[-1][0]["start"] > _CLOCK_MAX_ANCHOR_GAP_S
+                        or abs(caption["start"] - current[-1][1]["start"]) > _CLOCK_MAX_ANCHOR_GAP_S):
+            runs.append(current)
+            current = []
+        if shifted:
+            current.append((ev, caption, offset))
+    if current:
+        runs.append(current)
+
+    blocks = []
+    for run in runs:
+        if len(run) < 2:
+            continue
+        offsets = [offset for _, _, offset in run]
+        consistent = (len(run) >= _CLOCK_MIN_ANCHORS and max(offsets) - min(offsets) <= _CLOCK_TOLERANCE_S
+                      and all(a["start"] < b["start"] and c["start"] < d["start"]
+                              for (a, c, _), (b, d, _) in zip(run, run[1:])))
+        blocks.append({
+            "status": "consistent_offset" if consistent else "ambiguous_offset",
+            "editorial_offset_s": round(median(offsets), 3) if consistent else None,
+            "interval_s": [min(row["start"] for pair in run for row in pair[:2]),
+                           max(row["end"] for pair in run for row in pair[:2])],
+            "anchors": [{"event_id": ev["id"], "cue_id": cap["id"],
+                         "native_interval_s": [ev["start"], ev["end"]],
+                         "cue_interval_s": [cap["start"], cap["end"]]} for ev, cap, _ in run],
+        })
+    return blocks
+
+
 def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
           language: str) -> dict[str, Any]:
     """Per-event alignment record of native events against admitted track cues."""
@@ -254,22 +366,56 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
             continue
         events.append({"id": row.get("id"), "start": float(s), "end": float(e),
                        "text": _comparable(row.get("source_text") or "", language)})
+    clock_blocks = _clock_disagreements(events, dialogue, lyric)
+    clock_spans = [block["interval_s"] for block in clock_blocks]
+
+    def withheld(row):
+        return any(row["start"] < end and row["end"] > start for start, end in clock_spans)
+
     records, unmatched = {}, []
-    for ev_ids, cue_ids in _clusters(events, dialogue):
+    ordinary_events = []
+    for ev in events:
+        if withheld(ev):
+            records[ev["id"]] = {"event_id": ev["id"], "class": UNCERTAIN_CORRESPONDENCE,
+                                 "native_text": ev["text"], "track_text": "", "cue_ids": [],
+                                 "differences": [], "outside_cues_s": None, "lyric_marked": False,
+                                 "overlap_s": 0.0}
+        else:
+            ordinary_events.append(ev)
+    withheld_cue_ids = [c["id"] for c in dialogue if withheld(c)]
+    withheld_cues = set(withheld_cue_ids)
+    dialogue = [c for c in dialogue if c["id"] not in withheld_cues]
+    for ev_ids, cue_ids in _clusters(ordinary_events, dialogue):
         if not ev_ids:
             unmatched.extend({**dialogue[k], "lyric_marked": dialogue[k]["id"] in lyric} for k in cue_ids)
             continue
-        assigned, written = _project(events, dialogue, ev_ids, cue_ids)
+        assigned, written = _project(ordinary_events, dialogue, ev_ids, cue_ids)
         unmatched.extend({**dialogue[k], "lyric_marked": dialogue[k]["id"] in lyric} for k in cue_ids
-                         if _dropped(dialogue[k], [events[i] for i in ev_ids], written.get(k, 0)))
+                         if _dropped(dialogue[k], [ordinary_events[i] for i in ev_ids], written.get(k, 0)))
         for i, chars in assigned.items():
-            ev = events[i]
+            ev = ordinary_events[i]
             track = "".join(ch for ch, _ in chars)
             ids = list(dict.fromkeys(dialogue[k]["id"] for _, k in chars))
             own = [dialogue[k] for k in dict.fromkeys(k for _, k in chars)]
             cls, diffs = classify(ev["text"], track, language)
+            # Padding admits candidates for text projection. Changing a word
+            # needs real overlap and a clear owner for cues supplying new text.
+            uncertain = False
+            if diffs:
+                changed_cues = {k for op, _, _, start, stop in difflib.SequenceMatcher(
+                    None, ev["text"], track, autojunk=False).get_opcodes() if op in ("replace", "insert")
+                    for _, k in chars[start:stop]}
+                for k in changed_cues:
+                    c = dialogue[k]
+                    overlap = _overlap(ev, c)
+                    if (overlap <= 0.5 * min(ev["end"] - ev["start"], c["end"] - c["start"])
+                            or any(other != i and _overlap(ordinary_events[other], c) >= overlap
+                                   for other in ev_ids)):
+                        uncertain = True
+                        break
             records[ev["id"]] = {"event_id": ev["id"], "class": cls, "native_text": ev["text"],
                                  "track_text": track, "cue_ids": ids, "differences": diffs,
+                                 **({"association": "uncertain"} if uncertain else {}),
                                  "outside_cues_s": round(_outside(ev, own), 3) if own else None,
                                  "lyric_marked": bool(lyric & set(ids)),
                                  "overlap_s": round(sum(_overlap(ev, dialogue[k]) for k in
@@ -277,8 +423,12 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
     ordered = [records[e["id"]] for e in sorted(events, key=lambda e: (e["start"], e["end"]))
                if e["id"] in records]
     counts = {c: sum(r["class"] == c for r in ordered) for c in CLASSES}
+    if clock_blocks:
+        counts[UNCERTAIN_CORRESPONDENCE] = len(events) - len(ordinary_events)
     return {"schema": SCHEMA, "language": language, "events": ordered, "counts": counts,
             "excluded_cues": excluded, "unmatched_cues": unmatched,
+            **({"clock_disagreements": clock_blocks, "clock_withheld_cue_ids": withheld_cue_ids,
+                "clock_policy": CLOCK_POLICY} if clock_blocks else {}),
             "track_marks_lyrics": bool(lyric),
             "cues_sha256": digest([{k: c[k] for k in ("id", "start", "end", "text")} for c in cue_list])}
 
@@ -417,12 +567,12 @@ def digest(value: Any) -> str:
 # Any other unit is taken when replacing
 # only that unit lets the native line explain at least UNIT_SUPPORT of the
 # unit's tokens more of the independent observation (longest common
-# subsequence over toneless pinyin or kana), and at least one. The observation
+# subsequence over tone-marked pinyin or kana), and at least one. The observation
 # is the independent segments that mostly overlap the event (most of the
 # segment or most of the event).
 # Anything else stays unresolved. Timing, speaker and identity never change.
 
-ADMISSION_POLICY = "source-track-admission/v2"
+ADMISSION_POLICY = "source-track-admission/v3"
 UNIT_SUPPORT = 0.5
 NEIGHBOURS = 2
 NEIGHBOUR_SHARE = 0.8
@@ -492,8 +642,9 @@ def patched(native_raw: str, track_text: str, language: str, accept=None) -> str
 
 def _tokens(text: str, language: str) -> list[str]:
     if language == "zh":
-        from pypinyin import lazy_pinyin
-        return lazy_pinyin(text)
+        from pypinyin import Style, lazy_pinyin
+
+        return lazy_pinyin(text, style=Style.TONE3, neutral_tone_with_five=True)
     return list(_reading(text, language))
 
 
@@ -642,3 +793,63 @@ def unresolved_alternatives(native_rows, rows, block, language):
                        "track_alternative": " ".join(text.split()), "cue_ids": list(n["cue_ids"]),
                        "reason": d.get("reason") or open_units[0]})
     return listed
+
+
+_ADVISORY_DECISIONS = {"no_independent_acoustic_observation", "independent_observation_does_not_favor_track"}
+ADVISORY_AUTHORITY = "editorial_source_track_not_speech"
+
+
+def bound_advisory(literal, event_id, source_text):
+    """Whether the advisory belongs to exactly this version of the occurrence."""
+    return (isinstance(literal, dict) and literal.get("event_id") == event_id
+            and literal.get("authority") == ADVISORY_AUTHORITY
+            and literal.get("canonical_source_sha256") == digest(source_text)
+            and bool(literal.get("cue_ids")) and bool(literal.get("alignment_sha256"))
+            and isinstance(literal.get("track_text"), str) and bool(literal["track_text"].strip()))
+
+
+def contradicts_term(row, term):
+    literal = row.get("source_track_literal")
+    source = row.get("source_text") or ""
+    return (term in source and bound_advisory(literal, row.get("id", row.get("utterance_id")), source)
+            and term not in literal["track_text"])
+
+
+def review_advisories(contract):
+    """Project unresolved, occurrence-owned lexical units beside canonical source."""
+    block = (contract.get("source_quality") or {}).get("source_track") or {}
+    nominations = {n["event_id"]: n for n in block.get("nominations", [])}
+    rows = {row["id"]: row for row in contract.get("utterances", [])}
+    language = contract.get("source_language") or "zh"
+    result = {}
+    for disposition in block.get("dispositions", []):
+        uid = disposition["event_id"]
+        units = disposition.get("units", [])
+        conflicts = [u for u in units if u["decision"] in _ADVISORY_DECISIONS]
+        row, nomination = rows.get(uid), nominations.get(uid)
+        if not conflicts or row is None or nomination is None or not nomination.get("cue_ids"):
+            continue
+        native = row["source_text"]
+        lineage = row.get("source_lineage")
+        if lineage:
+            evidence = lineage.get("evidence") or {}
+            if (lineage.get("kind") != READING_KIND or lineage.get("native_occurrence_ids") != [uid]
+                    or evidence.get("alignment_sha256") != block["alignment_sha256"]):
+                continue
+            native = evidence.get("native_text", "")
+        if _comparable(native, language) != nomination["native_text"]:
+            continue
+        decisions = iter(units)
+        alternative = patched(native, nomination["track_text"], language,
+                              lambda *_: next(decisions)["decision"] in _TAKEN | _ADVISORY_DECISIONS)
+        if _comparable(alternative, language) == _comparable(row["source_text"], language):
+            continue
+        result[uid] = {
+            "event_id": uid, "canonical_source_sha256": digest(row["source_text"]),
+            "track_text": alternative, "cue_ids": list(nomination["cue_ids"]),
+            "alignment_sha256": block["alignment_sha256"],
+            "origin": (block.get("track") or {}).get("origin") or "embedded_source_track",
+            "status": "unresolved_source_track_difference", "authority": ADVISORY_AUTHORITY,
+            "conflicts": conflicts,
+        }
+    return result

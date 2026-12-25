@@ -158,6 +158,23 @@ def test_unreadable_track_on_alignment_is_recorded_not_fatal(tmp_path, with_trac
     assert receipt["source_track_alignment"] == {"status": "unreadable", "error": "OSError"}
 
 
+def test_resume_rejects_track_hotwords_planned_without_the_clock_guard(tmp_path, with_track):
+    rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
+                 run_pass=Passes(HINTED), resume=True, root=tmp_path / "store")
+    path = tmp_path / rh.PLAN_NAME
+    plan = json.loads(path.read_text())
+    assert plan["tier"] == "source_track" and plan["hotwords"]
+    del plan["source_track_clock_policy"]
+    path.write_text(json.dumps(plan))
+
+    def unexpected_pass(**kwargs):
+        pytest.fail("A pre-guard hotword reached recognition")
+
+    with pytest.raises(ValueError, match="Source-track clock policy changed"):
+        rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
+                     run_pass=unexpected_pass, resume=True, first=FIRST, first_dir=tmp_path / "asr")
+
+
 # --- F2: material-difference nominations ----------------------------------------
 
 from nvidia_transcribe import source_assessment as sa  # noqa: E402
@@ -173,6 +190,112 @@ def aligned(contract, cues):
     record = st.align(contract["utterances"], cues, "zh")
     record["recording_sha256"] = digest(contract)
     return record
+
+
+_CLOCK_LINES = ["船长打开旧地图", "石桥下面藏着钥匙", "他带来了新的消息",
+                "我们必须先过河", "把箱子放在门后", "村里的人正在等你"]
+
+
+def clock_case(offsets):
+    rows, cues = [], []
+    for i, (text, offset) in enumerate(zip(_CLOCK_LINES, offsets, strict=True)):
+        start = 10 + 2 * i
+        rows.append(ev(i, text, start, start + 1.8))
+        cues.append(cue("他带来了错误的消息" if i == 2 else text,
+                        start + offset, start + offset + 1.8, id=f"c{i}"))
+    return rows, cues
+
+
+@pytest.mark.parametrize("offset", [4, -4])
+def test_displaced_caption_block_withholds_crossed_text_and_keeps_both_clocks(offset):
+    rows, cues = clock_case([offset] * len(_CLOCK_LINES))
+    rows.append(ev(6, "请把桌上的杯子拿走", 40, 42))
+    cues.append(cue("请把桌上的杯子拿走", 40, 42, id="safe"))
+    contract = native(rows)
+    alignment = aligned(contract, cues)
+
+    held = alignment["events"][:6]
+    assert all(r["class"] == "uncertain_correspondence" and not r["cue_ids"] and not r["track_text"] for r in held)
+    assert alignment["events"][6]["cue_ids"] == ["safe"]
+    block, = alignment["clock_disagreements"]
+    assert block["status"] == "consistent_offset"
+    assert block["editorial_offset_s"] == offset
+    assert block["anchors"][0] == {
+        "event_id": "event-00000", "cue_id": "c0", "native_interval_s": [10, 11.8],
+        "cue_interval_s": [10 + offset, round(11.8 + offset, 1)],
+    }
+    assert alignment["unmatched_cues"] == []
+    report = sa.nominate_track_differences(contract, alignment, language="zh")
+    assert report["nominations"] == report["missed_lines"] == report["timing_differences"] == []
+    assert report["clock_disagreements"] == [block]
+    assert [r["source_start"] for r in rows] == [10, 12, 14, 16, 18, 20, 40]
+
+
+def test_mixed_and_crossed_clock_anchors_withhold_ownership_without_an_offset():
+    rows, cues = clock_case([6, 3, 4, 4, 5, 3])
+    alignment = st.align(rows, cues, "zh")
+    block, = alignment["clock_disagreements"]
+    assert block["status"] == "ambiguous_offset"
+    assert block["editorial_offset_s"] is None
+    assert all(r["class"] == "uncertain_correspondence" for r in alignment["events"])
+    assert alignment["unmatched_cues"] == []
+
+
+def test_repeated_and_short_text_do_not_anchor_an_offset():
+    rows = [ev(i, text, i * 2, i * 2 + 1.8)
+            for i, text in enumerate(["马上打开这扇门"] * 3 + ["走", "跑", "看"])]
+    cues = [cue(row["source_text"], row["source_start"] + 4, row["source_end"] + 4) for row in rows]
+    assert not st.align(rows, cues, "zh").get("clock_disagreements")
+
+
+def test_clock_guard_stays_local_across_discontinuity():
+    rows, cues = clock_case([4, 4, 4, 0, 0, 0])
+    for i in range(3, 6):
+        for key in ("source_start", "source_end"):
+            rows[i][key] += 40
+        for key in ("start", "end"):
+            cues[i][key] += 40
+    alignment = st.align(rows, cues, "zh")
+    block, = alignment["clock_disagreements"]
+    assert block["status"] == "ambiguous_offset"  # the differing line leaves only two exact anchors
+    assert [r["class"] for r in alignment["events"]] == ["uncertain_correspondence"] * 3 + ["identical"] * 3
+
+
+def test_clock_anchors_span_moderate_text_variation_and_different_cue_lengths():
+    rows = [ev(0, "她沿着山路走到古井旁边", 10, 13.0),
+            ev(1, "他站在原地", 14, 16.0),
+            ev(2, "忽然有人在楼上敲钟", 17, 18.6),
+            ev(3, "一盏灯从窗边掉了下来", 20, 22.0),
+            ev(4, "看见了三辆马车", 23, 24.6),
+            ev(5, "年轻的守卫突然打开大门", 28, 30.0)]
+    cues = [cue("她沿着山路走到古井边上", 17, 18.0),
+            cue("他动也不动忽然有人在楼上敲钟", 19, 24.0),
+            cue("一盏灯从窗边掉了下来", 26, 28.0),
+            cue("外面出现了一队客人", 29, 30.6),
+            cue("年轻的守卫突然打开大门", 34, 36.0)]
+    # The first pair differs in one word, and its boundaries differ in length
+    # by two seconds. The clock estimate uses the agreeing midpoint shifts.
+    alignment = st.align(rows, cues, "zh")
+    block, = alignment["clock_disagreements"]
+    assert block["status"] == "consistent_offset"
+    assert block["editorial_offset_s"] == 6
+    assert [a["event_id"] for a in block["anchors"]] == ["event-00000", "event-00003", "event-00005"]
+    assert all(r["class"] == "uncertain_correspondence" for r in alignment["events"])
+
+
+def test_clock_disagreement_blocks_hotwords_from_wrong_neighbor_pairs():
+    shifted = ["船长打开旧地图", "林汐小心", "林汐快跑", "林夕小心", "林夕快跑",
+               "石桥下面藏着钥匙", "我们必须先过河"]
+    steady = ["快点拿走", "门还开着", "留下来看", "天快黑了", "这样也好", "你去问他",
+              "我还没有吃饭", "那我们慢慢走", "他刚刚醒过来", "这里没有客人"]
+    rows = [ev(i, text, 10 + 2 * i, 11.4 + 2 * i) for i, text in enumerate(shifted)]
+    cues = [cue(text, 14 + 2 * i, 15.4 + 2 * i) for i, text in enumerate(shifted)]
+    rows.extend(ev(i + 7, text, 50 + 2 * i, 51.4 + 2 * i) for i, text in enumerate(steady))
+    cues.extend(cue(text, 50 + 2 * i, 51.4 + 2 * i) for i, text in enumerate(steady))
+
+    found = rh.track_hotwords(rows, cues, "zh")
+    assert found["admitted"]
+    assert found["hotwords"] == []
 
 
 ROWS = [ev(0, "他的公式", 0, 2), ev(1, "你说得对", 3, 5), ev(2, "怎么回家", 6, 8),
@@ -332,6 +455,45 @@ def test_same_reading_is_admitted_without_acoustic_evidence():
     assert lineage["timing_status"] == "unchanged_native_segment"
     # Untouched rows are the native rows.
     assert rows[1] is contract["utterances"][1]
+
+
+@pytest.mark.parametrize("heard,selected", [(None, "魔印"), ("魔印", "魔印"), ("魔音", "魔音")])
+def test_tone_difference_requires_positive_independent_support(heard, selected):
+    from nvidia_transcribe.audio_adjudication import classify_dispute
+
+    contract, block = nominations([ev(0, "魔印", 0, 2)], [cue("魔音", 0, 2)])
+    assert block["nominations"][0]["class"] == "lexical_difference"
+    assert classify_dispute("魔印", "魔音", "zh") == "near_sound"
+    independent = [ev(9, heard, 0, 2)] if heard else None
+    rows, _, _ = st.admit(contract["utterances"], block, language="zh",
+                         independent=independent, lineage_policy="x")
+    assert rows[0]["source_text"] == selected
+
+
+def test_padding_overlap_cannot_admit_a_caption_for_the_wrong_clock():
+    from nvidia_transcribe.caption_context import CAPTION_FOCUS
+    from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
+
+    contract = native([ev(0, "他的公式", 10, 12)])
+    alignment = aligned(contract, [cue("他的攻势", 12.2, 13)])
+    block = sa.nominate_track_differences(contract, alignment, language="zh")
+    assert block["nominations"] == []
+    assert block["uncertain_association_event_ids"] == ["event-00000"]
+    rows, _, _ = st.admit(contract["utterances"], block, language="zh", lineage_policy="x")
+    assert rows[0]["source_text"] == "他的公式"
+    provider = ReviewEvidenceProvider(media_path=None, contract=contract, lifecycle=None,
+                                      review_resource=None, visual_resource=None, acoustic_resource=None,
+                                      review_client=None, source_track=alignment)
+    assert provider.track_literal("event-00000", {"kind": "visual", "focus": CAPTION_FOCUS,
+                                                 "reference_id": "event-00000"}) is None
+
+
+def test_unchanged_projected_text_does_not_disqualify_an_owned_spelling_change():
+    contract, block = nominations([ev(0, "他的公式", 10, 12)],
+                                  [cue("他的", 9, 9.9), cue("攻势", 10, 12)])
+    assert len(block["nominations"]) == 1
+    rows, _, _ = st.admit(contract["utterances"], block, language="zh", lineage_policy="x")
+    assert rows[0]["source_text"] == "他的攻势"
 
 
 @pytest.mark.parametrize("heard,admitted", [
@@ -546,7 +708,8 @@ def test_unresolved_track_difference_is_shown_beside_the_native_source(tmp_path)
     from test_recording_review import row, Model, run
     rows = [row(0, "怎么回家", "How do I get home?"), row(1, "别急", "Easy.")]
     literal = {"track_text": "怎么开门", "cue_ids": ["cue-00000"], "status": "unresolved_source_track_difference",
-               "authority": "editorial_source_track_not_speech"}
+               "authority": "editorial_source_track_not_speech", "event_id": "event-00000",
+               "canonical_source_sha256": st.digest("怎么回家"), "alignment_sha256": "a" * 64}
     systems = []
 
     class Capture(Model):
@@ -563,6 +726,9 @@ def test_unresolved_track_difference_is_shown_beside_the_native_source(tmp_path)
     systems.clear()
     run(rows, plain, checkpoint_path=tmp_path / "s.json")
     assert "source_track_literal" not in systems[0]
+    with pytest.raises(ValueError, match="Unbound source-track review advisory"):
+        run(rows, plain, checkpoint_path=tmp_path / "wrong-owner.json",
+            source_track_literals={"event-00001": literal})
 
 
 def test_pipeline_lists_only_unresolved_nominations():
@@ -575,6 +741,63 @@ def test_pipeline_lists_only_unresolved_nominations():
     assert set(literals) == {"event-00002", "event-00005"}
     assert literals["event-00002"]["track_text"] == "怎么开门"
     assert _unresolved_track_literals(contract) == {}
+
+
+def test_review_handoff_keeps_partial_conflicts_and_ignores_reinterpreted_owners(tmp_path):
+    from nvidia_transcribe.subtitle_pipeline import _unresolved_track_literals
+    from test_recording_review import row, Model, run
+
+    original = [ev(0, "他的公式很快就到了这里", 0, 4), ev(1, "我想回家", 6, 8)]
+    track = [cue("他的攻势很快就到了那座山", 0, 4), cue("我想开门", 6, 8)]
+    contract, block = nominations(original, track)
+    block["track"] = {"origin": "burned_in_caption"}
+    changed_owner = {**original[1], "source_lineage": {"kind": "corroborated_retiming"}}
+    selected, _, dispositions = st.admit([original[0], changed_owner], block, language="zh", lineage_policy="x")
+    canonical = {**contract, "source_language": "zh", "utterances": selected,
+                 "source_quality": {"source_track": {**block, "dispositions": dispositions}}}
+    literals = _unresolved_track_literals(canonical)
+    assert set(literals) == {"event-00000"}
+    literal = literals["event-00000"]
+    assert literal["track_text"] == "他的攻势很快就到了那座山"
+    assert literal["event_id"] == "event-00000" and literal["origin"] == "burned_in_caption"
+    assert literal["alignment_sha256"] == block["alignment_sha256"]
+    assert all(c["decision"] == "no_independent_acoustic_observation" for c in literal["conflicts"])
+    client = Model(lambda t, p: {"corrected_text": t["machine_translation"]})
+    reviewed, _ = run([row(0, selected[0]["source_text"], "His attack soon reached this place."),
+                       row(1, selected[1]["source_text"], "I want to go home.")], client,
+                      checkpoint_path=tmp_path / "r.json", source_track_literals=literals)
+    assert reviewed[0]["source_track_literal"] == literal
+    assert "source_track_literal" not in reviewed[1]
+    assert reviewed[0]["source_text"] == "他的攻势很快就到了这里"
+
+
+def test_conflicted_advisory_reaches_comparison_and_blocks_term_propagation(tmp_path):
+    from nvidia_transcribe import series_glossary
+    from test_recording_review import row, Model, run, structured_term
+
+    rows = [row(0, "魔印出现了。", "A magic seal appeared."), row(1, "魔印消失了。", "The seal vanished.")]
+    contract, block = nominations(rows, [cue("魔音出现了", 0, 1), cue("魔印消失了", 10, 11)])
+    selected, _, dispositions = st.admit(rows, block, language="zh", lineage_policy="x")
+    literals = st.review_advisories({**contract, "utterances": selected, "source_language": "zh",
+                                    "source_quality": {"source_track": {**block, "dispositions": dispositions}}})
+    term = structured_term("魔印", "Demon Seal", rows[1]["id"])
+    model = Model(lambda target, _: {"corrected_text": "The Demon Seal appeared.", "discourse_terms": [term]})
+    reviewed, report = run(rows, model, target_utterance_ids={rows[0]["id"]},
+                           checkpoint_path=tmp_path / "r.json", source_track_literals=literals)
+    [compared] = [part for call in model.calls if "ordered_passage" in call
+                  for block in call["ordered_passage"] if "key" in block for part in block["constituents"]]
+    assert compared["source_track_literal"] == literals[rows[0]["id"]]
+    assert report["discourse_terms"] == []
+    assert reviewed[0]["source_text"] == rows[0]["source_text"]
+    # Even a retained or externally supplied glossary candidate may not turn
+    # the unresolved occurrence into durable spelling or translation support.
+    candidate = {**term, "status": "advisory_translation_interpretation", "accepted_target_id": rows[0]["id"]}
+    candidate["interpretation"] = {**candidate["interpretation"], "confidence": "supported"}
+    harvest_contract = {"utterances": reviewed, "translation_review": {"status": "completed",
+                         "discourse_terms": [candidate]}}
+    assert series_glossary.harvestable(harvest_contract) == []
+    assert series_glossary.harvestable({**harvest_contract, "utterances": [
+        {k: v for k, v in r.items() if k != "source_track_literal"} for r in reviewed]})
 
 
 def gap(s, e):
@@ -609,7 +832,8 @@ def test_a_track_directs_gap_and_overlap_windows_to_the_lines_it_has():
     track = {"nominations": [], "missed_lines": [{"cue_id": "a", "interval": [20.5, 21.5], "text": "快逃"},
                                                  {"cue_id": "b", "interval": [40.2, 40.8], "text": "刀马"}]}
     kinds, deferred = windowed([], track, gaps=GAPS, overlaps=[[40, 41], [50, 51]])
-    assert sorted(kinds) == [("gap", [20, 22]), ("overlap", [40, 41])]
+    assert sorted(kinds) == [("captioned_gap", [20.5, 21.5]), ("captioned_gap", [40.2, 40.8]),
+                             ("gap", [20, 22]), ("overlap", [40, 41])]
     # What is not acquired says why; it is not evidence that nothing was said.
     assert sorted((r["interval"], r["skipped"]) for r in deferred) == [
         ([x, y], "no_source_track_support") for x, y in ((10, 12), (30, 32), (50, 51))]
@@ -640,6 +864,7 @@ def test_missed_lines_are_worded_dialogue_cues_without_a_native_event():
             cue("(张三)", 40, 42, card=True, card_lines=["张三"])]
     block = track_block([ev(0, "走吧", 0, 2)], cues)
     assert block["missed_lines"] == [{"cue_id": block["missed_lines"][0]["cue_id"], "interval": [10.0, 11.0], "text": "快逃"}]
+    assert [g["reason"] for g in block["short_caption_gap_exclusions"]] == ["nonlexical_caption"]
 
 
 def test_an_unmarked_lyric_in_a_song_is_not_a_missed_line():
@@ -684,10 +909,10 @@ def test_track_windows_stop_at_the_length_scaled_ceiling():
 def test_each_difference_unit_is_decided_on_its_own():
     # One unit shares the native reading; the other is a different word that
     # the independent recognizer hears as native: only the first is taken.
-    rows = [ev(0, "回去吧，拿上酬劳，回到祁儿身边", 0, 4)]
+    rows = [ev(0, "回去吧，拿上酬劳，回到戚儿身边", 0, 4)]
     contract, block = nominations(rows, [cue("回去吧带上酬劳回到妻儿身边", 0, 4)])
     out, _, dispositions = st.admit(contract["utterances"], block, language="zh",
-        independent=[{"source_text": "回去吧拿上酬劳回到齐尔身边", "source_start": 0.1, "source_end": 3.9}],
+        independent=[{"source_text": "回去吧拿上酬劳回到漆儿身边", "source_start": 0.1, "source_end": 3.9}],
         lineage_policy="source-recovery/v1")
     assert dispositions[0]["status"] == "admitted" and dispositions[0]["partial"] is True
     assert out[0]["source_text"] == "回去吧，拿上酬劳，回到妻儿身边"

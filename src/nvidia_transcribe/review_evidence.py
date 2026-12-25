@@ -314,8 +314,22 @@ class ReviewEvidenceProvider:
             from nvidia_transcribe import source_track as track_policy
             self.identity["source_track_alignment_sha256"] = track_policy.digest(source_track)
             self.track_origin = (source_track.get("track") or {}).get("origin")
-            self.track = {r["event_id"]: r for r in source_track["events"]
-                          if r["class"] != "no_track_text" and r["track_text"] and r["event_id"] in self.rows}
+            advisories = track_policy.review_advisories(contract)
+            dispositions = {d["event_id"]: d for d in
+                            ((contract.get("source_quality") or {}).get("source_track") or {}).get("dispositions", [])}
+            for record in source_track["events"]:
+                uid = record["event_id"]
+                if uid not in self.rows or not record["track_text"] or record.get("association") == "uncertain":
+                    continue
+                lineage = self.rows[uid].get("source_lineage") or {}
+                if lineage and lineage.get("kind") != track_policy.READING_KIND:
+                    continue
+                if uid in advisories:
+                    self.track[uid] = {**record, "track_text": advisories[uid]["track_text"],
+                                       "advisory_conflict": True}
+                elif uid not in dispositions or (dispositions[uid].get("status") == "admitted"
+                                                 and not dispositions[uid].get("partial")):
+                    self.track[uid] = record
         interpretation = contract.get("source_interpretation") or {}
         if interpretation.get("decisions"):
             self.identity["selected_source_sha256"] = interpretation["selected_source_sha256"]
@@ -402,6 +416,8 @@ class ReviewEvidenceProvider:
                    "authority": "editorial_source_track_not_speech", "independently_confirmed": False}
         if self.track_origin == "burned_in_caption":
             literal["origin"] = "burned_in_caption"
+        if record.get("advisory_conflict"):
+            literal.update(advisory_conflict=True, uncertainty="unresolved_lexical_conflict")
         alignment = self.identity["source_track_alignment_sha256"]
         literal["caption_id"] = "track-" + digest({"alignment": alignment, "record": literal})
         body = {"visible_text": [literal], "focus": CAPTION_FOCUS, "source_track_alignment_sha256": alignment}

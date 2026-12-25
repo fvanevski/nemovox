@@ -9,6 +9,7 @@ from nvidia_transcribe import (
     resource_lifecycle,
     source_recovery,
     source_recovery_runtime,
+    source_track,
     term_consistency,
     translation_review,
 )
@@ -31,7 +32,11 @@ def test_term_consistency_resume_preserves_caption_literal_veto(tmp_path: Path) 
             "end": 2.0,
             "source_text": "林清来了",
             "translated_text": "Lin Qing is here.",
-            "source_track_literal": {"text": "林青来了"},
+            "source_track_literal": {
+                "track_text": "林青来了", "event_id": "e1", "cue_ids": ["c1"],
+                "authority": source_track.ADVISORY_AUTHORITY,
+                "canonical_source_sha256": source_track.digest("林清来了"), "alignment_sha256": "a" * 64,
+            },
         },
         {
             "id": "e2",

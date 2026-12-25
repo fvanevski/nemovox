@@ -25,6 +25,8 @@ MAX_SECONDS = 180
 # scales with recording length (each window is itself length-bounded).
 TRACK_WINDOWS_PER_MINUTE = 6
 MAX_WINDOW_S = 24
+SHORT_CAPTION_S = 1.5
+_CAPTION_BOUNDARY_SKEW_S = .35
 
 
 def digest(value):
@@ -113,26 +115,48 @@ def _non_story_reason(s, e, *, music_s=0.0, singing_s=0.0, duration=0.0,
     return None
 
 
-def unrecovered_captioned_lines(track_block, rows):
+def _short_caption_gaps(track_block):
+    result = {}
+    for cue in (track_block or {}).get("missed_lines", []):
+        span = cue.get("interval") or []
+        if cue.get("cue_id") and len(span) == 2 and 0 < span[1] - span[0] <= SHORT_CAPTION_S:
+            result[cue["cue_id"]] = cue
+    return result
+
+
+def unrecovered_captioned_lines(track_block, rows, outcomes=None):
     """Captioned missed lines that audio recovery did not recover; never invented as speech."""
     if not track_block:
         return []
-    recovered_spans = [
-        interval(r) for r in rows
-        if r.get("source_lineage") and interval(r) is not None
-    ]
+    short = _short_caption_gaps(track_block)
+    recovered = [(r, r["source_lineage"]) for r in rows if interval(r) is not None
+                 and (r.get("source_lineage") or {}).get("kind") in
+                 ("uncovered_speech", "secondary_speech", "repeated_occurrence_split")]
     unrecovered = []
     for item in track_block.get("missed_lines") or []:
         iv = item.get("interval")
         if not iv or len(iv) != 2:
             continue
-        if any(overlap(iv, sp) > 0 for sp in recovered_spans):
+        cue_id = item.get("cue_id") or item.get("id")
+        if cue_id in short:
+            matched = any(
+                (lineage.get("evidence") or {}).get("caption_cue_id") == cue_id
+                and (lineage.get("evidence") or {}).get("caption_alignment_sha256") == track_block.get("alignment_sha256")
+                and overlap(iv, interval(row)) > 0 and normalized(row["source_text"]) == normalized(item.get("text", ""))
+                for row, lineage in recovered
+            )
+        else:
+            matched = any(overlap(iv, interval(r)) >= .5 * (iv[1] - iv[0])
+                          and text_supported(item.get("text") or "", r["source_text"]) for r, _ in recovered)
+        if matched:
             continue
+        outcome = (outcomes or {}).get(cue_id, {})
         unrecovered.append({
-            "cue_id": item.get("cue_id") or item.get("id"),
+            "cue_id": cue_id,
             "interval": [float(iv[0]), float(iv[1])],
             "caption_text": item.get("text") or "",
             "status": "unrecovered",
+            **({"reason": outcome["reason"]} if "reason" in outcome else {}),
         })
     return unrecovered
 
@@ -167,7 +191,9 @@ def windows(recording, report, overlaps, speech, *, non_story_intervals=None):
             proposals.append(("overlap", s, e, [], observed))
     by_id = {r["id"]: r for r in rows}
     track = report.get("source_track")
-    missed = [m["interval"] for m in (track or {}).get("missed_lines", [])]
+    short = _short_caption_gaps(track)
+    long_missed = [m for m in (track or {}).get("missed_lines", []) if m.get("cue_id") not in short]
+    missed = [m["interval"] for m in long_missed]
     mistimed = set((track or {}).get("timing_differences", []))
     story_span = _story_bounds(rows, duration)
 
@@ -198,7 +224,7 @@ def windows(recording, report, overlaps, speech, *, non_story_intervals=None):
                 proposals.append(("gap", s, e, [], score))
     # O3: add direct captioned_gap proposals ONLY for missed lines not already covered
     # by an existing gap or overlap proposal (covered ones are prioritized below).
-    for m in (track or {}).get("missed_lines", []):
+    for m in long_missed:
         iv = m.get("interval")
         if iv and len(iv) == 2 and iv[1] > iv[0]:
             s, e = float(iv[0]), float(iv[1])
@@ -264,10 +290,12 @@ def windows(recording, report, overlaps, speech, *, non_story_intervals=None):
                "shared": [0, 0, MAX_WINDOWS, MAX_SECONDS*RATE],
                "unsupported": [0, 0, 0, 0]}
 
-    def place(kind, s, e, ids, budget):
+    def place(kind, s, e, ids, budget, *, cue_id=None):
         lo = max(0, round((s-1)*RATE))
         hi = min(round(duration*RATE), round((e+1)*RATE))
         reason = {"kind":kind, "interval":[s,e], "native_ids":ids}
+        if cue_id is not None:
+            reason["cue_id"] = cue_id
         # Deduplicate overlapping nominations without dropping their reasons.
         existing = next((w for w in selected if
             w["start_sample"] <= round(s*RATE) and w["end_sample"] >= round(e*RATE)), None)
@@ -284,6 +312,14 @@ def windows(recording, report, overlaps, speech, *, non_story_intervals=None):
 
     for kind, s, e, ids, _ in buckets.pop("track", []):
         place(kind, s, e, ids, "track")
+    for cue_id, item in sorted(short.items(), key=lambda x: (x[1]["interval"][0], x[0])):
+        s, e = item["interval"]
+        non_story = _non_story_reason(s, e, non_story_intervals=non_story_intervals)
+        if non_story or not 0 <= s < e <= duration:
+            deferred.append({"kind": "captioned_gap", "cue_id": cue_id, "interval": [s, e],
+                             "native_ids": [], "skipped": non_story or "invalid_caption_interval"})
+        else:
+            place("captioned_gap", s, e, [], "shared", cue_id=cue_id)
     # O3: captioned gaps go first in the shared budget, before other gaps.
     for kind, s, e, ids, _ in buckets.pop("captioned_gap", []):
         place("gap", s, e, ids, "shared")
@@ -382,6 +418,43 @@ def secondary_pair(moss, mixed, independent, span, language):
     return None
 
 
+def _caption_observations(case, cue, crop, speech, overlaps, sung, language):
+    """Resolve one short caption search to a unique, timed acoustic pair."""
+    from nvidia_transcribe.source_track import worded
+
+    phrase = normalized(cue["text"])
+    if not worded(phrase, language) or not looks_source(phrase, language):
+        return None, "nonlexical_caption"
+    matches = []
+    for m in case["moss"]:
+        if not m.get("speaker_id") or normalized(m["source_text"]) != phrase:
+            continue
+        for independent in case["independent"]:
+            if (normalized(independent["source_text"]) != phrase
+                    or paired(m, [independent], crop, language) is None):
+                continue
+            a, b = interval(m), interval(independent)
+            common = [max(a[0], b[0]), min(a[1], b[1])]
+            duration = common[1] - common[0]
+            if (duration >= .5 * max(a[1] - a[0], b[1] - b[0])
+                    and max(abs(a[0] - b[0]), abs(a[1] - b[1])) <= _CAPTION_BOUNDARY_SKEW_S
+                    and overlap(common, cue["interval"]) >= .5 * duration):
+                matches.append((m, independent, common))
+    if not matches:
+        return None, "no_matching_acoustic_evidence"
+    if len(matches) != 1:
+        return None, "ambiguous_acoustic_occurrence"
+    m, independent, common = matches[0]
+    length = common[1] - common[0]
+    if covered(common, sung) >= .25 * length:
+        return None, "song_boundary"
+    if covered(common, overlaps) >= .25 * length:
+        return None, "unresolved_concurrent_speech"
+    if covered(common, speech) < .5 * length:
+        return None, "insufficient_speech_activity"
+    return (m, independent), None
+
+
 def near_duplicate(candidate, row):
     a, b = interval(candidate), interval(row)
     if not a or not b or overlap(a,b) < .15*min(a[1]-a[0],b[1]-b[0]):
@@ -416,7 +489,7 @@ def interpreted(row, *, new_id, observation, origin, kind, evidence, speaker=Non
     return out
 
 
-def reconcile(recording, cases, speech, overlaps):
+def reconcile(recording, cases, speech, overlaps, *, track_block=None, caption_outcomes=None):
     """Admit only corroborated insertions and repeated-occurrence splits.
 
     No deletion/retiming of unrelated native rows. A split preserves one original
@@ -425,6 +498,9 @@ def reconcile(recording, cases, speech, overlaps):
     """
     duration = recording["native_dialogue"]["decoded_duration_s"]
     speech, overlaps = union(speech,duration), union(overlaps,duration)
+    short = _short_caption_gaps(track_block)
+    sung = union((track_block or {}).get("sung_passages") or [], duration)
+    outcomes = caption_outcomes if caption_outcomes is not None else {}
     original = recording["utterances"]
     by_id = {r["id"]:r for r in original}
     current = deepcopy(by_id)
@@ -504,18 +580,40 @@ def reconcile(recording, cases, speech, overlaps):
     for case in cases:
         w = case["window"]
         span = [w["start_sample"]/RATE,w["end_sample"]/RATE]
+        caption_pairs = defaultdict(list)
+        for reason in w["reasons"]:
+            if reason["kind"] != "captioned_gap":
+                continue
+            cue_id = reason["cue_id"]
+            cue = short.get(cue_id)
+            if (cue is None or cue["interval"] != reason["interval"]
+                    or not (track_block or {}).get("alignment_sha256")):
+                raise ValueError("Caption gap window does not bind an admitted source cue")
+            pair, rejected = _caption_observations(case, cue, span, speech, overlaps, sung, language)
+            outcomes[cue_id] = {"status": "unresolved", "case_id": w["id"],
+                                "reason": rejected or "occurrence_already_owned"}
+            if pair is not None:
+                m, independent = pair
+                caption_pairs[m["id"]].append((cue_id, independent))
         for m in case["moss"]:
-            p = paired(m,case["independent"],span,language)
-            correspondence="ordinary_segment_match"
             iv = interval(m)
             if iv is None:
                 continue
+            claims = caption_pairs.get(m["id"], [])
+            if len(claims) > 1:
+                for cue_id, _ in claims:
+                    outcomes[cue_id]["reason"] = "ambiguous_caption_owner"
+                continue
+            cue_id, p = claims[0] if claims else (None, paired(m,case["independent"],span,language))
+            correspondence = "short_caption_acoustic_match" if cue_id is not None else "ordinary_segment_match"
+            in_caption_gap = any(overlap(iv, c["interval"]) >= .5 * min(iv[1] - iv[0],
+                                  c["interval"][1] - c["interval"][0]) for c in short.values())
             if p is None and any(n["kind"]=="overlap" and overlap(iv,n["interval"])>=.2
                                  for n in w["reasons"]):
                 p=secondary_pair(m,case["moss"],case["independent"],span,language)
                 correspondence="unique_exact_phrase_with_boundary_skew"
             if (p is None or (w["id"],p["id"]) in used_independent
-                    or covered(iv,speech)<.5*(iv[1]-iv[0])):
+                    or (cue_id is None and covered(iv,speech)<.5*(iv[1]-iv[0]))):
                 continue
             if any(near_duplicate(m,r) or near_duplicate(p,r) for r in current.values()):
                 continue
@@ -523,6 +621,8 @@ def reconcile(recording, cases, speech, overlaps):
             # independent lexical match plus overlap evidence, and a distinct
             # crop-local concurrent observation of existing native speech.
             active = [r for r in current.values() if overlap(iv,interval(r))>.15]
+            if cue_id is not None and (active or any(overlap(interval(p), interval(r)) > .15 for r in current.values())):
+                continue
             gap = any(n["kind"]=="gap" and overlap(iv,n["interval"])>=.5*(iv[1]-iv[0])
                       for n in w["reasons"])
             secondary = any(n["kind"]=="overlap" and overlap(iv,n["interval"])>=.2
@@ -544,7 +644,7 @@ def reconcile(recording, cases, speech, overlaps):
                     for other in case["moss"])
                 if not secondary:
                     continue
-            elif not gap or correspondence!="ordinary_segment_match":
+            elif cue_id is None and (not gap or in_caption_gap or correspondence!="ordinary_segment_match"):
                 continue
             new_id = "recovered-"+digest([w["id"],m["id"],normalized(m["source_text"]),
                                           iv])[:24]
@@ -553,6 +653,9 @@ def reconcile(recording, cases, speech, overlaps):
             evidence = {"case_id":w["id"],"moss_id":m["id"],"independent_id":p["id"],
                         "moss_interval":iv,"independent_interval":interval(p),
                         "correspondence":correspondence}
+            if cue_id is not None:
+                evidence.update(caption_cue_id=cue_id, caption_alignment_sha256=track_block["alignment_sha256"])
+                outcomes[cue_id] = {"status": "recovered", "case_id": w["id"], "event_id": new_id}
             # A source-shaped row with no invented native association.
             template = {"source_language":language,"source_unit_ids":[],
                         "recognized_turn_ids":[],"occurrence_span_ids":[],

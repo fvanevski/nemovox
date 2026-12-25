@@ -15,6 +15,7 @@ from nvidia_transcribe.burned_caption_reader import (
     ORIGIN,
     READER_SCHEMA,
     _extract_band_runs,
+    burned_caption_cues,
     read_burned_captions,
 )
 from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
@@ -128,6 +129,54 @@ def test_happy_path_provenance_and_touching_consolidation(tmp_path: Path):
     assert first["reading"]["status"] == "admitted"
     assert first["reading"]["sheet_sha256"]
     assert first["reading"]["response_sha256"]
+
+
+@pytest.mark.parametrize(
+    ("text", "reported_language", "expected_text", "status"),
+    [
+        ("[zh] 好", "zh-CN", "好", "admitted"),
+        ("[zh]", "zh", "", "missing"),
+        ("[旁白] 快走", "zh", "[旁白] 快走", "admitted"),
+        ("[zh]快走", "zh", "[zh]快走", "admitted"),
+        ("[ja] 快走", "zh", "[ja] 快走", "admitted"),
+        ("[zh] 快走", "ja", "[zh] 快走", "wrong_language"),
+    ],
+)
+def test_reader_normalizes_only_the_matching_wrapper(
+    tmp_path: Path, text: str, reported_language: str, expected_text: str, status: str,
+):
+    segs = _make_segments(tmp_path, [("c00001", 5, 10, 0, "g1")])
+    segs[0]["glyph_range"] = [1, 1]
+    checkpoint = tmp_path / "ckpt.json"
+    inputs = dict(
+        media_sha256="a" * 64, source_language="zh", detection=_detection(),
+        segments=segs, crop_root=tmp_path, checkpoint_path=checkpoint,
+    )
+    first = read_burned_captions(
+        client=_StubClient({"c00001": {"text": text, "kind": "dialogue", "language": reported_language}}),
+        **inputs,
+    )
+    saved = checkpoint.read_bytes()
+    retained = json.loads(saved)["batches"]["0"]
+    assert retained["decoded"]["c00001"]["text"] == text
+
+    resumed = read_burned_captions(client=_StubClient({}), **inputs)
+    assert resumed["physical_requests"] == 0
+    assert resumed["reused_batches"] == 1
+    assert checkpoint.read_bytes() == saved
+
+    for result in (first, resumed):
+        caption = result["captions"][0]
+        reading = caption["reading"]
+        assert reading["text"] == expected_text
+        assert reading["status"] == status
+        assert reading["response_sha256"] == retained["response_sha256"]
+        cues = burned_caption_cues(result)
+        assert [cue["text"] for cue in cues] == ([expected_text] if status == "admitted" else [])
+        if expected_text == "好":
+            assert reading["script_match"] is True
+            assert reading["glyph_count_check"] == "within_range"
+            assert caption["segment_kind"] == "dialogue_caption"
 
 
 def test_failed_request_loses_only_its_own_captions(tmp_path: Path):

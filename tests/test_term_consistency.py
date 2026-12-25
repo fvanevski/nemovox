@@ -135,6 +135,22 @@ def test_acquire_applies_records_and_peels_back_exactly():
         tc.peel({}, rows, {"status": "not_admitted"})
 
 
+def test_term_consistency_replay_preserves_the_owned_caption_conflict():
+    rows = track(TERMS)
+    target = next(r for r in rows if r["id"] == "u101")
+    target["source_track_literal"] = {
+        "event_id": "u101", "track_text": "长老是叛徒", "cue_ids": ["c101"],
+        "authority": "editorial_source_track_not_speech", "alignment_sha256": "a" * 64,
+        "canonical_source_sha256": digest(target["source_text"]),
+    }
+    progress = Progress()
+    client = Client(reply([group([("u101", "The City Lord is a traitor.")])]))
+    report, changed, _, _ = tc.acquire(client, progress, rows, {r["id"] for r in rows}, {})
+    assert changed == 0
+    record = progress.term_consistency
+    assert tc.peel({"term_consistency": {"record": record, "sha256": digest(record)}}, rows, report) == rows
+
+
 def test_unknown_attempt_is_not_replayed_and_unusable_response_changes_nothing():
     rows = track(TERMS)
     progress = Progress()

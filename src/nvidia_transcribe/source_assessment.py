@@ -231,6 +231,7 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     """
     from nvidia_transcribe.recording_context import digest
     from nvidia_transcribe import source_track
+    from nvidia_transcribe.source_recovery import SHORT_CAPTION_S
 
     if alignment.get("schema") != source_track.SCHEMA or alignment.get("recording_sha256") != digest(contract):
         raise ValueError("Source-track alignment does not bind this recording")
@@ -242,6 +243,7 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
         passages = sung_passages(_intervals(activity["event_intervals"]["singing"],
                                             contract["native_dialogue"]["decoded_duration_s"]))
     sung_ids = []
+    uncertain_ids = []
     nominations, excluded = [], {"function_word": 0, "lyric_marked": 0, "singing": 0}
     marks = bool(alignment.get("track_marks_lyrics"))
     for item in alignment["events"]:
@@ -253,6 +255,9 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
         material = [d for d in item["differences"] if not _immaterial(d, language)]
         if not material:
             excluded["function_word"] += 1
+            continue
+        if item.get("association") == "uncertain":
+            uncertain_ids.append(item["event_id"])
             continue
         span = [[row["source_start"], row["source_end"]]]
         length = row["source_end"] - row["source_start"]
@@ -276,17 +281,28 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
 
     # Dialogue the track has and the recording does not: a wordless cry is an
     # editor's choice to write, and lyrics are out of scope.
-    missed = [{"cue_id": c["id"], "interval": [c["start"], c["end"]], "text": c["text"]}
-              for c in alignment["unmatched_cues"]
-              if not c["lyric_marked"] and source_track.worded(c["text"], language)
-              and (marks or not sung([c["start"], c["end"]]))]
+    missed, short_excluded = [], []
+    for c in alignment["unmatched_cues"]:
+        span = [c["start"], c["end"]]
+        reason = None
+        if c["lyric_marked"] or (not marks and sung(span)):
+            reason = "song_boundary"
+        elif not source_track.worded(c["text"], language):
+            reason = "nonlexical_caption"
+        if reason is None:
+            missed.append({"cue_id": c["id"], "interval": span, "text": c["text"]})
+        elif 0 < span[1] - span[0] <= SHORT_CAPTION_S:
+            short_excluded.append({"cue_id": c["id"], "interval": span, "status": "not_nominated", "reason": reason})
     timing = [i["event_id"] for i in alignment["events"]
               if (i["outside_cues_s"] or 0) >= _TIMING_DIFFERENCE_S and not i["lyric_marked"]
               and (marks or not sung([rows[i["event_id"]]["source_start"], rows[i["event_id"]]["source_end"]]))]
     return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
             "track": alignment.get("track"), "counts": alignment["counts"],
+            **({"uncertain_association_event_ids": uncertain_ids} if uncertain_ids else {}),
+            **({"clock_disagreements": alignment["clock_disagreements"]} if alignment.get("clock_disagreements") else {}),
             "nominations": nominations, "excluded": excluded,
             "missed_lines": missed, "timing_differences": timing,
+            **({"short_caption_gap_exclusions": short_excluded} if short_excluded else {}),
             # Names the recognition hints adopted; admission keeps their spelling.
             "adopted_names": list((contract.get("native_dialogue") or {}).get("recognition_hotwords") or []),
             "singing_exclusion": ("track_lyric_marks" if marks else
