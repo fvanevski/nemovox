@@ -332,7 +332,7 @@ def scan_picture_cards(
             pass
 
     bind_journal = getattr(client, "bind_native_attempt_journal", None)
-    if callable(bind_journal) and getattr(client, "_scope", None) is None:
+    if callable(bind_journal) and getattr(client, "_scope", None) is None and getattr(client, "attempt_journal", None) is None:
         bind_journal(ckpt)
     complete_fn = getattr(client, "complete_without_recovery", None) or client.complete
     effort = getattr(client, "reasoning_effort", None)
