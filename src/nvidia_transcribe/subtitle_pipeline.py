@@ -748,6 +748,24 @@ def generate_subtitles(
         if (cfg.signs != "off" and primary_config.backend == "specialist"
                 and not is_english_source_to_english(src_lang, cfg.target_language)):
             signs = _track_record(recognition_receipt, out_dir, "source_track_signs", source_track.SIGNS_NAME)
+            if (signs is None and media_path is not None and lifecycle is not None
+                    and lifecycle_resources and "translation_review" in lifecycle_resources
+                    and text_client is None):
+                from nvidia_transcribe import picture_cards
+                if picture_cards._has_video_stream(Path(media_path)):
+                    card_resource = lifecycle_resources.get("visual_inspection", lifecycle_resources["translation_review"])
+                    with managed_text_client(
+                        lifecycle, card_resource, timeout_s=90.0,
+                        wire_protocol=cfg.translation_review.wire_protocol,
+                    ) as card_client:
+                        card_rec = picture_cards.scan_picture_cards(
+                            media_path, client=card_client, output_dir=out_dir, resume=cfg.resume,
+                        )
+                    if card_rec.get("signs"):
+                        signs = card_rec
+                        _log(f"Picture story cards: {len(card_rec['signs'])} confirmed "
+                             f"({len(card_rec.get('uncertain_cards') or [])} uncertain, "
+                             f"{len(card_rec.get('filtered_cards') or [])} filtered)")
         card_text = {}
         if signs is not None and media_path is not None and "ass" in cfg.formats and signs["signs"]:
             card_text = presentation.observe_card_text(media_path, contract.get("source") or {},

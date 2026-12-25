@@ -218,10 +218,17 @@ def _place_ass(signs, cfg, observation, lineage, limit, withheld):
         return []
     gap = max(8, round(cfg.play_res[1] * .012))
     taken = _dialogue_boxes(lineage, cfg)
-    placed, n = [], 0
-    for sign, rows in drafts:
-        boxes = [measured.get(n + k) for k in range(len(rows))]
-        n += len(rows)
+    # Give time jumps and places priority when screen space is short (#157 Q3).
+    indexed_drafts = []
+    offset = 0
+    for idx, (sign, rows) in enumerate(drafts):
+        prio = 0 if (sign.get("class") in ("time_jump", "place") or sign.get("card_class") in ("time_jump", "place")) else 1
+        indexed_drafts.append((prio, idx, offset, sign, rows))
+        offset += len(rows)
+    indexed_drafts.sort(key=lambda item: (item[0], item[1]))
+    placed = []
+    for _, _, base_n, sign, rows in indexed_drafts:
+        boxes = [measured.get(base_n + k) for k in range(len(rows))]
         where = sign.get("position")
         # All pages of a card share one block, so the card stays in one place.
         width = max((b[2] - b[0] for b in boxes if b), default=0)
