@@ -1,7 +1,11 @@
 """Unit tests for #155 O3 recovery window ordering and unrecovered captioned lines."""
 from __future__ import annotations
 
+import pytest
+
 from nvidia_transcribe import source_recovery as sr
+from nvidia_transcribe import source_recovery_runtime as runtime
+from test_source_recovery import independent, native, obs
 
 
 def _recording(duration_s: float, utterances: list[dict]) -> dict:
@@ -47,6 +51,92 @@ def test_captioned_gaps_placed_first_before_other_gaps():
     for m in missed:
         assert any(w["start_sample"] / sr.RATE <= m["interval"][0] and w["end_sample"] / sr.RATE >= m["interval"][1]
                    for w in windows)
+
+
+def test_short_caption_keeps_its_identity_under_broad_detector_pressure():
+    rec = _recording(180, [_utt(0, 2, 5)])
+    track = {"missed_lines": [{"cue_id": "short", "interval": [32, 32.8], "text": "快走"}]}
+    report = {"source_track": track, "investigation_nominations": [_gap_nom(10, 32.1), _gap_nom(32.7, 55)]}
+    windows, _ = sr.windows(rec, report, overlaps=[], speech=[[32, 32.8]])
+    [window] = windows
+    assert [window["start_sample"] / sr.RATE, window["end_sample"] / sr.RATE] == [31, 33.8]
+    assert window["reasons"][0] == {"kind": "captioned_gap", "native_ids": [],
+                                    "interval": [32, 32.8], "cue_id": "short"}
+
+
+def test_short_captions_share_existing_crops_and_respect_the_shared_budget():
+    rec = _recording(250, [_utt(0, 2, 5)])
+    missed = [{"cue_id": "shared", "interval": [5.1, 5.7], "text": "快走"}]
+    missed.extend({"cue_id": str(i), "interval": [10 + 4 * i, 10.8 + 4 * i], "text": "快走"}
+                  for i in range(sr.MAX_WINDOWS + 4))
+    track = {"missed_lines": missed, "nominations": [
+        {"event_id": "event-00000", "class": "lexical_difference", "differing_characters": 2}]}
+    windows, deferred = sr.windows(rec, {"source_track": track}, [], [])
+    first, *shared = windows
+    assert [r["kind"] for r in first["reasons"]] == ["track", "captioned_gap"]
+    assert first["reasons"][1]["cue_id"] == "shared"
+    assert len(shared) == sr.MAX_WINDOWS
+    assert sum(w["end_sample"] - w["start_sample"] for w in shared) <= sr.MAX_SECONDS * sr.RATE
+    assert [r["cue_id"] for r in deferred] == [str(i) for i in range(sr.MAX_WINDOWS, sr.MAX_WINDOWS + 4)]
+
+
+def _short_case(rec, *, text="快走", caption="快走", repeat=False, offset=False, speaker="S9", singing=False):
+    track = {"alignment_sha256": "a" * 64,
+             "missed_lines": [{"cue_id": "short", "interval": [7.2, 8], "text": caption}],
+             **({"sung_passages": [[7.6, 45.0]]} if singing else {})}
+    windows, _ = sr.windows(rec, {"source_track": track}, overlaps=[], speech=[])
+    window, = windows
+    observed = [obs("m1", text, 7, 8, speaker)]
+    heard = [independent("w1", text, 7.3 if not offset else 8.05, 7.88 if not offset else 8.5)]
+    if repeat:
+        observed.append(obs("m2", text, 7.22, 7.95, speaker))
+    return track, [{"window": window, "moss": observed, "independent": heard}]
+
+
+def test_captioned_shout_uses_two_timed_observations_and_preserves_speaker_scope():
+    rec = native()
+    track, cases = _short_case(rec)
+    outcomes = {}
+    rows, decisions = sr.reconcile(rec, cases, [[7.4, 7.75]], [], track_block=track,
+                                  caption_outcomes=outcomes)
+    assert rows[0] == rec["utterances"][0]
+    assert len(rows) == 2 and decisions[0]["kind"] == "uncovered_speech"
+    added = rows[1]
+    assert [added["source_start"], added["source_end"], added["source_text"]] == [7, 8, "快走"]
+    lineage = added["source_lineage"]
+    assert lineage["evidence"]["caption_cue_id"] == "short"
+    assert lineage["evidence"]["caption_alignment_sha256"] == track["alignment_sha256"]
+    assert lineage["evidence"]["independent_id"] == "w1"
+    assert lineage["speaker_status"] == "unresolved_crop_local"
+    assert added["speaker_id"] == "unknown-" + added["id"]
+    assert outcomes["short"]["status"] == "recovered"
+    assert sr.unrecovered_captioned_lines(track, rows) == []
+    result = runtime.build_interpretation(rec, rows, decisions, acquisition={})
+    runtime.validate_interpretation(result)
+
+
+@pytest.mark.parametrize(("changes", "reason"), [
+    ({"repeat": True}, "ambiguous_acoustic_occurrence"),
+    ({"text": "快跑"}, "no_matching_acoustic_evidence"),
+    ({"offset": True}, "no_matching_acoustic_evidence"),
+    ({"speaker": None}, "no_matching_acoustic_evidence"),
+    ({"singing": True}, "song_boundary"),
+])
+def test_captioned_gap_keeps_unresolved_occurrences_explicit(changes, reason):
+    rec = native(duration=50)
+    track, cases = _short_case(rec, **changes)
+    outcomes = {}
+    rows, decisions = sr.reconcile(rec, cases, [[7, 8]], [], track_block=track,
+                                  caption_outcomes=outcomes)
+    assert rows == rec["utterances"] and decisions == []
+    assert sr.unrecovered_captioned_lines(track, rows, outcomes)[0]["reason"] == reason
+
+
+def test_overlapping_retime_or_unrelated_insert_does_not_resolve_caption_gap():
+    row = _utt(1, 7.3, 7.9, "快走")
+    track = {"missed_lines": [{"cue_id": "short", "interval": [7, 8], "text": "快走"}]}
+    for lineage in ({"kind": "corroborated_retiming"}, {"kind": "uncovered_speech"}):
+        assert sr.unrecovered_captioned_lines(track, [{**row, "source_lineage": lineage}])[0]["cue_id"] == "short"
 
 
 def test_ads_and_credits_never_displace_dialogue():
@@ -112,7 +202,7 @@ def test_unrecovered_captioned_lines_listed_without_inventing_speech():
     rows = [
         {"id": "event-00001", "source_start": 10.0, "source_end": 12.0, "source_text": "原始台词"},
         {"id": "rec-00001", "source_start": 120.1, "source_end": 120.7, "source_text": "来嘞",
-         "source_lineage": {"kind": "recovered_gap"}},
+         "source_lineage": {"kind": "uncovered_speech", "evidence": {"caption_cue_id": "c1"}}},
     ]
     unrec = sr.unrecovered_captioned_lines(track_block, rows)
     assert [u["cue_id"] for u in unrec] == ["c2", "c3"]

@@ -522,10 +522,9 @@ def _budget_limited_group(ids, entries, provider):
 _TRACK_GUIDANCE = (
     " A source_track_literal is the recording's own source-language subtitle track where it "
     "materially disagrees with the native transcript and no rule could settle which is right. "
-    "It is editorial writing, usually the intended wording, not proof of the spoken words; the "
-    "native transcript may be a misrecognition (often a same-sound word) or the track may differ. "
-    "Weigh both against the dialogue and render the better-supported meaning; the source text "
-    "itself stays unchanged.")
+    "Treat it as an editorial alternative for its named event only. It cannot establish speech, "
+    "timing, speaker identity, or a reusable term. Weigh the conflict against the dialogue when "
+    "selecting English and preserve material uncertainty when neither reading is well supported.")
 
 
 def _track_answerable(provider, uid, item):
@@ -1450,6 +1449,13 @@ def review_translated_utterances(
         _proposal_controls(cfg)
     out = [{**u} for u in utterances]
     all_ids = [_uid(u, i) for i, u in enumerate(out)]
+    if track_literals:
+        from nvidia_transcribe.source_track import bound_advisory
+
+        text_by_id = {uid: str(row.get("source_text") or "") for uid, row in zip(all_ids, out, strict=True)}
+        if any(uid not in text_by_id or not bound_advisory(literal, uid, text_by_id[uid])
+               for uid, literal in track_literals.items()):
+            raise ValueError("Unbound source-track review advisory")
     if target_utterance_ids is not None and (
             not isinstance(target_utterance_ids, set) or not target_utterance_ids
             or len(set(all_ids)) != len(all_ids) or not target_utterance_ids <= set(all_ids)):
@@ -1513,6 +1519,7 @@ def review_translated_utterances(
         if all_ids[i] in selected:
             u["translated_text"]=u["machine_translated_text"]
             u.pop("translation_unit", None)
+            u.pop("source_track_literal", None)
             for key in list(u):
                 if key.startswith("translation_review") or key.startswith("translation_comparison") or key=="translation_comparative_review":
                     del u[key]
@@ -1560,7 +1567,9 @@ def review_translated_utterances(
     corrective_adequate_used=0
     corrective_calls=0
     corrective_incomplete=[]
-    source_entries = {_uid(u, i): _entry(u, i) for i, u in enumerate(out)}
+    source_entries = {uid: _entry(u, i) for i, (uid, u) in enumerate(zip(all_ids, out, strict=True))}
+    for uid, literal in track_literals.items():
+        source_entries[uid]["source_track_literal"] = literal
     reference_ids = frozenset(source_entries)
     signature = {
         "version": _NATIVE_PROMPT_VERSION if native_review else _MESSAGES_PROMPT_VERSION,
@@ -1589,6 +1598,8 @@ def review_translated_utterances(
                          evidence_budget=cfg.max_evidence_requests_per_batch)
     if series_seed:
         signature["series_glossary_sha256"]=digest(series_seed)
+    if track_literals:
+        signature["source_track_advisories_sha256"] = digest(track_literals)
     if native_review:
         from nvidia_transcribe.review_execution import SELECTION_POLICY
         signature["comparison_selection_policy"]=SELECTION_POLICY
@@ -1947,7 +1958,7 @@ def review_translated_utterances(
                     + "misresolved references and context-dependent idioms. Preserve original meaning, names, "
                     + "numbers, speaker intent and narrative facts. Stylistic preferences alone do not justify edits. "
                     + "Interpret idioms using the SOURCE language and scene context, not just the literal English. "
-                    + "If a source-caption observation or source_track_literal is supplied for a target cue, "
+                    + "If a cited source-caption observation is supplied for a target cue, "
                     + "either follow its wording in corrected_text or explicitly name the concrete conflict in "
                     + "reason; never silently ignore a supplied caption reading. It corroborates "
                     + "a source phrase, not speaker identity or precise speech timing. Preserve uncertain names "
@@ -2378,6 +2389,8 @@ def review_translated_utterances(
                             comparison_messages[0]["content"]+=literal_context.GUIDANCE
                     elif semantic.meaning_policy == "meaning_contrast":
                         comparison_messages[0]["content"] += COMPARISON
+                    if any("source_track_literal" in t for t in targets):
+                        comparison_messages[0]["content"] += _TRACK_GUIDANCE
                     if native_review and semantic.comparison_context not in ("recording","practical"):
                         comparison_payload=json.loads(comparison_messages[-1]["content"])
                         if semantic.comparison_context == "source":
@@ -2890,6 +2903,10 @@ def review_translated_utterances(
             changed_count-=rolled_back
             native_attempts.extend({"stage":"continuity_smoothing",**a} for a in smoothing_attempts)
             calls+=smoothing_calls
+    for i, row in enumerate(out):
+        uid = all_ids[i]
+        if uid in selected and uid in track_literals:
+            row["source_track_literal"] = deepcopy(track_literals[uid])
     # Within-episode term consistency, before physical reconciliation so the
     # final geometry is measured over the delivered text.
     consistency_report=None

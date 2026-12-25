@@ -536,6 +536,8 @@ def _source_term(terms, line, family):
 
 def caption_literals_for_row(row):
     """Extract observed source-language dialogue caption literals from a reviewed row."""
+    from nvidia_transcribe.source_track import bound_advisory
+
     found = []
     ev = row.get("translation_review_evidence")
     if isinstance(ev, dict) and ev.get("status") == "observed":
@@ -546,11 +548,15 @@ def caption_literals_for_row(row):
                 if lit and lit not in found:
                     found.append(lit)
     stl = row.get("source_track_literal")
-    if isinstance(stl, dict):
-        lit = str(stl.get("text") or stl.get("track_text") or "").strip()
+    if bound_advisory(stl, connected_units.uid(row), row.get("source_text") or ""):
+        lit = stl["track_text"]
         if lit and lit not in found:
             found.append(lit)
     return found
+
+
+def _caption_literals_by_id(rows):
+    return {connected_units.uid(row): caps for row in rows if (caps := caption_literals_for_row(row))}
 
 
 def _contradicted_by_caption(line, terms, caption_literals_by_id=None):
@@ -833,9 +839,8 @@ def acquire(client, progress, rows, selected, runtime):
         actual = response.get("_client_request_diagnostics", {}).get("completion_attempts", [])
         attempts.extend({"term_consistency_window": index, **a} for a in actual)
         physical += max(1, len(actual))
-    cap_lits = {connected_units.uid(r): caps for r in rows if (caps := caption_literals_for_row(r))}
     edits, dispositions = outcome(frozen, stages, record["dispositions"] if record["status"] == "received" else None,
-                                  caption_literals_by_id=cap_lits)
+                                  caption_literals_by_id=_caption_literals_by_id(rows))
     if record["status"] == "received" and record.get("edits") != edits:
         raise ValueError("Term consistency outcome mismatch")
     record.update(status="received", edits=edits, dispositions=dispositions)
@@ -894,7 +899,8 @@ def peel(checkpoint, rows, report):
                 and (row.get("translation_comparative_review") or {}).get("selection_authority") == "measured_physical"):
             row["translated_text"] = planned[uid]
     frozen = plan(basis, selected)
-    edits, dispositions = outcome(record["plan"], record["stages"], record.get("dispositions"))
+    edits, dispositions = outcome(record["plan"], record["stages"], record.get("dispositions"),
+                                  caption_literals_by_id=_caption_literals_by_id(basis))
     if (record.get("status") != "received" or not _same_track(record["plan"], frozen) or edits != record["edits"]
             or {k: v for k, v in report.items() if k != "status"} != summary(record, edits, dispositions)):
         raise ValueError("Term consistency report mismatch")

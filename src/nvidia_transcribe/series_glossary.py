@@ -151,22 +151,18 @@ def recurrence(rows: list[dict[str, Any]], source: str) -> dict[str, Any]:
             "recurring": lines >= MIN_SOURCE_LINES and spread >= MIN_SPREAD_S}
 
 
-def _caption_literals_for_row(row: dict[str, Any]) -> list[str]:
+def _caption_literals_for_row(row: dict[str, Any], *, for_spelling: bool = False) -> list[str]:
     """Observed source-language dialogue caption literals bound to *row*."""
     found: list[str] = []
     ev = row.get("translation_review_evidence")
     if isinstance(ev, dict) and ev.get("status") == "observed":
         for item in ev.get("visible_text") or ():
             if (isinstance(item, dict) and item.get("text_kind") == "dialogue_caption"
-                    and item.get("source_language_match") is not False):
+                    and item.get("source_language_match") is not False
+                    and not (for_spelling and item.get("advisory_conflict"))):
                 lit = str(item.get("literal_text") or "").strip()
                 if lit and lit not in found:
                     found.append(lit)
-    stl = row.get("source_track_literal")
-    if isinstance(stl, dict):
-        lit = str(stl.get("text") or stl.get("track_text") or "").strip()
-        if lit and lit not in found:
-            found.append(lit)
     return found
 
 
@@ -174,6 +170,7 @@ def _supported_same_reading_spelling(source: str, contract: dict[str, Any],
                                      rows: list[dict[str, Any]]) -> str | None:
     """Return a caption-supported same-reading spelling when characters differ."""
     from nvidia_transcribe.recognition_hints import han_readings
+    from nvidia_transcribe.source_track import _same_reading
     src_readings = han_readings(source)
     if not src_readings:
         return None
@@ -195,18 +192,22 @@ def _supported_same_reading_spelling(source: str, contract: dict[str, Any],
     for row in rows:
         if source not in (row.get("source_text") or ""):
             continue
-        for cap in _caption_literals_for_row(row):
+        for cap in _caption_literals_for_row(row, for_spelling=True):
             if source in cap:
                 return None
             for i in range(0, max(0, len(cap) - n + 1)):
                 span = cap[i:i + n]
-                if span != source and han_readings(span) == src_readings:
+                if _same_reading(source, span, "zh") and han_readings(span) == src_readings:
                     return span
     return None
 
 
 def _row_contradicts_term(row: dict[str, Any], source: str) -> bool:
     """True when *row* has an observed caption reading that omits *source*."""
+    from nvidia_transcribe.source_track import contradicts_term
+
+    if contradicts_term(row, source):
+        return True
     caps = _caption_literals_for_row(row)
     if not caps:
         return False
@@ -215,6 +216,8 @@ def _row_contradicts_term(row: dict[str, Any], source: str) -> bool:
 
 def harvestable(contract: dict[str, Any]) -> list[dict[str, Any]]:
     """Admitted, supported, delivered review and harmonized terms of one completed episode."""
+    from nvidia_transcribe.source_track import contradicts_term
+
     review = contract.get("translation_review") or {}
     # A deferred comparison or supplementary evidence leaves the affected rows
     # on their earlier allocation; every term is still checked against the
@@ -232,6 +235,7 @@ def harvestable(contract: dict[str, Any]) -> list[dict[str, Any]]:
         if (term.get("status") != "advisory_translation_interpretation" or info.get("kind") not in KINDS
                 or info.get("confidence") != "supported" or len(source.strip()) < 2 or not english.strip()
                 or row is None or source not in (row.get("source_text") or "")
+                or contradicts_term(row, source)
                 or not re.search(r"(?<!\w)" + re.escape(english.casefold()) + r"(?!\w)",
                                  (row.get("translated_text") or "").casefold())):
             continue
@@ -252,7 +256,7 @@ def harvestable(contract: dict[str, Any]) -> list[dict[str, Any]]:
             if source in (r.get("source_text") or "") and re.search(
                 r"(?<!\w)" + re.escape(english.casefold()) + r"(?!\w)",
                 (r.get("translated_text") or "").casefold(),
-            ) is not None
+            ) is not None and not contradicts_term(r, source)
         ]
         if not matching_rows:
             continue

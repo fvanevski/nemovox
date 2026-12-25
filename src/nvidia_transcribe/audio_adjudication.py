@@ -24,7 +24,7 @@ from typing import Any, Callable, Sequence
 
 from opencc import OpenCC
 
-from nvidia_transcribe import recognition_hints, source_track
+from nvidia_transcribe import source_track
 from nvidia_transcribe.recording_context import digest
 
 ADJUDICATION_SCHEMA = "nemovox-audio-adjudication/v1"
@@ -96,11 +96,11 @@ def classify_dispute(asr_text: str, caption_text: str, language: str = "zh") -> 
     c = _norm(caption_text, language)
     if not a or not c or a == c:
         return "same_sound"
-    if recognition_hints.same_sound(a, c, language):
+    if source_track._same_reading(a, c, language):
         return "same_sound"
     ops = [op for op in difflib.SequenceMatcher(None, a, c, autojunk=False).get_opcodes() if op[0] != "equal"]
     if ops and all(
-        op[0] == "replace" and recognition_hints.same_sound(a[op[1]:op[2]], c[op[3]:op[4]], language)
+        op[0] == "replace" and source_track._same_reading(a[op[1]:op[2]], c[op[3]:op[4]], language)
         for op in ops
     ):
         return "same_sound"

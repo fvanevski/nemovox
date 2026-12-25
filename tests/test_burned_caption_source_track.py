@@ -5,8 +5,16 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from nvidia_transcribe import recognition_hints, source_track
-from nvidia_transcribe.burned_caption_reader import ORIGIN, READER_NAME, READER_SCHEMA, burned_caption_cues
+from nvidia_transcribe.burned_caption_reader import (
+    ORIGIN,
+    READER_NAME,
+    READER_SCHEMA,
+    TEXT_POLICY,
+    burned_caption_cues,
+)
 from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
@@ -60,6 +68,7 @@ def _reader_result(captions: list[tuple[str, float, float, str]], *, output_dir:
         })
     result = {
         "schema": READER_SCHEMA,
+        "text_policy": TEXT_POLICY,
         "origin": ORIGIN,
         "status": "completed",
         "captions": rows,
@@ -154,6 +163,53 @@ def test_agreement_below_limit_rejects_burned_captions(tmp_path: Path):
     assert not (tmp_path / source_track.NAME).exists()
     assert "source_track_alignment" not in receipt
     assert adopted == first
+
+
+def test_resume_rejects_a_burned_caption_plan_from_before_text_normalization(tmp_path: Path):
+    utterances, _ = _matching_utterances_and_captions()
+    first = _contract(utterances)
+    plan_path = tmp_path / recognition_hints.PLAN_NAME
+    plan_path.write_text(json.dumps({
+        "schema": recognition_hints.SCHEMA,
+        "first_pass_sha256": digest(first),
+        "tiers": {"source_track": {"origin": ORIGIN, "status": "admitted"}},
+        "hotwords": [{"text": "徐骁"}],
+    }), encoding="utf-8")
+
+    def unexpected_pass(**kwargs):
+        pytest.fail("Stale burned-caption hotwords reached recognition")
+
+    with pytest.raises(ValueError, match="Burned-caption text policy changed"):
+        recognition_hints.recognize(
+            tmp_path / "ep.mp4", output_dir=tmp_path, policy="auto", language="zh",
+            run_pass=unexpected_pass, resume=True, first=first, first_dir=tmp_path / "asr",
+        )
+
+
+def test_resume_reuses_current_burned_caption_plan_and_alignment(tmp_path: Path):
+    utterances, _ = _matching_utterances_and_captions()
+    first = _contract(utterances)
+    captions = [
+        (f"c{i:05d}", row["source_start"], row["source_end"], row["source_text"])
+        for i, row in enumerate(utterances, 1)
+    ]
+    reader = _reader_result(captions, output_dir=tmp_path)
+    inputs = dict(
+        output_dir=tmp_path, policy="auto", language="zh", first=first,
+        first_dir=tmp_path / "asr", run_pass=lambda **kw: {"contract": first},
+    )
+    with patch.object(recognition_hints, "source_tracks", return_value=[]):
+        recognition_hints.recognize(
+            tmp_path / "ep.mp4", resume=False, burned_caption_provider=lambda fp: reader, **inputs,
+        )
+    alignment_path = tmp_path / source_track.NAME
+    original_alignment = alignment_path.read_bytes()
+
+    alignment_path.unlink()
+    _, receipt, _ = recognition_hints.recognize(tmp_path / "ep.mp4", resume=True, **inputs)
+
+    assert receipt["tiers"]["source_track"]["status"] == "admitted"
+    assert alignment_path.read_bytes() == original_alignment
 
 
 def test_one_caption_spanning_two_events_and_two_captions_within_one_event(tmp_path: Path):

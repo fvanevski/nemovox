@@ -41,6 +41,7 @@ from nvidia_transcribe.semantic_processing import unique_object
 
 READER_SCHEMA = "nemovox-burned-caption-reader/v1"
 CHECKPOINT_SCHEMA = "nemovox-burned-caption-reader-checkpoint/v1"
+TEXT_POLICY = "burned-caption-text/v1"
 ORIGIN = "burned_in_caption"
 DETECTION_NAME = "burned-captions.detection.json"
 READER_NAME = "burned-captions.reader.json"
@@ -687,6 +688,12 @@ def read_burned_captions(
             text = item["text"].strip() if item else ""
             kind = item["kind"] if item else None
             rep_lang = language_code(item["language"]) if item else ""
+            # Project the observed reader wrapper out of the literal. Keep the
+            # decoded response untouched so fresh and retained batches use the
+            # same checks without invalidating any native attempt records.
+            if (kind == "dialogue" and lang == rep_lang == "zh"
+                    and (text == "[zh]" or text.startswith("[zh] "))):
+                text = text.removeprefix("[zh]").lstrip()
             script_ok = matches_language_script(text, lang) if text else False
 
             # Glyph-count check is recorded as a diagnostic observation (per N1).
@@ -766,6 +773,7 @@ def read_burned_captions(
 
     return {
         "schema": READER_SCHEMA,
+        "text_policy": TEXT_POLICY,
         "origin": ORIGIN,
         "status": overall_status,
         "binding": binding,

@@ -299,7 +299,17 @@ def _windows(track_text: str, j1: int, j2: int, language: str):
 
 def track_hotwords(utterances, cues, language: str) -> dict[str, Any]:
     """Recurring same-sound substitutions between the first pass and the track."""
-    pairs = _aligned_pairs(utterances, cues)
+    # Keep the hint miner's ordinary pair construction. A clock disagreement
+    # disqualifies both sides of a proximity-only pair before it can seed a hint.
+    alignment = source_track.align(utterances, cues, language)
+    withheld = {r["event_id"] for r in alignment["events"]
+                if r["class"] == source_track.UNCERTAIN_CORRESPONDENCE}
+    uncertain = {r["event_id"] for r in alignment["events"] if r.get("association") == "uncertain"}
+    safe_cues = cues
+    if withheld:
+        withheld_cues = set(alignment["clock_withheld_cue_ids"])
+        safe_cues = [c for i, c in enumerate(cues) if c.get("id", f"cue-{i:05d}") not in withheld_cues]
+    pairs = [(uid, asr, track) for uid, asr, track in _aligned_pairs(utterances, safe_cues) if uid not in withheld]
     substitutions: dict[str, dict[str, Any]] = {}
     cue_texts = [_normal(c["text"]) for c in cues]
     corpus = "\n".join(cue_texts)
@@ -309,10 +319,13 @@ def track_hotwords(utterances, cues, language: str) -> dict[str, Any]:
         return sum(text in line for line in cue_texts)
 
     for uid, asr, track in pairs:
+        if uid in uncertain:
+            continue
         sm = difflib.SequenceMatcher(None, asr, track, autojunk=False)
         for op, i1, i2, j1, j2 in sm.get_opcodes():
             written, heard = asr[i1:i2], track[j1:j2]
-            if op != "replace" or not _distinctive(heard, language) or not same_sound(written, heard, language):
+            if (op != "replace" or not _distinctive(heard, language)
+                    or not source_track._same_reading(written, heard, language)):
                 continue
             windows = [w for w in _windows(track, j1, j2, language) if _distinctive(w, language)]
             counts = {w: lines_with(w) for w in windows}
@@ -698,7 +711,9 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
             embedded_admitted = True
             result["tiers"]["source_track"] = track_info
             if found["hotwords"]:
-                return {**result, "tier": "source_track", "hotwords": found["hotwords"]}
+                return {**result, "tier": "source_track", "hotwords": found["hotwords"],
+                        "source_track_clock_policy": source_track.CLOCK_POLICY,
+                        "source_track_admission_policy": source_track.ADMISSION_POLICY}
             break
     if not embedded_admitted and burned_caption_provider is not None:
         from nvidia_transcribe.burned_caption_reader import ORIGIN as BURNED_ORIGIN, burned_caption_cues
@@ -717,6 +732,7 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
                 "reader_path": burned.get("path"),
                 "reader_sha256": burned.get("sha256"),
                 "reader_status": burned.get("status"),
+                "reader_text_policy": burned.get("text_policy"),
                 "cues": len(cues),
                 "card_cues": 0,
                 "aligned_events": found["aligned_events"],
@@ -725,7 +741,9 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
             if found["admitted"]:
                 result["tiers"]["source_track"] = track_info
                 if found["hotwords"]:
-                    return {**result, "tier": "source_track", "hotwords": found["hotwords"]}
+                    return {**result, "tier": "source_track", "hotwords": found["hotwords"],
+                            "source_track_clock_policy": source_track.CLOCK_POLICY,
+                            "source_track_admission_policy": source_track.ADMISSION_POLICY}
     result["tiers"].setdefault("source_track", track_info)
     if series_identity is not None and episode is not None:
         found = series_hotwords(rows, series_identity, episode["id"], language, root)
@@ -898,6 +916,18 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
         receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
         if receipt.get("schema") != SCHEMA or receipt.get("first_pass_sha256") != digest(first):
             raise ValueError("Recognition hint receipt does not match this recording; use --fresh")
+        track = (receipt.get("tiers") or {}).get("source_track") or {}
+        if track.get("origin") == "burned_in_caption":
+            from nvidia_transcribe.burned_caption_reader import TEXT_POLICY
+
+            if track.get("reader_text_policy") != TEXT_POLICY:
+                raise ValueError("Burned-caption text policy changed; start a new subtitle job")
+        if (receipt.get("tier") == "source_track" and receipt["hotwords"]
+                and receipt.get("source_track_clock_policy") != source_track.CLOCK_POLICY):
+            raise ValueError("Source-track clock policy changed; start a new subtitle job")
+        if (receipt.get("tier") == "source_track" and receipt["hotwords"]
+                and receipt.get("source_track_admission_policy") != source_track.ADMISSION_POLICY):
+            raise ValueError("Source-track lexical policy changed; start a new subtitle job")
     if receipt is None:
         proposer = None
         if text_client is not None:

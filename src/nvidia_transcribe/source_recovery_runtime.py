@@ -326,6 +326,9 @@ def validate_interpretation(contract):
     if ledger.get("effective_speaker_ids")!=list(dict.fromkeys(r["speaker_id"] for r in rows)):
         raise ValueError("Effective speaker inventory mismatch")
     duration=contract["native_dialogue"]["decoded_duration_s"]
+    track=quality.get("source_track")
+    short_cues=policy._short_caption_gaps(track)
+    claimed_cues=set()
     for r in rows:
         uid=r["id"]
         ln=r.get("source_lineage")
@@ -337,6 +340,22 @@ def validate_interpretation(contract):
                     or r["source_end"]>duration
                     or not set(ln.get("native_occurrence_ids",[]))<=set(by_id)):
                 raise ValueError("Invalid interpreted occurrence")
+            evidence=ln.get("evidence") or {}
+            if evidence.get("correspondence")=="short_caption_acoustic_match" or "caption_cue_id" in evidence:
+                cue_id=evidence.get("caption_cue_id")
+                cue=short_cues.get(cue_id)
+                if (ln.get("kind")!="uncovered_speech" or not isinstance(cue_id,str) or not cue_id
+                        or cue_id in claimed_cues or not evidence.get("caption_alignment_sha256")
+                        or evidence.get("correspondence")!="short_caption_acoustic_match"
+                        or ln.get("speaker_status")!="unresolved_crop_local" or r["speaker_id"]!="unknown-"+uid
+                        or evidence.get("moss_interval")!=policy.interval(r)
+                        or not evidence.get("independent_id")
+                        or (track is not None and (cue is None
+                             or evidence["caption_alignment_sha256"]!=track.get("alignment_sha256")
+                             or policy.normalized(cue["text"])!=policy.normalized(r["source_text"])
+                             or policy.overlap(cue["interval"],policy.interval(r))<=0))):
+                    raise ValueError("Recovered caption occurrence lost its cue binding")
+                claimed_cues.add(cue_id)
             for origin_id in ln.get("native_occurrence_ids",[]):
                 origin=by_id[origin_id]
                 if (ln.get("native_interval")!=policy.interval(origin)
@@ -432,14 +451,17 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
             raise ValueError("Invalid overlap observation bounds")
         non_story_intervals=[]
         reader_file=Path(output_dir)/"burned-captions.reader.json"
-        if reader_file.is_file():
+        reader_digest=((track_block or {}).get("track") or {}).get("reader_sha256")
+        if reader_digest and reader_file.is_file():
             try:
                 rdr=read(reader_file)
-                non_story_intervals=[
-                    {"start_s":c["start_s"],"end_s":c["end_s"],"kind":c["segment_kind"]}
-                    for c in (rdr.get("captions") or [])
-                    if c.get("segment_kind") in ("advertisement","credits")
-                ]
+                if (source_track.digest(rdr)==reader_digest
+                        and rdr.get("media_sha256")==recording["source"]["content_sha256"]):
+                    non_story_intervals=[
+                        {"start_s":c["start_s"],"end_s":c["end_s"],"kind":c["segment_kind"]}
+                        for c in (rdr.get("captions") or [])
+                        if c.get("segment_kind") in ("advertisement","credits")
+                    ]
             except (OSError,ValueError,KeyError):
                 non_story_intervals=[]
         windows,deferred=policy.windows(recording,report,overlaps,tracks["speech"],
@@ -500,7 +522,10 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                       "invalid_independent":invalid_other}
                 atomic(case/"observations.json",body)
                 cases.append(body)
-            rows,decisions=policy.reconcile(recording,cases,tracks["speech"],overlaps)
+            caption_outcomes={r["cue_id"]:{"status":"deferred","reason":r.get("skipped","shared_window_budget")}
+                              for r in deferred if r["kind"]=="captioned_gap"}
+            rows,decisions=policy.reconcile(recording,cases,tracks["speech"],overlaps,
+                                            track_block=track_block,caption_outcomes=caption_outcomes)
             advice=[]
             voice_profiles={}
             if resources.get("source_voice"):
@@ -604,7 +629,9 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 "speaker_evidence_target_count":len(voice_profiles),
                 "speaker_provisional_eligible_count":sum(r["provisional_eligible"] for r in voice_profiles.values()),
                 "speaker_advice_count":len(advice),"overlap_detection_verified":False,
-                "unrecovered_captioned_lines":policy.unrecovered_captioned_lines(track_block,rows)}}
+                "unrecovered_captioned_lines":policy.unrecovered_captioned_lines(track_block,rows,caption_outcomes),
+                **({"captioned_gap_outcomes":[{"cue_id":uid,**status} for uid,status in caption_outcomes.items()]}
+                   if caption_outcomes else {})}}
     result["source_quality"]=report
     atomic(run/"interpretation.json",result["source_interpretation"])
     return result,report,activity_resume
