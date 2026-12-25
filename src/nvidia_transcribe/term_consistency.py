@@ -48,6 +48,7 @@ from nvidia_transcribe.corrective_realization import non_diegetic
 from nvidia_transcribe.recognition_hints import SUFFIXES, han_readings
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.semantic_processing import StageInference, unique_object
+from nvidia_transcribe.source_script import has_source_script
 
 SCHEMA = connected_units.TERM_LAYER
 CONTROLS = StageInference("high", 4096, 16384)
@@ -570,6 +571,9 @@ def admit(window, groups, edited=frozenset(), kept=None, settled=frozenset()):
         if not terms or any(len(t) > MAX_TERM_CHARS for t in terms) or not phrase:
             record["status"] = "invalid_group"
             continue
+        if has_source_script(preferred):
+            record["status"] = "source_script_left"
+            continue
         family = _family(window, group) if further else None
         if further:
             if family is None:
@@ -598,6 +602,8 @@ def admit(window, groups, edited=frozenset(), kept=None, settled=frozenset()):
                 reason = "term_not_in_source"
             elif not text.strip() or non_diegetic(text):
                 reason = "invalid_text"
+            elif has_source_script(text):
+                reason = "source_script_left"
             elif kept and kept.get((index, uid)):
                 reason = kept[(index, uid)].pop(0)
             else:

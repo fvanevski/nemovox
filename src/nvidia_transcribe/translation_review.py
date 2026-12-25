@@ -34,6 +34,7 @@ from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, c
 from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
 from nvidia_transcribe import review_literal_context as literal_context
 from nvidia_transcribe import corrective_realization as corrective
+from nvidia_transcribe.source_script import has_source_script, least_harmful, source_script_count
 from nvidia_transcribe.review_execution import (ReviewProgress, scene_projection, observed_scenes,
     visual_digest, comparison_messages as keyed_messages, keyed_decisions,
     retryable_review_transport, comparison_ownership, preferred_schema, explicit_findings_schema,
@@ -1660,6 +1661,8 @@ def review_translated_utterances(
     dependent_rejections = 0
     passage_rejections = 0
     uncertainty_rejections = 0
+    source_script_rejections = 0
+    source_script_unresolved_ids: list[str] = []
     direction_rejections = 0
     interpretation_rejections = 0
     interpretation_receipts = []
@@ -2636,23 +2639,80 @@ def review_translated_utterances(
                 if passage is not None and passage.get("atomic_connected_allocation"):
                     out[i]["translation_review_passage"]=passage
                 if comparison["choice"] == "original":
-                    out[i]["translation_review_status"] = (
-                        preferred_selection.UNRESOLVED_STATUS
-                        if comparison.get("selection_status") == "unresolved_preserved_primary"
-                        else "review_unresolved_corrective_preserved_machine_translation"
-                        if (item.get("corrective_realization") or {}).get("continuity_fallback")
-                        else "review_rejected_comparative_preserved_machine_translation")
-                    comparative_rejections += 1
-                    reviewed_count += 1
-                    continue
+                    orig_dirty = cfg.target_language == "en" and has_source_script(original)
+                    cand_dirty = cfg.target_language == "en" and has_source_script(candidate)
+                    prop_vetoed = (
+                        any(v.get("candidate") == "proposal" and v.get("binding") == "bound"
+                            for v in (comparison.get("vetoes") or []))
+                        or ((comparison.get("allocation_adequacy") or {}).get("proposal") or {}).get("status") == "deficient"
+                    )
+                    if orig_dirty and not cand_dirty and not prop_vetoed:
+                        out[i]["translation_review_source_script_fallback"] = "proposal"
+                    elif orig_dirty and cand_dirty and not prop_vetoed:
+                        choice_lh, chosen_lh = least_harmful(original, candidate.strip())
+                        out[i]["translation_review_source_script_unresolved"] = True
+                        out[i]["translation_review_source_script_count"] = source_script_count(chosen_lh)
+                        source_script_unresolved_ids.append(uid)
+                        if choice_lh == "proposal":
+                            out[i]["translation_review_source_script_fallback"] = "least_harmful_proposal"
+                        else:
+                            out[i]["translation_review_status"] = (
+                                preferred_selection.UNRESOLVED_STATUS
+                                if comparison.get("selection_status") == "unresolved_preserved_primary"
+                                else "review_unresolved_corrective_preserved_machine_translation"
+                                if (item.get("corrective_realization") or {}).get("continuity_fallback")
+                                else "review_rejected_comparative_preserved_machine_translation")
+                            comparative_rejections += 1
+                            reviewed_count += 1
+                            continue
+                    else:
+                        if orig_dirty:
+                            out[i]["translation_review_source_script_unresolved"] = True
+                            out[i]["translation_review_source_script_count"] = source_script_count(original)
+                            source_script_unresolved_ids.append(uid)
+                        out[i]["translation_review_status"] = (
+                            preferred_selection.UNRESOLVED_STATUS
+                            if comparison.get("selection_status") == "unresolved_preserved_primary"
+                            else "review_unresolved_corrective_preserved_machine_translation"
+                            if (item.get("corrective_realization") or {}).get("continuity_fallback")
+                            else "review_rejected_comparative_preserved_machine_translation")
+                        comparative_rejections += 1
+                        reviewed_count += 1
+                        continue
                 passage=item.get("passage_review")
                 if passage is not None:
                     out[i]["translation_review_passage"]=passage
                     if passage["verdict"]["choice"]!="proposal":
+                        if cfg.target_language == "en" and has_source_script(original):
+                            out[i]["translation_review_source_script_unresolved"] = True
+                            out[i]["translation_review_source_script_count"] = source_script_count(original)
+                            source_script_unresolved_ids.append(uid)
                         out[i]["translation_review_status"]="review_rejected_joined_passage_preserved_machine_translation"
                         passage_rejections+=1
                         reviewed_count+=1
                         continue
+                if cfg.target_language == "en" and has_source_script(candidate):
+                    if not has_source_script(original):
+                        out[i]["translation_review_status"] = "review_rejected_source_script_preserved_machine_translation"
+                        out[i]["translation_review_rejection_reason"] = "source_script_left"
+                        source_script_rejections += 1
+                        reviewed_count += 1
+                        continue
+                    choice_lh, chosen_lh = least_harmful(original, candidate.strip())
+                    out[i]["translation_review_source_script_unresolved"] = True
+                    out[i]["translation_review_source_script_count"] = source_script_count(chosen_lh)
+                    if uid not in source_script_unresolved_ids:
+                        source_script_unresolved_ids.append(uid)
+                    if choice_lh == "original":
+                        out[i]["translation_review_status"] = "review_rejected_source_script_preserved_machine_translation"
+                        out[i]["translation_review_rejection_reason"] = "source_script_left_least_harmful_original"
+                        source_script_rejections += 1
+                        reviewed_count += 1
+                        continue
+            elif cfg.target_language == "en" and has_source_script(original):
+                out[i]["translation_review_source_script_unresolved"] = True
+                out[i]["translation_review_source_script_count"] = source_script_count(original)
+                source_script_unresolved_ids.append(uid)
             veto=uncertainty_veto(out[i],original,candidate,gl) if changed else None
             if native_review and veto:
                 # This heuristic compares lexical shape to fallible primary MT.
@@ -2896,6 +2956,8 @@ def review_translated_utterances(
             "budget_limited_groups": budget_limited_groups} if native_review else {}),
         "joined_passage_rejections": passage_rejections,
         "unresolved_source_rejections":uncertainty_rejections,
+        **({"source_script_rejections": source_script_rejections} if source_script_rejections else {}),
+        **({"source_script_unresolved_ids": source_script_unresolved_ids} if source_script_unresolved_ids else {}),
         **({"native_semantic_policy": _NATIVE_PROMPT_VERSION,
             "polarity_nominations": sum("translation_review_polarity_nomination" in r for i,r in enumerate(out)
                                        if all_ids[i] in selected),
