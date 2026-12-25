@@ -281,6 +281,15 @@ def test_cpu_acoustic_resources_explicit_and_optional(tmp_path):
     assert load_model_resources(path,environ={}).resolve("source_overlap").device=="cpu"
     doc["resources"]["seg"]["device"]="cuda:0"
     path.write_text(json.dumps(doc))
+    assert load_model_resources(path,environ={}).resolve("source_overlap").device=="cuda:0"
+    doc["resources"]["seg"]["device"]="cuda:1"
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ResourceConfigError):
+        load_model_resources(path,environ={})
+    vdoc={"version":1,"resources":{"v":{"adapter":"wespeaker_embedding","model":"local",
+          "checkpoint_path":"/local/model","worker_python":"/local/python","device":"cuda:0"}},
+          "roles":{"source_voice":"v"}}
+    path.write_text(json.dumps(vdoc))
     with pytest.raises(ResourceConfigError):
         load_model_resources(path,environ={})
 

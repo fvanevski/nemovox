@@ -52,7 +52,7 @@ def configured(resources):
 
 
 def worker_identity(resource):
-    allowed_devices = ("cpu", "cuda:0") if resource.adapter == "whisper_challenger" else ("cpu",)
+    allowed_devices = ("cpu", "cuda:0") if resource.adapter in {"whisper_challenger", "pyannote_powerset"} else ("cpu",)
     if resource.device not in allowed_devices or resource.adapter not in {
         "pyannote_powerset","whisper_challenger","wespeaker_embedding"}:
         raise ValueError("Source evidence requires an admitted adapter/device")
@@ -421,7 +421,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         if duration!=native["decoded_duration_s"] or sha(parent)!=native["audio_sha256"]:
             raise ValueError("Decoded parent audio mismatch")
         obs=worker(resources["source_overlap"],identities["source_overlap"],{"audio":str(parent)},
-                   run/"overlap.json",resume,prior_outputs=prior_receipts("overlap.json"))
+                   run/"overlap.json",resume,prior_outputs=prior_receipts("overlap.json"),
+                   lifecycle=lifecycle)
         if obs["duration_s"]!=duration:
             raise ValueError("Overlap observation duration mismatch")
         overlaps=policy.union([[max(0.,s),min(duration,e)] for s,e in obs["intervals"]

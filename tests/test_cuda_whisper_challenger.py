@@ -26,22 +26,23 @@ def _whisper_res(tmp_path: Path, *, device: str) -> model_resources.ModelResourc
     )
 
 
-def test_model_resources_allows_whisper_challenger_on_cpu_and_cuda_only(tmp_path: Path) -> None:
+def test_model_resources_allows_whisper_and_pyannote_on_cpu_and_cuda_only(tmp_path: Path) -> None:
     ckpt = tmp_path / "ckpt"
     ckpt.mkdir()
-    for dev in ("cpu", "cuda:0"):
-        res = model_resources._validate_resource("w", {
-            "adapter": "whisper_challenger",
-            "model": "faster-whisper-large-v3-turbo",
-            "checkpoint_path": str(ckpt),
-            "worker_python": sys.executable,
-            "device": dev,
-        })
-        assert res.device == dev
+    for adapter in ("whisper_challenger", "pyannote_powerset"):
+        for dev in ("cpu", "cuda:0"):
+            res = model_resources._validate_resource("r", {
+                "adapter": adapter,
+                "model": adapter,
+                "checkpoint_path": str(ckpt),
+                "worker_python": sys.executable,
+                "device": dev,
+            })
+            assert res.device == dev
     with pytest.raises(model_resources.ResourceConfigError):
-        model_resources._validate_resource("p", {
-            "adapter": "pyannote_powerset",
-            "model": "pyannote",
+        model_resources._validate_resource("v", {
+            "adapter": "wespeaker_embedding",
+            "model": "wespeaker",
             "checkpoint_path": str(ckpt),
             "worker_python": sys.executable,
             "device": "cuda:0",

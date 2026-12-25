@@ -38,13 +38,25 @@ def read_pcm(path):
     return np.frombuffer(data,dtype="<i2").astype(np.float32)/32768.
 
 
-def powerset(path, checkpoint):
+def powerset(path, checkpoint, *, device="cpu"):
     import numpy as np
     import torch
     from pyannote.audio import Model, Inference
     from pyannote.audio.utils.powerset import Powerset
-    torch.set_num_threads(min(8,os.cpu_count() or 1))
-    model=Model.from_pretrained(str(checkpoint)).to(torch.device("cpu")).eval()
+    if device == "cuda:0":
+        # Verified RTX 5090 optimal config: FP32 (allow_tf32=False preserves CPU
+        # parity within 7.5e-5; BF16 autocast diverges) with batch_size=128.
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+        torch_device = torch.device("cuda:0")
+        batch_size = 128
+    elif device == "cpu":
+        torch.set_num_threads(min(8,os.cpu_count() or 1))
+        torch_device = torch.device("cpu")
+        batch_size = 8
+    else:
+        raise ValueError(f"Unsupported pyannote powerset device: {device!r}")
+    model=Model.from_pretrained(str(checkpoint)).to(torch_device).eval()
     spec=model.specifications
     if not spec.powerset or len(spec.classes)!=3 or spec.powerset_max_classes!=2:
         raise ValueError("Expected community-1 three-speaker powerset segmentation")
@@ -56,8 +68,8 @@ def powerset(path, checkpoint):
     pcm=read_pcm(path)
     seconds=len(pcm)/RATE
     step=float(spec.duration)/2
-    runner=Inference(model,window="sliding",step=step,batch_size=8,
-                     skip_conversion=True,skip_aggregation=True,device=torch.device("cpu"))
+    runner=Inference(model,window="sliding",step=step,batch_size=batch_size,
+                     skip_conversion=True,skip_aggregation=True,device=torch_device)
     with torch.inference_mode():
         result=runner({"waveform":torch.from_numpy(pcm[None,:]),"sample_rate":RATE})
     data=np.asarray(result.data)
@@ -150,12 +162,12 @@ def main():
         return
     if not all((a.checkpoint,a.input,a.output)):
         p.error("checkpoint/input/output required")
-    if a.adapter != "whisper_challenger" and a.device != "cpu":
+    if a.adapter not in {"whisper_challenger", "pyannote_powerset"} and a.device != "cpu":
         p.error(f"{a.adapter} requires --device cpu")
     checkpoint=Path(a.checkpoint).resolve(strict=True)
     inputs=json.loads(Path(a.input).read_text())
     if a.adapter=="pyannote_powerset":
-        output=powerset(inputs["audio"],checkpoint)
+        output=powerset(inputs["audio"],checkpoint,device=a.device)
     elif a.adapter=="whisper_challenger":
         output=whisper(inputs["items"],checkpoint,inputs["language"],device=a.device)
     else:

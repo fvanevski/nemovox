@@ -11,7 +11,7 @@ Comprehensive audit of every model, quantization/variant, and execution runtime 
 | `asr` | `OpenMOSS-Team/MOSS-Transcribe-Diarize` | Joint Mandarin/multilingual ASR + native speaker diarization + hotword prompting in one pass. | **Qwen3-ASR (0.6B/1.7B) + Qwen3-ForcedAligner** (30 langs, 22 Chinese dialects, vLLM-ready, very low Chinese CER; requires external diarization); **FunASR** (`Fun-ASR-Nano` + `FSMN-VAD` + `CAM++`). | **Keep** for joint ASR+diarization; **Benchmark** Qwen3-ASR-1.7B as an alternative independent challenger or future ASR candidate if diarization pairing is evaluated. |
 | `source_challenger` | `faster-whisper-large-v3-turbo` | Truly independent acoustic architecture from MOSS (proven in #155 O1: 4.8% control overturn rate on `neighbors` crops). | **Qwen3-ASR-1.7B** or **FireRedASR** (significantly lower Chinese CER than Whisper, but separate architecture & VRAM lifecycle). | **Keep + Accelerate on CUDA** (see R3: **58.3× speedup** immediately unlocks sub-10s adjudication); **Shortlist** Qwen3-ASR-1.7B as a future higher-accuracy Chinese challenger. |
 | `speech_activity` | `FireRedTeam/FireRedVAD` (AED) | Purpose-built for speech/singing/music discrimination; tiny CPU footprint. | `FSMN-VAD`, `Silero VAD v5`. | **Keep on CPU** (already fast and accurate for singing/music separation). |
-| `source_overlap` | `pyannote/speaker-diarization-community-1` (powerset) | Accurate 3-speaker powerset overlap detection; `0.36 s` per 2 min of audio on CPU. | `pyannote 3.1/community-1`, FunASR `SOND`. | **Keep on CPU** (R3 proved CPU is **40× faster** than CUDA here). |
+| `source_overlap` | `pyannote/speaker-diarization-community-1` (powerset) | Accurate 3-speaker powerset overlap detection; `0.18 s` warm / `6.6 s` cold-subprocess per 45-min episode on CUDA. | `pyannote 3.1/community-1`, FunASR `SOND`. | **Keep + Accelerate on CUDA** (FP32, `allow_tf32=False`, `batch_size=128` -> **36.2×** faster warm inference, **1.78×** faster cold-subprocess end-to-end vs. CPU). |
 | `source_voice` | `community-1` WeSpeaker | Lightweight speaker embedding for short-turn verification. | `CAM++` (FunASR), `ECAPA-TDNN`. | **Keep on CPU** (low call count, zero GPU contention). |
 | `primary_translation` | `tencent/Hy-MT3-7B-FP8` | Apache 2.0, 102 languages (`zh`/`ja`/`fr` → `en`), strong glossary/tag preservation, Blackwell-native FP8. | `tencent/HY-MT3-30B-A3B` (MoE, Apache 2.0), `Qwen-MT` (cloud-first). | **Keep** `Hy-MT3-7B-FP8`; optionally **Benchmark** `HY-MT3-30B-A3B` FP8/NVFP4 if higher first-pass MT quality is desired within 32 GB VRAM. |
 | `fallback_translation` | `pfnet/plamo-3-translate-8b-NVFP4` | Strong East-Asian (`ja`/`zh` → `en`) nuance, native Blackwell NVFP4 quantization. | `PLaMo-3-Translate-31B` (higher VRAM), `HY-MT3-30B-A3B`. | **Keep** (already Blackwell-native NVFP4). |
@@ -43,18 +43,22 @@ Verified installed runtimes across all 5 host virtual environments:
 | `faster-whisper-large-v3-turbo` | `cpu` / `int8` | 1.82 | 101.98 | 5.099 | 1.0× | 0 | 1.000 |
 | `faster-whisper-large-v3-turbo` | **`cuda:0` / `float16`** | **0.72** | **1.75** | **0.087** | **58.3×** | **2,592** | 0.879 (higher precision than int8) |
 | `faster-whisper-large-v3-turbo` | `cuda:0` / `int8_float16` | 1.10 | 1.77 | 0.088 | 57.6× | 1,568 | 0.902 |
-| `pyannote` powerset (123 s audio) | **`cpu`** | **0.05** | **0.36** | — | **1.0×** | 0 | — |
-| `pyannote` powerset (123 s audio) | `cuda:0` | 0.43 | 14.40 | — | **0.025× (40× slower)** | — | — |
+| `pyannote` powerset (45-min / `2,700 s`, warm) | `cpu` / `fp32` (`bs=8`) | 0.045 | 6.486 | — | 1.0× | 0 | ref |
+| `pyannote` powerset (45-min / `2,700 s`, warm) | **`cuda:0` / `fp32` (`bs=128`, TF32 off)** | **0.139** | **0.179** | — | **36.2×** | **<2,736** | `max_abs_diff = 7.53e-05` |
+| `pyannote` powerset (45-min / `2,700 s`, warm) | `cuda:0` / `bf16` autocast (`bs=128`) | 0.139 | 0.157 | — | 41.3× | — | **UNSAFE (`max_abs_diff = 1.90`)** |
+| `pyannote` powerset (45-min cold subprocess) | `cpu` / `fp32` (`bs=8`) | 0.036 | 5.873 | — | 1.0× (`11.73 s` wall) | 0 | ref |
+| `pyannote` powerset (45-min cold subprocess) | **`cuda:0` / `fp32` (`bs=128`, TF32 off)** | **0.166** | **0.828** | — | **1.78× (`6.61 s` wall)** | — | `max_abs_diff = 7.53e-05` |
 
 ### Key Conclusions
 1. **CUDA `whisper_challenger` (`float16`):** **58.3× faster** (`0.087 s/crop` vs. `5.099 s/crop`, cutting a 108-window episode's Whisper wall time from ~9.2 minutes to **~10 seconds**) at only `2.6 GB` VRAM, with OS-level GPU release on child-process exit.
-2. **`pyannote` / `FireRedVAD` / `WeSpeaker`:** **Keep on CPU.** `pyannote` powerset runs at `340×` real-time on CPU (`0.36 s` for 2 minutes of audio) and is **40× slower** on CUDA due to small-batch kernel & TF32-disable overhead.
+2. **CUDA `pyannote_powerset` (`fp32`, `allow_tf32=False`, `batch_size=128`):** **36.2× faster** warm inference (`0.179 s` vs. `6.486 s` for a 45-min episode) and **1.78× faster** end-to-end in a cold subprocess (`6.61 s` vs. `11.73 s`, saving ~5.1 s/episode), matching CPU outputs within `7.53e-05`. (An initial single-pass un-warmed 123 s test had falsely shown 14.4 s due to one-time `sm_120` cuDNN JIT compilation; BF16 autocast is rejected because SincNet/LSTM logits diverge with `max_abs_diff = 1.90`.)
+3. **`FireRedVAD` / `WeSpeaker`:** **Keep on CPU.** Tiny call volume and minimal wall time; avoids unnecessary GPU lifecycle transitions.
 
 ---
 
 ## R4 — Implemented Runtime Support & Next Steps
-- **Implemented in this PR:** Added owned CUDA execution support for `whisper_challenger` (`device: "cuda:0"` with `float16`) in `model_resources.py`, `_source_evidence_worker.py`, and `source_recovery_runtime.py`, guarded by `ModelLifecycle.gpu_worker(..., min_free_vram_mb=4096)` with full offline env isolation and unit tests (`tests/test_cuda_whisper_challenger.py`).
-- **Backwards-compatible default:** Existing `device: "cpu"` configurations remain valid and unchanged. Switching `challenger_cpu` in `configs/model-resources.local.json` to `"device": "cuda:0"` immediately activates the **58.3×** RTX 5090 speedup upon operator approval.
+- **Implemented in this PR:** Added owned CUDA execution support for both `whisper_challenger` (`device: "cuda:0"`, `float16`) and `pyannote_powerset` (`device: "cuda:0"`, FP32, `allow_tf32=False`, `batch_size=128`) in `model_resources.py`, `_source_evidence_worker.py`, and `source_recovery_runtime.py`, guarded by `ModelLifecycle.gpu_worker(..., min_free_vram_mb=4096)` with full offline env isolation and unit tests (`tests/test_cuda_whisper_challenger.py`).
+- **Backwards-compatible default:** Existing `device: "cpu"` configurations remain valid. Switching `source_challenger` (`challenger_cuda`) and `source_overlap` (`overlap_cuda`) in `configs/model-resources.local.json` to `"device": "cuda:0"` activates both RTX 5090 speedups upon operator approval.
 - **Future benchmark shortlist (separate opt-in follow-ups if desired):**
   1. Persistent/batched MOSS crop worker (to eliminate per-crop model reload overhead on multi-window episodes).
   2. `Qwen3-ASR-1.7B` as a higher-accuracy Chinese `source_challenger` candidate.
