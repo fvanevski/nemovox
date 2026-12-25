@@ -183,7 +183,8 @@ def evaluate_findings(item, *, allow_empty=False):
     findings = item["findings"]
     if not isinstance(findings, list) or not (0 if allow_empty else 1) <= len(findings) <= MAX_FINDINGS:
         raise ValueError("invalid_keyed_comparison_findings")
-    seen = set()
+    seen: dict[tuple[str, str, str], tuple[str, str, str]] = {}
+    deduped = []
     improvements = 0
     regressions = 0
     for finding in findings:
@@ -197,10 +198,26 @@ def evaluate_findings(item, *, allow_empty=False):
                 or finding["original"] not in FINDING_STATUSES
                 or finding["proposal"] not in FINDING_STATUSES):
             raise ValueError("invalid_keyed_comparison_finding")
-        identity = " ".join(finding["criterion"].casefold().split())
+        # Scope finding uniqueness to (dimension, criterion, source_basis):
+        # distinct source_basis spans may share a generic category label, and
+        # identical duplicate findings are deterministically deduplicated,
+        # while contradictory judgments on the same basis remain rejected.
+        identity = (
+            finding["dimension"],
+            " ".join(finding["criterion"].casefold().split()),
+            " ".join(finding["source_basis"].casefold().split()),
+        )
+        sig = (
+            finding.get("materiality", "consequential"),
+            finding["original"],
+            finding["proposal"],
+        )
         if identity in seen:
-            raise ValueError("duplicate_keyed_comparison_criterion")
-        seen.add(identity)
+            if seen[identity] != sig:
+                raise ValueError("duplicate_keyed_comparison_criterion")
+            continue
+        seen[identity] = sig
+        deduped.append(deepcopy(finding))
         if (finding.get("materiality", "consequential") != "minor"
                 and finding["original"] != finding["proposal"]):
             if finding["proposal"] == "supported":
@@ -208,7 +225,7 @@ def evaluate_findings(item, *, allow_empty=False):
             else:
                 regressions += 1
     return {"choice": "proposal" if improvements and not regressions else "original",
-            "reason": item["reason"], "findings": deepcopy(findings)}
+            "reason": item["reason"], "findings": deduped}
 
 
 def retryable_review_transport(exc):
@@ -442,7 +459,7 @@ def is_placeholder_assessment(reason: Any, *other_fields: Any) -> bool:
     return False
 
 
-def keyed_decisions(reply, aliases, *, schema=None, payload=None):
+def keyed_decisions(reply, aliases, *, schema=None, payload=None, rejected_errors=None):
     if schema is not None and preferred_schema(schema):
         if payload is None:
             raise ValueError("Preferred selection requires actual source payload")
@@ -507,9 +524,11 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None):
             continue
         try:
             decision=decode(alias,values[alias])
-        except (ValueError,TypeError,KeyError,IndexError):
+        except (ValueError,TypeError,KeyError,IndexError) as exc:
             if not partial:
                 raise
+            if isinstance(rejected_errors, dict):
+                rejected_errors[aliases[alias]] = str(exc) or type(exc).__name__
             continue
         uid=aliases[alias]
         result[uid]={"utterance_id":uid,**decision}
@@ -905,3 +924,275 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
     alternate,schema=strengthen_comparison(alternate,schema,measurements=measurements,binding_authority=True,
                                            candidate_admission=candidate_admission)
     return alternate,aliases,schema
+
+
+_WIRE_KEY_RE = re.compile(r"^d\d{2,}$")
+_DIAG_FIELDS = (
+    "stop_reason",
+    "native_finish_reason",
+    "prompt_tokens",
+    "output_tokens",
+    "max_tokens",
+    "thinking_budget_sent",
+    "model_thinking_tokens",
+    "reported_thinking_tokens",
+    "constraint_complete",
+    "constraint_terminated",
+    "wall_s",
+)
+
+
+def _decode_single_decision(alias, item, *, schema, payload, prefer, lesser):
+    """Run the exact per-key decision validator and return the decoded decision or raise."""
+    if isinstance(item, dict):
+        aa = item.get("owned_meaning") or item.get("allocation_adequacy") or {}
+        ob = (aa.get("original") or {}).get("basis") if isinstance(aa, dict) else None
+        pb = (aa.get("proposal") or {}).get("basis") if isinstance(aa, dict) else None
+        if is_placeholder_assessment(item.get("reason"), ob, pb):
+            raise ValueError("placeholder_assessment")
+    explicit = schema is not None and explicit_findings_schema(schema)
+    if explicit:
+        if not isinstance(item, dict) or not isinstance(item.get("findings"), list) or any(
+                not isinstance(f, dict) or "materiality" not in f for f in item["findings"]):
+            raise ValueError("missing_explicit_finding_materiality")
+        block = next(b for b in payload["ordered_passage"] if b.get("key") == alias)
+        if typed_adequacy_schema(schema):
+            from nvidia_transcribe.physical_authority import reduce_assessment
+            if candidate_adequacy_schema(schema):
+                from nvidia_transcribe.corrective_realization import reduce_candidate_assessment
+                decision = reduce_candidate_assessment(
+                    item, block.get("physical_contrast"),
+                    prefer_adequate_proposal=prefer,
+                    less_deficient_proposal=lesser,
+                )
+                if "assessment_pair" in payload:
+                    decision["assessment_pair"] = deepcopy(payload["assessment_pair"])
+                return decision
+            return reduce_assessment(item, block.get("physical_contrast"), prefer_adequate_proposal=prefer)
+        from nvidia_transcribe.allocation_physics import apply_measured_finding
+        item = apply_measured_finding(item, block.get("physical_contrast"))
+    return evaluate_findings(item)
+
+
+def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
+    """Reconstruct comparative initial, recovery, and deferred outcomes from a v6 checkpoint.
+
+    Independently counts missing, invalid, partial, limit-reached, and
+    transport/unknown cases, detects any canonical-ID leaks in wire schema
+    obligations, and records unavailable diagnostic fields explicitly.
+    """
+    if not isinstance(checkpoint_doc, dict) or checkpoint_doc.get("schema") != SCHEMA:
+        raise ValueError("Expected a native-review-progress/v6 checkpoint document")
+
+    request_counts = {
+        "total": 0,
+        "initial": 0,
+        "recovery": 0,
+        "complete": 0,
+        "partial": 0,
+        "invalid_envelope": 0,
+        "limit_reached": 0,
+        "transport_or_unknown": 0,
+        "canonical_id_leaks": 0,
+    }
+    decision_counts = {
+        "total": 0,
+        "admitted": 0,
+        "missing": 0,
+        "invalid": 0,
+        "limit_reached": 0,
+        "transport_or_unknown": 0,
+    }
+    invalid_reasons: dict[str, int] = {}
+    duplicate_criterion_basis = {"distinct_source_basis": 0, "same_source_basis": 0}
+    request_records: list[dict] = []
+    owner_failures: dict[str, list[dict]] = {}
+    deferred_utterances: dict[str, dict] = {}
+
+    for batch_key, wrapped in (checkpoint_doc.get("records") or {}).items():
+        rec = wrapped.get("record") if isinstance(wrapped, dict) else None
+        if not isinstance(rec, dict):
+            continue
+        for uid, ent in (rec.get("entries") or {}).items():
+            if isinstance(ent, dict) and isinstance(ent.get("deferred_comparison"), dict):
+                dc = ent["deferred_comparison"]
+                deferred_utterances[uid] = {
+                    "utterance_id": uid,
+                    "request_sha256": dc.get("request_sha256"),
+                    "outcome": dc.get("outcome"),
+                    "missing_verdict_ids": list(dc.get("missing_verdict_ids") or []),
+                }
+
+        for req_sha, req_obj in (rec.get("requests") or {}).items():
+            if not isinstance(req_obj, dict):
+                continue
+            stage = req_obj.get("stage")
+            if stage not in ("comparison", "comparison_recovery"):
+                continue
+            request_counts["total"] += 1
+            if stage == "comparison":
+                request_counts["initial"] += 1
+            else:
+                request_counts["recovery"] += 1
+
+            schema = req_obj.get("schema") or {}
+            req_keys = list(((schema.get("properties") or {}).get("decisions") or {}).get("required") or [])
+            leaked_keys = [k for k in req_keys if not isinstance(k, str) or not _WIRE_KEY_RE.match(k)]
+            if leaked_keys:
+                request_counts["canonical_id_leaks"] += 1
+
+            payload = None
+            msgs = req_obj.get("messages") or []
+            if msgs and isinstance(msgs[-1], dict) and isinstance(msgs[-1].get("content"), str):
+                try:
+                    payload = json.loads(msgs[-1]["content"])
+                except ValueError:
+                    payload = None
+
+            aliases: dict[str, str] = {}
+            if isinstance(payload, dict) and schema:
+                try:
+                    aliases, _, _ = comparison_ownership(payload, schema)
+                except ValueError:
+                    aliases = {k: k for k in req_keys}
+            else:
+                aliases = {k: k for k in req_keys}
+
+            diag = req_obj.get("diagnostics") or {}
+            attempts = diag.get("completion_attempts") or []
+            last_att = attempts[-1] if attempts and isinstance(attempts[-1], dict) else {}
+            usage_stop = {f: last_att.get(f) for f in _DIAG_FIELDS}
+            unavailable_fields = [f for f in _DIAG_FIELDS if last_att.get(f) is None]
+
+            transport_error = req_obj.get("transport_error")
+            resp = req_obj.get("response")
+            choice = (resp[0] if isinstance(resp, list) and resp and isinstance(resp[0], dict) else None)
+            finish_reason = choice.get("finish_reason") if choice else None
+            stop_reason = usage_stop.get("stop_reason")
+
+            item_outcomes: dict[str, dict] = {}
+            if transport_error is not None or choice is None:
+                request_counts["transport_or_unknown"] += 1
+                req_class = "transport_or_unknown"
+                for k, owner in aliases.items():
+                    decision_counts["total"] += 1
+                    decision_counts["transport_or_unknown"] += 1
+                    item_outcomes[k] = {"owner": owner, "status": "transport_or_unknown",
+                                        "error": (transport_error or {}).get("type", "missing_response")}
+                    owner_failures.setdefault(owner, []).append({
+                        "request_sha256": req_sha, "stage": stage, "status": "transport_or_unknown",
+                        "error": item_outcomes[k]["error"],
+                    })
+            elif finish_reason == "length" or stop_reason == "max_tokens":
+                request_counts["limit_reached"] += 1
+                req_class = "limit_reached"
+                for k, owner in aliases.items():
+                    decision_counts["total"] += 1
+                    decision_counts["limit_reached"] += 1
+                    item_outcomes[k] = {"owner": owner, "status": "limit_reached",
+                                        "error": f"finish_reason={finish_reason}"}
+                    owner_failures.setdefault(owner, []).append({
+                        "request_sha256": req_sha, "stage": stage, "status": "limit_reached",
+                        "error": item_outcomes[k]["error"],
+                    })
+            else:
+                raw_content = (choice.get("message") or {}).get("content")
+                parsed = None
+                parse_err = None
+                try:
+                    parsed = json.loads(raw_content, object_pairs_hook=_unique) if isinstance(raw_content, str) else None
+                except (ValueError, TypeError) as exc:
+                    parse_err = str(exc) or type(exc).__name__
+                if not isinstance(parsed, dict) or set(parsed) != {"decisions"} or not isinstance(parsed.get("decisions"), dict):
+                    request_counts["invalid_envelope"] += 1
+                    req_class = "invalid_envelope"
+                    err_code = parse_err or "invalid_keyed_comparison_envelope"
+                    invalid_reasons[err_code] = invalid_reasons.get(err_code, 0) + len(aliases)
+                    for k, owner in aliases.items():
+                        decision_counts["total"] += 1
+                        decision_counts["invalid"] += 1
+                        item_outcomes[k] = {"owner": owner, "status": "invalid", "error": err_code}
+                        owner_failures.setdefault(owner, []).append({
+                            "request_sha256": req_sha, "stage": stage, "status": "invalid", "error": err_code,
+                        })
+                else:
+                    values = parsed["decisions"]
+                    base = isinstance(payload, dict) and "assessment_pair" not in payload
+                    features = policy_features(payload) if base else frozenset()
+                    prefer = "adequate_tie" in features
+                    lesser = "less_deficient" in features
+                    admitted_n = 0
+                    for k, owner in aliases.items():
+                        decision_counts["total"] += 1
+                        if k not in values:
+                            decision_counts["missing"] += 1
+                            item_outcomes[k] = {"owner": owner, "status": "missing", "error": "missing_wire_key"}
+                            owner_failures.setdefault(owner, []).append({
+                                "request_sha256": req_sha, "stage": stage, "status": "missing",
+                                "error": "missing_wire_key",
+                            })
+                            continue
+                        val = values[k]
+                        try:
+                            _decode_single_decision(k, val, schema=schema, payload=payload,
+                                                    prefer=prefer, lesser=lesser)
+                            decision_counts["admitted"] += 1
+                            admitted_n += 1
+                            item_outcomes[k] = {"owner": owner, "status": "admitted"}
+                        except (ValueError, TypeError, KeyError, IndexError) as exc:
+                            code = str(exc) or type(exc).__name__
+                            decision_counts["invalid"] += 1
+                            invalid_reasons[code] = invalid_reasons.get(code, 0) + 1
+                            detail = {"owner": owner, "status": "invalid", "error": code}
+                            if code == "duplicate_keyed_comparison_criterion" and isinstance(val, dict):
+                                by_c: dict[str, list[str]] = {}
+                                for f in val.get("findings") or ():
+                                    if isinstance(f, dict):
+                                        c = " ".join(str(f.get("criterion") or "").casefold().split())
+                                        by_c.setdefault(c, []).append(str(f.get("source_basis") or ""))
+                                distinct_any = any(len(set(b)) > 1 for b in by_c.values() if len(b) > 1)
+                                basis_kind = "distinct_source_basis" if distinct_any else "same_source_basis"
+                                duplicate_criterion_basis[basis_kind] += 1
+                                detail["duplicate_basis_kind"] = basis_kind
+                            item_outcomes[k] = detail
+                            owner_failures.setdefault(owner, []).append({
+                                "request_sha256": req_sha, "stage": stage, "status": "invalid", "error": code,
+                                **({"duplicate_basis_kind": detail["duplicate_basis_kind"]}
+                                   if "duplicate_basis_kind" in detail else {}),
+                            })
+                    if admitted_n == len(aliases):
+                        request_counts["complete"] += 1
+                        req_class = "complete"
+                    else:
+                        request_counts["partial"] += 1
+                        req_class = "partial"
+
+            request_records.append({
+                "batch_key": batch_key,
+                "request_sha256": req_sha,
+                "stage": stage,
+                "classification": req_class,
+                "required_keys": req_keys,
+                "leaked_canonical_keys": leaked_keys,
+                "finish_reason": finish_reason,
+                "usage_stop": usage_stop,
+                "unavailable_fields": unavailable_fields,
+                "items": item_outcomes,
+            })
+
+    deferred_summary = []
+    for uid, info in sorted(deferred_utterances.items()):
+        causes = []
+        for owner in info["missing_verdict_ids"]:
+            causes.extend(owner_failures.get(owner, []))
+        deferred_summary.append({**info, "failure_chain": causes})
+
+    return {
+        "schema": "nemovox-comparative-review-diagnosis/v1",
+        "request_counts": request_counts,
+        "decision_counts": decision_counts,
+        "invalid_reasons": dict(sorted(invalid_reasons.items())),
+        "duplicate_criterion_basis": duplicate_criterion_basis,
+        "deferred_utterances": deferred_summary,
+        "requests": request_records,
+    }

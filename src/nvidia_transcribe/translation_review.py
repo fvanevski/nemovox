@@ -1061,9 +1061,11 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
                 recoveries.append(receipt)
             progress.entries(state,entries)
             return False,receipt
+        rejected_errors={}
         try:
             decisions=keyed_decisions(response,aliases,schema=schema,
-                                       payload=json.loads(alternate[-1]["content"]))
+                                       payload=json.loads(alternate[-1]["content"]),
+                                       rejected_errors=rejected_errors)
         except (ValueError,TypeError,KeyError,IndexError) as exc:
             if expanded:
                 seal_expansion("invalid")
@@ -1090,6 +1092,8 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
             # Independently admitted owners stay admitted; only missing owners
             # enter recovery, never repeat a successfully bound decision.
             receipt.update(outcome="partial",missing_verdict_ids=remaining)
+            if rejected_errors:
+                receipt["invalid_verdict_errors"]={k:v for k,v in rejected_errors.items() if k in remaining}
             seal_expansion("partial")
             if not recovery and not expanded:
                 recoveries.append(receipt)
