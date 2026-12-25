@@ -457,8 +457,9 @@ def test_telemetry_counts_rejected_moss_crop_as_unavailable_and_no_track_reconci
     tel = report["source_recovery"]["telemetry"]
     assert tel["windows"]["track_funded"] == 0
     assert tel["windows"]["shared"] == 1
-    assert tel["items"]["moss_crops"]["unavailable"] == 1
+    assert tel["items"]["moss_crops"] == {"total": 1, "fresh": 0, "reused": 0, "deferred": 0, "unavailable": 1}
     assert tel["items"]["totals"]["unavailable"] == 1
+    assert tel["items"]["totals"]["fresh"] == 1  # challenger only; rejected MOSS is not double-counted
     assert tel["reconciliation"]["audio_adjudication"] == {
         "status": "skipped_no_source_track",
         "artifact_present": False,

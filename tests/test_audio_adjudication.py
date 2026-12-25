@@ -262,6 +262,17 @@ def test_t3_reuses_compatible_decisive_evidence_and_rejects_mismatched_binding(t
     assert res2["acquired_count"] == 1
     assert res2["disposition_counts"]["bounded_followup"] == 1
 
+    # model_binding=None must also NOT reuse existing observations.
+    calls.clear()
+    res3 = adjudicate_disputed_lines(
+        rows, track_block, language="zh", duration_s=20.0, media_sha256="m1",
+        checkpoint_path=tmp_path / "ckpt3.json", acquire_crop=acquire,
+        max_windows=4, model_binding=None, existing_observations=existing,
+    )
+    assert calls == ["event-00001"]
+    assert res3["reused_existing_count"] == 0
+    assert res3["acquired_count"] == 1
+
 
 def test_t3_geometry_gating_prevents_unconditional_requery_and_emits_all_dispositions(tmp_path):
     rows = [

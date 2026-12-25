@@ -322,7 +322,7 @@ def _match_compatible_observation(
     for obs in existing_observations:
         if not isinstance(obs, dict):
             continue
-        if model_binding is not None and obs.get("model_binding") != model_binding:
+        if model_binding is None or obs.get("model_binding") != model_binding:
             continue
         if not obs.get("crop_sha256"):
             continue

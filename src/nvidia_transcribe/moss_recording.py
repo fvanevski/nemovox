@@ -503,9 +503,9 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                                               supplementary=supplementary, hotwords=hotwords)
             validate_moss_contract(contract, source_language=language,supplementary=supplementary)
             validation_s += max(0.0, (time.perf_counter() - t_val) - post_id_dt)
-            if isinstance(generation.get("load_s"), (int, float)):
+            if isinstance(generation.get("load_s"), (int, float)) and not isinstance(generation.get("load_s"), bool):
                 model_load_s = float(generation["load_s"])
-            if isinstance(generation.get("inference_s"), (int, float)):
+            if isinstance(generation.get("inference_s"), (int, float)) and not isinstance(generation.get("inference_s"), bool):
                 inference_s = float(generation["inference_s"])
             worker_start_s = max(0.0, worker_wall_s - model_load_s - inference_s)
             t_wr = time.perf_counter()
@@ -655,11 +655,16 @@ def process_moss_supplementary_batch(
 
     item_list = list(items or ())
     seen_ids: set[str] = set()
+    seen_dirs: set[Path] = set()
     for item in item_list:
         uid = item.get("id")
         if not isinstance(uid, str) or not uid or uid in seen_ids:
             raise ValueError(f"Duplicate or invalid supplementary MOSS item id: {uid!r}")
+        out_dir = Path(item["output_dir"]).resolve()
+        if out_dir in seen_dirs:
+            raise ValueError(f"Duplicate supplementary MOSS output_dir: {out_dir}")
         seen_ids.add(uid)
+        seen_dirs.add(out_dir)
 
     if not item_list:
         return {
@@ -820,19 +825,6 @@ def process_moss_supplementary_batch(
     peak_reserved_bytes = None
 
     if pending:
-        for p in pending:
-            p["manifest"].unlink(missing_ok=True)
-            p["cp"].unlink(missing_ok=True)
-            p["transcript"].unlink(missing_ok=True)
-            p["raw_path"].unlink(missing_ok=True)
-            p["tmp_out"].unlink(missing_ok=True)
-            _atomic(p["attempt_latch"], _encode({
-                "schema": SUPPLEMENTARY_ATTEMPT_SCHEMA,
-                "window_id": p["id"],
-                "crop_sha256": p["crop_sha"],
-                "status": "pending",
-            }))
-
         batch_spec = {
             "hotwords": hotwords,
             "items": [
@@ -858,6 +850,20 @@ def process_moss_supplementary_batch(
                 guard = lifecycle.worker(resource_name=resource.name, min_free_vram_mb=8500)
                 with guard:
                     lifecycle_admission_s += time.perf_counter() - t_lc_enter
+                    # Invalidate stale receipts and write fail-closed latches ONLY after
+                    # lifecycle admission succeeds, right before launching the worker.
+                    for p in pending:
+                        p["manifest"].unlink(missing_ok=True)
+                        p["cp"].unlink(missing_ok=True)
+                        p["transcript"].unlink(missing_ok=True)
+                        p["raw_path"].unlink(missing_ok=True)
+                        p["tmp_out"].unlink(missing_ok=True)
+                        _atomic(p["attempt_latch"], _encode({
+                            "schema": SUPPLEMENTARY_ATTEMPT_SCHEMA,
+                            "window_id": p["id"],
+                            "crop_sha256": p["crop_sha"],
+                            "status": "pending",
+                        }))
                     t_worker = time.perf_counter()
                     try:
                         subprocess.run(
@@ -914,14 +920,15 @@ def process_moss_supplementary_batch(
                         or set(raw_results) != set(expected_ids)):
                     raise ValueError("MOSS batch worker response inventory mismatch")
 
-                if isinstance(batch_payload.get("load_s"), (int, float)):
+                if isinstance(batch_payload.get("load_s"), (int, float)) and not isinstance(batch_payload.get("load_s"), bool):
                     model_load_s = float(batch_payload["load_s"])
                 peak_allocated_bytes = batch_payload.get("peak_allocated_bytes")
                 peak_reserved_bytes = batch_payload.get("peak_reserved_bytes")
                 total_item_inf_s = 0.0
                 for p in pending:
                     gen = raw_results[p["id"]]
-                    item_inf_s = float(gen["inference_s"]) if isinstance(gen.get("inference_s"), (int, float)) else 0.0
+                    raw_inf = gen.get("inference_s")
+                    item_inf_s = float(raw_inf) if isinstance(raw_inf, (int, float)) and not isinstance(raw_inf, bool) else 0.0
                     total_item_inf_s += item_inf_s
                     contract, val_s, wr_s = _publish_supplementary_item(
                         uid=p["id"], crop_path=p["crop_path"], crop_sha=p["crop_sha"],

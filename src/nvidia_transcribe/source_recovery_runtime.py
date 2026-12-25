@@ -204,9 +204,9 @@ def worker(resource, identity, inputs, output, resume, *, prior_outputs=(), life
     elif {x["id"]:sha(x["path"]) for x in inputs["items"]}!=key["pcm_sha256"]:
         raise ValueError("Source evidence crop changed")
     validation_s += time.perf_counter() - t_val
-    if isinstance(raw.get("load_s"), (int, float)):
+    if isinstance(raw.get("load_s"), (int, float)) and not isinstance(raw.get("load_s"), bool):
         model_load_s = float(raw["load_s"])
-    if isinstance(raw.get("inference_s"), (int, float)):
+    if isinstance(raw.get("inference_s"), (int, float)) and not isinstance(raw.get("inference_s"), bool):
         inference_s = float(raw["inference_s"])
     worker_start_s = max(0.0, worker_wall_s - model_load_s - inference_s)
     t_wr = time.perf_counter()
@@ -711,12 +711,12 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                     moss, invalid_moss = project(observed["utterances"], w)
                     moss_gen_sha = observed["native_dialogue"]["generation_sha256"]
                     moss_disp = observed["native_dialogue"]["supplementary_observation"]
-                    if crop_status == "reused":
+                    if (moss_disp or {}).get("status", "").startswith("rejected_"):
+                        moss_unavailable += 1
+                    elif crop_status == "reused":
                         moss_reused += 1
                     else:
                         moss_fresh += 1
-                    if (moss_disp or {}).get("status", "").startswith("rejected_"):
-                        moss_unavailable += 1
 
                 crop_val_s = mt.get("validation_s", 0.0) + (time.perf_counter() - t0)
                 body = {
@@ -768,7 +768,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 "worker_start_s": round(batch_start_s, 4),
                 "model_load_s": round(batch_load_s, 4),
                 "inference_s": round(sum(c["inference_s"] for c in per_crop_moss), 4),
-                "validation_s": round(sum(c["validation_s"] for c in per_crop_moss) + batch_id_s, 4),
+                "validation_s": round(sum(c["validation_s"] for c in per_crop_moss), 4),
                 "write_s": round(sum(c["write_s"] for c in per_crop_moss), 4),
                 "peak_allocated_bytes": batch_meta.get("peak_allocated_bytes"),
                 "peak_reserved_bytes": batch_meta.get("peak_reserved_bytes"),
@@ -838,6 +838,10 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 else:
                     adjudication_status = "ran"
                     t_adj = time.perf_counter()
+                    adj_sub_before = (
+                        extract_decode_s + lifecycle_admission_s + worker_start_s
+                        + model_load_s + inference_s + validation_s + write_s
+                    )
                     existing_observations = [
                         {
                             "case_id": c["window"]["id"],
@@ -906,12 +910,18 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                                                            "selected_count","deferred_count",
                                                            "reused_existing_count","counts",
                                                            "disposition_counts","dispositions","verdicts")}}
-                    adjudication_s += time.perf_counter() - t_adj
+                    adj_wall_s = time.perf_counter() - t_adj
+                    adj_sub_after = (
+                        extract_decode_s + lifecycle_admission_s + worker_start_s
+                        + model_load_s + inference_s + validation_s + write_s
+                    )
+                    adjudication_s += max(0.0, adj_wall_s - (adj_sub_after - adj_sub_before))
                     stage_timings["adjudication"] = {
                         "status": "ran",
                         "worker_calls": len(adjudication_worker_metrics),
                         "model_load_count": model_load_counts["audio_adjudication"],
                         "disposition_counts": adjudication_result["disposition_counts"],
+                        "wall_s": round(adj_wall_s, 4),
                         "total_s": round(adjudication_s, 4),
                     }
                 t0 = time.perf_counter()

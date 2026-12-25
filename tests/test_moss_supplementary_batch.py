@@ -279,3 +279,34 @@ def test_mid_batch_interruption_publishes_completed_and_latches_unknown_attempts
     assert res_resume["items"]["crop-00"]["status"] == "reused"
     assert res_resume["items"]["crop-01"]["status"] == "unknown_attempt"
     assert res_resume["items"]["crop-02"]["status"] == "unknown_attempt"
+
+
+def test_failed_lifecycle_admission_does_not_latch_items_and_duplicate_output_dir_rejected(tmp_path, monkeypatch):
+    resource = _make_asr_resource(tmp_path)
+    items = _make_batch_items(tmp_path, 2)
+
+    # Duplicate output_dir must be rejected before any lease or file mutation.
+    dup_items = [items[0], {**items[1], "output_dir": items[0]["output_dir"]}]
+    with pytest.raises(ValueError, match="Duplicate supplementary MOSS output_dir"):
+        moss_recording.process_moss_supplementary_batch(
+            dup_items, resource=resource, lifecycle=_FakeLifecycle(), source_language="zh",
+        )
+
+    class _FailingLifecycle:
+        @contextmanager
+        def worker(self, *, resource_name: str, min_free_vram_mb: int = 0):
+            raise RuntimeError("GPU busy")
+            yield  # pragma: no cover
+
+    monkeypatch.setattr(
+        moss_recording.subprocess, "run",
+        lambda argv, **k: SimpleNamespace(stdout=json.dumps({"python": "3.13"}), stderr="", returncode=0)
+        if "--identity" in argv else pytest.fail("worker must not launch when admission fails"),
+    )
+    with pytest.raises(RuntimeError, match="GPU busy"):
+        moss_recording.process_moss_supplementary_batch(
+            items, resource=resource, lifecycle=_FailingLifecycle(), source_language="zh",
+        )
+    # Neither item may be latched as unknown_attempt because the worker never launched.
+    for it in items:
+        assert not (Path(it["output_dir"]) / moss_recording.SUPPLEMENTARY_ATTEMPT_LATCH).exists()
