@@ -10,8 +10,8 @@
     },
     "hy_mt3_local": {
       "adapter": "hy_mt3_worker",
-      "model": "tencent/Hy-MT3-7B-FP8",
-      "checkpoint_path": "/workspace/models/tencent/Hy-MT3-7B-FP8/890a023b5ab94a5be510892d68ea2de81865fffd",
+      "model": "alpha-x-ai/Hy-MT3-30B-A3B-NVFP4",
+      "checkpoint_path": "/workspace/models/alpha-x-ai/Hy-MT3-30B-A3B-NVFP4/029b8fabb5082c7621b8e4a1f091c0df87d04409",
       "worker_python": "/workspace/nvidia-transcribe/.venv/bin/python",
       "device": "cuda:0",
       "manifest_path": "/workspace/nvidia-transcribe/configs/specialist-admission.local.json"

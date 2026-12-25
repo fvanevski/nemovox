@@ -13,7 +13,7 @@ Comprehensive audit of every model, quantization/variant, and execution runtime 
 | `speech_activity` | `FireRedTeam/FireRedVAD` (AED) | Purpose-built for speech/singing/music discrimination; tiny CPU footprint. | `FSMN-VAD`, `Silero VAD v5`. | **Keep on CPU** (already fast and accurate for singing/music separation). |
 | `source_overlap` | `pyannote/speaker-diarization-community-1` (powerset) | Accurate 3-speaker powerset overlap detection; `0.18 s` warm / `6.6 s` cold-subprocess per 45-min episode on CUDA. | `pyannote 3.1/community-1`, FunASR `SOND`. | **Keep + Accelerate on CUDA** (FP32, `allow_tf32=False`, `batch_size=128` -> **36.2×** faster warm inference, **1.78×** faster cold-subprocess end-to-end vs. CPU). |
 | `source_voice` | `community-1` WeSpeaker | Lightweight speaker embedding for short-turn verification. | `CAM++` (FunASR), `ECAPA-TDNN`. | **Keep on CPU** (low call count, zero GPU contention). |
-| `primary_translation` | `tencent/Hy-MT3-7B-FP8` | Apache 2.0, 102 languages (`zh`/`ja`/`fr` → `en`), strong glossary/tag preservation, Blackwell-native FP8. | `tencent/HY-MT3-30B-A3B` (MoE, Apache 2.0), `Qwen-MT` (cloud-first). | **Keep** `Hy-MT3-7B-FP8`; optionally **Benchmark** `HY-MT3-30B-A3B` FP8/NVFP4 if higher first-pass MT quality is desired within 32 GB VRAM. |
+| `primary_translation` | `alpha-x-ai/Hy-MT3-30B-A3B-NVFP4` (promoted from `tencent/Hy-MT3-7B-FP8`) | 30B-A3B MoE (3B active), Blackwell-native NVFP4 routed experts + FP8 attention/shared experts, native `HYV3ForCausalLM` in vLLM 0.32.0 (no `rope_fix` overlay). | `tencent/Hy-MT3-30B-A3B-FP8` (`28.48 GiB`, too tight for 32 GB VRAM with KV cache), `Qwen-MT`. | **Promoted** `Hy-MT3-30B-A3B-NVFP4` (`16.92 GiB`, `396 tok/s`, materially better idiom/subtitle register across `zh`/`ja`/`fr`). |
 | `fallback_translation` | `pfnet/plamo-3-translate-8b-NVFP4` | Strong East-Asian (`ja`/`zh` → `en`) nuance, native Blackwell NVFP4 quantization. | `PLaMo-3-Translate-31B` (higher VRAM), `HY-MT3-30B-A3B`. | **Keep** (already Blackwell-native NVFP4). |
 | `translation_review` / `visual_inspection` | `neroued/Qwen4-35B-A3B-NInfer` | Single general-purpose reasoning + vision resource (`AGENTS.md` contract); RTX 5090 NInfer build with `dflash2` speculative decoding (7 draft tokens), `int8` KV cache, CUDA graphs, prefix reuse. | None without violating single general-purpose resource contract. | **Keep** (already Blackwell-optimized). |
 
@@ -54,12 +54,20 @@ Verified installed runtimes across all 5 host virtual environments:
 2. **CUDA `pyannote_powerset` (`fp32`, `allow_tf32=False`, `batch_size=128`):** **36.2× faster** warm inference (`0.179 s` vs. `6.486 s` for a 45-min episode) and **1.78× faster** end-to-end in a cold subprocess (`6.61 s` vs. `11.73 s`, saving ~5.1 s/episode), matching CPU outputs within `7.53e-05`. (An initial single-pass un-warmed 123 s test had falsely shown 14.4 s due to one-time `sm_120` cuDNN JIT compilation; BF16 autocast is rejected because SincNet/LSTM logits diverge with `max_abs_diff = 1.90`.)
 3. **`FireRedVAD` / `WeSpeaker`:** **Keep on CPU.** Tiny call volume and minimal wall time; avoids unnecessary GPU lifecycle transitions.
 
+### Controlled Head-to-Head MT Benchmark (`Hy-MT3-7B-FP8` vs. `Hy-MT3-30B-A3B-NVFP4`, 24-Item Multilingual Cohort)
+
+| Model | Size on Disk | Batch s (24 items) | ms / item | Throughput | VRAM (`gpu_mem_util`) | `rope_fix` Overlay |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `tencent/Hy-MT3-7B-FP8` | `7.50 GiB` | `0.756 s` | `31.5 ms` | `551.7 tok/s` | `15,822 MiB` (`0.45`) | Required |
+| **`alpha-x-ai/Hy-MT3-30B-A3B-NVFP4`** | **`16.92 GiB`** | **`1.073 s`** | **`44.7 ms`** | **`396.1 tok/s`** | **`27,166 MiB` (`0.78`)** | **Not needed** |
+
 ---
 
 ## R4 — Implemented Runtime Support & Next Steps
-- **Implemented in this PR:** Added owned CUDA execution support for both `whisper_challenger` (`device: "cuda:0"`, `float16`) and `pyannote_powerset` (`device: "cuda:0"`, FP32, `allow_tf32=False`, `batch_size=128`) in `model_resources.py`, `_source_evidence_worker.py`, and `source_recovery_runtime.py`, guarded by `ModelLifecycle.gpu_worker(..., min_free_vram_mb=4096)` with full offline env isolation and unit tests (`tests/test_cuda_whisper_challenger.py`).
-- **Backwards-compatible default:** Existing `device: "cpu"` configurations remain valid. Switching `source_challenger` (`challenger_cuda`) and `source_overlap` (`overlap_cuda`) in `configs/model-resources.local.json` to `"device": "cuda:0"` activates both RTX 5090 speedups upon operator approval.
+- **Implemented in this PR:**
+  - Promoted `alpha-x-ai/Hy-MT3-30B-A3B-NVFP4` (`029b8fabb5082c7621b8e4a1f091c0df87d04409`) as `primary_translation` in `selected_models.py` (`gpu_memory_utilization=0.78`, `rope_fix=false`, `MIN_MT_FREE_MIB=26000`) and `configs/model-resources.example.json`.
+  - Added owned CUDA execution support for both `whisper_challenger` (`device: "cuda:0"`, `float16`) and `pyannote_powerset` (`device: "cuda:0"`, FP32, `allow_tf32=False`, `batch_size=128`) in `model_resources.py`, `_source_evidence_worker.py`, and `source_recovery_runtime.py`, guarded by `ModelLifecycle.gpu_worker(..., min_free_vram_mb=4096)` with full offline env isolation and unit tests (`tests/test_cuda_whisper_challenger.py`).
+- **Backwards-compatible default:** Existing `device: "cpu"` source-evidence configurations remain valid. Switching `source_challenger` (`challenger_cuda`), `source_overlap` (`overlap_cuda`), and `primary_translation` (`hy_mt3_local`) in `configs/model-resources.local.json` (plus `configs/specialist-admission.local.json`) activates all three upgrades upon merge and host deployment.
 - **Future benchmark shortlist (separate opt-in follow-ups if desired):**
   1. Persistent/batched MOSS crop worker (to eliminate per-crop model reload overhead on multi-window episodes).
   2. `Qwen3-ASR-1.7B` as a higher-accuracy Chinese `source_challenger` candidate.
-  3. `HY-MT3-30B-A3B` FP8 vs. `Hy-MT3-7B-FP8` on frozen translation cohorts.
