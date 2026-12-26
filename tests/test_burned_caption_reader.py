@@ -136,6 +136,12 @@ def test_happy_path_provenance_and_touching_consolidation(tmp_path: Path):
     [
         ("[zh] 好", "zh-CN", "好", "admitted"),
         ("[zh]", "zh", "", "missing"),
+        ("[unreadable] 好", "zh", "好", "admitted"),
+        ("[UNREADABLE] [zh] 好", "zh", "好", "admitted"),
+        ("[unreadable]", "zh", "", "missing"),
+        ("unreadable", "zh", "", "missing"),
+        ("[unreadable] hello", "zh", "[unreadable] hello", "script_mismatch"),
+        ("[unreadable] 好", "ja", "[unreadable] 好", "wrong_language"),
         ("[旁白] 快走", "zh", "[旁白] 快走", "admitted"),
         ("[zh]快走", "zh", "[zh]快走", "admitted"),
         ("[ja] 快走", "zh", "[ja] 快走", "admitted"),

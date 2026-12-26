@@ -379,3 +379,71 @@ def test_burned_caption_cues_filters_non_dialogue_and_unadmitted():
     assert [c["id"] for c in cues] == ["c1"]
     assert cues[0]["origin"] == ORIGIN
     assert cues[0]["card"] is False
+
+
+def test_burned_caption_cues_coalesces_adjacent_duplicates_and_preserves_same_reading_alignment():
+    # Consecutive identical captions separated by <= 0.6s flicker merge into one cue;
+    # a later repeat > 0.6s away remains a separate cue.
+    cues = burned_caption_cues({
+        "captions": [
+            {"id": "c1", "start_s": 10.0, "end_s": 10.8, "segment_kind": "dialogue_caption",
+             "frames": [{"time_s": 10.2}], "reading": {"status": "admitted", "text": "这里的磨刀石"}},
+            {"id": "c2", "start_s": 11.2, "end_s": 12.0, "segment_kind": "dialogue_caption",
+             "frames": [{"time_s": 11.4}], "reading": {"status": "admitted", "text": "这里 的 磨刀石"}},
+            {"id": "c3", "start_s": 15.0, "end_s": 16.0, "segment_kind": "dialogue_caption",
+             "frames": [{"time_s": 15.4}], "reading": {"status": "admitted", "text": "这里的磨刀石"}},
+        ]
+    })
+    assert len(cues) == 2
+    assert cues[0]["id"] == "c1"
+    assert cues[0]["start"] == 10.0 and cues[0]["end"] == 12.0
+    assert len(cues[0]["frames"]) == 2
+    assert cues[1]["id"] == "c3" and cues[1]["start"] == 15.0
+
+    # Without duplicate concatenation, homophone ASR aligns cleanly as same_reading_difference.
+    utts = [{"id": "event-00000", "source_start": 10.0, "source_end": 12.0, "source_text": "这里的魔刀石"}]
+    aligned = source_track.align(utts, cues[:1], "zh")
+    ev = aligned["events"][0]
+    assert ev["class"] == "same_reading_difference"
+    assert ev.get("association") != "uncertain"
+    assert ev["track_text"] == "这里的磨刀石"
+
+
+def test_w1_w2_w3_end_to_end_reader_coalesce_and_dialogue_over_song_admission(tmp_path):
+    from nvidia_transcribe import source_assessment
+    from nvidia_transcribe.burned_caption_reader import _strip_reader_wrappers
+    from nvidia_transcribe.moss_recording import build_native_recording
+
+    # W1: [unreadable] wrapper stripped cleanly when valid zh follows.
+    cleaned = _strip_reader_wrappers("[unreadable] 这里的磨刀石", kind="dialogue", lang="zh", rep_lang="zh")
+    assert cleaned == "这里的磨刀石"
+
+    # W2: Adjacent duplicate segments with <= 0.6s gap coalesce into one clean cue.
+    cues = burned_caption_cues({
+        "captions": [
+            {"id": "c1", "start_s": 50.0, "end_s": 51.0, "segment_kind": "dialogue_caption",
+             "frames": [{"time_s": 50.5}], "reading": {"status": "admitted", "text": cleaned}},
+            {"id": "c2", "start_s": 51.4, "end_s": 52.0, "segment_kind": "dialogue_caption",
+             "frames": [{"time_s": 51.6}], "reading": {"status": "admitted", "text": "这里 的 磨刀石"}},
+        ]
+    })
+    assert len(cues) == 1 and cues[0]["start"] == 50.0 and cues[0]["end"] == 52.0
+
+    # W3: Event spoken over a >=30s sustained sung passage stays nominated and same-reading admitted.
+    gen = {"text": "[50][S01]这里的魔刀石[52]", "generated_tokens": 50, "max_new_tokens": 4096,
+           "prompt_len": 100, "max_input_tokens": 131072, "device": "cuda:0", "dtype": "torch.bfloat16"}
+    contract = build_native_recording({"path": "ep.wav"}, "zh", {"model": "local"}, gen, 100.0, "audio")
+    alignment = source_track.align(contract["utterances"], cues, "zh")
+    alignment.update(recording_sha256=digest(contract), track={"origin": ORIGIN})
+    activity = {
+        "audio_sha256": "audio",
+        "event_intervals": {"speech": [[50.0, 52.0]], "music": [[40.0, 85.0]], "singing": [[40.0, 80.0]]},
+    }
+    block = source_assessment.nominate_track_differences(contract, alignment, language="zh", activity=activity)
+    assert [n["event_id"] for n in block["nominations"]] == ["event-00000"]
+    assert block["excluded"]["singing"] == 0
+    rows, decisions, _ = source_track.admit(
+        contract["utterances"], block, language="zh", independent=None, lineage_policy="test/v1"
+    )
+    assert len(decisions) == 1
+    assert rows[0]["source_text"] == "这里的磨刀石"

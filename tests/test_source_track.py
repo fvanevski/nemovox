@@ -970,6 +970,17 @@ def test_lyric_marks_decide_singing_when_the_track_has_them():
     alignment["recording_sha256"] = digest(contract)
     block = sa.nominate_track_differences(contract, alignment, language="zh", activity=singing_everywhere)
     assert block["nominations"] == [] and block["excluded"]["singing"] == 2
+    # Dialogue spoken over the song (speech > 0) stays eligible for nomination even without lyric marks.
+    speech_over_song = {"audio_sha256": contract["native_dialogue"]["audio_sha256"],
+                        "event_intervals": {"speech": [[5, 9]], "music": [[0, 40]], "singing": [[0, 40]]}}
+    block = sa.nominate_track_differences(contract, alignment, language="zh", activity=speech_over_song)
+    assert [n["event_id"] for n in block["nominations"]] == ["event-00001"]
+    assert block["excluded"]["singing"] == 1
+    # Confirmed burned-in dialogue captions also stay eligible even when speech activity misses them.
+    alignment_burned = {**alignment, "track": {"origin": "burned_in_caption"}}
+    block = sa.nominate_track_differences(contract, alignment_burned, language="zh", activity=singing_everywhere)
+    assert [n["event_id"] for n in block["nominations"]] == ["event-00000", "event-00001"]
+    assert block["excluded"]["singing"] == 0
 
 
 def test_a_segment_padded_by_the_crop_lead_in_still_observes_a_short_event():
