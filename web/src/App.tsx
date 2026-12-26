@@ -90,6 +90,8 @@ export default function App() {
   const uploadEpoch = useRef(0);
   const [source, setSource] = useState<{kind: MediaKind; value: string}>(emptySource("browse"));
   const [browserDir, setBrowserDir] = useState<string | null>(null);
+  const [plexDir, setPlexDir] = useState<string | null>(null);
+  const [publishToPlex, setPublishToPlex] = useState(true);
   const [task, setTask] = useState<TaskKind>("subtitles");
   const [options, setOptions] = useState<JobOptions>(INITIAL_OPTIONS);
   const [semanticDraft, setSemanticDraft] = useState("");
@@ -128,6 +130,8 @@ export default function App() {
   const jobs = useQuery({queryKey: ["jobs"], queryFn: studio.jobs, refetchInterval: 4000});
   const health = useQuery({queryKey: ["health"], queryFn: studio.health, refetchInterval: 30000});
   const listing = useQuery({queryKey: ["media", browserDir], queryFn: () => studio.browse(browserDir), enabled: sourceMethod === "browse"});
+  const plexListing = useQuery({queryKey: ["plex-media", plexDir], queryFn: () => studio.browsePlex(plexDir), enabled: sourceMethod === "plex"});
+  const plexLibraries = health.data?.plex_libraries ?? [];
   const exportFolders = useQuery({queryKey: ["export-directories", exportBrowseDir],
     queryFn: () => studio.exportDirectories(exportBrowseDir), retry: false});
   useEffect(() => {
@@ -136,7 +140,7 @@ export default function App() {
   const history = useQuery({queryKey: ["job-history", historyOffset],
     queryFn: () => studio.history(historyOffset), enabled: showHistory});
   const selectedSource = sourceForSubmission(sourceMethod, source);
-  const isLocalMedia = selectedSource?.kind === "path" || selectedSource?.kind === "upload";
+  const isLocalMedia = selectedSource?.kind === "path" || selectedSource?.kind === "upload" || selectedSource?.kind === "plex";
   const audioInfo = useQuery({
     queryKey: ["audio-tracks", selectedSource?.kind, selectedSource?.value],
     queryFn: () => studio.inspect(selectedSource!),
@@ -243,7 +247,8 @@ export default function App() {
       source: selectedSource, task,
       options: {...options, semantic_processing: semanticProcessing, formats: task === "subtitles" ? ["srt", "ass"] : ["srt"]},
       export: {destination: outputFolder.trim(), artifacts: selectedArtifacts(task, exportSelection),
-        save_remote_media: selectedSource.kind === "url" && saveRemoteMedia},
+        save_remote_media: selectedSource.kind === "url" && saveRemoteMedia,
+        publish_to_plex: selectedSource.kind === "plex" && task === "subtitles" && publishToPlex},
     };
     setError("");
     submit.mutate(req);
@@ -380,10 +385,11 @@ export default function App() {
 
         <Tabs.Content value="media" className="outline-none"><motion.div initial={{opacity: 0, y: 8}} animate={{opacity: 1, y: 0}} className="space-y-6">
           <section className="panel p-6">
-            <SectionTitle eyebrow="01 / Source" title="Choose your media" sub="Browse a file on the processing host, upload from this browser, or import a YouTube/remote URL."/>
-            <div className="mb-5 grid grid-cols-3 gap-2">
+            <SectionTitle eyebrow="01 / Source" title="Choose your media" sub="Browse host files, pick from your Plex library, upload from this browser, or import a remote URL."/>
+            <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {([
                 ["browse", FolderOpen, "Host files"],
+                ["plex", Clapperboard, "Plex library"],
                 ["upload", UploadCloud, "Upload"],
                 ["url", Globe2, "Remote URL"],
               ] as const).map(([key, Icon, label]) =>
@@ -418,6 +424,45 @@ export default function App() {
                   </button>)}
               </div>
               <p className="mt-3 text-xs muted">Browser file paths are selected from server-approved directories. This does not expose the host filesystem to the browser.</p>
+            </div>}
+            {sourceMethod === "plex" && <div>
+              {plexLibraries.length > 0 && <div className="mb-3 flex flex-wrap gap-2">
+                {plexLibraries.map(lib =>
+                  <button key={lib.path} onClick={() => setPlexDir(lib.path)}
+                    className={"rounded-lg border px-3 py-1.5 text-xs font-semibold " +
+                      (plexListing.data?.library === lib.name ? "border-teal-500/70 bg-[#15383c] text-teal-200" : "border-[#304052] bg-[#111a26] text-slate-300 hover:bg-[#1d2c3a]")}>
+                    {lib.name}
+                  </button>)}
+              </div>}
+              <div className="mb-3 flex items-center gap-3 text-xs muted">
+                <Clapperboard size={15}/>
+                <span className="min-w-0 flex-1 truncate">{plexListing.data?.directory || "Configured Plex libraries"}</span>
+                {plexListing.data?.parent && <button className="btn btn-ghost !min-h-8 !px-2" onClick={() => setPlexDir(plexListing.data?.parent || null)}><ChevronLeft size={16}/> Up</button>}
+                {plexDir && <button className="btn btn-ghost !min-h-8 !px-2" onClick={() => setPlexDir(null)}>Libraries</button>}
+              </div>
+              <div className="scrollbar max-h-[275px] overflow-y-auto rounded-xl border border-[#2d3e50] bg-[#0c1420] p-2">
+                {plexListing.isLoading && <div className="p-4 text-xs muted">Loading Plex library…</div>}
+                {plexListing.isError && <div className="p-4 text-xs text-rose-300">Unable to browse the selected Plex library folder.</div>}
+                {!plexListing.isLoading && !plexListing.data?.items.length && <div className="p-4 text-xs muted">
+                  {plexLibraries.length === 0 ? "No Plex libraries configured on this host (set NEMOVOX_STUDIO_PLEX_ROOT)." : "No supported media files in this folder."}
+                </div>}
+                {plexListing.data?.items.map(item =>
+                  <button key={item.path} className="media-row" data-selected={source.value === item.path}
+                    onClick={() => {
+                      if (item.kind === "directory") setPlexDir(item.path);
+                      else {setSource({kind: "plex", value: item.path});
+                        setOptions(prev => ({...prev, audio_stream: 0}));}
+                    }}>
+                    {item.kind === "directory" ? <Folder size={17} className="shrink-0 text-sky-300"/> : <Film size={17} className="shrink-0 text-teal-300"/>}
+                    <span className="flex-1 truncate text-sm">{item.name}</span>
+                    {source.value === item.path ? <Check size={16} className="text-teal-300"/> : item.kind === "directory" ? <ChevronRight size={16} className="text-slate-500"/> : null}
+                  </button>)}
+              </div>
+              {task === "subtitles" && <label className="mt-3 flex items-center gap-2 text-xs text-slate-300">
+                <input type="checkbox" checked={publishToPlex} onChange={e => setPublishToPlex(e.target.checked)}/>
+                <span>Copy generated .ass / .srt subtitles alongside the source media in Plex on completion</span>
+              </label>}
+              <p className="mt-2 text-xs muted">Subtitles are written atomically as &lt;media_stem&gt;.&lt;lang&gt;.ass / .srt in the selected Plex folder; source media files are never modified.</p>
             </div>}
             {sourceMethod === "upload" && <label className="flex cursor-pointer flex-col items-center gap-3 rounded-xl border border-dashed border-[#4d6e81] bg-[#101b28] p-9 text-center hover:bg-[#192b3a]">
               <UploadCloud size={30} className="text-teal-300"/>
@@ -749,6 +794,18 @@ export default function App() {
                   {exportsReport.data?.items.map(item => <p key={item.type} className="mt-1 text-xs">
                     {item.type}: {item.status}{item.error && <span className="text-rose-300"> · {item.error}</span>}
                   </p>)}
+                  {(currentJob?.plex_publish_report || currentJob?.request.export?.publish_to_plex) && <div className="mt-3 rounded-lg border border-[#304052] bg-[#0c1420] p-3">
+                    <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
+                      <span>Plex sidecar subtitles</span>
+                      <span className={["partial", "failed"].includes(currentJob?.plex_publish_report?.status || "") ? "text-rose-300" : "text-teal-300"}>
+                        {currentJob?.plex_publish_report?.status || (currentJob?.state === "complete" ? "pending" : "scheduled on completion")}
+                      </span>
+                    </div>
+                    {currentJob?.plex_publish_report?.directory && <p className="mt-1 break-all text-[11px] muted">Folder: {currentJob.plex_publish_report.directory}</p>}
+                    {currentJob?.plex_publish_report?.items.map((item, idx) => <p key={(item.filename || item.format || "item") + idx} className="mt-1 text-xs">
+                      {item.filename || item.format}: {item.status}{item.overwritten ? " (updated)" : ""}{item.error && <span className="text-rose-300"> · {item.error}</span>}
+                    </p>)}
+                  </div>}
                   <details className="mt-3 rounded-lg border border-[#304052] p-3">
                     <summary className="cursor-pointer text-xs muted">Advanced: all retained job artifacts</summary>
                     <div className="mt-3 flex flex-wrap gap-2">

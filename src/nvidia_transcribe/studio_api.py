@@ -250,7 +250,7 @@ def _format_existing_transcript(value: dict) -> str:
 
 
 class Source(BaseModel):
-    kind: Literal["path", "upload", "url", "contract"]
+    kind: Literal["path", "upload", "url", "contract", "plex"]
     value: str = Field(min_length=1, max_length=4096)
 
 
@@ -341,6 +341,7 @@ class ExportPlan(BaseModel):
         "final_english", "subtitle_metadata", "presentation_observations", "srt", "ass",
     ]] = Field(default_factory=list)
     save_remote_media: bool = False
+    publish_to_plex: bool = False
 
 
 class JobRequest(BaseModel):
@@ -357,6 +358,40 @@ class RerenderRequest(BaseModel):
     export: ExportPlan = Field(default_factory=ExportPlan)
 
 
+DEFAULT_PLEX_LIBRARIES: tuple[str, ...] = ("Anime", "Movies", "TV Shows")
+
+
+def _resolve_plex_library_roots() -> tuple[tuple[str, Path], ...]:
+    """Resolve host-configured Plex library roots without hardcoding personal paths."""
+    raw_root = os.environ.get("NEMOVOX_STUDIO_PLEX_ROOT", "").strip()
+    if not raw_root:
+        return ()
+    base = Path(raw_root).expanduser()
+    try:
+        base_resolved = base.resolve()
+    except OSError:
+        return ()
+    if not base_resolved.is_dir():
+        return ()
+    raw_libs = os.environ.get("NEMOVOX_STUDIO_PLEX_LIBRARIES", "")
+    names = tuple(part.strip() for part in raw_libs.split(",") if part.strip()) if raw_libs.strip() else DEFAULT_PLEX_LIBRARIES
+    found: list[tuple[str, Path]] = []
+    seen: set[Path] = set()
+    for name in names:
+        if "/" in name or "\\" in name or name in (".", ".."):
+            continue
+        candidate = base_resolved / name
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            continue
+        if not resolved.is_dir() or not _within(resolved, (base_resolved,)) or resolved in seen:
+            continue
+        seen.add(resolved)
+        found.append((name, resolved))
+    return tuple(found)
+
+
 @dataclass(frozen=True)
 class StudioConfig:
     job_root: Path
@@ -365,6 +400,11 @@ class StudioConfig:
     python: str = sys.executable
     export_roots: tuple[Path, ...] | None = None
     upload_budget: int = 32 * 1024 ** 3
+    plex_library_roots: tuple[tuple[str, Path], ...] = ()
+
+    @property
+    def plex_root_paths(self) -> tuple[Path, ...]:
+        return tuple(root for _, root in self.plex_library_roots)
 
     @classmethod
     def from_env(cls) -> "StudioConfig":
@@ -384,7 +424,104 @@ class StudioConfig:
             python=os.environ.get("NEMOVOX_CLI_PYTHON", str(PROJECT / ".venv/bin/python") if (PROJECT / ".venv/bin/python").is_file() else sys.executable),
             export_roots=export_roots(PROJECT),
             upload_budget=int(os.getenv("NEMOVOX_STUDIO_UPLOAD_BUDGET", str(32 * 1024 ** 3))),
+            plex_library_roots=_resolve_plex_library_roots(),
         )
+
+
+def publish_plex_subtitles(
+    job_dir: Path,
+    source_media: Path,
+    plex_roots: tuple[Path, ...],
+    *,
+    formats: list[str] | tuple[str, ...] = ("srt", "ass"),
+    target_language: str = "en",
+) -> dict[str, Any]:
+    """Atomically copy emitted .ass/.srt subtitles alongside a Plex library source media file.
+
+    Uses Plex standard sidecar naming (<media_stem>.<lang>.<ext>) strictly inside
+    configured Plex library roots without mutating source media or unrelated files.
+    """
+    if not plex_roots:
+        raise ValueError("No Plex library roots are configured.")
+    media_resolved = source_media.expanduser().resolve()
+    dest_dir = media_resolved.parent.resolve()
+    if not media_resolved.is_file() or not _within(media_resolved, plex_roots) or not _within(dest_dir, plex_roots):
+        raise ValueError("Plex publish destination is outside configured Plex library roots.")
+    output_dir = (job_dir / "output").resolve()
+    if not output_dir.is_dir():
+        raise ValueError("Job output directory is missing.")
+
+    lang = re.sub(r"[^a-zA-Z0-9_-]+", "", (target_language or "en").strip().lower()) or "en"
+    items: list[dict[str, Any]] = []
+    any_ok = False
+    any_fail = False
+    for ext in formats:
+        if ext not in ("srt", "ass"):
+            continue
+        candidates = sorted(
+            p for p in output_dir.glob(f"*.{ext}")
+            if p.is_file() and not p.is_symlink() and _within(p, (output_dir,))
+        )
+        if not candidates:
+            any_fail = True
+            items.append({"format": ext, "status": "missing", "error": f"No emitted .{ext} subtitle found."})
+            continue
+        artifact = candidates[0]
+        if artifact.stat().st_nlink != 1:
+            any_fail = True
+            items.append({"format": ext, "status": "failed", "error": "Unsafe subtitle artifact link count."})
+            continue
+        dest_name = f"{media_resolved.stem}.{lang}.{ext}"
+        dest_path = dest_dir / dest_name
+        if dest_path.is_symlink():
+            any_fail = True
+            items.append({"format": ext, "filename": dest_name, "status": "failed",
+                          "error": "Refusing to overwrite a symlink in Plex library."})
+            continue
+        if dest_path.resolve() == media_resolved or not _within(dest_path, plex_roots):
+            any_fail = True
+            items.append({"format": ext, "filename": dest_name, "status": "failed",
+                          "error": "Unsafe Plex sidecar destination path."})
+            continue
+        data = artifact.read_bytes()
+        digest_hex = sha(data)
+        overwritten = dest_path.exists()
+        tmp_path = dest_dir / f".nemovox-{uuid.uuid4().hex[:12]}.tmp"
+        try:
+            fd = os.open(tmp_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o644)
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(data)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            except Exception:
+                tmp_path.unlink(missing_ok=True)
+                raise
+            os.replace(tmp_path, dest_path)
+        except OSError as exc:
+            tmp_path.unlink(missing_ok=True)
+            any_fail = True
+            items.append({"format": ext, "filename": dest_name, "destination": str(dest_path),
+                          "status": "failed", "error": str(exc)})
+            continue
+        any_ok = True
+        items.append({
+            "format": ext,
+            "filename": dest_name,
+            "source": str(artifact),
+            "destination": str(dest_path),
+            "sha256": digest_hex,
+            "bytes": len(data),
+            "overwritten": overwritten,
+            "status": "published",
+        })
+    status = "published" if any_ok and not any_fail else "partial" if any_ok else "failed"
+    return {
+        "status": status,
+        "directory": str(dest_dir),
+        "items": items,
+        "updated_at": time.time(),
+    }
 
 
 class JobRunner:
@@ -758,6 +895,34 @@ class JobRunner:
         self.update(job_id, export_report=report)
         return report
 
+    def _publish_plex(self, job_id: str) -> dict:
+        record = self.get(job_id)
+        request = record["request"]
+        plan = request.get("export") or {}
+        if (request["source"]["kind"] != "plex" or request.get("task") != "subtitles"
+                or not plan.get("publish_to_plex")):
+            return {"status": "disabled", "directory": None, "items": []}
+        source_raw = record.get("source_path") or request["source"]["value"]
+        opts = request.get("options") or {}
+        try:
+            report = publish_plex_subtitles(
+                self.config.job_root / job_id,
+                Path(source_raw),
+                self.config.plex_root_paths,
+                formats=opts.get("formats") or ("srt", "ass"),
+                target_language=opts.get("target_language") or "en",
+            )
+        except (OSError, ValueError) as exc:
+            # A Plex sidecar publish failure is non-fatal; preserve all job artifacts.
+            report = {
+                "status": "failed",
+                "directory": str(Path(source_raw).parent),
+                "items": [{"type": "plex_publish", "status": "failed", "error": str(exc)}],
+                "updated_at": time.time(),
+            }
+        self.update(job_id, plex_publish_report=report)
+        return report
+
     def _command(self, job_id: str, args: list[str], stage: str, progress: int) -> None:
         if job_id in self._cancelled:
             raise InterruptedError("Cancelled")
@@ -972,6 +1137,8 @@ class JobRunner:
                     semantic_path.chmod(0o600)
                     args.extend(["--semantic-config", str(semantic_path)])
                 self._command(job_id, args, "Generating English outputs", 55)
+            if spec.source.kind == "plex" and spec.task == "subtitles" and spec.export.publish_to_plex:
+                self._publish_plex(job_id)
             if spec.export.destination and (spec.export.artifacts or spec.export.save_remote_media):
                 self._stage_event(job_id, "export", "running")
                 report = self._export(job_id)
@@ -1043,6 +1210,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             "ffmpeg": shutil.which("ffmpeg") is not None,
             "ytdlp": shutil.which("yt-dlp") is not None,
             "media_roots": [str(p) for p in settings.media_roots],
+            "plex_libraries": [{"name": name, "path": str(root)} for name, root in settings.plex_library_roots],
         }
 
     @app.get("/api/export-directories")
@@ -1073,13 +1241,47 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                 })
         return {"directory": str(candidate), "parent": str(candidate.parent) if _within(candidate.parent, settings.media_roots) else None, "items": items}
 
+    @app.get("/api/plex/media")
+    def plex_media(path: str | None = Query(default=None)) -> dict:
+        plex_roots = settings.plex_root_paths
+        if not path:
+            return {
+                "directory": None,
+                "parent": None,
+                "library": None,
+                "items": [
+                    {"name": name, "path": str(root), "kind": "directory", "library": name}
+                    for name, root in settings.plex_library_roots
+                ],
+            }
+        candidate = Path(path).expanduser().resolve()
+        if not plex_roots or not _within(candidate, plex_roots) or not candidate.is_dir():
+            raise HTTPException(403, "Directory is not inside a configured Plex library.")
+        matched_lib = next((name for name, root in settings.plex_library_roots if _within(candidate, (root,))), None)
+        items = []
+        for item in sorted(candidate.iterdir(), key=lambda p: (p.is_file(), p.name.casefold()))[:500]:
+            if item.is_symlink() and not _within(item, plex_roots):
+                continue
+            if item.is_dir() or item.suffix.lower() in MEDIA_EXTENSIONS:
+                items.append({
+                    "name": item.name, "path": str(item),
+                    "kind": "directory" if item.is_dir() else "file",
+                    **({"library": matched_lib} if matched_lib else {}),
+                })
+        parent = str(candidate.parent) if _within(candidate.parent, plex_roots) else None
+        return {"directory": str(candidate), "parent": parent, "library": matched_lib, "items": items}
+
     @app.post("/api/media/inspect")
     def inspect_media(source: Source) -> dict:
-        if source.kind not in ("path", "upload"):
-            raise HTTPException(422, "Only selected local or uploaded media can be inspected before processing.")
+        if source.kind not in ("path", "upload", "plex"):
+            raise HTTPException(422, "Only selected local, Plex, or uploaded media can be inspected before processing.")
         path = Path(source.value).expanduser().resolve()
-        roots = settings.media_roots if source.kind == "path" else (settings.upload_root,)
-        if not _within(path, roots) or not path.is_file():
+        roots = (
+            settings.plex_root_paths if source.kind == "plex"
+            else settings.media_roots if source.kind == "path"
+            else (settings.upload_root,)
+        )
+        if not roots or not _within(path, roots) or not path.is_file():
             raise HTTPException(403, "Selected media is outside allowed local roots.")
         if path.suffix.lower() not in MEDIA_EXTENSIONS:
             raise HTTPException(422, "Unsupported media format.")
@@ -1188,8 +1390,11 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
             source = None
         else:
             source = Path(request.source.value).expanduser().resolve()
-            roots = settings.media_roots + (settings.upload_root.resolve(),)
-            if not source.is_file() or not _within(source, roots):
+            roots = (
+                settings.plex_root_paths if request.source.kind == "plex"
+                else settings.media_roots + (settings.upload_root.resolve(),)
+            )
+            if not roots or not source.is_file() or not _within(source, roots):
                 raise HTTPException(403, "Selected media is outside allowed local roots.")
             if request.source.kind == "contract":
                 if source.name != "recording.contract.json":
@@ -1213,6 +1418,8 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
         if request.source.kind == "url" and request.options.audio_stream != 0:
             raise HTTPException(422, "Remote audio tracks are unknown until download; use track 0.")
         plan = request.export
+        if plan.publish_to_plex and (request.source.kind != "plex" or request.task != "subtitles"):
+            raise HTTPException(422, "Plex sidecar publish requires a Plex library subtitle job.")
         if plan.destination:
             try:
                 validate_destination(plan.destination, settings.export_roots or export_roots(PROJECT))
@@ -1304,6 +1511,8 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
         if request.export.save_remote_media:
             raise HTTPException(422, "Offline render does not export remote media.")
         plan = request.export
+        if plan.publish_to_plex and (request.source.kind != "plex" or request.task != "subtitles"):
+            raise HTTPException(422, "Plex sidecar publish requires a Plex library subtitle job.")
         if set(plan.artifacts) - {"srt", "ass", "translated_contract", "subtitle_metadata", "presentation_observations"}:
             raise HTTPException(422, "Unsupported offline export artifact.")
         if any(fmt in plan.artifacts and fmt not in opt.formats for fmt in ("srt", "ass")):
@@ -1587,7 +1796,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
         if not path_raw:
             raise HTTPException(404, "Media not available yet.")
         path = Path(path_raw).resolve()
-        allowed = settings.media_roots + (settings.upload_root, settings.job_root)
+        allowed = settings.media_roots + settings.plex_root_paths + (settings.upload_root, settings.job_root)
         if path.suffix.lower() == ".json" and path.is_file() and _within(path, allowed):
             try:
                 contract_doc = json.loads(path.read_text(encoding="utf-8"))
