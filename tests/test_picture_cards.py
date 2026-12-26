@@ -75,6 +75,44 @@ def test_to_sign_record_filters_credits_uncertain_merges_shots_and_dedups_source
     assert "高阳将军" in names
     assert "顾剑棠" in names
 
+    # V3: supplementary visual-card admission disposition is explicitly recorded and deferred.
+    disp = rec["supplementary_card_disposition"]
+    assert disp["policy"] == picture_cards.SUPPLEMENTARY_CARD_POLICY
+    assert disp["evaluated_class"] == "silent_commentary_and_art_direction"
+    assert disp["disposition"] == "deferred"
+    assert disp["automatic_admission"] is False
+    assert "title" in disp["protected_classes"]
+    assert "lyric_graphics" in disp["excluded_confounders"]
+
+
+def test_supplementary_card_feasibility_measures_confounders_and_defers() -> None:
+    captions = [
+        {"id": "c1", "segment_kind": "dialogue_caption", "start_s": 10.0, "end_s": 12.0, "classification_reasons": []},
+        {"id": "c2", "segment_kind": "other", "start_s": 60.0, "end_s": 63.0, "classification_reasons": ["unclassified_non_dialogue"]},
+        {"id": "c3", "segment_kind": "other", "start_s": 200.0, "end_s": 200.4, "classification_reasons": ["script_mismatch"]},
+    ]
+    summary = picture_cards.evaluate_supplementary_card_feasibility(
+        captions,
+        sung_passages=[[50.0, 120.0]],
+        picture_cards_record={"signs": [{"cue_id": "pcard-0001"}], "uncertain_cards": [{}, {}], "filtered_cards": []},
+    )
+    assert summary["disposition"] == "deferred"
+    assert summary["automatic_admission"] is False
+    assert summary["measurements"] == {
+        "reader_other_count": 2,
+        "reader_other_in_sung_passages": 1,
+        "reader_other_short_noise": 1,
+        "reader_other_script_mismatch": 1,
+        "confirmed_story_cards": 1,
+        "uncertain_story_cards": 2,
+        "filtered_story_cards": 0,
+    }
+    # Handles sung_passages=None (activity unavailable) and does not alias global lists.
+    summary_none = picture_cards.evaluate_supplementary_card_feasibility(captions, sung_passages=None)
+    assert summary_none["measurements"]["reader_other_in_sung_passages"] == 0
+    summary_none["protected_classes"].append("mutated")
+    assert "mutated" not in picture_cards.SUPPLEMENTARY_CARD_DISPOSITION["protected_classes"]
+
 
 def test_sign_delivery_prioritizes_time_jump_and_place_when_space_is_short(monkeypatch) -> None:
     # Two simultaneous signs competing for the exact same tight vertical space:

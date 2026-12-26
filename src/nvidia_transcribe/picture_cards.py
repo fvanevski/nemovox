@@ -10,6 +10,7 @@ Credits, advertisements, logos, and watermarks are filtered out.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -30,6 +31,27 @@ CHECKPOINT_NAME = "picture-cards.checkpoint.json"
 DEFAULT_STEP_S = 2
 DEFAULT_MAX_SHEETS = 120
 DEFAULT_MAX_VERIFY = 45
+
+SUPPLEMENTARY_CARD_POLICY = "supplementary-visual-card/v1"
+SUPPLEMENTARY_CARD_DISPOSITION: dict[str, Any] = {
+    "policy": SUPPLEMENTARY_CARD_POLICY,
+    "evaluated_class": "silent_commentary_and_art_direction",
+    "disposition": "deferred",
+    "automatic_admission": False,
+    "protected_classes": ["character_name", "place", "time_jump", "title", "in_world_sign"],
+    "excluded_confounders": [
+        "staff_credits",
+        "advertisements",
+        "lyric_graphics",
+        "background_art",
+        "title_repeats",
+    ],
+    "reason": (
+        "Broad non-dialogue visual observations in retained episodes are dominated by "
+        "OP/ED lyrics, staff credits, bottom-band script mismatches, and short graphic noise; "
+        "additional silent-commentary capture is deferred to protect dialogue and confirmed story signs."
+    ),
+}
 
 _CREDIT_OR_AD_RE = re.compile(
     r"(导演|分镜|编剧|出品|制片|配音|统筹|监制|美术|特效|字幕|作词|作曲|演唱|原著|版权|"
@@ -227,6 +249,42 @@ def to_sign_record(
         "uncertain_cards": uncertain,
         "filtered_cards": filtered,
         "deduplicated_against_source_track": deduped,
+        "supplementary_card_disposition": copy.deepcopy(SUPPLEMENTARY_CARD_DISPOSITION),
+    }
+
+
+def evaluate_supplementary_card_feasibility(
+    reader_captions: Sequence[dict[str, Any]] | None = (),
+    *,
+    sung_passages: Sequence[Sequence[float]] | None = (),
+    picture_cards_record: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Measure non-dialogue visual-card confounders and return the V3 admission disposition."""
+    passages = sung_passages or ()
+    others = [c for c in (reader_captions or ()) if isinstance(c, dict) and c.get("segment_kind") == "other"]
+    in_sung = 0
+    short_noise = 0
+    script_mismatch = 0
+    for c in others:
+        s, e = float(c.get("start_s") or 0.0), float(c.get("end_s") or 0.0)
+        if any(min(e, float(pe)) > max(s, float(ps)) for ps, pe in passages):
+            in_sung += 1
+        if 0.0 < e - s <= 0.6:
+            short_noise += 1
+        if "script_mismatch" in (c.get("classification_reasons") or ()):
+            script_mismatch += 1
+    pc = picture_cards_record or {}
+    return {
+        **copy.deepcopy(SUPPLEMENTARY_CARD_DISPOSITION),
+        "measurements": {
+            "reader_other_count": len(others),
+            "reader_other_in_sung_passages": in_sung,
+            "reader_other_short_noise": short_noise,
+            "reader_other_script_mismatch": script_mismatch,
+            "confirmed_story_cards": len(pc.get("signs") or ()),
+            "uncertain_story_cards": len(pc.get("uncertain_cards") or ()),
+            "filtered_story_cards": len(pc.get("filtered_cards") or ()),
+        },
     }
 
 

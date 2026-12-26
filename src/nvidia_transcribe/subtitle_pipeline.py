@@ -502,7 +502,8 @@ def generate_subtitles(
 
     def bind_presentation(operation, prior=()):
         scope = provenance.Scope(out_dir, "source", generate_subtitles, observe_media,
-                                 merge_frame_observations)
+                                 merge_frame_observations,
+                                 presentation.project_burned_caption_observations)
         scope.bind(observations_path, "presentation", operation, inputs=prior)
 
     def load_presentation(contract_doc, *, acquire):
@@ -529,6 +530,20 @@ def generate_subtitles(
             presentation_observations=observe_media(media_path,source,intervals=intervals)
             _atomic_write(observations_path,json.dumps(presentation_observations,ensure_ascii=False,indent=2))
             bind_presentation("generated")
+        if not cfg.re_render_only and presentation_observations is not None:
+            from nvidia_transcribe.burned_caption_reader import DETECTION_NAME, READER_NAME
+            projected=presentation.project_burned_caption_observations(
+                presentation_observations,
+                detection_path=out_dir/DETECTION_NAME,
+                reader_path=out_dir/READER_NAME,
+                source=source,
+            )
+            if projected!=presentation_observations:
+                prior_ref=([provenance.input_reference(observations_path,"presentation")]
+                           if observations_path.is_file() else [])
+                presentation_observations=projected
+                _atomic_write(observations_path,json.dumps(presentation_observations,ensure_ascii=False,indent=2))
+                bind_presentation("projection",prior_ref)
         return presentation_observations
 
     refined_path = out_dir / "refined.contract.json"
