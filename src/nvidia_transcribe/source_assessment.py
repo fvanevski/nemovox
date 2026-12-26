@@ -314,10 +314,12 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     # embedded tracks with explicit lyric marks, or burned-in caption tracks
     # whose reader only admits confirmed dialogue_caption cues.
     distinguishes_lyrics = marks or (alignment.get("track") or {}).get("origin") == "burned_in_caption"
+    supplemental = set((alignment.get("track") or {}).get("supplemental_cue_ids") or ())
     dialogue_protected = (
         [i["event_id"] for i in alignment["events"]
          if i["class"] not in ("no_track_text", source_track.UNCERTAIN_CORRESPONDENCE)
          and bool(i.get("cue_ids")) and not i.get("lyric_marked")
+         and any(cue_id not in supplemental for cue_id in i["cue_ids"])
          and i.get("association") != "uncertain"]
         if distinguishes_lyrics else []
     )

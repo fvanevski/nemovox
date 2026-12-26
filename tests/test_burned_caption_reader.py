@@ -222,7 +222,6 @@ def test_failed_request_loses_only_its_own_captions(tmp_path: Path):
     assert by_id["c00002"]["reading"]["status"] == "failed"
     assert by_id["c00003"]["reading"]["status"] == "admitted"
 
-
 def test_unknown_request_loses_only_its_own_captions_and_never_replays_on_resume(tmp_path: Path):
     segs = _make_segments(tmp_path, [
         ("c00001", 5, 10, 0, "g1"),
@@ -278,6 +277,15 @@ def test_unknown_request_loses_only_its_own_captions_and_never_replays_on_resume
     assert by_id["c00001"]["reading"]["status"] == "admitted"
     assert by_id["c00002"]["reading"]["status"] == "unknown_attempt"
     assert by_id["c00003"]["reading"]["status"] == "admitted"
+
+    unchanged = ckpt.read_bytes()
+    with pytest.raises(ValueError, match="unresolved prior attempt"):
+        read_burned_captions(
+            client=client2, media_sha256="c" * 64, source_language="zh", detection=_detection(),
+            segments=segs, crop_root=tmp_path, checkpoint_path=ckpt, pack_size=1, max_requests=6,
+        )
+    assert client2.calls == []
+    assert ckpt.read_bytes() == unchanged
 
 
 def test_request_limit_marks_overflow_partial(tmp_path: Path):
@@ -396,6 +404,74 @@ def test_read_burned_captions_does_not_double_bind_journal(tmp_path: Path):
     )
     assert res["status"] == "completed"
     assert res["admitted_dialogue_count"] == 1
+
+
+@pytest.mark.parametrize(("text", "native", "kind", "status"), [
+    ("青峰破阵", "清风破阵", "other", "admitted"),
+    ("我叫林舟", "我叫林舟", "other", "admitted"),
+    ("守住北门", "扔掉长枪", "other", "pending_corroboration"),
+    ("山河听令", None, "other", "pending_corroboration"),
+    ("摄影：林舟", "摄影：林舟", "dialogue", "non_dialogue_literal"),
+    ("剪辑：周北", "我们继续往前走", "other", "non_dialogue_literal"),
+    ("錄音：祁江", "錄音：祁江", "dialogue", "non_dialogue_literal"),
+    ("观看：example.test/剧集", "观看：example.test/剧集", "other", "non_dialogue_literal"),
+    ("本片由星台独播", "本片由星台独播", "dialogue", "non_dialogue_literal"),
+    ("♪长夜无边♪", "♪长夜无边♪", "dialogue", "non_dialogue_literal"),
+    ("把门关上", None, "dialogue", "admitted"),
+])
+def test_reader_separates_corroborated_cues_from_candidates(tmp_path, text, native, kind, status):
+    segments = _make_segments(tmp_path, [("c1", 50, 55, 0, "p1")])
+    utterances = [] if native is None else [
+        {"id": "native-1", "source_start": 10.0, "source_end": 11.0, "source_text": native}
+    ]
+    result = read_burned_captions(
+        client=_StubClient({"c1": {"text": text, "kind": kind, "language": "zh"}}),
+        media_sha256="a" * 64, source_language="zh", detection=_detection(), segments=segments,
+        crop_root=tmp_path, checkpoint_path=tmp_path / "ckpt.json", utterances=utterances,
+    )
+    reading = result["captions"][0]["reading"]
+    assert (reading["text"], reading["kind"], reading["status"]) == (text, kind, status)
+    assert [cue["text"] for cue in burned_caption_cues(result)] == ([text] if status == "admitted" else [])
+
+
+@pytest.mark.parametrize(("mode", "status"), [
+    ("graphic", "not_dialogue"), ("scrolling", "not_dialogue"), ("too_short", "not_dialogue"),
+    ("too_long", "not_dialogue"), ("wrong_language", "wrong_language"),
+    ("wrong_script", "script_mismatch"), ("unreadable", "not_dialogue"),
+    ("border_touch", "pending_corroboration"), ("repeat_conflict", "repeat_conflict"),
+])
+def test_other_reading_keeps_geometry_language_timing_and_repeat_guards(tmp_path, mode, status):
+    segments = _make_segments(tmp_path, [("c1", 50, 55, 0, "p1")])
+    row = segments[0]
+    text, kind, language = "青峰破阵", "other", "zh"
+    native = {"id": "native", "source_text": text, "source_start": 10.0, "source_end": 11.0}
+    if mode == "graphic":
+        row["box"] = [0.04, 0.14, 0.25, 0.20]
+    if mode == "scrolling":
+        row["scrolling"] = True
+    if mode == "too_short":
+        row["end_s"] = 10.199
+    if mode == "too_long":
+        row["end_s"] = 18.001
+    if mode == "wrong_language":
+        language = "ja"
+    if mode == "wrong_script":
+        text = "Only English"
+    if mode == "unreadable":
+        kind = "unreadable"
+    if mode == "border_touch":
+        native.update(source_start=9.0, source_end=10.0)
+    answers = {"c1": {"text": text, "kind": kind, "language": language}}
+    if mode == "repeat_conflict":
+        segments.extend(_make_segments(tmp_path, [("c2", 60, 65, 0, "p1")]))
+        answers["c2"] = {"text": "不同文字", "kind": "other", "language": "zh"}
+
+    result = read_burned_captions(
+        client=_StubClient(answers), media_sha256="a" * 64, source_language="zh", detection=_detection(),
+        segments=segments, crop_root=tmp_path, checkpoint_path=tmp_path / "ckpt.json", utterances=[native],
+    )
+    assert {r["reading"]["status"] for r in result["captions"]} == {status}
+    assert burned_caption_cues(result) == []
 
 
 def test_extract_band_runs_segments_changing_captions():

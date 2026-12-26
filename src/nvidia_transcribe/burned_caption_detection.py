@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import Counter
 import math
 from pathlib import Path
+import re
 import subprocess
 import unicodedata
 from typing import Any, Callable, Sequence
@@ -108,6 +109,28 @@ def matches_language_script(text: str, language: str) -> bool:
     if lang in _LATIN_LANGUAGES:
         return counts.get("latin", 0) / total >= 0.5
     return True
+
+
+_WEB_OR_HANDLE = re.compile(
+    r"https?://|www\.|(?<![a-z0-9_])@[a-z0-9_]{2,}(?![a-z0-9_])|"
+    r"(?<![a-z0-9-])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*\."
+    r"(?:com|org|net|edu|gov|tv|io|cn|jp|kr|test)(?![a-z0-9])",
+    re.IGNORECASE,
+)
+_ATTRIBUTION = re.compile(
+    r"^(?:摄影|攝影|导演|導演|编剧|編劇|剪辑|剪輯|录音|錄音|字幕制作|字幕製作|配音|出品|发行|發行|"
+    r"directed by|written by|produced by|subtitles by|presented by|exclusive on)"
+    r"(?:\s*[:：]\s*|\s+\S)|^(?:本片|本节目|本節目)由\S+(?:独播|獨播|出品|赞助|贊助)[。.]?$",
+    re.IGNORECASE,
+)
+
+
+def non_dialogue_literal(text: str) -> bool:
+    """Positive textual evidence of a card, lyric, credit or platform overlay."""
+    from nvidia_transcribe.source_track import is_card, lyric_marked
+
+    return bool(is_card(text) or lyric_marked(text)
+                or _WEB_OR_HANDLE.search(unicodedata.normalize("NFKC", text)) or _ATTRIBUTION.search(text))
 
 
 def _stroke_pixel(value: int, darkest_neighbour: int, dark_frame: bool) -> bool:
@@ -493,7 +516,7 @@ def detect_burned_captions_from_samples(
             reported_lang = language_code(resp.get("language"))
             script_ok = matches_language_script(text, lang) if text else False
             lang_ok = (reported_lang == lang) and script_ok
-            is_dialogue = (kind == "dialogue") and lang_ok
+            is_dialogue = kind == "dialogue" and lang_ok and not non_dialogue_literal(text)
             if is_dialogue:
                 confirmed_dialogue += 1
             elif text and not lang_ok:

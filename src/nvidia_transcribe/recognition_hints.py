@@ -725,7 +725,10 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
         if burned is not None:
             raw_cues = burned_caption_cues(burned)
             cues = _in_recording_script(raw_cues, language)
-            found = track_hotwords(rows, cues, language)
+            # Confirm the recording-wide track and mine hotwords using the
+            # ordinary dialogue votes. Supplemental cues can improve alignment
+            # once that track has been independently admitted.
+            found = track_hotwords(rows, [c for c in cues if "native_owner" not in c], language)
             track_info = {
                 "origin": BURNED_ORIGIN,
                 "status": "admitted" if found["admitted"] else "not_admitted",
@@ -966,6 +969,46 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
     return adopted, receipt, [first_dir, output_dir / "asr-hinted"]
 
 
+def read_burned_caption_track(output_dir, track):
+    """Read the retained observation bound to an admitted burned-caption track."""
+    rpath = track.get("reader_path")
+    if not rpath or output_dir is None:
+        return None, "MissingBurnedCaptionReaderPath"
+    try:
+        record = json.loads((Path(output_dir) / rpath).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return None, type(exc).__name__
+    if track.get("reader_sha256") and digest(record) != track["reader_sha256"]:
+        return None, "BurnedCaptionReaderDigestMismatch"
+    return record, None
+
+
+def select_burned_caption_supplements(rows, baseline, supplements, language):
+    """Keep only supplements with unambiguous ownership and no incumbent cue conflict."""
+    if not supplements:
+        return []
+    def overlaps(a, b):
+        return min(a["end"], b["end"]) > max(a["start"], b["start"])
+
+    eligible = [c for c in supplements
+                if not any(overlaps(c, b) for b in baseline)
+                and not any(c["id"] != s["id"] and overlaps(c, s) for s in supplements)]
+    if not eligible:
+        return []
+    projection = source_track.align(rows, [*baseline, *eligible], language)
+    owners = defaultdict(list)
+    for event in projection["events"]:
+        for cue_id in event["cue_ids"]:
+            owners[cue_id].append(event)
+    missed = {c["id"] for c in projection["unmatched_cues"]}
+    return [c for c in eligible if (
+        c["id"] in missed and "native_owner" not in c
+        or len(owners[c["id"]]) == 1 and owners[c["id"]][0]["event_id"] == c.get("native_owner")
+        and owners[c["id"]][0]["cue_ids"] == [c["id"]]
+        and owners[c["id"]][0].get("association") != "uncertain"
+    )]
+
+
 def _admitted_cues(media_path, receipt, language, *, output_dir: Path | None = None):
     """The admitted track's cues (Simplified for zh), or None with the read error."""
     track = (receipt.get("tiers") or {}).get("source_track") or {}
@@ -973,16 +1016,9 @@ def _admitted_cues(media_path, receipt, language, *, output_dir: Path | None = N
         return None, None
     if track.get("origin") == "burned_in_caption":
         from nvidia_transcribe.burned_caption_reader import burned_caption_cues
-        rpath = track.get("reader_path")
-        if not rpath or output_dir is None:
-            return None, "MissingBurnedCaptionReaderPath"
-        full = Path(output_dir) / rpath
-        try:
-            record = json.loads(full.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            return None, type(exc).__name__
-        if track.get("reader_sha256") and digest(record) != track["reader_sha256"]:
-            return None, "BurnedCaptionReaderDigestMismatch"
+        record, error = read_burned_caption_track(output_dir, track)
+        if error is not None:
+            return None, error
         return _in_recording_script(burned_caption_cues(record), language), None
     try:
         cues = read_track(media_path, track)
@@ -1017,12 +1053,20 @@ def _align_admitted_track(contract, media_path, receipt, receipt_path, output_di
         receipt["source_track_alignment"] = {"status": "unreadable", "error": cue_error}
         _write(receipt_path, receipt)
         return
-    record = source_track.align(contract.get("utterances") or [], cues, language)
+    rows = contract.get("utterances") or []
     if track.get("origin") == "burned_in_caption":
         track_meta = {k: track.get(k) for k in ("origin", "reader_path", "reader_sha256", "reader_status")}
+        ordinary = [cue for cue in cues if "native_owner" not in cue]
+        supplements = select_burned_caption_supplements(
+            rows, ordinary, [cue for cue in cues if "native_owner" in cue], language,
+        )
+        cues = [*ordinary, *supplements]
+        if supplements:
+            track_meta["supplemental_cue_ids"] = [c["id"] for c in supplements]
     else:
         track_meta = {k: track.get(k) for k in ("stream_index", "subtitle_position", "codec",
                                                 "language_tag", "title")}
+    record = source_track.align(rows, cues, language)
     record.update(recording_sha256=digest(contract), track=track_meta)
     _write(path, record)
     receipt["source_track_alignment"] = {"status": "recorded", "path": source_track.NAME,

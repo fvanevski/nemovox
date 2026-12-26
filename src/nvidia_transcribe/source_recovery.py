@@ -124,6 +124,11 @@ def _short_caption_gaps(track_block):
     return result
 
 
+def caption_alignment_sha256(track_block, cue_id):
+    ordinary = track_block.get("ordinary_short_caption_alignment") or {}
+    return ordinary["sha256"] if cue_id in ordinary.get("cue_ids", ()) else track_block.get("alignment_sha256")
+
+
 def unrecovered_captioned_lines(track_block, rows, outcomes=None):
     """Captioned missed lines that audio recovery did not recover; never invented as speech."""
     if not track_block:
@@ -149,7 +154,7 @@ def unrecovered_captioned_lines(track_block, rows, outcomes=None):
         if cue_id in short:
             matched = any(
                 (lineage.get("evidence") or {}).get("caption_cue_id") == cue_id
-                and (lineage.get("evidence") or {}).get("caption_alignment_sha256") == track_block.get("alignment_sha256")
+                and (lineage.get("evidence") or {}).get("caption_alignment_sha256") == caption_alignment_sha256(track_block, cue_id)
                 and overlap(iv, interval(row)) > 0 and normalized(row["source_text"]) == normalized(item.get("text", ""))
                 for row, lineage in recovered
             )
@@ -169,7 +174,8 @@ def unrecovered_captioned_lines(track_block, rows, outcomes=None):
     return unrecovered
 
 
-def windows(recording, report, overlaps, speech, *, non_story_intervals=None):
+def windows(recording, report, overlaps, speech, *, non_story_intervals=None,
+            caption_candidates=(), caption_singing=()):
     """Rank separately by cause, share budget across causes, retain deferred work.
 
     Source-track lexical nominations are placed first from their own budget.
@@ -359,6 +365,34 @@ def windows(recording, report, overlaps, speech, *, non_story_intervals=None):
             unsupported.append((kind, s, e, ids))
     for nomination in unsupported:
         place(*nomination, "unsupported")
+    if track is not None:
+        singing = union(caption_singing, duration)
+        for cue in sorted(caption_candidates, key=lambda c: (c["start"], c["id"])):
+            s, e = cue["start"], cue["end"]
+            owner = [row for row in rows if overlap([s, e], interval(row)) > 0]
+            native_ids = [row["id"] for row in owner]
+            reason = _non_story_reason(s, e, non_story_intervals=non_story_intervals)
+            if not 0 <= s < e <= duration:
+                reason = "invalid_caption_interval"
+            elif len(owner) > 1:
+                reason = "ambiguous_native_owner"
+            elif covered([s, e], singing) >= 0.5 * (e - s):
+                reason = "song_boundary"
+            elif not owner and covered([s, e], speech) < 0.5 * (e - s):
+                reason = "insufficient_speech_activity"
+            if reason:
+                deferred.append({"kind": "burned_caption_check", "cue_id": cue["id"],
+                                 "interval": [s, e], "native_ids": native_ids, "skipped": reason})
+            else:
+                span = [min(s, owner[0]["source_start"]), max(e, owner[0]["source_end"])] if owner else [s, e]
+                reason = {"kind": "burned_caption_check", "cue_id": cue["id"],
+                          "interval": span, "native_ids": native_ids}
+                covering = next((w for w in selected if w["start_sample"] / RATE <= span[0]
+                                 and w["end_sample"] / RATE >= span[1]), None)
+                if covering is None:
+                    deferred.append({**reason, "skipped": "no_covering_acoustic_crop"})
+                else:
+                    covering["reasons"].append(reason)
     for w in selected:
         w["id"] = "crop-"+digest([w["start_sample"],w["end_sample"]])[:16]
     return selected, deferred
@@ -470,6 +504,86 @@ def _caption_observations(case, cue, crop, speech, overlaps, sung, language):
     return (m, independent), None
 
 
+def corroborated_caption_observations(recording, candidates, cases, *, speech, overlaps, singing):
+    """Return only candidate cues with unique, time-bound lexical observations."""
+    from nvidia_transcribe import source_track
+
+    duration = recording["native_dialogue"]["decoded_duration_s"]
+    speech, overlaps, singing = (union(items, duration) for items in (speech, overlaps, singing))
+    language = recording["source_language"]
+    native = {row["id"]: interval(row) for row in recording["utterances"]}
+    by_id = {cue["id"]: cue for cue in candidates}
+    seen = defaultdict(list)
+    for case in cases:
+        window = case["window"]
+        crop = [window["start_sample"] / RATE, window["end_sample"] / RATE]
+        for reason in window["reasons"]:
+            if reason["kind"] != "burned_caption_check":
+                continue
+            cue = by_id[reason["cue_id"]]
+            iv = [cue["start"], cue["end"]]
+            native_ids = reason["native_ids"]
+            phrase = normalized(cue["text"])
+            heard = [row for row in case["independent"] if interval(row)
+                     and crop[0] <= interval(row)[0] < interval(row)[1] <= crop[1]
+                     and normalized(row["source_text"]) == phrase
+                     and row.get("no_speech_prob", 1) <= .5 and row.get("avg_logprob", -100) >= -1.1
+                     and overlap(iv, interval(row)) > .5 * min(iv[1] - iv[0], interval(row)[1] - interval(row)[0])]
+            if len(heard) != 1:
+                continue
+            gap_occurrence = None
+            moss_id = None
+            independent_obs = heard[0]
+            if native_ids:
+                heard_iv = interval(heard[0])
+                owner_iv = native[native_ids[0]]
+                common = overlap(heard_iv, owner_iv)
+                if (common <= .5 * min(heard_iv[1] - heard_iv[0], owner_iv[1] - owner_iv[0])
+                        or any(overlap(heard_iv, other) >= common for uid, other in native.items()
+                               if uid != native_ids[0])):
+                    continue
+                owned_span = [max(heard_iv[0], owner_iv[0], iv[0]), min(heard_iv[1], owner_iv[1], iv[1])]
+                length = owned_span[1] - owned_span[0]
+                if (length <= 0 or covered(owned_span, speech) < .5 * length
+                        or covered(owned_span, singing) >= .25 * length
+                        or covered(owned_span, overlaps) >= .25 * length):
+                    continue
+                projection = source_track.align(recording["utterances"], [cue], language)
+                owners = [r for r in projection["events"] if cue["id"] in r["cue_ids"]]
+                if [r["event_id"] for r in owners] != native_ids or owners[0].get("association") == "uncertain":
+                    continue
+                kind, native_owner = "track", native_ids[0]
+            else:
+                native_owner = None
+                if iv[1] - iv[0] <= SHORT_CAPTION_S:
+                    pair, _ = _caption_observations(case, {**cue, "interval": iv}, crop,
+                                                    speech, overlaps, singing, language)
+                    if pair is None:
+                        continue
+                    kind = "captioned_gap"
+                    gap_occurrence = interval(pair[0])
+                    moss_id = pair[0]["id"]
+                    independent_obs = pair[1]
+                else:
+                    support = [m for m in case["moss"] if interval(m) and normalized(m["source_text"]) == phrase
+                               and overlap(iv, interval(m)) >= .5 * (interval(m)[1] - interval(m)[0])
+                               and covered(interval(m), speech) >= .5 * (interval(m)[1] - interval(m)[0])
+                               and covered(interval(m), singing) < .25 * (interval(m)[1] - interval(m)[0])
+                               and paired(m, case["independent"], crop, language) == heard[0]]
+                    if len(support) != 1:
+                        continue
+                    kind = "gap"
+                    gap_occurrence = interval(support[0])
+                    moss_id = support[0]["id"]
+            seen[cue["id"]].append({"cue": cue, "window_id": window["id"], "kind": kind,
+                                    "crop_sha256": case.get("crop_sha256"),
+                                    **({"gap_occurrence": gap_occurrence, "moss_id": moss_id} if gap_occurrence else {}),
+                                    "independent_id": independent_obs["id"],
+                                    "independent_interval": interval(independent_obs),
+                                    "native_owner": native_owner})
+    return [observations[0] for observations in seen.values() if len(observations) == 1]
+
+
 def near_duplicate(candidate, row):
     a, b = interval(candidate), interval(row)
     if not a or not b or overlap(a,b) < .15*min(a[1]-a[0],b[1]-b[0]):
@@ -514,6 +628,7 @@ def reconcile(recording, cases, speech, overlaps, *, track_block=None, caption_o
     duration = recording["native_dialogue"]["decoded_duration_s"]
     speech, overlaps = union(speech,duration), union(overlaps,duration)
     short = _short_caption_gaps(track_block)
+    missed_by_id = {c["cue_id"]: c["text"] for c in (track_block or {}).get("missed_lines", [])}
     sung = union((track_block or {}).get("sung_passages") or [], duration)
     outcomes = caption_outcomes if caption_outcomes is not None else {}
     original = recording["utterances"]
@@ -686,8 +801,9 @@ def reconcile(recording, cases, speech, overlaps, *, track_block=None, caption_o
             active = [r for r in current.values() if overlap(iv,interval(r))>.15]
             if cue_id is not None and (active or any(overlap(interval(p), interval(r)) > .15 for r in current.values())):
                 continue
-            gap = any(n["kind"]=="gap" and overlap(iv,n["interval"])>=.5*(iv[1]-iv[0])
-                      for n in w["reasons"])
+            gap = any(n["kind"] == "gap" and overlap(iv, n["interval"]) >= .5 * (iv[1] - iv[0])
+                      and ("cue_id" not in n or normalized(missed_by_id.get(n["cue_id"], ""))
+                           == normalized(m["source_text"])) for n in w["reasons"])
             secondary = any(n["kind"]=="overlap" and overlap(iv,n["interval"])>=.2
                             for n in w["reasons"]) and covered(iv,overlaps)>=.2
             if active:
@@ -717,7 +833,7 @@ def reconcile(recording, cases, speech, overlaps, *, track_block=None, caption_o
                         "moss_interval":iv,"independent_interval":interval(p),
                         "correspondence":correspondence}
             if cue_id is not None:
-                evidence.update(caption_cue_id=cue_id, caption_alignment_sha256=track_block["alignment_sha256"])
+                evidence.update(caption_cue_id=cue_id, caption_alignment_sha256=caption_alignment_sha256(track_block, cue_id))
                 outcomes[cue_id] = {"status": "recovered", "case_id": w["id"], "event_id": new_id}
             # A source-shaped row with no invented native association.
             template = {"source_language":language,"source_unit_ids":[],
