@@ -121,3 +121,57 @@ def test_format_lead_in_divergence_keeps_owner_and_measures_shorter_interval():
     srt["display_interval"]=[.8,2.]
     srt["conflicts"]=["display_lead_in:0.10s"]             # anchors disagree
     assert not pc.from_render([row],render,SubtitleConfig(),permit_next_clamp=True)
+
+
+def test_from_render_prioritizes_highest_cps_outliers_across_full_episode():
+    """Issue #176 (Z2): when pressured cues exceed MAX_TARGETS, keep the worst CPS outliers in row order."""
+    from nvidia_transcribe import allocation_contrast as ac
+
+    rows = []
+    srt_lineage = []
+    ass_lineage = []
+    total = pc.MAX_TARGETS + 4
+    for i in range(total):
+        uid = f"u{i:02d}"
+        # Early cues are mildly pressured (23 chars / 1s = 23 cps); the last 4 are severe (40+ cps).
+        text = ("x" * (40 + i - pc.MAX_TARGETS)) if i >= pc.MAX_TARGETS else ("m" * 23)
+        start, end = float(i * 3 + 1), float(i * 3 + 2)
+        r = {
+            "id": uid, "speaker_id": "S01", "source_start": start, "source_end": end,
+            "source_text": "快。", "machine_translated_text": text, "translated_text": text,
+            "alignment_status": "native_moss_event",
+            "timestamp_provenance": {"backend": "moss_events", "native_event_index": i},
+        }
+        r["translation_unit"] = connected_units.selected_unit([r], jointly_adjudicated=False)
+        rows.append(r)
+        entry = {
+            "occurrence_id": uid, "display_occurrence_ids": [uid], "unit_occurrence_ids": [uid],
+            "translation_unit_id": r["translation_unit"]["unit_id"],
+            "display_interval": [start, end], "disposition": "displayed", "text": text,
+            "conflicts": ["display_clamped_before_next_cue", f"high_reading_speed:{len(text):.1f}cps"],
+        }
+        srt_lineage.append(entry)
+        ass_lineage.append(deepcopy(entry))
+
+    render = {"srt_cue_lineage": srt_lineage, "cue_lineage": ass_lineage}
+    budgets = pc.from_render(rows, render, SubtitleConfig(), permit_next_clamp=True)
+    assert len(budgets) == pc.MAX_TARGETS
+    # All 4 late severe outliers MUST be selected over early 23-CPS cues.
+    for i in range(pc.MAX_TARGETS, total):
+        assert f"u{i:02d}" in budgets
+    # Output preserves deterministic row order and passes validate().
+    assert list(budgets) == sorted(budgets)
+    assert pc.validate(rows, budgets) == budgets
+
+    # allocation_contrast aligns SEVERE_NOMINAL_CPS = 22.0 with the target+4 warning threshold.
+    assert ac.SEVERE_NOMINAL_CPS == 22.0
+    mild_row = {"native_dialogue": True, "start": 1.0, "end": 2.0,
+                "machine_translation": "a" * 22, "proposed_translation": "a" * 20}
+    over_row = {"native_dialogue": True, "start": 1.0, "end": 2.0,
+                "machine_translation": "a" * 23, "proposed_translation": "a" * 20}
+    assert ac.pressure_opportunities({"ordered_passage": [
+        {"key": "d01", "atomic": False, "constituents": [mild_row]},
+    ]}) == []
+    assert [x["key"] for x in ac.pressure_opportunities({"ordered_passage": [
+        {"key": "d01", "atomic": False, "constituents": [over_row]},
+    ]})] == ["d01"]
