@@ -140,6 +140,61 @@ def answer_reserve(cap):
     return min(max(512,cap//4),cap//2)+16
 
 
+_STATIC_PREFIX_KEYS = frozenset({
+    "recording_context",
+    "source_language",
+    "glossary_characters",
+    "glossary_terms",
+    "series_notes",
+})
+_MIN_CACHE_PREFIX_CHARS = 1024
+
+
+def _split_cacheable_user_prefix(text: str) -> list[dict[str, Any]] | None:
+    """Split a review user JSON payload at the end of its leading episode-static keys
+    so NInfer can save an explicit ephemeral prefix-cache checkpoint there."""
+    if not text.startswith('{"recording_context":'):
+        return None
+    decoder = json.JSONDecoder()
+    pos = 1
+    n = len(text)
+    split_at = 0
+    try:
+        while pos < n:
+            while pos < n and text[pos] in " \t\r\n":
+                pos += 1
+            if pos >= n or text[pos] != '"':
+                break
+            key, end_key = decoder.raw_decode(text, pos)
+            if key not in _STATIC_PREFIX_KEYS:
+                break
+            pos = end_key
+            while pos < n and text[pos] in " \t\r\n":
+                pos += 1
+            if pos >= n or text[pos] != ":":
+                return None
+            pos += 1
+            while pos < n and text[pos] in " \t\r\n":
+                pos += 1
+            _, end_val = decoder.raw_decode(text, pos)
+            split_at = end_val
+            pos = end_val
+            while pos < n and text[pos] in " \t\r\n":
+                pos += 1
+            if pos < n and text[pos] == ",":
+                pos += 1
+                continue
+            break
+    except ValueError:
+        return None
+    if split_at < _MIN_CACHE_PREFIX_CHARS or split_at >= n - 1:
+        return None
+    return [
+        {"type": "text", "text": text[:split_at], "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": text[split_at:]},
+    ]
+
+
 def wire_body(messages,cap,budget,effort,format_,temperature):
     if (type(cap) is not int or not 256<=cap<=262144
             or type(budget) is not int or type(temperature) not in (int,float) or temperature!=0.):
@@ -158,7 +213,15 @@ def wire_body(messages,cap,budget,effort,format_,temperature):
         raise ValueError("System messages must precede user/assistant messages")
     # Match the observed current NInfer Messages wire projection. Preserve
     # schema property order rather than using sorted canonical digest JSON.
-    body={"model":"chat","max_tokens":cap,"temperature":0.0,"messages":norm[end:]}
+    wire_messages = []
+    for m in norm[end:]:
+        if m["role"] == "user" and isinstance(m["content"], str):
+            blocks = _split_cacheable_user_prefix(m["content"])
+            if blocks is not None:
+                wire_messages.append({"role": "user", "content": blocks})
+                continue
+        wire_messages.append(m)
+    body={"model":"chat","max_tokens":cap,"temperature":0.0,"messages":wire_messages}
     if end:
         body["system"]="\n\n".join(m["content"] for m in norm[:end])
     body["thinking"]={"type":"disabled"} if not budget else {"type":"enabled","budget_tokens":budget}

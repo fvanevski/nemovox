@@ -78,7 +78,11 @@ def test_same_batch_later_acquisition_reaches_earlier_generation_and_compare(tmp
     assert {x["acquisition_target_id"] for x in client.calls[3]["batch_literal_observations"]}=={a,b}
     assert all(x["authority"]=="observed_writing_not_speech"
                for p in client.calls[1:4] for x in p["batch_literal_observations"])
-    assert len(client.calls[4]["batch_literal_contexts"])==3
+    blc = client.calls[4]["batch_literal_contexts"]
+    assert len(blc["groups"]) == 3
+    # Observations are deduplicated across groups rather than repeated per group.
+    assert len(blc["observations"]) == 3
+    assert all(len(g["observation_indices"]) == 2 for g in blc["groups"])
     assert all("translation_review_caption_interpretation" not in r for r in out)
     assert [r["source_text"] for r in out]==[r["source_text"] for r in rows]
     assert [r["machine_translated_text"] for r in out]==[r["machine_translated_text"] for r in rows]
@@ -233,7 +237,7 @@ def test_current_writing_reaches_owner_without_own_nomination_and_replays(tmp_pa
     # c was not dispatched, but the existing comparator sees the independently
     # scoped acquisition. No expanded caption authority or new visual call.
     comparator=client.calls[-1]
-    assert any(g["target_ids"]==[c] for g in comparator["batch_literal_contexts"])
+    assert any(g["target_ids"]==[c] for g in comparator["batch_literal_contexts"]["groups"])
     fresh=BoundProvider(rows,texts)
     again,summary=run(rows,Model(lambda *_:pytest.fail("completed review repeated")),
                      cfg=config(max_evidence_requests_per_batch=1),evidence_provider=fresh,checkpoint_path=cp)

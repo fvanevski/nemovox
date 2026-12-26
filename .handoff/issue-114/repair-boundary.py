@@ -151,7 +151,8 @@ def fresh_inputs(controls):
             {"key":"d01","atomic":False,"constituents":[{**owned,
                                           "proposed_translation":spec["proposal"]}]},
             {"context_only":True,"row":{**anchor,"proposed_translation":anchor["machine_translation"]}}],
-            "batch_literal_contexts":[{"target_ids":["target"],"observations":frozen["observations"]}],
+            "batch_literal_contexts":q.review_literal_context.comparison_contexts(
+                {"literal_supplement_contexts":{"target":frozen}}),
             "candidate_admission_policy":cr.POLICY,
             "corrective_context":{"policy":cr.POLICY,"owner":"target","members":["target"],
               "primary":{"allocation":[{"id":"target","english":spec["primary"]}]},

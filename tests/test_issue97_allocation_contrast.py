@@ -37,9 +37,13 @@ def test_atomic_peak_not_average_and_proposal_expansion():
     assert results["d02"]["primary_peak"] > results["d02"]["proposal_peak"]
     assert data == before
     guidance = ac.comparison_guidance(data, accessibility=True)
-    assert "not emitted CPS" in guidance and "d01 (2 constituents)" in guidance
-    assert "d03 (" not in guidance
+    assert "not emitted CPS" in guidance
+    assert "nominal_pressure_opportunities" in guidance
+    entry = ac.pressure_payload_entry(data, accessibility=True)
+    assert entry is not None and "not emitted CPS" in entry["note"]
+    assert {o["key"] for o in entry["opportunities"]} == {"d01", "d02"}
     assert ac.comparison_guidance(data) == ""
+    assert ac.pressure_payload_entry(data) is None
 
 
 @pytest.mark.parametrize("invalid", [None, float("nan"), float("inf"), True, 1., 0.])
@@ -90,8 +94,10 @@ def test_real_native_wire_and_resume(tmp_path):
         def __init__(self):
             super().__init__(lambda t, p: {"corrected_text": "Close the door."})
             self.systems = []
+            self.users = []
         def complete(self, *, messages, **kwargs):
             self.systems.append(messages[0]["content"])
+            self.users.append(json.loads(messages[-1]["content"]))
             return super().complete(messages=messages, **kwargs)
     model = Capture()
     checkpoint = tmp_path / "review.json"
@@ -102,7 +108,10 @@ def test_real_native_wire_and_resume(tmp_path):
     assert ac.PROPOSAL_GROUNDING in model.systems[0]
     assert ac.PROPOSAL_ACCESSIBILITY in model.systems[0]
     assert ac.COMPARISON_GROUNDING in model.systems[1]
-    assert "Nominal peak constituent" in model.systems[1]
+    assert ac.COMPARISON_ACCESSIBILITY in model.systems[1]
+    assert "nominal_pressure_opportunities" in model.users[1]
+    assert "not emitted CPS" in model.users[1]["nominal_pressure_opportunities"]["note"]
+    assert [o["key"] for o in model.users[1]["nominal_pressure_opportunities"]["opportunities"]] == ["d01"]
     assert report["native_semantic_policy"] == "mt_postedit_native_material_narrative_review_v11"
     for name in ("source_text", "source_start", "source_end", "speaker_id", "machine_translated_text"):
         assert selected[0][name] == rows[0][name]
@@ -123,12 +132,18 @@ def test_literal_and_disabled_pressure_scope():
     assert not ac.accessibility_enabled(config(target_language="fr"))
 
 
-def test_pressure_instruction_only_for_actual_nominal_opportunity():
+def test_pressure_payload_only_for_actual_nominal_opportunity():
     mild = {"ordered_passage": [block("d01", [wire_row("Short.", "Brief.")])]}
     severe = {"ordered_passage": [block("d01", [wire_row("a"*70, "Brief.")])]}
-    assert ac.COMPARISON_ACCESSIBILITY not in ac.comparison_guidance(mild, accessibility=True)
-    assert ac.COMPARISON_ACCESSIBILITY in ac.comparison_guidance(severe, accessibility=True)
+    # System guidance is static when accessibility is enabled (for KV prefix caching).
+    assert ac.comparison_guidance(mild, accessibility=True) == ac.comparison_guidance(severe, accessibility=True)
+    assert ac.COMPARISON_ACCESSIBILITY in ac.comparison_guidance(mild, accessibility=True)
     assert ac.COMPARISON_ACCESSIBILITY not in ac.comparison_guidance(severe, accessibility=False)
+    # Per-batch nominal pressure data is emitted only in the trailing user payload when present.
+    assert ac.pressure_payload_entry(mild, accessibility=True) is None
+    entry = ac.pressure_payload_entry(severe, accessibility=True)
+    assert entry is not None and [o["key"] for o in entry["opportunities"]] == ["d01"]
+    assert ac.pressure_payload_entry(severe, accessibility=False) is None
 
 
 def test_unqualified_profile_keeps_prior_guidance():

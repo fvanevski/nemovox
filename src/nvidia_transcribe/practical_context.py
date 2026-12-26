@@ -109,10 +109,13 @@ def apply(messages, projection, *, expanded=False, preferred=True):
     metadata, context = projection[key], projection[key+"_context"]
     if metadata is None:
         raise ValueError("Unavailable practical source expansion")
-    payload.pop("recording_context",None)
-    if context is not None:
-        payload["recording_context"] = context
-    payload["practical_context"] = metadata
+    payload.pop("recording_context", None)
+    # Keep recording_context at key position 0 for prompt prefix-cache stability.
+    payload = {
+        **({"recording_context": context} if context is not None else {}),
+        **payload,
+        "practical_context": metadata,
+    }
     result[-1]["content"] = encode(payload)
     result[0]["content"] += (GUIDANCE if preferred else
         " Read the detailed local dialogue first. The admitted raw source table supplies "

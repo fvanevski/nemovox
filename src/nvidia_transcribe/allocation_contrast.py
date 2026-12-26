@@ -117,19 +117,34 @@ def pressure_opportunities(payload):
     return sorted(result, key=lambda x: -max(x["primary_peak"], x["proposal_peak"]))[:MAX_ADVISED_OWNERS]
 
 
-def comparison_guidance(payload, *, accessibility=False):
+def pressure_payload_entry(payload, *, accessibility=False):
+    """Return structured nominal pressure advisories for the trailing user payload."""
+    if not accessibility:
+        return None
+    opportunities = pressure_opportunities(payload)
+    if not opportunities:
+        return None
+    return {
+        "note": (
+            "Nominal peak constituent characters per SOURCE-interval second "
+            "(not emitted CPS, not selection authority)."
+        ),
+        "opportunities": [
+            {"key": item["key"], "constituents": item["members"],
+             "original_peak_cps": round(item["primary_peak"], 1),
+             "proposal_peak_cps": round(item["proposal_peak"], 1)}
+            for item in opportunities
+        ],
+    }
+
+
+def comparison_guidance(payload=None, *, accessibility=False):
     if not accessibility:
         return ""
-    guidance = COMPARISON_GROUNDING
-    opportunities = pressure_opportunities(payload)
-    if opportunities:
-        guidance += COMPARISON_ACCESSIBILITY
-        values = "; ".join(
-            f'{item["key"]} ({item["members"]} constituents): '
-            f'original {item["primary_peak"]:.1f}, proposal {item["proposal_peak"]:.1f}'
-            for item in opportunities)
-        guidance += (
-            " Nominal peak constituent characters per SOURCE-interval second "
-            "(not emitted CPS, not selection authority): " + values + "."
-        )
-    return guidance
+    return (
+        COMPARISON_GROUNDING
+        + COMPARISON_ACCESSIBILITY
+        + "When nominal_pressure_opportunities is present in the user payload, "
+        "it lists nominal peak constituent characters per SOURCE-interval second "
+        "(not emitted CPS, not selection authority) for the highest-pressure decisions."
+    )
