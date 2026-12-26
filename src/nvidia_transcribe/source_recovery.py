@@ -132,12 +132,20 @@ def unrecovered_captioned_lines(track_block, rows, outcomes=None):
     recovered = [(r, r["source_lineage"]) for r in rows if interval(r) is not None
                  and (r.get("source_lineage") or {}).get("kind") in
                  ("uncovered_speech", "secondary_speech", "repeated_occurrence_split")]
+    retimed_drift_cues = {
+        (r.get("source_lineage") or {}).get("evidence", {}).get("silence_drift_cue_id")
+        for r in rows
+        if (r.get("source_lineage") or {}).get("kind") == "corroborated_retiming"
+        and (r.get("source_lineage") or {}).get("evidence", {}).get("silence_drift_cue_id")
+    }
     unrecovered = []
     for item in track_block.get("missed_lines") or []:
         iv = item.get("interval")
         if not iv or len(iv) != 2:
             continue
         cue_id = item.get("cue_id") or item.get("id")
+        if cue_id in retimed_drift_cues:
+            continue
         if cue_id in short:
             matched = any(
                 (lineage.get("evidence") or {}).get("caption_cue_id") == cue_id
@@ -191,8 +199,10 @@ def windows(recording, report, overlaps, speech, *, non_story_intervals=None):
             proposals.append(("overlap", s, e, [], observed))
     by_id = {r["id"]: r for r in rows}
     track = report.get("source_track")
-    short = _short_caption_gaps(track)
-    long_missed = [m for m in (track or {}).get("missed_lines", []) if m.get("cue_id") not in short]
+    drift_cue_ids = {d.get("cue_id") for d in (track or {}).get("silence_timing_drifts", []) if d.get("cue_id")}
+    short = {cid: item for cid, item in _short_caption_gaps(track).items() if cid not in drift_cue_ids}
+    long_missed = [m for m in (track or {}).get("missed_lines", [])
+                   if m.get("cue_id") not in short and m.get("cue_id") not in drift_cue_ids]
     missed = [m["interval"] for m in long_missed]
     mistimed = set((track or {}).get("timing_differences", []))
     story_span = _story_bounds(rows, duration)
@@ -312,6 +322,11 @@ def windows(recording, report, overlaps, speech, *, non_story_intervals=None):
 
     for kind, s, e, ids, _ in buckets.pop("track", []):
         place(kind, s, e, ids, "track")
+    for drift in (track or {}).get("silence_timing_drifts", []):
+        iv = drift.get("cue_interval")
+        uid = drift.get("event_id")
+        if iv and len(iv) == 2 and 0 <= iv[0] < iv[1] <= duration and uid in by_id:
+            place("silence_drift", float(iv[0]), float(iv[1]), [uid], "track", cue_id=drift.get("cue_id"))
     for cue_id, item in sorted(short.items(), key=lambda x: (x[1]["interval"][0], x[0])):
         s, e = item["interval"]
         non_story = _non_story_reason(s, e, non_story_intervals=non_story_intervals)
@@ -509,6 +524,7 @@ def reconcile(recording, cases, speech, overlaps, *, track_block=None, caption_o
     # First handle atomic splits; never interpret one original row twice.
     split_ids = set()
     used_independent = set()
+    retimed_drift_cues = set()
     for case in cases:
         w = case["window"]
         span = [w["start_sample"]/RATE,w["end_sample"]/RATE]
@@ -516,6 +532,51 @@ def reconcile(recording, cases, speech, overlaps, *, track_block=None, caption_o
         independent = case["independent"]
         matches = [(m,paired(m,independent,span,language)) for m in mixed]
         for reason in w["reasons"]:
+            if reason["kind"] == "silence_drift":
+                cue_iv = reason.get("interval")
+                for uid in reason["native_ids"]:
+                    if uid in split_ids or not cue_iv or len(cue_iv) != 2:
+                        continue
+                    row = by_id[uid]
+                    # Positive independent acoustic corroboration on the cue's
+                    # actual speech interval: both MOSS crop and Whisper
+                    # challenger must observe matching text on agreeing bounds.
+                    drift_items = [
+                        (m, p) for m, p in matches if p is not None
+                        and (w["id"], p["id"]) not in used_independent
+                        and overlap(interval(m), cue_iv) > 0
+                        and (text_supported(row["source_text"], m["source_text"])
+                             or SequenceMatcher(
+                                 None, normalized(row["source_text"]),
+                                 normalized(m["source_text"]), autojunk=False,
+                             ).ratio() >= 0.75)
+                    ]
+                    if len(drift_items) == 1:
+                        m, p = drift_items[0]
+                        mv, pv = interval(m), interval(p)
+                        if (max(abs(mv[0] - pv[0]), abs(mv[1] - pv[1])) <= .65
+                                and covered(mv, speech) >= .5 * (mv[1] - mv[0])
+                                and not any(near_duplicate(m, r) for r in current.values()
+                                            if r["id"] != uid)):
+                            evidence = {
+                                "case_id": w["id"],
+                                "moss_id": m["id"],
+                                "independent_id": p["id"],
+                                "moss_interval": mv,
+                                "independent_interval": pv,
+                                "silence_drift_cue_id": reason.get("cue_id"),
+                            }
+                            current[uid] = interpreted(
+                                row, new_id=uid,
+                                observation={**m, "source_text": row["source_text"]},
+                                origin=row, kind="corroborated_retiming", evidence=evidence,
+                            )
+                            split_ids.add(uid)
+                            used_independent.add((w["id"], p["id"]))
+                            if reason.get("cue_id"):
+                                retimed_drift_cues.add(reason["cue_id"])
+                            decisions.append({"kind": "retiming", "native_id": uid, "interpreted_ids": [uid]})
+                continue
             if reason["kind"] != "timing":
                 continue
             for uid in reason["native_ids"]:
@@ -585,6 +646,8 @@ def reconcile(recording, cases, speech, overlaps, *, track_block=None, caption_o
             if reason["kind"] != "captioned_gap":
                 continue
             cue_id = reason["cue_id"]
+            if cue_id in retimed_drift_cues:
+                continue
             cue = short.get(cue_id)
             if (cue is None or cue["interval"] != reason["interval"]
                     or not (track_block or {}).get("alignment_sha256")):

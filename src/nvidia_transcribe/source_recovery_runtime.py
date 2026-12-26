@@ -508,7 +508,7 @@ def code_identity():
 
 
 def _window_budget_kind(window):
-    return "track" if (window.get("reasons") or [{}])[0].get("kind") == "track" else "shared"
+    return "track" if (window.get("reasons") or [{}])[0].get("kind") in ("track", "silence_drift") else "shared"
 
 
 def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
@@ -581,7 +581,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
     adjudication_status = "skipped_no_source_track"
     adjudication_worker_metrics = []
     voice_items = []
-    remaining_budget = 0
+    remaining_shared_budget = 0
+    adjudication_budget = 0
 
     with TemporaryDirectory(prefix="parent-pcm-",dir=run) as temp:
         parent=Path(temp)/"recording.wav"
@@ -865,9 +866,14 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                                                 "advice":advice,"decisions":voice_decisions})
                 write_s += time.perf_counter() - t_wr
             shared_windows=sum(1 for w in windows if _window_budget_kind(w)=="shared")
-            remaining_budget=max(0,policy.MAX_WINDOWS-shared_windows)
+            remaining_shared_budget=max(0,policy.MAX_WINDOWS-shared_windows)
+            adjudication_budget=remaining_shared_budget
             if track_block is not None:
                 from nvidia_transcribe import audio_adjudication
+                adjudication_budget=max(
+                    remaining_shared_budget,
+                    audio_adjudication.DEDICATED_ADJUDICATION_BUDGET,
+                )
                 heard=[s for c in cases for s in c["independent"]]
                 if not track_block.get("nominations"):
                     adjudication_status = "skipped_no_nominations"
@@ -932,7 +938,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                         rows,track_block,language=recording["source_language"],
                         duration_s=duration,media_sha256=recording["source"]["content_sha256"],
                         checkpoint_path=run/audio_adjudication.CHECKPOINT_NAME,
-                        acquire_crop=_acquire_dispute_crop,max_windows=remaining_budget,
+                        acquire_crop=_acquire_dispute_crop,max_windows=adjudication_budget,
                         resume=resume,model_binding=identities["source_challenger"],
                         existing_observations=existing_observations)
                     t_wr = time.perf_counter()
@@ -1064,7 +1070,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
             "track_funded": track_window_count,
             "shared": shared_window_count,
             "shared_budget": policy.MAX_WINDOWS,
-            "shared_remaining": remaining_budget,
+            "shared_remaining": remaining_shared_budget,
+            "adjudication_budget": adjudication_budget,
             "deferred": len(deferred),
             "deferred_by_kind": deferred_by_kind,
         },
@@ -1104,7 +1111,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                 "track_nomination_count": len((track_block or {}).get("nominations") or []),
                 "shared_window_count": shared_window_count,
                 "shared_window_budget": policy.MAX_WINDOWS,
-                "remaining_adjudication_budget": remaining_budget,
+                "remaining_shared_budget": remaining_shared_budget,
+                "remaining_adjudication_budget": adjudication_budget,
                 "non_story_interval_count": len(non_story_intervals),
             },
             "audio_adjudication": {

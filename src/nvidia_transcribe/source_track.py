@@ -673,6 +673,24 @@ def _unit_gain(A: str, i1: int, i2: int, b: str, heard: list[str], language: str
 _TAKEN = {"same_reading_orthography", "independent_acoustic_agreement"}
 
 
+def _blocked_unit_reason(A: str, i1: int, i2: int, b: str, *, names: list[str],
+                         nearby: list[str], language: str) -> str | None:
+    """Return a non-advisory blocking reason for one patched unit, or None."""
+    a = A[i1:i2]
+    held = [(m.start(), m.end()) for w in names if w for m in re.finditer(re.escape(w), A)]
+    if any(s0 < i2 and i1 < e0 if i2 > i1 else s0 < i1 < e0 for s0, e0 in held):
+        return "adopted_name_kept"
+    if a and _same_reading(a, b, language):
+        return None
+    if not b:
+        return "track_omission_not_taken"
+    if len(b) - len(a) >= 2 and any(
+            _lcs(list(_formatless(b, language)), list(x)) >= NEIGHBOUR_SHARE * len(_formatless(b, language))
+            for x in nearby):
+        return "neighbour_text_not_taken"
+    return None
+
+
 def admit(rows, block, *, language, independent=None, lineage_policy):
     """Apply admissible track readings to nominated events.
 
@@ -716,17 +734,11 @@ def admit(rows, block, *, language, independent=None, lineage_policy):
         def accept(A, i1, i2, b):
             a = A[i1:i2]
             unit = {"native": a, "track": b}
-            held = [(m.start(), m.end()) for w in names if w for m in re.finditer(re.escape(w), A)]
-            if any(s0 < i2 and i1 < e0 if i2 > i1 else s0 < i1 < e0 for s0, e0 in held):
-                unit["decision"] = "adopted_name_kept"
+            blocked = _blocked_unit_reason(A, i1, i2, b, names=names, nearby=nearby, language=language)
+            if blocked is not None:
+                unit["decision"] = blocked
             elif a and _same_reading(a, b, language):
                 unit["decision"] = "same_reading_orthography"
-            elif not b:
-                unit["decision"] = "track_omission_not_taken"
-            elif len(b) - len(a) >= 2 and any(
-                    _lcs(list(_formatless(b, language)), list(x)) >= NEIGHBOUR_SHARE * len(_formatless(b, language))
-                    for x in nearby):
-                unit["decision"] = "neighbour_text_not_taken"
             elif not heard:
                 unit["decision"] = "no_independent_acoustic_observation"
             else:
@@ -792,10 +804,32 @@ def unresolved_alternatives(native_rows, rows, block, language):
         listed.append({"event_ids": [r["id"] for r in shown], "canonical_text": current,
                        "track_alternative": " ".join(text.split()), "cue_ids": list(n["cue_ids"]),
                        "reason": d.get("reason") or open_units[0]})
+    listed_ids = {uid for item in listed for uid in item["event_ids"]}
+    for drift in block.get("silence_timing_drifts") or []:
+        uid = drift.get("event_id")
+        row = by_id.get(uid)
+        cue_text = " ".join(str(drift.get("cue_text") or "").split())
+        if not uid or uid in listed_ids or row is None or not cue_text or not drift.get("cue_id"):
+            continue
+        lineage = row.get("source_lineage") or {}
+        if (lineage.get("kind") != "corroborated_retiming"
+                or (lineage.get("evidence") or {}).get("silence_drift_cue_id") != drift.get("cue_id")):
+            continue
+        if _comparable(cue_text, language) == _comparable(row["source_text"], language):
+            continue
+        listed.append({
+            "event_ids": [uid],
+            "canonical_text": row["source_text"],
+            "track_alternative": " ".join(cue_text.split()),
+            "cue_ids": [drift["cue_id"]],
+            "reason": "silence_timing_drift_lexical_difference",
+        })
+        listed_ids.add(uid)
     return listed
 
 
 _ADVISORY_DECISIONS = {"no_independent_acoustic_observation", "independent_observation_does_not_favor_track"}
+_TEXT_PRESERVING_LINEAGE_KINDS = {"corroborated_retiming", "provisional_speaker_reassignment"}
 ADVISORY_AUTHORITY = "editorial_source_track_not_speech"
 
 
@@ -818,25 +852,68 @@ def contradicts_term(row, term):
 def review_advisories(contract):
     """Project unresolved, occurrence-owned lexical units beside canonical source."""
     block = (contract.get("source_quality") or {}).get("source_track") or {}
+    alignment_sha = block.get("alignment_sha256")
+    if not alignment_sha:
+        return {}
     nominations = {n["event_id"]: n for n in block.get("nominations", [])}
-    rows = {row["id"]: row for row in contract.get("utterances", [])}
+    utterances = contract.get("utterances", [])
+    rows = {row["id"]: row for row in utterances}
+    order = {row["id"]: idx for idx, row in enumerate(utterances)}
     language = contract.get("source_language") or "zh"
+    names = [_comparable(w, language) for w in block.get("adopted_names") or []]
     result = {}
     for disposition in block.get("dispositions", []):
         uid = disposition["event_id"]
         units = disposition.get("units", [])
         conflicts = [u for u in units if u["decision"] in _ADVISORY_DECISIONS]
         row, nomination = rows.get(uid), nominations.get(uid)
-        if not conflicts or row is None or nomination is None or not nomination.get("cue_ids"):
+        if row is None or nomination is None or not nomination.get("cue_ids"):
+            continue
+        lineage = row.get("source_lineage")
+        # Preserve advisories for non-text recovery decisions (retiming / speaker
+        # reassignment) whose source_text remained unchanged from native, while
+        # enforcing the same unit-level guards as admit() (adopted_name_kept,
+        # track_omission_not_taken, neighbour_text_not_taken).
+        if (not conflicts and disposition.get("reason") == "event_reinterpreted_by_recovery"
+                and lineage and lineage.get("kind") in _TEXT_PRESERVING_LINEAGE_KINDS
+                and lineage.get("native_occurrence_ids") == [uid]
+                and _comparable(row["source_text"], language) == nomination["native_text"]):
+            pos = order[uid]
+            nearby = [_formatless(_comparable(utterances[k].get("source_text") or "", language), language)
+                      for k in range(max(0, pos - NEIGHBOURS), min(len(utterances), pos + NEIGHBOURS + 1))
+                      if k != pos]
+            kept_conflicts = []
+
+            def _allow_reinterpreted(A, i1, i2, b):
+                if _blocked_unit_reason(A, i1, i2, b, names=names, nearby=nearby, language=language) is not None:
+                    return False
+                kept_conflicts.append({"decision": "event_reinterpreted_by_recovery",
+                                       "native": A[i1:i2], "track": b})
+                return True
+
+            alternative = patched(row["source_text"], nomination["track_text"], language, _allow_reinterpreted)
+            if kept_conflicts and _comparable(alternative, language) != _comparable(row["source_text"], language):
+                result[uid] = {
+                    "event_id": uid, "canonical_source_sha256": digest(row["source_text"]),
+                    "track_text": alternative, "cue_ids": list(nomination["cue_ids"]),
+                    "alignment_sha256": alignment_sha,
+                    "origin": (block.get("track") or {}).get("origin") or "embedded_source_track",
+                    "status": "unresolved_source_track_difference", "authority": ADVISORY_AUTHORITY,
+                    "conflicts": kept_conflicts,
+                }
+            continue
+        if not conflicts:
             continue
         native = row["source_text"]
-        lineage = row.get("source_lineage")
         if lineage:
             evidence = lineage.get("evidence") or {}
-            if (lineage.get("kind") != READING_KIND or lineage.get("native_occurrence_ids") != [uid]
-                    or evidence.get("alignment_sha256") != block["alignment_sha256"]):
+            if lineage.get("kind") in _TEXT_PRESERVING_LINEAGE_KINDS and lineage.get("native_occurrence_ids") == [uid]:
+                native = row["source_text"]
+            elif (lineage.get("kind") != READING_KIND or lineage.get("native_occurrence_ids") != [uid]
+                    or evidence.get("alignment_sha256") != alignment_sha):
                 continue
-            native = evidence.get("native_text", "")
+            else:
+                native = evidence.get("native_text", "")
         if _comparable(native, language) != nomination["native_text"]:
             continue
         decisions = iter(units)
@@ -847,9 +924,31 @@ def review_advisories(contract):
         result[uid] = {
             "event_id": uid, "canonical_source_sha256": digest(row["source_text"]),
             "track_text": alternative, "cue_ids": list(nomination["cue_ids"]),
-            "alignment_sha256": block["alignment_sha256"],
+            "alignment_sha256": alignment_sha,
             "origin": (block.get("track") or {}).get("origin") or "embedded_source_track",
             "status": "unresolved_source_track_difference", "authority": ADVISORY_AUTHORITY,
             "conflicts": conflicts,
+        }
+    # X3 (#177): Surface lexical differences on corroborated silence-drift retimings.
+    for drift in block.get("silence_timing_drifts") or []:
+        uid = drift.get("event_id")
+        row = rows.get(uid)
+        cue_text = " ".join(str(drift.get("cue_text") or "").split())
+        if not uid or uid in result or row is None or not cue_text or not drift.get("cue_id"):
+            continue
+        lineage = row.get("source_lineage") or {}
+        if (lineage.get("kind") != "corroborated_retiming"
+                or (lineage.get("evidence") or {}).get("silence_drift_cue_id") != drift.get("cue_id")):
+            continue
+        if _comparable(cue_text, language) == _comparable(row["source_text"], language):
+            continue
+        result[uid] = {
+            "event_id": uid, "canonical_source_sha256": digest(row["source_text"]),
+            "track_text": cue_text, "cue_ids": [drift["cue_id"]],
+            "alignment_sha256": alignment_sha,
+            "origin": (block.get("track") or {}).get("origin") or "embedded_source_track",
+            "status": "unresolved_source_track_difference", "authority": ADVISORY_AUTHORITY,
+            "conflicts": [{"decision": "silence_timing_drift_lexical_difference",
+                           "native": row["source_text"], "track": cue_text}],
         }
     return result

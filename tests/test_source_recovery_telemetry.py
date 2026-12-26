@@ -432,7 +432,7 @@ def test_reconciliation_explains_missing_adjudication_when_shared_budget_exhaust
     assert tel["windows"]["shared"] == policy.MAX_WINDOWS
     assert tel["windows"]["shared_remaining"] == 0
     assert tel["windows"]["deferred"] >= 2
-    # Under T3, adjudication still reconciles existing evidence with 0 follow-up budget (0 new crops).
+    # Under T3/X1, adjudication reuses existing tight-crop evidence (0 new crops needed).
     assert tel["reconciliation"]["audio_adjudication"] == {
         "status": "ran",
         "artifact_present": True,
@@ -443,6 +443,53 @@ def test_reconciliation_explains_missing_adjudication_when_shared_budget_exhaust
     assert tel["model_load_counts"]["audio_adjudication"] == 0
     assert tel["reconciliation"]["reconciled"] is True
     assert tel["reconciliation"]["artifacts"]["audio-adjudication.json"] == {"present": True, "expected": True}
+
+
+def test_dedicated_adjudication_budget_prevents_starvation_when_shared_budget_exhausted(tmp_path, monkeypatch):
+    from nvidia_transcribe import audio_adjudication
+
+    # Exhaust shared_window_budget with MAX_WINDOWS + 2 uncovered speech gaps, while
+    # also having a disputed nomination flanked by neighbors 4s away so it needs a
+    # wider neighbor crop (delta >= MIN_GEOMETRY_DELTA_S) rather than reusing the tight track crop.
+    duration_s = 140.0
+    utts = [
+        {"id": "event-00001", "speaker_id": "S01", "source_start": 1.0, "source_end": 2.0, "source_text": "你好"},
+        {"id": "event-00002", "speaker_id": "S01", "source_start": 5.5, "source_end": 7.0, "source_text": "印性很烈"},
+        {"id": "event-00003", "speaker_id": "S01", "source_start": 10.5, "source_end": 11.5, "source_text": "再见"},
+    ]
+    speech = [[1.0, 2.0], [5.5, 7.0], [10.5, 11.5]] + [
+        [float(16 + i * 7), float(19 + i * 7)] for i in range(policy.MAX_WINDOWS + 2)
+    ]
+    media_wav, resources, lifecycle, recording = _setup_recover_env(
+        tmp_path, monkeypatch, duration_s=duration_s, utterances=utts, activity_speech=speech,
+    )
+    cues = [
+        {"id": "cue-00001", "start": 1.0, "end": 2.0, "text": "你好", "card": False},
+        {"id": "cue-00002", "start": 5.5, "end": 7.0, "text": "阴险狠毒", "card": False},
+        {"id": "cue-00003", "start": 10.5, "end": 11.5, "text": "再见", "card": False},
+    ] + [
+        {"id": f"cue-{i + 4:05d}", "start": float(16 + i * 7), "end": float(19 + i * 7),
+         "text": f"漏掉的台词第{i}句", "card": False}
+        for i in range(policy.MAX_WINDOWS + 2)
+    ]
+    alignment = source_track.align(recording["utterances"], cues, "zh")
+    alignment["recording_sha256"] = source_track.digest(recording)
+    alignment["track"] = {"origin": "burned_in_caption"}
+
+    out_dir = tmp_path / "job"
+    _, report, _ = rt.recover_source(
+        recording, media_path=media_wav, resources=resources, lifecycle=lifecycle,
+        output_dir=out_dir, resume=True, track_alignment=alignment,
+    )
+    tel = report["source_recovery"]["telemetry"]
+    assert tel["windows"]["shared"] == policy.MAX_WINDOWS
+    assert tel["windows"]["shared_remaining"] == 0
+    assert tel["windows"]["adjudication_budget"] == audio_adjudication.DEDICATED_ADJUDICATION_BUDGET
+    assert tel["reconciliation"]["scheduling"]["remaining_adjudication_budget"] == (
+        audio_adjudication.DEDICATED_ADJUDICATION_BUDGET
+    )
+    assert tel["items"]["adjudication_disputes"]["fresh"] == 1
+    assert tel["reconciliation"]["reconciled"] is True
 
 
 def test_telemetry_counts_rejected_moss_crop_as_unavailable_and_no_track_reconciles(tmp_path, monkeypatch):
