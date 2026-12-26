@@ -197,6 +197,38 @@ def test_forged_sung_withheld_decision_rejected_by_validator():
     forged["source_quality"]["sung_event_nominations"][0]["disposition"] = "unresolved"
     with pytest.raises(ValueError, match="lineage"):
         validate_interpretation(forged)
+    # Deleting sung_event_nominations (or substituting geometry_only) also fails closed.
+    forged_missing = copy.deepcopy(out)
+    forged_missing["source_quality"].pop("sung_event_nominations")
+    with pytest.raises(ValueError, match="lineage"):
+        validate_interpretation(forged_missing)
+
+
+def test_uncertain_correspondence_not_protected_and_source_quality_synced_when_all_protected():
+    native = recording(EPISODE_TEXT)
+    act = _episode_activity()
+    report = assess_native_dialogue(native, act)
+    # Clock-disagreement event has class='uncertain_correspondence' and empty cue_ids.
+    alignment = source_track.align(native["utterances"], [], "zh")
+    alignment.update(recording_sha256=digest(native), track={"origin": "burned_in_caption"})
+    for ev in alignment["events"]:
+        if ev["event_id"] == "event-00002":
+            ev["class"] = source_track.UNCERTAIN_CORRESPONDENCE
+            ev["cue_ids"] = []
+    block = source_assessment.nominate_track_differences(
+        native, alignment, language="zh", activity=act
+    )
+    assert "event-00002" not in (block.get("dialogue_protected_event_ids") or [])
+
+    # When dialogue_protected_event_ids protects ALL sung events, contract['source_quality'] stays synced.
+    report_all = {
+        **report,
+        "source_track": {**block, "dialogue_protected_event_ids": ["event-00002", "event-00004"]},
+    }
+    attached = {**native, "source_quality": report_all}
+    out, updated_report = withhold_unsupported(native, attached, report_all)
+    assert out["source_quality"] == updated_report
+    assert all(n["disposition"] == "unresolved" for n in out["source_quality"]["sung_event_nominations"])
 
 
 def test_pipeline_withholds_sung_lyrics_and_preserves_offline_rerender(tmp_path, monkeypatch):

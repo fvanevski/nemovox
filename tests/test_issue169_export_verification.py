@@ -19,6 +19,7 @@ import pytest
 
 from nvidia_transcribe import (
     burned_caption_reader,
+    execution_provenance,
     presentation,
     sign_translation,
     subtitle_pipeline as pipeline,
@@ -297,10 +298,12 @@ def test_v4_exported_ass_srt_signs_lineage_and_deterministic_rerender(tmp_path, 
     assert "月光洒满山谷" in raw_text and "星辰照亮归途" in raw_text
 
     # 2. Confirmed caption occupancy projected & stable baseline preserved (0 spurious reservation moves).
-    obs_saved = json.loads(Path(meta["files"]["presentation_observations"]).read_text(encoding="utf-8"))
+    obs_path = Path(meta["files"]["presentation_observations"])
+    obs_saved = json.loads(obs_path.read_text(encoding="utf-8"))
     assert obs_saved["caption_status"] == "confirmed_burned_captions"
     assert obs_saved["caption_band_prior"]["region"] == [0.3, 0.9, 0.7, 0.95]
     assert len(obs_saved["caption_observations"]) == 1  # 'other' excluded
+    assert execution_provenance.resolve(out_dir, obs_path, "presentation")["state"] == "verified"
 
     ass_rows = _parse_ass_dialogues(ass_text)
     assert len(ass_rows) == 5

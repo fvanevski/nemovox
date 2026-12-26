@@ -211,8 +211,10 @@ def test_bilingual_band_and_letterboxing_and_overlaps_protected(monkeypatch, tmp
     source = _source()
 
     # 1. Bilingual tall band at y=0.78..0.95 pushes dialogue cleanly above 0.78*h.
+    bi_dir = tmp_path / "bi"
+    bi_dir.mkdir()
     det_bi, rd_bi = _write_receipts(
-        tmp_path / "bi",
+        bi_dir,
         band_box=(0.20, 0.78, 0.80, 0.95),
         bilingual=True,
         captions=[
@@ -224,7 +226,7 @@ def test_bilingual_band_and_letterboxing_and_overlaps_protected(monkeypatch, tmp
                 "frames": [{"box": [0.20, 0.78, 0.80, 0.95], "time_s": 12.0}],
             }
         ],
-    ) if (tmp_path / "bi").mkdir() or True else (None, None)
+    )
     doc_bi = p.project_burned_caption_observations(
         _base_doc(), detection_path=det_bi, reader_path=rd_bi, source=source
     )
@@ -281,8 +283,10 @@ def test_geometry_relative_placement_across_resolutions(monkeypatch, tmp_path, r
         return {c.display_order: (-half_w, -half_h, half_w, half_h) for c in cues}, 1
 
     monkeypatch.setattr(p, "measure_blocks", scaled_measure)
+    res_dir = tmp_path / f"{w}x{h}"
+    res_dir.mkdir()
     det_path, rd_path = _write_receipts(
-        tmp_path / f"{w}x{h}",
+        res_dir,
         band_box=(0.25, 0.80, 0.75, 0.92),
         captions=[
             {
@@ -293,7 +297,7 @@ def test_geometry_relative_placement_across_resolutions(monkeypatch, tmp_path, r
                 "frames": [{"box": [0.25, 0.80, 0.75, 0.92], "time_s": 7.0}],
             }
         ],
-    ) if (tmp_path / f"{w}x{h}").mkdir() or True else (None, None)
+    )
     doc = p.project_burned_caption_observations(
         _base_doc(frame_size=res), detection_path=det_path, reader_path=rd_path, source=_source()
     )
@@ -305,3 +309,70 @@ def test_geometry_relative_placement_across_resolutions(monkeypatch, tmp_path, r
     # with consistent normalized margin across 720p..2160p.
     bottom_frac = c.ass_bounds[3] / h
     assert 0.75 <= bottom_frac <= 0.79
+
+
+def test_merged_taller_recurring_band_absent_release_and_rounding_bounds(monkeypatch, tmp_path):
+    fixed_measurement(monkeypatch)
+    # Fractional duration (120.0006) + sub-ms caption interval must not crash admit_observations.
+    source = _source(duration=120.0006)
+    doc = _base_doc(duration=120.0006)
+    # Merged 2-line recurring band overlapping the single-line prior [0.30, 0.90, 0.70, 0.95]
+    # and extending upward to y=0.78.
+    merged_tall = [0.25, 0.78, 0.75, 0.95]
+    doc["targeted_samples"] = [
+        {
+            "time_s": t + 1.0,
+            "onset_s": t,
+            "window_s": [t - 0.3, t + 0.05],
+            "frame_interval_s": 0.04,
+            "cuts_s": [],
+            "caption_candidates": [merged_tall],
+            "onset_frame": {"time_s": t, "caption_candidates": [merged_tall], "held_candidates": []},
+        }
+        for t in (40.0, 44.0, 48.0)
+    ]
+    det_path, rd_path = _write_receipts(
+        tmp_path,
+        band_box=(0.30, 0.90, 0.70, 0.95),
+        captions=[
+            {
+                "id": "end_edge",
+                "segment_kind": "dialogue_caption",
+                "start_s": 119.0,
+                "end_s": 120.0006,
+                "frames": [{"box": [0.30, 0.90, 0.70, 0.95], "time_s": 119.5}],
+            },
+            {
+                "id": "sub_ms",
+                "segment_kind": "dialogue_caption",
+                "start_s": 50.0,
+                "end_s": 50.0002,
+                "frames": [{"box": [0.30, 0.90, 0.70, 0.95], "time_s": 50.0}],
+            },
+        ],
+    )
+    projected = p.project_burned_caption_observations(
+        doc, detection_path=det_path, reader_path=rd_path, source=source
+    )
+    assert len(projected["caption_observations"]) == 1
+    assert projected["caption_observations"][0]["interval_s"][1] <= 120.0006
+
+    # Explicit 'absent' observation releases the prior and reports released_caption_space.
+    projected["caption_observations"].append(
+        {
+            "interval_s": [10.0, 20.0],
+            "status": "absent",
+            "regions": [],
+            "evidence_sha256": "c" * 64,
+            "method": "control",
+        }
+    )
+    c_absent = cue(0, 12.0, 15.0)
+    c_merged = cue(1, 43.0, 46.0)
+    shown, overflow, report = p.place_ass([c_absent, c_merged], SubtitleConfig(), projected)
+    assert not overflow
+    assert c_merged.ass_bounds[3] <= int(0.78 * 1080)
+    assert report["baseline"]["moved"] == [
+        {"display_event_id": 0, "reason": "released_caption_space"},
+        {"display_event_id": 1, "reason": "reservation"},
+    ]

@@ -107,6 +107,11 @@ def test_supplementary_card_feasibility_measures_confounders_and_defers() -> Non
         "uncertain_story_cards": 2,
         "filtered_story_cards": 0,
     }
+    # Handles sung_passages=None (activity unavailable) and does not alias global lists.
+    summary_none = picture_cards.evaluate_supplementary_card_feasibility(captions, sung_passages=None)
+    assert summary_none["measurements"]["reader_other_in_sung_passages"] == 0
+    summary_none["protected_classes"].append("mutated")
+    assert "mutated" not in picture_cards.SUPPLEMENTARY_CARD_DISPOSITION["protected_classes"]
 
 
 def test_sign_delivery_prioritizes_time_jump_and_place_when_space_is_short(monkeypatch) -> None:

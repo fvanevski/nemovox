@@ -374,10 +374,12 @@ def validate_interpretation(contract):
             if origin not in by_id or outputs or pol not in (UNSUPPORTED_POLICY,SUNG_LYRIC_POLICY):
                 raise ValueError("Source interpretation decision lineage mismatch")
             nom_key="unsupported_event_nominations" if pol==UNSUPPORTED_POLICY else "sung_event_nominations"
-            if (quality.get(nom_key) is not None
-                    and not any(n["event_id"]==origin and n["disposition"]=="withheld"
-                                for n in quality[nom_key])):
-                raise ValueError("Source interpretation decision lineage mismatch")
+            if quality:
+                noms=quality.get(nom_key)
+                if (not isinstance(noms,list)
+                        or not any(n["event_id"]==origin and n["disposition"]=="withheld"
+                                   for n in noms)):
+                    raise ValueError("Source interpretation decision lineage mismatch")
             continue
         if kind in {"secondary_speech","uncovered_speech"}:
             valid=(len(outputs)==1 and origin is None and outputs[0] not in by_id)
@@ -477,6 +479,8 @@ def withhold_unsupported(native, contract, report):
     touched={uid for d in decisions for uid in d["interpreted_ids"]}|{d.get("native_id") for d in decisions}
     wanted=[item for item in wanted if item[0] not in touched]
     if not wanted:
+        if sung_updated and "source_quality" in contract:
+            return {**contract,"source_quality":report},report
         return contract,report
     drop_ids={uid for uid,_,_ in wanted}
     rows=[r for r in contract["utterances"] if r["id"] not in drop_ids]

@@ -10,6 +10,7 @@ Credits, advertisements, logos, and watermarks are filtered out.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -248,24 +249,25 @@ def to_sign_record(
         "uncertain_cards": uncertain,
         "filtered_cards": filtered,
         "deduplicated_against_source_track": deduped,
-        "supplementary_card_disposition": dict(SUPPLEMENTARY_CARD_DISPOSITION),
+        "supplementary_card_disposition": copy.deepcopy(SUPPLEMENTARY_CARD_DISPOSITION),
     }
 
 
 def evaluate_supplementary_card_feasibility(
-    reader_captions: Sequence[dict[str, Any]] = (),
+    reader_captions: Sequence[dict[str, Any]] | None = (),
     *,
-    sung_passages: Sequence[Sequence[float]] = (),
+    sung_passages: Sequence[Sequence[float]] | None = (),
     picture_cards_record: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Measure non-dialogue visual-card confounders and return the V3 admission disposition."""
-    others = [c for c in reader_captions if isinstance(c, dict) and c.get("segment_kind") == "other"]
+    passages = sung_passages or ()
+    others = [c for c in (reader_captions or ()) if isinstance(c, dict) and c.get("segment_kind") == "other"]
     in_sung = 0
     short_noise = 0
     script_mismatch = 0
     for c in others:
         s, e = float(c.get("start_s") or 0.0), float(c.get("end_s") or 0.0)
-        if any(min(e, float(pe)) > max(s, float(ps)) for ps, pe in sung_passages):
+        if any(min(e, float(pe)) > max(s, float(ps)) for ps, pe in passages):
             in_sung += 1
         if 0.0 < e - s <= 0.6:
             short_noise += 1
@@ -273,7 +275,7 @@ def evaluate_supplementary_card_feasibility(
             script_mismatch += 1
     pc = picture_cards_record or {}
     return {
-        **SUPPLEMENTARY_CARD_DISPOSITION,
+        **copy.deepcopy(SUPPLEMENTARY_CARD_DISPOSITION),
         "measurements": {
             "reader_other_count": len(others),
             "reader_other_in_sung_passages": in_sung,

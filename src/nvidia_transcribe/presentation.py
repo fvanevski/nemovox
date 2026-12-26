@@ -720,7 +720,7 @@ def _genuine_competing_bands(doc, start, end, confirmed_regions):
     for rb in recurring_at(doc, start, end):
         r = rb["region"]
         if (r[2] - r[0] >= 0.20 and r[0] < 0.75 and r[2] > 0.25
-                and r[3] <= min_top + 0.02):
+                and r[1] < min_top - 0.02):
             out.append(r)
     return out
 
@@ -754,14 +754,18 @@ def project_burned_caption_observations(doc, *, detection_path=None, reader_path
     band = (det.get("selected_band") or {}).get("box")
     if not _region(band):
         return doc
+    band_r = [round(float(v), 4) for v in band]
+    if not _region(band_r):
+        return doc
     det_pic = det.get("active_picture")
-    if det_pic is not None and not _region(det_pic):
-        det_pic = None
+    det_pic_r = [round(float(v), 4) for v in det_pic] if det_pic is not None and _region(det_pic) else None
+    if det_pic_r is not None and not _region(det_pic_r):
+        det_pic_r = None
     det_sha = compute_file_sha256(det_p)
     prior = {
-        "region": [round(float(v), 4) for v in band],
+        "region": band_r,
         "bilingual_stack_detected": bool(det.get("bilingual_stack_detected")),
-        "active_picture": [round(float(v), 4) for v in det_pic] if det_pic is not None else None,
+        "active_picture": det_pic_r,
         "evidence_sha256": det_sha,
         "method": "burned-caption-detection/v1",
     }
@@ -781,9 +785,9 @@ def project_burned_caption_observations(doc, *, detection_path=None, reader_path
                 s, e = cap.get("start_s"), cap.get("end_s")
                 if not (_number(s) and _number(e) and 0 <= s < min(e, duration) and e <= duration + 0.05):
                     continue
-                e = min(float(e), float(duration))
-                s = float(s)
-                if e <= s:
+                s_r = round(float(s), 3)
+                e_r = math.floor(min(float(e), float(duration)) * 1000.0) / 1000.0
+                if not (0.0 <= s_r < e_r <= float(duration)):
                     continue
                 frame_boxes = [f["box"] for f in (cap.get("frames") or [])
                                if isinstance(f, dict) and _region(f.get("box"))]
@@ -791,11 +795,14 @@ def project_burned_caption_observations(doc, *, detection_path=None, reader_path
                     box = [min(b[0] for b in frame_boxes), min(b[1] for b in frame_boxes),
                            max(b[2] for b in frame_boxes), max(b[3] for b in frame_boxes)]
                 else:
-                    box = band
+                    box = band_r
+                box_r = [round(float(v), 4) for v in box]
+                if not _region(box_r):
+                    continue
                 projected.append({
-                    "interval_s": [round(s, 3), round(e, 3)],
+                    "interval_s": [s_r, e_r],
                     "status": "present",
-                    "regions": [[round(float(v), 4) for v in box]],
+                    "regions": [box_r],
                     "evidence_sha256": rd_sha,
                     "method": "burned-caption-reader/v1",
                 })

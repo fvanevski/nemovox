@@ -353,7 +353,8 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     distinguishes_lyrics = marks or (alignment.get("track") or {}).get("origin") == "burned_in_caption"
     dialogue_protected = (
         [i["event_id"] for i in alignment["events"]
-         if i["class"] != "no_track_text" and not i.get("lyric_marked")
+         if i["class"] not in ("no_track_text", source_track.UNCERTAIN_CORRESPONDENCE)
+         and bool(i.get("cue_ids")) and not i.get("lyric_marked")
          and i.get("association") != "uncertain"]
         if distinguishes_lyrics else []
     )
