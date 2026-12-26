@@ -213,3 +213,48 @@ def test_submit_rejects_publish_to_plex_for_non_plex_or_non_subtitle_jobs(tmp_pa
         "export": {"publish_to_plex": True},
     })
     assert r2.status_code == 422
+
+    # Plex source pointing into generic media_roots -> 403.
+    r3 = client.post("/api/jobs", json={
+        "source": {"kind": "plex", "value": str(local_mkv)},
+        "task": "subtitles",
+        "export": {"publish_to_plex": True},
+    })
+    assert r3.status_code == 403
+
+    # Plex source when no Plex libraries are configured -> 403.
+    no_plex = _client(tmp_path, None, media_root=outside)
+    r4 = no_plex.post("/api/jobs", json={
+        "source": {"kind": "plex", "value": str(ep)},
+        "task": "subtitles",
+        "export": {"publish_to_plex": True},
+    })
+    assert r4.status_code == 403
+
+
+def test_rerender_rejects_publish_to_plex_with_422(tmp_path):
+    """Offline rerender must reject publish_to_plex=True cleanly with 422 (never AttributeError 500)."""
+    import json
+
+    plex_root, _ = _make_plex_tree(tmp_path)
+    client = _client(tmp_path, plex_root)
+    job_id = "a" * 32
+    job_dir = tmp_path / "jobs" / job_id
+    job_dir.mkdir(parents=True)
+    (job_dir / "job.json").write_text(json.dumps({
+        "id": job_id,
+        "state": "complete",
+        "stage": "Complete",
+        "progress": 100,
+        "request": {"source": {"kind": "plex", "value": "ep.mkv"}, "task": "subtitles"},
+        "created_at": 1.0,
+        "updated_at": 2.0,
+    }), encoding="utf-8")
+
+    res = client.post(f"/api/jobs/{job_id}/rerender", json={
+        "contract_sha256": "b" * 64,
+        "options": {},
+        "export": {"publish_to_plex": True},
+    })
+    assert res.status_code == 422
+    assert "Offline render" in res.json()["detail"]

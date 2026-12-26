@@ -1511,8 +1511,8 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
         if request.export.save_remote_media:
             raise HTTPException(422, "Offline render does not export remote media.")
         plan = request.export
-        if plan.publish_to_plex and (request.source.kind != "plex" or request.task != "subtitles"):
-            raise HTTPException(422, "Plex sidecar publish requires a Plex library subtitle job.")
+        if plan.publish_to_plex:
+            raise HTTPException(422, "Offline render does not publish Plex sidecar subtitles.")
         if set(plan.artifacts) - {"srt", "ass", "translated_contract", "subtitle_metadata", "presentation_observations"}:
             raise HTTPException(422, "Unsupported offline export artifact.")
         if any(fmt in plan.artifacts and fmt not in opt.formats for fmt in ("srt", "ass")):

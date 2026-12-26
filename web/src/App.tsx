@@ -798,12 +798,12 @@ export default function App() {
                     <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
                       <span>Plex sidecar subtitles</span>
                       <span className={["partial", "failed"].includes(currentJob?.plex_publish_report?.status || "") ? "text-rose-300" : "text-teal-300"}>
-                        {currentJob?.plex_publish_report?.status || (currentJob?.state === "complete" ? "pending" : "scheduled on completion")}
+                        {currentJob?.plex_publish_report?.status || (["queued", "running"].includes(currentJob?.state || "") ? "scheduled on completion" : currentJob?.state === "complete" ? "pending" : "not run")}
                       </span>
                     </div>
                     {currentJob?.plex_publish_report?.directory && <p className="mt-1 break-all text-[11px] muted">Folder: {currentJob.plex_publish_report.directory}</p>}
-                    {currentJob?.plex_publish_report?.items.map((item, idx) => <p key={(item.filename || item.format || "item") + idx} className="mt-1 text-xs">
-                      {item.filename || item.format}: {item.status}{item.overwritten ? " (updated)" : ""}{item.error && <span className="text-rose-300"> · {item.error}</span>}
+                    {currentJob?.plex_publish_report?.items.map((item, idx) => <p key={(item.filename || item.format || item.type || "item") + idx} className="mt-1 text-xs">
+                      {item.filename || item.format || item.type || "plex_publish"}: {item.status}{item.overwritten ? " (updated)" : ""}{item.error && <span className="text-rose-300"> · {item.error}</span>}
                     </p>)}
                   </div>}
                   <details className="mt-3 rounded-lg border border-[#304052] p-3">

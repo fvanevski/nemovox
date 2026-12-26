@@ -15,6 +15,7 @@ export interface PlexLibrary {
   path: string;
 }
 export interface PlexPublishItem {
+  type?: string;
   format?: string;
   filename?: string;
   source?: string;
