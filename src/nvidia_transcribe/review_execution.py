@@ -805,16 +805,10 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
     del data["passage_checks"]
     restrict_advisory(data, owned)
     if "batch_literal_contexts" in data:
-        groups=data.pop("batch_literal_contexts")
-        kept=[]
-        for group in groups:
-            members=set(group["target_ids"])
-            if members & owned:
-                if not members <= owned:
-                    raise ValueError("Partial visible literal allocation context")
-                kept.append(group)
+        from nvidia_transcribe import review_literal_context as literal_context
+        kept = literal_context.filter_comparison_contexts(data.pop("batch_literal_contexts"), owned)
         if kept:
-            data["batch_literal_contexts"]=kept
+            data["batch_literal_contexts"] = kept
     pressure=data.pop("pressure_equivalence_targets",[])
     if pressure:
         if preferred or not isinstance(pressure,list) or any(not isinstance(uid,str) for uid in pressure):
@@ -894,6 +888,10 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
     actual_aliases, reconstructed, _ = comparison_ownership(data, schema)
     if reconstructed != rows or actual_aliases != aliases:
         raise ValueError("Comparison passage order/content or owner changed")
+    pressure_entry = allocation_contrast.pressure_payload_entry(
+        data, accessibility=accessibility) if not preferred else None
+    if pressure_entry is not None:
+        data["nominal_pressure_opportunities"] = pressure_entry
     alternate[-1]["content"]=json.dumps(data,ensure_ascii=False,separators=(",",":"))
     if any(ob.get("status") == "batch_budget_exhausted"
            for ob in data["supplementary_observations"]):
@@ -918,7 +916,7 @@ def comparison_messages(messages, ids, *, recovery=False, preferred=False, acces
         "Return decisions as an OBJECT with exactly the supplied short keys, not an array, no utterance_id "
         "fields or canonical passage hashes. Each value contains findings and a concise specific reason. "
         + FINDINGS_BINDING
-        + allocation_contrast.comparison_guidance(data, accessibility=accessibility)
+        + allocation_contrast.comparison_guidance(accessibility=accessibility)
         + "Avoid repeated whitespace and long reasoning in the final answer."
         + (" This is a bounded recovery subset; judge only its keys." if recovery else ""))
     alternate,schema=strengthen_comparison(alternate,schema,measurements=measurements,binding_authority=True,

@@ -243,8 +243,10 @@ def _match(payload, key, value):
 
 
 def comparison_contexts(record, owned=None):
-    """Expose already acquired writing for every complete comparison owner."""
-    result = []
+    """Expose already acquired writing for every complete comparison owner, deduplicated."""
+    observations = []
+    index_by_digest = {}
+    groups = []
     for group in record.get("literal_supplement_contexts", {}).values():
         ids = group["target_ids"]
         if not group["observations"]:
@@ -253,8 +255,56 @@ def comparison_contexts(record, owned=None):
             continue
         if owned is not None and not set(ids) <= set(owned):
             raise ValueError("Partial visible literal allocation context")
-        result.append({"target_ids": ids, "observations": group["observations"]})
-    return result
+        indices = []
+        for ob in group["observations"]:
+            ref = digest(ob)
+            idx = index_by_digest.get(ref)
+            if idx is None:
+                idx = len(observations)
+                index_by_digest[ref] = idx
+                observations.append(ob)
+            indices.append(idx)
+        groups.append({"target_ids": ids, "observation_indices": indices})
+    if not groups:
+        return {}
+    return {"observations": observations, "groups": groups}
+
+
+def filter_comparison_contexts(value, owned):
+    """Restrict deduplicated comparison literal contexts to an owned subset."""
+    if not value:
+        return {}
+    obs_pool = value["observations"]
+    observations = []
+    index_by_old = {}
+    groups = []
+    for group in value["groups"]:
+        members = set(group["target_ids"])
+        if not (members & owned):
+            continue
+        if not members <= owned:
+            raise ValueError("Partial visible literal allocation context")
+        indices = []
+        for old_idx in group["observation_indices"]:
+            new_idx = index_by_old.get(old_idx)
+            if new_idx is None:
+                new_idx = len(observations)
+                index_by_old[old_idx] = new_idx
+                observations.append(obs_pool[old_idx])
+            indices.append(new_idx)
+        groups.append({"target_ids": group["target_ids"], "observation_indices": indices})
+    if not groups:
+        return {}
+    return {"observations": observations, "groups": groups}
+
+
+def iter_comparison_groups(value):
+    """Yield (target_ids, observations) pairs from deduplicated comparison contexts."""
+    if not value:
+        return
+    obs_pool = value["observations"]
+    for group in value["groups"]:
+        yield group["target_ids"], [obs_pool[i] for i in group["observation_indices"]]
 
 
 def validate_batch(record, prior_receipts, rows, targets, *, retained=()):

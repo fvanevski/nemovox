@@ -699,6 +699,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
         elif observed or contextual:
             alternate=[dict(m) for m in messages]
             payload=json.loads(alternate[-1]["content"])
+            # Evidence-proposal forbids further acquisition, so routing-only caption_context is omitted.
+            payload.pop("caption_context", None)
             payload["target_utterances"]=[t for t in payload["target_utterances"] if t["utterance_id"] in ids]
             restrict_advisory(payload, ids)
             if "physical_display_budget" in payload:
@@ -724,7 +726,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             payload["read_only_other_proposals"]=[{"id":t["utterance_id"],"source":t["source_text"],
                 "english":entries[t["utterance_id"]]["corrected_text"]} for t in targets if t["utterance_id"] not in ids]
             alternate[-1]["content"]=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
-            alternate[0]["content"]=alternate[0]["content"].split("For EACH target return evidence_request",1)[0]
+            orig_sys=alternate[0]["content"]
+            alternate[0]["content"]=orig_sys.split("For EACH target return evidence_request",1)[0]
             alternate[0]["content"]+=(
                 " Reconsider ONLY these targets using actual visual and acoustic observations. "
                 "Separate visible descriptions from tentative interpretations; scene observations may "
@@ -749,10 +752,15 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 "use only literal text from an admissible caption actually cited for that row; otherwise empty. "
                 "Keep the canonical source immutable. Return discourse_terms and caption_evidence_ids "
                 "(empty if none); do NOT return an evidence_request. No further acquisition.")
-            if payload.get("batch_literal_observations") and literal_context.GUIDANCE not in alternate[0]["content"]:
+            # Keep session-constant guidance blocks invariant across all evidence_proposal calls for prefix caching.
+            if literal_context.GUIDANCE not in alternate[0]["content"]:
                 alternate[0]["content"]+=literal_context.GUIDANCE
-            if json.loads(alternate[-1]["content"]).get("physical_display_budget"):
+            if _TRACK_GUIDANCE in orig_sys and _TRACK_GUIDANCE not in alternate[0]["content"]:
+                alternate[0]["content"]+=_TRACK_GUIDANCE
+            if pressure_conditioning.GUIDANCE in orig_sys and pressure_conditioning.GUIDANCE not in alternate[0]["content"]:
                 alternate[0]["content"]+=pressure_conditioning.GUIDANCE
+            if adaptive.CONTEXT_GUARD in orig_sys and adaptive.CONTEXT_GUARD not in alternate[0]["content"]:
+                alternate[0]["content"]+=adaptive.CONTEXT_GUARD
             schema=deepcopy(wire["response_format"]["schema"])
             items=schema["properties"]["reviews"]
             items["minItems"]=items["maxItems"]=len(subset)
@@ -1939,12 +1947,16 @@ def review_translated_utterances(
         allow_visual=_visual_nomination_allowed(caption_context)
         if entries is None:
             batch_budgets={uid:budgets[uid] for uid in ids if uid in budgets}
+            # Place episode-static keys first so the leading user-message prefix
+            # stays byte-identical across batches for KV prefix-cache reuse.
             payload = {
-                **({"physical_display_budget":batch_budgets} if batch_budgets else {}),
-                **({"recording_context": global_context, "advisory_discourse_terms": terms,
-                    "advisory_scene_observations":scenes,"caption_context":caption_context} if native_review else {}),
+                **({"recording_context": global_context} if native_review else {}),
                 "glossary_characters": list(gl.characters), "glossary_terms": list(gl.terms),
                 "series_notes": gl.notes,
+                **({"advisory_discourse_terms": terms,
+                    "advisory_scene_observations": scenes,
+                    "caption_context": caption_context} if native_review else {}),
+                **({"physical_display_budget": batch_budgets} if batch_budgets else {}),
                 **_split_examples({ex["id"]:ex for i in range(start,end)
                     for ex in literal_examples(out[i],gl,out[max(0,i-2):i]+out[i+1:i+3])}.values()),
                 "context_before": before,
@@ -1970,7 +1982,8 @@ def review_translated_utterances(
                         "If a target cue includes advisory_visual_addressee_gender ('male' or 'female'), "
                         "treat it as a grounded visual observation of the single direct addressee on screen "
                         "when choosing gendered honorifics or pronouns (e.g., Sir vs. Madam). "
-                        if any("advisory_visual_addressee_gender" in t for t in targets) else ""
+                        if any(isinstance(v, dict) and v.get("addressee_gender") in ("male", "female")
+                               for v in visual_addressees.values()) else ""
                     )
                     + "and do not expand noisy source wording into unsupported narrative details. "
                     + "Read the complete proposed cue aloud mentally: repair awkward grammar, broken question syntax "
@@ -2096,13 +2109,13 @@ def review_translated_utterances(
                            "For none use empty reference_id and question, focus none, with reason. Do not investigate routine lexical corrections. "
                            if evidence_provider is not None else "Acquisition is disabled: return kind none with empty reference_id and question, focus none and reason. ")
                     )
-                if native_review and prior_literals:
+                if native_review:
                     messages[0]["content"]+=literal_context.GUIDANCE
-                if any("source_track_literal" in t for t in targets):
+                if track_literals:
                     messages[0]["content"]+=_TRACK_GUIDANCE
-                if batch_budgets:
+                if budgets:
                     messages[0]["content"]+=pressure_conditioning.GUIDANCE
-                if automatic_plan:
+                if adaptive_semantics:
                     messages[0]["content"]+=adaptive.CONTEXT_GUARD
                 direct_schema["properties"]["reviews"]["minItems"] = len(ids)
                 direct_schema["properties"]["reviews"]["maxItems"] = len(ids)
@@ -2315,9 +2328,12 @@ def review_translated_utterances(
                             else "If uncertain about an idiom's meaning, choose original. ")
                          + "Do not invent a third translation. Return one decision per supplied row AND passage ID."},
                         {"role": "user", "content": json.dumps({
-                            **({"recording_context": global_context, "advisory_discourse_terms": terms,
+                            **({"recording_context": global_context} if native_review else {}),
+                            "source_language": source_language,
+                            **({k: payload[k] for k in ("glossary_characters", "glossary_terms", "series_notes")}
+                                if native_review else {}),
+                            **({"advisory_discourse_terms": terms,
                                  "advisory_scene_observations":scenes,
-                                 "caption_context":caption_context,
                                  "candidate_discourse_terms":[{"id":uid,"terms":[
                                      {**{k:v for k,v in term.items() if k not in ("accepted_target_id","status")},
                                       "status":"candidate_interpretation_not_selected"}
@@ -2334,12 +2350,10 @@ def review_translated_utterances(
                                          for cap in item["caption_observations_used"]],
                                      "reason":item["reason"]} for uid,item in entries.items()
                                      if item.get("caption_evidence_ids")]} if native_review else {}),
-                             "source_language": source_language, "context_before": before,
+                            "context_before": before,
                             "operator_translation_examples":payload["operator_translation_examples"],
                             **({"recognized_name_romanizations":payload["recognized_name_romanizations"]}
                                if "recognized_name_romanizations" in payload else {}),
-                            **({k: payload[k] for k in ("glossary_characters", "glossary_terms", "series_notes")}
-                                if native_review else {}),
                             "comparisons": comparisons, "context_after": after,
                             "passage_checks":passage_checks,
                             "complete_target_passage":[{**t,"proposed_translation":entries[t["utterance_id"]]["corrected_text"]}
@@ -2389,11 +2403,10 @@ def review_translated_utterances(
                             "from newly introduced ones. Judge exact strings, not an imagined rewrite. "
                             "Give a concise specific reason for each decision. Return only supplied verdict IDs."
                         )
-                        if prior_literals or exposure.get("batch_literal_contexts"):
-                            comparison_messages[0]["content"]+=literal_context.GUIDANCE
+                        comparison_messages[0]["content"]+=literal_context.GUIDANCE
                     elif semantic.meaning_policy == "meaning_contrast":
                         comparison_messages[0]["content"] += COMPARISON
-                    if any("source_track_literal" in t for t in targets):
+                    if track_literals:
                         comparison_messages[0]["content"] += _TRACK_GUIDANCE
                     if native_review and semantic.comparison_context not in ("recording","practical"):
                         comparison_payload=json.loads(comparison_messages[-1]["content"])
@@ -2404,7 +2417,7 @@ def review_translated_utterances(
                             del comparison_payload["recording_context"]
                         comparison_messages[-1]["content"]=json.dumps(
                             comparison_payload,ensure_ascii=False,separators=(",",":"))
-                    if automatic_plan:
+                    if adaptive_semantics:
                         comparison_messages[0]["content"] += adaptive.CONTEXT_GUARD
                     if qualify_pressure and batch_budgets:
                         # Explicit positive coverage assessment in the existing

@@ -483,13 +483,18 @@ def _owner_payload(record, plan, candidate=None, measurement=None):
         # Previous citations belong to the actual previous proposal.
         payload["caption_interpretations"]=[]
     if "batch_literal_contexts" in payload:
-        groups=[g for g in payload.pop("batch_literal_contexts") if set(g["target_ids"])<=set(members)]
-        if groups:
-            payload["batch_literal_contexts"]=groups
+        from nvidia_transcribe import review_literal_context as literal_context
+        kept = literal_context.filter_comparison_contexts(payload.pop("batch_literal_contexts"), set(members))
+        if kept:
+            payload["batch_literal_contexts"] = kept
     if "pressure_equivalence_targets" in payload:
         pressure=[uid for uid in payload.pop("pressure_equivalence_targets") if uid in members]
         if pressure:
             payload["pressure_equivalence_targets"]=pressure
+    # Drop batch-level nominal CPS advisories: _owner_payload re-keys the owned
+    # block to d01 and may substitute a challenger candidate, so retaining base
+    # batch keys/CPS would misattribute foreign or stale measurements.
+    payload.pop("nominal_pressure_opportunities", None)
     payload["corrective_context"]={k:deepcopy(plan[k]) for k in (
         "policy","owner","members","base_ref","primary","proposal","incumbent",
         "earlier","base_decision","dispositions","physical_repair")}
@@ -552,9 +557,10 @@ def _support_inventory(payload):
             _require(bool(receipts),"Missing admitted repair caption receipt")
             add(cap,"direct_admitted",{"owner":item["id"],"receipt_sha256s":receipts})
     observations=list(payload.get("prior_literal_observations",[]))
-    for group in payload.get("batch_literal_contexts",[]):
-        _require(set(group["target_ids"])<=owned,"Foreign supplementary repair context")
-        observations.extend(group["observations"])
+    from nvidia_transcribe import review_literal_context as literal_context
+    for target_ids, group_obs in literal_context.iter_comparison_groups(payload.get("batch_literal_contexts")):
+        _require(set(target_ids)<=owned,"Foreign supplementary repair context")
+        observations.extend(group_obs)
     for ob in observations:
         _require(ob["context_only"] is True and ob["authority"]=="observed_writing_not_speech",
                  "Invalid contextual repair writing authority")
