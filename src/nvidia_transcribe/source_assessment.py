@@ -6,6 +6,7 @@ accepted source occurrence. All coordinates are on the decoded recording clock.
 """
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import math
@@ -241,6 +242,10 @@ _FUNCTION_CHARS = {"zh": set("也个了就都还又再才是这那着过们一")
 # Shorter runs are fragments the detector hears in shouting, chanting or
 # processed voices.
 SUNG_PASSAGE_POLICY = "sung-passage/v1"
+SILENCE_DRIFT_POLICY = "silence-anchored-timing-drift/v1"
+SILENCE_DRIFT_MAX_OFFSET_S = 10.0
+SILENCE_DRIFT_MIN_SIM = 0.75
+_SILENCE_DRIFT_MIN_CHARS = 4
 _SUNG_PAUSE_S = 3.0
 _SUNG_PASSAGE_S = 30.0
 _SINGING_SHARE = 0.5
@@ -291,12 +296,16 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     rows = {r["id"]: r for r in contract["utterances"]}
     passages = None
     speech = None
+    music = None
+    singing = None
     if activity is not None:
         if activity.get("audio_sha256") != contract["native_dialogue"]["audio_sha256"]:
             raise ValueError("Acoustic observations do not bind the native recording audio")
         duration = contract["native_dialogue"]["decoded_duration_s"]
-        passages = sung_passages(_intervals(activity["event_intervals"]["singing"], duration))
+        singing = _intervals(activity["event_intervals"]["singing"], duration)
+        passages = sung_passages(singing)
         speech = _intervals(activity["event_intervals"].get("speech", []), duration)
+        music = _intervals(activity["event_intervals"].get("music", []), duration)
     sung_ids = []
     uncertain_ids = []
     nominations, excluded = [], {"function_word": 0, "lyric_marked": 0, "singing": 0}
@@ -368,12 +377,73 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     timing = [i["event_id"] for i in alignment["events"]
               if (i["outside_cues_s"] or 0) >= _TIMING_DIFFERENCE_S and not i["lyric_marked"]
               and not sung_non_dialogue([rows[i["event_id"]]["source_start"], rows[i["event_id"]]["source_end"]])]
+    # X2 (#177): Silence-anchored ASR timing drift nomination. When a native
+    # event sits in pure silence (speech == music == singing == 0) and a unique
+    # unmatched source-track cue with positive speech activity and high lexical
+    # similarity exists within +/- SILENCE_DRIFT_MAX_OFFSET_S, nominate it for
+    # corroborated acoustic retiming on the cue's speech interval.
+    silence_drifts = []
+    if speech is not None and music is not None and singing is not None and missed:
+        claimed_cues = set()
+        for item in alignment["events"]:
+            if item["class"] != "no_track_text":
+                continue
+            row = rows.get(item["event_id"])
+            if row is None:
+                continue
+            s, e = row.get("source_start"), row.get("source_end")
+            if not isinstance(s, (int, float)) or not isinstance(e, (int, float)) or e <= s:
+                continue
+            span = [[s, e]]
+            if (_duration(_intersect(span, speech)) > 0.0
+                    or _duration(_intersect(span, music)) > 0.0
+                    or _duration(_intersect(span, singing)) > 0.0):
+                continue
+            ev_comp = source_track._comparable(row.get("source_text") or "", language)
+            if len(ev_comp) < _SILENCE_DRIFT_MIN_CHARS:
+                continue
+            candidates = []
+            for m in missed:
+                cid = m["cue_id"]
+                if cid in claimed_cues:
+                    continue
+                cs, ce = m["interval"]
+                if ce <= cs or max(s, cs) < min(e, ce):
+                    continue
+                if abs(cs - s) > SILENCE_DRIFT_MAX_OFFSET_S:
+                    continue
+                cue_speech = _duration(_intersect([[cs, ce]], speech)) / (ce - cs)
+                if cue_speech < 0.5:
+                    continue
+                cue_comp = source_track._comparable(m["text"], language)
+                if len(cue_comp) < _SILENCE_DRIFT_MIN_CHARS:
+                    continue
+                sim = difflib.SequenceMatcher(None, ev_comp, cue_comp, autojunk=False).ratio()
+                if sim >= SILENCE_DRIFT_MIN_SIM:
+                    candidates.append((sim, -abs(cs - s), cue_speech, m))
+            if len(candidates) == 1:
+                sim, _, cue_speech, best = candidates[0]
+                claimed_cues.add(best["cue_id"])
+                silence_drifts.append({
+                    "event_id": row["id"],
+                    "native_interval": [float(s), float(e)],
+                    "cue_id": best["cue_id"],
+                    "cue_interval": [float(best["interval"][0]), float(best["interval"][1])],
+                    "cue_text": best["text"],
+                    "offset_s": round(float(best["interval"][0]) - float(s), 3),
+                    "lexical_similarity": round(sim, 4),
+                    "speech_share_in_cue": round(cue_speech, 4),
+                    "policy": SILENCE_DRIFT_POLICY,
+                    "status": "unresolved",
+                    "source_truth_accepted": False,
+                })
     return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
             "track": alignment.get("track"), "counts": alignment["counts"],
             **({"uncertain_association_event_ids": uncertain_ids} if uncertain_ids else {}),
             **({"clock_disagreements": alignment["clock_disagreements"]} if alignment.get("clock_disagreements") else {}),
             "nominations": nominations, "excluded": excluded,
             "missed_lines": missed, "timing_differences": timing,
+            **({"silence_timing_drifts": silence_drifts} if silence_drifts else {}),
             **({"short_caption_gap_exclusions": short_excluded} if short_excluded else {}),
             # Names the recognition hints adopted; admission keeps their spelling.
             "adopted_names": list((contract.get("native_dialogue") or {}).get("recognition_hotwords") or []),
