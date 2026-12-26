@@ -408,6 +408,23 @@ def test_burned_caption_cues_coalesces_adjacent_duplicates_and_preserves_same_re
     assert ev.get("association") != "uncertain"
     assert ev["track_text"] == "这里的磨刀石"
 
+    # Exact 0.6s IEEE 754 boundary (1.2 -> 1.8 where 1.2 + 0.6 == 1.7999999999999998) coalesces,
+    # while MAX_CAPTION_DURATION_S (8.0s) still splits a longer chain and deduplicates/sorts frames.
+    edge_cues = burned_caption_cues({
+        "captions": [
+            {"id": "e2", "start_s": 1.8, "end_s": 5.0, "segment_kind": "dialogue_caption",
+             "frames": [{"time_s": 2.0}, {"time_s": 1.0}], "reading": {"status": "admitted", "text": "快走"}},
+            {"id": "e1", "start_s": 0.4, "end_s": 1.2, "segment_kind": "dialogue_caption",
+             "frames": [{"time_s": 1.0}], "reading": {"status": "admitted", "text": "快走"}},
+            {"id": "e3", "start_s": 5.2, "end_s": 9.0, "segment_kind": "dialogue_caption",
+             "frames": [{"time_s": 6.0}], "reading": {"status": "admitted", "text": "快走"}},
+        ]
+    })
+    assert len(edge_cues) == 2
+    assert edge_cues[0]["id"] == "e1" and edge_cues[0]["start"] == 0.4 and edge_cues[0]["end"] == 5.0
+    assert edge_cues[0]["frames"] == [{"time_s": 1.0}, {"time_s": 2.0}]
+    assert edge_cues[1]["id"] == "e3" and edge_cues[1]["start"] == 5.2
+
 
 def test_w1_w2_w3_end_to_end_reader_coalesce_and_dialogue_over_song_admission(tmp_path):
     from nvidia_transcribe import source_assessment

@@ -508,22 +508,25 @@ def _consolidate_captions(captions: Sequence[dict[str, Any]], crop_root: Path, f
     return [{k: v for k, v in c.items() if k != "_raw_seg"} for c in result]
 
 
-_UNREADABLE_WRAPPER_RE = re.compile(r"^\s*\[unreadable\]\s+", re.IGNORECASE)
+_UNREADABLE_WRAPPER_RE = re.compile(r"^\s*\[unreadable\]\s*", re.IGNORECASE)
+_UNREADABLE_INLINE_RE = re.compile(r"\[unreadable\]", re.IGNORECASE)
 
 
 def _strip_reader_wrappers(text: str, *, kind: str | None, lang: str, rep_lang: str) -> str:
     """Strip known reader meta-wrappers from dialogue literals without mutating raw responses.
 
-    Handles both language-tag wrappers (``[zh] ...``) and ``[unreadable] ...``
+    Handles both language-tag wrappers (``[zh] ...``) and leading ``[unreadable]``
     prefixes emitted on packed contact sheets when valid source-script text follows.
-    Pure ``[unreadable]`` / ``unreadable`` dialogue outputs become empty (``missing``).
+    Pure ``[unreadable]`` (or bare ``unreadable`` for non-English) and literals with
+    remaining inline/trailing ``[unreadable]`` markers become empty (``missing``).
     """
     if kind != "dialogue" or rep_lang != lang:
         return text
     cleaned = text
     for _ in range(2):
         prev = cleaned
-        if cleaned.strip().casefold() in ("[unreadable]", "unreadable"):
+        low = cleaned.strip().casefold()
+        if low == "[unreadable]" or (lang != "en" and low == "unreadable"):
             return ""
         if _UNREADABLE_WRAPPER_RE.match(cleaned):
             remainder = _UNREADABLE_WRAPPER_RE.sub("", cleaned).lstrip()
@@ -536,6 +539,8 @@ def _strip_reader_wrappers(text: str, *, kind: str | None, lang: str, rep_lang: 
             cleaned = cleaned.removeprefix("[zh]").lstrip()
         if cleaned == prev:
             break
+    if _UNREADABLE_INLINE_RE.search(cleaned):
+        return ""
     return cleaned
 
 
@@ -898,11 +903,14 @@ def burned_caption_cues(reader_result: dict[str, Any]) -> list[dict[str, Any]]:
         frames = list(cap.get("frames") or [])
         if cues and cur_norm:
             prev = cues[-1]
-            if (start <= prev["end"] + CUE_COALESCE_GAP_S
-                    and max(prev["end"], end) - prev["start"] <= MAX_CAPTION_DURATION_S
+            if (start - prev["end"] <= CUE_COALESCE_GAP_S + 1e-6
+                    and max(prev["end"], end) - prev["start"] <= MAX_CAPTION_DURATION_S + 1e-6
                     and cur_norm == _normalized(prev["text"])):
                 prev["end"] = max(prev["end"], end)
-                prev["frames"].extend(frames)
+                for f in frames:
+                    if f not in prev["frames"]:
+                        prev["frames"].append(f)
+                prev["frames"].sort(key=lambda f: float(f.get("time_s", 0.0)) if isinstance(f, dict) else 0.0)
                 continue
         cues.append({
             "id": cap["id"],

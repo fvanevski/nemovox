@@ -976,11 +976,11 @@ def test_lyric_marks_decide_singing_when_the_track_has_them():
     block = sa.nominate_track_differences(contract, alignment, language="zh", activity=speech_over_song)
     assert [n["event_id"] for n in block["nominations"]] == ["event-00001"]
     assert block["excluded"]["singing"] == 1
-    # Confirmed burned-in dialogue captions also stay eligible even when speech activity misses them.
+    # Unmarked burned-in captions with speech == 0 inside a sustained song still stay excluded from nomination.
     alignment_burned = {**alignment, "track": {"origin": "burned_in_caption"}}
     block = sa.nominate_track_differences(contract, alignment_burned, language="zh", activity=singing_everywhere)
-    assert [n["event_id"] for n in block["nominations"]] == ["event-00000", "event-00001"]
-    assert block["excluded"]["singing"] == 0
+    assert block["nominations"] == [] and block["excluded"]["singing"] == 2
+    assert block["dialogue_protected_event_ids"] == ["event-00000", "event-00001"]
 
 
 def test_a_segment_padded_by_the_crop_lead_in_still_observes_a_short_event():

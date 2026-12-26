@@ -277,8 +277,10 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     material. Lyrics are out of scope: events aligned to lyric-marked cues are
     excluded, and when the track marks lyrics at all its unmarked cues are
     dialogue (including dialogue over music). Otherwise events mostly inside
-    a sung passage are excluded, and shorter singing fragments exclude
-    nothing; without activity that exclusion is recorded as unavailable.
+    a sustained sung passage with no overlapping speech activity are excluded,
+    while dialogue spoken over a song (``speech > 0``) and shorter singing
+    fragments stay eligible; without activity that exclusion is recorded as
+    unavailable.
     """
     from nvidia_transcribe.recording_context import digest
     from nvidia_transcribe import source_track
@@ -310,13 +312,9 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
          and i.get("association") != "uncertain"]
         if distinguishes_lyrics else []
     )
-    dialogue_protected_set = set(dialogue_protected)
-
-    def sung_non_dialogue(span, event_id=None):
+    def sung_non_dialogue(span):
         length = span[1] - span[0]
         if marks or not passages or length <= 0:
-            return False
-        if event_id is not None and event_id in dialogue_protected_set:
             return False
         if speech is not None and _duration(_intersect([span], speech)) > 0:
             return False
@@ -339,10 +337,10 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
         if item.get("lyric_marked"):
             excluded["lyric_marked"] += 1
             continue
-        # Exclude pure sung-passage events only (unified with SUNG_LYRIC_POLICY):
-        # dialogue spoken over a song (speech > 0) or protected by an editorial
-        # dialogue witness stays eligible for nomination and advisory.
-        if sung_non_dialogue(span, item["event_id"]):
+        # Exclude sustained sung-passage events with no overlapping speech
+        # (unless the track explicitly marks lyrics); dialogue spoken over a
+        # song (speech > 0) stays eligible for nomination and advisory.
+        if sung_non_dialogue(span):
             excluded["singing"] += 1
             sung_ids.append(item["event_id"])
             continue
@@ -369,7 +367,7 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
             short_excluded.append({"cue_id": c["id"], "interval": span, "status": "not_nominated", "reason": reason})
     timing = [i["event_id"] for i in alignment["events"]
               if (i["outside_cues_s"] or 0) >= _TIMING_DIFFERENCE_S and not i["lyric_marked"]
-              and not sung_non_dialogue([rows[i["event_id"]]["source_start"], rows[i["event_id"]]["source_end"]], i["event_id"])]
+              and not sung_non_dialogue([rows[i["event_id"]]["source_start"], rows[i["event_id"]]["source_end"]])]
     return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
             "track": alignment.get("track"), "counts": alignment["counts"],
             **({"uncertain_association_event_ids": uncertain_ids} if uncertain_ids else {}),
