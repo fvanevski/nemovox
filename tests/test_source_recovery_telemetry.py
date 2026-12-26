@@ -432,7 +432,7 @@ def test_reconciliation_explains_missing_adjudication_when_shared_budget_exhaust
     assert tel["windows"]["shared"] == policy.MAX_WINDOWS
     assert tel["windows"]["shared_remaining"] == 0
     assert tel["windows"]["deferred"] >= 2
-    # Under T3, adjudication still reconciles existing evidence with 0 follow-up budget (0 new crops).
+    # Under T3/X1, adjudication reuses existing tight-crop evidence (0 new crops needed).
     assert tel["reconciliation"]["audio_adjudication"] == {
         "status": "ran",
         "artifact_present": True,

@@ -110,7 +110,7 @@ def test_silence_drift_guards_reject_active_audio_far_offset_short_text_and_ambi
     blk_far = sa.nominate_track_differences(native, al_far, language="zh", activity=_activity(speech=[[25.0, 28.0]]))
     assert "silence_timing_drifts" not in blk_far
 
-    # 3. Ambiguous two matching cues within +/- 10s -> not nominated (fail-closed).
+    # 3. Ambiguous two matching cues within +/- 10s (1-to-many) -> not nominated (fail-closed).
     cues_amb = [
         {"id": "c1", "start": 14.0, "end": 16.0, "text": "原来你住的山谷叫青云谷", "card": False},
         {"id": "c2", "start": 17.0, "end": 19.0, "text": "原来你住的山谷叫青云谷", "card": False},
@@ -121,6 +121,15 @@ def test_silence_drift_guards_reject_active_audio_far_offset_short_text_and_ambi
         native, al_amb, language="zh", activity=_activity(speech=[[14.0, 16.0], [17.0, 19.0]])
     )
     assert "silence_timing_drifts" not in blk_amb
+
+    # 4. Many-to-one ambiguity (2 silent events matching 1 cue) -> neither nominated.
+    native_m2o = _recording("[10][S01]原来你住的山谷叫青云谷[12][14][S01]原来你住的山谷叫青云谷[16]")
+    al_m2o = st.align(native_m2o["utterances"], cues, "zh")
+    al_m2o.update(recording_sha256=digest(native_m2o), track={"origin": "burned_in_caption"})
+    blk_m2o = sa.nominate_track_differences(
+        native_m2o, al_m2o, language="zh", activity=_activity(speech=[[16.8, 19.6]])
+    )
+    assert "silence_timing_drifts" not in blk_m2o
 
 
 def test_x3_review_advisories_and_unresolved_alternatives_preserve_retiming_and_silence_drift():
@@ -257,5 +266,33 @@ def test_x4_silence_drift_retiming_preserves_offline_rerender_parity(tmp_path):
     # Re-anchored timestamp (00:00:16,800) appears in SRT, not the silent 00:00:10,000 timestamp.
     assert "00:00:16,800" in srt1.decode("utf-8")
     assert "00:00:10,000" not in srt1.decode("utf-8")
+    # Corroborated silence-drift cue is NOT reported as unrecovered.
+    assert sr.unrecovered_captioned_lines(track_with_disp, rows) == []
 
 
+def test_x3_reinterpreted_advisories_respect_adopted_name_and_omission_guards():
+    native = _recording("[10][S01]阿育娅在这里[13]")
+    act = _activity(speech=[[10.0, 13.0]])
+    # Track changes adopted name 阿育娅 -> 阿育亚 and omits 在这里 (track_omission_not_taken).
+    cues = [{"id": "c1", "start": 10.0, "end": 13.0, "text": "阿育亚", "card": False}]
+    al = st.align(native["utterances"], cues, "zh")
+    al.update(recording_sha256=digest(native), track={"origin": "burned_in_caption"})
+    track = sa.nominate_track_differences(native, al, language="zh", activity=act)
+    track["adopted_names"] = ["阿育娅"]
+    reassigned = sr.interpreted(
+        native["utterances"][0],
+        new_id="event-00000",
+        observation=native["utterances"][0],
+        origin=native["utterances"][0],
+        kind="provisional_speaker_reassignment",
+        evidence={"reason": "voice_match"},
+        speaker="S02",
+    )
+    rows, _, dispositions = st.admit([reassigned], track, language="zh", independent=None, lineage_policy=sr.POLICY)
+    assert dispositions[0]["reason"] == "event_reinterpreted_by_recovery"
+    contract = build_interpretation(
+        native, rows, [{"kind": "speaker_reassignment", "native_id": "event-00000", "interpreted_ids": ["event-00000"]}],
+        acquisition={"status": "bounded"},
+    )
+    contract["source_quality"] = {"source_track": {**track, "dispositions": dispositions}}
+    assert st.review_advisories(contract) == {}

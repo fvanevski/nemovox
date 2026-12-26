@@ -132,12 +132,20 @@ def unrecovered_captioned_lines(track_block, rows, outcomes=None):
     recovered = [(r, r["source_lineage"]) for r in rows if interval(r) is not None
                  and (r.get("source_lineage") or {}).get("kind") in
                  ("uncovered_speech", "secondary_speech", "repeated_occurrence_split")]
+    retimed_drift_cues = {
+        (r.get("source_lineage") or {}).get("evidence", {}).get("silence_drift_cue_id")
+        for r in rows
+        if (r.get("source_lineage") or {}).get("kind") == "corroborated_retiming"
+        and (r.get("source_lineage") or {}).get("evidence", {}).get("silence_drift_cue_id")
+    }
     unrecovered = []
     for item in track_block.get("missed_lines") or []:
         iv = item.get("interval")
         if not iv or len(iv) != 2:
             continue
         cue_id = item.get("cue_id") or item.get("id")
+        if cue_id in retimed_drift_cues:
+            continue
         if cue_id in short:
             matched = any(
                 (lineage.get("evidence") or {}).get("caption_cue_id") == cue_id
@@ -191,8 +199,10 @@ def windows(recording, report, overlaps, speech, *, non_story_intervals=None):
             proposals.append(("overlap", s, e, [], observed))
     by_id = {r["id"]: r for r in rows}
     track = report.get("source_track")
-    short = _short_caption_gaps(track)
-    long_missed = [m for m in (track or {}).get("missed_lines", []) if m.get("cue_id") not in short]
+    drift_cue_ids = {d.get("cue_id") for d in (track or {}).get("silence_timing_drifts", []) if d.get("cue_id")}
+    short = {cid: item for cid, item in _short_caption_gaps(track).items() if cid not in drift_cue_ids}
+    long_missed = [m for m in (track or {}).get("missed_lines", [])
+                   if m.get("cue_id") not in short and m.get("cue_id") not in drift_cue_ids]
     missed = [m["interval"] for m in long_missed]
     mistimed = set((track or {}).get("timing_differences", []))
     story_span = _story_bounds(rows, duration)
@@ -514,6 +524,7 @@ def reconcile(recording, cases, speech, overlaps, *, track_block=None, caption_o
     # First handle atomic splits; never interpret one original row twice.
     split_ids = set()
     used_independent = set()
+    retimed_drift_cues = set()
     for case in cases:
         w = case["window"]
         span = [w["start_sample"]/RATE,w["end_sample"]/RATE]
@@ -562,6 +573,8 @@ def reconcile(recording, cases, speech, overlaps, *, track_block=None, caption_o
                             )
                             split_ids.add(uid)
                             used_independent.add((w["id"], p["id"]))
+                            if reason.get("cue_id"):
+                                retimed_drift_cues.add(reason["cue_id"])
                             decisions.append({"kind": "retiming", "native_id": uid, "interpreted_ids": [uid]})
                 continue
             if reason["kind"] != "timing":
@@ -633,6 +646,8 @@ def reconcile(recording, cases, speech, overlaps, *, track_block=None, caption_o
             if reason["kind"] != "captioned_gap":
                 continue
             cue_id = reason["cue_id"]
+            if cue_id in retimed_drift_cues:
+                continue
             cue = short.get(cue_id)
             if (cue is None or cue["interval"] != reason["interval"]
                     or not (track_block or {}).get("alignment_sha256")):

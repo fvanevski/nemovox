@@ -384,7 +384,9 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     # corroborated acoustic retiming on the cue's speech interval.
     silence_drifts = []
     if speech is not None and music is not None and singing is not None and missed:
-        claimed_cues = set()
+        pair_candidates = []
+        event_counts = Counter()
+        cue_counts = Counter()
         for item in alignment["events"]:
             if item["class"] != "no_track_text":
                 continue
@@ -402,11 +404,8 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
             ev_comp = source_track._comparable(row.get("source_text") or "", language)
             if len(ev_comp) < _SILENCE_DRIFT_MIN_CHARS:
                 continue
-            candidates = []
             for m in missed:
                 cid = m["cue_id"]
-                if cid in claimed_cues:
-                    continue
                 cs, ce = m["interval"]
                 if ce <= cs or max(s, cs) < min(e, ce):
                     continue
@@ -420,23 +419,27 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
                     continue
                 sim = difflib.SequenceMatcher(None, ev_comp, cue_comp, autojunk=False).ratio()
                 if sim >= SILENCE_DRIFT_MIN_SIM:
-                    candidates.append((sim, -abs(cs - s), cue_speech, m))
-            if len(candidates) == 1:
-                sim, _, cue_speech, best = candidates[0]
-                claimed_cues.add(best["cue_id"])
-                silence_drifts.append({
-                    "event_id": row["id"],
-                    "native_interval": [float(s), float(e)],
-                    "cue_id": best["cue_id"],
-                    "cue_interval": [float(best["interval"][0]), float(best["interval"][1])],
-                    "cue_text": best["text"],
-                    "offset_s": round(float(best["interval"][0]) - float(s), 3),
-                    "lexical_similarity": round(sim, 4),
-                    "speech_share_in_cue": round(cue_speech, 4),
-                    "policy": SILENCE_DRIFT_POLICY,
-                    "status": "unresolved",
-                    "source_truth_accepted": False,
-                })
+                    pair_candidates.append((row, float(s), float(e), m, sim, cue_speech))
+                    event_counts[row["id"]] += 1
+                    cue_counts[cid] += 1
+        # Nominate only strictly 1-to-1 (event <-> cue) pairs so neither
+        # 1-to-many nor many-to-one ambiguity can misbind a cue.
+        for row, s, e, best, sim, cue_speech in pair_candidates:
+            if event_counts[row["id"]] != 1 or cue_counts[best["cue_id"]] != 1:
+                continue
+            silence_drifts.append({
+                "event_id": row["id"],
+                "native_interval": [s, e],
+                "cue_id": best["cue_id"],
+                "cue_interval": [float(best["interval"][0]), float(best["interval"][1])],
+                "cue_text": best["text"],
+                "offset_s": round(float(best["interval"][0]) - s, 3),
+                "lexical_similarity": round(sim, 4),
+                "speech_share_in_cue": round(cue_speech, 4),
+                "policy": SILENCE_DRIFT_POLICY,
+                "status": "unresolved",
+                "source_truth_accepted": False,
+            })
     return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
             "track": alignment.get("track"), "counts": alignment["counts"],
             **({"uncertain_association_event_ids": uncertain_ids} if uncertain_ids else {}),

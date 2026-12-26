@@ -581,7 +581,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
     adjudication_status = "skipped_no_source_track"
     adjudication_worker_metrics = []
     voice_items = []
-    remaining_budget = 0
+    remaining_shared_budget = 0
+    adjudication_budget = 0
 
     with TemporaryDirectory(prefix="parent-pcm-",dir=run) as temp:
         parent=Path(temp)/"recording.wav"
