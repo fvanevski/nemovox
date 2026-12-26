@@ -295,11 +295,82 @@ def test_ninfer_wire_body_marks_ephemeral_breakpoint_after_static_prefix():
     assert content[0]["text"] + content[1]["text"] == raw
     assert content[0]["text"].endswith('"series_notes":"Concise."')
     assert content[1]["text"].startswith(',"advisory_discourse_terms":')
-    # Non-review user messages remain plain strings.
+    # Non-review, short, static-only, and malformed payloads fall back to plain strings.
+    from nvidia_transcribe.ninfer_messages_client import _split_cacheable_user_prefix
+
     plain_body, _ = wire_body(
         [{"role": "system", "content": "Rules."}, {"role": "user", "content": '{"other": 1}'}],
         4096, 0, "none", {"type": "json_schema", "schema": schema}, 0.0,
     )
     assert plain_body["messages"][0]["content"] == '{"other": 1}'
+    assert _split_cacheable_user_prefix('{"recording_context":{"a":1},"ordered_passage":[]}') is None
+    static_only = json.dumps({"recording_context": static_context, "series_notes": ""}, separators=(",", ":"))
+    assert _split_cacheable_user_prefix(static_only) is None
+    assert _split_cacheable_user_prefix('{"recording_context":' + "x" * 1200) is None
 
 
+def test_corrective_owner_payload_drops_stale_nominal_pressure_opportunities():
+    """Re-keying a secondary owner to d01 in corrective realization must not leak base d01/d02 CPS."""
+    from nvidia_transcribe import corrective_realization as cr
+    from nvidia_transcribe.review_execution import keyed_schema
+
+    u1, u2 = "event-00001", "event-00002"
+    base_payload = {
+        "source_language": "zh",
+        "ordered_passage": [
+            {"key": "d01", "atomic": False, "constituents": [{
+                "utterance_id": u1, "speaker": "S01", "start": 1.0, "end": 2.0,
+                "native_dialogue": True, "source_text": "快关门。",
+                "machine_translation": "Please close that heavy door immediately right now!",
+                "proposed_translation": "Close the door!",
+            }]},
+            {"key": "d02", "atomic": False, "constituents": [{
+                "utterance_id": u2, "speaker": "S02", "start": 3.0, "end": 4.0,
+                "native_dialogue": True, "source_text": "小心后面的陷阱！",
+                "machine_translation": "Watch out for the trap right behind you!",
+                "proposed_translation": "Watch out for the trap!",
+            }]},
+        ],
+        "caption_interpretations": [],
+        "caption_alternatives": [],
+        "candidate_discourse_terms": [],
+        "supplementary_observations": [],
+        "nominal_pressure_opportunities": {
+            "note": "Nominal peak constituent characters per SOURCE-interval second (not emitted CPS, not selection authority).",
+            "opportunities": [
+                {"key": "d01", "constituents": 1, "original_peak_cps": 50.0, "proposal_peak_cps": 15.0},
+                {"key": "d02", "constituents": 1, "original_peak_cps": 40.0, "proposal_peak_cps": 23.0},
+            ],
+        },
+        "selection_policy": "native-comparison-findings/v2",
+        "candidate_admission_policy": cr.POLICY,
+    }
+    _, base_schema = keyed_schema([u1, u2], explicit_materiality=True, typed_adequacy=True, candidate_admission=True)
+    record = {
+        "requests": {
+            "base": {
+                "stage": "comparison",
+                "messages": [
+                    {"role": "system", "content": "Compare."},
+                    {"role": "user", "content": json.dumps(base_payload, ensure_ascii=False, separators=(",", ":"))},
+                ],
+                "schema": base_schema,
+            }
+        }
+    }
+    plan = {
+        "policy": cr.POLICY,
+        "owner": u2,
+        "members": [u2],
+        "base_ref": "base",
+        "primary": {"allocation": [{"id": u2, "english": "Watch out for the trap right behind you!"}]},
+        "proposal": {"allocation": [{"id": u2, "english": "Watch out for the trap!"}]},
+        "incumbent": {"kind": "primary", "allocation": [{"id": u2, "english": "Watch out for the trap right behind you!"}]},
+        "earlier": [],
+        "base_decision": {"choice": "original", "reason": "Test."},
+        "dispositions": [],
+        "physical_repair": False,
+    }
+    owner_payload, _, _ = cr._owner_payload(record, plan)
+    assert "nominal_pressure_opportunities" not in owner_payload
+    assert [b["key"] for b in owner_payload["ordered_passage"] if "key" in b] == ["d01"]

@@ -491,6 +491,10 @@ def _owner_payload(record, plan, candidate=None, measurement=None):
         pressure=[uid for uid in payload.pop("pressure_equivalence_targets") if uid in members]
         if pressure:
             payload["pressure_equivalence_targets"]=pressure
+    # Drop batch-level nominal CPS advisories: _owner_payload re-keys the owned
+    # block to d01 and may substitute a challenger candidate, so retaining base
+    # batch keys/CPS would misattribute foreign or stale measurements.
+    payload.pop("nominal_pressure_opportunities", None)
     payload["corrective_context"]={k:deepcopy(plan[k]) for k in (
         "policy","owner","members","base_ref","primary","proposal","incumbent",
         "earlier","base_decision","dispositions","physical_repair")}
