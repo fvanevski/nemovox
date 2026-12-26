@@ -189,15 +189,11 @@ unowned adapter/lifecycle.
 Specialist ASR, dedicated primary/failure-only MT, acoustic/embedding
 and deterministic processing retain their independently justified roles.
 This does not authorize replacing a specialist with a general reasoner.
-Do not remove user-owned model files or unrelated services. The #76 consumer audit selects clean-forward retirement of generic
-source refinement and text translation: neither belongs to the qualified
-specialist English workflow. Retain source-only CLI bypass, specialist
-translation and historical offline delivery; do not assume historical
-host use or silently migrate a previously unsupported language direction.
-Preserve functional invariants and validate all affected consumers. Record actual runtime
-binding, not an assumed model based on endpoint or alias. No production
-change, deployment or reopening of accepted #67/#70 solely from this
-architectural requirement.
+Do not remove user-owned model files or unrelated services. Generic
+source refinement and generic text translation are retired clean-forward;
+retain source-only CLI bypass, specialist translation and offline delivery.
+Preserve functional invariants, validate all affected consumers, and record
+actual runtime binding rather than an assumed model based on endpoint or alias.
 
 Evaluation independence is an evidence property, not a default second
 application model. Prefer authored frozen acceptable-answer sets and
@@ -206,14 +202,9 @@ external assessment, if a separate model is genuinely required for
 independent evidence, is a separately authorized research instrument,
 not another application inference role. Explicitly explain necessity,
 identity, isolation, cost and authority before use; do not substitute
-same-model self-grading for independent evidence. The completed #73
-Qwen3.8-27B blinded reference-assessment experiment is historical,
-accepted within its scope, not authority to retain an active legacy
-assessor or provision it for future runs. Its immutable evidence and
-producer source may be used for offline reconstruction; no live replay
-or migration of its grades to Qwen4. The next synthetic mechanism study
-uses only the promoted owned Qwen4 resource for inference and exact
-frozen answer keys for scoring.
+same-model self-grading for independent evidence. Use only the promoted
+owned Qwen4 resource for application reasoning/vision inference and exact
+frozen answer keys for deterministic scoring.
 
 ## Development Contract: Evidence-Driven Experimental Refinement
 
@@ -335,25 +326,46 @@ otherwise imply automatic mechanism rejection.
   or every historical artifact. Reject or defer unsound, unsafe, unjustified
   or engineering-unqualified mechanisms; no obligatory shipping PR for them.
 
-The [#73 opt-in operational integration](docs/ISSUE_73_OPT_IN_INTEGRATION.md) is completed and deployed: qualified construction, reconciliation and smoothing are retained as reversible explicit options, historical failed gates and protected ordinary invariants remain preserved, and the ordinary native material-narrative review policy governs. Default-off optional mechanisms must introduce no additional requests or checkpoint changes relative to the ordinary path. Replace superseded production candidates clean-forward.
+## Development Contract: Adaptive Mechanism Selection & Adoption-First Streamlining
 
-## Development Contract: Adaptive Mechanism Selection
+Operator-approved prospective architectural principle (superseding older
+opt-in language). This extends Clean Forward Development, Functional
+Requirements and Proportionate Admission, and Evidence-Driven Experimental
+Refinement.
 
-Operator-approved prospective architectural principle, 2026-12-12
-([#86](https://github.com/fvanevski/nemovox/issues/86)). This extends Clean
-Forward Development, Functional Requirements and Proportionate Admission,
-and Evidence-Driven Experimental Refinement.
-
-> Operator clarification, 2026-12-17 (supersedes older opt-in language): promoted mechanisms must be application-managed in ordinary operation, either always-on when generally useful or conditionally activated when stage-local observations indicate reasonable potential utility. An operator must not have to predict latent case applicability. Engineering-qualified mechanisms not yet ready for defensible automatic routing remain candidates for bounded integration/qualification, not a manually enabled operational delivery target. Internal experimental controls and justified diagnostic overrides remain permissible.
-
+- **Adoption/promotion-first design:** Structure work slices around
+  identifying, extracting and integrating genuinely useful mechanisms—including
+  secondary or emergent mechanisms gleaned from empirical evaluation—rather
+  than treating an experiment solely as a binary pass/fail gate on an initial
+  hypothesis.
+- **Automatic default integration:** Promoted mechanisms must be
+  application-managed in ordinary CLI/Studio operation without required
+  operator intervention: always-on where generally useful, or guarded-auto
+  where observable stage-local conditions indicate reasonable potential
+  utility. Do not use manual opt-in as a substitute for application-managed
+  admission. Internal experimental controls and justified diagnostic overrides
+  remain permissible.
+- **Active guard re-evaluation:** Re-evaluate existing blocks, vetoes,
+  validators and resource caps against observed empirical evidence to verify
+  whether they still serve their intended functional invariant, rather than
+  treating them as untouchable pre-determined blocks that prevent useful
+  mechanisms from working. Revise or retire disproportionate blocks
+  prospectively while keeping hard integrity, security, provenance,
+  ownership, privacy and lifecycle gates strictly fail-closed.
+- **Cross-mechanism interaction & unified streamlining:** Explicitly evaluate
+  how new and existing mechanisms interact when stacked serially or in
+  parallel. Prefer combined, batched or unified execution over redundant
+  model calls, repeated runtime loads, duplicate frame-decoding passes or
+  monolithic checkpoint rewrite amplification.
 - Distinguish engineering availability, observed applicability, expected
   marginal utility and admission under the effective resource/risk budget.
   Evaluate these at the relevant canonical pipeline boundary, when the
   useful information is available. Eligibility alone is not proof of benefit,
   but proof or certainty of benefit is not required for invocation. Admit a
-  reasonable prospect of marginal utility under bounded cost and risk. Prefer shared deterministic predicates,
-  compatible receipt reuse and bounded stage-local decisions over another
-  global reasoning controller or redundant inference.
+  reasonable prospect of marginal utility under bounded cost and risk. Prefer
+  shared deterministic predicates, compatible receipt reuse and bounded
+  stage-local decisions over another global reasoning controller or redundant
+  inference.
 - Integrate qualified mechanisms as always-on infrastructure or guarded automatic
   use within defensible applicability classes. Qualify the routing
   decision, dependencies, interaction, bypass/abstention, actual delivered
@@ -361,8 +373,7 @@ and Evidence-Driven Experimental Refinement.
   source/ownership/timing authority, resource/lifecycle, privacy/security,
   receipt/checkpoint identity and unknown-attempt no-replay. Do not silently
   enable a broader semantic prerequisite or weaken an invariant to activate
-  a mechanism. Defer or revise unsound routing; do not use manual opt-in as a
-  substitute for application-managed admission. Universal efficacy is not required.
+  a mechanism. Universal efficacy is not required.
 - Ordinary CLI/Studio controls should express outcomes, meaningful
   preferences and resource tradeoffs. Keep advanced overrides only where
   justified by a current use; automatic, force-off or request-when-admissible
@@ -376,15 +387,6 @@ and Evidence-Driven Experimental Refinement.
   mechanism from executed or beneficial output. Report-only choices should
   not invalidate unchanged inference. Reuse criterion-valid mechanism evidence
   and qualify changed routing boundaries without repeating unrelated campaigns.
-
-This is a prospective design and qualification requirement, not immediate
-authorization to alter deployed defaults, enable every optional mechanism,
-change existing budgets, or bypass existing merge/deployment/activation
-gates. Deployed automatic routes (#86 guarded presentation/caption advisory,
-#93 adaptive semantic assistance, #97 measured physical authority) and
-remaining default-off advanced options (such as #80 M15 pressure conditioning
-and #73 narrative/smoothing) remain in force with their original empirical
-outcomes until separately qualified and authorized changes.
 
 ## Development Contract: Task-scoped inference authority
 
@@ -411,7 +413,7 @@ in issue bodies, handoffs and research artifacts prospectively.
 - Host GPU: single NVIDIA RTX 5090 (32 GB VRAM, Blackwell sm_120).
 - Do not stop, restart, or unload external GPU services automatically. Check `nvidia-smi` before GPU runs.
 - Use the repository's dedicated interpreter for orchestration and isolated workers for MOSS, selected specialist MT and optional CPU acoustic assessment. Admit the exact model assets, code, runtime and device; never download implicitly or substitute CPU for CUDA.
-- MOSS performs a recording-level request; explicit spoken language is required. Do not invent lexical timestamps or speaker identities. No automatic smaller-window retry.
+- Initial MOSS ASR performs a recording-level pass; explicit spoken language is required. Do not invent lexical timestamps or speaker identities, and do not silently replace the full-recording pass with ad-hoc retries. Bounded crop-based `source_recovery` and `audio_adjudication` operate separately using explicit `source_offset_s` offsets alongside immutable native observations.
 
 ## Provenance & Evaluation Rules
 - Preserve source-language transcription and original Unicode text verbatim alongside any English translation; never overwrite source transcripts with translations.
@@ -426,15 +428,16 @@ in issue bodies, handoffs and research artifacts prospectively.
 - Treat `configs/model-resources.example.json` as the public template and `configs/model-resources.local.json` (or `NEMOVOX_MODEL_RESOURCES`) as host-specific configuration. Preserve role/adapter compatibility, deterministic configuration precedence; reject retired generic credentials and endpoint overrides; never silently substitute other model endpoints or CPU devices.
 - Resource selection alone is not lifecycle authority. The CLI/Studio job pipeline MUST automatically acquire and release **explicitly Nemovox-owned** model services under verified unit/resource/endpoint/model identity and cooperative locks. GPU admission for selected models is based on measured available VRAM against the admitted stage minimum, not an allowlist of unrelated GPU processes. Resident embeddings, media playback/transcoding and other workloads may coexist when capacity is sufficient. Preserve verified owned-unit release and fresh capacity admission for each acquisition; record device-wide memory changes separately from owned-resource restoration. Never stop/evict unrelated GPU services, bypass ownership admission, downgrade device, or download checkpoints. Temporary NemoVox GPU reassignment MUST NOT expose the resident host LLM endpoint: Qwen4 serves only on its dedicated loopback port 18082 with per-session private authentication and positively checked readiness. Keep the resident LLM, Hindsight and LiteLLM configuration outside this lifecycle. Bind historical journal release to the original owned port; preserve unknown-attempt no-replay and credential containment. See `docs/model-resources/LIFECYCLE.md`.
 - Keep `README.md`, `web/README.md` and `docs/model-resources/CONFIGURATION.md` consistent with final tested CLI and Studio behavior. Remove superseded aliases and paths when their current use is no longer justified.
+- Host-specific Studio configuration (including `NEMOVOX_STUDIO_PLEX_ROOT` and related library paths) belongs in `~/.config/nemovox/studio.env` for `nemovox-studio.service` (`systemctl --user`), never hardcoded in Git or public issues. Enforce strict root containment (`_within`) and non-destructive atomic sidecar writes (`<media_stem>.<lang>.<ext>`) when publishing into Plex library folders.
 
 ## Native dialogue and source assessment
 
-MOSS is the normal recording backend. Assess event coverage, including both recording boundaries, without equating uncovered time with omitted speech. Optional CPU speech activity is investigative evidence, not a correction or speaker authority. Preserve coherent native events; acquire additional acoustic evidence only when justified by material uncertainty. Configured source recovery retains immutable native observations and separately admits conservative interpreted occurrences before translation. See docs/source-reconstruction/SOURCE_RECOVERY.md; separation remains experimental until independently qualified.
+MOSS is the normal recording backend. Assess event coverage, including both recording boundaries, without equating uncovered time with omitted speech. Optional CPU speech activity is investigative evidence, not a correction or speaker authority. Preserve coherent native events; acquire additional acoustic or burned-caption evidence only when justified by material uncertainty. Source recovery, burned-caption source-track alignment, and audio adjudication retain immutable native observations and separately admit positively supported canonical updates before translation (see `docs/source-reconstruction/SOURCE_RECOVERY.md`).
 
-### Selected translation architecture
+### Current production architecture & active roadmap
 
-The #67 operator-selected architecture retains Hy-MT3 FP8 for fr/ja/zh -> en, one batched PLaMo NVFP4 fallback only for objectively failed required generation, and one owned NInfer D7-VL native Messages route. The NInfer transition was engineering-qualified, deployed and operator-accepted at 054831f4610cd2080c4039530d3658fab74537a9 ([#67 final acceptance](https://github.com/fvanevski/nemovox/issues/67#issuecomment-7523222263)); #70 subsequently accepted the Studio/delivery update at a82103d8b38616b556eb6049073f96ccbf55c69c ([#70 final acceptance](https://github.com/fvanevski/nemovox/issues/70#issuecomment-7537042677)). #62 Basalt B0 is historical, not the current serving baseline. No independent multilingual superiority/noninferiority established; original structured D failure remains, corrected D research-only. Ordinary strict selection and chronological owner binding describe the accepted production implementation, not a permanent restriction on prospectively authorized selection-policy research. #68 and #69 closed as completed research with nonpromoted/deferred treatments; preserve operational cache/control/budget settings. Bind actual executable and configuration content, model-pack installation continuity (resolved path and filesystem identity), owned session, exact request/response and native log identity. Full checkpoint hashing is an explicit diagnostic, not ordinary Qwen4 or matched-campaign admission; do not claim cryptographically verified weight contents or loaded-model integrity from installation observations. Keep unresolved native intents blocking across backend change. Preserve source/MT authority and reject incompatible review checkpoints. No production data or external installations are retirement targets.
+The canonical production architecture uses MOSS native-event ASR, Hy-MT3 FP8 specialist MT for `fr/ja/zh -> en` (with batched PLaMo NVFP4 fallback only for objectively failed required generation), and one owned Qwen4-35B-A3B NInfer native Messages resource (loopback port `18082`, with wire-level ephemeral prefix-cache breakpoints) for comparative review, visual inspection, burned-caption reading, and picture cards. Bind actual executable and configuration content, model-pack installation continuity (resolved path and filesystem identity), owned session, exact request/response, and native log identity. Full checkpoint hashing is an explicit diagnostic, not ordinary admission. Keep unresolved native intents blocking across backend change, preserve source/MT authority, and reject incompatible review checkpoints.
 
-Completed and deployed milestones on accepted `main` (`40b305b51c8b5fbac7102e677ebcb83995ee3bd1`): [roadmap #64](https://github.com/fvanevski/nemovox/issues/64#issuecomment-7593129469), [#73 narrative opt-ins](https://github.com/fvanevski/nemovox/issues/73#issuecomment-7573226888), [#76 resource consolidation](https://github.com/fvanevski/nemovox/issues/76#issuecomment-7593056821), [#78 practical opt-in](https://github.com/fvanevski/nemovox/issues/78#issuecomment-7599785244), [#80](https://github.com/fvanevski/nemovox/issues/80#issuecomment-7661529285), [#86 adaptive presentation/port-18082 migration](https://github.com/fvanevski/nemovox/issues/86#issuecomment-7665039781), [#88 verified-error recovery](https://github.com/fvanevski/nemovox/issues/88#issuecomment-7677197161), [roadmap #90](https://github.com/fvanevski/nemovox/issues/90#issuecomment-7718566899) ([#92](https://github.com/fvanevski/nemovox/issues/92#issuecomment-7706800870), [#93](https://github.com/fvanevski/nemovox/issues/93#issuecomment-7718552448)), and [roadmap #96](https://github.com/fvanevski/nemovox/issues/96#issuecomment-7779872340) ([#97 measured physical authority](https://github.com/fvanevski/nemovox/issues/97#issuecomment-7755705300), [#99 job-bound execution provenance](https://github.com/fvanevski/nemovox/issues/99#issuecomment-7779744713)). Completed nonpromoted/deferred research tracks (#91, #98, #101, #104–#109, #113) are preserved as immutable historical records. Active roadmap [#112](https://github.com/fvanevski/nemovox/issues/112) / implementation [#114](https://github.com/fvanevski/nemovox/issues/114) targets receipt-bound literal carryover and bounded corrective realization on the canonical audio-first route. Earlier frozen protocols, test contracts and handoffs are evidence of their original experiments, not authorization to repeat them or reinstate superseded objectives. Refresh exact live source and issue authority before consequential work.
+Shipped roadmaps and major milestones on `main` (`2f3ce97f`) include `#64`–`#114`, `#165`, `#175` (burned-caption alignment, dedicated audio adjudication, silence-drift recovery, review prefix caching, recurring-band bounds & high-CPS readability), and `#184` (Studio Plex library source mode & automatic atomic sidecar publish). Active roadmap: [#190](https://github.com/fvanevski/nemovox/issues/190) (`#188` A, `#189` B, `#186` C, `#187` D). Refresh exact live source and issue authority before consequential work.
 
 Keep accepted main and deployed configuration untouched through candidate qualification. Merge, deployment, fresh-process acceptance and issue closure are separate gates. At authorized activation reconcile only verified application-owned settings and paths. Do not remove external shared models, environments, unrelated services, original media, user outputs or history.
