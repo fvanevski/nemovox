@@ -16,11 +16,15 @@ from nvidia_transcribe.adaptive_admission import requested
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.subtitles import render_subtitles
 
-MAX_TARGETS=8
+MAX_TARGETS=24
 MAX_ROWS=2000
 GUIDANCE=(" For targets with a physical_display_budget, prefer natural concise English "
           "that preserves all supported material propositions. The measured primary-display "
-          "budget is an opportunity, not a hard semantic length cap. If material meaning "
+          "budget is an opportunity, not a hard semantic length cap. When a short 1-2 s "
+          "clause significantly exceeds the budget (e.g., verbose multi-word titles, "
+          "filler phrasing, or redundant modifiers), tighten wording into idiomatic "
+          "concise English while preserving every material entity, polarity, condition, "
+          "quantity, agency, relationship and uncertainty. If material meaning "
           "cannot fit, retain it. Do not drop polarity, conditions, quantity, agency, "
           "relationships or uncertainty to fit.")
 
@@ -52,8 +56,8 @@ def from_render(rows, render, cfg, *, permit_next_clamp=False):
         for line in render[key]:
             groups[line["occurrence_id"]].append(line)
         by_format[fmt]=groups
-    result={}
-    for row in rows:
+    candidates=[]
+    for row_index, row in enumerate(rows):
         uid=connected_units.uid(row)
         if not connected_units.native(row) or row.get("translation_unit_candidate"):
             continue
@@ -96,12 +100,15 @@ def from_render(rows, render, cfg, *, permit_next_clamp=False):
         budget=min(cfg.max_chars*cfg.max_lines,math.floor(seconds*cfg.target_cps))
         if not 12<=budget<len(text):
             continue
-        result[uid]={"schema":"primary-physical-display-budget/v1","interval_s":list(interval),
-                     "max_characters":budget,"primary_characters":len(text),
-                     "target_cps":cfg.target_cps,"primary_sha256":digest(primary)}
-        if len(result)>=MAX_TARGETS:
-            break
-    return result
+        cps=len(text)/seconds
+        candidates.append((cps,row_index,uid,{
+            "schema":"primary-physical-display-budget/v1","interval_s":list(interval),
+            "max_characters":budget,"primary_characters":len(text),
+            "target_cps":cfg.target_cps,"primary_sha256":digest(primary)}))
+    # Prioritize the highest-CPS outliers across the full episode rather than
+    # truncating chronologically at early mild pressure, then return in row order.
+    selected=sorted(sorted(candidates,key=lambda x:(-x[0],x[1]))[:MAX_TARGETS],key=lambda x:x[1])
+    return {uid:entry for _,_,uid,entry in selected}
 
 
 def preview(contract, rows, cfg, presentation=None, *, permit_next_clamp=False):

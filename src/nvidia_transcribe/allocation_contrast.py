@@ -7,7 +7,7 @@ signals, not measured presentation rates or independent semantic evidence.
 import math
 import re
 
-SEVERE_NOMINAL_CPS = 25.0
+SEVERE_NOMINAL_CPS = 22.0
 MAX_ADVISED_OWNERS = 8
 
 PROPOSAL_GROUNDING = (
@@ -26,8 +26,11 @@ PROPOSAL_GROUNDING = (
 PROPOSAL_ACCESSIBILITY = (
     " For each complete owned allocation, seek the concise idiomatic expression "
     "of the intended act, not deletion of its commitments. Check the short "
-    "constituents as well as the whole clause. If a compact formulation would "
-    "lose a consequential distinction, retain that distinction. Source intervals "
+    "constituents as well as the whole clause. On short 1-2 s clauses where "
+    "verbose titles or filler phrasing would push reading speed far above "
+    "normal, tighten to natural concise English without dropping material "
+    "commitments. If a compact formulation would lose a consequential "
+    "distinction, retain that distinction. Source intervals "
     "suggest viewing burden but are not actual display dwell or a hard limit. "
     "Keep each owned constituent nonempty and in its original speaker and order."
 )

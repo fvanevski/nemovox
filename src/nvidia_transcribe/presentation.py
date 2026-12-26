@@ -627,9 +627,16 @@ def recurring_bands(doc):
         if len(windows) >= RECURRING_WINDOWS:
             used.update(run)
             boxes = [seen[j][2] for j in run]
+            # Use quartile-trimmed horizontal bounds (25th/75th percentile) so
+            # narrow side graphics cannot merge with isolated scene highlights
+            # into a wide centered competing band, while corroborated wide or
+            # shifted caption bands retain their full horizontal extent.
+            x0s = sorted(b[0] for b in boxes)
+            x1s = sorted(b[2] for b in boxes)
+            trim = (len(boxes) + 1) // 4
             found.append({"interval_s":[t,last],"windows":len(windows),
-                          "region":[min(b[0] for b in boxes),min(b[1] for b in boxes),
-                                    max(b[2] for b in boxes),max(b[3] for b in boxes)]})
+                          "region":[x0s[trim],min(b[1] for b in boxes),
+                                    x1s[-1 - trim],max(b[3] for b in boxes)]})
     return found
 
 
