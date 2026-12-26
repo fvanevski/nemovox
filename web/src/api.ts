@@ -1,4 +1,4 @@
-export type MediaKind = "path" | "upload" | "url" | "contract";
+export type MediaKind = "path" | "upload" | "url" | "contract" | "plex";
 export type TaskKind = "transcription" | "translation" | "subtitles";
 export type Step = "media" | "configure" | "preview";
 import type { ExportArtifactType } from "./export-options";
@@ -8,6 +8,29 @@ export interface ExportPlan {
   destination: string | null;
   artifacts: ExportArtifactType[];
   save_remote_media: boolean;
+  publish_to_plex?: boolean;
+}
+export interface PlexLibrary {
+  name: string;
+  path: string;
+}
+export interface PlexPublishItem {
+  type?: string;
+  format?: string;
+  filename?: string;
+  source?: string;
+  destination?: string;
+  sha256?: string;
+  bytes?: number;
+  overwritten?: boolean;
+  status: string;
+  error?: string;
+}
+export interface PlexPublishReport {
+  status: "disabled" | "published" | "partial" | "failed";
+  directory: string | null;
+  items: PlexPublishItem[];
+  updated_at?: number;
 }
 export interface ExportReport {
   status: "disabled" | "pending" | "complete" | "partial" | "failed";
@@ -33,10 +56,12 @@ export interface MediaEntry {
   name: string;
   path: string;
   kind: "directory" | "file";
+  library?: string;
 }
 export interface MediaListing {
   directory: string | null;
   parent?: string | null;
+  library?: string | null;
   items: MediaEntry[];
 }
 export interface Glossary {
@@ -115,6 +140,7 @@ export interface Job {
   updated_at: number;
   error: string | null;
   export_report?: ExportReport;
+  plex_publish_report?: PlexPublishReport | null;
   stage_history?: StageEvent[];
   rerender?: {parent_job_id: string; contract_sha256: string};
 }
@@ -183,8 +209,9 @@ async function json<T>(route: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 export const studio = {
-  health: () => json<{status: string; ffmpeg: boolean; ytdlp: boolean; media_roots: string[]}>("/health"),
+  health: () => json<{status: string; ffmpeg: boolean; ytdlp: boolean; media_roots: string[]; plex_libraries?: PlexLibrary[]}>("/health"),
   browse: (path?: string | null) => json<MediaListing>("/media" + (path ? "?path=" + encodeURIComponent(path) : "")),
+  browsePlex: (path?: string | null) => json<MediaListing>("/plex/media" + (path ? "?path=" + encodeURIComponent(path) : "")),
   exportDirectories: (path?: string | null) => json<ExportDirectoryListing>(
     "/export-directories" + (path ? "?path=" + encodeURIComponent(path) : "")),
   history: (offset = 0, limit = 20) => json<{items: Job[]; total: number; next_offset: number | null}>(
