@@ -493,8 +493,13 @@ def generate_subtitles(
             reasoning_effort=cfg.translation_review.reasoning_effort,
             wire_protocol=cfg.translation_review.wire_protocol, recover_verified_errors=True)
 
-    from nvidia_transcribe import presentation
-    from nvidia_transcribe.presentation import admit_observations, observe_media, verify_media_source
+    from nvidia_transcribe import presentation as presentation_mod
+    from nvidia_transcribe.presentation import (
+        admit_observations,
+        observe_media,
+        project_burned_caption_observations,
+        verify_media_source,
+    )
     from nvidia_transcribe.caption_context import merge_frame_observations
     observations_path = out_dir / "presentation.observations.json"
     presentation_observations = None
@@ -503,7 +508,7 @@ def generate_subtitles(
     def bind_presentation(operation, prior=()):
         scope = provenance.Scope(out_dir, "source", generate_subtitles, observe_media,
                                  merge_frame_observations,
-                                 presentation.project_burned_caption_observations)
+                                 project_burned_caption_observations)
         scope.bind(observations_path, "presentation", operation, inputs=prior)
 
     def load_presentation(contract_doc, *, acquire):
@@ -532,7 +537,7 @@ def generate_subtitles(
             bind_presentation("generated")
         if not cfg.re_render_only and presentation_observations is not None:
             from nvidia_transcribe.burned_caption_reader import DETECTION_NAME, READER_NAME
-            projected=presentation.project_burned_caption_observations(
+            projected=project_burned_caption_observations(
                 presentation_observations,
                 detection_path=out_dir/DETECTION_NAME,
                 reader_path=out_dir/READER_NAME,
@@ -776,7 +781,7 @@ def generate_subtitles(
                              f"{len(card_rec.get('filtered_cards') or [])} filtered)")
         card_text = {}
         if signs is not None and media_path is not None and "ass" in cfg.formats and signs["signs"]:
-            card_text = presentation.observe_card_text(media_path, contract.get("source") or {},
+            card_text = presentation_mod.observe_card_text(media_path, contract.get("source") or {},
                 [(s["cue_id"], s["start"], s["end"]) for s in signs["signs"]])
         from nvidia_transcribe.specialist_translation import translate_specialist
         mt_observer = (provenance.observe_checkpoint(out_dir / "translation.checkpoint.json",
@@ -848,15 +853,15 @@ def generate_subtitles(
                         acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence))
             elif auto_semantics and adaptive.pressure_allowed(
                     cfg.translation_review,cfg.subtitles,cfg.formats):
-                presentation=load_presentation(contract,
+                loaded_presentation=load_presentation(contract,
                         acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence)
                 pressure_budgets=adaptive.pressure_budgets(refined_contract,translated_utts,cfg.subtitles,
-                    presentation) or None
+                    loaded_presentation) or None
                 if cfg.validation_overlay_path is None:
                     from nvidia_transcribe.allocation_physics import physical_context_for
                     physical_context=physical_context_for(
                         {**refined_contract,"target_language":cfg.target_language,"translation":trans_summary},
-                        translated_utts,cfg.subtitles,presentation)
+                        translated_utts,cfg.subtitles,loaded_presentation)
             selected_stage_offset=len(getattr(lifecycle,"selected_stages",[]))
             track_literals=_unresolved_track_literals(contract)
             with _review_stage() as stage_client:

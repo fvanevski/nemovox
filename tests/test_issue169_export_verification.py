@@ -419,3 +419,17 @@ def test_v4_no_caption_and_audio_only_export_and_rerender(tmp_path, monkeypatch,
     )
     assert Path(rr["files"]["srt"]).read_bytes() == srt_first
     assert Path(rr["files"]["ass"]).read_bytes() == ass_first
+
+
+def test_generate_subtitles_does_not_shadow_presentation_module():
+    """Regression test: local variables in generate_subtitles must not shadow the presentation module."""
+    import ast
+    import inspect
+
+    tree = ast.parse(inspect.getsource(pipeline.generate_subtitles))
+    assigned = {
+        node.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
+    assert "presentation" not in assigned
