@@ -149,6 +149,29 @@ def test_captions_in_letterbox_black_bar():
     assert res["selected_band"]["in_black_bar_ratio"] == 1.0
 
 
+@pytest.mark.parametrize(("lines", "kind", "decision"), [
+    (["青峰破阵", "我叫林舟"], "dialogue", "present"),
+    (["青峰破阵", "我叫林舟"], "other", "absent"),
+    (["剪辑：周北", "錄音：祁江"], "dialogue", "absent"),
+])
+def test_burned_caption_band_needs_positive_dialogue_votes(lines, kind, decision):
+    width, height = 320, 180
+    samples = []
+    for i, t in enumerate((10.0, 25.0, 40.0, 55.0, 70.0)):
+        buf = _blank_frame(width, height, bg=70, letterbox=24)
+        glyphs = 6 + (i % 4) * 2
+        _draw_glyph_line(buf, width, height, x0=(width - glyphs * 11) // 2, y0=136, glyphs=glyphs, seed=i + 1)
+        samples.append(_sample(buf, t, width, height))
+
+    def probe(_band, chosen):
+        return [{"time_s": sample["time_s"], "text": text, "kind": kind, "language": "zh"}
+                for sample, text in zip(chosen, lines)]
+
+    result = detect_burned_captions_from_samples(samples, source_language="zh", language_probe=probe)
+    assert result["decision"] == decision
+    assert result["probe_evidence"][0]["confirmed_dialogue"] == (2 if decision == "present" else 0)
+
+
 def test_bilingual_captions_separates_bands_and_rejects_translation_row():
     w, h = 320, 180
     samples = []

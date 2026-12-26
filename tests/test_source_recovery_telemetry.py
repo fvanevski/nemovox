@@ -158,7 +158,7 @@ def test_worker_metrics_fresh_and_reused(tmp_path, monkeypatch):
 
 
 def _setup_recover_env(tmp_path, monkeypatch, *, duration_s=20.0, utterances=None,
-                       activity_speech=None, moss_mode="normal"):
+                       activity_speech=None, moss_mode="normal", challenger_confidence=None):
     media_wav = _write_wav(tmp_path / "episode.wav", duration_s)
     resources = _make_resources(tmp_path)
     lifecycle = _FakeLifecycle()
@@ -200,7 +200,8 @@ def _setup_recover_env(tmp_path, monkeypatch, *, duration_s=20.0, utterances=Non
                 res[item["id"]] = {
                     "language": inp["language"],
                     "duration_s": dur,
-                    "segments": [{"id": "0", "source_text": "魔音", "source_start": 0.2, "source_end": min(dur, 1.2)}],
+                    "segments": [{"id": "0", "source_text": "魔音", "source_start": 0.2, "source_end": min(dur, 1.2),
+                                  **(challenger_confidence or {})}],
                 }
                 item_inf[item["id"]] = 0.05
             payload = {"device": device, "load_s": 0.55, "inference_s": round(0.05 * len(inp["items"]), 4),
@@ -311,6 +312,181 @@ def _setup_recover_env(tmp_path, monkeypatch, *, duration_s=20.0, utterances=Non
 
     monkeypatch.setattr(rt, "assess_recording_activity", fake_assess)
     return media_wav, resources, lifecycle, recording
+
+
+@pytest.mark.parametrize("caption_text", ["魔音", "回家"])
+def test_pending_caption_leaves_an_ordinary_recovered_occurrence_intact(tmp_path, monkeypatch, caption_text):
+    from nvidia_transcribe.burned_caption_reader import READER_NAME, TEXT_POLICY
+
+    media, resources, lifecycle, recording = _setup_recover_env(
+        tmp_path, monkeypatch, activity_speech=[[.2, 1.0], [3.0, 5.0]],
+        challenger_confidence={"avg_logprob": -.1, "no_speech_prob": .05},
+        utterances=[{"speaker_id": "S01", "source_start": 3.0, "source_end": 5.0, "source_text": "我们出发吧"}],
+    )
+    out_dir = tmp_path / "job"
+    out_dir.mkdir()
+    reader = {
+        "text_policy": TEXT_POLICY, "media_sha256": recording["source"]["content_sha256"], "captions": [
+            {"id": "ordinary", "start_s": 3.0, "end_s": 5.0, "segment_kind": "dialogue_caption",
+             "reading": {"kind": "dialogue", "status": "admitted", "text": "我们出发吧"}},
+            {"id": "ordinary-gap", "start_s": 1.0, "end_s": 1.5, "segment_kind": "dialogue_caption",
+             "reading": {"kind": "dialogue", "status": "admitted", "text": "带上钥匙"}},
+            {"id": "pending", "start_s": .2, "end_s": 1.0, "segment_kind": "dialogue_caption",
+             "reading": {"kind": "other", "status": "pending_corroboration", "text": caption_text}},
+        ],
+    }
+    (out_dir / READER_NAME).write_text(json.dumps(reader), encoding="utf-8")
+    alignment = source_track.align(recording["utterances"], [
+        {"id": "ordinary", "start": 3.0, "end": 5.0, "text": "我们出发吧"},
+        {"id": "ordinary-gap", "start": 1.0, "end": 1.5, "text": "带上钥匙"},
+    ], "zh")
+    alignment.update(recording_sha256=source_track.digest(recording), track={
+        "origin": "burned_in_caption", "reader_path": READER_NAME, "reader_sha256": source_track.digest(reader),
+    })
+
+    result, report, _ = rt.recover_source(
+        recording, media_path=media, resources=resources, lifecycle=lifecycle,
+        output_dir=out_dir, track_alignment=alignment,
+    )
+    assert [r["source_text"] for r in recording["utterances"]] == ["我们出发吧"]
+    missed = {c["cue_id"] for c in report["source_track"]["missed_lines"]}
+    assert missed == {"ordinary-gap"}
+    assert "alignment_artifact" not in report["source_track"]
+    assert [r["source_text"] for r in result["utterances"]] == ["魔音", "我们出发吧"]
+    assert "caption_cue_id" not in result["utterances"][0]["source_lineage"]["evidence"]
+
+
+def test_burned_caption_handoff_reaches_review_delivery_and_resume(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+
+    from specialist_fakes import install_mt, resources as specialist_resources
+    from test_burned_caption_reader import _StubClient, _detection, _make_segments
+    from test_recording_review import Model, decisions
+
+    from nvidia_transcribe import cli, presentation, recognition_hints, subtitle_pipeline
+    from nvidia_transcribe import burned_caption_reader as reader
+    from nvidia_transcribe.caption_context import CAPTION_FOCUS, CAPTION_QUESTION
+
+    ordinary = ["门外有人", "我们出发吧", "马车到了", "把灯点上", "路上小心", "先吃点东西",
+                "明天见面", "你来得正好", "我在这里等你", "把门关好"]
+    utterances = [{"speaker_id": "S01", "source_text": text, "source_start": s, "source_end": e}
+                  for text, s, e in [("闯关", .6, 1.), ("别担心", 2., 2.8),
+                                    *[(text, 4. + 2*i, 5. + 2*i) for i, text in enumerate(ordinary)]]]
+    media, bindings, lifecycle, native = _setup_recover_env(
+        tmp_path, monkeypatch, duration_s=25.0, utterances=utterances, activity_speech=[
+            [u["source_start"], u["source_end"]] for u in utterances
+        ], challenger_confidence={"avg_logprob": -.1, "no_speech_prob": .05},
+    )
+    recording = tmp_path / "recording.contract.json"
+    recording.write_text(json.dumps(native), encoding="utf-8")
+    bindings.update(specialist_resources())
+    monkeypatch.setattr(cli, "load_model_resources", lambda _: SimpleNamespace(
+        roles=bindings, resolve=lambda role, **_: bindings[role],
+    ))
+    monkeypatch.setattr(cli, "ModelLifecycle", lambda: lifecycle)
+    monkeypatch.setattr(presentation, "observe_media", lambda *_a, **_k: None)
+    monkeypatch.setattr(recognition_hints, "source_tracks", lambda *_a, **_k: [])
+    monkeypatch.setattr(recognition_hints, "propose", lambda *_a, **_k: ([], {"status": "no_candidate"}))
+
+    owner, unresolved = [u["id"] for u in native["utterances"][:2]]
+    texts = ["魔音", "守住北门", *ordinary]
+    caps = [f"cap-{i:02d}" for i in range(len(texts))]
+    ordinary_gaps = [("gap-a", 7, 9, 0, "gap-a"), ("gap-b", 14, 18, 1, "gap-b")]
+    crops = _make_segments(tmp_path, [*(
+        (cid, round(u["source_start"]*5), round(u["source_end"]*5), i % 3, cid)
+        for i, (cid, u) in enumerate(zip(caps, utterances, strict=True))
+    ), *ordinary_gaps])
+    caption_client = _StubClient({
+        **{cid: {"text": text, "kind": "other" if i < 2 else "dialogue", "language": "zh"}
+           for i, (cid, text) in enumerate(zip(caps, texts, strict=True))},
+        "gap-a": {"text": "带上钥匙", "kind": "dialogue", "language": "zh"},
+        "gap-b": {"text": "收拾行李", "kind": "dialogue", "language": "zh"},
+    })
+
+    def acquire(_media, *, output_dir, language, utterances, resume, **_kwargs):
+        doc = reader.read_burned_captions(
+            client=caption_client, media_sha256=native["source"]["content_sha256"],
+            source_language=language, detection=_detection(), segments=crops, crop_root=tmp_path,
+            checkpoint_path=output_dir / reader.CHECKPOINT_NAME, utterances=utterances, resume=resume,
+        )
+        rt.atomic(output_dir / reader.READER_NAME, doc)
+        return {**doc, "path": reader.READER_NAME, "sha256": source_track.digest(doc)}
+
+    monkeypatch.setattr(reader, "acquire_burned_captions", acquire)
+    english = {u["id"]: f"Ordinary line {i}." for i, u in enumerate(native["utterances"])}
+    english.update({owner: "An eerie voice.", unresolved: "Don't worry."})
+    mt_calls = install_mt(monkeypatch, english)
+
+    def propose(target, payload):
+        uid = target["utterance_id"]
+        if uid != owner:
+            return {"corrected_text": english[uid]}
+        if "supplementary_observations" not in payload:
+            return {"corrected_text": "A strange voice.", "evidence_request": {
+                "kind": "visual", "reference_id": owner, "question": CAPTION_QUESTION,
+                "focus": CAPTION_FOCUS, "reason": "Check the literal subtitle.",
+            }}
+        return {"corrected_text": "An uncanny voice."}
+
+    review_client = Model(propose, lambda payload, _: decisions(payload))
+    monkeypatch.setattr(subtitle_pipeline, "managed_text_client", lambda *_a, **_k: nullcontext(review_client))
+    out = tmp_path / "job"
+    args = ["generate-subtitles", str(media), "--recording-contract", str(recording), "--output-dir", str(out),
+            "--source-language", "zh", "--target-language", "en", "--translator", "specialist",
+            "--translation-review", "balanced", "--adaptive-semantics", "off", "--signs", "off",
+            "--series-glossary", "off", "--formats", "srt,ass"]
+    assert cli.main(args) == 0
+    selected = json.loads((out / "translated.contract.json").read_bytes())
+    quality = selected["source_quality"]["source_track"]
+    effective = json.loads((out / quality["alignment_artifact"]).read_bytes())
+    initial = json.loads((out / source_track.NAME).read_bytes())
+    assert source_track.digest(effective) == quality["alignment_sha256"] != source_track.digest(initial)
+    assert effective["track"]["supplemental_cue_ids"] == [caps[0]]
+    acquisition = selected["source_interpretation"]["acquisition"]
+    investigated = {r["cue_id"] for w in acquisition["windows"] for r in w["reasons"]
+                    if r["kind"] == "burned_caption_check"}
+    assert investigated == set(caps[:2])
+    assert {w["reasons"][0]["cue_id"] for w in acquisition["windows"]} == {"gap-a", "gap-b"}
+    assert selected["source_quality"]["source_recovery"]["telemetry"]["reconciliation"]["audio_adjudication"]["status"] == "skipped_no_nominations"
+    assert selected["source_interpretation"]["native_utterances"] == native["utterances"]
+    selected_by_id = {u["id"]: u for u in selected["utterances"]}
+    assert selected_by_id[owner]["source_text"] == "魔音"
+    assert selected_by_id[unresolved]["source_text"] == "别担心"
+    prompts = [p for p in review_client.calls if "target_utterances" in p and "supplementary_observations" in p]
+    assert len(prompts) == 1
+    review_input = json.dumps(review_client.calls, ensure_ascii=False)
+    assert "守住北门" not in review_input
+    observed, = prompts[0]["supplementary_observations"]
+    literal, = observed["visible_text"]
+    assert (observed["source_track_alignment_sha256"], literal["literal_text"], literal["cue_ids"]) == (
+        quality["alignment_sha256"], "魔音", [caps[0]],
+    )
+    assert literal["authority"] == "editorial_source_track_not_speech"
+    comparison, = [p for p in review_client.calls if "ordered_passage" in p]
+    assert literal["caption_id"] in json.dumps(comparison)
+    assert selected["translation_review"]["status"] == "completed"
+    assert selected_by_id[owner]["translated_text"] == "An uncanny voice."
+    assert selected_by_id[unresolved]["translated_text"] == "Don't worry."
+    files = list(out.glob("*.srt")) + list(out.glob("*.ass"))
+    assert len(files) == 2
+    delivered = {p: p.read_bytes() for p in files}
+    assert all(b"An uncanny voice." in data and b"Don't worry." in data for data in delivered.values())
+    acquisition_count = (len(caption_client.calls), len(mt_calls), len(review_client.calls))
+
+    assert cli.main(args) == 0
+    assert (len(caption_client.calls), len(mt_calls), len(review_client.calls)) == acquisition_count
+    assert {p: p.read_bytes() for p in files} == delivered
+    resumed = json.loads((out / "translated.contract.json").read_bytes())
+    assert resumed["utterances"] == selected["utterances"]
+    assert resumed["source_quality"]["source_track"]["alignment_sha256"] == quality["alignment_sha256"]
+    crops = resumed["source_quality"]["source_recovery"]["telemetry"]["items"]
+    for stage in ("moss_crops", "challenger_crops"):
+        assert crops[stage]["fresh"] == 0 and crops[stage]["reused"] > 0
+
+    assert cli.main(["generate-subtitles", "--re-render", "--output-dir", str(out),
+                     "--episode-stem", "episode", "--translation-review", "off", "--formats", "srt,ass"]) == 0
+    assert (len(caption_client.calls), len(mt_calls), len(review_client.calls)) == acquisition_count
+    assert {p: p.read_bytes() for p in files} == delivered
 
 
 def test_recover_source_telemetry_windows_items_and_resume(tmp_path, monkeypatch):

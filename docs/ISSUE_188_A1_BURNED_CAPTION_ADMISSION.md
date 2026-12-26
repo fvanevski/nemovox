@@ -1,0 +1,74 @@
+# Issue #188 A1 — Burned-caption admission audit
+
+[Issue #188](https://github.com/fvanevski/nemovox/issues/188) · [Roadmap #190](https://github.com/fvanevski/nemovox/issues/190)
+
+Audited baseline `ef514b0254e572d8f9e6abc25dd83c8c3767dcbc`. The decision table and synthetic fixtures below define a candidate for A2. A1 changes documentation only.
+
+## Verified failure boundary
+
+- The language probe and segment reader share `SHEET_PROMPT`. The model sees cropped rows and IDs. The probe requires source-language `dialogue` votes to confirm a recurring band. The segment reader maps every non-`dialogue` reading to `not_dialogue` before computing geometric classification. `burned_caption_cues()` requires both `admitted` and `dialogue_caption`.
+- `classify_segment()` checks the selected band's position, centering, height and line count after its ad, credit, duration, script and rejected-band checks. It sums intersections with first-pass ASR event intervals for `speech_overlap_s`. An ASR false positive can produce overlap, overlapping events can double-count it, and a missed line can have none. The reader has no speech/singing activity input on the normal route. The optional bound activity report becomes available later in source assessment/recovery.
+- Burned captions can influence recognition hints before source quality runs. At recording level, the track still needs sufficient aligned events and agreement. Downstream, alignment assigns ownership and distinguishes lexical disputes from unmatched cues. `nominate_track_differences()` can also use burned captions to protect a native event from song withholding. Therefore an early promotion can affect more than recovery. Presentation projects geometric caption occupancy separately and already accepts a geometric caption regardless of reading status.
+- A worded unmatched non-lyric cue can become a `missed_lines` entry. `0 < duration <= 1.5 s` can take the cue-bound `captioned_gap` route. A longer cue can prioritize an ordinary `gap` window and uses existing ordinary acoustic matching. Budget, deduplication, acoustic pairing, native ownership and timing still govern recovery.
+
+### Retained Studio evidence
+
+Read-only inspection matched the reader to the recognition plan and alignment by the reader's canonical digest. The recognizer's first-pass contract matched the plan digest, and the FireRed activity receipt matched the reader's media identity and first-pass decoded audio identity. The reader file SHA-256 is `b677e2a2d3a43817dc8df9cb88f08053d998163a03e1f3754317871b8cf96b01`.
+
+The retained reader contains 21 `other`/`not_dialogue` rows with selected-band geometry and matching script, of which 19 have positive first-pass ASR overlap. An isolated diagnostic alignment of those 19 captions with the first pass produced five identical cases, three same-reading differences, ten lexical differences, and one mixed three-event projection with an uncertain changed owner. These exposed cases measure single-cue correspondence. Whole-track competition and literal accuracy require separate checks.
+
+The 4.2-second reading has `0.0 s` ASR overlap. FireRed measured `3.33 s` speech, `3.77 s` music, and `0.0 s` singing within the cue on the recording clock. Music and speech can coexist. The receipt supports acoustic activity in the interval. The exact spoken words remain unverified. The issue-reported RMS was outside this check. A CPU probe separately confirmed `missed_lines` followed by `captioned_gap` for a synthetic 1.0-second cue and ordinary `gap` for a synthetic 4.2-second cue.
+
+## Candidate admission policy
+
+The prompt should describe readable subtitle-like move names, introductions, spoken slogans and chants as possible dialogue, alongside explicit examples of credits, URLs, platform overlays, and lyrics as non-dialogue. The model classifies the visible row and copies it verbatim. Keep the language probe's current vote requirement and test the shared prompt at both call sites. A crop probe has yet to establish a selected band and cannot use the fallback below to establish one.
+
+Prompt changes alone leave genuine readable `other` rows without a path. Promoting every same-script row with band and temporal overlap also promotes unrelated text over speech. The proposed policy uses existing alignment and recovery signals to make a positive, cue-specific decision. It permits a bounded search for plausible gaps and divergent text without granting those candidates early hint or song-protection authority. The explicit exclusions apply to both model labels when positive non-dialogue evidence is available, so a more permissive prompt cannot route around them.
+
+Apply the rows in order. Preserve returned `reading.kind`, observed text, crop/frame bindings, native response identity and clock. Record the derived decision and evidence separately.
+
+| Priority | Input | Expected disposition |
+| --- | --- | --- |
+| 1 | Missing/invalid owner or terminal reading, unreadable row, empty/nonlexical text, wrong reported language or script, or conflicting pixel-repeat reading | Withhold. Any newly eligible reading participates in the same pixel-repeat check before publishing a cue. |
+| 2 | Outside the selected dialogue band, rejected geometric classification, or outside the existing `0.2–8.0 s` segment classifier range. At the default 5 fps, extraction also requires two samples (`0.4 s`) | Withhold. Require `dialogue_caption` and `matches_selected_dialogue_band` from the current classifier. |
+| 3 | Positive non-dialogue evidence | Withhold. Reuse detected ads, credits, static overlays and rejected bands. Also exclude recognizable URL/handle syntax even inside matching script, explicit credit/advertising/platform attribution, whole-card markup, lyric marks, or an applicable bound singing/non-story disposition. A plain character name or title-shaped phrase alone does not establish a credit. Screen position, proximity to opening/ending, and background music alone do not establish lyrics. |
+| 4 | Eligible `dialogue` with no positive exclusion | Existing dialogue route, including cues without first-pass ASR overlap. |
+| 5 | Eligible `other` and a unique, positively overlapping native owner with comparable text or same-reading correspondence | Admit as an editorial cue. Require the existing alignment ownership rule for a disputed reading. Fields such as rounded `speech_overlap_s` can explain the result but cannot prove ownership. |
+| 6 | Eligible `other`, first-pass ASR overlaps, and the literal is materially divergent or the owner ambiguous | Keep a candidate only for an existing admissible acoustic investigation. Publish it as a dialogue cue only with positive lexical support from the independent observation and valid current-clock ownership. Preserve unresolved conflicts and do not promote on coincident speech. |
+| 7 | Eligible `other`, no overlapping first-pass ASR event, and bound speech activity covers at least half of the cue by union of intervals | Allow recovery investigation within the existing window budget. The half-coverage screen follows the existing recovery speech-coverage scale. It is a search criterion. Publish the cue only with a positively corroborated lexical occurrence under the existing short or ordinary gap rules. Use those rules to establish the recovered source event, timing and ownership. |
+| 8 | Any remaining `other`, including activity unavailable, RMS-only evidence, or a candidate with no supported terminal adjudication | Keep explicitly unresolved or excluded. Missing activity and observed silence are distinct. |
+
+For priorities 6–7, first assess whether existing bounded acquisition can cover the candidate. Preserve candidate-only evidence until the acoustic decision. Use the same source-track and source-quality machinery for any promotion. Administrative filtering must use explicit evidence, including positive banner or lyric context where available. Overlapping talk beside unmarked lyrics is ambiguous without cue-specific support. Do not turn evidence absent at this stage into an episode-specific title list, song-time heuristic, a full-recording audio rerun, or a new default model pass. Log eligibility, budget deferral and the evidence actually available for the decision.
+
+In A2, keep raw response/checkpoint binding separate from derived admission. Bind the latter to the effective prompt/policy, the recording and any activity or adjudication inputs used. The current reader binding hashes the prompt. Update the recognition plan's burned-caption policy identity when the derived behavior changes. Preserve exact receipt and owner checks, no replay of unknown attempts, embedded-track precedence, supported inference-off and offline rerender. Verify that candidate-only readings cannot add hotwords, prevent song withholding or enter ordinary review as source truth. Promotion alone changes neither the immutable ASR ledger nor the requirements for canonical source edits.
+
+## Frozen synthetic fixture matrix
+
+Use Mandarin unless stated otherwise, the reader test band `[0.20, 0.84, 0.80, 0.92]`, and a centered single row `[0.30, 0.85, 0.70, 0.91]`. Default cue interval `[10.0, 11.0]`, requested and reported language `zh`, `kind=other`, a unique terminal response, and valid crop/frame/clock bindings. A quoted native line has the same span unless overridden. Cases specify independent observations as fixture inputs. They are never sourced from the caption at runtime.
+
+| ID | Frozen case | Expected candidate outcome |
+| --- | --- | --- |
+| P1 | Move `青峰破阵`, native `清风破阵` | Admit as a same-reading cue and nominate the relevant difference if the owner is unique. |
+| P2 | Introduction `我叫林舟`, identical native | Admit as aligned dialogue with zero corrections or unnecessary review nominations. |
+| P3 | Slogan `守住北门`, native `扔掉长枪`, independent `守住北门` with valid event ownership | Candidate before acoustic adjudication. Admit with positive independent lexical evidence. Existing canonical checks decide any change. |
+| P4 | Spoken chant `山河听令` on `[20.0, 24.2]` with no native overlap. Speech `[20.4, 23.7]`, music `[20.1, 23.9]`, no singing. Timed MOSS and independent crop results agree on the phrase, with existing occurrence/speaker requirements satisfied | Ordinary `gap`, admitted only after evidence. With either lexical pair observation absent, no recovered occurrence. |
+| P5 | `快逃` with no native overlap. Speech `[10.0, 10.5]` and a valid unique short matching acoustic pair | Cue-bound `captioned_gap` at exact half coverage. Change speech to `[10.0, 10.499]` and expect no new search from this policy. |
+| P6 | Ordinary `dialogue` `把门关上` with no native overlap and activity unavailable | Existing track and missed-line behavior. No new acquisition solely for admission. |
+| P7 | Probe returns source-language `dialogue` for move and introduction on distinct recurring samples | Existing probe can confirm the band. The same rows labeled `other` give zero qualifying votes. |
+| N1 | Same band and overlapping unrelated speech. `摄影：林舟` (explicit credit), `观看：example.test/剧集` (URL), `本片由星台独播` (explicit platform banner), or `♪长夜无边♪` (marked lyric) | Exclude each for both `other` and `dialogue`. No cue, hint, song protection, or recovery/review nomination from the row. |
+| N2 | `长夜无边`, unmarked OP/ED lyric, native identical, bound sustained singing covers the cue and speech is absent | No `other` promotion or song protection. A speech-over-song control with the distinct native phrase `关门快走` and the lyric text still visible stays a candidate at most. |
+| N3 | `青峰破阵` with matching speech in a corner graphic box `[0.04, 0.14, 0.25, 0.20]`. Separate selected-band variants have scrolling or four concurrent regions | Exclude irrespective of text agreement. |
+| N4 | Three variants. `青峰破阵` with aligned native and reported `ja`, `Only English` reported `zh`, and `unreadable` with apparent text | Exclude each. |
+| N5 | P1 variants with a conflicting reading for an identical pixel group, a duplicate owner ID, or `unknown_attempt` on resume | Withhold affected reading(s). No replay of an unknown native attempt. |
+| N6 | P1 with nonoverlapping adjacent native timestamps or a border-touching interval. Separate classifier inputs of `0.199 s` and `8.001 s` and a default extraction input with a one-sample run | No direct promotion for temporal proximity. Reject duration or sample controls under the owning stage. |
+| U1 | P4 variants with no activity report, an RMS measure only, or bound music-only activity | No new investigation solely from this gate. Preserve why activity support is unavailable or insufficient. |
+| U2 | P3 with independent response missing, conflicting, or tied between two plausible owners | Keep unresolved. No canonical or source-review promotion from the candidate. |
+| U3 | A same-script, same-band unmarked title `远山如梦` over unrelated speech, including a concurrent song case | Mere timing/geometry cannot admit the literal. If admissible acoustic evidence is absent or contradicts it, withhold downstream promotion. |
+
+Ensure the integration fixture includes enough unaffected ordinary cues to pass the existing recording-level track admission. Compare candidate vs baseline on those cues, protected song behavior, hints, source lineage, alignment and review. Include a rejected-track case to prove the fallback cannot bypass the recording-level check.
+
+## Qualification after A1
+
+- A2 controls use identical frozen rows, source timing and ownership, with (1) current prompt/current admission, (2) refined prompt/current admission, and (3) retained response replay into candidate admission. A combined run follows only after the interventions are distinguishable. Stubbed replays check engineering: they cannot measure prompt quality. A fresh same-model prompt comparison holds crops, schema, provider, limits and sample order fixed and records actual input hashes, response labels and native receipts.
+- A3 checks all positive, negative and ambiguous dispositions above. Zero false promotions in the frozen negatives and an independently selected sample are acceptance criteria. Assess source meaning from audio/visual evidence independently of model explanations. Use the retained Studio cases as exposed diagnostics. Freeze a separate representative set before seeing candidate results, especially same-band credits and lyrics over concurrent dialogue. Review material losses, added nominations, acquisition counts, wall time and exhausted budget. No second full-recording inference pass is part of the candidate. Compare actual delivered output and lineage after admission to identify where useful cues still fail to change the result.
+- Readiness evidence recorded in A1 consists of the authenticated retained counts above and the synthetic 1.0/4.2-second routing probe. Full episode quality, prompt effectiveness and source recovery remain A2/A3 questions.

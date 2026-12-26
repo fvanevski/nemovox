@@ -363,6 +363,21 @@ def _track_alignment(receipt, out_dir):
     return _track_record(receipt, out_dir, "source_track_alignment", source_track.NAME)
 
 
+def _effective_track_alignment(contract, receipt, out_dir):
+    track = (contract.get("source_quality") or {}).get("source_track") or {}
+    ref = track.get("alignment_artifact")
+    if ref is None:
+        return _track_alignment(receipt, out_dir)
+    root = Path(out_dir).resolve()
+    path = (root / ref).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("Source-quality alignment artifact is outside the job")
+    alignment = json.loads(path.read_text(encoding="utf-8"))
+    if source_track.digest(alignment) != track["alignment_sha256"]:
+        raise ValueError("Source-quality alignment artifact digest mismatch")
+    return alignment
+
+
 def generate_subtitles(
     media_path: str | Path | None = None,
     *,
@@ -687,6 +702,10 @@ def generate_subtitles(
                     source_track.unresolved_alternatives(native_contract["utterances"], contract["utterances"],
                                                          block, native_contract["source_language"])}}
             contract = {**contract, "source_quality": report}
+            alignment_ref = block.get("alignment_artifact")
+            if alignment_ref is not None:
+                source_refs = [*source_refs, provenance.input_reference(out_dir / alignment_ref,
+                                                                         "source_track_alignment")]
             _atomic_write(out_dir / "source-quality.json", json.dumps(report, ensure_ascii=False, indent=2))
             _atomic_write(out_dir / "canonical-source.contract.json", json.dumps(contract, ensure_ascii=False, indent=2))
             source_scope.bind(out_dir / "source-quality.json", "source_quality", "projection", inputs=source_refs)
@@ -875,7 +894,7 @@ def generate_subtitles(
                         acoustic_resource=asr_resource, review_client=stage_client,
                         max_frames=cfg.visual_max_frames, visual_thinking_budget=cfg.visual_thinking_budget,
                         presentation_observations=load_presentation(contract,acquire=True),
-                        source_track=_track_alignment(recognition_receipt, out_dir))
+                        source_track=_effective_track_alignment(contract, recognition_receipt, out_dir))
                 from nvidia_transcribe.review_execution import ReviewProgress
                 review_observer = (provenance.observe_checkpoint(out_dir / "translation-review.checkpoint.json",
                     "review", "review_checkpoint", review_translated_utterances, ReviewProgress.save,

@@ -867,6 +867,281 @@ def test_missed_lines_are_worded_dialogue_cues_without_a_native_event():
     assert [g["reason"] for g in block["short_caption_gap_exclusions"]] == ["nonlexical_caption"]
 
 
+@pytest.mark.parametrize(("end", "speech_end", "has_crop", "skipped"), [
+    (11.0, 10.5, True, None),
+    (11.0, 10.499, True, "insufficient_speech_activity"),
+    (14.2, 13.33, False, "no_covering_acoustic_crop"),
+])
+def test_pending_caption_gap_preserves_the_ordinary_window_slate(end, speech_end, has_crop, skipped):
+    from nvidia_transcribe import source_recovery as policy
+
+    rows = [ev(0, "我们回家", 1, 2)]
+    recording = native(rows, 60.0)
+    candidate = {"id": "pending-cue", "start": 10.0, "end": end, "text": "山河听令"}
+    report = {"source_track": track_block(rows, [cue("带上钥匙", 11.0, 11.7)] if has_crop else [])}
+    ordinary, _ = policy.windows(recording, report, [], [[10.0, speech_end]])
+    windows, deferred = policy.windows(
+        recording, report, [], [[10.0, speech_end]], caption_candidates=[candidate],
+    )
+    assert [w["id"] for w in windows] == [w["id"] for w in ordinary]
+    assert [r for w in windows for r in w["reasons"] if r["kind"] == "burned_caption_check"] == ([{
+        "kind": "burned_caption_check", "interval": [10.0, end], "native_ids": [], "cue_id": "pending-cue",
+    }] if skipped is None else [])
+    assert [r.get("skipped") for r in deferred if r.get("cue_id") == "pending-cue"] == ([] if skipped is None else [skipped])
+
+
+@pytest.mark.parametrize(("native_text", "end", "heard", "moss_available", "expected"), [
+    ("扔掉长枪", 11.0, "守住北门", False, "track"),
+    ("扔掉长枪", 11.0, "扔掉长枪", False, None),
+    (None, 11.0, "守住北门", True, "captioned_gap"),
+    (None, 14.2, "守住北门", True, "gap"),
+    (None, 14.2, "守住北门", False, None),
+])
+def test_pending_caption_needs_a_cue_specific_lexical_observation(native_text, end, heard, moss_available, expected):
+    from nvidia_transcribe import source_recovery as policy
+
+    rows = [ev(0, native_text, 10.0, end)] if native_text else []
+    recording = {**native(rows, 60.0), "source_language": "zh"}
+    cue = {"id": "pending-cue", "start": 10.0, "end": end, "text": "守住北门"}
+    speech = [[10.0, end]]
+    ordinary = {"id": "ordinary-cue", "text": "带上钥匙",
+                "start": end if end == 11.0 else 10.1, "end": end + .7}
+    report = {"source_track": track_block(rows, [ordinary])}
+    windows, deferred = policy.windows(recording, report, [], speech, caption_candidates=[cue])
+    assert len(windows) == 1 and deferred == []
+    case = {"window": windows[0], "moss": [{**ev(1, "守住北门", 10.0, end), "speaker_id": "crop-1"}]
+            if moss_available else [],
+            "independent": [{**ev(2, heard, 10.0, end), "no_speech_prob": .1, "avg_logprob": -.2}]}
+    supported = policy.corroborated_caption_observations(
+        recording, [cue], [case], speech=speech, overlaps=[], singing=[],
+    )
+    assert [item["kind"] for item in supported] == ([expected] if expected else [])
+
+
+@pytest.mark.parametrize(("spans", "singing", "skipped"), [
+    ([(10, 11)], [[8., 14.]], "song_boundary"),
+    ([(10, 10.7), (10.3, 11)], [], "ambiguous_native_owner"),
+])
+def test_pending_caption_has_no_authority_over_singing_or_multiple_native_owners(spans, singing, skipped):
+    from nvidia_transcribe import source_recovery as policy
+
+    rows = [ev(i, "关门快走", lo, hi) for i, (lo, hi) in enumerate(spans)]
+    cue = {"id": "possible-lyric", "start": 10.0, "end": 11.0, "text": "远山如梦"}
+    report = {"source_track": track_block(rows, [])}
+    planned, deferred = policy.windows(native(rows, 60), report, [], [[10., 11.]],
+                                       caption_candidates=[cue], caption_singing=singing)
+    assert planned == []
+    assert [(r["cue_id"], r["skipped"]) for r in deferred] == [("possible-lyric", skipped)]
+
+
+@pytest.mark.parametrize(("owner_end", "heard_span", "speech", "singing"), [
+    (11., (11.02, 12.), [[10., 12.]], []),
+    (12., (10., 10.8), [[10.8, 12.]], [[10., 10.8]]),
+])
+def test_late_caption_needs_only_owned_spoken_audio(owner_end, heard_span, speech, singing):
+    from nvidia_transcribe import source_recovery as policy
+
+    rows = [ev(0, "扔掉长枪", 10., owner_end)]
+    recording = {**native(rows, 60.), "source_language": "zh"}
+    candidate = {"id": "late", "start": 10., "end": 12., "text": "守住北门"}
+    case = {"window": {"id": "covered", "start_sample": 9*policy.RATE, "end_sample": 13*policy.RATE,
+                       "reasons": [{"kind": "burned_caption_check", "cue_id": "late", "native_ids": [rows[0]["id"]]}]},
+            "independent": [{**ev(1, "守住北门", *heard_span), "no_speech_prob": .1, "avg_logprob": -.2}],
+            "moss": []}
+    assert policy.corroborated_caption_observations(
+        recording, [candidate], [case], speech=speech, overlaps=[], singing=singing,
+    ) == []
+
+
+def test_late_gap_cannot_claim_an_occurrence_already_delivered_by_ordinary_recovery():
+    from nvidia_transcribe import source_recovery as policy, source_recovery_runtime as runtime
+
+    recording = {**native([], 60.), "source_language": "zh"}
+    ordinary = {"id": "ordinary", "start": 9.9, "end": 10.5, "text": "守住北门"}
+    pending = {"id": "pending", "start": 10.5, "end": 11.1, "text": "守住北门"}
+    case = {"window": {"id": "ordinary-crop", "start_sample": 9*policy.RATE, "end_sample": 12*policy.RATE,
+                       "reasons": [{"kind": "burned_caption_check", "cue_id": "pending", "native_ids": []}]},
+            "crop_sha256": "1"*64,
+            "moss": [{**ev(0, "守住北门", 10., 11.), "speaker_id": "crop-1"}],
+            "independent": [{**ev(1, "守住北门", 10., 11.), "no_speech_prob": .1, "avg_logprob": -.2}]}
+    tracks = {"speech": [[10., 11.]], "singing": []}
+    assert runtime._promote_burned_captions(recording, [ordinary], [pending], [case],
+                                            tracks=tracks, overlaps=[])[0] == [pending]
+    recovered = {**ev(2, "守住北门", 10., 11.), "source_lineage": {"kind": "uncovered_speech"}}
+    assert runtime._promote_burned_captions(recording, [ordinary], [pending], [case],
+                                            tracks=tracks, overlaps=[], ordinary_rows=[recovered]) == ([], [])
+
+
+def test_late_gap_keeps_an_ordinary_line_even_when_the_visual_cue_overlaps_it():
+    from nvidia_transcribe import source_recovery as policy, source_recovery_runtime as runtime
+
+    recording = {**native([], 60.), "source_language": "zh"}
+    crop = {"id": "ordinary-crop", "start_sample": 9*policy.RATE, "end_sample": 13*policy.RATE}
+    first = {**ev(0, "我们回家", 10., 11.), "speaker_id": "crop-1"}
+    second = {**ev(1, "守住北门", 11.1, 12.), "speaker_id": "crop-1"}
+    case = {"window": {**crop, "reasons": [{"kind": "gap", "interval": [9.9, 11.35], "native_ids": []}]},
+            "moss": [first, second], "independent": [
+                {**row, "id": "independent-" + row["id"], "no_speech_prob": .1, "avg_logprob": -.2}
+                for row in (first, second)
+            ]}
+    speech = [[10., 12.]]
+    ordinary, baseline_decisions = policy.reconcile(recording, [case], speech, [])
+    assert [r["source_text"] for r in ordinary] == ["我们回家"]
+
+    cue = {"cue_id": "late", "text": "守住北门", "interval": [10.45, 11.85]}
+    observation = {"cue": {"id": "late"}, "window_id": crop["id"], "kind": "captioned_gap",
+                   "gap_occurrence": [11.1, 12.], "moss_id": second["id"],
+                   "independent_id": "independent-" + second["id"]}
+    final, late_decisions, recovered_cues = runtime._append_late_caption_gaps(
+        recording, ordinary, [observation], [case], track={"missed_lines": [cue], "alignment_sha256": "a"*64},
+        speech=speech, overlaps=[], outcomes={},
+    )
+    assert final[:1] == ordinary
+    assert [r["source_text"] for r in final] == ["我们回家", "守住北门"]
+    assert len(baseline_decisions) == len(late_decisions) == 1
+    assert recovered_cues == {"late"}
+
+
+def test_late_gap_cannot_allocate_the_same_challenger_segment_twice():
+    from nvidia_transcribe import source_recovery_runtime as runtime
+
+    row = {**ev(0, "守住北门", 10., 11.), "source_lineage": {"evidence": {
+        "case_id": "ordinary-crop", "independent_id": "segment-0", "independent_interval": [10., 12.],
+    }}}
+    late = {"cue": {"id": "pending", "text": "守住北门"}, "gap_occurrence": [11., 12.],
+            "window_id": "ordinary-crop", "moss_id": "late-moss", "independent_id": "segment-0",
+            "independent_interval": [10., 12.]}
+    track = {"missed_lines": [{"cue_id": "pending", "interval": [11., 12.6], "text": "守住北门"}]}
+    rows, decisions, recovered_cues = runtime._append_late_caption_gaps(
+        {**native([], 60.), "source_language": "zh"}, [row], [late], [], track=track,
+        speech=[[10., 12.]], overlaps=[], outcomes={},
+    )
+    assert rows == [row] and decisions == [] and recovered_cues == set()
+    assert runtime._late_gap_conflicts({**late, "window_id": "overlapping-crop", "independent_id": "segment-1"}, row)
+    assert runtime._late_gap_conflicts({
+        "cue": {"id": "pending2", "text": "快逃"}, "kind": "captioned_gap",
+        "gap_occurrence": [11.2, 12.], "window_id": "other-crop", "moss_id": "m2",
+        "independent_id": "segment-2", "independent_interval": [10.8, 12.],
+    }, row)
+
+
+def test_review_advisories_preserved_for_ordinary_partially_admitted_event_after_late_promotion():
+    from nvidia_transcribe import source_track as st
+
+    ordinary_sha = "1" * 64
+    projected_sha = "2" * 64
+    row = {
+        **ev(0, "青峰带着长剑", 10., 12.),
+        "source_lineage": {
+            "kind": st.READING_KIND,
+            "native_occurrence_ids": ["event-00000"],
+            "evidence": {
+                "alignment_sha256": ordinary_sha,
+                "cue_ids": ["c-ordinary"],
+                "native_text": "清风带着长剑",
+                "track_text": "青峰带着长刀",
+            },
+        },
+    }
+    nomination = {
+        "event_id": "event-00000",
+        "native_text": "清风带着长剑",
+        "track_text": "青峰带着长刀",
+        "cue_ids": ["c-ordinary"],
+        "class": "lexical_difference",
+        "differing_characters": 3,
+    }
+    disposition = {
+        "event_id": "event-00000",
+        "units": [
+            {"native": "清风", "track": "青峰", "decision": "same_reading_orthography"},
+            {"native": "长剑", "track": "长刀", "decision": "no_independent_acoustic_observation"},
+        ],
+    }
+    contract = {
+        **native([row], 60.),
+        "source_language": "zh",
+        "source_quality": {
+            "source_track": {
+                "alignment_sha256": projected_sha,
+                "ordinary_alignment_sha256": ordinary_sha,
+                "late_promoted_cue_ids": ["c-late"],
+                "track": {"origin": "burned_in_caption"},
+                "nominations": [nomination],
+                "dispositions": [disposition],
+            },
+        },
+    }
+    advisories = st.review_advisories(contract)
+    assert "event-00000" in advisories
+    assert advisories["event-00000"]["track_text"] == "青峰带着长刀"
+
+    # A stale digest on a late-promoted cue must still be rejected.
+    late_row = {
+        **row,
+        "source_lineage": {
+            **row["source_lineage"],
+            "evidence": {**row["source_lineage"]["evidence"], "cue_ids": ["c-late"]},
+        },
+    }
+    stale_contract = {**contract, "utterances": [late_row]}
+    assert st.review_advisories(stale_contract) == {}
+
+
+def test_early_corroborated_other_cues_cannot_admit_track_mine_hotwords_or_protect_songs(tmp_path):
+    from nvidia_transcribe import recognition_hints as hints, source_assessment as assess, source_track as st
+    from nvidia_transcribe.burned_caption_reader import READER_NAME, TEXT_POLICY
+    from nvidia_transcribe.media import compute_file_sha256
+
+    rows = [ev(i, f"第{i}句话", i * 3., i * 3. + 2.) for i in range(12)]
+    media = tmp_path / "ep.mkv"
+    media.write_bytes(b"fake-media")
+    media_sha = compute_file_sha256(media)
+    first_pass = {**native(rows, 60.), "source_language": "zh", "source": {"content_sha256": media_sha}}
+    reader = {
+        "text_policy": TEXT_POLICY,
+        "media_sha256": media_sha,
+        "status": "complete",
+        "captions": [
+            {"id": f"e{i}", "start_s": i * 3., "end_s": i * 3. + 2., "segment_kind": "dialogue_caption",
+             "reading": {"kind": "other", "status": "admitted", "text": f"第{i}句话", "native_owner": rows[i]["id"]}}
+            for i in range(12)
+        ],
+    }
+    (tmp_path / READER_NAME).write_text(json.dumps(reader), encoding="utf-8")
+    # 1. Early-corroborated 'other' cues alone cannot pass recording-level track admission or mine hotwords.
+    planned = hints.plan(
+        first_pass, media, language="zh", series_identity=None, episode=None,
+        burned_caption_provider=lambda _: reader,
+    )
+    assert planned["tiers"]["source_track"]["status"] == "not_admitted"
+    assert planned["hotwords"] == []
+
+    # 2. Early-corroborated 'other' cues cannot grant song protection (dialogue_protected_event_ids).
+    song_rows = [ev(0, "青峰破阵", 100., 102.)]
+    song_contract = {**native(song_rows, 150.), "source_language": "zh"}
+    alignment = {
+        **st.align(song_rows, [{
+            "id": "c-early", "start": 100., "end": 102., "text": "青峰破阵",
+            "origin": "burned_in_caption", "native_owner": "event-00000",
+        }], "zh"),
+        "recording_sha256": st.digest(song_contract),
+        "track": {"origin": "burned_in_caption", "supplemental_cue_ids": ["c-early"]},
+    }
+    activity = {
+        "audio_sha256": song_contract["native_dialogue"]["audio_sha256"],
+        "event_intervals": {
+            "speech": [[100., 102.]],
+            "music": [[90., 130.]],
+            "singing": [[90., 130.]],
+        },
+    }
+    block = assess.nominate_track_differences(
+        song_contract, alignment, language="zh", activity=activity,
+    )
+    assert block.get("dialogue_protected_event_ids", []) == []
+
+
 def test_an_unmarked_lyric_in_a_song_is_not_a_missed_line():
     cues = [cue("走吧", 0, 2), cue("快逃", 10, 11), cue("长空图远", 100, 104)]
     block = track_block([ev(0, "走吧", 0, 2)], cues, singing=[[90, 130]])

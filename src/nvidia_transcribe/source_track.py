@@ -261,6 +261,10 @@ def _dropped(cue, events, written: int) -> bool:
 _LYRIC_MARK = re.compile(r"[♪♫♬🎵🎶〽]")
 
 
+def lyric_marked(text: str) -> bool:
+    return bool(_LYRIC_MARK.search(text))
+
+
 def _outside(event, cues) -> float:
     """Seconds of the event that none of the cues covers."""
     outside, at = 0.0, event["start"]
@@ -358,7 +362,7 @@ def align(utterances: Iterable[dict[str, Any]], cues: Iterable[dict[str, Any]],
                  "text": _comparable(c["text"], language)}
                 for c in cue_list if c["id"] not in excluded_ids]
     dialogue = [c for c in dialogue if c["text"]]
-    lyric = {c["id"] for c in cue_list if _LYRIC_MARK.search(c["text"] or "")}
+    lyric = {c["id"] for c in cue_list if lyric_marked(c["text"] or "")}
     events = []
     for row in utterances:
         s, e = row.get("source_start"), row.get("source_end")
@@ -507,7 +511,7 @@ def signs(cues: Iterable[dict[str, Any]], language: str, *, duration_s: float,
         size = len(_comparable("".join(lines), language))
         if not size:
             continue
-        if any(_LYRIC_MARK.search(x) for x in lines):
+        if any(lyric_marked(x) for x in lines):
             excluded.append({"cue_id": c["id"], "reason": "lyric"})
             continue
         if annotated and _short(lines):
@@ -907,10 +911,17 @@ def review_advisories(contract):
         native = row["source_text"]
         if lineage:
             evidence = lineage.get("evidence") or {}
+            ordinary_sha = block.get("ordinary_alignment_sha256")
+            late_cues = set(block.get("late_promoted_cue_ids") or ())
+            ev_sha = evidence.get("alignment_sha256")
+            ev_cues = set(evidence.get("cue_ids") or ())
+            digest_ok = ev_sha == alignment_sha or (
+                ordinary_sha is not None and ev_sha == ordinary_sha and not (ev_cues & late_cues)
+            )
             if lineage.get("kind") in _TEXT_PRESERVING_LINEAGE_KINDS and lineage.get("native_occurrence_ids") == [uid]:
                 native = row["source_text"]
             elif (lineage.get("kind") != READING_KIND or lineage.get("native_occurrence_ids") != [uid]
-                    or evidence.get("alignment_sha256") != alignment_sha):
+                    or not digest_ok):
                 continue
             else:
                 native = evidence.get("native_text", "")

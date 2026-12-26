@@ -430,7 +430,7 @@ def validate_interpretation(contract):
                         or evidence.get("moss_interval")!=policy.interval(r)
                         or not evidence.get("independent_id")
                         or (track is not None and (cue is None
-                             or evidence["caption_alignment_sha256"]!=track.get("alignment_sha256")
+                             or evidence["caption_alignment_sha256"]!=policy.caption_alignment_sha256(track, cue_id)
                              or policy.normalized(cue["text"])!=policy.normalized(r["source_text"])
                              or policy.overlap(cue["interval"],policy.interval(r))<=0))):
                     raise ValueError("Recovered caption occurrence lost its cue binding")
@@ -511,6 +511,86 @@ def _window_budget_kind(window):
     return "track" if (window.get("reasons") or [{}])[0].get("kind") in ("track", "silence_drift") else "shared"
 
 
+def _burned_caption_alignment(recording, track, cues, *, observations=()):
+    track = {k: v for k, v in track.items() if k != "supplemental_cue_ids"}
+    supplemental_ids = [c["id"] for c in cues if "native_owner" in c]
+    supplemental_ids.extend(o["cue"]["id"] for o in observations if o["native_owner"] is None)
+    if supplemental_ids:
+        track["supplemental_cue_ids"] = supplemental_ids
+    if observations:
+        track["supplemental_acoustic_sha256"] = policy.digest(observations)
+    record = source_track.align(recording["utterances"], cues, recording["source_language"])
+    return {**record, "recording_sha256": policy.digest(recording), "track": track}
+
+
+def _promote_burned_captions(recording, baseline, candidates, cases, *, tracks, overlaps, ordinary_rows=()):
+    from nvidia_transcribe.recognition_hints import select_burned_caption_supplements
+
+    observed = policy.corroborated_caption_observations(
+        recording, candidates, cases, speech=tracks["speech"], overlaps=overlaps, singing=tracks["singing"],
+    )
+    observed = [o for o in observed if "gap_occurrence" not in o
+                or not any(_late_gap_conflicts(o, row) for row in ordinary_rows)]
+    supported = [{**o["cue"], **({"native_owner": o["native_owner"]} if o["native_owner"] else {})}
+                 for o in observed]
+    selected = select_burned_caption_supplements(
+        recording["utterances"], baseline, supported, recording["source_language"],
+    )
+    accepted = {c["id"] for c in selected}
+    return selected, [o for o in observed if o["cue"]["id"] in accepted]
+
+
+def _late_gap_conflicts(observation, row):
+    if policy.overlap(observation["gap_occurrence"], policy.interval(row)) > 0:
+        return True
+    heard = observation.get("independent_interval")
+    if observation.get("kind") == "captioned_gap" and heard and policy.overlap(heard, policy.interval(row)) > .15:
+        return True
+    evidence = (row.get("source_lineage") or {}).get("evidence") or {}
+    if (observation["window_id"], observation["independent_id"]) == (
+        evidence.get("case_id"), evidence.get("independent_id"),
+    ):
+        return True
+    prior = evidence.get("independent_interval")
+    return bool(prior and heard and policy.overlap(prior, heard) > .5 * min(prior[1] - prior[0], heard[1] - heard[0])
+                and policy.normalized(row["source_text"]) == policy.normalized(observation["cue"].get("text", "")))
+
+
+def _append_late_caption_gaps(recording, rows, observations, cases, *, track, speech, overlaps, outcomes):
+    """Allocate only exact late acoustic pairs, keeping ordinary rows and decisions."""
+    missed = {c["cue_id"]: c for c in track["missed_lines"]}
+    by_window = {c["window"]["id"]: c for c in cases}
+    accepted, decisions, recovered_cues = list(rows), [], set()
+    used = set()
+    for item in observations:
+        cue_id = item["cue"]["id"]
+        if cue_id not in missed or "moss_id" not in item:
+            continue
+        key = (item["window_id"], item["independent_id"])
+        if key in used or any(_late_gap_conflicts(item, r) for r in accepted):
+            continue
+        case = by_window[item["window_id"]]
+        scope = {**track, "missed_lines": [missed[cue_id]], "silence_timing_drifts": []}
+        scoped_case = {**case, "window": {**case["window"], "reasons": [{
+            "kind": item["kind"], "interval": missed[cue_id]["interval"], "native_ids": [], "cue_id": cue_id,
+        }]}, "moss": [r for r in case["moss"] if r["id"] == item["moss_id"]],
+            "independent": [r for r in case["independent"] if r["id"] == item["independent_id"]]}
+        local_outcomes = {}
+        proposed, new_decisions = policy.reconcile(recording, [scoped_case], speech, overlaps,
+                                                    track_block=scope, caption_outcomes=local_outcomes)
+        if new_decisions:
+            added_id, = new_decisions[0]["interpreted_ids"]
+            added = next(r for r in proposed if r["id"] == added_id)
+            accepted.append(added)
+            decisions.extend(new_decisions)
+            recovered_cues.add(cue_id)
+            used.add(key)
+            outcomes.update(local_outcomes)
+    if decisions:
+        accepted.sort(key=lambda r: (policy.interval(r) is None, (policy.interval(r) or [0])[0]))
+    return accepted, decisions, recovered_cues
+
+
 def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                    resume=True, track_alignment=None):
     t_total = time.perf_counter()
@@ -547,9 +627,40 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
     tracks=activity["event_intervals"]
     native=recording["native_dialogue"]
     track_block=None
+    caption_candidates, caption_cues, non_story_intervals = [], [], []
+    caption_observations = []
+    caption_checks = {}
+    projected_alignment = None
     if track_alignment is not None:
         track_block=nominate_track_differences(recording,track_alignment,
             language=recording["source_language"],activity=activity)
+        track = track_alignment.get("track") or {}
+        if track.get("origin") == "burned_in_caption" and track.get("reader_sha256"):
+            from nvidia_transcribe.burned_caption_reader import TEXT_POLICY, burned_caption_cues
+            from nvidia_transcribe.recognition_hints import _in_recording_script, read_burned_caption_track
+
+            reader, _ = read_burned_caption_track(output_dir, track)
+            if reader is None or reader.get("media_sha256") != recording["source"]["content_sha256"]:
+                if track.get("supplemental_cue_ids"):
+                    raise ValueError("Supplemental caption evidence does not bind the recording")
+            else:
+                non_story_intervals = [{"start_s": c["start_s"], "end_s": c["end_s"], "kind": c["segment_kind"]}
+                                       for c in reader.get("captions") or []
+                                       if c.get("segment_kind") in {"advertisement", "credits"}]
+                if reader.get("text_policy") == TEXT_POLICY:
+                    language = recording["source_language"]
+                    supplemental = set(track.get("supplemental_cue_ids") or ())
+                    singing = policy.union(tracks["singing"], native["decoded_duration_s"])
+                    caption_cues = _in_recording_script([
+                        c for c in burned_caption_cues(reader) if "native_owner" not in c
+                        or c["id"] in supplemental and policy.covered([c["start"], c["end"]], singing)
+                        < 0.5 * (c["end"] - c["start"])
+                    ], language)
+                    caption_candidates = _in_recording_script(burned_caption_cues(reader, pending=True), language)
+                    if supplemental - {c["id"] for c in caption_cues}:
+                        projected_alignment = _burned_caption_alignment(recording, track, caption_cues)
+                        track_block = nominate_track_differences(recording, projected_alignment,
+                                                                 language=language, activity=activity)
         report={**report,"source_track":track_block}
     identities={role:worker_identity(resources[role]) for role in
                 ("source_overlap","source_challenger",*OPTIONAL_ROLES) if resources.get(role)}
@@ -557,6 +668,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
     binding={"policy":policy.POLICY,"source_identity":_source_identity(recording),
              "activity_identity":policy.digest(activity),"resources":identities,
              "source_track_alignment_sha256":(track_block or {}).get("alignment_sha256"),
+             **({"burned_caption_candidates_sha256":policy.digest(caption_candidates)} if caption_candidates else {}),
              "code":code_identity()}
     run=root/policy.digest(binding)[:32]
     run.mkdir(exist_ok=True)
@@ -617,23 +729,9 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         # Reject, rather than silently omit, malformed detector output.
         if any(not 0<=s<e<=duration+.000001 for s,e in obs["intervals"]):
             raise ValueError("Invalid overlap observation bounds")
-        non_story_intervals=[]
-        reader_file=Path(output_dir)/"burned-captions.reader.json"
-        reader_digest=((track_block or {}).get("track") or {}).get("reader_sha256")
-        if reader_digest and reader_file.is_file():
-            try:
-                rdr=read(reader_file)
-                if (source_track.digest(rdr)==reader_digest
-                        and rdr.get("media_sha256")==recording["source"]["content_sha256"]):
-                    non_story_intervals=[
-                        {"start_s":c["start_s"],"end_s":c["end_s"],"kind":c["segment_kind"]}
-                        for c in (rdr.get("captions") or [])
-                        if c.get("segment_kind") in ("advertisement","credits")
-                    ]
-            except (OSError,ValueError,KeyError):
-                non_story_intervals=[]
         windows,deferred=policy.windows(recording,report,overlaps,tracks["speech"],
-                                        non_story_intervals=non_story_intervals or None)
+                                        non_story_intervals=non_story_intervals or None,
+                                        caption_candidates=caption_candidates, caption_singing=tracks["singing"])
         validation_s += time.perf_counter() - t0
         t_wr = time.perf_counter()
         atomic(run/"windows.json",{"windows":windows,"deferred":deferred})
@@ -967,9 +1065,96 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
                         "total_s": round(adjudication_s, 4),
                     }
                 t0 = time.perf_counter()
-                rows,track_decisions,dispositions=source_track.admit(rows,track_block,
-                    language=recording["source_language"],independent=heard,lineage_policy=policy.POLICY)
+                rows, track_decisions, dispositions = source_track.admit(
+                    rows, track_block, language=recording["source_language"], independent=heard,
+                    lineage_policy=policy.POLICY,
+                )
                 decisions.extend(track_decisions)
+                if caption_candidates:
+                    for case in cases:
+                        for reason in case["window"]["reasons"]:
+                            if reason["kind"] == "burned_caption_check":
+                                caption_checks.setdefault(reason["cue_id"], []).append({
+                                    "window_id": case["window"]["id"], "crop_sha256": case["crop_sha256"],
+                                })
+                    promoted, caption_observations = _promote_burned_captions(
+                        recording, caption_cues, caption_candidates, cases, tracks=tracks, overlaps=overlaps,
+                        ordinary_rows=rows,
+                    )
+                    if promoted:
+                        ordinary_block = track_block
+
+                        def _project_late(cur_promoted, cur_observations):
+                            alignment = _burned_caption_alignment(
+                                recording, ordinary_block["track"], [*caption_cues, *cur_promoted],
+                                observations=cur_observations,
+                            )
+                            proj = nominate_track_differences(
+                                recording, alignment, language=recording["source_language"], activity=activity,
+                            )
+                            cue_map = {o["cue"]["id"]: o for o in cur_observations}
+                            noms = [n for n in proj["nominations"] if len(n["cue_ids"]) == 1
+                                    and n["cue_ids"][0] in cue_map]
+                            blk = {
+                                **ordinary_block,
+                                "alignment_sha256": proj["alignment_sha256"],
+                                "ordinary_alignment_sha256": ordinary_block["alignment_sha256"],
+                                "late_promoted_cue_ids": [c["id"] for c in cur_promoted],
+                                "track": proj["track"],
+                                "nominations": [*ordinary_block["nominations"], *noms],
+                                "missed_lines": [*ordinary_block["missed_lines"],
+                                    *(c for c in proj["missed_lines"] if c["cue_id"] in cue_map)],
+                            }
+                            short = policy._short_caption_gaps(ordinary_block)
+                            if short:
+                                blk["ordinary_short_caption_alignment"] = {
+                                    "sha256": ordinary_block["alignment_sha256"], "cue_ids": list(short),
+                                }
+                            return alignment, blk, noms, cue_map
+
+                        cand_alignment, cand_block, late_nominations, by_cue = _project_late(
+                            promoted, caption_observations,
+                        )
+                        late_outcomes = {}
+                        late_rows, late_gap_decisions, recovered_gaps = _append_late_caption_gaps(
+                            recording, rows, caption_observations, cases, track=cand_block,
+                            speech=tracks["speech"], overlaps=overlaps, outcomes=late_outcomes,
+                        )
+                        unrecovered_gap_ids = {
+                            o["cue"]["id"] for o in caption_observations
+                            if o["native_owner"] is None and o["cue"]["id"] not in recovered_gaps
+                        }
+                        if unrecovered_gap_ids:
+                            promoted = [c for c in promoted if c["id"] not in unrecovered_gap_ids]
+                            caption_observations = [
+                                o for o in caption_observations if o["cue"]["id"] not in unrecovered_gap_ids
+                            ]
+                            if promoted:
+                                cand_alignment, cand_block, late_nominations, by_cue = _project_late(
+                                    promoted, caption_observations,
+                                )
+                                late_outcomes = {}
+                                late_rows, late_gap_decisions, _ = _append_late_caption_gaps(
+                                    recording, rows, caption_observations, cases, track=cand_block,
+                                    speech=tracks["speech"], overlaps=overlaps, outcomes=late_outcomes,
+                                )
+                        if promoted:
+                            projected_alignment = cand_alignment
+                            track_block = cand_block
+                            rows = late_rows
+                            decisions.extend(late_gap_decisions)
+                            caption_outcomes.update(late_outcomes)
+                            evidence_cases = {c["window"]["id"]: c for c in cases}
+                            for n in late_nominations:
+                                obs = by_cue[n["cue_ids"][0]]
+                                evidence = [r for r in evidence_cases[obs["window_id"]]["independent"]
+                                            if r["id"] == obs["independent_id"]]
+                                rows, edits, owner_dispositions = source_track.admit(
+                                    rows, {**track_block, "nominations": [n]}, language=recording["source_language"],
+                                    independent=evidence, lineage_policy=policy.POLICY,
+                                )
+                                decisions.extend(edits)
+                                dispositions.extend(owner_dispositions)
                 track_block={**track_block,"admission_policy":source_track.ADMISSION_POLICY,
                              "dispositions":dispositions}
                 report={**report,"source_track":track_block}
@@ -986,8 +1171,25 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         actual=(_resource_identity(resources[role]) if role=="asr" else worker_identity(resources[role]))
         if actual!=identity:
             raise ValueError("Source recovery resource changed during acquisition")
+    alignment_path = run / "corroborated-caption-alignment.json"
+    if projected_alignment is not None:
+        t_wr = time.perf_counter()
+        atomic(alignment_path, projected_alignment)
+        write_s += time.perf_counter() - t_wr
+        track_block = {**track_block, "alignment_artifact": str(alignment_path.relative_to(Path(output_dir).resolve()))}
+        report = {**report, "source_track": track_block}
+    accepted_captions = {o["cue"]["id"] for o in caption_observations}
+    caption_deferrals = {r["cue_id"]: r["skipped"] for r in deferred if r["kind"] == "burned_caption_check"}
+    caption_dispositions = [{"cue_id": c["id"],
+        "status": ("corroborated" if c["id"] in accepted_captions else
+                   "unresolved" if c["id"] in caption_checks else "deferred"),
+        **({"checks": caption_checks[c["id"]]} if c["id"] in caption_checks else
+           {"reason": caption_deferrals.get(c["id"], "no_covering_acoustic_crop")}),
+    } for c in caption_candidates]
     acquisition={"binding_sha256":policy.digest(binding),"windows":windows,"deferred":deferred,
                  "case_observations_sha256":policy.digest(cases),
+                 **({"burned_caption_corroboration": caption_observations,
+                     "burned_caption_dispositions": caption_dispositions} if caption_candidates else {}),
                  "moss_dispositions":[{"case_id":c["window"]["id"],
                     "observation":c["moss_disposition"]} for c in cases],
                  "overlap_intervals":overlaps,"voice_advice":advice,"voice_profiles":voice_profiles,
@@ -1037,6 +1239,7 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
         "voice.json": bool(voice_items),
         "voice-advice.json": bool(resources.get("source_voice")),
         "audio-adjudication.json": adj_expected,
+        alignment_path.name: projected_alignment is not None,
         "interpretation.json": True,
         TELEMETRY_NAME: True,
     }
