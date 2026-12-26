@@ -123,6 +123,22 @@ def admit_observations(doc, source):
                 or any(ch not in "0123456789abcdef" for ch in evidence)
                 or not isinstance(item.get("method"),str) or not item["method"].strip()):
             raise ValueError("Invalid caption observation")
+    # Optional confirmed spatial prior from burned-in caption detection.
+    # A prior guides layout away from the confirmed band; it never claims
+    # full-recording presence or absence on its own.
+    prior = doc.get("caption_band_prior")
+    if prior is not None:
+        if not isinstance(prior, dict):
+            raise ValueError("Invalid caption band prior")
+        ev = prior.get("evidence_sha256")
+        pic = prior.get("active_picture")
+        if (not _region(prior.get("region"))
+                or (pic is not None and not _region(pic))
+                or not isinstance(prior.get("bilingual_stack_detected"), bool)
+                or not isinstance(ev, str) or len(ev) != 64
+                or any(ch not in "0123456789abcdef" for ch in ev)
+                or not isinstance(prior.get("method"), str) or not prior["method"].strip()):
+            raise ValueError("Invalid caption band prior")
     admit_frame_observations(doc)
     # Known scene boundaries are exactly the shot changes the onset windows
     # observed: one set, each with its window as provenance.
@@ -690,15 +706,122 @@ def _sampled_reservations(doc, start, end):
     return kept
 
 
+def _genuine_competing_bands(doc, start, end, confirmed_regions):
+    """Recurring bands that represent a genuine competing caption region above confirmed bands.
+
+    Prevents narrow side decorations and uncorroborated uniform-sample highlights
+    from overriding confirmed burned-caption evidence, while preserving protection
+    for real shifted/bilingual recurring bands.
+    """
+    if not confirmed_regions:
+        return []
+    min_top = min(r[1] for r in confirmed_regions)
+    out = []
+    for rb in recurring_at(doc, start, end):
+        r = rb["region"]
+        if (r[2] - r[0] >= 0.20 and r[0] < 0.75 and r[2] > 0.25
+                and r[3] <= min_top + 0.02):
+            out.append(r)
+    return out
+
+
+def project_burned_caption_observations(doc, *, detection_path=None, reader_path=None, source=None):
+    """Project source-bound burned-caption detection/reader receipts into presentation observations.
+
+    Binds the confirmed selected band as a spatial prior and projects actual
+    observed dialogue-caption intervals with digest links. Never manufactures
+    full-recording presence or absence, and never projects broad ``other`` cues.
+    """
+    if doc is None or not isinstance(doc, dict) or not isinstance(source, dict):
+        return doc
+    media_sha = source.get("content_sha256")
+    duration = doc.get("duration_s")
+    if not media_sha or not _number(duration) or duration <= 0:
+        return doc
+
+    det_p = Path(detection_path) if detection_path is not None else None
+    rd_p = Path(reader_path) if reader_path is not None else None
+    if not (det_p and det_p.is_file()):
+        return doc
+
+    try:
+        det = json.loads(det_p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return doc
+    if (not isinstance(det, dict) or det.get("media_sha256") != media_sha
+            or det.get("decision") != "present"):
+        return doc
+    band = (det.get("selected_band") or {}).get("box")
+    if not _region(band):
+        return doc
+    det_pic = det.get("active_picture")
+    if det_pic is not None and not _region(det_pic):
+        det_pic = None
+    det_sha = compute_file_sha256(det_p)
+    prior = {
+        "region": [round(float(v), 4) for v in band],
+        "bilingual_stack_detected": bool(det.get("bilingual_stack_detected")),
+        "active_picture": [round(float(v), 4) for v in det_pic] if det_pic is not None else None,
+        "evidence_sha256": det_sha,
+        "method": "burned-caption-detection/v1",
+    }
+
+    projected = []
+    if rd_p and rd_p.is_file():
+        try:
+            rd = json.loads(rd_p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rd = None
+        if (isinstance(rd, dict) and rd.get("media_sha256") == media_sha
+                and rd.get("status") == "completed"):
+            rd_sha = compute_file_sha256(rd_p)
+            for cap in rd.get("captions") or []:
+                if not isinstance(cap, dict) or cap.get("segment_kind") != "dialogue_caption":
+                    continue
+                s, e = cap.get("start_s"), cap.get("end_s")
+                if not (_number(s) and _number(e) and 0 <= s < min(e, duration) and e <= duration + 0.05):
+                    continue
+                e = min(float(e), float(duration))
+                s = float(s)
+                if e <= s:
+                    continue
+                frame_boxes = [f["box"] for f in (cap.get("frames") or [])
+                               if isinstance(f, dict) and _region(f.get("box"))]
+                if frame_boxes:
+                    box = [min(b[0] for b in frame_boxes), min(b[1] for b in frame_boxes),
+                           max(b[2] for b in frame_boxes), max(b[3] for b in frame_boxes)]
+                else:
+                    box = band
+                projected.append({
+                    "interval_s": [round(s, 3), round(e, 3)],
+                    "status": "present",
+                    "regions": [[round(float(v), 4) for v in box]],
+                    "evidence_sha256": rd_sha,
+                    "method": "burned-caption-reader/v1",
+                })
+
+    existing = [o for o in (doc.get("caption_observations") or [])
+                if o.get("method") != "burned-caption-reader/v1"]
+    updated = {
+        **doc,
+        "caption_band_prior": prior,
+        "caption_observations": [*existing, *projected],
+        "caption_status": "confirmed_burned_captions",
+    }
+    return admit_observations(updated, source)
+
+
 def _regions(cfg, doc, start, end, *, floor=None):
     """Return vertical regions, preferring bottom and top letterbox space.
 
     Sampled bright-stroke candidates near the interval, and persistent ones,
-    are reserved conservatively. Unobserved source captions are not asserted
-    absent. Stable letterbox bars
-    permit a distinct policy from full-frame or unknown geometry. ``floor``
-    replaces the reserve for unobserved captions where the caller sampled the
-    picture itself.
+    are reserved conservatively. When source-bound burned-caption evidence or
+    a confirmed spatial prior is present, confirmed regions govern and
+    heuristic decorations cannot override them without a genuine competing
+    recurring region. Unobserved source captions are not asserted absent.
+    Stable letterbox bars permit a distinct policy from full-frame or unknown
+    geometry. ``floor`` replaces the reserve for unobserved captions where the
+    caller sampled the picture itself.
     """
     _,h = cfg.play_res
     gap = max(8,round(h*.012))
@@ -718,8 +841,16 @@ def _regions(cfg, doc, start, end, *, floor=None):
                           for f in (doc or {}).get("caption_frame_observations",[])))
     if floor is None:
         floor = h-gap if bottom_bar or absent else int(h*.84)
-    candidates = [] if absent else _sampled_reservations(doc, start, end)
-    candidates.extend(b for o in applicable for b in o["regions"])
+    prior = (doc or {}).get("caption_band_prior")
+    confirmed_regions = [b for o in applicable for b in o["regions"]]
+    if prior is not None and not absent:
+        confirmed_regions = [prior["region"], *confirmed_regions]
+    if absent:
+        candidates = []
+    elif confirmed_regions:
+        candidates = [*confirmed_regions, *_genuine_competing_bands(doc, start, end, confirmed_regions)]
+    else:
+        candidates = _sampled_reservations(doc, start, end)
     bands = [(max(gap,math.floor(b[1]*h)-gap),
               min(h-gap,math.ceil(b[3]*h)+gap)) for b in candidates]
     def subtract(lo,hi):
@@ -783,6 +914,7 @@ def place_ass(cues,cfg,doc):
               "active_picture":(doc or {}).get("active_picture"),"play_res":list(cfg.play_res),
               "region_policy":REGION_POLICY,"layout_policy":LAYOUT_POLICY,
               "recurring_bands":recurring_bands(doc),
+              "caption_band_prior":(doc or {}).get("caption_band_prior"),
               "confirmed_caption_observation_count":len((doc or {}).get("caption_observations",[])),
               "scene_boundary_count":len((doc or {}).get("known_scene_boundaries_s",[]))}
     if not cues:
@@ -831,7 +963,8 @@ def place_ass(cues,cfg,doc):
                     return pos,seat is boxes
         return None,False
     # Where a lone cue of each kind sits when nothing sampled is in its way.
-    unreserved = {k:v for k,v in (doc or {}).items() if k in ("frame_size","active_picture","duration_s")}
+    unreserved = {k:v for k,v in (doc or {}).items()
+                  if k in ("frame_size","active_picture","duration_s","caption_band_prior")}
     homes = {}
     def home(c):
         b = full[c.display_order]

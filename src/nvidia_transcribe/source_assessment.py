@@ -88,7 +88,56 @@ def _source_identity(contract):
 # outside the extent of detected speech (before the first or after the last).
 # Every other nomination stays unresolved and is delivered.
 UNSUPPORTED_POLICY = "unsupported-native-event/v1"
+SUNG_LYRIC_POLICY = "sung-lyric-event/v1"
 _MUSIC_SHARE = 0.5
+
+
+def _sung_lyric_events(utterances, union, passages):
+    """Events inside a sustained sung passage, dominated by singing and music.
+
+    Declared before qualification (#169 V1): an event is withheld as a sung
+    lyric only when it lies mostly in a sustained sung passage (>= 30 s with
+    <= 3 s pauses), is dominated by singing and music, and has zero detected
+    speech overlap. Overlapping speech (dialogue over songs), spoken cold opens
+    or credits, and short chants/shouts outside sustained sung passages stay
+    delivered.
+    """
+    if not passages:
+        return []
+    speech = union["speech"]
+    singing = union["singing"]
+    music = union["music"]
+    out = []
+    for row in utterances:
+        s, e = row.get("source_start"), row.get("source_end")
+        if not isinstance(s, (int, float)) or not isinstance(e, (int, float)) or e <= s:
+            continue
+        length = e - s
+        span = [[s, e]]
+        passage_share = _duration(_intersect(span, passages)) / length
+        if passage_share < _SINGING_SHARE:
+            continue
+        singing_share = _duration(_intersect(span, singing)) / length
+        music_share = _duration(_intersect(span, music)) / length
+        if singing_share < _SINGING_SHARE or music_share < _MUSIC_SHARE:
+            continue
+        speech_share = _duration(_intersect(span, speech)) / length
+        withheld = speech_share == 0.0
+        out.append({
+            "kind": "native_event_in_sung_passage",
+            "event_id": row["id"],
+            "interval": [s, e],
+            "sung_passage_share": round(passage_share, 4),
+            "singing_share": round(singing_share, 4),
+            "music_share": round(music_share, 4),
+            "speech_share": round(speech_share, 4),
+            "disposition": "withheld" if withheld else "unresolved",
+            "reason": ("sustained_sung_passage_without_speech"
+                       if withheld else "dialogue_over_sung_passage"),
+            "policy": SUNG_LYRIC_POLICY,
+            "source_truth_accepted": False,
+        })
+    return out
 
 
 def _unsupported_events(utterances, union, counts):
@@ -166,6 +215,7 @@ def assess_native_dialogue(contract, activity=None):
                             "singing_overlap_s": singing, "music_overlap_s": music,
                             "kind": "speech_activity_outside_native_events",
                             "status": "unresolved", "source_truth_accepted": False})
+    passages = sung_passages(union["singing"])
     report.update(scope="geometry_and_acoustic_activity",
                   activity={"status": "observed", "resource_identity": activity["resource_identity"],
                             "speech_union_s": _duration(speech),
@@ -174,7 +224,8 @@ def assess_native_dialogue(contract, activity=None):
                             "singing_union_s": _duration(union["singing"]),
                             "music_union_s": _duration(union["music"])},
                   investigation_nominations=nominations,
-                  unsupported_event_nominations=_unsupported_events(contract["utterances"], union, counts))
+                  unsupported_event_nominations=_unsupported_events(contract["utterances"], union, counts),
+                  sung_event_nominations=_sung_lyric_events(contract["utterances"], union, passages))
     return report
 
 
@@ -296,6 +347,16 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     timing = [i["event_id"] for i in alignment["events"]
               if (i["outside_cues_s"] or 0) >= _TIMING_DIFFERENCE_S and not i["lyric_marked"]
               and (marks or not sung([rows[i["event_id"]]["source_start"], rows[i["event_id"]]["source_end"]]))]
+    # Editorial dialogue witnesses that distinguish dialogue from lyrics:
+    # embedded tracks with explicit lyric marks, or burned-in caption tracks
+    # whose reader only admits confirmed dialogue_caption cues.
+    distinguishes_lyrics = marks or (alignment.get("track") or {}).get("origin") == "burned_in_caption"
+    dialogue_protected = (
+        [i["event_id"] for i in alignment["events"]
+         if i["class"] != "no_track_text" and not i.get("lyric_marked")
+         and i.get("association") != "uncertain"]
+        if distinguishes_lyrics else []
+    )
     return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
             "track": alignment.get("track"), "counts": alignment["counts"],
             **({"uncertain_association_event_ids": uncertain_ids} if uncertain_ids else {}),
@@ -309,5 +370,6 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
                                   "applied" if passages is not None else "unavailable"),
             "sung_passage_policy": SUNG_PASSAGE_POLICY, "sung_passages": passages,
             "singing_excluded_event_ids": sung_ids,
+            **({"dialogue_protected_event_ids": dialogue_protected} if dialogue_protected else {}),
             "no_track_text_event_ids": [i["event_id"] for i in alignment["events"]
                                         if i["class"] == "no_track_text"]}

@@ -23,7 +23,7 @@ from nvidia_transcribe.moss_recording import (
 )
 from nvidia_transcribe.speech_activity import assess_recording_activity
 from nvidia_transcribe.source_assessment import (assess_native_dialogue, _source_identity, UNSUPPORTED_POLICY,
-                                                  nominate_track_differences)
+                                                  SUNG_LYRIC_POLICY, nominate_track_differences)
 from nvidia_transcribe import source_assessment, source_track
 from nvidia_transcribe import source_recovery as policy
 
@@ -367,12 +367,16 @@ def validate_interpretation(contract):
         outputs=decision["interpreted_ids"]
         origin=decision.get("native_id")
         if kind=="withheld":
-            # An unsupported native event leaves the selected source; the
-            # native observation stays in the ledger.
-            if (origin not in by_id or outputs or decision.get("policy")!=UNSUPPORTED_POLICY
-                    or (contract.get("source_quality") or {}).get("unsupported_event_nominations") is not None
+            # A withheld native event leaves the selected source; the native
+            # observation stays in the ledger.
+            pol=decision.get("policy")
+            quality=contract.get("source_quality") or {}
+            if origin not in by_id or outputs or pol not in (UNSUPPORTED_POLICY,SUNG_LYRIC_POLICY):
+                raise ValueError("Source interpretation decision lineage mismatch")
+            nom_key="unsupported_event_nominations" if pol==UNSUPPORTED_POLICY else "sung_event_nominations"
+            if (quality.get(nom_key) is not None
                     and not any(n["event_id"]==origin and n["disposition"]=="withheld"
-                                for n in contract["source_quality"]["unsupported_event_nominations"])):
+                                for n in quality[nom_key])):
                 raise ValueError("Source interpretation decision lineage mismatch")
             continue
         if kind in {"secondary_speech","uncovered_speech"}:
@@ -440,19 +444,47 @@ def withhold_unsupported(native, contract, report):
     """Withhold native events the source-quality report nominates for withholding.
 
     An event a source decision already reinterpreted is left to that decision.
+    Confirmed editorial dialogue cues (from lyric-marking embedded tracks or
+    burned-in dialogue captions) protect sung-nominated events from suppression.
     Returns the contract and the report with the decision inventory updated.
     """
-    wanted=[n["event_id"] for n in report.get("unsupported_event_nominations") or []
-            if n["disposition"]=="withheld"]
+    protected=set((report.get("source_track") or {}).get("dialogue_protected_event_ids") or ())
+    sung_nominations=report.get("sung_event_nominations")
+    sung_updated=False
+    if sung_nominations is not None and protected:
+        updated=[]
+        for n in sung_nominations:
+            if n["disposition"]=="withheld" and n["event_id"] in protected:
+                updated.append({**n,"disposition":"unresolved","reason":"protected_by_track_dialogue_cue"})
+                sung_updated=True
+            else:
+                updated.append(n)
+        if sung_updated:
+            report={**report,"sung_event_nominations":updated}
+            sung_nominations=updated
+    wanted=[]
+    seen=set()
+    for n in report.get("unsupported_event_nominations") or []:
+        if n["disposition"]=="withheld" and n["event_id"] not in seen:
+            wanted.append((n["event_id"],UNSUPPORTED_POLICY,None))
+            seen.add(n["event_id"])
+    for n in sung_nominations or []:
+        if n["disposition"]=="withheld" and n["event_id"] not in seen:
+            wanted.append((n["event_id"],SUNG_LYRIC_POLICY,n.get("reason") or "sustained_sung_passage_without_speech"))
+            seen.add(n["event_id"])
     ledger=contract.get("source_interpretation")
     decisions=list(ledger["decisions"]) if ledger else []
     touched={uid for d in decisions for uid in d["interpreted_ids"]}|{d.get("native_id") for d in decisions}
-    wanted=[uid for uid in wanted if uid not in touched]
+    wanted=[item for item in wanted if item[0] not in touched]
     if not wanted:
         return contract,report
-    rows=[r for r in contract["utterances"] if r["id"] not in wanted]
-    decisions+=[{"kind":"withheld","native_id":uid,"interpreted_ids":[],"policy":UNSUPPORTED_POLICY}
-                for uid in wanted]
+    drop_ids={uid for uid,_,_ in wanted}
+    rows=[r for r in contract["utterances"] if r["id"] not in drop_ids]
+    for uid,pol,reason in wanted:
+        entry={"kind":"withheld","native_id":uid,"interpreted_ids":[],"policy":pol}
+        if reason is not None:
+            entry["reason"]=reason
+        decisions.append(entry)
     base={k:v for k,v in contract.items() if k not in ("source_interpretation","source_quality")}
     result=build_interpretation({**base,"utterances":native["utterances"]},rows,decisions,
                                 acquisition=ledger["acquisition"] if ledger else {"status":"speech_activity_only"})
