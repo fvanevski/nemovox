@@ -20,6 +20,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 import unicodedata
@@ -52,6 +53,7 @@ DEFAULT_PACK_SIZE = 16
 DEFAULT_MAX_REQUESTS = 45
 MIN_RUN_SAMPLES = 2
 MAX_CAPTION_DURATION_S = 8.0
+CUE_COALESCE_GAP_S = 0.6
 SHEET_WIDTH = 960
 CELL_HEIGHT = 96
 CELL_GUTTER = 55
@@ -506,6 +508,42 @@ def _consolidate_captions(captions: Sequence[dict[str, Any]], crop_root: Path, f
     return [{k: v for k, v in c.items() if k != "_raw_seg"} for c in result]
 
 
+_UNREADABLE_WRAPPER_RE = re.compile(r"^\s*\[unreadable\]\s*", re.IGNORECASE)
+_UNREADABLE_INLINE_RE = re.compile(r"\[unreadable\]", re.IGNORECASE)
+
+
+def _strip_reader_wrappers(text: str, *, kind: str | None, lang: str, rep_lang: str) -> str:
+    """Strip known reader meta-wrappers from dialogue literals without mutating raw responses.
+
+    Handles both language-tag wrappers (``[zh] ...``) and leading ``[unreadable]``
+    prefixes emitted on packed contact sheets when valid source-script text follows.
+    Pure ``[unreadable]`` (or bare ``unreadable`` for non-English) and literals with
+    remaining inline/trailing ``[unreadable]`` markers become empty (``missing``).
+    """
+    if kind != "dialogue" or rep_lang != lang:
+        return text
+    cleaned = text
+    for _ in range(2):
+        prev = cleaned
+        low = cleaned.strip().casefold()
+        if low == "[unreadable]" or (lang != "en" and low == "unreadable"):
+            return ""
+        if _UNREADABLE_WRAPPER_RE.match(cleaned):
+            remainder = _UNREADABLE_WRAPPER_RE.sub("", cleaned).lstrip()
+            if remainder and (
+                (lang == "zh" and (remainder == "[zh]" or remainder.startswith("[zh] ")))
+                or matches_language_script(remainder, lang)
+            ):
+                cleaned = remainder
+        if lang == "zh" and (cleaned == "[zh]" or cleaned.startswith("[zh] ")):
+            cleaned = cleaned.removeprefix("[zh]").lstrip()
+        if cleaned == prev:
+            break
+    if _UNREADABLE_INLINE_RE.search(cleaned):
+        return ""
+    return cleaned
+
+
 def read_burned_captions(
     *,
     client: Any,
@@ -688,12 +726,10 @@ def read_burned_captions(
             text = item["text"].strip() if item else ""
             kind = item["kind"] if item else None
             rep_lang = language_code(item["language"]) if item else ""
-            # Project the observed reader wrapper out of the literal. Keep the
+            # Project observed reader wrappers out of the literal. Keep the
             # decoded response untouched so fresh and retained batches use the
             # same checks without invalidating any native attempt records.
-            if (kind == "dialogue" and lang == rep_lang == "zh"
-                    and (text == "[zh]" or text.startswith("[zh] "))):
-                text = text.removeprefix("[zh]").lstrip()
+            text = _strip_reader_wrappers(text, kind=kind, lang=lang, rep_lang=rep_lang)
             script_ok = matches_language_script(text, lang) if text else False
 
             # Glyph-count check is recorded as a diagnostic observation (per N1).
@@ -841,10 +877,13 @@ def run_owned_caption_reader(
 def burned_caption_cues(reader_result: dict[str, Any]) -> list[dict[str, Any]]:
     """Convert admitted dialogue captions from N3 into source-track cues.
 
-    Preserves ``origin: "burned_in_caption"`` and frame bindings; never
+    Coalesces consecutive admitted captions with identical normalized text
+    within ``CUE_COALESCE_GAP_S`` (and ``MAX_CAPTION_DURATION_S`` total span)
+    so frame-to-frame box jitter never duplicates text in ``source_track.align``.
+    Preserves ``origin: "burned_in_caption"`` and all frame bindings; never
     promotes cards, credits, ads, or withheld/failed captions to dialogue cues.
     """
-    cues: list[dict[str, Any]] = []
+    raw: list[tuple[float, float, str, dict[str, Any]]] = []
     for cap in reader_result.get("captions") or []:
         reading = cap.get("reading") or {}
         text = str(reading.get("text") or "").strip()
@@ -855,14 +894,32 @@ def burned_caption_cues(reader_result: dict[str, Any]) -> list[dict[str, Any]]:
                 or not text
                 or start is None or end is None or end <= start):
             continue
+        raw.append((float(start), float(end), text, cap))
+    raw.sort(key=lambda item: (item[0], item[1]))
+
+    cues: list[dict[str, Any]] = []
+    for start, end, text, cap in raw:
+        cur_norm = _normalized(text)
+        frames = list(cap.get("frames") or [])
+        if cues and cur_norm:
+            prev = cues[-1]
+            if (start - prev["end"] <= CUE_COALESCE_GAP_S + 1e-6
+                    and max(prev["end"], end) - prev["start"] <= MAX_CAPTION_DURATION_S + 1e-6
+                    and cur_norm == _normalized(prev["text"])):
+                prev["end"] = max(prev["end"], end)
+                for f in frames:
+                    if f not in prev["frames"]:
+                        prev["frames"].append(f)
+                prev["frames"].sort(key=lambda f: float(f.get("time_s", 0.0)) if isinstance(f, dict) else 0.0)
+                continue
         cues.append({
             "id": cap["id"],
-            "start": float(start),
-            "end": float(end),
+            "start": start,
+            "end": end,
             "text": text,
             "card": False,
             "origin": ORIGIN,
-            "frames": list(cap.get("frames") or []),
+            "frames": frames,
         })
     return cues
 

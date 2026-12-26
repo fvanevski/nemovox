@@ -277,8 +277,10 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     material. Lyrics are out of scope: events aligned to lyric-marked cues are
     excluded, and when the track marks lyrics at all its unmarked cues are
     dialogue (including dialogue over music). Otherwise events mostly inside
-    a sung passage are excluded, and shorter singing fragments exclude
-    nothing; without activity that exclusion is recorded as unavailable.
+    a sustained sung passage with no overlapping speech activity are excluded,
+    while dialogue spoken over a song (``speech > 0``) and shorter singing
+    fragments stay eligible; without activity that exclusion is recorded as
+    unavailable.
     """
     from nvidia_transcribe.recording_context import digest
     from nvidia_transcribe import source_track
@@ -288,15 +290,36 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
         raise ValueError("Source-track alignment does not bind this recording")
     rows = {r["id"]: r for r in contract["utterances"]}
     passages = None
+    speech = None
     if activity is not None:
         if activity.get("audio_sha256") != contract["native_dialogue"]["audio_sha256"]:
             raise ValueError("Acoustic observations do not bind the native recording audio")
-        passages = sung_passages(_intervals(activity["event_intervals"]["singing"],
-                                            contract["native_dialogue"]["decoded_duration_s"]))
+        duration = contract["native_dialogue"]["decoded_duration_s"]
+        passages = sung_passages(_intervals(activity["event_intervals"]["singing"], duration))
+        speech = _intervals(activity["event_intervals"].get("speech", []), duration)
     sung_ids = []
     uncertain_ids = []
     nominations, excluded = [], {"function_word": 0, "lyric_marked": 0, "singing": 0}
     marks = bool(alignment.get("track_marks_lyrics"))
+    # Editorial dialogue witnesses that distinguish dialogue from lyrics:
+    # embedded tracks with explicit lyric marks, or burned-in caption tracks
+    # whose reader only admits confirmed dialogue_caption cues.
+    distinguishes_lyrics = marks or (alignment.get("track") or {}).get("origin") == "burned_in_caption"
+    dialogue_protected = (
+        [i["event_id"] for i in alignment["events"]
+         if i["class"] not in ("no_track_text", source_track.UNCERTAIN_CORRESPONDENCE)
+         and bool(i.get("cue_ids")) and not i.get("lyric_marked")
+         and i.get("association") != "uncertain"]
+        if distinguishes_lyrics else []
+    )
+    def sung_non_dialogue(span):
+        length = span[1] - span[0]
+        if marks or not passages or length <= 0:
+            return False
+        if speech is not None and _duration(_intersect([span], speech)) > 0:
+            return False
+        return _duration(_intersect([span], passages)) >= _SINGING_SHARE * length
+
     for item in alignment["events"]:
         if item["class"] not in ("same_reading_difference", "lexical_difference"):
             continue
@@ -310,14 +333,14 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
         if item.get("association") == "uncertain":
             uncertain_ids.append(item["event_id"])
             continue
-        span = [[row["source_start"], row["source_end"]]]
-        length = row["source_end"] - row["source_start"]
+        span = [row["source_start"], row["source_end"]]
         if item.get("lyric_marked"):
             excluded["lyric_marked"] += 1
             continue
-        # A track that marks lyrics tells sung lines from dialogue over music.
-        if (not marks and passages is not None and length > 0
-                and _duration(_intersect(span, passages)) >= _SINGING_SHARE * length):
+        # Exclude sustained sung-passage events with no overlapping speech
+        # (unless the track explicitly marks lyrics); dialogue spoken over a
+        # song (speech > 0) stays eligible for nomination and advisory.
+        if sung_non_dialogue(span):
             excluded["singing"] += 1
             sung_ids.append(item["event_id"])
             continue
@@ -327,8 +350,6 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
             "cue_ids": item["cue_ids"], "differences": material,
             "differing_characters": sum(max(len(d["native"]), len(d["track"])) for d in material),
             "status": "unresolved", "source_truth_accepted": False})
-    def sung(span):
-        return bool(passages) and _duration(_intersect([span], passages)) >= _SINGING_SHARE * (span[1] - span[0])
 
     # Dialogue the track has and the recording does not: a wordless cry is an
     # editor's choice to write, and lyrics are out of scope.
@@ -336,7 +357,7 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
     for c in alignment["unmatched_cues"]:
         span = [c["start"], c["end"]]
         reason = None
-        if c["lyric_marked"] or (not marks and sung(span)):
+        if c["lyric_marked"] or sung_non_dialogue(span):
             reason = "song_boundary"
         elif not source_track.worded(c["text"], language):
             reason = "nonlexical_caption"
@@ -346,18 +367,7 @@ def nominate_track_differences(contract, alignment, *, language, activity=None):
             short_excluded.append({"cue_id": c["id"], "interval": span, "status": "not_nominated", "reason": reason})
     timing = [i["event_id"] for i in alignment["events"]
               if (i["outside_cues_s"] or 0) >= _TIMING_DIFFERENCE_S and not i["lyric_marked"]
-              and (marks or not sung([rows[i["event_id"]]["source_start"], rows[i["event_id"]]["source_end"]]))]
-    # Editorial dialogue witnesses that distinguish dialogue from lyrics:
-    # embedded tracks with explicit lyric marks, or burned-in caption tracks
-    # whose reader only admits confirmed dialogue_caption cues.
-    distinguishes_lyrics = marks or (alignment.get("track") or {}).get("origin") == "burned_in_caption"
-    dialogue_protected = (
-        [i["event_id"] for i in alignment["events"]
-         if i["class"] not in ("no_track_text", source_track.UNCERTAIN_CORRESPONDENCE)
-         and bool(i.get("cue_ids")) and not i.get("lyric_marked")
-         and i.get("association") != "uncertain"]
-        if distinguishes_lyrics else []
-    )
+              and not sung_non_dialogue([rows[i["event_id"]]["source_start"], rows[i["event_id"]]["source_end"]])]
     return {"status": "assessed", "alignment_sha256": source_track.digest(alignment),
             "track": alignment.get("track"), "counts": alignment["counts"],
             **({"uncertain_association_event_ids": uncertain_ids} if uncertain_ids else {}),
